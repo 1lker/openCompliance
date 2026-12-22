@@ -33,8 +33,6 @@ import {
   type EvidenceRetentionClass,
 } from "./types";
 
-export { PeopleRecordField } from "./PeopleRecordField";
-
 type HoldScope = "class" | "record";
 
 export function PlaceLegalHoldDrawer({

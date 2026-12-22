@@ -9,13 +9,9 @@ import { isBoundedText, isNonNegativeSafeInteger, isRecord, isTimestamp, isValid
 import { CUSTOM_RULE_ID_MAX, ID_MAX, PROWLER_MAX_REPORT_BYTES, REGISTER_PAGE_SIZE } from "../shared/limits";
 import { ControlScopeError, requestControlResponse } from "./transport";
 
-export { PROWLER_MAX_REPORT_BYTES } from "../shared/limits";
-export { createRequestId as createProwlerRequestId } from "../shared/requestId";
-
 type ProwlerEndpoint = paths["/api/controls/{id}/prowler-evidence"];
 type ControlFindingsEndpoint = paths["/api/controls/{id}/prowler-findings"];
 type ProwlerScansEndpoint = paths["/api/prowler-imports"];
-type ProwlerScanFindingsEndpoint = paths["/api/prowler-imports/{id}/findings"];
 
 export type AttachProwlerEvidenceRequest =
   ProwlerEndpoint["post"]["requestBody"]["content"]["application/json"];
@@ -34,16 +30,12 @@ export type ProwlerEffectiveVerdict = components["schemas"]["ProwlerEffectiveVer
 export type ProwlerReportedVerdict = components["schemas"]["ProwlerReportedVerdict"];
 export type ProwlerScopeAssessmentView = components["schemas"]["ProwlerScopeAssessmentView"];
 export type ProwlerFindingView = components["schemas"]["ProwlerFindingView"];
-export type ProwlerControlFindingsSummary = components["schemas"]["ProwlerControlFindingsSummary"];
 export type ProwlerControlFindingsResponse =
   ControlFindingsEndpoint["get"]["responses"][200]["content"]["application/json"];
 export type ProwlerScanImportSummary = components["schemas"]["ProwlerScanImportSummary"];
 export type ProwlerScanImportPage =
   ProwlerScansEndpoint["get"]["responses"][200]["content"]["application/json"];
-export type ProwlerFindingsPage =
-  ProwlerScanFindingsEndpoint["get"]["responses"][200]["content"]["application/json"];
 export type FindingVerificationReceipt = components["schemas"]["FindingVerificationReceipt"];
-export type FindingVerificationTarget = components["schemas"]["FindingVerificationTarget"];
 
 export const PROWLER_SCANNER_VERSION_RANGE = "5.51.0–5.54.0";
 export const PROWLER_CHECK_ID = "s3_account_level_public_access_blocks";
@@ -590,21 +582,6 @@ export function decodeProwlerScanImportPage(
   };
 }
 
-export function decodeProwlerFindingsPage(
-  payload: Record<string, unknown>,
-  access: WorkspaceAccess,
-): ProwlerFindingsPage {
-  const { findings, nextAfter } = payload;
-  if (!Array.isArray(findings) || (nextAfter !== null && (!isRecordId(nextAfter) || findings.length === 0))) {
-    throw new ControlScopeError();
-  }
-  return {
-    access,
-    findings: findings.map(decodeProwlerFinding),
-    nextAfter,
-  };
-}
-
 export function decodeFindingVerificationReceipt(value: unknown): FindingVerificationReceipt {
   if (!isRecord(value) || value.format !== PROWLER_VERIFICATION_FORMAT_V1 || !isRecord(value.finding)) {
     throw new ControlScopeError();
@@ -670,16 +647,6 @@ export function decodeFindingVerificationReceipt(value: unknown): FindingVerific
       checkId,
     },
   };
-}
-
-export function mergeProwlerFindings(
-  existing: readonly ProwlerFindingView[],
-  incoming: readonly ProwlerFindingView[],
-): ProwlerFindingView[] {
-  const byId = new Map<string, ProwlerFindingView>();
-  for (const item of existing) byId.set(item.id, item);
-  for (const item of incoming) byId.set(item.id, item);
-  return [...byId.values()];
 }
 
 export type ParsedPinnedProwlerCheck = {
@@ -821,32 +788,6 @@ export async function listProwlerScanImports(
   });
   if (status !== 200) throw new ControlScopeError();
   return decodeProwlerScanImportPage(payload, access);
-}
-
-export async function listProwlerScanFindings(
-  access: WorkspaceAccess,
-  scanId: string,
-  options: { controlId?: string; after?: string | null },
-  signal: AbortSignal,
-): Promise<ProwlerFindingsPage> {
-  if (access.role !== "operator" || access.workspaceId === "demo" || !isRecordId(scanId)) {
-    throw new ControlScopeError();
-  }
-  const after = options.after ?? null;
-  if (after !== null && !isRecordId(after)) {
-    throw new ControlScopeError();
-  }
-  const params = new URLSearchParams();
-  if (options.controlId) params.set("controlId", options.controlId);
-  if (after !== null) params.set("after", after);
-  const query = params.size > 0 ? `?${params}` : "";
-  const { payload, status } = await requestControlResponse(
-    `/api/prowler-imports/${encodeURIComponent(scanId)}/findings${query}`,
-    access,
-    { signal },
-  );
-  if (status !== 200) throw new ControlScopeError();
-  return decodeProwlerFindingsPage(payload, access);
 }
 
 export async function readProwlerFindingVerification(

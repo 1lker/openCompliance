@@ -102,10 +102,3 @@ export async function routeChecks(page: Page, handler: RouteHandler) {
     return route.fulfill({ json: { ...(latest?.access !== undefined ? { access: latest.access } : {}), check } });
   });
 }
-
-/** Removes the routes `routeChecks` added. */
-export async function unrouteChecks(page: Page) {
-  await page.unroute(summaryRoute);
-  await page.unroute(detailRoute);
-  mockedPages.delete(page);
-}

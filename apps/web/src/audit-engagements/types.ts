@@ -13,13 +13,10 @@ import type { Risk } from "../risk-register/transport";
 import { ApiError } from "../shared/apiError";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import type {
-  PolicyApprovalRecord,
-  PolicyRecipientState,
   PolicyRosterCounts,
   PolicyRosterResponse,
   PolicyRosterRow,
   PolicyRosterSelection,
-  PolicyTimelineResponse,
   PolicyTimelineVersion,
   PolicyVersionSelection,
   SelectedPolicy,
@@ -30,13 +27,10 @@ import type {
 import type { WindowSample, WindowSampleInput } from "./githubWindowTransport";
 
 export type {
-  PolicyApprovalRecord,
-  PolicyRecipientState,
   PolicyRosterCounts,
   PolicyRosterResponse,
   PolicyRosterRow,
   PolicyRosterSelection,
-  PolicyTimelineResponse,
   PolicyTimelineVersion,
   PolicyVersionSelection,
   SelectedPolicy,
@@ -101,7 +95,6 @@ export type ManualEvidenceSelection = components["schemas"]["ManualEvidenceSelec
 /** Manual evidence as the engagement detail reads it back, with the titles people know it by. */
 export type PinnedManualEvidenceSelection = components["schemas"]["PinnedManualEvidence"];
 export type AuditManualEvidence = components["schemas"]["AuditManualEvidence"];
-export type DocumentVersionSelection = components["schemas"]["DocumentVersionSelection"];
 export type EvidenceRequestUploadSelection = components["schemas"]["EvidenceRequestUploadSelection"];
 export type SelectedDocumentVersion = components["schemas"]["SelectedDocumentVersion"];
 /** A document version the engagement already holds; any pin of the same version names it. */
@@ -135,7 +128,6 @@ export type FeedbackSelection = components["schemas"]["FeedbackSelection"];
 export type DispositionSelection = components["schemas"]["DispositionSelection"];
 export type ManualFeedbackTarget = components["schemas"]["ManualFeedbackTarget"];
 export type PolicyFeedbackTarget = components["schemas"]["PolicyFeedbackTarget"];
-export type Iso27001FeedbackTarget = components["schemas"]["Iso27001FeedbackTarget"];
 export type EvidenceKindFeedbackTarget = components["schemas"]["EvidenceKindFeedbackTarget"];
 export type Iso27001SoaHeader = components["schemas"]["Iso27001SoaHeader"];
 export type Iso27001SoaEntry = components["schemas"]["Iso27001SoaEntry"];
@@ -143,7 +135,6 @@ export type Iso27001SoaDetail = components["schemas"]["Iso27001SoaDetail"];
 export type RiskAssessmentSnapshotHeader = components["schemas"]["RiskAssessmentSnapshotHeader"];
 export type RiskAssessmentSnapshot = components["schemas"]["RiskAssessmentSnapshot"];
 export type FrozenRiskEntry = components["schemas"]["FrozenRiskEntry"];
-export type RiskAssessmentMethod = components["schemas"]["RiskAssessmentMethod"];
 export type AuditFeedbackEvent = components["schemas"]["AuditFeedbackEvent"];
 export type AuditFeedbackKind = components["schemas"]["AuditFeedbackKind"];
 export type FollowUpTurnState = components["schemas"]["FollowUpTurnState"];
@@ -154,7 +145,6 @@ export type AuditFeedbackThread =
   paths["/api/audit-engagements/{id}/feedback/{follow_up_id}"]["get"]["responses"][200]["content"]["application/json"];
 export type WriteAuditFeedback =
   paths["/api/audit-engagements/{id}/feedback"]["post"]["requestBody"]["content"]["application/json"];
-export type AuditFeedbackAction = components["schemas"]["AuditFeedbackAction"];
 /**
  * The register's two lists: open engagements (every state but completed and access ended, the default) and closed ones
  * (completed, or whose access ended).
@@ -171,7 +161,6 @@ export type ExternalReport = OptionalPeople<components["schemas"]["Report"], "re
 export type ReportOutcome = components["schemas"]["ReportOutcome"];
 export type PeriodRecord = components["schemas"]["PeriodRecord"];
 export type RecordPeriod = components["schemas"]["RecordPeriod"];
-export type PeriodStatus = components["schemas"]["PeriodStatus"];
 export type PeriodState = components["schemas"]["PeriodState"];
 export type GoverningDateKind = components["schemas"]["GoverningDateKind"];
 export type PeriodPreviewRequest = components["schemas"]["PeriodPreviewRequest"];

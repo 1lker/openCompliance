@@ -6,7 +6,6 @@ export {
   FrameworksIcon,
   GovernanceIcon,
   HomeIcon,
-  IncidentsIcon,
   InboxIcon,
   PeopleIcon,
   PoliciesIcon,

@@ -24,12 +24,6 @@ import type {
 const remediationPath = "/api/remediations/github";
 const schedulePath = "/api/connectors/github/schedule";
 export const remediationScanBatchPages = PAGE_WALK_BATCH_PAGES;
-export {
-  REMEDIATION_LOOKUP_TIMEOUT_MS as defaultLookupTimeoutMs,
-  REQUEST_TIMEOUT_MS as defaultMutationTimeoutMs,
-  SESSION_TIMEOUT_MS as defaultSessionTimeoutMs,
-} from "../shared/timeouts";
-export { ApiError as RemediationApiError, readErrorCode } from "../shared/apiError";
 
 export class RemediationTimeoutError extends Error {
   constructor(message = "GitHub remediation request timed out.") {
@@ -120,19 +114,6 @@ async function fetchRemediationPage(
     throw new Error("Invalid GitHub remediation response");
   }
   return parsed;
-}
-
-export async function loadRemediationPage(
-  signal?: AbortSignal,
-  before?: string,
-  options?: { timeoutMs?: number },
-): Promise<RemediationPage | null> {
-  return withRequestTimeout(
-    signal,
-    REMEDIATION_LOOKUP_TIMEOUT_MS,
-    options?.timeoutMs,
-    (fetchSignal) => fetchRemediationPage(fetchSignal, before),
-  );
 }
 
 export async function findRemediationForCheck(

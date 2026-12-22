@@ -25,9 +25,6 @@ export type DatadogArchiveFinding = components["schemas"]["DatadogArchiveFinding
 export type DatadogDetectionRuleSummary = components["schemas"]["DatadogDetectionRuleSummary"];
 export type DatadogSeverityCounts = components["schemas"]["DatadogSeverityCounts"];
 export type DatadogRunFailure = components["schemas"]["DatadogRunFailure"];
-export type DatadogIndexStanding = components["schemas"]["DatadogIndexStanding"];
-export type DatadogArchiveState = components["schemas"]["DatadogArchiveState"];
-export type DatadogDetectionRuleSource = components["schemas"]["DatadogDetectionRuleSource"];
 
 export const DATADOG_PATH = "/api/connectors/datadog";
 export const DATADOG_RULE_ID = "datadog-log-retention-archives-and-detection-rules";

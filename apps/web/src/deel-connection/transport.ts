@@ -10,7 +10,6 @@ import {
   isHrSchedule,
   isHrScope,
   postHrAction,
-  type HrPerson,
 } from "../hr-roster/transport";
 import {
   isNullableTimestamp,
@@ -20,14 +19,9 @@ import {
 
 export type DeelConnection = components["schemas"]["DeelConnection"];
 export type DeelRun = components["schemas"]["DeelRun"];
-export type DeelSchedule = components["schemas"]["DeelSchedule"];
 export type DeelScope = components["schemas"]["DeelScope"];
-export type DeelAssessment = components["schemas"]["DeelAssessment"];
-export type DeelPersonResult = components["schemas"]["DeelPersonResult"];
-export type DeelMissingField = components["schemas"]["DeelMissingField"];
 export type DeelRunFailure = components["schemas"]["DeelRunFailure"];
 export type DeelJoinersAndLeavers = components["schemas"]["DeelJoinersAndLeavers"];
-export type { HrPerson };
 
 export const DEEL_PATH = "/api/connectors/deel";
 export const ROSTER_COMPLETE_RULE_ID = "deel.roster-complete";
