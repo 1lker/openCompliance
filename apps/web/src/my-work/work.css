@@ -247,9 +247,13 @@
 }
 
 .work-owner > span:last-child {
+  /* A long name is whole on two lines, not cut on one; the row sets `nowrap` for its columns. */
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .work-list .oc-row-hover-actions {

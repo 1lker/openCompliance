@@ -13,6 +13,7 @@ import { ScopePageActions } from "../program-scope/ScopeRecords";
 import { ApiError } from "../shared/apiError";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { DateText } from "../ui/DateText";
+import { LateFact, PersonCell } from "../ui/layout/RowFacts";
 import { ContentStack, EmptyState, FilterBar, InlineFacts, Page, RecordPages, RegisterTable, RowSummary, ViewTabs } from "../ui/layout";
 import { personFact } from "../ui/Person";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -21,9 +22,10 @@ import { StatusMark } from "../ui/status/StatusMark";
 import { MANAGE_ACCESS_REVIEWS_REQUIRES, meets } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { accessReviewKeys, rememberAccessReview } from "./queries";
-import { accessReviewsHref, accessReviewsSearch, type AccessReviewRoute } from "./route";
+import { accessReviewsHref, accessReviewsSearch, type AccessReviewRoute, type AccessReviewTab } from "./route";
+import AccessReviewSchedules from "./AccessReviewSchedules";
 import StartAccessReviewDrawer from "./StartAccessReviewDrawer";
-import { listAccessReviews, type AccessReview, type AccessReviewStatus } from "./transport";
+import { listAccessReviews, type AccessReview } from "./transport";
 
 export function ReviewStatus({ review }: { review: AccessReview }) {
   const { t } = useTranslation("access-reviews");
@@ -31,6 +33,29 @@ export function ReviewStatus({ review }: { review: AccessReview }) {
   return review.overdue
     ? <StatusMark form="attention" label={t("overdue")} />
     : <StatusMark form="progress" label={t("inReview")} />;
+}
+
+type Reviewed = Pick<AccessReview, "reviewer" | "systemReviewers">;
+
+/** How many people other than the reviewer review a system of their own. */
+function otherReviewers(review: Reviewed): number {
+  return new Set(review.systemReviewers.map((item) => item.reviewer.id).filter((id) => id !== review.reviewer.id)).size;
+}
+
+/** The reviewers under a column of that name: no word before them. */
+export function ReviewersCell({ review }: { review: Reviewed }) {
+  const others = otherReviewers(review);
+  const name = personFact(review.reviewer);
+  return <PersonCell person={review.reviewer} label={others > 0 ? `${name} +${formatCount(others)}` : name} />;
+}
+
+/** The reviewer, and how many others review a system of their own. */
+export function reviewers(review: Reviewed): string {
+  const others = otherReviewers(review);
+  const name = personFact(review.reviewer);
+  return others > 0
+    ? translate("reviewerNames", { name, count: others, formattedCount: formatCount(others) })
+    : translate("reviewerName", { name });
 }
 
 function progress(review: AccessReview): string {
@@ -41,10 +66,25 @@ function progress(review: AccessReview): string {
   return translate("progress", { decided: formatCount(review.decidedCount), total: formatCount(review.accountCount) });
 }
 
+/** `progress` under a column that names what is counted. */
+function progressFigure(review: AccessReview): string {
+  if (review.status === "completed") return formatCount(review.revokedCount);
+  return review.openChangeCount
+    ? progress(review)
+    : translate("decidedCount", { decided: formatCount(review.decidedCount), total: formatCount(review.accountCount) });
+}
+
+/** The day that governs the review: its sign-off, or when it is due. */
+function ReviewDate({ review }: { review: AccessReview }) {
+  if (review.status === "completed") return review.signedOffAt ? <DateText value={review.signedOffAt} /> : null;
+  const due = <DateText value={review.dueOn} />;
+  return review.overdue ? <LateFact>{due}</LateFact> : due;
+}
+
 /**
  * DESIGN.md pattern 1 (register list): access reviews as one-column list rows (system, reviewer ·
- * progress · due or signed-off date, the review's state at the end), Open and Signed off tabs synced to
- * the URL, and Start review as the page's one primary action.
+ * progress · due or signed-off date, the review's state at the end), Open, Signed off and Repeating tabs
+ * synced to the URL, and Start review as the page's one primary action.
  */
 export default function AccessReviewList({
   access,
@@ -58,14 +98,18 @@ export default function AccessReviewList({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const { t } = useTranslation("access-reviews");
-  const tabs: readonly { id: AccessReviewStatus; label: string }[] = [
-    { id: "in_review", label: t("open") },
-    { id: "completed", label: t("signed") },
-  ];
   const queryClient = useQueryClient();
   const [starting, setStarting] = useState(false);
   const canStart = meets(access, MANAGE_ACCESS_REVIEWS_REQUIRES);
-  const { status, q } = route;
+  // Only program management may start a review, so only they see the ones that repeat.
+  const tabs: readonly { id: AccessReviewTab; label: string }[] = [
+    { id: "in_review", label: t("open") },
+    { id: "completed", label: t("signed") },
+    ...(canStart ? [{ id: "repeating", label: t("repeating") } as const] : []),
+  ];
+  const { q } = route;
+  const repeating = canStart && route.status === "repeating";
+  const status = route.status === "completed" ? "completed" : "in_review";
   const search = useListSearch(t("searchReviews"), "q", t("searchReviewsPlaceholder"));
   const toPage = useCallback((page: number) => {
     onNavigateSearch(accessReviewsSearch({ status, page, q }), { replace: true, settled: true });
@@ -74,7 +118,7 @@ export default function AccessReviewList({
     accessReviewKeys.list(access, status),
     (before, signal) => listAccessReviews(access, status, before, signal),
     (failure) => onAccessChange(failure instanceof ApiError ? failure : undefined),
-    { numbered: true, page: route.page, onPageChange: toPage },
+    { enabled: !repeating, numbered: true, page: route.page, onPageChange: toPage },
   );
   const reviews = records.page?.items ?? [];
 
@@ -100,19 +144,22 @@ export default function AccessReviewList({
           </Link>
         )}
         status={<ReviewStatus review={review} />}
-        meta={<InlineFacts items={[t("reviewerName", { name: personFact(review.reviewer) }), progress(review)]} />}
-        metaTitle={personFact(review.reviewer)}
-        date={review.status === "completed" && review.signedOffAt
-          ? <>{t("signed")} <DateText value={review.signedOffAt} /></>
-          : <>{t("due")} <DateText value={review.dueOn} /></>}
+        meta={<InlineFacts items={[reviewers(review), progress(review)]} />}
+        metaTitle={[...new Set([review.reviewer, ...review.systemReviewers.map((item) => item.reviewer)].map((person) => personFact(person)))].join(", ")}
+        date={<>{t(review.status === "completed" ? "signed" : "due")} <ReviewDate review={review} /></>}
         columns={[
-          { key: "reviewer", size: "text", content: t("reviewerName", { name: personFact(review.reviewer) }) },
-          { key: "progress", size: "text", content: progress(review) },
-          { key: "date", size: "date", content: review.status === "completed" && review.signedOffAt ? <>{t("signed")} <DateText value={review.signedOffAt} /></> : <>{t("due")} <DateText value={review.dueOn} /></> },
+          { key: "reviewer", size: "person", content: <ReviewersCell review={review} /> },
+          { key: "progress", size: "text", content: progressFigure(review) },
+          { key: "date", size: "date", content: <ReviewDate review={review} /> },
         ]}
       />
     ),
   }];
+  const factHeaders = [
+    { key: "reviewer", label: t("reviewer") },
+    { key: "progress", label: t(status === "completed" ? "revoked" : "decided") },
+    { key: "date", label: t(status === "completed" ? "signed" : "due") },
+  ];
 
   return (
     <Page
@@ -125,12 +172,12 @@ export default function AccessReviewList({
         <ViewTabs
           label={t("status")}
           tabs={tabs.map((tab) => ({ ...tab, href: accessReviewsHref({ status: tab.id, q }) }))}
-          currentId={route.status}
+          currentId={repeating ? "repeating" : status}
           onSelect={(id) => onNavigateSearch(
-            accessReviewsSearch({ q, status: id === "completed" ? "completed" : "in_review" }),
+            accessReviewsSearch({ q, status: tabs.find((tab) => tab.id === id)?.id }),
             { replace: true, settled: true },
           )}
-          end={!records.page || reviews.length > 0 ? <FilterBar committedSearch={search.q}>{search.input}</FilterBar> : undefined}
+          end={!repeating && (!records.page || reviews.length > 0) ? <FilterBar committedSearch={search.q}>{search.input}</FilterBar> : undefined}
         />
       )}
       overlays={(
@@ -141,6 +188,7 @@ export default function AccessReviewList({
             onAuthFailure={onAccessChange}
             onStarted={(detail) => {
               rememberAccessReview(queryClient, access, detail);
+              if (detail.review.repeat) void queryClient.invalidateQueries({ queryKey: accessReviewKeys.schedules(access), exact: true });
               setStarting(false);
               open(detail.review.id);
             }}
@@ -148,6 +196,7 @@ export default function AccessReviewList({
         </OverlayPresence>
       )}
     >
+      {repeating ? <AccessReviewSchedules access={access} onAccessChange={onAccessChange} /> : (
       <ContentStack>
         {records.page && reviews.length === 0 ? (
           <EmptyState
@@ -166,6 +215,7 @@ export default function AccessReviewList({
             data={visible}
             idKey="id"
             columns={columns}
+            factHeaders={factHeaders}
             isOneColumnList
           />
         ) : null}
@@ -184,6 +234,7 @@ export default function AccessReviewList({
           load={() => records.load()}
         />
       </ContentStack>
+      )}
     </Page>
   );
 }

@@ -624,7 +624,7 @@ pub async fn list(
     let overdue_access_reviews = group(
         &format!(
             "(SELECT {}, due_on, id FROM (
-                  SELECT review.id,review.system_name AS title,review.reviewer_member_id AS owner_member_id,
+                  SELECT review.id,review.system_name AS title,{owner} AS owner_member_id,
                          {active} AS owner_active,review.due_on
                   FROM access_reviews review
                   WHERE review.workspace_id=$1 AND review.signed_off_at IS NULL AND {overdue}
@@ -634,7 +634,8 @@ pub async fn list(
                 "'id',id::text,'label',title,'ownerMemberId',owner_member_id,'ownerActive',owner_active,
                  'since',due_on"
             ),
-            active = access_reviews::work::reviewer_active(),
+            owner = access_reviews::work::owner(),
+            active = access_reviews::work::active(&access_reviews::work::owner()),
             overdue = date_overdue("review.due_on"),
         ),
         "due_on, id",

@@ -14,10 +14,14 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
+import { workspaceHref } from "../routes/paths";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { ApiError, apiErrorCode } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
+import { LateFact } from "../ui/layout/RowFacts";
+import { ActionLink } from "../ui/layout/ActionLink";
+import { meets } from "../workspace-session/capabilities";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
 import { ContentStack, Facts, InlineFacts, Page, PageFailure, RegisterTable, RowSummary, ViewTabs } from "../ui/layout";
@@ -102,12 +106,13 @@ function accountFacts(account: AccessReviewAccount, byName: boolean) {
   ];
 }
 
-function emptyTabDescription(tab: AccountTab, ready: boolean, canSignOff: boolean): string {
+function emptyTabDescription(tab: AccountTab, ready: boolean, detail: AccessReviewDetail): string {
   if (tab === "revoked") return translate("revokedHint");
   if (tab === "changed") return translate("changesHint");
   if (tab === "kept") return translate("keptHint");
   if (!ready) return translate("pendingHint");
-  return canSignOff ? translate("signHint") : translate("signerHint");
+  if (detail.lacksSigner) return translate("noSigner");
+  return detail.canSignOff ? translate("signHint") : translate("signerHint");
 }
 
 /** The whole row in words, shown on hover where the one meta line ends in an ellipsis. */
@@ -283,22 +288,23 @@ export default function AccessReviewRecord({
       const action = actionFor(account);
       const displayAccount = byName && account.role ? { ...account, role: memberRole(account.role) } : account;
       const name = byName ? accountLabel(review, account) : account.account;
+      const title = action ? (
+        <Link
+          href={accessReviewsHref(route)}
+          onClick={(event) => {
+            event.preventDefault();
+            setOpened(action);
+          }}
+        >
+          <bdi>{name}</bdi>
+        </Link>
+      ) : <Text><bdi>{name}</bdi></Text>;
       return (
         <RowSummary
-          title={action ? (
-            <Link
-              href={accessReviewsHref(route)}
-              onClick={(event) => {
-                event.preventDefault();
-                setOpened(action);
-              }}
-            >
-              <bdi>{name}</bdi>
-            </Link>
-          ) : <Text><bdi>{name}</bdi></Text>}
+          title={account.provider ? <Mark kind="connector" id={account.provider}>{title}</Mark> : title}
           status={<AccountStatus account={account} />}
           meta={<InlineFacts items={[
-            account.provider && <Mark kind="connector" id={account.provider} inline>{systemLabel(account.provider)}</Mark>,
+            account.provider && systemLabel(account.provider),
             ...accountFacts(displayAccount, byName),
             open && account.provider && !account.isMember && account.decision === "keep" && t("needsConfirmation"),
             account.email && account.email !== account.account && <bdi>{account.email}</bdi>,
@@ -333,9 +339,9 @@ export default function AccessReviewRecord({
       secondaryActions={open ? (
         <Button label={t("export")} variant="secondary" isDisabled tooltip={exportNotice} />
       ) : undefined}
-      primaryAction={!open ? (
+      primaryAction={!open && detail.allAccounts ? (
         <Button label={t("export")} variant="primary" isDisabled={exporting} onClick={() => void exportEvidence()} />
-      ) : detail.canSignOff ? (
+      ) : open && detail.canSignOff ? (
         <Button
           label={t("sign")}
           variant="primary"
@@ -350,7 +356,22 @@ export default function AccessReviewRecord({
       facts={(
         <Facts placement="page">
           <MetadataListItem label={t("reviewer")}><Person person={review.reviewer} inline /></MetadataListItem>
-          <MetadataListItem label={t("due")}><DateText value={review.dueOn} /></MetadataListItem>
+          {review.systemReviewers.map(({ provider, reviewer }) => (
+            <MetadataListItem key={provider} label={t("systemReviewer", { system: systemLabel(provider) })}>
+              <Person person={reviewer} inline />
+            </MetadataListItem>
+          ))}
+          <MetadataListItem label={t("due")}>{review.overdue ? <LateFact><DateText value={review.dueOn} /></LateFact> : <DateText value={review.dueOn} />}</MetadataListItem>
+          {review.repeat && (
+            <MetadataListItem label={t("repeat")}>
+              {t(`repeats.${review.repeat.interval}`)}
+            </MetadataListItem>
+          )}
+          {review.repeat && (
+            <MetadataListItem label={t("nextReview")}>
+              <DateText value={review.repeat.nextOn} />
+            </MetadataListItem>
+          )}
           <MetadataListItem label={t("snapshot")}><DateText value={review.asOf} withTime /></MetadataListItem>
           <MetadataListItem label={t("source")}>
             {review.source === "connected"
@@ -438,7 +459,10 @@ export default function AccessReviewRecord({
             isCompact
             headingLevel={2}
             title={tab === "to_decide" ? t("allDecided") : tab === "revoked" ? t("noRevoked") : tab === "changed" ? t("noChanges") : t("noKept")}
-            description={emptyTabDescription(tab, ready, detail.canSignOff)}
+            description={emptyTabDescription(tab, ready, detail)}
+            actions={tab === "to_decide" && ready && detail.lacksSigner && meets(access, "workspace_administration:workspace")
+              ? <ActionLink href={workspaceHref("members")} label={t("addSigner")} />
+              : undefined}
           />
         ) : (
           <RegisterTable

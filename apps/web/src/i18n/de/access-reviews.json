@@ -129,6 +129,8 @@
   "pendingHint": "Dokumentieren Sie vor dem Abzeichnen alle Zugriffsänderungen und -entzüge.",
   "signHint": "Zeichnen Sie die Überprüfung ab, um sie als Nachweis festzuschreiben.",
   "signerHint": "Ein Programmmanager zeichnet ab, der weder Prüfer ist noch über ein Konto entschieden hat.",
+  "noSigner": "Kein Programmmanager in diesem Arbeitsbereich darf die Überprüfung abzeichnen.",
+  "addSigner": "Programmmanager hinzufügen",
   "notFound": "Zugriffsüberprüfung nicht gefunden",
   "navigation": "Navigation der Zugriffsüberprüfung",
   "back": "Zurück zu den Zugriffsüberprüfungen",
@@ -215,5 +217,31 @@
     "Participant": "Teilnehmer"
   },
   "revokedCount_one": "{{formattedCount}} entzogen",
-  "revokedCount_other": "{{formattedCount}} entzogen"
+  "revokedCount_other": "{{formattedCount}} entzogen",
+  "repeating": "Wiederkehrend",
+  "repeat": "Wiederholung",
+  "repeatHint": "Die nächste Überprüfung startet automatisch mit denselben Systemen und Prüfern. Sie hat ab dem Start genauso viele Tage Zeit wie diese.",
+  "systemReviewer": "Prüfer für {{system}}",
+  "sameReviewer": "Wie Prüfer",
+  "next": "Nächste",
+  "notStarted": "Nicht gestartet",
+  "unreadable": "{{systems}} nicht lesbar",
+  "nextReview": "Nächste Überprüfung",
+  "noRepeating": "Keine wiederkehrenden Überprüfungen",
+  "repeatingHint": "Wählen Sie beim Start einer Überprüfung eine Wiederholung, dann startet die nächste automatisch.",
+  "stopRepeating": "Wiederholung beenden",
+  "confirmStop": "Wiederholung von {{name}} beenden?",
+  "stopEffect": "Es startet keine neue Überprüfung. Bereits gestartete bleiben unverändert.",
+  "stopped": "Die Überprüfung wiederholt sich nicht mehr.",
+  "stopFailed": "Die Wiederholung konnte nicht beendet werden. Versuchen Sie es erneut.",
+  "schedulesFailed": "Wiederkehrende Überprüfungen konnten nicht geladen werden.",
+  "loadingSchedules": "Wiederkehrende Überprüfungen werden geladen",
+  "repeats": {
+    "once": "Keine",
+    "monthly": "Monatlich",
+    "quarterly": "Vierteljährlich",
+    "half_yearly": "Halbjährlich",
+    "yearly": "Jährlich"
+  },
+  "reviewerNames": "Prüfer: {{name}} +{{formattedCount}}"
 }

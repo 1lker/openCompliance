@@ -789,7 +789,8 @@
     },
     "offboardingOverdue": "Desligamento atrasado",
     "accessReviewAssigned": "Análise de acesso atribuída",
-    "accessReviewOverdue": "Análise de acesso atrasada"
+    "accessReviewOverdue": "Análise de acesso atrasada",
+    "accessReviewNotStarted": "Análise de acesso agendada não iniciada"
   },
   "inbox": {
     "selectNotification": "Selecione uma notificação para lê-la aqui.",
@@ -1942,7 +1943,8 @@
     "work_digest": "Resumo do seu trabalho: {{title}}",
     "offboarding_overdue": "O desligamento de {{title}} está atrasado",
     "access_review_assigned": "Análise de acesso atribuída a você: {{title}}",
-    "access_review_overdue": "Análise de acesso atrasada: {{title}}"
+    "access_review_overdue": "Análise de acesso atrasada: {{title}}",
+    "access_review_not_started": "Análise de acesso agendada não iniciada: {{title}}"
   },
   "mention": {
     "control": "{{author}} mencionou você em um comentário sobre o controle {{title}}.",

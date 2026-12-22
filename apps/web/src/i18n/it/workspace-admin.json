@@ -1867,6 +1867,7 @@
     "accessReviewLeft_other": "{{value}} account rimasti",
     "accessReviewLeft_many": "{{value}} account rimasti",
     "accessReviewReady": "Pronto per la convalida",
+    "accessReviewNoSigner": "Serve un altro responsabile per la convalida",
     "overdueAcknowledgements": "{{value}} in ritardo",
     "start": {
       "openAudit": "Apri incarico",

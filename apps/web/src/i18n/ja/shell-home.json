@@ -771,7 +771,8 @@
     },
     "offboardingOverdue": "退職手続きの期限超過",
     "accessReviewAssigned": "アクセス権レビューの割り当て",
-    "accessReviewOverdue": "アクセス権レビューの期限超過"
+    "accessReviewOverdue": "アクセス権レビューの期限超過",
+    "accessReviewNotStarted": "予定されたアクセス権レビューが未開始"
   },
   "inbox": {
     "selectNotification": "通知を選択すると、ここに表示されます。",
@@ -1906,7 +1907,8 @@
     "work_digest": "作業ダイジェスト：{{title}}",
     "offboarding_overdue": "{{title}}の退職手続きが期限を過ぎています",
     "access_review_assigned": "アクセス権レビューの担当になりました：{{title}}",
-    "access_review_overdue": "期限を過ぎたアクセス権レビュー：{{title}}"
+    "access_review_overdue": "期限を過ぎたアクセス権レビュー：{{title}}",
+    "access_review_not_started": "予定されたアクセス権レビューが未開始：{{title}}"
   },
   "mention": {
     "control": "{{author}}さんが管理策「{{title}}」のコメントであなたに言及しました。",

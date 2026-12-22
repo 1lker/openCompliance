@@ -1867,6 +1867,7 @@
     "accessReviewLeft_other": "{{value}} comptes restants",
     "accessReviewLeft_many": "{{value}} comptes restants",
     "accessReviewReady": "Prête à valider",
+    "accessReviewNoSigner": "Un autre responsable doit valider",
     "overdueAcknowledgements": "{{value}} en retard",
     "start": {
       "openAudit": "Ouvrir la mission",

@@ -789,7 +789,8 @@
     },
     "offboardingOverdue": "Baja vencida",
     "accessReviewAssigned": "Revisión de accesos asignada",
-    "accessReviewOverdue": "Revisión de accesos vencida"
+    "accessReviewOverdue": "Revisión de accesos vencida",
+    "accessReviewNotStarted": "Revisión de accesos programada sin iniciar"
   },
   "inbox": {
     "selectNotification": "Seleccione una notificación para leerla aquí.",
@@ -1942,7 +1943,8 @@
     "work_digest": "Resumen de su trabajo: {{title}}",
     "offboarding_overdue": "Ha vencido el plazo para la baja de {{title}}",
     "access_review_assigned": "Revisión de accesos asignada a usted: {{title}}",
-    "access_review_overdue": "Revisión de accesos vencida: {{title}}"
+    "access_review_overdue": "Revisión de accesos vencida: {{title}}",
+    "access_review_not_started": "Revisión de accesos programada sin iniciar: {{title}}"
   },
   "mention": {
     "control": "{{author}} le mencionó en un comentario sobre el control {{title}}.",

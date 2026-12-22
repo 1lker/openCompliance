@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 struct Configs(Extensions);
 
-pub(super) fn registry(extensions: &Extensions) -> Box<dyn Inventory> {
+pub(crate) fn registry(extensions: &Extensions) -> Box<dyn Inventory> {
     Box::new(Configs(extensions.clone()))
 }
 

@@ -771,7 +771,8 @@
       "hintGoogle": "Kullanıcı adı olarak tam adresinizi, parola olarak bir uygulama parolası kullanın (2 Adımlı Doğrulama gerekir).",
       "hintMicrosoft": "Microsoft, Aralık 2026 sonundan itibaren SMTP için parolayla girişi varsayılan olarak kapatıyor; bir yöneticinin bu posta kutusu için SMTP AUTH'u açması gerekir.",
       "hintSes": "AWS erişim anahtarlarınızı değil, SES konsolundaki SMTP kimlik bilgilerini kullanın."
-    }
+    },
+    "accessReviewNotStarted": "Planlanan erişim incelemesi başlamadı"
   },
   "inbox": {
     "selectNotification": "Burada okumak için bir bildirim seçin.",
@@ -1906,7 +1907,8 @@
     "offboarding_overdue": "İşten ayrılma işlemleri gecikti: {{title}}",
     "access_review_assigned": "Erişim incelemesi size atandı: {{title}}",
     "access_review_overdue": "Erişim incelemesi gecikti: {{title}}",
-    "work_digest": "İş özetiniz: {{title}}"
+    "work_digest": "İş özetiniz: {{title}}",
+    "access_review_not_started": "Planlanan erişim incelemesi başlamadı: {{title}}"
   },
   "mention": {
     "control": "{{author}} şu kontrol ile ilgili bir yorumda sizden bahsetti: {{title}}.",

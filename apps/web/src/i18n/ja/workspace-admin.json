@@ -1829,6 +1829,7 @@
     "accessReviewLeft_one": "残り{{value}}アカウント",
     "accessReviewLeft_other": "残り{{value}}アカウント",
     "accessReviewReady": "最終承認待ち",
+    "accessReviewNoSigner": "最終承認には別の管理者が必要です",
     "overdueAcknowledgements": "期限超過{{value}}件",
     "start": {
       "openAudit": "監査を開く",

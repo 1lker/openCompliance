@@ -2,6 +2,7 @@ import { translate } from "../i18n/privacy";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError, isControlDate, requestControlPayload } from "../controls/transport";
 import type { components } from "../generated/schema";
+import { isDraftingSource } from "../ai-drafting/transport";
 import { isPersonOf } from "../people/personRecord";
 import { parseContentDispositionFilename } from "../policies/transport";
 import { ApiError, errorCodeFromPayload } from "../shared/apiError";
@@ -27,7 +28,7 @@ const answersPath = "/api/questionnaire-answers";
 const STATUSES = ["open", "completed"] as const satisfies readonly SecurityQuestionnaireStatus[];
 const STATES = ["open", "suggested", "drafted", "approved"] as const satisfies readonly SecurityQuestionState[];
 const SHEET_PROBLEMS = ["unreadable", "no_questions", "text_too_long"] as const satisfies readonly NonNullable<SheetPreview["problem"]>[];
-const SOURCES = ["library", "policy"] as const satisfies readonly NonNullable<SecurityQuestion["source"]>[];
+const SOURCES = ["library", "policy", "draft"] as const satisfies readonly NonNullable<SecurityQuestion["source"]>[];
 
 function isId(value: unknown): value is string {
   return typeof value === "string" && /^[1-9][0-9]{0,18}$/.test(value);
@@ -64,6 +65,11 @@ function isQuestion(value: unknown): value is SecurityQuestion {
     && (isAbsent(value.sourcePolicyId) || isId(value.sourcePolicyId))
     && (isAbsent(value.sourcePolicyRevision) || isPositiveSafeInteger(value.sourcePolicyRevision))
     && (isAbsent(value.sourceTitle) || isNonBlankString(value.sourceTitle))
+    && Array.isArray(value.matchedTopics) && value.matchedTopics.every(isNonBlankString)
+    && (value.source === "draft"
+      ? Array.isArray(value.draftSources) && value.draftSources.every(isDraftingSource)
+      : isAbsent(value.draftSources))
+    && (isAbsent(value.answerLanguage) || isNonBlankString(value.answerLanguage))
     && isNonNegativeSafeInteger(value.revision)
     && (isAbsent(value.updatedBy) || isPerson(value.updatedBy))
     && (isAbsent(value.updatedAt) || isTimestamp(value.updatedAt));
@@ -100,6 +106,11 @@ function decodeDetail(payload: Record<string, unknown>): QuestionnaireDetail {
     throw new Error("Invalid security questionnaire");
   }
   return { questionnaire, questions };
+}
+
+function decodeFilled(payload: Record<string, unknown>): QuestionnaireDetail & { filled: number } {
+  if (!isNonNegativeSafeInteger(payload.filled)) throw new Error("Invalid suggestions");
+  return { ...decodeDetail(payload), filled: payload.filled };
 }
 
 function body(access: WorkspaceAccess, method: "POST" | "PUT", input: object, signal: AbortSignal): RequestInit {
@@ -148,9 +159,14 @@ export async function answerQuestion(access: WorkspaceAccess, id: string, positi
 export async function suggestAnswers(access: WorkspaceAccess, id: string,
   signal: AbortSignal): Promise<QuestionnaireDetail & { filled: number }> {
   const path = `${questionnairesPath}/${encodeURIComponent(id)}/suggestions`;
-  const payload = await requestControlPayload(path, access, body(access, "POST", {}, signal));
-  if (!isNonNegativeSafeInteger(payload.filled)) throw new Error("Invalid suggestions");
-  return { ...decodeDetail(payload), filled: payload.filled };
+  return decodeFilled(await requestControlPayload(path, access, body(access, "POST", {}, signal)));
+}
+
+/** Drafts one unanswered question with the workspace's AI model; `filled` is 0 when no record matches it. */
+export async function draftQuestion(access: WorkspaceAccess, id: string, position: number, revision: number,
+  signal: AbortSignal): Promise<QuestionnaireDetail & { filled: number }> {
+  const path = `${questionnairesPath}/${encodeURIComponent(id)}/questions/${position}/draft`;
+  return decodeFilled(await requestControlPayload(path, access, body(access, "POST", { revision }, signal)));
 }
 
 export async function completeQuestionnaire(access: WorkspaceAccess, id: string, signal: AbortSignal): Promise<QuestionnaireDetail> {

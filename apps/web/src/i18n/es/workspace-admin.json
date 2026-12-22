@@ -1867,6 +1867,7 @@
     "accessReviewLeft_other": "Quedan {{value}} cuentas",
     "accessReviewLeft_many": "Quedan {{value}} cuentas",
     "accessReviewReady": "Lista para el visto bueno",
+    "accessReviewNoSigner": "Falta otro responsable para el visto bueno",
     "overdueAcknowledgements": "{{value}} vencidos",
     "start": {
       "openAudit": "Abrir auditoría",

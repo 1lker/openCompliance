@@ -94,6 +94,7 @@ export function FindingsFilterBar({
         isLabelHidden
         placeholder={t("searchFindings")}
         type="search"
+        startIcon="search"
         value={route.q}
         onChange={(value) => onSearchChange(normalizeFindingsSearch(value))}
       />

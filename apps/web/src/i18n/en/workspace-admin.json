@@ -1829,6 +1829,7 @@
     "accessReviewLeft_one": "{{value}} account left",
     "accessReviewLeft_other": "{{value}} accounts left",
     "accessReviewReady": "Ready to sign off",
+    "accessReviewNoSigner": "Needs another manager to sign off",
     "overdueAcknowledgements": "{{value}} overdue",
     "start": {
       "openAudit": "Open engagement",

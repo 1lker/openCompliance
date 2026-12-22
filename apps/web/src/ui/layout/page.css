@@ -1874,6 +1874,17 @@ ol.oc-rows {
   flex: 2 1 0;
 }
 
+/* Several facts in it (linked records) wrap as well, instead of counting as cut. */
+.oc-list-row-column[data-size="reason"] .oc-facts-line {
+  inline-size: auto;
+  flex-wrap: wrap;
+}
+
+.oc-list-row-column[data-size="reason"] .oc-facts-line > * {
+  min-inline-size: 0;
+  white-space: normal;
+}
+
 .oc-list-row-column[data-size="content"] {
   flex: 0 1 auto;
 }
