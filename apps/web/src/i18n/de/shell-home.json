@@ -455,6 +455,7 @@
     "everyCheckPasses": "Alle Prüfungen bestanden",
     "checks": "Prüfungen",
     "checked": "Geprüft",
+    "oldestResult": "Ältestes Ergebnis",
     "openEvidence": "Nachweise öffnen",
     "frameworkCountsLoaded": "Anzahl der Regelwerke geladen",
     "frameworkCountsNotAvailable": "Anzahl der Regelwerke nicht verfügbar",
