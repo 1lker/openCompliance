@@ -1,0 +1,150 @@
+{
+  "title": "Documentos SOC 2",
+  "actions": {
+    "cancel": "Cancelar",
+    "save": "Salvar",
+    "edit": "Editar"
+  },
+  "state": {
+    "draft": "Rascunho",
+    "approved": "Aprovado",
+    "signed": "Assinado"
+  },
+  "kind": {
+    "systemDescription": "Descrição do sistema",
+    "managementAssertion": "Declaração da administração",
+    "bridgeLetter": "Carta ponte"
+  },
+  "kindHint": {
+    "systemDescription": "O sistema coberto pelo relatório: serviços, infraestrutura, pessoas, dados e fornecedores.",
+    "managementAssertion": "A declaração da própria administração sobre a descrição e os controles.",
+    "bridgeLetter": "Para clientes: o período entre o último relatório tipo 2 e hoje."
+  },
+  "reportType": {
+    "label": "Tipo de relatório",
+    "type1": "SOC 2 Type 1",
+    "type2": "SOC 2 Type 2"
+  },
+  "list": {
+    "document": "Documento",
+    "changed": "Alterado em <date/>",
+    "toFill_one": "{{value}} lacuna a preencher",
+    "toFill_many": "{{value}} lacunas a preencher",
+    "toFill_other": "{{value}} lacunas a preencher",
+    "empty": "Nenhum documento SOC 2",
+    "emptyHint": "Um novo documento parte do escopo, dos fornecedores, das políticas e dos controles registrados e marca o que falta.",
+    "emptyReader": "Os documentos aparecem aqui quando alguém que gerencia o programa cria um.",
+    "pages": "Páginas de documentos SOC 2",
+    "pageFailed": "Não foi possível carregar mais documentos",
+    "loading": "Carregando documentos SOC 2",
+    "failed": "Não foi possível carregar os documentos SOC 2"
+  },
+  "create": {
+    "title": "Novo documento",
+    "submit": "Criar rascunho",
+    "done": "Rascunho criado",
+    "document": "Documento",
+    "kind": "O que redigir",
+    "audit": "Auditoria",
+    "auditHint": "Preenche o período e a empresa de auditoria e limita o rascunho ao escopo da auditoria.",
+    "noAudit": "Nenhuma auditoria",
+    "auditsLoading": "Carregando auditorias",
+    "auditsFailed": "Não foi possível carregar as auditorias. Você pode inserir os dados manualmente."
+  },
+  "details": {
+    "report": "Dados do relatório",
+    "emptyHint": "Um campo vazio é marcado como faltante no rascunho.",
+    "signatory": "Assina pela administração",
+    "title": "Título",
+    "companyName": "Nome da empresa",
+    "auditorFirm": "Empresa de auditoria",
+    "asOf": "Data-base do relatório",
+    "period": "Período de auditoria",
+    "periodFrom": "Início do período",
+    "periodThrough": "Fim do período",
+    "reportDate": "Data do relatório",
+    "bridgeThrough": "A carta cobre até",
+    "signatoryName": "Nome",
+    "signatoryTitle": "Cargo",
+    "edit": "Editar dados",
+    "fill": "Preencher dados",
+    "saved": "Dados salvos"
+  },
+  "section": {
+    "next": "Preencher próxima lacuna",
+    "saveNext": "Salvar e ir para a próxima lacuna",
+    "edit": "Editar {{section}}",
+    "text": "Texto",
+    "saved": "Seção salva",
+    "recorded": "Segundo seus registros atuais",
+    "recordedHint": "Seus registros mudaram depois que esta seção foi escrita. Ao salvar, o texto acima é mantido.",
+    "useRecorded": "Usar este texto",
+    "recordsDiffer": "Seus registros mudaram depois desta redação.",
+    "changed_one": "Registros alterados em {{value}} seção",
+    "changed_many": "Registros alterados em {{value}} seções",
+    "changed_other": "Registros alterados em {{value}} seções",
+    "changedHint": "Edite uma seção marcada para comparar o texto com os registros atuais."
+  },
+  "approve": {
+    "open": "Aprovar",
+    "title": "Aprovar documento",
+    "submit": "Aprovar documento",
+    "body": "Você aprova a revisão {{revision}} como texto da própria administração. Seu nome e o horário são registrados. Uma edição posterior exige nova aprovação.",
+    "ownRevision": "Você escreveu esta revisão. Peça a outra pessoa que a aprove ou confirme que a aprova sem mais ninguém.",
+    "alone": "Aprovar sem um aprovador independente",
+    "aloneHint": "O histórico mostra que o autor a aprovou.",
+    "aloneMark": "Aprovada pelo autor",
+    "done": "Documento aprovado"
+  },
+  "signed": {
+    "title": "Cópias assinadas",
+    "add": "Adicionar cópia assinada",
+    "submit": "Adicionar cópia assinada",
+    "done": "Cópia assinada adicionada",
+    "empty": "Nenhuma cópia assinada",
+    "emptyDraft": "Depois que o documento for aprovado, baixe-o, obtenha a assinatura e adicione o arquivo aqui.",
+    "emptyApproved": "Baixe o documento, obtenha a assinatura e adicione o arquivo aqui. Ele fica nos documentos de evidência."
+  },
+  "revision": {
+    "history": "Histórico",
+    "number": "Revisão {{revision}}",
+    "earlier": "Você está lendo a revisão {{revision}}, uma versão anterior",
+    "openCurrent": "Abrir a atual"
+  },
+  "record": {
+    "navigation": "Navegação dos documentos SOC 2",
+    "sections": "Seções do documento",
+    "notFound": "Documento SOC 2 não encontrado",
+    "back": "Voltar aos documentos SOC 2",
+    "loading": "Carregando documento SOC 2",
+    "failed": "Não foi possível carregar o documento",
+    "refreshFailed": "Não foi possível atualizar o documento",
+    "more": "Mais ações do documento",
+    "audit": "Auditoria",
+    "gaps": "Lacunas a preencher",
+    "changedBy": "Última alteração",
+    "approvedBy": "Aprovado por"
+  },
+  "download": {
+    "word": "Baixar Word",
+    "pdf": "Baixar PDF",
+    "done": "Documento baixado",
+    "failed": "Não foi possível baixar o documento. Tente novamente."
+  },
+  "problem": {
+    "title": "Insira um título.",
+    "tooLong": "Use no máximo {{limit}} caracteres.",
+    "periodOrder": "O período termina antes de começar.",
+    "future": "Esta data está no futuro.",
+    "beforePeriodEnd": "O relatório tem data anterior ao fim do período.",
+    "afterPeriodEnd": "A carta deve cobrir pelo menos um dia após o período.",
+    "section": "Escreva o texto desta seção.",
+    "sectionTooLong": "Use no máximo {{limit}} caracteres."
+  },
+  "refusal": {
+    "changed": "Alguém alterou este documento nesse meio-tempo. Copie seu texto, feche o formulário e recarregue a página.",
+    "invalid": "Os dados não foram aceitos. Verifique as datas e o texto e tente novamente.",
+    "incomplete": "O documento ainda tem lacunas. Preencha-as antes de aprovar.",
+    "failed": "Não foi possível salvar. Tente novamente."
+  }
+}

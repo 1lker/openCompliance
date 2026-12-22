@@ -1,0 +1,150 @@
+{
+  "title": "Documents SOC 2",
+  "actions": {
+    "cancel": "Annuler",
+    "save": "Enregistrer",
+    "edit": "Modifier"
+  },
+  "state": {
+    "draft": "Brouillon",
+    "approved": "Approuvé",
+    "signed": "Signé"
+  },
+  "kind": {
+    "systemDescription": "Description du système",
+    "managementAssertion": "Déclaration de la direction",
+    "bridgeLetter": "Lettre de transition"
+  },
+  "kindHint": {
+    "systemDescription": "Le système couvert par le rapport : services, infrastructure, personnes, données et prestataires.",
+    "managementAssertion": "La déclaration de la direction elle-même sur la description et les contrôles.",
+    "bridgeLetter": "Pour les clients : la période entre le dernier rapport de type 2 et aujourd’hui."
+  },
+  "reportType": {
+    "label": "Type de rapport",
+    "type1": "SOC 2 Type 1",
+    "type2": "SOC 2 Type 2"
+  },
+  "list": {
+    "document": "Document",
+    "changed": "Modifié le <date/>",
+    "toFill_one": "{{value}} lacune à combler",
+    "toFill_many": "{{value}} lacunes à combler",
+    "toFill_other": "{{value}} lacunes à combler",
+    "empty": "Aucun document SOC 2",
+    "emptyHint": "Un nouveau document part du périmètre, des fournisseurs, des politiques et des contrôles enregistrés, et signale ce qui manque.",
+    "emptyReader": "Les documents apparaissent ici dès qu’un responsable du programme en crée un.",
+    "pages": "Pages des documents SOC 2",
+    "pageFailed": "Impossible de charger d’autres documents",
+    "loading": "Chargement des documents SOC 2",
+    "failed": "Impossible de charger les documents SOC 2"
+  },
+  "create": {
+    "title": "Nouveau document",
+    "submit": "Créer le brouillon",
+    "done": "Brouillon créé",
+    "document": "Document",
+    "kind": "Document à rédiger",
+    "audit": "Audit",
+    "auditHint": "Renseigne la période et le cabinet d’audit, et limite le brouillon au périmètre de l’audit.",
+    "noAudit": "Aucun audit",
+    "auditsLoading": "Chargement des audits",
+    "auditsFailed": "Impossible de charger les audits. Vous pouvez saisir les informations vous-même."
+  },
+  "details": {
+    "report": "Informations sur le rapport",
+    "emptyHint": "Un champ laissé vide est signalé comme manquant dans le brouillon.",
+    "signatory": "Signataire pour la direction",
+    "title": "Titre",
+    "companyName": "Nom de l’entreprise",
+    "auditorFirm": "Cabinet d’audit",
+    "asOf": "Date d’arrêté du rapport",
+    "period": "Période d’audit",
+    "periodFrom": "Début de la période",
+    "periodThrough": "Fin de la période",
+    "reportDate": "Date du rapport",
+    "bridgeThrough": "Lettre valable jusqu’au",
+    "signatoryName": "Nom",
+    "signatoryTitle": "Fonction",
+    "edit": "Modifier les informations",
+    "fill": "Compléter les informations",
+    "saved": "Informations enregistrées"
+  },
+  "section": {
+    "next": "Combler la lacune suivante",
+    "saveNext": "Enregistrer et passer à la lacune suivante",
+    "edit": "Modifier {{section}}",
+    "text": "Texte",
+    "saved": "Section enregistrée",
+    "recorded": "D’après vos enregistrements actuels",
+    "recordedHint": "Vos enregistrements ont changé depuis la rédaction de cette section. L’enregistrement conserve le texte ci-dessus.",
+    "useRecorded": "Utiliser ce texte",
+    "recordsDiffer": "Vos enregistrements ont changé depuis la rédaction.",
+    "changed_one": "Enregistrements modifiés pour {{value}} section",
+    "changed_many": "Enregistrements modifiés pour {{value}} sections",
+    "changed_other": "Enregistrements modifiés pour {{value}} sections",
+    "changedHint": "Modifiez une section signalée pour comparer son texte aux enregistrements actuels."
+  },
+  "approve": {
+    "open": "Approuver",
+    "title": "Approuver le document",
+    "submit": "Approuver le document",
+    "body": "Vous approuvez la révision {{revision}} comme texte de la direction. Votre nom et l’heure sont enregistrés. Toute modification ultérieure exige une nouvelle approbation.",
+    "ownRevision": "Vous avez rédigé cette révision. Demandez l’approbation de quelqu’un d’autre ou confirmez que vous l’approuvez seul.",
+    "alone": "Approuver sans approbateur indépendant",
+    "aloneHint": "L’historique indique que l’auteur l’a approuvée.",
+    "aloneMark": "Approuvée par son auteur",
+    "done": "Document approuvé"
+  },
+  "signed": {
+    "title": "Exemplaires signés",
+    "add": "Ajouter l’exemplaire signé",
+    "submit": "Ajouter l’exemplaire signé",
+    "done": "Exemplaire signé ajouté",
+    "empty": "Aucun exemplaire signé",
+    "emptyDraft": "Une fois le document approuvé, téléchargez-le, faites-le signer et ajoutez le fichier ici.",
+    "emptyApproved": "Téléchargez le document, faites-le signer et ajoutez le fichier ici. Il est conservé dans les documents de preuve."
+  },
+  "revision": {
+    "history": "Historique",
+    "number": "Révision {{revision}}",
+    "earlier": "Vous lisez la révision {{revision}}, une version antérieure",
+    "openCurrent": "Ouvrir la version actuelle"
+  },
+  "record": {
+    "navigation": "Navigation des documents SOC 2",
+    "sections": "Sections du document",
+    "notFound": "Document SOC 2 introuvable",
+    "back": "Retour aux documents SOC 2",
+    "loading": "Chargement du document SOC 2",
+    "failed": "Impossible de charger le document",
+    "refreshFailed": "Impossible d’actualiser le document",
+    "more": "Autres actions sur le document",
+    "audit": "Audit",
+    "gaps": "Lacunes à combler",
+    "changedBy": "Dernière modification",
+    "approvedBy": "Approuvé par"
+  },
+  "download": {
+    "word": "Télécharger en Word",
+    "pdf": "Télécharger en PDF",
+    "done": "Document téléchargé",
+    "failed": "Impossible de télécharger le document. Réessayez."
+  },
+  "problem": {
+    "title": "Saisissez un titre.",
+    "tooLong": "Utilisez {{limit}} caractères au maximum.",
+    "periodOrder": "La période se termine avant son début.",
+    "future": "Cette date est dans le futur.",
+    "beforePeriodEnd": "Le rapport est daté d’avant la fin de sa période.",
+    "afterPeriodEnd": "La lettre doit couvrir au moins un jour après la période.",
+    "section": "Rédigez le texte de cette section.",
+    "sectionTooLong": "Utilisez {{limit}} caractères au maximum."
+  },
+  "refusal": {
+    "changed": "Quelqu’un a modifié ce document entre-temps. Copiez votre texte, fermez ce formulaire et rechargez la page.",
+    "invalid": "Les informations n’ont pas été acceptées. Vérifiez les dates et le texte, puis réessayez.",
+    "incomplete": "Le document comporte encore des lacunes. Comblez-les avant de l’approuver.",
+    "failed": "L’enregistrement a échoué. Réessayez."
+  }
+}

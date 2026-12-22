@@ -1,6 +1,6 @@
 //! OpenAPI paths for access reviews, audit engagements, vendors, incidents, governance, privacy, and retention.
 
-use open_compliance_audit::{cookies, workspace_export_jobs};
+use open_compliance_audit::{cookies, soc2_documents, workspace_export_jobs};
 
 use crate::{
     access_reviews, audit_engagement, data_subject_requests, evidence_retention, gdpr_profile,
@@ -115,6 +115,13 @@ define_openapi! {
         platform_migration::routes::run,
         platform_migration::routes::detail,
         audit_engagement::governance_records::raise_nonconformity,
+        soc2_documents::list,
+        soc2_documents::create,
+        soc2_documents::read,
+        soc2_documents::revise,
+        soc2_documents::approve,
+        soc2_documents::add_signed_copy,
+        soc2_documents::export,
         governance::cadence::read,
         governance::cadence::update,
         governance::internal_audits::list,

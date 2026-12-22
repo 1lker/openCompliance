@@ -1,0 +1,150 @@
+{
+  "title": "Documentos SOC 2",
+  "actions": {
+    "cancel": "Cancelar",
+    "save": "Guardar",
+    "edit": "Editar"
+  },
+  "state": {
+    "draft": "Borrador",
+    "approved": "Aprobado",
+    "signed": "Firmado"
+  },
+  "kind": {
+    "systemDescription": "Descripción del sistema",
+    "managementAssertion": "Declaración de la dirección",
+    "bridgeLetter": "Carta puente"
+  },
+  "kindHint": {
+    "systemDescription": "El sistema que cubre el informe: servicios, infraestructura, personas, datos y proveedores.",
+    "managementAssertion": "La declaración propia de la dirección sobre la descripción y los controles.",
+    "bridgeLetter": "Para clientes: el tiempo entre el último informe de tipo 2 y hoy."
+  },
+  "reportType": {
+    "label": "Tipo de informe",
+    "type1": "SOC 2 Tipo 1",
+    "type2": "SOC 2 Tipo 2"
+  },
+  "list": {
+    "document": "Documento",
+    "changed": "Modificado <date/>",
+    "toFill_one": "{{value}} dato por completar",
+    "toFill_many": "{{value}} datos por completar",
+    "toFill_other": "{{value}} datos por completar",
+    "empty": "No hay documentos SOC 2",
+    "emptyHint": "Un documento nuevo parte del alcance, los proveedores, las políticas y los controles registrados, y marca lo que falta.",
+    "emptyReader": "Los documentos aparecen aquí cuando alguien que gestiona el programa crea uno.",
+    "pages": "Páginas de documentos SOC 2",
+    "pageFailed": "No se pudieron cargar más documentos",
+    "loading": "Cargando documentos SOC 2",
+    "failed": "No se pudieron cargar los documentos SOC 2"
+  },
+  "create": {
+    "title": "Nuevo documento",
+    "submit": "Crear borrador",
+    "done": "Borrador creado",
+    "document": "Documento",
+    "kind": "Qué redactar",
+    "audit": "Auditoría",
+    "auditHint": "Completa el período y la firma de auditoría, y limita el borrador al alcance de la auditoría.",
+    "noAudit": "Sin auditoría",
+    "auditsLoading": "Cargando auditorías",
+    "auditsFailed": "No se pudieron cargar las auditorías. Puede introducir los datos usted mismo."
+  },
+  "details": {
+    "report": "Datos del informe",
+    "emptyHint": "Un campo vacío se marca como pendiente en el borrador.",
+    "signatory": "Firma por la dirección",
+    "title": "Título",
+    "companyName": "Nombre de la empresa",
+    "auditorFirm": "Firma de auditoría",
+    "asOf": "Fecha de referencia del informe",
+    "period": "Período de auditoría",
+    "periodFrom": "Inicio del período",
+    "periodThrough": "Fin del período",
+    "reportDate": "Fecha del informe",
+    "bridgeThrough": "La carta cubre hasta",
+    "signatoryName": "Nombre",
+    "signatoryTitle": "Cargo",
+    "edit": "Editar datos",
+    "fill": "Completar datos",
+    "saved": "Datos guardados"
+  },
+  "section": {
+    "next": "Completar el siguiente dato",
+    "saveNext": "Guardar e ir al siguiente dato",
+    "edit": "Editar {{section}}",
+    "text": "Texto",
+    "saved": "Sección guardada",
+    "recorded": "Según sus registros actuales",
+    "recordedHint": "Sus registros cambiaron después de escribir esta sección. Al guardar se conserva el texto de arriba.",
+    "useRecorded": "Usar este texto",
+    "recordsDiffer": "Sus registros cambiaron después de escribir esto.",
+    "changed_one": "Cambiaron los registros de {{value}} sección",
+    "changed_many": "Cambiaron los registros de {{value}} secciones",
+    "changed_other": "Cambiaron los registros de {{value}} secciones",
+    "changedHint": "Edite una sección marcada para comparar su texto con los registros actuales."
+  },
+  "approve": {
+    "open": "Aprobar",
+    "title": "Aprobar documento",
+    "submit": "Aprobar documento",
+    "body": "Aprueba la revisión {{revision}} como texto propio de la dirección. Se registran su nombre y la hora. Un cambio posterior requiere una nueva aprobación.",
+    "ownRevision": "Usted escribió esta revisión. Pida a otra persona que la apruebe o confirme que la aprueba sin nadie más.",
+    "alone": "Aprobar sin un aprobador independiente",
+    "aloneHint": "El historial muestra que la aprobó su autor.",
+    "aloneMark": "Aprobada por su autor",
+    "done": "Documento aprobado"
+  },
+  "signed": {
+    "title": "Copias firmadas",
+    "add": "Añadir copia firmada",
+    "submit": "Añadir copia firmada",
+    "done": "Copia firmada añadida",
+    "empty": "No hay copia firmada",
+    "emptyDraft": "Cuando el documento esté aprobado, descárguelo, haga que lo firmen y añada el archivo aquí.",
+    "emptyApproved": "Descargue el documento, haga que lo firmen y añada el archivo aquí. Se guarda en los documentos de evidencia."
+  },
+  "revision": {
+    "history": "Historial",
+    "number": "Revisión {{revision}}",
+    "earlier": "Está leyendo la revisión {{revision}}, una versión anterior",
+    "openCurrent": "Abrir la actual"
+  },
+  "record": {
+    "navigation": "Navegación de documentos SOC 2",
+    "sections": "Secciones del documento",
+    "notFound": "Documento SOC 2 no encontrado",
+    "back": "Volver a los documentos SOC 2",
+    "loading": "Cargando documento SOC 2",
+    "failed": "No se pudo cargar el documento",
+    "refreshFailed": "No se pudo actualizar el documento",
+    "more": "Más acciones del documento",
+    "audit": "Auditoría",
+    "gaps": "Datos por completar",
+    "changedBy": "Último cambio",
+    "approvedBy": "Aprobado por"
+  },
+  "download": {
+    "word": "Descargar Word",
+    "pdf": "Descargar PDF",
+    "done": "Documento descargado",
+    "failed": "No se pudo descargar el documento. Inténtelo de nuevo."
+  },
+  "problem": {
+    "title": "Introduzca un título.",
+    "tooLong": "Use {{limit}} caracteres como máximo.",
+    "periodOrder": "El período termina antes de empezar.",
+    "future": "Esta fecha es futura.",
+    "beforePeriodEnd": "El informe tiene fecha anterior al fin de su período.",
+    "afterPeriodEnd": "La carta debe cubrir al menos un día después del período.",
+    "section": "Escriba el texto de esta sección.",
+    "sectionTooLong": "Use {{limit}} caracteres como máximo."
+  },
+  "refusal": {
+    "changed": "Alguien cambió este documento mientras tanto. Copie su texto, cierre el formulario y recargue la página.",
+    "invalid": "No se aceptaron los datos. Revise las fechas y el texto e inténtelo de nuevo.",
+    "incomplete": "El documento aún tiene datos por completar. Complételos antes de aprobarlo.",
+    "failed": "No se pudo guardar. Inténtelo de nuevo."
+  }
+}

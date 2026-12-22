@@ -7,6 +7,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- SOC 2 documents under Audits: start a system description, a management assertion or a bridge letter from the
+  recorded scope, vendors, policies, responsibilities and controls. The draft marks everything that is not recorded and
+  every conclusion that is management's to make, and cannot be approved while a mark is left. Download it as Word or
+  PDF, and keep the signed file as an evidence document. Upgrade applies migration `0588_soc2_documents`.
 - Access reviews reach the reviewer: an open review is in their My work and work digest, they are told when it is
   assigned to them and when it is overdue, and a finished review asks the program managers who may sign it off.
   Upgrade applies migration `0579_access_review_notices`.

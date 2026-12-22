@@ -1,0 +1,53 @@
+import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
+import { Text } from "@astryxdesign/core/Text";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import type { WorkspaceAccess } from "../api";
+import type { ApiError } from "../shared/apiError";
+import { formatCount } from "../ui/format";
+import { FormDialog } from "../ui/overlay/Dialogs";
+import { approveSoc2Document, OwnRevisionError, type Soc2Document } from "./transport";
+import { useDocumentWrite } from "./useDocumentWrite";
+
+/** Approves the revision shown. Someone who wrote it says that no one else approved it. */
+export default function ApproveDialog({ access, document, onClose, onSaved, onAccessChange }: {
+  access: WorkspaceAccess;
+  document: Soc2Document;
+  onClose: () => void;
+  onSaved: (document: Soc2Document) => void;
+  onAccessChange: (error?: ApiError) => void;
+}) {
+  const { t } = useTranslation("soc2-documents");
+  const [isOwn, setIsOwn] = useState(document.editedByYou);
+  const [singleOperator, setSingleOperator] = useState(false);
+  const write = useDocumentWrite({
+    onSaved,
+    onAccessChange,
+    onRefused: (failure) => {
+      if (!(failure instanceof OwnRevisionError)) return false;
+      setIsOwn(true);
+      return true;
+    },
+  });
+  const input = { expectedRevision: document.revision, singleOperator: isOwn && singleOperator };
+  return (
+    <FormDialog
+      title={t("approve.title")}
+      subtitle={document.title}
+      cancelLabel={t("actions.cancel")}
+      submitLabel={t("approve.submit")}
+      onClose={onClose}
+      onSubmit={() => write.run(input, (_, signal) => approveSoc2Document(access, document.id, input, signal))}
+      isSubmitting={write.busy}
+      isDirty={singleOperator}
+      error={write.error || undefined}
+      disabledReason={isOwn && !singleOperator ? t("approve.ownRevision") : undefined}
+    >
+      <Text>{t("approve.body", { revision: formatCount(document.revision) })}</Text>
+      {isOwn && (
+        <CheckboxInput label={t("approve.alone")} description={t("approve.aloneHint")} value={singleOperator}
+          isDisabled={write.busy} onChange={setSingleOperator} />
+      )}
+    </FormDialog>
+  );
+}

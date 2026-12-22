@@ -17,4 +17,12 @@ Inspect the pinned records, team and dates before choosing **Release to audit te
 
 **Home** shows the next audit with its days left and the requests waiting on you. To plan the year's audits by framework, scope and dates, use the **Programme** tab in **Audits**.
 
+## Write the SOC 2 documents
+
+For a SOC 2 audit, open **Audits**, choose the **SOC 2 documents** tab, then **New document**. Pick a system description, a management assertion or a bridge letter, and the audit it belongs to. The draft uses only what the workspace has recorded, such as the scope, the vendors in use that process data, policies in force, responsibilities and controls. Everything else is marked `[Missing: …]`, and so is every conclusion that is management's to make.
+
+**Fill next gap** goes through the marks one at a time. The document cannot be approved while one is left. When records change later, the section says so and offers the new text. Each save is a new revision, and an edit after approval needs a new approval.
+
+Download the approved document as Word or PDF, have it signed, and choose **Add signed copy** to keep the signed file with the evidence documents. The text is management's own. Open Compliance does not judge it, and the opinion stays with the auditor.
+
 To rehearse both roles locally, open the [approval example](approval-example.md) and switch from Operator to Reviewer. For a handoff outside the app, see [offline verification](offline-verification.md).

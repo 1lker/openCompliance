@@ -1,0 +1,148 @@
+{
+  "title": "SOC 2 belgeleri",
+  "actions": {
+    "cancel": "İptal",
+    "save": "Kaydet",
+    "edit": "Düzenle"
+  },
+  "state": {
+    "draft": "Taslak",
+    "approved": "Onaylandı",
+    "signed": "İmzalandı"
+  },
+  "kind": {
+    "systemDescription": "Sistem açıklaması",
+    "managementAssertion": "Yönetim beyanı",
+    "bridgeLetter": "Köprü mektubu"
+  },
+  "kindHint": {
+    "systemDescription": "Raporun kapsadığı sistem: hizmetler, altyapı, kişiler, veriler ve sağlayıcılar.",
+    "managementAssertion": "Yönetimin, açıklama ve kontroller hakkındaki kendi beyanı.",
+    "bridgeLetter": "Müşteriler için: son tip 2 raporu ile bugün arasındaki dönem."
+  },
+  "reportType": {
+    "label": "Rapor türü",
+    "type1": "SOC 2 Tip 1",
+    "type2": "SOC 2 Tip 2"
+  },
+  "list": {
+    "document": "Belge",
+    "changed": "Değiştirildi: <date/>",
+    "toFill_one": "{{value}} boşluk doldurulacak",
+    "toFill_other": "{{value}} boşluk doldurulacak",
+    "empty": "SOC 2 belgesi yok",
+    "emptyHint": "Yeni belge; kayıtlı kapsam, tedarikçi, politika ve kontrollerinizle başlar ve eksikleri işaretler.",
+    "emptyReader": "Programı yöneten biri belge oluşturduğunda burada görünür.",
+    "pages": "SOC 2 belgesi sayfaları",
+    "pageFailed": "Diğer belgeler yüklenemedi",
+    "loading": "SOC 2 belgeleri yükleniyor",
+    "failed": "SOC 2 belgeleri yüklenemedi"
+  },
+  "create": {
+    "title": "Yeni belge",
+    "submit": "Taslak oluştur",
+    "done": "Taslak oluşturuldu",
+    "document": "Belge",
+    "kind": "Ne yazılacak",
+    "audit": "Denetim",
+    "auditHint": "Dönemi ve denetim firmasını doldurur, taslağı denetimin kapsamıyla sınırlar.",
+    "noAudit": "Denetim yok",
+    "auditsLoading": "Denetimler yükleniyor",
+    "auditsFailed": "Denetimler yüklenemedi. Bilgileri kendiniz girebilirsiniz."
+  },
+  "details": {
+    "report": "Rapor bilgileri",
+    "emptyHint": "Boş bıraktığınız alan taslakta eksik olarak işaretlenir.",
+    "signatory": "Yönetim adına imzalayan",
+    "title": "Başlık",
+    "companyName": "Şirket adı",
+    "auditorFirm": "Denetim firması",
+    "asOf": "Raporun esas aldığı tarih",
+    "period": "Denetim dönemi",
+    "periodFrom": "Dönem başlangıcı",
+    "periodThrough": "Dönem sonu",
+    "reportDate": "Rapor tarihi",
+    "bridgeThrough": "Mektubun kapsadığı son gün",
+    "signatoryName": "Ad",
+    "signatoryTitle": "Unvan",
+    "edit": "Bilgileri düzenle",
+    "fill": "Bilgileri tamamla",
+    "saved": "Bilgiler kaydedildi"
+  },
+  "section": {
+    "next": "Sonraki boşluğu doldur",
+    "saveNext": "Kaydet ve sonraki boşluğa geç",
+    "edit": "{{section}} bölümünü düzenle",
+    "text": "Metin",
+    "saved": "Bölüm kaydedildi",
+    "recorded": "Kayıtlarınıza göre şu an",
+    "recordedHint": "Bu bölüm yazıldıktan sonra kayıtlarınız değişti. Kaydettiğinizde yukarıdaki metin kalır.",
+    "useRecorded": "Bu metni kullan",
+    "recordsDiffer": "Bu metin yazıldıktan sonra kayıtlarınız değişti.",
+    "changed_one": "{{value}} bölümün kayıtları değişti",
+    "changed_other": "{{value}} bölümün kayıtları değişti",
+    "changedHint": "Metni şu anki kayıtlarla karşılaştırmak için işaretli bölümü düzenleyin."
+  },
+  "approve": {
+    "open": "Onayla",
+    "title": "Belgeyi onayla",
+    "submit": "Belgeyi onayla",
+    "body": "{{revision}}. revizyonu yönetimin kendi metni olarak onaylıyorsunuz. Adınız ve zaman kaydedilir. Sonraki her düzenleme yeni onay gerektirir.",
+    "ownRevision": "Bu revizyonu siz yazdınız. Başkasından onay isteyin veya tek başınıza onayladığınızı belirtin.",
+    "alone": "Bağımsız onaylayan olmadan onayla",
+    "aloneHint": "Geçmişte, yazanın onayladığı görünür.",
+    "aloneMark": "Yazanı onayladı",
+    "done": "Belge onaylandı"
+  },
+  "signed": {
+    "title": "İmzalı kopyalar",
+    "add": "İmzalı kopya ekle",
+    "submit": "İmzalı kopya ekle",
+    "done": "İmzalı kopya eklendi",
+    "empty": "İmzalı kopya yok",
+    "emptyDraft": "Belge onaylandıktan sonra indirin, imzalatın ve dosyayı buraya ekleyin.",
+    "emptyApproved": "Belgeyi indirin, imzalatın ve dosyayı buraya ekleyin. Kanıt belgelerinde saklanır."
+  },
+  "revision": {
+    "history": "Geçmiş",
+    "number": "Revizyon {{revision}}",
+    "earlier": "Eski bir sürümü okuyorsunuz: revizyon {{revision}}",
+    "openCurrent": "Güncel sürümü aç"
+  },
+  "record": {
+    "navigation": "SOC 2 belgesi gezintisi",
+    "sections": "Belge bölümleri",
+    "notFound": "SOC 2 belgesi bulunamadı",
+    "back": "SOC 2 belgelerine dön",
+    "loading": "SOC 2 belgesi yükleniyor",
+    "failed": "Belge yüklenemedi",
+    "refreshFailed": "Belge yenilenemedi",
+    "more": "Diğer belge işlemleri",
+    "audit": "Denetim",
+    "gaps": "Doldurulacak boşluk",
+    "changedBy": "Son değişiklik",
+    "approvedBy": "Onaylayan"
+  },
+  "download": {
+    "word": "Word indir",
+    "pdf": "PDF indir",
+    "done": "Belge indirildi",
+    "failed": "Belge indirilemedi. Yeniden deneyin."
+  },
+  "problem": {
+    "title": "Başlık girin.",
+    "tooLong": "En fazla {{limit}} karakter kullanın.",
+    "periodOrder": "Dönem, başlamadan önce bitiyor.",
+    "future": "Bu tarih gelecekte.",
+    "beforePeriodEnd": "Rapor tarihi dönem bitiminden önce.",
+    "afterPeriodEnd": "Mektup, dönemden sonra en az bir günü kapsamalı.",
+    "section": "Bu bölümün metnini yazın.",
+    "sectionTooLong": "En fazla {{limit}} karakter kullanın."
+  },
+  "refusal": {
+    "changed": "Bu sırada biri belgeyi değiştirdi. Metninizi kopyalayın, formu kapatın ve sayfayı yenileyin.",
+    "invalid": "Bilgiler kabul edilmedi. Tarihleri ve metni kontrol edip yeniden deneyin.",
+    "incomplete": "Belgede hâlâ boşluklar var. Onaylamadan önce doldurun.",
+    "failed": "Kaydedilemedi. Yeniden deneyin."
+  }
+}

@@ -1367,6 +1367,7 @@
   "auditsSections": "Auditbereiche",
   "program": "Programm",
   "questionnaires": "Fragebögen",
+  "soc2Documents": "SOC-2-Dokumente",
   "externalFindings": "Externe Feststellungen",
   "losesAccess_one": "verliert",
   "losesAccess_other": "verlieren",

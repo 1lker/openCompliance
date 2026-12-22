@@ -897,6 +897,13 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "isms_register_suggestion_restored",
         "ISMS register suggestion restored",
     ),
+    ("soc2_document_saved", "SOC 2 document saved"),
+    ("soc2_document_approved", "SOC 2 document approved"),
+    ("soc2_document_exported", "SOC 2 document exported"),
+    (
+        "soc2_document_signed_copy_added",
+        "Signed copy of a SOC 2 document added",
+    ),
     ("isms_register_approved", "ISMS register approved"),
     ("isms_register_exported", "ISMS register exported"),
     (

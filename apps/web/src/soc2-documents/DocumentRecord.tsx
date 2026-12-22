@@ -1,0 +1,344 @@
+import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
+import { Button } from "@astryxdesign/core/Button";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { Tab, TabList } from "@astryxdesign/core/TabList";
+import { Text } from "@astryxdesign/core/Text";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import type { WorkspaceAccess } from "../api";
+import { engagementHref } from "../audit-engagements/helpers";
+import { ControlScopeError } from "../controls/transport";
+import { documentSearch } from "../evidence-documents/route";
+import { hrefForViewSearch } from "../routes/paths";
+import { useOwnPageHeader } from "../routes/workspaceRouteContext";
+import { ApiError } from "../shared/apiError";
+import { saveBlob } from "../shared/download";
+import { withRequestTimeout } from "../shared/timeouts";
+import { DateText } from "../ui/DateText";
+import { useRecordTitle } from "../ui/documentTitle";
+import { useActionToast } from "../ui/feedback";
+import { formatCount } from "../ui/format";
+import { MarkdownText } from "../ui/forms/MarkdownEditorPreview";
+import {
+  ContentStack, EmptyState, Facts, InlineFacts, ListRow, Notice, Page, PageFailure, PageHeaderMenu, ProseMeasure, Region, Rows,
+  TextLink, useTabPanelIds,
+} from "../ui/layout";
+import { usePageHostContext } from "../ui/layout/PageHostContext";
+import { TabCount } from "../ui/layout/TabCount";
+import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { Person } from "../ui/Person";
+import { RecordNotFound } from "../ui/states";
+import { PageSkeleton } from "../ui/states/PageSkeleton";
+import { LifecycleText } from "../ui/status/LifecycleText";
+import { reachesSection } from "../workspace-session/capabilities";
+import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
+import ApproveDialog from "./ApproveDialog";
+import EditDetailsDrawer from "./EditDetailsDrawer";
+import EditSectionDrawer from "./EditSectionDrawer";
+import { gapMarks } from "./gaps";
+import { kindLabels, reportTypeLabels } from "./labels";
+import { rememberSoc2Document, soc2DocumentQuery } from "./queries";
+import { reportPeriod } from "./ReportPeriod";
+import { soc2DocumentsHref, soc2DocumentsSearch, type Soc2DocumentTab } from "./route";
+import SignedCopyDrawer from "./SignedCopyDrawer";
+import { exportSoc2Document, type Soc2Document, type Soc2Format } from "./transport";
+
+type Editor = { kind: "section"; key: string; isStep?: true } | { kind: "details" } | { kind: "approve" } | { kind: "signed" };
+
+/** What the newest revision needs next: its first gap, an approval, or the signed file. */
+function nextStep(document: Soc2Document): Editor | undefined {
+  if (document.state === "signed") return undefined;
+  if (document.state === "approved") return { kind: "signed" };
+  if (document.missingDetails.length > 0) return { kind: "details" };
+  return nextGap(document) ?? { kind: "approve" };
+}
+
+/** The first section with a gap after section `after`, starting over from the top when none follows it. */
+function nextGap(document: Soc2Document, after?: string): Editor | undefined {
+  const from = document.sections.findIndex(({ key }) => key === after) + 1;
+  const open = [...document.sections.slice(from), ...document.sections.slice(0, from)]
+    .find(({ key, gaps }) => key !== after && gaps.length > 0);
+  return open && { kind: "section", key: open.key, isStep: true };
+}
+
+/**
+ * DESIGN.md pattern 1 (record detail): one SOC 2 document as it will read, its gaps marked in the text. The one primary
+ * action is the next step: fill the next gap, approve, or add the signed copy. An earlier revision opens read-only.
+ */
+export default function DocumentRecord({ access, documentId, revision, tab, onNavigateSearch, onAccessChange }: {
+  access: WorkspaceAccess;
+  documentId: string;
+  revision: number | null;
+  tab: Soc2DocumentTab;
+  onNavigateSearch: (search: string, options?: NavigateSearchOptions) => void;
+  onAccessChange: (error?: ApiError) => void;
+}) {
+  const { t } = useTranslation("soc2-documents");
+  useOwnPageHeader(true);
+  const host = usePageHostContext();
+  const queryClient = useQueryClient();
+  const toast = useActionToast();
+  const query = useQuery(soc2DocumentQuery(access, documentId, revision));
+  const heading = useRef<HTMLHeadingElement>(null);
+  const exporting = useRef<AbortController | null>(null);
+  const [isExporting, setIsExporting] = useState(false);
+  const [editor, setEditor] = useState<Editor | null>(null);
+  const { tabId, panelId } = useTabPanelIds<Soc2DocumentTab>();
+  const document = query.data;
+  useRecordTitle(document?.title);
+  useEffect(() => () => exporting.current?.abort(), []);
+  useLayoutEffect(() => {
+    if (document) heading.current?.focus();
+  }, [document?.id]);
+
+  const failure = query.error;
+  const isRefused = failure instanceof ControlScopeError
+    || (failure instanceof ApiError && (failure.status === 401 || failure.status === 403));
+  useLayoutEffect(() => {
+    if (isRefused) onAccessChange(failure instanceof ApiError ? failure : undefined);
+  }, [isRefused]);
+
+  const crumbs = (title: string) => (
+    <Breadcrumbs label={t("record.navigation")}>
+      <BreadcrumbItem href={soc2DocumentsHref()}>{t("title")}</BreadcrumbItem>
+      <BreadcrumbItem isCurrent>{title}</BreadcrumbItem>
+    </Breadcrumbs>
+  );
+
+  if (!document) {
+    const untitled = t("list.document");
+    if (failure instanceof ApiError && failure.status === 404) {
+      return (
+        <Page type="record" title={untitled} breadcrumbs={crumbs(untitled)}>
+          <RecordNotFound title={t("record.notFound")} back={{ href: soc2DocumentsHref(), label: t("record.back") }} />
+        </Page>
+      );
+    }
+    if (failure && !isRefused) {
+      return (
+        <Page type="record" title={untitled} breadcrumbs={crumbs(untitled)}>
+          <PageFailure kind="load" title={t("record.failed")} isRetrying={query.isRefetching} onRetry={() => void query.refetch()} />
+        </Page>
+      );
+    }
+    return (
+      <Page type="record" hideHeader>
+        <ContentStack>
+          <WayfindingBreadcrumbs areaBreadcrumbs={host?.areaBreadcrumbs} screenBreadcrumbs={crumbs(untitled)} />
+          <PageSkeleton kind="record" label={t("record.loading")} />
+        </ContentStack>
+      </Page>
+    );
+  }
+
+  const isCurrent = document.revision === document.currentRevision;
+  const canManage = isCurrent && reachesSection(access, "manageSoc2Documents");
+  const canApprove = isCurrent && reachesSection(access, "approveSoc2Document");
+  const step = nextStep(document);
+  const canStep = step?.kind === "approve" ? canApprove : canManage;
+  const stepLabels: Record<Editor["kind"], string> = {
+    details: t("details.fill"), section: t("section.next"), approve: t("approve.open"), signed: t("signed.add"),
+  };
+  const editing = editor?.kind === "section" ? document.sections.find(({ key }) => key === editor.key) : undefined;
+  // Fill next gap goes on to the following section with a gap after each save; Edit saves one section.
+  const isStepping = editor?.kind === "section" && editor.isStep === true;
+  const changedSections = document.sections.filter(({ recorded }) => recorded !== null).length;
+
+  const goTo = (next: { tab?: Soc2DocumentTab; revision?: number | null }) => onNavigateSearch(
+    soc2DocumentsSearch({ documentId: document.id, revision: next.revision ?? null, tab: next.tab }),
+    { replace: next.revision === undefined, settled: true },
+  );
+  const saved = (message: string, following?: (next: Soc2Document) => Editor | undefined) => (next: Soc2Document) => {
+    rememberSoc2Document(queryClient, access, next);
+    setEditor(following?.(next) ?? null);
+    toast.done(message);
+  };
+
+  async function download(format: Soc2Format) {
+    if (!document || exporting.current) return;
+    const controller = new AbortController();
+    exporting.current = controller;
+    setIsExporting(true);
+    try {
+      const { blob, filename } = await exportSoc2Document(access, document.id, document.revision, format,
+        withRequestTimeout(controller.signal));
+      if (controller.signal.aborted) return;
+      saveBlob(blob, filename);
+      toast.done(t("download.done"));
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      if (error instanceof ApiError && (error.status === 401 || error.status === 403)) onAccessChange(error);
+      else if (error instanceof ControlScopeError) onAccessChange();
+      else toast.failed(t("download.failed"));
+    } finally {
+      exporting.current = null;
+      if (!controller.signal.aborted) setIsExporting(false);
+    }
+  }
+
+  const notice = query.isRefetchError ? (
+    <PageFailure kind="refresh" title={t("record.refreshFailed")} loadedAt={query.dataUpdatedAt} isRetrying={query.isRefetching}
+      onRetry={() => void query.refetch()} />
+  ) : !isCurrent ? (
+    <Notice status="info" title={t("revision.earlier", { revision: formatCount(document.revision) })}
+      action={<Button label={t("revision.openCurrent")} variant="secondary" onClick={() => goTo({ revision: null })} />} />
+  ) : changedSections > 0 && canManage ? (
+    <Notice status="info" title={t("section.changed", { count: changedSections, value: formatCount(changedSections) })}
+      description={t("section.changedHint")} />
+  ) : undefined;
+
+  return (
+    <Page
+      type="record"
+      breadcrumbs={crumbs(document.title)}
+      title={document.title}
+      status={<LifecycleText kind="soc2_document" state={document.state} />}
+      headingRef={heading}
+      primaryAction={step && canStep ? (
+        <Button label={stepLabels[step.kind]} variant="primary" onClick={() => setEditor(step)} />
+      ) : undefined}
+      secondaryActions={(
+        <PageHeaderMenu label={t("record.more")} items={[
+          ...(canManage ? [{ label: t("details.edit"), onClick: () => setEditor({ kind: "details" }) }] : []),
+          { label: t("download.word"), isDisabled: isExporting, onClick: () => void download("docx") },
+          { label: t("download.pdf"), isDisabled: isExporting, onClick: () => void download("pdf") },
+        ]} />
+      )}
+      notice={notice}
+      facts={(
+        <Facts placement="page">
+          <MetadataListItem label={t("list.document")}>{kindLabels[document.kind]}</MetadataListItem>
+          <MetadataListItem label={t("reportType.label")}>{reportTypeLabels[document.reportType]}</MetadataListItem>
+          <MetadataListItem label={document.reportType === "type1" ? t("details.asOf") : t("details.period")}>
+            {reportPeriod(document)}
+          </MetadataListItem>
+          <MetadataListItem label={t("details.bridgeThrough")}>
+            {document.details.bridgeThrough && <DateText value={document.details.bridgeThrough} />}
+          </MetadataListItem>
+          <MetadataListItem label={t("record.audit")}>
+            {document.engagement && (
+              <TextLink href={engagementHref({ engagementId: document.engagement.id })} type="inherit">
+                <bdi>{document.engagement.title}</bdi>
+              </TextLink>
+            )}
+          </MetadataListItem>
+          <MetadataListItem label={t("details.auditorFirm")}>
+            {document.details.auditorFirm && <bdi>{document.details.auditorFirm}</bdi>}
+          </MetadataListItem>
+          <MetadataListItem label={t("record.gaps")}>
+            {document.gapCount > 0 && formatCount(document.gapCount)}
+          </MetadataListItem>
+          <MetadataListItem label={t("record.changedBy")}>
+            <Person person={document.revisedBy} secondary={<DateText value={document.revisedAt} />} inline />
+          </MetadataListItem>
+          <MetadataListItem label={t("record.approvedBy")}>
+            {document.approval && (
+              <Person person={document.approval.approvedBy} secondary={<DateText value={document.approval.approvedAt} />} inline />
+            )}
+          </MetadataListItem>
+        </Facts>
+      )}
+      tabs={(
+        <TabList role="tablist" value={tab} aria-label={t("record.sections")}
+          onChange={(value) => onNavigateSearch(
+            soc2DocumentsSearch({ documentId: document.id, revision, tab: value as Soc2DocumentTab }), { replace: true, settled: true },
+          )}>
+          <Tab id={tabId("document")} panelId={panelId("document")} value="document" label={t("list.document")} />
+          <Tab id={tabId("signed")} panelId={panelId("signed")} value="signed" label={t("signed.title")}
+            endContent={<TabCount value={document.signedCopies.length || undefined} />} />
+          <Tab id={tabId("history")} panelId={panelId("history")} value="history" label={t("revision.history")} />
+        </TabList>
+      )}
+      tabPanel={{ id: panelId(tab), labelledBy: tabId(tab) }}
+      overlays={(
+        <>
+          <OverlayPresence value={editing}>
+            {(section) => (
+              <EditSectionDrawer key={section.key} access={access} document={document} section={section}
+                hasNext={isStepping && nextGap(document, section.key) !== undefined} onClose={() => setEditor(null)}
+                onSaved={saved(t("section.saved"), isStepping ? (next) => nextGap(next, section.key) : undefined)}
+                onAccessChange={onAccessChange} />
+            )}
+          </OverlayPresence>
+          <OverlayPresence value={editor?.kind === "details"}>
+            <EditDetailsDrawer access={access} document={document} onClose={() => setEditor(null)}
+              onSaved={saved(t("details.saved"))} onAccessChange={onAccessChange} />
+          </OverlayPresence>
+          <OverlayPresence value={editor?.kind === "approve"}>
+            <ApproveDialog access={access} document={document} onClose={() => setEditor(null)}
+              onSaved={saved(t("approve.done"))} onAccessChange={onAccessChange} />
+          </OverlayPresence>
+          <OverlayPresence value={editor?.kind === "signed"}>
+            <SignedCopyDrawer access={access} document={document} onClose={() => setEditor(null)}
+              onSaved={saved(t("signed.done"))} onAccessChange={onAccessChange} />
+          </OverlayPresence>
+        </>
+      )}
+    >
+      {tab === "document" && (
+        <ContentStack>
+          {document.sections.map((section) => (
+            <Region
+              key={section.key}
+              title={section.heading}
+              notice={canManage && section.recorded !== null ? t("section.recordsDiffer") : undefined}
+              actions={canManage ? (
+                <Button label={t("section.edit", { section: section.heading })} variant="ghost"
+                  onClick={() => setEditor({ kind: "section", key: section.key })}>
+                  {t("actions.edit")}
+                </Button>
+              ) : undefined}
+            >
+              <ProseMeasure><MarkdownText text={section.body} placeholders={gapMarks(section.body)} /></ProseMeasure>
+            </Region>
+          ))}
+        </ContentStack>
+      )}
+      {tab === "signed" && (document.signedCopies.length === 0 ? (
+        <EmptyState variant="first-use" headingLevel={2}
+          hint={document.state === "draft" ? t("signed.emptyDraft") : t("signed.emptyApproved")}>
+          {t("signed.empty")}
+        </EmptyState>
+      ) : (
+        <Rows aria-label={t("signed.title")}>
+          {document.signedCopies.map((copy) => (
+            <ListRow
+              key={`${copy.documentId}-${copy.documentVersion}-${copy.revision}`}
+              title={<bdi>{copy.title}</bdi>}
+              href={hrefForViewSearch(documentSearch(copy.documentId))}
+              meta={(
+                <InlineFacts items={[
+                  t("revision.number", { revision: formatCount(copy.revision) }),
+                  <bdi key="file">{copy.fileName}</bdi>,
+                  <Person key="person" person={copy.addedBy} inline />,
+                  <DateText key="date" value={copy.addedAt} />,
+                ]} />
+              )}
+            />
+          ))}
+        </Rows>
+      ))}
+      {tab === "history" && (
+        <Rows aria-label={t("revision.history")}>
+          {document.revisions.map((item) => (
+            <ListRow
+              key={item.revision}
+              title={t("revision.number", { revision: formatCount(item.revision) })}
+              href={soc2DocumentsHref({ documentId: document.id, revision: item.revision === document.currentRevision ? null : item.revision })}
+              status={item.approval ? <LifecycleText kind="soc2_document" state="approved" /> : undefined}
+              meta={(
+                <InlineFacts items={[
+                  <Person key="person" person={item.revisedBy} inline />,
+                  <DateText key="date" value={item.revisedAt} withTime />,
+                  item.approval?.singleOperator && <Text key="alone" type="supporting" color="secondary">{t("approve.aloneMark")}</Text>,
+                ]} />
+              )}
+            />
+          ))}
+        </Rows>
+      )}
+    </Page>
+  );
+}

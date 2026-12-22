@@ -4135,6 +4135,139 @@ async fn an_approver_reaches_and_approves_queue_items_and_vendors_without_editin
         .await;
     }
 
+    // SOC 2 documents: Alex approves management's text without editing it, never while the draft
+    // still marks something as missing, and an approved revision stays as it was approved.
+    let mut soc2_documents = Vec::new();
+    for (ws, member, cookie) in [
+        (&workspace, "priya", &manager),
+        (&foreign_workspace, "noor", &foreign_manager),
+    ] {
+        let (status, created) = call(
+            &app,
+            Method::POST,
+            "/api/soc2-documents",
+            cookie,
+            Some(json!({
+                "workspaceId": ws, "memberId": member, "requestId": "soc2-create",
+                "kind": "management_assertion", "reportType": "type1",
+                "details": {
+                    "companyName": "Northwind", "asOf": "2026-10-01",
+                    "signatoryName": "Priya Shah", "signatoryTitle": "Chief executive"
+                }
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{created}");
+        soc2_documents.push(created["document"].clone());
+    }
+    let soc2_path = format!(
+        "/api/soc2-documents/{}",
+        soc2_documents[0]["id"].as_str().unwrap()
+    );
+    let approval_path = format!("{soc2_path}/approval");
+    let approval = |member: &str, revision: i32| {
+        Some(json!({
+            "workspaceId": workspace, "memberId": member, "expectedRevision": revision
+        }))
+    };
+    let (status, refused) = call(
+        &app,
+        Method::POST,
+        &approval_path,
+        &alex,
+        approval("alex", 1),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{refused}");
+    assert_eq!(refused["error"], "soc2_document_incomplete");
+    let revision = |request: &str, expected: i32, text: &str| {
+        let sections: Vec<Value> = soc2_documents[0]["sections"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|section| json!({"key": section["key"], "body": text}))
+            .collect();
+        Some(json!({
+            "workspaceId": workspace, "memberId": "priya", "requestId": request,
+            "expectedRevision": expected, "title": "Management assertion",
+            "details": soc2_documents[0]["details"], "sections": sections
+        }))
+    };
+    for (method, path) in [
+        (Method::POST, "/api/soc2-documents".to_owned()),
+        (Method::PUT, soc2_path.clone()),
+        (Method::POST, format!("{soc2_path}/signed-copies")),
+    ] {
+        assert_eq!(
+            call(&app, method.clone(), &path, &alex, Some(json!({}))).await,
+            wrong_role(),
+            "{method} {path}"
+        );
+    }
+    let (status, revised) = call(
+        &app,
+        Method::PUT,
+        &soc2_path,
+        &manager,
+        revision("soc2-fill", 1, "Written by management."),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{revised}");
+    let (status, own) = call(
+        &app,
+        Method::POST,
+        &approval_path,
+        &manager,
+        approval("priya", 2),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{own}");
+    assert_eq!(own["error"], "independent_approver_required");
+    let (status, approved) = call(
+        &app,
+        Method::POST,
+        &approval_path,
+        &alex,
+        approval("alex", 2),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{approved}");
+    assert_eq!(approved["document"]["approval"]["approvedBy"]["id"], "alex");
+    let (status, edited) = call(
+        &app,
+        Method::PUT,
+        &soc2_path,
+        &manager,
+        revision("soc2-edit", 2, "Changed after the approval."),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{edited}");
+    assert_eq!(edited["document"]["state"], "draft");
+    let (status, kept) = call(
+        &app,
+        Method::GET,
+        &format!("{soc2_path}?revision=2"),
+        &alex,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{kept}");
+    assert_eq!(kept["document"]["state"], "approved");
+    assert_eq!(
+        kept["document"]["sections"][0]["body"],
+        "Written by management."
+    );
+    assert_byte_identical_404(
+        &app,
+        &alex,
+        &format!(
+            "/api/soc2-documents/{}",
+            soc2_documents[1]["id"].as_str().unwrap()
+        ),
+        "/api/soc2-documents/999999999",
+    )
+    .await;
+
     // Check exceptions: Alex sees only checks with exception proposals, decides the pending
     // exception, and receives byte-identical 404 on unrelated/foreign/missing checks.
     let (status, summaries) = call(&app, Method::GET, "/api/check-summaries", &alex, None).await;
