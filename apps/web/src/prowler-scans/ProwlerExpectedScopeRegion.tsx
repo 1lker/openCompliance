@@ -21,17 +21,15 @@ import {
   Region,
   RegisterTable,
 } from "../ui/layout";
-import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { CoverageText } from "../ui/status/CoverageText";
-import { LifecycleText } from "../ui/status/LifecycleText";
 import {
   EMPTY_FINDINGS_FILTERS,
   scopeItemKindLabel,
-  type ProwlerEffectiveVerdict,
   type ProwlerFindingsFilters,
   type ProwlerScopeAssessmentView,
   type ProwlerScopeItemKind,
 } from "./prowlerRecordTransport";
+import { renderEffectiveVerdict } from "./effectiveVerdict";
 
 type ScopeStateFilter = "all" | "not_assessed" | "assessed";
 
@@ -45,19 +43,6 @@ function renderScopeVerdict(item: ProwlerScopeAssessmentView) {
     return <Text color="secondary">{translate("prowler.scope.noVerdict")}</Text>;
   }
   return renderEffectiveVerdict(item.effectiveVerdict);
-}
-
-function renderEffectiveVerdict(verdict: ProwlerEffectiveVerdict) {
-  switch (verdict) {
-    case "passed":
-      return <CheckResultBadge result="passed" />;
-    case "failed":
-      return <CheckResultBadge result="failed" />;
-    case "insufficient_evidence":
-      return <CheckResultBadge result="insufficient_evidence" />;
-    case "excepted":
-      return <LifecycleText kind="prowler_verdict" state="excepted" />;
-  }
 }
 
 function findingsBreakdown(item: ProwlerScopeAssessmentView): string | undefined {

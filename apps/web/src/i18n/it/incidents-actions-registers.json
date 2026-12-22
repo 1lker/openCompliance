@@ -1882,6 +1882,7 @@
   "loadingExternalFindings": "Caricamento rilievi esterni",
   "loadingFindingDetails": "Caricamento dettagli del rilievo",
   "incidentStatus": "Stato dell’incidente",
+  "setStatusTo": "Imposta lo stato su «{{status}}»",
   "correctiveActionStatus": "Stato dell’azione correttiva",
   "markActionCompleted": "Segna azione come completata",
   "returnToOpen": "Riporta allo stato aperto",

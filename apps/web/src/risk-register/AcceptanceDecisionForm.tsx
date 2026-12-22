@@ -10,7 +10,8 @@ import { TEXT_MAX } from "../shared/limits";
 import { clearFieldProblem, fieldStatus, hasFieldProblems, useServerError, type FieldProblem, type FieldProblems, type FormFieldProblems } from "../ui/feedback";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { riskApproverRefusals } from "./acceptance";
-import { focusFirstInvalid, normalizeAcceptanceReason } from "./AcceptanceProposalForm";
+import { focusFirstInvalid } from "../shared/formFocus";
+import { normalizeAcceptanceReason } from "./AcceptanceProposalForm";
 import type { AcceptanceDecision } from "./transport";
 import type { AcceptanceField, NotIndependent } from "./useRiskAcceptance";
 

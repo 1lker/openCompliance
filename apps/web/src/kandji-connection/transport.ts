@@ -10,6 +10,7 @@ import {
   isStringArray,
   isTimestamp,
 } from "../shared/decoders";
+import { isConnectorSchedule, postConnectorAction } from "../connector-screen/requests";
 
 export type KandjiConnection = components["schemas"]["KandjiConnection"];
 export type KandjiRun = components["schemas"]["KandjiRun"];
@@ -57,15 +58,7 @@ function isPermission(value: unknown): value is KandjiPermission {
     && isNullableBoolean(value.granted);
 }
 
-function isSchedule(value: unknown): value is KandjiSchedule | null {
-  return value === null || (
-    isRecord(value)
-    && typeof value.enabled === "boolean"
-    && typeof value.intervalHours === "number"
-    && Number.isSafeInteger(value.intervalHours)
-    && value.intervalHours > 0
-  );
-}
+const isSchedule = isConnectorSchedule<KandjiSchedule>;
 
 function isFileVaultParameters(value: unknown): value is KandjiFileVaultParameters {
   return isRecord(value)
@@ -140,21 +133,13 @@ function decodeConnection(payload: unknown): KandjiConnection {
   return payload as unknown as KandjiConnection;
 }
 
-function post(access: WorkspaceAccess, path: string, body: object) {
-  return requestControlPayload(path, access, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, ...body }),
-  });
-}
-
 export async function loadKandjiConnection(access: WorkspaceAccess, signal: AbortSignal): Promise<KandjiConnection> {
   return decodeConnection(await requestControlPayload(KANDJI_PATH, access, { signal }));
 }
 
 /** Starts a run; the connection it answers shows the run in progress. */
 export async function runKandjiCheck(access: WorkspaceAccess): Promise<KandjiConnection> {
-  return decodeConnection(await post(access, `${KANDJI_PATH}/runs`, {}));
+  return decodeConnection(await postConnectorAction(access, `${KANDJI_PATH}/runs`, {}));
 }
 
 /** Saves the workspace's schedule: on at an interval of 1 to 168 hours, or off. */
@@ -163,5 +148,5 @@ export async function scheduleKandjiCheck(
   intervalHours: number,
   enabled: boolean,
 ): Promise<KandjiConnection> {
-  return decodeConnection(await post(access, `${KANDJI_PATH}/schedule`, { intervalHours, enabled }));
+  return decodeConnection(await postConnectorAction(access, `${KANDJI_PATH}/schedule`, { intervalHours, enabled }));
 }

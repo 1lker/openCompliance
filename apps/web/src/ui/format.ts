@@ -207,6 +207,3 @@ const LATEST_DATE = "9999-12-31";
 export function isOpenEnded(date: string): boolean {
   return date === LATEST_DATE;
 }
-
-/** What an open end reads as, in place of the placeholder date. */
-export const NO_END_DATE = "No end date";

@@ -12,7 +12,7 @@ import { codePointLength } from "../shared/decoders";
 import { useActionToast } from "../ui/feedback";
 import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
-import { focusFirstInvalid } from "./formFocus";
+import { focusFirstInvalidNextFrame } from "../shared/formFocus";
 import { useUpdateRetentionRuleMutation } from "./queries";
 import { isRetentionScopeFailure, retentionErrorKey, RetentionScopeError } from "./transport";
 import {
@@ -95,7 +95,7 @@ export function ConfigureRetentionDrawer({
     setSubmitted(true);
     setError("");
     if (daysError || reasonError) {
-      focusFirstInvalid(formRef.current);
+      focusFirstInvalidNextFrame(formRef.current);
       return;
     }
     const nextDays = keepIndefinitely ? null : Number.parseInt(daysText.trim(), 10);

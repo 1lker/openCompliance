@@ -20,7 +20,7 @@ import { Actions, ContentStack, Facts } from "../ui/layout";
 import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { EVIDENCE_RETENTION_CLASSES } from "./classScope";
-import { focusFirstInvalid } from "./formFocus";
+import { focusFirstInvalidNextFrame } from "../shared/formFocus";
 import { usePlaceLegalHoldMutation } from "./queries";
 import {
   isRetentionScopeFailure,
@@ -147,7 +147,7 @@ export function PlaceLegalHoldDrawer({
     setSubmitted(true);
     setError("");
     if (recordIdError || titleError || reasonError) {
-      focusFirstInvalid(formRef.current);
+      focusFirstInvalidNextFrame(formRef.current);
       return;
     }
     mutation.mutate(

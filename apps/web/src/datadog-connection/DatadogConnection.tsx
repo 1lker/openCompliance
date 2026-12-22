@@ -12,7 +12,7 @@ import { hasCompleteCollection, resolveRunUnsetSettings } from "../connectors/ru
 import { intervalText } from "../connectors/ScheduleDialog";
 import { ApiError } from "../shared/apiError";
 import { testHref } from "../test-catalog/display";
-import type { CoverageReason, TestCatalogEntry, TestScopeState } from "../test-catalog/transport";
+import type { CoverageReason, TestCatalogEntry } from "../test-catalog/transport";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { ContentStack, Facts } from "../ui/layout";
@@ -35,6 +35,7 @@ import {
   type DatadogRun,
 } from "./transport";
 import { TextLink } from "../ui/layout/TextLink";
+import { latestScope, timestampMs } from "../connectors/latestScope";
 
 type Load =
   | { kind: "loading" }
@@ -69,20 +70,6 @@ const COVERAGE_KINDS: Record<DatadogRun["assessment"]["coverage"], Coverage> = {
   partial: "partial",
   unknown: "not_assessed",
 };
-
-function timestampMs(value: string): number {
-  const parsed = Date.parse(value);
-  return Number.isNaN(parsed) ? Number.NEGATIVE_INFINITY : parsed;
-}
-
-function latestScope(entry: TestCatalogEntry | undefined, site: string | null): TestScopeState | undefined {
-  if (!entry || entry.scopes.length === 0) return undefined;
-  const matching = site
-    ? entry.scopes.filter((scope) => scope.targetId === site)
-    : entry.scopes;
-  const scopes = matching.length > 0 ? matching : entry.scopes;
-  return [...scopes].sort((a, b) => timestampMs(a.checkedAt) - timestampMs(b.checkedAt)).at(-1);
-}
 
 function runPostureSummary(run: DatadogRun): string {
   const { assessment } = run;

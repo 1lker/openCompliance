@@ -1,5 +1,16 @@
-/** Moves keyboard focus to the first invalid control inside a submitted form. */
+/** Moves keyboard focus to the first invalid control of a form, or to the first field inside an invalid group. */
 export function focusFirstInvalid(form: HTMLFormElement | null): void {
+  const target = form?.querySelector<HTMLElement>('[aria-invalid="true"]');
+  if (!target) return;
+  if (target.matches("input, textarea, select, button, [tabindex]")) {
+    target.focus();
+  } else {
+    (target.querySelector<HTMLElement>("input, textarea, select, button") ?? target).focus();
+  }
+}
+
+/** Like `focusFirstInvalid`, one frame later: for a form whose fields turn invalid in the render this submit causes. */
+export function focusFirstInvalidNextFrame(form: HTMLFormElement | null): void {
   if (!form) return;
   requestAnimationFrame(() => {
     const target = form.querySelector<HTMLElement>("[aria-invalid='true'], [data-invalid='true']");

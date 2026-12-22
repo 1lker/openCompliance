@@ -1882,6 +1882,7 @@
   "loadingExternalFindings": "Carregando constatações externas",
   "loadingFindingDetails": "Carregando os detalhes da constatação",
   "incidentStatus": "Estado do incidente",
+  "setStatusTo": "Alterar o status para “{{status}}”",
   "correctiveActionStatus": "Estado da ação corretiva",
   "markActionCompleted": "Marcar ação como concluída",
   "returnToOpen": "Reabrir",

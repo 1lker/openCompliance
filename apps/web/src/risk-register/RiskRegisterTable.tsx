@@ -9,10 +9,12 @@ import { translate } from "../i18n/policiesRisksChecks";
 import { Link } from "@astryxdesign/core/Link";
 import { proportional, type TableColumn, type TablePlugin } from "@astryxdesign/core/Table";
 import type { ReactNode, Ref } from "react";
+import { personInSentence } from "../program-scope/ScopeRecords";
 import { useIsNarrow } from "../ui/breakpoints";
 import { InlineFacts, RowSummary, useRowColumns, type RowColumn } from "../ui/layout";
-import { StatusMark } from "../ui/status/StatusMark";
-import { Person, personStatus, unknownMemberLabel } from "../ui/Person";
+import { PersonCell } from "../ui/layout/RowFacts";
+import { LevelMark } from "../ui/status/LevelMark";
+import { personStatus, unknownMemberLabel } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { riskPeekHref, riskRecordHref, type RiskFacets, type RiskList } from "./route";
 import { riskRatingCompact, RiskStatusCell, riskTreatmentLabel, treatmentActivitySummary } from "./riskStatus";
@@ -34,10 +36,10 @@ function riskFacts(risk: Risk, grouped: boolean) {
   const label = rating ? translate("risks.riskWithInputs", { rating, inputs }) : (inputs ?? translate("risks.notAssessed"));
   return {
     owner: risk.owner
-      ? <Person person={risk.owner} operator={risk.ownerActive} inline size="supporting" />
+      ? <PersonCell person={risk.owner} label={personInSentence(risk.owner, risk.ownerActive)} />
       : ownerStatus ? translate("risks.ownerWithStatus", { name: unknownMemberLabel(), status: ownerStatus }) : unknownMemberLabel(),
     rating: grouped ? inputs : level && !showLifecycle(risk)
-      ? <StatusMark form="badge" tone={level === "high" ? "error" : level === "medium" ? "warning" : "neutral"} label={label} />
+      ? <LevelMark level={level} label={label} />
       : label,
     treatment: activity ? translate("risks.activityWithoutStrategy", { treatment }) : (treatment ?? translate("risks.noTreatment")),
   };
@@ -148,7 +150,7 @@ export default function RiskRegisterTable({
     return [
       { key: "rating", size: "rating", content: facts.rating },
       { key: "treatment", size: "short", content: facts.treatment },
-      { key: "owner", size: "text", content: facts.owner },
+      { key: "owner", size: "person", content: facts.owner },
       // A place for comments only while a row of the list has one, so no register carries an empty column.
       ...(commentCounts && commentCounts.size > 0
         ? [commentColumn(commentCounts.get(risk.id))]
