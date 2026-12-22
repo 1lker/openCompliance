@@ -27,7 +27,7 @@ import { controlRecordHref } from "../controls/links";
 import ConnectorRemediation from "../connector-remediation/ConnectorRemediation";
 import { useInfinitePageNumber } from "../data/useInfinitePageNumber";
 import { retentionHolderHref } from "../evidence-documents/holderLinks";
-import { captureExpandedMenuTrigger, restoreTriggerFocus } from "../evidence-retention/formFocus";
+import { captureExpandedMenuTrigger, restoreTriggerFocus } from "../shared/formFocus";
 import { PlaceLegalHoldDrawer } from "../evidence-retention/PlaceLegalHoldDrawer";
 import type { RedactionRecord } from "../evidence-retention/redactionCodec";
 import { EvidenceRemediationWorkflow } from "../remediation";

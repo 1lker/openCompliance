@@ -144,6 +144,19 @@ function QuestionnaireRows({ access, status, page, toPage, onOpen, onAccessChang
 
   const sender = (item: SecurityQuestionnaire) => item.createdBy.id === TRUST_CENTER_ACTOR && !item.requesterEmail
     ? t("questionnaires.removed") : item.requester;
+  const isCompletedTab = status === "completed";
+  const hasDueDates = items.some((item) => item.dueOn);
+  const factHeaders = [
+    { key: "requester", label: t("questionnaires.sender") },
+    { key: "progress", label: t("questionnaires.progress") },
+    ...(isCompletedTab
+      ? [{ key: "completed", label: t("questionnaires.completedDate") }]
+      : [
+        { key: "received", label: t("questionnaires.receivedDate") },
+        ...(hasDueDates ? [{ key: "due", label: t("questionnaires.due") }] : []),
+      ]),
+    { key: "status", label: t("processing.statusLabel") },
+  ];
   const columns: TableColumn<SecurityQuestionnaire>[] = [{
     key: "questionnaire",
     header: t("questionnaires.questionnaire"),
@@ -172,7 +185,12 @@ function QuestionnaireRows({ access, status, page, toPage, onOpen, onAccessChang
           columns={[
             { key: "requester", size: "text", content: <bdi>{sender(questionnaire)}</bdi> },
             { key: "progress", size: "text", content: questionnaireProgress(questionnaire) },
-            { key: "date", size: "date", content: date },
+            ...(isCompletedTab
+              ? [{ key: "completed", size: "date" as const, content: questionnaire.completedAt ? <DateText value={questionnaire.completedAt} /> : null }]
+              : [
+                { key: "received", size: "date" as const, content: <DateText value={questionnaire.createdAt} /> },
+                ...(hasDueDates ? [{ key: "due", size: "date" as const, content: questionnaire.dueOn ? <DateText value={questionnaire.dueOn} /> : null }] : []),
+              ]),
           ]}
           meta={<InlineFacts items={[<bdi key="requester">{sender(questionnaire)}</bdi>, questionnaireProgress(questionnaire)]} />}
           metaTitle={sender(questionnaire)}
@@ -199,6 +217,7 @@ function QuestionnaireRows({ access, status, page, toPage, onOpen, onAccessChang
           data={items}
           idKey="id"
           columns={columns}
+          factHeaders={factHeaders}
           isOneColumnList
           pagination={(
             <RecordPages label={t("questionnaires.pages")} page={records.pageNumber} hasMore={records.hasNext}

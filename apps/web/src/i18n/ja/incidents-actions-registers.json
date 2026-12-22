@@ -1842,6 +1842,7 @@
   "loadingExternalFindings": "外部指摘事項を読み込み中",
   "loadingFindingDetails": "指摘事項の詳細を読み込み中",
   "incidentStatus": "インシデントの状態",
+  "setStatusTo": "ステータスを「{{status}}」に変更",
   "correctiveActionStatus": "是正処置の状態",
   "markActionCompleted": "処置を完了済みにする",
   "returnToOpen": "未完了に戻す",

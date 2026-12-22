@@ -12,8 +12,9 @@ import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
+import { RiskRatingFact } from "./RiskRatingFact";
 import { riskRecordHref, type RiskList } from "./route";
-import { formatRatingPair, RiskStatusCell, RiskTreatmentCell } from "./riskStatus";
+import { RiskStatusCell, RiskTreatmentCell } from "./riskStatus";
 import type { Risk } from "./transport";
 import { PeekNotFound } from "../ui/states";
 
@@ -61,8 +62,6 @@ export default function RiskPeek({
   onReopenRisk?: (risk: Risk) => void;
 }) {
   const { t } = useTranslation("policies-risks-checks");
-  const inherentRating = risk ? formatRatingPair(risk) : null;
-  const residualRating = risk ? formatRatingPair(risk, "residual") : null;
   const annexACodes = risk?.annexACodes ?? [];
   const isClosed = Boolean(risk?.closure);
   const headerMenu = risk && canManage && ((!isClosed && onCloseRisk) || (isClosed && onReopenRisk)) ? (
@@ -125,14 +124,10 @@ export default function RiskPeek({
                 <MemberPerson person={risk.owner} operator={risk.ownerActive} inline />
               </MetadataListItem>
               <MetadataListItem label={t("risks.inherentRating")}>
-                <Text color={inherentRating ? "primary" : "secondary"}>
-                  {inherentRating ?? t("risks.notAssessed")}
-                </Text>
+                <RiskRatingFact risk={risk} assessment="inherent" />
               </MetadataListItem>
               <MetadataListItem label={t("risks.residualRating")}>
-                <Text color={residualRating ? "primary" : "secondary"}>
-                  {residualRating ?? t("risks.notAssessed")}
-                </Text>
+                <RiskRatingFact risk={risk} assessment="residual" />
               </MetadataListItem>
               <MetadataListItem label={t("risks.treatment")}>
                 <RiskTreatmentCell risk={risk} />

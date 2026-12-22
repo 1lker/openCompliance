@@ -20,20 +20,10 @@ import {
   type ExceptionDraft, type ExceptionReasonCode, type FailingResource,
 } from "./transport";
 import { TEXT_MAX } from "../shared/limits";
+import { focusFirstInvalid } from "../shared/formFocus";
 
 type ProposalField = "resources" | "owner" | "reasonCode" | "rationale" | "expiryDate" | "expiryTime";
 type Covers = "chosen" | "whole";
-
-/** Moves focus to the first invalid control inside the form (stepping into a radiogroup when needed). */
-function focusFirstInvalid(form: HTMLFormElement | null) {
-  const target = form?.querySelector<HTMLElement>('[aria-invalid="true"]');
-  if (!target) return;
-  if (target.matches("input, textarea, select, button, [tabindex]")) {
-    target.focus();
-  } else {
-    (target.querySelector<HTMLElement>("input:checked, input, textarea, select, button") ?? target).focus();
-  }
-}
 
 /** What to choose when an expiry is past the server's limit of `months`. */
 export function beyondMaximumText(months: number | null) {

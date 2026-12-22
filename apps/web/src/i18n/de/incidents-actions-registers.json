@@ -1842,6 +1842,7 @@
   "loadingExternalFindings": "Externe Feststellungen werden geladen",
   "loadingFindingDetails": "Feststellungsdetails werden geladen",
   "incidentStatus": "Vorfallsstatus",
+  "setStatusTo": "Status auf „{{status}}“ setzen",
   "correctiveActionStatus": "Status der Korrekturmaßnahme",
   "markActionCompleted": "Maßnahme als abgeschlossen markieren",
   "returnToOpen": "Wieder auf „Offen“ setzen",

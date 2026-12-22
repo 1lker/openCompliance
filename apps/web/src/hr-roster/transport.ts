@@ -1,13 +1,13 @@
-import { isCoverageReasons, type WorkspaceAccess } from "../api";
-import { isControlDate, requestControlPayload } from "../controls/transport";
+import { isCoverageReasons } from "../api";
+import { isControlDate } from "../controls/transport";
 import type { components } from "../generated/schema";
 import {
   isNonNegativeSafeInteger,
-  isNullableBoolean,
   isNullableString,
   isRecord,
   isTimestamp,
 } from "../shared/decoders";
+import { isConnectorSchedule, isConnectorScope } from "../connector-screen/requests";
 
 export type HrPerson = components["schemas"]["HrPerson"];
 export type HrRoster = components["schemas"]["HrRoster"];
@@ -75,22 +75,9 @@ export function isHrOutcome(value: unknown): value is HrOutcome {
   return typeof value === "string" && outcomes.has(value);
 }
 
-export function isHrScope(value: unknown): value is HrScope {
-  return isRecord(value)
-    && typeof value.scope === "string"
-    && typeof value.purpose === "string"
-    && isNullableBoolean(value.granted);
-}
+export const isHrScope = isConnectorScope<HrScope>;
 
-export function isHrSchedule(value: unknown): value is HrSchedule | null {
-  return value === null || (
-    isRecord(value)
-    && typeof value.enabled === "boolean"
-    && typeof value.intervalHours === "number"
-    && Number.isSafeInteger(value.intervalHours)
-    && value.intervalHours > 0
-  );
-}
+export const isHrSchedule = isConnectorSchedule<HrSchedule>;
 
 export function isHrPerson(value: unknown): value is HrPerson {
   return isRecord(value)
@@ -154,12 +141,4 @@ export function decodeHrJoinersAndLeavers<T extends HrJoinersAndLeavers>(
     throw new Error(`Invalid ${providerName} joiners and leavers`);
   }
   return payload as unknown as T;
-}
-
-export function postHrAction(access: WorkspaceAccess, path: string, body: object) {
-  return requestControlPayload(path, access, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, ...body }),
-  });
 }

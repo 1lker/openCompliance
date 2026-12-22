@@ -9,16 +9,7 @@ import { formatNumber } from "../i18n";
 import { formatDate } from "../ui/format";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { isScopeDay, type ScopePeriod, type ScopeRegisterEntry } from "./transport";
-
-function focusFirstInvalid(form: HTMLFormElement | null) {
-  const target = form?.querySelector<HTMLElement>('[aria-invalid="true"]');
-  if (!target) return;
-  if (target.matches("input, textarea, select, button, [tabindex]")) {
-    target.focus();
-  } else {
-    (target.querySelector<HTMLElement>("textarea, input, select, button") ?? target).focus();
-  }
-}
+import { focusFirstInvalid } from "../shared/formFocus";
 
 /**
  * Records a first-day correction or a new period with a required written reason. Stays mounted while
