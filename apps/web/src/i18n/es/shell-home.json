@@ -799,7 +799,12 @@
     "offboardingOverdue": "Baja vencida",
     "accessReviewAssigned": "Revisión de accesos asignada",
     "accessReviewOverdue": "Revisión de accesos vencida",
-    "accessReviewNotStarted": "Revisión de accesos programada sin iniciar"
+    "accessReviewNotStarted": "Revisión de accesos programada sin iniciar",
+    "auditRequestAsked": "Solicitud de auditoría",
+    "auditRequestsAdded": "Solicitudes de auditoría añadidas",
+    "auditRequestAnswered": "Solicitud de auditoría respondida",
+    "auditRequestReturned": "Respuesta de auditoría devuelta",
+    "auditRequestMessage": "Mensaje en una solicitud de auditoría"
   },
   "inbox": {
     "selectNotification": "Seleccione una notificación para leerla aquí.",
@@ -1953,7 +1958,12 @@
     "offboarding_overdue": "Ha vencido el plazo para la baja de {{title}}",
     "access_review_assigned": "Revisión de accesos asignada a usted: {{title}}",
     "access_review_overdue": "Revisión de accesos vencida: {{title}}",
-    "access_review_not_started": "Revisión de accesos programada sin iniciar: {{title}}"
+    "access_review_not_started": "Revisión de accesos programada sin iniciar: {{title}}",
+    "audit_request_asked": "Un auditor solicitó {{title}}",
+    "audit_requests_added": "Un auditor añadió solicitudes a la auditoría {{title}}",
+    "audit_request_answered": "Se respondió a su solicitud de auditoría {{title}}",
+    "audit_request_returned": "Un auditor devolvió la respuesta a {{title}}",
+    "audit_request_message": "Hay un mensaje nuevo en la solicitud de auditoría {{title}}"
   },
   "mention": {
     "control": "{{author}} le mencionó en un comentario sobre el control {{title}}.",

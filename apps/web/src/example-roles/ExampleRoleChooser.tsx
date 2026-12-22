@@ -42,11 +42,10 @@ export default function ExampleRoleChooser({
             label={(
               <Person
                 person={{ id: member.memberId, displayName: member.displayName }}
-                secondary={t(`example.role.${member.role}`)}
-                inline
+                markers={t(`example.role.${member.role}`)}
+                lines={<Text type="supporting" color="secondary">{t(`example.summary.${member.role}`)}</Text>}
               />
             )}
-            description={<Text type="supporting" color="secondary">{t(`example.summary.${member.role}`)}</Text>}
             endContent={roles.pendingMemberId === member.memberId
               ? <Spinner size="sm" aria-label={t("example.enter", { name: member.displayName })} />
               : <Icon icon="chevronRight" size="sm" />}

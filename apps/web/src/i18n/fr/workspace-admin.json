@@ -1712,7 +1712,8 @@
       "mention": "Mention",
       "ad_hoc_task": "Tâche",
       "offboarding_overdue": "Procédure de départ en retard",
-      "access_review": "Revue des accès"
+      "access_review": "Revue des accès",
+      "audit_request": "Demande d’audit"
     },
     "scope": {
       "mine": "Mon travail",
@@ -1869,6 +1870,12 @@
     "accessReviewReady": "Prête à valider",
     "accessReviewNoSigner": "Un autre responsable doit valider",
     "overdueAcknowledgements": "{{value}} en retard",
+    "auditRequestsUnassigned_one": "{{value}} demande à attribuer",
+    "auditRequestsUnassigned_other": "{{value}} demandes à attribuer",
+    "auditRequestsUnassigned_many": "{{value}} demandes à attribuer",
+    "auditRequestReturned": "Renvoyée · {{engagement}}",
+    "auditRequestReadyToSend": "Prête à envoyer · {{engagement}}",
+    "auditRequestToReview": "Réponse à examiner · {{engagement}}",
     "start": {
       "openAudit": "Ouvrir la mission",
       "waiting": "En attente de votre part",

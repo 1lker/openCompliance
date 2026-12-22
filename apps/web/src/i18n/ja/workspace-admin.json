@@ -1679,7 +1679,8 @@
       "mention": "メンション",
       "ad_hoc_task": "タスク",
       "offboarding_overdue": "期限を過ぎた退職手続き",
-      "access_review": "アクセス権レビュー"
+      "access_review": "アクセス権レビュー",
+      "audit_request": "監査依頼"
     },
     "scope": {
       "mine": "自分のみ",
@@ -1831,6 +1832,11 @@
     "accessReviewReady": "最終承認待ち",
     "accessReviewNoSigner": "最終承認には別の管理者が必要です",
     "overdueAcknowledgements": "期限超過{{value}}件",
+    "auditRequestsUnassigned_one": "未割り当ての依頼{{value}}件",
+    "auditRequestsUnassigned_other": "未割り当ての依頼{{value}}件",
+    "auditRequestReturned": "差し戻し · {{engagement}}",
+    "auditRequestReadyToSend": "送信待ち · {{engagement}}",
+    "auditRequestToReview": "確認する回答 · {{engagement}}",
     "start": {
       "openAudit": "監査を開く",
       "waiting": "対応待ち",

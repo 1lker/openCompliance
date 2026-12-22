@@ -34,8 +34,13 @@ use crate::{
     errors::{self, conflict, forbidden, invalid, not_found},
     limits,
     people::{self, NamesPeople, PersonRef, person_sql},
+    route_guard::MANAGE_PROGRAM,
     validation::{multiline_text, positive_id, single_line_text},
 };
+
+mod notices;
+
+use notices::About;
 
 /// Requests one engagement may hold.
 const MAX_REQUESTS: i64 = 2_000;
@@ -521,28 +526,66 @@ async fn request_in_scope(
     Ok(request)
 }
 
-/// Locks the request for a change and answers its stored state (unmasked).
+/// A request locked for a change, as stored (unmasked).
+struct Locked {
+    id: i64,
+    state: AuditRequestState,
+    title: String,
+    owner: Option<String>,
+    /// Whether the owner may still answer; one who no longer manages the program may not.
+    owner_answers: bool,
+}
+
+impl Locked {
+    fn about<'a>(&'a self, engagement: &'a AuditEngagement) -> About<'a> {
+        About {
+            engagement,
+            request: self.id,
+            title: &self.title,
+            owner: self.owner.as_deref().filter(|_| self.owner_answers),
+        }
+    }
+}
+
+/// Locks the request for a change.
 async fn lock_request(
     connection: &mut PgConnection,
     member: &Member,
     engagement: &AuditEngagement,
     request_id: &str,
-) -> Result<(i64, AuditRequestState), AppError> {
+) -> Result<Locked, AppError> {
     let id = positive_id(request_id).map_err(|_| not_found())?;
-    let state: String = sqlx::query_scalar(
-        "SELECT state FROM audit_engagement_requests
+    let (state, title, owner, owner_answers): (String, String, Option<String>, bool) =
+        sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT state, title, owner_member_id, {} FROM audit_engagement_requests
          WHERE workspace_id = $1 AND engagement_id = $2 AND id = $3 FOR UPDATE",
-    )
-    .bind(&member.workspace_id)
-    .bind(&engagement.id)
-    .bind(id)
-    .fetch_optional(connection)
-    .await
-    .map_err(errors::database_unavailable)?
-    .ok_or_else(not_found)?;
+            may_answer("owner_member_id")
+        )))
+        .bind(&member.workspace_id)
+        .bind(&engagement.id)
+        .bind(id)
+        .fetch_optional(connection)
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(not_found)?;
     let state = AuditRequestState::try_from(state)
         .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?;
-    Ok((id, state))
+    Ok(Locked {
+        id,
+        state,
+        title,
+        owner,
+        owner_answers,
+    })
+}
+
+/// SQL: whether the member `member` of workspace `$1` may open audit requests and answer them now.
+pub fn may_answer(member: &str) -> String {
+    format!(
+        "EXISTS (SELECT 1 FROM workspace_members member
+                 WHERE member.workspace_id=$1 AND member.member_id={member} AND {})",
+        MANAGE_PROGRAM.member_sql("member")
+    )
 }
 
 async fn set_state(
@@ -739,7 +782,7 @@ pub(super) async fn open_for_samples(
 ) -> Result<(), AppError> {
     team::require_changeable(engagement)?;
     let adding = i64::try_from(ordinals.len()).unwrap_or(i64::MAX);
-    let last = require_room(connection, member, engagement, adding).await?;
+    let last = require_room(&mut *connection, member, engagement, adding).await?;
     sqlx::query(
         "INSERT INTO audit_engagement_requests
              (workspace_id, engagement_id, number, title, detail, control_id, population_id,
@@ -759,10 +802,10 @@ pub(super) async fn open_for_samples(
     .bind(member.role)
     .bind(population_id)
     .bind(ordinals)
-    .execute(connection)
+    .execute(&mut *connection)
     .await
     .map_err(errors::database_input)?;
-    Ok(())
+    notices::added(connection, member, engagement, last + 1).await
 }
 
 #[utoipa::path(
@@ -895,6 +938,17 @@ pub async fn create(
         AuditTarget::Request(&id, &request_key),
     )
     .await?;
+    notices::asked(
+        &mut tx,
+        &member,
+        &About {
+            engagement: &engagement,
+            request: request_id,
+            title: &title,
+            owner: None,
+        },
+    )
+    .await?;
     let detail = load_detail(&mut tx, member, &engagement, &request_key).await?;
     super::phases::refresh(&mut tx, &engagement).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
@@ -985,6 +1039,7 @@ pub async fn import(
             AuditTarget::Engagement(&id),
         )
         .await?;
+        notices::added(&mut tx, &member, &engagement, last + 1).await?;
     }
     super::phases::refresh(&mut tx, &engagement).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
@@ -1040,14 +1095,16 @@ pub async fn assign(
     actor(&input.workspace_id, &input.member_id, &member)?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, true).await?;
     team::require_changeable(&engagement)?;
-    let (request, current) = lock_request(&mut tx, &member, &engagement, &request_id).await?;
+    let mut locked = lock_request(&mut tx, &member, &engagement, &request_id).await?;
+    let (request, current) = (locked.id, locked.state);
     if current.closed() {
         return Err(conflict(ErrorCode::AuditRequestClosed));
     }
-    if let Some(owner) = input.owner_member_id.as_deref() {
-        access::require_workspace_role(&mut tx, &member.workspace_id, owner, Role::Operator)
-            .await
-            .map_err(|_| not_found())?;
+    // Naming an owner needs one who may answer; keeping the present one does not.
+    let reassigned = locked.owner != input.owner_member_id;
+    if let Some(owner) = input.owner_member_id.as_deref().filter(|_| reassigned) {
+        access::require_admitted_member(&mut tx, &member.workspace_id, owner, &MANAGE_PROGRAM)
+            .await?;
     }
     sqlx::query(
         "UPDATE audit_engagement_requests SET owner_member_id = $3, internal_due_on = $4
@@ -1068,6 +1125,11 @@ pub async fn assign(
         AuditTarget::Request(&id, &request_key),
     )
     .await?;
+    if reassigned {
+        locked.owner = input.owner_member_id;
+        locked.owner_answers = true;
+        notices::assigned(&mut tx, &member, &locked.about(&engagement)).await?;
+    }
     let detail = load_detail(&mut tx, member, &engagement, &request_key).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(detail))
@@ -1101,11 +1163,13 @@ pub async fn post_message(
     }
     let engagement = engagement_in_scope(&mut tx, &member, &id, true).await?;
     team::require_changeable(&engagement)?;
-    let (request, _) = lock_request(&mut tx, &member, &engagement, &request_id).await?;
-    sqlx::query(
+    let locked = lock_request(&mut tx, &member, &engagement, &request_id).await?;
+    let request = locked.id;
+    let message_id: i64 = sqlx::query_scalar(
         "INSERT INTO audit_engagement_request_messages
              (workspace_id, request_id, thread, body, author_member_id, author_role)
-         VALUES ($1, $2, $3, $4, $5, $6)",
+         VALUES ($1, $2, $3, $4, $5, $6)
+         RETURNING id",
     )
     .bind(&member.workspace_id)
     .bind(request)
@@ -1116,7 +1180,7 @@ pub async fn post_message(
     .bind(&body)
     .bind(&member.member_id)
     .bind(member.role)
-    .execute(&mut *tx)
+    .fetch_one(&mut *tx)
     .await
     .map_err(errors::database_input)?;
     let request_key = request.to_string();
@@ -1125,6 +1189,14 @@ pub async fn post_message(
         &member,
         "audit_request_message_posted",
         AuditTarget::Request(&id, &request_key),
+    )
+    .await?;
+    notices::message(
+        &mut tx,
+        &member,
+        &locked.about(&engagement),
+        message_id,
+        input.thread == AuditRequestThread::Internal,
     )
     .await?;
     let detail = load_detail(&mut tx, member, &engagement, &request_key).await?;
@@ -1171,7 +1243,8 @@ pub async fn prepare_answer(
     };
     let engagement = engagement_in_scope(&mut tx, &member, &id, true).await?;
     team::require_changeable(&engagement)?;
-    let (request, current) = lock_request(&mut tx, &member, &engagement, &request_id).await?;
+    let locked = lock_request(&mut tx, &member, &engagement, &request_id).await?;
+    let (request, current) = (locked.id, locked.state);
     if !matches!(
         current,
         AuditRequestState::Open | AuditRequestState::Returned
@@ -1276,7 +1349,8 @@ pub async fn send_answer(
     actor(&input.workspace_id, &input.member_id, &member)?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, true).await?;
     team::require_changeable(&engagement)?;
-    let (request, current) = lock_request(&mut tx, &member, &engagement, &request_id).await?;
+    let locked = lock_request(&mut tx, &member, &engagement, &request_id).await?;
+    let (request, current) = (locked.id, locked.state);
     if current != AuditRequestState::InReview {
         return Err(conflict(ErrorCode::AuditRequestClosed));
     }
@@ -1307,6 +1381,7 @@ pub async fn send_answer(
         AuditTarget::Request(&id, &request_key),
     )
     .await?;
+    notices::answered(&mut tx, &member, &locked.about(&engagement), answer).await?;
     let detail = load_detail(&mut tx, member, &engagement, &request_key).await?;
     super::phases::refresh(&mut tx, &engagement).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
@@ -1336,7 +1411,8 @@ pub async fn discard_answer(
     actor(&input.workspace_id, &input.member_id, &member)?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, true).await?;
     team::require_changeable(&engagement)?;
-    let (request, current) = lock_request(&mut tx, &member, &engagement, &request_id).await?;
+    let locked = lock_request(&mut tx, &member, &engagement, &request_id).await?;
+    let (request, current) = (locked.id, locked.state);
     let (answer, _) = waiting_answer(&mut tx, &member, request, &answer_id).await?;
     sqlx::query(
         "UPDATE audit_engagement_request_answers SET discarded_at = statement_timestamp()
@@ -1400,7 +1476,8 @@ pub async fn decide_answer(
     };
     let engagement = engagement_in_scope(&mut tx, &member, &id, true).await?;
     team::require_changeable(&engagement)?;
-    let (request, current) = lock_request(&mut tx, &member, &engagement, &request_id).await?;
+    let locked = lock_request(&mut tx, &member, &engagement, &request_id).await?;
+    let (request, current) = (locked.id, locked.state);
     let answer = positive_id(&answer_id).map_err(|_| not_found())?;
     let row: Option<(Option<DateTime<Utc>>, Option<String>)> = sqlx::query_as(
         "SELECT sent_at, decision FROM audit_engagement_request_answers
@@ -1447,6 +1524,9 @@ pub async fn decide_answer(
         AuditTarget::Request(&id, &request_key),
     )
     .await?;
+    if input.decision == AuditAnswerDecision::Returned {
+        notices::returned(&mut tx, &member, &locked.about(&engagement), answer).await?;
+    }
     let detail = load_detail(&mut tx, member, &engagement, &request_key).await?;
     super::phases::refresh(&mut tx, &engagement).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
@@ -1476,7 +1556,8 @@ pub async fn withdraw(
     actor(&input.workspace_id, &input.member_id, &member)?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, true).await?;
     team::require_changeable(&engagement)?;
-    let (request, current) = lock_request(&mut tx, &member, &engagement, &request_id).await?;
+    let locked = lock_request(&mut tx, &member, &engagement, &request_id).await?;
+    let (request, current) = (locked.id, locked.state);
     if current.closed() {
         return Err(conflict(ErrorCode::AuditRequestClosed));
     }

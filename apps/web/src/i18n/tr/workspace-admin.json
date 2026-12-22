@@ -1679,7 +1679,8 @@
       "mention": "Bahsetme",
       "ad_hoc_task": "Görev",
       "offboarding_overdue": "Geciken işten ayrılma",
-      "access_review": "Erişim incelemesi"
+      "access_review": "Erişim incelemesi",
+      "audit_request": "Denetim isteği"
     },
     "scope": {
       "mine": "Benim",
@@ -1831,6 +1832,11 @@
     "accessReviewReady": "Onaya hazır",
     "accessReviewNoSigner": "Onay için başka bir yönetici gerekiyor",
     "overdueAcknowledgements": "{{value}} gecikmiş teyit",
+    "auditRequestsUnassigned_one": "{{value}} istek atanmayı bekliyor",
+    "auditRequestsUnassigned_other": "{{value}} istek atanmayı bekliyor",
+    "auditRequestReturned": "Geri gönderildi · {{engagement}}",
+    "auditRequestReadyToSend": "Gönderilmeye hazır · {{engagement}}",
+    "auditRequestToReview": "İncelenecek yanıt · {{engagement}}",
     "start": {
       "openAudit": "Denetimi aç",
       "waiting": "Sizi bekleyenler",

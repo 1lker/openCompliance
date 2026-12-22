@@ -1679,7 +1679,8 @@
       "mention": "Vermelding",
       "ad_hoc_task": "Taak",
       "offboarding_overdue": "Achterstallige uitdiensttreding",
-      "access_review": "Toegangsbeoordeling"
+      "access_review": "Toegangsbeoordeling",
+      "audit_request": "Auditverzoek"
     },
     "scope": {
       "mine": "Van mij",
@@ -1831,6 +1832,11 @@
     "accessReviewReady": "Klaar om af te tekenen",
     "accessReviewNoSigner": "Andere manager nodig om af te tekenen",
     "overdueAcknowledgements": "{{value}} te laat",
+    "auditRequestsUnassigned_one": "{{value}} verzoek toe te wijzen",
+    "auditRequestsUnassigned_other": "{{value}} verzoeken toe te wijzen",
+    "auditRequestReturned": "Teruggestuurd · {{engagement}}",
+    "auditRequestReadyToSend": "Klaar om te verzenden · {{engagement}}",
+    "auditRequestToReview": "Antwoord te beoordelen · {{engagement}}",
     "start": {
       "openAudit": "Opdracht openen",
       "waiting": "Wacht op u",
