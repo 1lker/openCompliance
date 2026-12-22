@@ -399,7 +399,7 @@ export function openWorkbook(bytes: ArrayBuffer, formatDate: (calendarDate: stri
  * Parts of a paragraph that hold no text of their own: its properties (whose `tab` elements define tab stops, not
  * tabs) and the fallback copy Word keeps of a text box beside the current one (`mc:Fallback`).
  */
-const NOT_PARAGRAPH_TEXT = new Set(["pPr", "rPr", "Fallback"]);
+const NOT_PARAGRAPH_TEXT = new Set(["pPr", "rPr", "sdtPr", "sdtEndPr", "Fallback"]);
 
 function paragraphText(paragraph: Element): string {
   let text = "";
@@ -436,6 +436,46 @@ function isListItem(paragraph: Element): boolean {
   return /^list/i.test(style ? (attribute(style, "val") ?? "") : "");
 }
 
+/**
+ * Elements that wrap a body's, row's or cell's content without being content: content controls (`sdt`, whose text is
+ * in `sdtContent`; form templates put "Approved by" names and dates in them) and custom XML. Their properties are not
+ * text.
+ */
+const WRAPPERS = new Set(["sdt", "customXml"]);
+
+function wrappedContent(node: Element): Element[] {
+  return node.localName === "sdt" ? children(node, "sdtContent") : [node];
+}
+
+/** The children of `node` named `localName`, reading through content controls around them. */
+function contentChildren(node: Element, localName: string): Element[] {
+  const found: Element[] = [];
+  for (const child of Array.from(node.children)) {
+    if (child.localName === localName) found.push(child);
+    else if (WRAPPERS.has(child.localName)) for (const content of wrappedContent(child)) found.push(...contentChildren(content, localName));
+  }
+  return found;
+}
+
+/** A cell's text: its paragraphs, a table nested in it (one line per row) and content controls around either. */
+function cellText(cell: Element): string {
+  const lines: string[] = [];
+  const visit = (container: Element) => {
+    for (const child of Array.from(container.children)) {
+      if (child.localName === "p") lines.push(paragraphText(child));
+      else if (child.localName === "tbl") lines.push(...tableRows(child).map((row) => row.filter((text) => text !== "").join("\t")));
+      else if (WRAPPERS.has(child.localName)) for (const content of wrappedContent(child)) visit(content);
+    }
+  };
+  visit(cell);
+  return lines.join("\n");
+}
+
+/** A table's rows of cell text, reading rows and cells inside content controls too (a repeating section's rows). */
+function tableRows(table: Element): string[][] {
+  return contentChildren(table, "tr").map((row) => contentChildren(row, "tc").map(cellText));
+}
+
 /** Reads the headings, paragraphs and tables of a docx body, in order, as text. */
 export function readWordDocument(bytes: ArrayBuffer): WordDocument {
   const parts = readParts(new Uint8Array(bytes), (name) => name === "word/document.xml");
@@ -451,12 +491,10 @@ export function readWordDocument(bytes: ArrayBuffer): WordDocument {
         const level = headingLevel(node);
         blocks.push(level ? { kind: "heading", level, text } : { kind: "paragraph", text, isListItem: isListItem(node) });
       } else if (node.localName === "tbl") {
-        const rows = children(node, "tr").map((row) =>
-          children(row, "tc").map((cell) => children(cell, "p").map(paragraphText).join("\n")));
+        const rows = tableRows(node);
         if (rows.some((row) => row.some((cell) => cell.trim() !== ""))) blocks.push({ kind: "table", rows });
-      } else if (node.localName === "sdt") {
-        const content = children(node, "sdtContent")[0];
-        if (content) visit(content);
+      } else if (WRAPPERS.has(node.localName)) {
+        for (const content of wrappedContent(node)) visit(content);
       }
     }
   };
@@ -465,6 +503,16 @@ export function readWordDocument(bytes: ArrayBuffer): WordDocument {
 }
 
 /** Reads the text of each slide of a pptx, in the presentation's order. */
+/** A slide paragraph's text: its runs and fields, with a line break (`a:br`) kept as one. */
+function slideParagraphText(paragraph: Element): string {
+  let text = "";
+  for (const child of Array.from(paragraph.children)) {
+    if (child.localName === "br") text += "\n";
+    else if (child.localName === "r" || child.localName === "fld") text += textOf(child);
+  }
+  return text;
+}
+
 export function readPresentation(bytes: ArrayBuffer): Presentation {
   const archive = new Uint8Array(bytes);
   const parts = readParts(archive, (name) => name === "ppt/presentation.xml" || name === "ppt/_rels/presentation.xml.rels");
@@ -479,7 +527,7 @@ export function readPresentation(bytes: ArrayBuffer): Presentation {
   const slides = shownTargets.map((target) => {
     const slide = target ? xml(slideParts, target) : null;
     const paragraphs = slide
-      ? descendants(slide, "p").map((paragraph) => textOf(paragraph)).filter((text) => text.trim() !== "")
+      ? descendants(slide, "p").map(slideParagraphText).filter((text) => text.trim() !== "")
       : [];
     return { paragraphs };
   });

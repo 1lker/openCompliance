@@ -26,19 +26,18 @@ import "./file-preview.css";
 /**
  * In-app preview of an uploaded file (DESIGN.md "File preview"): the reader sees the file itself, not only its name,
  * before relying on it as evidence. `summary` is the glance a record panel shows (the first page, the first rows, the
- * first lines) and `full` is the whole file in the full-screen preview. Every format renders as canvas, image, video
+ * first lines) and `full` is the whole file in the full-screen preview. Every format renders as canvas, image
  * or plain text: an uploaded file never becomes markup or a frame of the app's origin.
  */
 export type FilePreviewExtent = "summary" | "full";
 export type FilePreviewOpener = SummaryOpener;
 
-export type PreviewKind = "pdf" | "image" | "video" | "text" | "csv" | "xlsx" | "docx" | "pptx";
+export type PreviewKind = "pdf" | "image" | "text" | "csv" | "xlsx" | "docx" | "pptx";
 
 const KIND_BY_MEDIA_TYPE: Record<string, PreviewKind> = {
   "application/pdf": "pdf",
   "image/png": "image",
   "image/jpeg": "image",
-  "video/mp4": "video",
   "text/plain": "text",
   "text/csv": "csv",
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
@@ -51,7 +50,6 @@ const KIND_BY_EXTENSION: Record<string, PreviewKind> = {
   png: "image",
   jpg: "image",
   jpeg: "image",
-  mp4: "video",
   txt: "text",
   csv: "csv",
   xlsx: "xlsx",
@@ -63,7 +61,6 @@ const KIND_BY_EXTENSION: Record<string, PreviewKind> = {
 const TYPE_LABEL_KEYS: Record<PreviewKind, string> = {
   pdf: "preview.type.pdf",
   image: "preview.type.image",
-  video: "preview.type.video",
   text: "preview.type.text",
   csv: "preview.type.csv",
   xlsx: "preview.type.xlsx",
@@ -160,7 +157,17 @@ function Stage({ children }: { children: ReactNode }) {
       <div className="oc-file-preview-stage-content" ref={contentRef}>{children}</div>
       {opener && (
         <>
-          <button type="button" className="oc-file-preview-stage-open" tabIndex={-1} aria-hidden="true" onClick={opener.onOpen} />
+          <button
+            type="button"
+            className="oc-file-preview-stage-open"
+            tabIndex={-1}
+            aria-hidden="true"
+            onClick={(event) => {
+              // The dialog gives focus back to what had it when it opened: the visible open button, not this target.
+              event.currentTarget.parentElement?.querySelector<HTMLElement>(".oc-file-preview-stage-action button")?.focus();
+              opener.onOpen();
+            }}
+          />
           <div className="oc-file-preview-stage-action">
             <Button
               label={opener.label}
@@ -405,17 +412,6 @@ function ImagePreview({ bytes, contentType, fileName, extent }: {
   return extent === "full" ? <Zoomable>{image}</Zoomable> : <Stage>{image}</Stage>;
 }
 
-function VideoPreview({ bytes, fileName, extent }: { bytes: ArrayBuffer; fileName: string; extent: FilePreviewExtent }) {
-  const url = useObjectUrl(bytes, "video/mp4");
-  const [failed, setFailed] = useState(false);
-  if (failed) return <CannotShow title={commonText("preview.couldNotPlay")} />;
-  return url ? (
-    <div className="oc-file-preview-media" data-extent={extent}>
-      <video src={url} controls preload="metadata" aria-label={fileName} onError={() => setFailed(true)} />
-    </div>
-  ) : <PreviewPending />;
-}
-
 /** Decodes the start of a text file, at most `limit` bytes, and says whether the file goes on past them. */
 function decodeText(bytes: ArrayBuffer, limit: number): { text: string; isCut: boolean } {
   const isCut = bytes.byteLength > limit;
@@ -447,8 +443,28 @@ function TextPreview({ bytes, extent }: { bytes: ArrayBuffer; extent: FilePrevie
   );
 }
 
+/** Separators a CSV file may use: Excel writes `;` where the decimal mark is a comma (Turkish, German, French …). */
+const CSV_SEPARATORS = [",", ";", "\t"] as const;
+
+/** The separator a CSV file uses: the one its first line holds most often outside quotes. */
+function csvSeparator(text: string): string {
+  const counts = new Map<string, number>();
+  let quoted = false;
+  for (const char of text) {
+    if (char === "\"") quoted = !quoted;
+    else if (!quoted && (char === "\n" || char === "\r")) break;
+    else if (!quoted && (CSV_SEPARATORS as readonly string[]).includes(char)) counts.set(char, (counts.get(char) ?? 0) + 1);
+  }
+  let best: string = ",";
+  for (const separator of CSV_SEPARATORS) {
+    if ((counts.get(separator) ?? 0) > (counts.get(best) ?? 0)) best = separator;
+  }
+  return best;
+}
+
 /** Splits CSV text (RFC 4180: quoted fields, doubled quotes, line breaks inside quotes) into rows of cells. */
 function parseCsv(text: string, maxRows: number): { rows: string[][]; isCut: boolean } {
+  const separator = csvSeparator(text);
   const rows: string[][] = [];
   let row: string[] = [];
   let field = "";
@@ -464,7 +480,7 @@ function parseCsv(text: string, maxRows: number): { rows: string[][]; isCut: boo
       continue;
     }
     if (char === "\"" && field === "") quoted = true;
-    else if (char === ",") {
+    else if (char === separator) {
       row.push(field);
       field = "";
     } else if (char === "\n" || char === "\r") {
@@ -682,7 +698,7 @@ function WordPreview({ bytes, extent }: { bytes: ArrayBuffer; extent: FilePrevie
           {shown.map((block, index) => <Block key={index} block={block} />)}
         </article>
       </Framed>
-      <Caption>{commonText("preview.textOnly")}</Caption>
+      <Caption>{commonText("preview.textOnlyWord")}</Caption>
     </div>
   );
 }
@@ -714,7 +730,7 @@ function SlidesPreview({ bytes, extent }: { bytes: ArrayBuffer; extent: FilePrev
       {extent === "full" && slides.length < total && (
         <Caption>{commonText("preview.slidesCut", { shown: formatCount(slides.length), total: formatCount(total) })}</Caption>
       )}
-      <Caption>{commonText("preview.textOnly")}</Caption>
+      <Caption>{commonText("preview.textOnlySlides")}</Caption>
     </div>
   );
 }
@@ -775,7 +791,6 @@ function FileContent({ bytes, contentType, fileName, extent }: {
   switch (kind) {
     case "pdf": return <PdfPreview bytes={bytes} extent={extent} />;
     case "image": return <ImagePreview bytes={bytes} contentType={contentType} fileName={fileName} extent={extent} />;
-    case "video": return <VideoPreview bytes={bytes} fileName={fileName} extent={extent} />;
     case "text": return <TextPreview bytes={bytes} extent={extent} />;
     case "csv": return <CsvPreview bytes={bytes} fileName={fileName} extent={extent} />;
     case "xlsx": return <WorkbookPreview bytes={bytes} extent={extent} />;

@@ -132,14 +132,13 @@
   background: var(--color-background-muted);
 }
 
-/* Pictures and video keep their own proportions and never grow past the column. */
+/* Pictures keep their own proportions and never grow past the column. */
 .oc-file-preview-media {
   display: grid;
   justify-items: center;
 }
 
-.oc-file-preview-media img,
-.oc-file-preview-media video {
+.oc-file-preview-media img {
   display: block;
   max-inline-size: 100%;
   block-size: auto;
@@ -147,8 +146,7 @@
   border-radius: var(--radius-inner);
 }
 
-.oc-file-preview-media[data-extent="summary"] img,
-.oc-file-preview-media[data-extent="summary"] video {
+.oc-file-preview-media[data-extent="summary"] img {
   max-block-size: 20rem;
 }
 

@@ -125,7 +125,7 @@ A record that holds an uploaded file shows the file itself, not only its name, s
 - The panel reads the file only once the reader has stayed on a record for 400 ms, so stepping through the list with the arrow keys does not download every file on the way.
 - Every version row keeps `Download` and gets `Preview` before it, which opens that version full screen. Below 640 px the two share one row as a pair of equal buttons.
 - The full-screen preview is `InfoDialog size="fullscreen"`: the file name as the title, the record's title and the same file facts under it, the file in one centred column of up to 60rem, and `Download` and `Close` in the footer. PDF pages and pictures have zoom (50 to 300%), whose bar stays at the top while the reader scrolls; only the PDF pages near the visible area are drawn, so a 300-page file holds a few pages in memory; a sheet has a sheet picker and keeps its column letters and row numbers.
-- The file is read as data and drawn as canvas, picture, video or plain text. It never becomes markup or a frame of the app's origin, and no script, macro or link in it runs. Word and PowerPoint show their text only and say so.
+- The file is read as data and drawn as canvas, picture or plain text. It never becomes markup or a frame of the app's origin, and no script, macro or link in it runs. Word and PowerPoint show their text only and say so.
 - A file type the app cannot show, a damaged file, a password-protected PDF and an Office file too large to read in the page each get an info `Notice` that says what happened and to download the file. A failed read is `PageFailure kind="load"` with `Retry`.
 
 ### 1.4 URL and Back
