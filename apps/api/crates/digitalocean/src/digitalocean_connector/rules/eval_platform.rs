@@ -986,6 +986,23 @@ pub(super) fn database_high_availability(
         }
     }
 
+    // Production was named and none of the clusters is it: a typo or a rebuilt cluster. A recorded
+    // `@1` run keeps the verdict it had.
+    if !is_v1 && evaluated_count == 0 && (!inputs.databases.is_empty() || !prod_ids.is_empty()) {
+        undetermined = true;
+        coverage = coverage.and(true, CoverageReason::UnconfirmedRoster);
+        observations.push(obs(
+            "db-ha-scope-unmatched",
+            "Production scope matches no database cluster",
+            format!(
+                "None of the {} Managed Database cluster(s) matches the configured production clusters, projects or tags.",
+                inputs.databases.len()
+            ),
+            "GET /v2/databases",
+            observed_at,
+        ));
+    }
+
     failures.incomplete |= plan_gated || undetermined;
     let failing = failures.count;
     let evaluated = if failing > 0 {
@@ -1446,11 +1463,28 @@ pub(super) fn doks_ha_and_surge_upgrade(
         }
     }
 
-    failures.incomplete |= ha_unsubscribed;
+    // Production was named and none of the clusters is it: a typo or a rebuilt cluster.
+    let scope_unmatched =
+        evaluated_count == 0 && (!inputs.doks_clusters.is_empty() || !prod_ids.is_empty());
+    if scope_unmatched {
+        coverage = coverage.and(true, CoverageReason::UnconfirmedRoster);
+        observations.push(obs(
+            "doks-ha-scope-unmatched",
+            "Production scope matches no cluster",
+            format!(
+                "None of the {} DOKS cluster(s) matches the configured production clusters or tags.",
+                inputs.doks_clusters.len()
+            ),
+            "GET /v2/kubernetes/clusters",
+            observed_at,
+        ));
+    }
+
+    failures.incomplete |= ha_unsubscribed || scope_unmatched;
     let failing = failures.count;
     let evaluated = if failing > 0 {
         Outcome::Failed
-    } else if ha_unsubscribed {
+    } else if ha_unsubscribed || scope_unmatched {
         Outcome::InsufficientEvidence
     } else {
         Outcome::Passed

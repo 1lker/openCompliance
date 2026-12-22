@@ -19,7 +19,7 @@ use std::{
     time::Duration,
 };
 
-use chrono::{DateTime, NaiveDateTime, Utc};
+use chrono::{DateTime, NaiveDateTime, TimeDelta, Utc};
 use reqwest::{Client, Method, StatusCode, header};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -46,6 +46,13 @@ use crate::{
 /// Source: <https://developer.tenable.com/reference/export-assets-v2.md>
 pub(crate) const ASSET_EXPORT_CHUNK_SIZE: usize = 1000;
 
+/// How far back the vulnerability export reaches. Without a time filter Tenable leaves out every
+/// finding not found or fixed in the last 30 days, so an open one on an asset scanned less often,
+/// or not retested by a later scan, would be missing. `since` compares `last_found` of an open
+/// finding and `last_fixed` of a fixed one.
+/// Sources: <https://developer.tenable.com/reference/exports-vulnerabilities>,
+/// <https://developer.tenable.com/docs/refine-vulnerability-export-requests>
+const VULN_EXPORT_REACH_DAYS: i64 = 730;
 /// Published Tenable VM Vulns Export `num_assets` default (published range 50..=5,000).
 /// Source: <https://developer.tenable.com/reference/exports-vulns-request-export.md>
 pub(crate) const VULN_EXPORT_NUM_ASSETS: usize = 500;
@@ -1294,9 +1301,12 @@ impl TenableVmClient {
                 };
             }
         };
+        let since = (Utc::now() - TimeDelta::days(VULN_EXPORT_REACH_DAYS)).timestamp();
         let init_body = json!({
             "num_assets": self.vuln_num_assets,
+            "include_unlicensed": true,
             "filters": {
+                "since": since,
                 "severity": ["critical", "high", "medium", "low"],
                 "state": ["OPEN", "REOPENED", "FIXED"]
             }

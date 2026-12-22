@@ -641,10 +641,10 @@ fn host_exposure(
 
     match merge_optional_claim(host_claim, merge_optional_claim(aid_claim, hostname_claim)) {
         Some(SpotlightExposureClaim::Yes) => HostExposure::InternetFacing,
-        Some(SpotlightExposureClaim::Pending | SpotlightExposureClaim::Unknown) => {
+        Some(SpotlightExposureClaim::No) => HostExposure::Internal,
+        Some(SpotlightExposureClaim::Pending | SpotlightExposureClaim::Unknown) | None => {
             HostExposure::Unknown
         }
-        Some(SpotlightExposureClaim::No) | None => HostExposure::Internal,
     }
 }
 
