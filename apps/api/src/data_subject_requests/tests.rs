@@ -180,6 +180,35 @@ async fn late_response_stays_permanently_late_after_close_and_anonymisation() {
     assert_eq!(status, StatusCode::CREATED);
     let dsr_id = created["request"]["id"].as_str().unwrap().to_owned();
 
+    // Of two edits made on the same read, the second is refused and changes nothing.
+    for (summary, expected) in [
+        ("Edited first", StatusCode::OK),
+        ("Written over the first edit", StatusCode::CONFLICT),
+    ] {
+        let (st, edited) = send_json(
+            &app,
+            Method::PUT,
+            &format!("{BASE}/{dsr_id}"),
+            Some(&cookie),
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "priya",
+                "expectedUpdatedAt": created["request"]["updatedAt"],
+                "intakeChannel": "email",
+                "processingRole": "controller",
+                "requesterType": "customer_user",
+                "requestTypes": ["access"],
+                "summary": summary,
+                "ownerMemberId": "priya"
+            })),
+        )
+        .await;
+        assert_eq!(st, expected, "{edited}");
+        if expected == StatusCode::CONFLICT {
+            assert_eq!(edited["error"], "revision_changed");
+        }
+    }
+
     // Refusal requires refusalReason
     let (st, no_reason) = send_json(
         &app,
@@ -226,6 +255,7 @@ async fn late_response_stays_permanently_late_after_close_and_anonymisation() {
         Some(json!({
             "workspaceId": workspace,
             "memberId": "priya",
+            "expectedUpdatedAt": closed["request"]["updatedAt"],
             "intakeChannel": "email",
             "processingRole": "controller",
             "requesterType": "customer_user",

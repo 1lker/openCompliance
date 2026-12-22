@@ -1,0 +1,92 @@
+import type { ReactNode } from "react";
+import { ApiError } from "./apiError";
+
+/** One field a form shows, and how its value reads in the notice of a refused save. */
+export type SavedField<T> = {
+  key: keyof T;
+  label: string;
+  /**
+   * The field's value in `values`: the record as saved now, or what the person entered. `null` when the form holds
+   * only an ID it cannot name, such as a person just picked; the notice then points to the field.
+   */
+  show: (values: T) => ReactNode;
+};
+
+/** A field that changed in the record while the form was open. */
+export type SavedChange = {
+  label: string;
+  /** The value that is saved now. */
+  saved: ReactNode;
+  /** What the person entered in the same field, which the form keeps. Absent when they did not touch the field. */
+  yours?: ReactNode;
+};
+
+/** Form values are plain data (text, numbers, dates as text, lists of them), so equal JSON means equal values. */
+function sameValue(left: unknown, right: unknown): boolean {
+  return JSON.stringify(left) === JSON.stringify(right);
+}
+
+/** Whether any of the form's fields differs between the record as the form opened it and as it is saved now. */
+export function hasSavedChanges<T>(opened: T, saved: T, keys: readonly (keyof T)[]): boolean {
+  return keys.some((key) => !sameValue(opened[key], saved[key]));
+}
+
+/**
+ * Brings a form up to date with a record that changed under it. A field the person did not touch takes the saved
+ * value, a field they changed keeps what they entered, and `changes` names every field that changed in the record.
+ */
+export function mergeSavedChanges<T extends object>(
+  opened: T,
+  saved: T,
+  draft: T,
+  fields: readonly SavedField<T>[],
+): { draft: T; changes: SavedChange[] } {
+  const merged = { ...saved };
+  for (const key of Object.keys(draft) as (keyof T)[]) {
+    if (!sameValue(draft[key], opened[key])) merged[key] = draft[key];
+  }
+  const changes = fields
+    .filter(({ key }) => !sameValue(opened[key], saved[key]))
+    .map(({ key, label, show }): SavedChange => ({
+      label,
+      saved: show(saved),
+      ...(sameValue(merged[key], saved[key]) ? {} : { yours: show(merged) }),
+    }));
+  return { draft: merged, changes };
+}
+
+/** The record changed in a field the form shows, so nothing was saved. Carries the record as it is saved now. */
+export class RecordChangedError<T = unknown> extends Error {
+  constructor(readonly saved: T) {
+    super("The record changed since the form opened");
+    this.name = "RecordChangedError";
+  }
+}
+
+/** How often a save is sent when each refusal turns out to be about something the form does not show. */
+const SAVE_ATTEMPTS = 3;
+
+/**
+ * Saves a form over the record it was opened on. When the server says that the record changed since, it is read
+ * again: a change to a field of this form stops the save with `RecordChangedError`, and a change to anything else (a
+ * new status, a timeline entry) is no reason to bother the person, so the save goes out once more on what was read.
+ */
+export async function saveOverRead<T, R>({ opened, save, reload, changesForm }: {
+  opened: T;
+  save: (read: T) => Promise<R>;
+  reload: () => Promise<T>;
+  changesForm: (saved: T) => boolean;
+}): Promise<R> {
+  let read = opened;
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await save(read);
+    } catch (failure: unknown) {
+      const isStale = failure instanceof ApiError && failure.code === "revision_changed";
+      if (!isStale || attempt === SAVE_ATTEMPTS) throw failure;
+      const saved = await reload();
+      if (changesForm(saved)) throw new RecordChangedError(saved);
+      read = saved;
+    }
+  }
+}

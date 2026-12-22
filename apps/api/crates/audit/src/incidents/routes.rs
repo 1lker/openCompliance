@@ -539,7 +539,7 @@ pub async fn detail(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding, or capability refused", body = ApiError),
         (status = 404, description = "Incident, member, or linked record unavailable in this workspace", body = ApiError),
-        (status = 409, description = "Incident is closed, breach assessment exists when downgrading to security-only, or request ID conflict", body = ApiError),
+        (status = 409, description = "Incident is closed or changed since it was read, breach assessment exists when downgrading to security-only, or request ID conflict", body = ApiError),
         (status = 500, description = "Incident could not be updated", body = ApiError)
     )
 )]
@@ -610,20 +610,29 @@ pub async fn update(
         }));
     }
 
-    let (current_state, current_kind, current_is_exercise, current_reporter_member_id) =
-        sqlx::query_as::<_, (IncidentState, IncidentKind, bool, String)>(
-            "SELECT state, kind, is_exercise, reporter_member_id FROM incidents
+    let (
+        current_state,
+        current_kind,
+        current_is_exercise,
+        current_reporter_member_id,
+        current_updated_at,
+    ) = sqlx::query_as::<_, (IncidentState, IncidentKind, bool, String, DateTime<Utc>)>(
+        "SELECT state, kind, is_exercise, reporter_member_id, updated_at FROM incidents
              WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
-        )
-        .bind(&member.workspace_id)
-        .bind(incident_id)
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(errors::database_unavailable)?
-        .ok_or_else(not_found)?;
+    )
+    .bind(&member.workspace_id)
+    .bind(incident_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(not_found)?;
 
     if current_state == IncidentState::Closed {
         return Err(conflict(ErrorCode::IncidentClosed));
+    }
+
+    if input.expected_updated_at != current_updated_at {
+        return Err(conflict(ErrorCode::RevisionChanged));
     }
 
     if input.is_exercise != current_is_exercise {
@@ -1464,7 +1473,7 @@ pub async fn append_timeline(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding, or capability refused", body = ApiError),
         (status = 404, description = "Incident not found in this workspace", body = ApiError),
-        (status = 409, description = "Incident is closed or request ID conflict", body = ApiError),
+        (status = 409, description = "Incident is closed, the assessment changed since it was read, or request ID conflict", body = ApiError),
         (status = 500, description = "Breach assessment could not be stored", body = ApiError)
     )
 )]
@@ -1591,6 +1600,19 @@ pub async fn upsert_breach(
 
     if current_state == IncidentState::Closed {
         return Err(conflict(ErrorCode::IncidentClosed));
+    }
+
+    let stored_updated_at = sqlx::query_scalar::<_, DateTime<Utc>>(
+        "SELECT updated_at FROM incident_breach_assessments
+         WHERE workspace_id = $1 AND incident_id = $2",
+    )
+    .bind(&member.workspace_id)
+    .bind(incident_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if input.expected_updated_at != stored_updated_at {
+        return Err(conflict(ErrorCode::RevisionChanged));
     }
 
     if !current_kind.involves_personal_data() {

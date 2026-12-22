@@ -18374,6 +18374,8 @@ export interface components {
         AzureDevopsAuthKind: "entra_client_secret" | "entra_client_certificate" | "entra_managed_identity" | "pat" | "delegated_token";
         AzureDevopsConnectConflictError: components["schemas"]["AzureDevopsOrganizationConflictError"] | components["schemas"]["ApiError"];
         AzureDevopsConnectRequest: {
+            /** @description Test-only loopback override; absent in production builds. */
+            apiBaseUrl?: string | null;
             /** @description Optional operator confirmation that organisation auditing policy is turned `"off"`. */
             auditingPolicyConfirmed?: string | null;
             /**
@@ -18390,6 +18392,8 @@ export interface components {
              *     verified Entra domain).
              */
             tenantId?: string | null;
+            /** @description Test-only loopback override; absent in production builds. */
+            tokenEndpointUrl?: string | null;
         };
         AzureDevopsConnectionDetails: {
             auditingPolicyConfirmed: string | null;
@@ -18828,6 +18832,8 @@ export interface components {
         BitbucketConnectRequest: {
             /** @description Optional Atlassian account email for Basic authentication with the scoped API token. */
             accountEmail?: string | null;
+            /** @description Test-only loopback origin override; absent from production builds. */
+            apiBaseUrl?: string | null;
             /** @description Bitbucket Cloud workspace slug (lowercase letters, digits, hyphens, underscores, or braced UUID). */
             bbWorkspace: string;
             /**
@@ -19117,6 +19123,11 @@ export interface components {
             processorControllerInformedAt: string | null;
             restrictedFieldsRedacted: boolean;
             riskToIndividuals: components["schemas"]["BreachRiskLevel"] | null;
+            /**
+             * Format: date-time
+             * @description When the stored assessment last changed, which a save sends back; null before anything is stored.
+             */
+            updatedAt: string | null;
         };
         /** @enum {string} */
         BreachCiaType: "confidentiality" | "integrity" | "availability";
@@ -35384,8 +35395,8 @@ export interface components {
             superseded?: boolean;
         };
         /**
-         * @description How the public page is laid out. Every design shows the same sections; only where the links to
-         *     them stand and how the sections are framed differ.
+         * @description How the public page is laid out. Every design shows the same sections in the same
+         *     order; only the layout and the look differ.
          * @enum {string}
          */
         PageDesign: "classic" | "sidebar" | "grid";
@@ -46812,6 +46823,11 @@ export interface components {
         };
         UpdateDataSubjectRequest: {
             affectedSystemIds?: string[];
+            /**
+             * Format: date-time
+             * @description The request's `updatedAt` as the editor read it. The save is refused when the request changed since.
+             */
+            expectedUpdatedAt: string;
             intakeChannel: components["schemas"]["DsrIntakeChannel"];
             memberId: string;
             ownerMemberId: string;
@@ -46910,6 +46926,11 @@ export interface components {
             description: string;
             /** Format: date-time */
             detectedAt: string;
+            /**
+             * Format: date-time
+             * @description The incident's `updatedAt` as the editor read it. The save is refused when the incident changed since.
+             */
+            expectedUpdatedAt: string;
             isExercise: boolean;
             kind: components["schemas"]["IncidentKind"];
             linkedControlIds?: string[];
@@ -47286,6 +47307,12 @@ export interface components {
             dataSubjectsNotifiedAt?: string | null;
             delayReason?: string | null;
             dpoContact?: string | null;
+            /**
+             * Format: date-time
+             * @description The assessment's `updatedAt` as the editor read it, or null when nothing was stored yet. The save is
+             *     refused when the stored assessment changed since.
+             */
+            expectedUpdatedAt?: string | null;
             /** @description When true on a `security` incident, upgrades the incident's kind to `both`. */
             flagAsBreach?: boolean;
             likelyConsequences?: string | null;
@@ -81457,7 +81484,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Request already closed, or accepted request drops all erasure/rectification/restriction right types (dsr_not_actionable) or removes an affected system with a linked remediation task (dsr_system_has_task) */
+            /** @description Request already closed or changed since it was read, or accepted request drops all erasure/rectification/restriction right types (dsr_not_actionable) or removes an affected system with a linked remediation task (dsr_system_has_task) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -88742,7 +88769,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Incident is closed, breach assessment exists when downgrading to security-only, or request ID conflict */
+            /** @description Incident is closed or changed since it was read, breach assessment exists when downgrading to security-only, or request ID conflict */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -88894,7 +88921,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Incident is closed or request ID conflict */
+            /** @description Incident is closed, the assessment changed since it was read, or request ID conflict */
             409: {
                 headers: {
                     [name: string]: unknown;

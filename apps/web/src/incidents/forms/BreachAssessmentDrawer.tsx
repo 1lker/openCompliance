@@ -13,10 +13,12 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../../api";
+import { hasSavedChanges, mergeSavedChanges, RecordChangedError, type SavedChange, type SavedField } from "../../shared/savedChanges";
 import { DateText } from "../../ui/DateText";
 import { fieldStatus, type FieldProblem } from "../../ui/feedback";
 import { ContentStack, Facts, InlineFacts, InlineRow } from "../../ui/layout";
 import { FormSection } from "../../ui/forms/FormSection";
+import { SavedChangesNotice } from "../../ui/forms/SavedChangesNotice";
 import { FormDrawer, FormDrawerHeaderContent, useFormDrawerRefusalHeld } from "../../ui/overlay/FormDrawer";
 import { OverlayPresence, useOverlayPresence } from "../../ui/overlay/OverlayPresence";
 import { scrollDrawerToTop } from "../../ui/overlay/scrollDrawerToTop";
@@ -59,9 +61,11 @@ import {
   MAX_TEXT_CHARS,
   MAX_TITLE_CHARS,
   parseTagList,
+  saveOverIncident,
   trimText,
   useIncidentWrite,
 } from "./formHelpers";
+import { dateValue } from "./savedValues";
 import {
   addHoursUtc,
   compareIsoInstants,
@@ -134,6 +138,8 @@ const exemptionOptions = ART34_EXEMPTION_BASES.map((value) => ({
   value,
   label: ART34_EXEMPTION_LABELS[value],
 }));
+
+const BREACH_DRAFT_KEYS = Object.keys(buildBreachDraft(null)) as (keyof BreachDraft)[];
 
 function buildBreachDraft(assessment: BreachAssessment | null): BreachDraft {
   return {
@@ -343,7 +349,7 @@ export function BreachAssessmentDrawer(props: BreachAssessmentDrawerProps) {
 function BreachAssessmentDrawerBody({
   access,
   isOpen,
-  incident,
+  incident: current,
   settings,
   onClose,
   onSaved,
@@ -351,6 +357,9 @@ function BreachAssessmentDrawerBody({
 }: BreachAssessmentDrawerProps) {
   const { t } = useTranslation("incidents-actions-registers");
   const { isOpen: effectiveOpen } = useOverlayPresence(isOpen);
+  // The incident as the form opened it, not as a background refresh has it: a save must not write over a change unseen.
+  const [incident, setIncident] = useState(current);
+  const [savedChanges, setSavedChanges] = useState<SavedChange[]>([]);
   const [opened, setOpened] = useState<BreachDraft>(() => buildBreachDraft(incident.breachAssessment));
   const [draft, setDraft] = useState<BreachDraft>(opened);
   const [step, setStep] = useState<BreachStep>("breach");
@@ -369,9 +378,14 @@ function BreachAssessmentDrawerBody({
   const write = useIncidentWrite(onAccessChange);
   const { syncSavedIncident } = useIncidentCacheSync(access);
 
+  const latestIncidentRef = useRef(current);
+  latestIncidentRef.current = current;
+
   useEffect(() => {
     if (!effectiveOpen) return;
-    const next = buildBreachDraft(incident.breachAssessment);
+    const next = buildBreachDraft(latestIncidentRef.current.breachAssessment);
+    setIncident(latestIncidentRef.current);
+    setSavedChanges([]);
     setOpened(next);
     setDraft(next);
     previousStep.current = "breach";
@@ -384,7 +398,7 @@ function BreachAssessmentDrawerBody({
     setDateProblems({});
     setRefusal(null);
     write.clearError();
-  }, [incident.breachAssessment, incident.id, effectiveOpen]);
+  }, [current.id, effectiveOpen]);
 
   // A step opens at its top with focus on its heading, so a screen reader announces where the person is.
   useLayoutEffect(() => {
@@ -654,8 +668,52 @@ function BreachAssessmentDrawerBody({
     if (next) goToStep(next);
   }
 
+  /** Brings the form up to date after a refused save: what the person entered stays, and the changes are named. */
+  function showSavedChanges(saved: IncidentDetail) {
+    const next = buildBreachDraft(saved.breachAssessment);
+    const count = (value: number | undefined) => (value === undefined ? t("notSet") : formatCount(value));
+    const checked = (ids: readonly string[], items: typeof art33Items) => (
+      items.filter((item) => ids.includes(item.id)).map((item) => item.label).join(", ") || t("none")
+    );
+    const fields: SavedField<BreachDraft>[] = [
+      { key: "processingRole", label: t("processingRole"), show: (values) => PROCESSING_ROLE_LABELS[values.processingRole] },
+      { key: "awareAt", label: t("awareness"), show: (values) => dateValue(values.awareAt) },
+      { key: "processorControllerInformedAt", label: t("controllerInformed"), show: (values) => dateValue(values.processorControllerInformedAt) },
+      { key: "breachTypes", label: t("affectedSecurityArea"), show: (values) => values.breachTypes.map((type) => BREACH_CIA_LABELS[type]).join(", ") || t("none") },
+      { key: "riskToIndividuals", label: t("riskToPeople"), show: (values) => (values.riskToIndividuals ? BREACH_RISK_LABELS[values.riskToIndividuals] : t("notSet")) },
+      { key: "dataSubjectCategoriesText", label: t("categoriesOfDataSubjects"), show: (values) => values.dataSubjectCategoriesText || t("notSet") },
+      { key: "approximateDataSubjects", label: t("approximateDataSubjects"), show: (values) => count(values.approximateDataSubjects) },
+      { key: "personalDataCategoriesText", label: t("categoriesOfPersonalDataRecords"), show: (values) => values.personalDataCategoriesText || t("notSet") },
+      { key: "approximateRecords", label: t("approximatePersonalDataRecords"), show: (values) => count(values.approximateRecords) },
+      { key: "likelyConsequences", label: t("likelyConsequences"), show: (values) => values.likelyConsequences || t("notSet") },
+      { key: "measuresTaken", label: t("measuresTakenOrProposed"), show: (values) => values.measuresTaken || t("notSet") },
+      { key: "dpoContact", label: t("dpoOrContactPoint"), show: (values) => values.dpoContact || t("notSet") },
+      { key: "authorityNotificationDecision", label: t("authorityNotificationDecision"), show: (values) => NOTIFICATION_DECISION_LABELS[values.authorityNotificationDecision] },
+      { key: "authorityDecisionReasoning", label: t("authorityDecisionReasoning"), show: (values) => values.authorityDecisionReasoning || t("notSet") },
+      { key: "authorityNotifiedAt", label: t("authorityNotified"), show: (values) => dateValue(values.authorityNotifiedAt) },
+      { key: "authorityNotificationRef", label: t("authorityNotificationReference"), show: (values) => values.authorityNotificationRef || t("notSet") },
+      { key: "phasedUpdateRefsText", label: t("phasedUpdateReferences"), show: (values) => values.phasedUpdateRefsText || t("notSet") },
+      { key: "delayReason", label: t("reasonForDelay"), show: (values) => values.delayReason || t("notSet") },
+      { key: "art33Checklist", label: t("authorityNotificationChecklist"), show: (values) => checked(values.art33Checklist, art33Items) },
+      { key: "dataSubjectsNotificationDecision", label: t("dataSubjectsNotificationDecision"), show: (values) => NOTIFICATION_DECISION_LABELS[values.dataSubjectsNotificationDecision] },
+      { key: "dataSubjectsDecisionReasoning", label: t("dataSubjectsDecisionReasoning"), show: (values) => values.dataSubjectsDecisionReasoning || t("notSet") },
+      { key: "dataSubjectsExemptionBasis", label: t("notificationExemption"), show: (values) => (values.dataSubjectsExemptionBasis ? ART34_EXEMPTION_LABELS[values.dataSubjectsExemptionBasis] : t("notSet")) },
+      { key: "dataSubjectsNotifiedAt", label: t("dataSubjectsNotified"), show: (values) => dateValue(values.dataSubjectsNotifiedAt) },
+      { key: "art34Checklist", label: t("dataSubjectNoticeChecklist"), show: (values) => checked(values.art34Checklist, art34Items) },
+    ];
+    const merged = mergeSavedChanges(opened, next, draft, fields);
+    syncSavedIncident(saved);
+    setIncident(saved);
+    setOpened(next);
+    setDraft(merged.draft);
+    committedSubjects.current = { value: merged.draft.approximateDataSubjects, rejected: false };
+    committedRecords.current = { value: merged.draft.approximateRecords, rejected: false };
+    setSavedChanges(merged.changes);
+  }
+
   function submit() {
     if (write.busy) return;
+    setSavedChanges([]);
     // Every step is checked again: the first step with a problem opens with focus on the field.
     for (const target of BREACH_STEPS) {
       const check = checkStep(target);
@@ -671,12 +729,13 @@ function BreachAssessmentDrawerBody({
     const { aware, controllerInformed, authorityNotified, subjectsNotified } = parsedDates();
 
     void write.run(
-      (requestId, signal) => updateBreachAssessment(
+      (requestId, signal) => saveOverIncident(access, incident, (read) => updateBreachAssessment(
         access,
-        incident.id,
+        read.id,
         requestId,
         {
-          ...(upgradingFromSecurity ? { flagAsBreach: true } : {}),
+          expectedUpdatedAt: read.breachAssessment?.updatedAt ?? null,
+          ...(read.kind === "security" ? { flagAsBreach: true } : {}),
           processingRole: draft.processingRole,
           awareAt: aware.kind === "valid" ? aware.iso : null,
           breachTypes: [...draft.breachTypes],
@@ -718,7 +777,7 @@ function BreachAssessmentDrawerBody({
           art34Checklist: [...draft.art34Checklist],
         },
         signal,
-      ),
+      ), (saved) => hasSavedChanges(opened, buildBreachDraft(saved.breachAssessment), BREACH_DRAFT_KEYS), signal),
       (response) => {
         syncSavedIncident(response.incident);
         onSaved(
@@ -728,6 +787,10 @@ function BreachAssessmentDrawerBody({
       },
       undefined,
       (failure) => {
+        if (failure instanceof RecordChangedError) {
+          showSavedChanges(failure.saved);
+          return true;
+        }
         // A refusal that names a field opens that field's step with the message on it; any other stays in the banner.
         const refused = refusalOf(failure, draft, showDelayReason);
         if (!refused) return false;
@@ -1257,6 +1320,15 @@ function BreachAssessmentDrawerBody({
       <FormDrawerHeaderContent>
         <BreachStepper step={step} isBusy={write.busy} onStep={goToStep} />
       </FormDrawerHeaderContent>
+      {savedChanges.length > 0 && (
+        <SavedChangesNotice
+          changes={savedChanges}
+          // The incident names its last editor; that is the assessment's too only when both were written together.
+          lastChange={incident.breachAssessment?.updatedAt === incident.updatedAt
+            ? { by: incident.updatedBy, at: incident.updatedAt }
+            : undefined}
+        />
+      )}
       <ContentStack containerRef={stepContainer}>
         <VisuallyHidden as="h3" ref={stepHeading} tabIndex={-1}>
           {BREACH_STEP_LABELS[step]}
