@@ -24,17 +24,18 @@ scale), "Shared components". Code: `apps/web/src/appearance.tsx` (`foundationTok
 - Surfaces climb with elevation: canvas `--color-background-body` (light gray 2, dark gray 1) < page, card, dialog,
   drawer `--color-background-surface` / `-card` (light gray 1, dark gray 2) < popover and menu
   `--color-background-popover` (dark gray 3).
-- Tinted title bars and quiet fills use `--color-background-muted` (gray 3); hover `--color-overlay-hover` (gray a4),
+- The soft surface under figures and Properties is `--oc-surface-soft` (corner `--oc-radius-surface`, 16 px). Other quiet
+  fills use `--color-background-muted` (gray 3), never under a heading; hover `--color-overlay-hover` (gray a4),
   pressed `--color-overlay-pressed` (gray a5).
-- Borders: `--color-border` (gray a6) for hairlines, gray a7 for resting control and chip rings,
+- Borders: `--color-border` (gray a6) for hairlines, gray a7 for a field's and a resting control's edge,
   `--color-border-emphasized` (gray 8, at least 3:1 on muted) for control edges that must be seen and pressed toggles.
   A card uses a border, never a shadow: only floating layers cast one.
 - Status: `--color-{success,warning,error,info}` is step 9 (on-colour white, amber takes gray 12), `-muted` step 3,
-  `--color-text-*` / `--color-icon-*` step 11, `--color-border-*` step 8. Chips and callouts: fill 2-3, ring 6, text 11.
+  `--color-text-*` / `--color-icon-*` step 11, `--color-border-*` step 8. Chips: fill 3, text 11, no ring. Callouts: fill 2, ring 6, text 11.
 - Gray is neutral (chroma 0, Linear, 18 Dec 2026); the default accent is Indigo (`#5753c9` light, `#6562d8` dark,
   white text on it), first in the picker; Green stays a choice. Accent on the primary button, focus, progress and every "on" state (current, chosen,
-  applied, pressed, selected: DESIGN.md rule 17), never for a status; never grey an on state. The current marker (current tab, current
-  sidebar page) is `--oc-current-bg` (the accent's tint) with `--oc-current-ink` (its strong ink); never a black pill, never
+  applied, pressed, selected: DESIGN.md rule 17), never for a status. The current page in the sidebar and in Settings is the one
+  neutral on state (gray 4 fill, primary ink). The current marker (current tab) is `--oc-current-bg` (the accent's tint) with `--oc-current-ink` (its strong ink); never a black pill, never
   a hand-made tint. Sidebar page rows rest in secondary ink. Row links are primary ink. Semantic
   colours (success, warning, error) only through the status kit, notices and the severity grid.
 - Hairlines are `var(--border-width) solid var(--color-border)`: `--border-width` is 0.5 px (Linear's line). Never
@@ -46,8 +47,8 @@ scale), "Shared components". Code: `apps/web/src/appearance.tsx` (`foundationTok
   `--font-family-*`, never a `font-family` in a stylesheet. Body tracking -0.006 em is set once on `body`.
 - Weights: 450 body (`--font-weight-normal`, Linear's text weight), 500 labels, buttons and row titles, 600 every heading. Never 700 (`weight="bold"` is refused).
 - Five steps from Astryx tokens: 24 / 20 / 17 / 14 / 12 (supporting text 12 on a 16 px line, list meta 13 / 17).
-  Two named exceptions set once in `src/ui`: the page title 24 / 32 (`--oc-page-title-size`, 22 / 28 below 640 px)
-  and the region title 15 / 20. Nothing below 12 px; no display sizes.
+  Three named sizes set once: the page title 28 / 36 (`--oc-page-title-size`, 24 / 32 below 640 px), the region title
+  18 / 26 (`--oc-text-section-size`) and row titles with their group headings 15 / 22 (`--oc-text-row-size`). Nothing below 12 px; no display sizes.
 - Never `weight`, `size`, `type`, letter spacing or line height on `Heading` (lint in screens); the theme tracks 24 px
   titles at -0.022 em and 20 px at -0.017 em. Never `type="body"` or `size` on `Text` (layout lint).
 - No `font-size`, `line-height` or `letter-spacing` in a stylesheet except the shared-layer exceptions above.
@@ -62,9 +63,8 @@ scale), "Shared components". Code: `apps/web/src/appearance.tsx` (`foundationTok
 - Elevation: only a layer that floats over the page casts a shadow (Geist "no ornamental shadows"). `--shadow-low`
   popover, menu, combobox list, tooltip, hint, the selection toolbar while held over rows; `--shadow-med` toast;
   `--shadow-high` dialog, drawer, peek, sheet, command menu. The token carries the edge (7% ring light, white inner ring
-  dark), so a floating surface adds no border. In the page (page panel, rail tile, cards, tiles, section bands,
-  Properties, notices, rows, tab scroll arrows, empty states) no shadow: a hairline or a surface step.
-- No custom `box-shadow` except focus rings and halos, inset hairline rings (chips, outlined buttons) and a control's
+  dark), so a floating surface adds no border. In the page (rail tile, cards, tiles, Properties, notices, rows, tab scroll arrows, empty states) no shadow: a hairline or a surface step.
+- No custom `box-shadow` except focus rings and halos, inset hairline rings (outlined buttons) and a control's
   1 px contact shadow (buttons, the chosen segment).
 - Scrollbars have one style, in `ui/ui.css`: thin, no track, `--color-border-emphasized`, shown while the pointer is
   over the scroller or it moves. Never style a scrollbar in a screen or another stylesheet.

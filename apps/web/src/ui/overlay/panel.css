@@ -1,29 +1,25 @@
 /*
- * The side panel ("structured sheet"): every `FormDrawer`, `PeekPanel` and `InfoDrawer` is one surface with three
- * fixed zones, as Stripe's dashboard drawers, Vercel's Geist Sheet and Supabase's side panels are:
+ * The side panel: every `FormDrawer`, `PeekPanel` and `InfoDrawer` is one surface with three fixed zones.
  *
- * - a header bar on the primary surface with a permanent hairline under it: the title at the heading-3 step, the
- *   status and reference line under it, icon actions at the end;
- * - a body on the page ground (`--color-background-body`, the tint the app already draws behind its page panel), on
- *   which content sits in primary-surface cards with one hairline border and the container radius, 16 px apart, the
- *   same card a record page uses for its Properties panel and its sections, so a peek reads as a small record page;
- * - a footer bar on the primary surface with a permanent hairline above it and 16 px block padding.
+ * - a header bar with a permanent hairline under it: the title at the heading-3 step, the status and reference line
+ *   under it, icon actions at the end;
+ * - a body whose sections stand on the panel itself, told apart by space and a 16 px heading: no card, no band and no
+ *   line between them (product owner, 22 Dec 2026);
+ * - a footer bar with a permanent hairline above it and 16 px block padding.
  *
- * One border weight, no shadow on a card, no card inside a card. Every value is a theme token.
+ * Every value is a theme token.
  */
 
 .oc-panel {
   --oc-panel-inset: var(--spacing-4);
-  --oc-panel-card-inset: var(--spacing-4);
-  --oc-panel-gap: var(--spacing-3);
+  --oc-panel-gap: var(--spacing-8);
   border-inline-start: var(--border-width) solid var(--color-border);
 }
 
 @media (width >= 40rem) {
   .oc-panel {
     --oc-panel-inset: var(--spacing-6);
-    --oc-panel-card-inset: var(--spacing-5);
-    --oc-panel-gap: var(--spacing-4);
+    --oc-panel-gap: var(--spacing-10);
   }
 }
 
@@ -117,12 +113,12 @@
 /* ── Body ── */
 
 .oc-panel .astryx-layout-content.oc-overlay-body {
-  padding: var(--oc-panel-gap) var(--oc-panel-inset) var(--spacing-6);
+  padding: var(--spacing-6) var(--oc-panel-inset);
   border: 0;
-  background-color: var(--color-background-body);
+  background-color: var(--color-background-surface);
 }
 
-/* ── Cards ── */
+/* ── Sections ── */
 
 .oc-form-section,
 .oc-panel-card,
@@ -130,10 +126,6 @@
 .oc-panel:where(:not(.oc-panel-plain)) .oc-form-drawer-content > .astryx-form-layout:not(:has(.oc-form-section)) {
   box-sizing: border-box;
   min-inline-size: 0;
-  padding: var(--oc-panel-card-inset);
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-container);
-  background-color: var(--color-background-surface);
 }
 
 .oc-panel-card {
@@ -142,12 +134,10 @@
   gap: var(--spacing-3);
 }
 
-/* A card's heading is its header row, with the card's one hairline under it. */
+/* A section's heading: 16 px semibold on the panel's ground. */
 .oc-panel-card > h3:first-child,
 .oc-panel .oc-peek-blocks .oc-peek-block:not(.oc-peek-block .oc-peek-block, .oc-panel-card .oc-peek-block) > :first-child:is(h3, :has(> h3)) {
-  margin: calc(var(--oc-panel-card-inset) * -1) calc(var(--oc-panel-card-inset) * -1) var(--spacing-1);
-  padding: var(--spacing-3) var(--oc-panel-card-inset);
-  border-block-end: var(--border-width) solid var(--color-border);
+  margin: 0 0 var(--spacing-1);
 }
 
 /* One distance between two cards, whatever stack holds them. */
@@ -158,11 +148,6 @@
 
 .oc-panel .oc-peek-blocks > :not([hidden]) + :not([hidden]) {
   padding-block-start: 0;
-}
-
-/* A Properties card after another block still needs its inset to offset the heading's negative margin. */
-.oc-panel .oc-peek-blocks > :not([hidden]) + .oc-panel-card {
-  padding-block-start: var(--oc-panel-card-inset);
 }
 
 /* A block inside a card is a sub-heading with its content: no second frame. */
@@ -230,10 +215,6 @@
   --oc-field-max: none;
 }
 
-.oc-panel .oc-form-drawer-content.oc-overlay-body {
-  padding-block-start: var(--oc-panel-gap);
-}
-
 /* A form in sections: the layout is only the stack of cards (and any banner above them). */
 .oc-panel .oc-form-drawer-content > .astryx-form-layout:has(.oc-form-section),
 .oc-panel .oc-form-drawer-content > .astryx-form-layout:has(.oc-form-section) .astryx-stack:has(> .oc-form-section) {
@@ -247,19 +228,14 @@
   container-type: inline-size;
 }
 
-/* The section's heading is the card's own header row, with the card's one hairline under it. */
+/* The section's heading stands on the panel's ground, over its fields. */
 .oc-form-section-heading {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--spacing-2) var(--spacing-3);
-  padding: var(--spacing-3) var(--oc-panel-card-inset);
-  border-block-end: var(--border-width) solid var(--color-border);
-}
-
-.oc-form-section:has(> .oc-form-section-fields .oc-inline-field-tip) > .oc-form-section-heading {
-  border-block-end: none;
+  padding-block-end: var(--spacing-3);
 }
 
 .oc-form-section-heading-text {
@@ -268,6 +244,14 @@
   flex-direction: column;
   gap: var(--spacing-0-5);
   min-inline-size: 0;
+}
+
+/* The section's title leads its fields: 16 / 24 over 13 px medium labels. */
+.oc-form-section-title > h3,
+.oc-panel-card > h3:first-child {
+  font-size: 1rem;
+  line-height: 1.5rem;
+  letter-spacing: -0.01em;
 }
 
 /* The section's title and the (i) that holds its help, on one line. */
@@ -292,7 +276,6 @@
   flex-direction: column;
   gap: var(--spacing-5);
   min-inline-size: 0;
-  padding: var(--oc-panel-card-inset);
 }
 
 /* A heading inside a section is a sub-heading: the label step, under the card's own heading. */

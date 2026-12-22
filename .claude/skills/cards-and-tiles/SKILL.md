@@ -14,13 +14,16 @@ Rules: DESIGN.md §4.1 (frames), §4.10 "Cards", §4.9 (rhythm, count tiles), "S
 
 - Astryx `Card` / `ClickableCard` are imported only in `ui/layout/Grids.tsx`, `CatalogueCard.tsx` and
   `RingStatCard.tsx`. Screens never import `Card` (layout lint) and never build a bordered box.
-- Record and connection pages: `Page` and `src/ui` CSS draw each titled top-level `Region` as a section with its
-  title on a rounded muted band (no frame, no hairline; Linear, 18 Dec 2026) and the Properties panel as a frameless column (no card, no hairlines; Linear, 18 Dec 2026). Use the result layout below when a finding has its own actions.
+- Record and connection pages: `Page` and `src/ui` CSS draw each titled top-level `Region` as a section on
+  the page (18 px title, no band, frame or hairline) and the Properties panel as one soft surface (product owner, 22 Dec 2026). Use the result layout below when a finding has its own actions.
 - Register, overview, settings and form pages: regions are flat on the page, 32 px apart, no divider, no frame.
-- Home: `HomeSummary` / `HomeSummaryTile` (the figure band), `HomeCard` and `HomeGroup` bands in a `HomePanel` (`home-cards.css`): hairline frames with no tinted title bar.
+- Figures (`HomeSummaryTile`, `StatTile`, `WideTile`) stand on the soft surface: `--oc-surface-soft`, `--oc-radius-surface`,
+  no border. Home's work and program sections (`HomeCard`, `HomeGroup`) stand on the page with no frame.
+- Before you add a border, name what the frame holds that can be chosen, opened or handed over. If nothing, use a
+  heading and space.
 - Keep one card level. Use shared peek sections (§1.3) and `SecretCard` for a one-time secret.
-- No shadow on anything in the page: a card, tile, section band, Properties panel, notice or Home card has a 1 px
-  hairline (or a surface step) as its edge, never a shadow, and never a shadow plus a border plus a fill change. Never
+- No shadow on anything in the page: a card or a notice has a hairline as its edge, a tile and the Properties panel a soft
+  fill. Never both, and never a shadow. Never
   pass `elevation` to `Card`, `ClickableCard` or `Banner`; shadows belong to floating layers (`foundations-tokens`).
 
 ## Result and summary cards
@@ -54,7 +57,7 @@ Follow [DESIGN §4.1](../../../DESIGN.md#result-cards-and-actions). Use `ResultS
 
 ## Facts
 
-- A record's facts are `Facts`: the Properties panel on a record or connection page (label beside value, frameless,
+- A record's facts are `Facts`: the Properties panel on a record or connection page (label beside value, on the soft surface,
   no hairline between facts, 340 px sticky beside the content from a 50rem column), `placement="peek"` in a peek. Blank facts are
   not drawn. Never Astryx `MetadataList` in a screen (lint); `MetadataListItem` children are fine.
 - Meta lines: `InlineFacts` / `InlineFact`, at most three facts (who, when, one more), joined by `·`; a person in a meta
