@@ -2033,5 +2033,6 @@
     "ending": "Sie werden um {{time}} abgemeldet, wenn Sie nicht weiterarbeiten.",
     "signInAgain": "Sie werden um {{time}} abgemeldet. Speichern Sie Ihre Arbeit und melden Sie sich dann erneut an.",
     "stay": "Angemeldet bleiben"
-  }
+  },
+  "showMoreRows": "{{value}} weitere anzeigen"
 }

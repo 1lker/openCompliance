@@ -1,0 +1,96 @@
+import type { ReactNode } from "react";
+import { DateText } from "../DateText";
+import "./outcome-panel.css";
+
+/**
+ * A record's answer in one panel, the first thing on its page: a sentence that says what happened or what needs doing,
+ * said from the record's own data, then the bar that shows it (`SegmentedBar isLead`) and, for a record that went
+ * through steps, `OutcomeSteps`. `lead` is the answer in primary ink, `rest` follows in secondary ink. A fact the data
+ * does not hold is said to be missing, never left to read as good news, and the sentence never gives a verdict on
+ * compliance. Work to do under the panel stays in sight with `isSlim`, which holds the sentence and the bar only.
+ */
+export function OutcomePanel({ lead, rest, isSlim = false, children }: {
+  lead: string;
+  rest?: string;
+  isSlim?: boolean;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="oc-outcome-panel" data-slim={isSlim || undefined}>
+      <p className="oc-outcome-sentence">{lead}{rest && <>{" "}<span>{rest}</span></>}</p>
+      {children}
+    </div>
+  );
+}
+
+type OutcomeTarget = { sectionId: string } | { href: string } | { onSelect: () => void };
+
+export type OutcomeStep = {
+  key: string;
+  label: string;
+  /** `late` is a step whose day has passed without it; say so in `note` too, never by colour alone. */
+  state: "done" | "now" | "todo" | "late";
+  /** The day it happened, or is due. */
+  date?: string | null;
+  /** Who did it, or what it waits for. */
+  note?: ReactNode;
+  /** Where the step's name goes: the `id` of a section on this page, an address, or an action. Without one it is text. */
+  target?: OutcomeTarget;
+};
+
+function goTo(sectionId: string) {
+  const section = document.getElementById(sectionId);
+  if (!section) return;
+  const isStill = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  section.scrollIntoView({ behavior: isStill ? "auto" : "smooth", block: "start" });
+  section.focus({ preventScroll: true });
+}
+
+function TargetText({ className, target, children }: { className: string; target?: OutcomeTarget; children: ReactNode }) {
+  if (!target) return <span className={className}>{children}</span>;
+  if ("href" in target) return <a className={className} href={target.href}>{children}</a>;
+  const select = "sectionId" in target ? () => goTo(target.sectionId) : target.onSelect;
+  return <button type="button" className={className} onClick={select}>{children}</button>;
+}
+
+/**
+ * What the answer leaves open, in the attention ink under the bar, so a good-looking result never hides it. Pressing it
+ * goes to the records it counts. Leave it out when nothing is open.
+ */
+export function OutcomeAttention({ target, children }: { target?: OutcomeTarget; children: ReactNode }) {
+  return <div className="oc-outcome-attention"><TargetText className="oc-outcome-attention-text" target={target}>{children}</TargetText></div>;
+}
+
+/**
+ * What a record went through or still has ahead, first to last: across the panel, or down it on a phone. `action` is
+ * the one quiet button that changes the steps themselves, such as their dates.
+ */
+export function OutcomeSteps({ label, steps, action }: { label: string; steps: readonly OutcomeStep[]; action?: ReactNode }) {
+  const list = (
+    <ol className="oc-outcome-steps" aria-label={label}>
+      {steps.map((step) => (
+        <li key={step.key} data-state={step.state} aria-current={step.state === "now" ? "step" : undefined}>
+          <TargetText className="oc-outcome-step-label" target={step.target}>{step.label}</TargetText>
+          {step.date && <span className="oc-outcome-step-date"><DateText value={step.date} /></span>}
+          {step.note && <span className="oc-outcome-step-note"><bdi>{step.note}</bdi></span>}
+        </li>
+      ))}
+    </ol>
+  );
+  return action ? <>{list}<div className="oc-outcome-steps-action">{action}</div></> : list;
+}
+
+/** A titled part of a record's page under the panel, which a step can go to. */
+export function OutcomeSection({ id, title, children }: { id?: string; title: string; children: ReactNode }) {
+  return (
+    <section className="oc-outcome-section" id={id} tabIndex={id ? -1 : undefined} aria-label={title}>
+      <h2>{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+/** The page under the panel: its groups and sections, evenly apart. */
+export function OutcomeBody({ children }: { children: ReactNode }) {
+  return <div className="oc-outcome-body">{children}</div>;
+}

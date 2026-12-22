@@ -8,7 +8,7 @@ export type BarSegment = {
   /** What the segment counts, as its legend entry says it. */
   label: string;
   count: number;
-  variant: "accent" | "success" | "info" | "warning" | "error" | "neutral";
+  variant: "accent" | "accent-soft" | "success" | "info" | "warning" | "error" | "neutral";
 };
 
 /**
@@ -28,7 +28,7 @@ export type BarTone = "solid" | "muted";
  * (`2 of 33`). Where the parts are already listed beside the bar with their counts (Home's check results, each a link),
  * `hasLegend={false}` draws the bar alone.
  */
-export function SegmentedBar({ total, segments, tone, hasLegend = true, isCountOnlyLegend = false, valueLabel }: {
+export function SegmentedBar({ total, segments, tone, hasLegend = true, isCountOnlyLegend = false, valueLabel, isLead = false }: {
   total: number;
   segments: readonly BarSegment[];
   tone: BarTone;
@@ -40,12 +40,14 @@ export function SegmentedBar({ total, segments, tone, hasLegend = true, isCountO
   isCountOnlyLegend?: boolean;
   /** With no legend, what the bar says in words (`9% · 3 of 33`), so the picture has a name. */
   valueLabel?: string;
+  /** The page's one lead bar, on its `OutcomePanel`: 12 px high, its legend one step larger. */
+  isLead?: boolean;
 }) {
   const { t } = useTranslation("shell-home");
   const drawn = segments.filter((segment) => segment.count > 0);
   const rest = Math.max(0, total - drawn.reduce((sum, segment) => sum + segment.count, 0));
   return (
-    <div className="oc-segmented-bar" data-tone={tone} role={valueLabel ? "img" : undefined} aria-label={valueLabel}>
+    <div className="oc-segmented-bar" data-tone={tone} data-lead={isLead || undefined} role={valueLabel ? "img" : undefined} aria-label={valueLabel}>
       {total > 0 && drawn.length > 0 && (
         <Grid columns={total} gap={0} aria-hidden className="oc-segment-track">
           {drawn.map((segment) => (

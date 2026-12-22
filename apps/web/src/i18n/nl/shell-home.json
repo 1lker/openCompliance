@@ -2033,5 +2033,6 @@
     "ending": "Je wordt om {{time}} uitgelogd als je niet verder werkt.",
     "signInAgain": "Je wordt om {{time}} uitgelogd. Sla je werk op en log daarna opnieuw in.",
     "stay": "Ingelogd blijven"
-  }
+  },
+  "showMoreRows": "Nog {{value}} tonen"
 }
