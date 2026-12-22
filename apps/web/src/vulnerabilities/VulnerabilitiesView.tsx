@@ -651,6 +651,12 @@ export default function VulnerabilitiesView({
       { key: "deadline", ...sortHeader(currentSort, changeSort, t("deadlineProperty"), "due_asc", "due_desc") },
     ].filter(({ key }) => shownProperty(key)),
   };
+  const factHeaders = [
+    { key: "owner", label: t("vulnerabilities.owner") },
+    { key: "severity", label: t("vulnerabilities.severity") },
+    { key: "source", label: t("vulnerabilities.source") },
+    { key: "deadline", label: t("deadlineProperty") },
+  ].filter(({ key }) => shownProperty(key));
   const columns = columnsFor();
 
   // One table for each section, under the list's one select-all, which selects the rows of the open sections only. A
@@ -673,7 +679,8 @@ export default function VulnerabilitiesView({
             data={section.rows}
             idKey="id"
             columns={columnsFor(section.key === "past_due" ? undefined : section.key)}
-            sortHeaders={sortHeaders}
+            sortHeaders={isFirstOpen ? sortHeaders : undefined}
+            factHeaders={isFirstOpen ? factHeaders : undefined}
             isOneColumnList
             plugins={tablePlugins}
             hasSelectAll={false}
@@ -1020,6 +1027,7 @@ export default function VulnerabilitiesView({
               idKey="id"
               columns={columns}
               sortHeaders={sortHeaders}
+              factHeaders={factHeaders}
               isOneColumnList
               plugins={tablePlugins}
               recentlySavedRowId={recentlySavedRowId}

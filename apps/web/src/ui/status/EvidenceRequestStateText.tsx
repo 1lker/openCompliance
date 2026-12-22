@@ -15,7 +15,7 @@ export const EVIDENCE_REQUEST_STATE_LABELS: Record<EvidenceRequestState, string>
 
 /**
  * An evidence request's state: `Collected` and `Never provided` are plain with the freshness marks, `Due soon` is
- * plain with a clock, `Overdue` and `Stale` ask for attention (DESIGN.md 2.2, time state).
+ * plain with a clock, `Overdue` is late and red like every missed date, `Stale` asks for attention (DESIGN.md 2.2, time state).
  */
 export function EvidenceRequestStateText({ state }: { state: EvidenceRequestState }) {
   const { t } = useTranslation("evidence-connectors");
@@ -26,6 +26,7 @@ export function EvidenceRequestStateText({ state }: { state: EvidenceRequestStat
     case "due_soon":
       return <StatusMark form="plain" icon="clock" label={label} />;
     case "overdue":
+      return <StatusMark form="failure" label={label} />;
     case "stale":
       return <StatusMark form="attention" label={label} />;
     case "never_provided":

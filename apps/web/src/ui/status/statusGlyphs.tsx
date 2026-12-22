@@ -32,6 +32,8 @@ export const statusGlyphs = {
   ),
   /** Not started or not active: an open, broken ring. */
   "oc:glyphIdle": <Glyph><circle cx="8" cy="8" r="6.1" fill="none" stroke="currentColor" strokeWidth="1.8" strokeDasharray="2.4 2.4" /></Glyph>,
+  /** Noted, with no verdict: a disc with an "i". */
+  "oc:glyphNote": <Glyph><circle cx="8" cy="8" r="7" /><path d="M8 7.6v3.4M8 5v.01" {...sign} /></Glyph>,
   /** Not enough evidence to say: a disc with a question mark. */
   "oc:glyphGap": (
     <Glyph>
