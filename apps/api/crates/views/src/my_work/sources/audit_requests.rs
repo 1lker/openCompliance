@@ -1,7 +1,7 @@
 use super::super::{Source, WorkAction, WorkKind};
 use crate::{
     access::Role,
-    audit_engagement::team_open,
+    audit_engagement::{may_answer, team_open},
     route_guard::{Admits, MANAGE_PROGRAM},
 };
 
@@ -55,21 +55,16 @@ pub(super) const DECISIONS: Source = Source {
     no_owner_items: None,
 };
 
-/// SQL: whether `member` may answer audit requests now.
-fn may_answer(member: &str) -> String {
-    format!(
-        "EXISTS (SELECT 1 FROM workspace_members member
-                 WHERE member.workspace_id=$1 AND member.member_id={member} AND {})",
-        MANAGE_PROGRAM.member_sql("member")
-    )
-}
-
-/// The requests the organization still has to act on, in engagements that did not end.
+/// The requests the organization still has to act on, in engagements that did not end: once the
+/// audit team's access is over, an answer would wait on nobody. One whose reviewer left stays,
+/// because the next reviewer reads the answers.
 const OPEN: &str = "FROM audit_engagement_requests request
      JOIN audit_engagements engagement
        ON (engagement.workspace_id,engagement.id)=(request.workspace_id,request.engagement_id)
      WHERE request.workspace_id=$1
-       AND engagement.revoked_at IS NULL AND engagement.completed_at IS NULL";
+       AND engagement.revoked_at IS NULL AND engagement.completed_at IS NULL
+       AND (engagement.access_ends_on IS NULL
+            OR engagement.access_ends_on>=(now() AT TIME ZONE 'UTC')::date)";
 
 const DUE_ON: &str = "LEAST(request.auditor_due_on,request.internal_due_on)";
 const ASKED_ON: &str = "(request.requested_at AT TIME ZONE 'UTC')::date";

@@ -532,6 +532,8 @@ struct Locked {
     state: AuditRequestState,
     title: String,
     owner: Option<String>,
+    /// Whether the owner may still answer; one who no longer manages the program may not.
+    owner_answers: bool,
 }
 
 impl Locked {
@@ -540,7 +542,7 @@ impl Locked {
             engagement,
             request: self.id,
             title: &self.title,
-            owner: self.owner.as_deref(),
+            owner: self.owner.as_deref().filter(|_| self.owner_answers),
         }
     }
 }
@@ -553,17 +555,19 @@ async fn lock_request(
     request_id: &str,
 ) -> Result<Locked, AppError> {
     let id = positive_id(request_id).map_err(|_| not_found())?;
-    let (state, title, owner): (String, String, Option<String>) = sqlx::query_as(
-        "SELECT state, title, owner_member_id FROM audit_engagement_requests
+    let (state, title, owner, owner_answers): (String, String, Option<String>, bool) =
+        sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT state, title, owner_member_id, {} FROM audit_engagement_requests
          WHERE workspace_id = $1 AND engagement_id = $2 AND id = $3 FOR UPDATE",
-    )
-    .bind(&member.workspace_id)
-    .bind(&engagement.id)
-    .bind(id)
-    .fetch_optional(connection)
-    .await
-    .map_err(errors::database_unavailable)?
-    .ok_or_else(not_found)?;
+            may_answer("owner_member_id")
+        )))
+        .bind(&member.workspace_id)
+        .bind(&engagement.id)
+        .bind(id)
+        .fetch_optional(connection)
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(not_found)?;
     let state = AuditRequestState::try_from(state)
         .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?;
     Ok(Locked {
@@ -571,26 +575,17 @@ async fn lock_request(
         state,
         title,
         owner,
+        owner_answers,
     })
 }
 
-/// Only a member who manages the program can open the request and answer it, so only they may own it.
-async fn require_owner(
-    connection: &mut PgConnection,
-    workspace: &str,
-    owner: &str,
-) -> Result<(), AppError> {
-    let admitted: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-        "SELECT EXISTS (SELECT 1 FROM workspace_members member
-                        WHERE member.workspace_id = $1 AND member.member_id = $2 AND {})",
+/// SQL: whether the member `member` of workspace `$1` may open audit requests and answer them now.
+pub fn may_answer(member: &str) -> String {
+    format!(
+        "EXISTS (SELECT 1 FROM workspace_members member
+                 WHERE member.workspace_id=$1 AND member.member_id={member} AND {})",
         MANAGE_PROGRAM.member_sql("member")
-    )))
-    .bind(workspace)
-    .bind(owner)
-    .fetch_one(connection)
-    .await
-    .map_err(errors::database_unavailable)?;
-    if admitted { Ok(()) } else { Err(not_found()) }
+    )
 }
 
 async fn set_state(
@@ -1105,8 +1100,11 @@ pub async fn assign(
     if current.closed() {
         return Err(conflict(ErrorCode::AuditRequestClosed));
     }
-    if let Some(owner) = input.owner_member_id.as_deref() {
-        require_owner(&mut tx, &member.workspace_id, owner).await?;
+    // Naming an owner needs one who may answer; keeping the present one does not.
+    let reassigned = locked.owner != input.owner_member_id;
+    if let Some(owner) = input.owner_member_id.as_deref().filter(|_| reassigned) {
+        access::require_admitted_member(&mut tx, &member.workspace_id, owner, &MANAGE_PROGRAM)
+            .await?;
     }
     sqlx::query(
         "UPDATE audit_engagement_requests SET owner_member_id = $3, internal_due_on = $4
@@ -1127,8 +1125,9 @@ pub async fn assign(
         AuditTarget::Request(&id, &request_key),
     )
     .await?;
-    if locked.owner != input.owner_member_id {
+    if reassigned {
         locked.owner = input.owner_member_id;
+        locked.owner_answers = true;
         notices::assigned(&mut tx, &member, &locked.about(&engagement)).await?;
     }
     let detail = load_detail(&mut tx, member, &engagement, &request_key).await?;

@@ -1,5 +1,5 @@
-//! Tells the side an audit request now waits on: its owner, or program management while it has
-//! none, or the audit team once it may work in the engagement.
+//! Tells the side an audit request now waits on: its owner, or program management while nobody
+//! who may answer owns it, or the audit team once it may work in the engagement.
 
 use sqlx::PgConnection;
 
@@ -19,6 +19,7 @@ pub(super) struct About<'a> {
     pub(super) engagement: &'a AuditEngagement,
     pub(super) request: i64,
     pub(super) title: &'a str,
+    /// The owner, while they may answer the request.
     pub(super) owner: Option<&'a str>,
 }
 
@@ -187,7 +188,7 @@ pub(super) async fn returned(
     emit(connection, actor, event).await
 }
 
-/// A message to the other side. A note in the internal thread tells the request's owner only.
+/// A message to the other side. A note in the internal thread stays with the organization.
 pub(super) async fn message(
     connection: &mut PgConnection,
     actor: &Member,
@@ -195,9 +196,7 @@ pub(super) async fn message(
     message: i64,
     is_internal: bool,
 ) -> Result<(), AppError> {
-    let recipients = if is_internal {
-        about.owner.map(|owner| RecipientScope::members([owner]))
-    } else if actor.is_operator() {
+    let recipients = if actor.is_operator() && !is_internal {
         about.audit_team()
     } else {
         Some(about.organization())

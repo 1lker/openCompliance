@@ -242,6 +242,44 @@ async fn the_audit_team_sees_only_sent_answers_and_the_shared_thread_of_its_requ
         .await;
         assert_eq!(status, StatusCode::CREATED, "{posted}");
     }
+
+    // An owner who no longer manages the program cannot answer: the request goes back to those who
+    // do, who are told of what follows, and can still change it without naming a new owner.
+    let set_presets = async |presets: &str| {
+        sqlx::query(
+            "UPDATE workspace_members SET presets = $2::text::member_preset[]
+             WHERE workspace_id = $1 AND member_id = 'second'",
+        )
+        .bind(&workspace)
+        .bind(presets)
+        .execute(&pool)
+        .await
+        .unwrap();
+    };
+    let presets: String = sqlx::query_scalar(
+        "SELECT presets::text FROM workspace_members WHERE workspace_id = $1 AND member_id = 'second'",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    set_presets("{control_owner}").await;
+    assert_eq!(
+        work(&app, &operator).await,
+        [row("assign_owner", "3 requests")]
+    );
+    for (path, input) in [
+        ("assign", json!({"ownerMemberId":"second"})),
+        (
+            "messages",
+            json!({"thread":"internal","body":"Who takes this?"}),
+        ),
+    ] {
+        let path = format!("{one}/{path}");
+        let (status, body) = call(&app, &path, &operator, Some(with("operator", input))).await;
+        assert!(status.is_success(), "{body}");
+    }
+    set_presets(&presets).await;
     let (status, _) = call(
         &app,
         &format!("{one}/messages"),
@@ -458,12 +496,28 @@ async fn the_audit_team_sees_only_sent_answers_and_the_shared_thread_of_its_requ
         ("assignment", &owner),
         ("audit_request_message", &owner),
         ("audit_request_message", &owner),
+        ("audit_request_message", &managers),
         ("audit_request_answered", &audit_team),
         ("audit_request_returned", &owner),
         ("audit_request_answered", &audit_team),
     ]
     .map(|(kind, scope)| (kind.to_owned(), scope.clone()));
     assert_eq!(told, expected);
+
+    // Once the audit team's access is over, an answer would wait on nobody.
+    for (ends_on, waiting) in [("2026-01-02", false), ("2999-12-31", true)] {
+        sqlx::query(
+            "UPDATE audit_engagements SET access_ends_on = $3::text::date
+             WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(&workspace)
+        .bind(id)
+        .bind(ends_on)
+        .execute(&pool)
+        .await
+        .unwrap();
+        assert_eq!(!work(&app, &operator).await.is_empty(), waiting);
+    }
 
     // Messages and answers are kept.
     let message_update = sqlx::query(
