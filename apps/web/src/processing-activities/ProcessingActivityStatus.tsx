@@ -1,6 +1,7 @@
 import { Text } from "@astryxdesign/core/Text";
 import { Trans, useTranslation } from "react-i18next";
 import { DateText } from "../ui/DateText";
+import { LateFact } from "../ui/layout/RowFacts";
 import { DueText, type TimeState } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { StatusMark, type StatusTextSize } from "../ui/status/StatusMark";
@@ -156,7 +157,10 @@ export function ActivityReviewText({
  */
 export function ActivityReviewFact({
   activity,
+  inColumn = false,
 }: {
+  /** The column already names the review, so a date that needs no other word stands alone. */
+  inColumn?: boolean;
   activity: Pick<ProcessingActivity, "nextReviewDueOn" | "reviewState" | "lastReviewedOn">;
 }) {
   const { t } = useTranslation("privacy");
@@ -169,5 +173,7 @@ export function ActivityReviewFact({
     ? (never ? "processing.neverOverdue" : "processing.reviewOverdue")
     : never ? "processing.neverDue" : dueSoon ? "processing.reviewDue" : "processing.reviewLabel";
   const fact = <Trans ns="privacy" i18nKey={key} components={{ date: <DateText value={date} /> }} />;
-  return overdue || dueSoon ? <Text type="supporting" color="primary">{fact}</Text> : fact;
+  if (inColumn && key === "processing.reviewLabel") return <DateText value={date} />;
+  if (overdue) return <LateFact>{fact}</LateFact>;
+  return dueSoon ? <Text type="supporting" color="primary">{fact}</Text> : fact;
 }

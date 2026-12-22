@@ -39,6 +39,12 @@ function recordedFinding(run: Check, entry?: TestCatalogEntry) {
   return finding;
 }
 
+/** The first sentence of a run's own finding, which the result card shows when the run counted nothing. */
+export function summarySentence(run: Check, entry?: TestCatalogEntry) {
+  const text = recordedFinding(run, entry)?.text;
+  return text ? firstSentence(text) : undefined;
+}
+
 function completeSentence(text: string | undefined, language: string) {
   const value = text?.trim();
   if (!value || /[.!?。！？]$/.test(value)) return value;
@@ -127,8 +133,7 @@ export function ResultPeek({ access, result, entry, check, lastComplete, setting
   } else if (result === "passed" && finding?.total && finding.failing === 0) {
     sentence = t("tests.peekPassedCount", { total: formatCount(finding.total) });
   } else if (run && (failed || (gap && !reasons.length))) {
-    const text = recordedFinding(run, entry)?.text;
-    if (text) sentence = firstSentence(text);
+    sentence = summarySentence(run, entry);
   }
   if (gap && !sentence && !limited) {
     sentence = run?.selfReported?.coverageReason || (primary ? scopeReason(primary, ruleId ?? undefined)

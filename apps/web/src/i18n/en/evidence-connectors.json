@@ -280,7 +280,6 @@
     "checksPages": "Checks pages",
     "newestChecks": "First page",
     "olderChecks": "Next page",
-    "filterChecks": "Filter checks",
     "searchChecks": "Search checks",
     "noChecksOnThisPage": "No checks on this page",
     "noChecksMatch": "No checks match",
@@ -592,7 +591,9 @@
       "open": "Preview",
       "openVersion": "Preview version {{version}}",
       "close": "Close"
-    }
+    },
+    "source": "Source",
+    "uploadedColumn": "Uploaded"
   },
   "connectors": {
     "checked": "Checked",
@@ -2013,7 +2014,11 @@
     "whichTestsCount": "Which tests count",
     "editConnection": "Edit connection",
     "connectionSaved": "Saved. {{name}} reads the account again.",
-    "saveConnection": "Save connection"
+    "saveConnection": "Save connection",
+    "issue": "Issue",
+    "neededToConnect": "Needed to connect",
+    "requirements": "Requirements",
+    "issueOrSetup": "Issue or setup"
   },
   "providers": {
     "aws": {

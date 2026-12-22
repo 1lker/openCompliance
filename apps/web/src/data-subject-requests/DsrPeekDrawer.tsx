@@ -1,4 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
+import { Icon } from "@astryxdesign/core/Icon";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
@@ -143,10 +144,10 @@ export function DsrPeekDrawer({
             )}
 
             <Facts placement="peek">
-              <MetadataListItem label={t("dsr.rights")}>
+              <MetadataListItem label={t("dsr.rights")} icon={<Icon icon="oc:tasks" size="sm" color="secondary" />}>
                 <Text>{formatRightTypes(record.requestTypes, true)}</Text>
               </MetadataListItem>
-              <MetadataListItem label={t("dsr.statutoryDeadline")}>
+              <MetadataListItem label={t("dsr.statutoryDeadline")} icon={<Icon icon="oc:factDate" size="sm" color="secondary" />}>
                 <ItemLines>
                   <DsrDeadlineText request={record} />
                   {deadlineModifierNote(record) && (
@@ -154,15 +155,15 @@ export function DsrPeekDrawer({
                   )}
                 </ItemLines>
               </MetadataListItem>
-              <MetadataListItem label={t("dsr.received")}>
+              <MetadataListItem label={t("dsr.received")} icon={<Icon icon="oc:markMail" size="sm" color="secondary" />}>
                 <Text>
                   <DateText value={record.receivedOn} /> · {intakeChannelLabel(record.intakeChannel)}
                 </Text>
               </MetadataListItem>
-              <MetadataListItem label={t("dsr.identityVerification")}>
+              <MetadataListItem label={t("dsr.identityVerification")} icon={<Icon icon="oc:markDirectory" size="sm" color="secondary" />}>
                 <DsrVerificationText status={record.identityVerificationStatus} closed={isDsrClosed(record)} />
               </MetadataListItem>
-              <MetadataListItem label={t("dsr.owner")}>
+              <MetadataListItem label={t("dsr.owner")} icon={<Icon icon="oc:factOwner" size="sm" color="secondary" />}>
                 <OwnerField
                   access={access}
                   owner={record.owner}
@@ -173,11 +174,11 @@ export function DsrPeekDrawer({
                 />
               </MetadataListItem>
               {isDsrClosed(record) && record.outcome ? (
-                <MetadataListItem label={t("dsr.outcome")}>
+                <MetadataListItem label={t("dsr.outcome")} icon={<Icon icon="oc:approved" size="sm" color="secondary" />}>
                   <DsrOutcomeText outcome={record.outcome} answeredLate={record.answeredLate} />
                 </MetadataListItem>
               ) : record.art19Applicable ? (
-                <MetadataListItem label={t("dsr.shortNotice")}>
+                <MetadataListItem label={t("dsr.shortNotice")} icon={<Icon icon="oc:sent" size="sm" color="secondary" />}>
                   <DsrArt19Text status={record.art19NoticeStatus} />
                 </MetadataListItem>
               ) : null}

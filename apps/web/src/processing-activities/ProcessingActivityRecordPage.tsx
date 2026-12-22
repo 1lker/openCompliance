@@ -12,6 +12,7 @@ import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
+import { Icon } from "@astryxdesign/core/Icon";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
@@ -128,11 +129,6 @@ function DetailsTab({
   const hasProseDetails = Boolean(
     activity.controllerDetails
     || activity.legalBasisNotes
-    || activity.categoriesOfDataSubjects.length > 0
-    || activity.categoriesOfPersonalData.length > 0
-    || activity.recipients.length > 0
-    || activity.thirdCountryTransfers
-    || activity.transferSafeguard
     || activity.reviewNote,
   );
   const hasLinkedRecords =
@@ -174,6 +170,31 @@ function DetailsTab({
                 ]}
               />
             </MetadataListItem>
+            {activity.categoriesOfDataSubjects.length > 0 && (
+              <MetadataListItem label={t("processing.dataSubjects")}>
+                <Text>{activity.categoriesOfDataSubjects.join(", ")}</Text>
+              </MetadataListItem>
+            )}
+            {activity.categoriesOfPersonalData.length > 0 && (
+              <MetadataListItem label={t("processing.personalData")}>
+                <Text>{activity.categoriesOfPersonalData.join(", ")}</Text>
+              </MetadataListItem>
+            )}
+            {activity.recipients.length > 0 && (
+              <MetadataListItem label={t("processing.recipients")}>
+                <Text>{activity.recipients.join(", ")}</Text>
+              </MetadataListItem>
+            )}
+            {activity.thirdCountryTransfers && (
+              <MetadataListItem label={t("processing.outsideEea")}>
+                <WrittenText>{activity.thirdCountryTransfers}</WrittenText>
+              </MetadataListItem>
+            )}
+            {activity.transferSafeguard && (
+              <MetadataListItem label={t("processing.safeguard")}>
+                <WrittenText>{activity.transferSafeguard}</WrittenText>
+              </MetadataListItem>
+            )}
           </Facts>
 
           {hasProseDetails && (
@@ -185,37 +206,12 @@ function DetailsTab({
               )}
               {activity.legalBasisNotes && (
                 <MetadataListItem label={t("processing.legalBasisNotes")}>
-                  <WrittenText color="secondary">{activity.legalBasisNotes}</WrittenText>
-                </MetadataListItem>
-              )}
-              {activity.categoriesOfDataSubjects.length > 0 && (
-                <MetadataListItem label={t("processing.dataSubjects")}>
-                  <Text>{activity.categoriesOfDataSubjects.join(", ")}</Text>
-                </MetadataListItem>
-              )}
-              {activity.categoriesOfPersonalData.length > 0 && (
-                <MetadataListItem label={t("processing.personalData")}>
-                  <Text>{activity.categoriesOfPersonalData.join(", ")}</Text>
-                </MetadataListItem>
-              )}
-              {activity.recipients.length > 0 && (
-                <MetadataListItem label={t("processing.recipients")}>
-                  <Text>{activity.recipients.join(", ")}</Text>
-                </MetadataListItem>
-              )}
-              {activity.thirdCountryTransfers && (
-                <MetadataListItem label={t("processing.outsideEea")}>
-                  <WrittenText>{activity.thirdCountryTransfers}</WrittenText>
-                </MetadataListItem>
-              )}
-              {activity.transferSafeguard && (
-                <MetadataListItem label={t("processing.safeguard")}>
-                  <WrittenText>{activity.transferSafeguard}</WrittenText>
+                  <WrittenText>{activity.legalBasisNotes}</WrittenText>
                 </MetadataListItem>
               )}
               {activity.reviewNote && (
                 <MetadataListItem label={t("processing.latestReviewNote")}>
-                  <WrittenText color="secondary">{activity.reviewNote}</WrittenText>
+                  <WrittenText>{activity.reviewNote}</WrittenText>
                 </MetadataListItem>
               )}
             </Facts>
@@ -1228,10 +1224,10 @@ export default function ProcessingActivityRecordPage({
       )}
       facts={(
         <Facts placement="page">
-          <MetadataListItem label={t("processing.role")}>
+          <MetadataListItem label={t("processing.role")} icon={<Icon icon="oc:workspace" size="sm" color="secondary" />}>
             <Text>{t(processingRoleKeys[activity.role])}</Text>
           </MetadataListItem>
-          <MetadataListItem label={t("processing.owner")}>
+          <MetadataListItem label={t("processing.owner")} icon={<Icon icon="oc:factOwner" size="sm" color="secondary" />}>
             <OwnerField
               access={access}
               owner={activity.ownerActive ? activity.owner : null}
@@ -1241,10 +1237,10 @@ export default function ProcessingActivityRecordPage({
               onAuthFailure={onAccessChange}
             />
           </MetadataListItem>
-          <MetadataListItem label={t("processing.dpia")}>
+          <MetadataListItem label={t("processing.dpia")} icon={<Icon icon="oc:evidence" size="sm" color="secondary" />}>
             <DpiaStatusText status={displayDpiaStatus} stale={activity.dpiaScreeningStale} />
           </MetadataListItem>
-          <MetadataListItem label={t("processing.nextReview")}>
+          <MetadataListItem label={t("processing.nextReview")} icon={<Icon icon="oc:factDate" size="sm" color="secondary" />}>
             <ActivityReviewText activity={activity} />
           </MetadataListItem>
         </Facts>

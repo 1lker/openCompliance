@@ -12,7 +12,7 @@ import { RecordNotFound } from "../ui/states";
 import { CheckDetail } from "./CheckDetail";
 import CheckPeek from "./CheckPeek";
 import { usePageGroups } from "../ui/layout/GroupedRegister";
-import { CheckFilters, CheckTable, type CheckSearchBridge } from "./CheckTable";
+import { CheckFilters, CheckTable, useCheckSearch } from "./CheckTable";
 import { EMPTY_EVIDENCE_FILTERS, evidencePageSearch, openCheckSearch, type EvidenceFilters } from "./route";
 import { useCheckDetailData } from "./useCheckDetailData";
 
@@ -104,7 +104,10 @@ export default function EvidenceWorkspace({
   const groups = usePageGroups(access ?? { workspaceId: "demo", memberId: "demo" }, "evidence", {
     rows: checks, keyOf: (check) => check.status, peekId,
   });
-  const searchBridge = useRef<CheckSearchBridge | null>(null);
+  // A check named in the URL (`?check=`) is its full record, a page of its own with a way back to the list. The list
+  // opens a check in the standard side peek instead (`?peek=`), like every other list (Linear's peek).
+  const isFullRecord = Boolean(fullRecordId || check || openingId || detailFailed || missingCheckId);
+  const search = useCheckSearch({ cursor, filters, active: !isFullRecord, onFiltersChange });
   useRecordTitle(missingCheckId ? t("evidence.checkNotFound") : openDetail ? check?.title : undefined);
 
   const detailData = useCheckDetailData({
@@ -172,9 +175,6 @@ export default function EvidenceWorkspace({
   const checksHref = hrefForViewSearch(evidencePageSearch(cursor, filters));
   const pageSearch = evidencePageSearch(cursor, filters);
 
-  // A check named in the URL (`?check=`) is its full record, a page of its own with a way back to the list. The list
-  // opens a check in the standard side peek instead (`?peek=`), like every other list (Linear's peek).
-  const isFullRecord = Boolean(fullRecordId || check || openingId || detailFailed || missingCheckId);
   if (isFullRecord) {
     return (
       <Page type="register" tabs={tabs?.(undefined)}>
@@ -225,7 +225,7 @@ export default function EvidenceWorkspace({
       cursor={cursor}
       filters={filters}
       checksCount={checks.length}
-      searchBridge={searchBridge}
+      search={search}
       onFiltersChange={onFiltersChange}
     />
   ) : undefined;
@@ -245,12 +245,12 @@ export default function EvidenceWorkspace({
         olderHref={nextCursor ? hrefForViewSearch(evidencePageSearch(nextCursor, filters)) : undefined}
         selectedLinkRef={selectedLinkRef}
         detailShown={false}
-        searchBridge={searchBridge}
         onSelect={(selected) => {
+          search.discardPending();
           if (onPeekChange) onPeekChange(selected.id);
           else onSelect(selected);
         }}
-        onFiltersChange={onFiltersChange}
+        onClearFilters={onFiltersChange ? search.clearAll : undefined}
       />
       {access && peekId && (
         <CheckPeek

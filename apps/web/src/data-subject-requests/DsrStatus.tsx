@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { formatInlineCount, translate } from "../i18n/privacy";
 import { DateText } from "../ui/DateText";
+import { LateFact } from "../ui/layout/RowFacts";
 import { DueText, type TimeState } from "../ui/status/DueText";
 import { formOf, StatusMark, type StatusForm } from "../ui/status/StatusMark";
 import type {
@@ -195,13 +196,16 @@ export function DsrVerificationFact({ status, closed = false }: { status: DsrVer
 }
 
 /**
- * The statutory deadline as a row's date fact, always shown: in primary ink only while the server's queue state says
- * the request is due soon (the workspace's due-soon window) or overdue, muted otherwise, as `ReviewFact` does.
+ * The statutory deadline as a row's date fact, always shown: in the ink of a late date once it has passed, in primary
+ * ink while the server's queue state says it is due soon (the workspace's due-soon window), muted otherwise.
  */
 export function DsrDeadlineFact({
   request,
+  inColumn = false,
 }: {
   request: Pick<DataSubjectRequestSummary, "effectiveDueOn" | "queueState" | "extensionApplied">;
+  /** The column already names the deadline, so a date that needs no other word stands alone. */
+  inColumn?: boolean;
 }) {
   const { t } = useTranslation("privacy");
   const open = request.queueState !== "closed_on_time" && request.queueState !== "closed_late";
@@ -210,8 +214,10 @@ export function DsrDeadlineFact({
     : open && request.extensionApplied
       ? "dsr.extendedTo"
       : "dsr.dueOn";
-  const text = <Trans t={t} i18nKey={key} components={{ date: <DateText value={request.effectiveDueOn} /> }} />;
-  return request.queueState === "overdue" || request.queueState === "due_soon"
+  const date = <DateText value={request.effectiveDueOn} />;
+  const text = inColumn && key === "dsr.dueOn" ? date : <Trans t={t} i18nKey={key} components={{ date }} />;
+  if (request.queueState === "overdue") return <LateFact>{text}</LateFact>;
+  return request.queueState === "due_soon"
     ? <Text type="supporting" color="primary">{text}</Text>
     : text;
 }
