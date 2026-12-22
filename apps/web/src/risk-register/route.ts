@@ -19,7 +19,9 @@ export type RiskList = "open" | "closed";
 
 /** The Status filter narrows the Open list to one acceptance state; the Open and Closed lists are the tabs. */
 export type OpenRiskStatusFilter = Exclude<RiskStatusFilter, "open" | "closed">;
-export type NonDefaultRiskSort = Exclude<RiskSort, "newest">;
+/** The register opens with its highest risks first; the URL names any other order. */
+export const DEFAULT_RISK_SORT = "rating_desc" satisfies RiskSort;
+export type NonDefaultRiskSort = Exclude<RiskSort, typeof DEFAULT_RISK_SORT>;
 
 const display = listDisplay("rating", ["rating", "owner", "treatment", "threads"]);
 
@@ -80,7 +82,7 @@ export function parseRatingFilter(value: string | null): RiskRatingFilter | unde
 }
 
 export function parseSortOrder(value: string | null): NonDefaultRiskSort | undefined {
-  return value === "title_asc" || value === "title_desc" || value === "rating_desc" || value === "rating_asc"
+  return value === "newest" || value === "title_asc" || value === "title_desc" || value === "rating_asc"
     ? value
     : undefined;
 }

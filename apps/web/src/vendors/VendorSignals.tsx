@@ -4,7 +4,6 @@ import { formatInlineCount, signalCount, translate } from "./labels";
 import { formatCount } from "../ui/format";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { ListItem } from "@astryxdesign/core/List";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -13,7 +12,7 @@ import { useState, type ReactNode } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { ContentStack, Facts, ItemLines, PageFailure, Rows, TightStack, type FactItem } from "../ui/layout";
+import { ContentStack, InlineFacts, InlineRow, ItemLines, ListRow, PageFailure, Rows, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { personInSentence } from "../program-scope/ScopeRecords";
@@ -132,16 +131,13 @@ export function VendorSignals({ access, vendor, onAccessChange }: {
               : tVendor("addDomainHint")}
             actions={addButton ?? undefined}
           />
-        ) : (
-          <Rows aria-label={tVendor("domains")}>
-            {domains.map((domain) => (
-              <DomainItem key={domain.domain} domain={domain} canRemove={!ended}
-                isRemoving={remove.isPending && remove.variables === domain.domain}
-                onRemove={() => remove.mutate(domain.domain)} />
-            ))}
-          </Rows>
-        )}
+        ) : undefined}
       </Region>
+      {domains.map((domain) => (
+        <DomainItem key={domain.domain} domain={domain} canRemove={!ended}
+          isRemoving={remove.isPending && remove.variables === domain.domain}
+          onRemove={() => remove.mutate(domain.domain)} />
+      ))}
       <Region title={tVendor("trustPage")} level={2}>
         {data.trustPage && isHttpsLink(data.trustPage)
           ? <ActionLink isFlush href={data.trustPage} label={tVendor("openTheVendorSTrustPage")} isExternal />
@@ -225,6 +221,7 @@ function AddDomainDrawer({ access, vendor, initial, onClose, onAdded, onAccessCh
   );
 }
 
+/** One domain: its name with the time it was read, then one row per signal, its state at the end of the line. */
 function DomainItem({ domain, canRemove, isRemoving, onRemove }: {
   domain: VendorSignalDomain;
   canRemove: boolean;
@@ -234,16 +231,12 @@ function DomainItem({ domain, canRemove, isRemoving, onRemove }: {
   const { t: tVendor } = useTranslation("vendors");
   const signals = domain.signals;
   return (
-    <ListItem
-      label={(
-        <ItemLines
-          lead={<Text weight="semibold">{domain.domain}</Text>}
-          supporting={signals
-            ? <Text type="supporting" color="secondary">{tVendor("read")} <DateText value={signals.readAt} withTime /> {tVendor("addedBy")} {personInSentence(domain.addedBy)}</Text>
-            : <Text type="supporting" color="secondary">{tVendor("notReadYet")}</Text>}
-        />
-      )}
-      endContent={canRemove ? (
+    <Region
+      title={domain.domain}
+      description={signals
+        ? <Text type="supporting" color="secondary">{tVendor("read")} <DateText value={signals.readAt} withTime /> {tVendor("addedBy")} {personInSentence(domain.addedBy)}</Text>
+        : <Text type="supporting" color="secondary">{tVendor("notReadYet")}</Text>}
+      menu={canRemove ? (
         <MoreMenu
           label={tVendor("moreActions", { name: domain.domain })}
           alignment="end"
@@ -251,91 +244,98 @@ function DomainItem({ domain, canRemove, isRemoving, onRemove }: {
           items={[{ label: tVendor("removeDomain"), onClick: onRemove }]}
         />
       ) : undefined}
-      description={signals ? <SignalFacts signals={signals} /> : undefined}
-    />
+    >
+      {signals && <SignalRows domain={domain.domain} signals={signals} />}
+    </Region>
   );
 }
 
-function SignalStatus({ state, detail }: { state: SignalState; detail?: string }) {
+function SignalStatus({ state }: { state: SignalState }) {
   const { t: tVendor } = useTranslation("vendors");
-  return <StatusMark form={lifecycleEntry("public_signal", state).form} label={tVendor(state)} detail={detail} />;
+  return <StatusMark form={lifecycleEntry("public_signal", state).form} label={tVendor(state)} />;
 }
 
-function SignalFacts({ signals }: { signals: DomainSignals }) {
+function SignalRows({ domain, signals }: { domain: string; signals: DomainSignals }) {
   const { t } = useTranslation("vendor-vetting");
   const { t: tVendor } = useTranslation("vendors");
   // Passed tests are named on one line; a test that failed or could not be read keeps its own
   // line with the Email domains wording, which says what is wrong.
   const passedChecks = signals.email.checks.filter((check) => check.outcome === "passed");
   const otherChecks = signals.email.checks.filter((check) => check.outcome !== "passed");
-  const items: FactItem[] = [
-    {
-      label: tVendor("emailProtection"),
-      value: (
-        <TightStack>
-          <SignalStatus state={signals.email.state} />
-          {passedChecks.length > 0 && (
-            <Text type="supporting" color="secondary">{tVendor("passed")} {passedChecks.map((check) => check.title).join(", ")}</Text>
-          )}
-          {otherChecks.map((check) => (
-            <ItemLines
-              key={check.title}
-              lead={<CheckResultBadge result={check.outcome as CheckResult} size="supporting" />}
-              supporting={tVendor("checkSummary", { title: check.title, summary: check.summary })}
-            />
-          ))}
-        </TightStack>
-      ),
-    },
-    {
-      label: tVendor("tls"),
-      value: (
-        <TightStack>
-          <SignalStatus state={signals.tls.state} detail={signals.tls.protocol ?? undefined} />
-          {signals.tls.certificateExpiresAt && (
-            <Text type="supporting" color="secondary">{tVendor("certificateExpires")} <DateText value={signals.tls.certificateExpiresAt} /></Text>
-          )}
-          {signals.tls.problem && <Text type="supporting" color="secondary">{signals.tls.problem}</Text>}
-        </TightStack>
-      ),
-    },
-    {
-      label: tVendor("securityTxt"),
-      value: (
-        <TightStack>
-          <SignalStatus state={signals.securityTxt.state} />
-          {signals.securityTxt.contacts.length > 0 && (
-            <Text type="supporting">{tVendor("contact")} {joinNodes(signals.securityTxt.contacts.map((contact) => <ContactLink key={contact} contact={contact} />))}</Text>
-          )}
-          {signals.securityTxt.expiresAt && (
-            <Text type="supporting" color="secondary">{tVendor("expires")} <DateText value={signals.securityTxt.expiresAt} /></Text>
-          )}
-          {signals.securityTxt.problem && <Text type="supporting" color="secondary">{signals.securityTxt.problem}</Text>}
-        </TightStack>
-      ),
-    },
-  ];
-  items.push({
-    label: t("references"),
-    value: signals.website?.length ? (
-      <TightStack>
-        {signals.website.map((item) => <WebsiteSource key={item.kind} item={item} />)}
-      </TightStack>
-    ) : <Text color="secondary">{t(signals.website ? "none" : "unavailable")}</Text>,
-  });
-  items.push({
-    label: t("breaches"),
-    value: (
-      <TightStack>
-        {signals.breaches?.map((notice) => <BreachItem key={`${notice.title} ${notice.breachDate}`} notice={notice} />)}
-        {signals.breaches?.length === 0 && <Text color="secondary">{t("breachesNone")}</Text>}
-        {signals.breaches
-          ? <Text type="supporting" color="secondary">{t("source")} <TextLink href={BREACH_SOURCE} isExternalLink>{BREACH_SOURCE_NAME}</TextLink></Text>
-          : <Text color="secondary">{t("breachesUnread")}</Text>}
-      </TightStack>
-    ),
-  });
-  return <Facts placement="stack" items={items} />;
+  return (
+    <Rows aria-label={domain}>
+      <ListRow
+        wrapMeta
+        title={tVendor("emailProtection")}
+        status={<SignalStatus state={signals.email.state} />}
+        meta={passedChecks.length > 0 && (
+          <InlineFacts items={[<>{tVendor("passed")} {passedChecks.map((check) => check.title).join(", ")}</>]} />
+        )}
+        body={otherChecks.length > 0 ? (
+          <TightStack>
+            {otherChecks.map((check) => (
+              <InlineRow key={check.title}>
+                <CheckResultBadge result={check.outcome as CheckResult} size="supporting" />
+                <Text type="supporting" color="secondary">{tVendor("checkSummary", { title: check.title, summary: check.summary })}</Text>
+              </InlineRow>
+            ))}
+          </TightStack>
+        ) : undefined}
+      />
+      <ListRow
+        wrapMeta
+        title={tVendor("tls")}
+        status={<SignalStatus state={signals.tls.state} />}
+        meta={(
+          <InlineFacts items={[
+            signals.tls.protocol,
+            signals.tls.certificateExpiresAt && <>{tVendor("certificateExpires")} <DateText value={signals.tls.certificateExpiresAt} /></>,
+            signals.tls.problem,
+          ]} />
+        )}
+      />
+      <ListRow
+        wrapMeta
+        title={tVendor("securityTxt")}
+        status={<SignalStatus state={signals.securityTxt.state} />}
+        meta={(
+          <InlineFacts items={[
+            signals.securityTxt.contacts.length > 0
+              && <>{tVendor("contact")} {joinNodes(signals.securityTxt.contacts.map((contact) => <ContactLink key={contact} contact={contact} />))}</>,
+            signals.securityTxt.expiresAt && <>{tVendor("expires")} <DateText value={signals.securityTxt.expiresAt} /></>,
+            signals.securityTxt.problem,
+          ]} />
+        )}
+      />
+      <ListRow
+        wrapMeta
+        title={t("references")}
+        meta={signals.website?.length ? undefined : <InlineFacts items={[t(signals.website ? "none" : "unavailable")]} />}
+        body={signals.website?.length ? (
+          <TightStack>
+            {signals.website.map((item) => <WebsiteSource key={item.kind} item={item} />)}
+          </TightStack>
+        ) : undefined}
+      />
+      <ListRow
+        wrapMeta
+        title={t("breaches")}
+        meta={(
+          <InlineFacts items={signals.breaches
+            ? [
+              signals.breaches.length === 0 && t("breachesNone"),
+              <>{t("source")} <TextLink href={BREACH_SOURCE} isExternalLink>{BREACH_SOURCE_NAME}</TextLink></>,
+            ]
+            : [t("breachesUnread")]} />
+        )}
+        body={signals.breaches?.length ? (
+          <TightStack>
+            {signals.breaches.map((notice) => <BreachItem key={`${notice.title} ${notice.breachDate}`} notice={notice} />)}
+          </TightStack>
+        ) : undefined}
+      />
+    </Rows>
+  );
 }
 
 /** The breach catalogue, named and linked wherever its notices show: its licence (CC BY 4.0) asks for it. */
