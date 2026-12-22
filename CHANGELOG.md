@@ -34,8 +34,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   requests nobody owns and prepared answers are in the program managers', and an answer that was sent is in the
   auditor's. Each side is told about new requests, answers, returned answers and messages. Only a member who
   manages the program can own a request; one that already has another owner is listed as needing an owner,
-  and what follows on it goes to the program managers. AI assistants see these requests without their titles,
-  because a sampled request's title names a person.
+  and what follows on it goes to the program managers. A sampled request goes by its number ("Sample 7") in
+  every message that leaves the app and for AI assistants, because its title often names a person.
   Upgrade applies migration `0585_audit_request_notices`.
 - Notices about assignments and approvals now arrive. A member is told when an evidence request or a task is given
   to them, when a policy, a change, a risk acceptance, a check exception or a decision on a vulnerability waits for
