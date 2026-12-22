@@ -7765,6 +7765,96 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/audit-engagements/{id}/populations/{population_id}/samples/{ordinal}/new-hire": {
+      "get": {
+        "tags": [
+          "audit_engagement::populations"
+        ],
+        "operationId": "getAuditEngagementSampledNewHire",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "population_id",
+            "in": "path",
+            "description": "Population ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ordinal",
+            "in": "path",
+            "description": "The sampled row's position in the population",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The checklist of a sampled new hire: every step asked of or for them and what proves it. The audit team sees the proof documents the engagement shares with it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SampledNewHire"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid position",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Population unavailable in this scope, the row was not sampled, or the person has no new hire checklist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | reviewer"
+      }
+    },
     "/api/audit-engagements/{id}/populations/{population_id}/samples/{ordinal}/offboarding": {
       "get": {
         "tags": [
@@ -63642,6 +63732,1030 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/program/new-hires": {
+      "get": {
+        "tags": [
+          "new_hires"
+        ],
+        "operationId": "listNewHires",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "description": "People who started on or after this day.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "People who started on or before this day.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "description": "Only new hires in this state.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Which new hires a list shows.",
+              "enum": [
+                "unfinished",
+                "overdue",
+                "completed",
+                "left"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1-based page number.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 50 new hires by start date, newest first, each with their checklist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewHirePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid filter, page or period (new_hire_period_invalid)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "New hires could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "post": {
+        "tags": [
+          "new_hires"
+        ],
+        "operationId": "addNewHire",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddNewHire"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The person is tracked as a new hire from their start date",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewHireResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid person, or a start date before 2000 or more than a year ahead (new_hire_date_invalid)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Person unavailable in this scope, or they no longer work here",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The person is already tracked as a new hire (new_hire_already_tracked)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "New hire could not be added",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/new-hires/export": {
+      "get": {
+        "tags": [
+          "new_hires"
+        ],
+        "operationId": "exportNewHires",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "description": "People who started on or after this day.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "People who started on or before this day.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every new hire of the period with each step, its state and its evidence, as CSV",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid period (new_hire_period_invalid)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "New hires could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/new-hires/recorded-steps/{step}": {
+      "put": {
+        "tags": [
+          "new_hires"
+        ],
+        "operationId": "updateNewHireRecordedStep",
+        "parameters": [
+          {
+            "name": "step",
+            "in": "path",
+            "description": "`policies`, `trainings`, `screening` or `device`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateNewHireRecordedStep"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "How the step is tracked from now on, for every new hire it was not already done for",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewHireStepsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid due days, or an owner or due days for policies or trainings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Step or owner unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Step could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/new-hires/steps": {
+      "post": {
+        "tags": [
+          "new_hires"
+        ],
+        "operationId": "createNewHireStep",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateNewHireStep"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Step added. It applies to people who start on or after `appliesFrom`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewHireStepsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid name, due days or first day, or too many active steps (new_hire_step_limit)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace or owner unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "An active step has this name (new_hire_step_name_taken)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Step could not be added",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/new-hires/steps/{id}/archive": {
+      "post": {
+        "tags": [
+          "new_hires"
+        ],
+        "operationId": "archiveNewHireStep",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Step ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OffboardingActor"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The step does not apply to people who start after today. Whoever started before keeps it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewHireStepsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Active step unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Step could not be archived",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/new-hires/steps/{id}/owner": {
+      "put": {
+        "tags": [
+          "new_hires"
+        ],
+        "operationId": "assignNewHireStep",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Step ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssignNewHireStep"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The step and everything still open on it belong to the new owner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewHireStepsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Active step or owner unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Step could not be assigned",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/new-hires/{id}": {
+      "get": {
+        "tags": [
+          "new_hires"
+        ],
+        "operationId": "getNewHire",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "New hire ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One new hire with every step of their checklist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewHireResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "New hire unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "New hire could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/new-hires/{id}/confirmations": {
+      "post": {
+        "tags": [
+          "new_hires"
+        ],
+        "operationId": "confirmNewHireStep",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "New hire ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmNewHireStep"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Step confirmed; the checklist as it stands now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewHireResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid step or reference, or a day in the future or before 2000 (new_hire_date_invalid)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required, or the new hire confirming their own step (new_hire_self_confirmation); or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "New hire or step unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The step is already done (new_hire_already_confirmed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Step could not be confirmed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/new-hires/{id}/confirmations/{confirmation_id}/withdraw": {
+      "post": {
+        "tags": [
+          "new_hires"
+        ],
+        "operationId": "withdrawNewHireConfirmation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "New hire ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "confirmation_id",
+            "in": "path",
+            "description": "Confirmation ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OffboardingActor"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Confirmation withdrawn and kept with who withdrew it and when; the checklist as it stands now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewHireResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "New hire or standing confirmation unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Confirmation could not be withdrawn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/new-hires/{id}/dismiss": {
+      "post": {
+        "tags": [
+          "new_hires"
+        ],
+        "operationId": "dismissNewHire",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "New hire ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OffboardingActor"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The person is not a new hire. The record is kept with who said so and when, and a source of people does not bring it back",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewHireDismissed"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "New hire unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "New hire could not be dismissed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/program/offboarding": {
       "get": {
         "tags": [
@@ -103292,6 +104406,33 @@
         },
         "additionalProperties": false
       },
+      "AddNewHire": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "personId",
+          "startOn"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "personId": {
+            "type": "string",
+            "description": "The directory person's ID."
+          },
+          "startOn": {
+            "type": "string",
+            "format": "date",
+            "description": "Their first day, from 2000 to a year ahead."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "AddPolicyAudienceGroupMembers": {
         "type": "object",
         "required": [
@@ -106032,6 +107173,26 @@
               "null"
             ],
             "description": "An operator of the workspace, or null for nobody."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AssignNewHireStep": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "ownerMemberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "ownerMemberId": {
+            "type": "string"
           },
           "workspaceId": {
             "type": "string"
@@ -117191,6 +118352,44 @@
         },
         "additionalProperties": false
       },
+      "ConfirmNewHireStep": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "stepKey",
+          "completedOn"
+        ],
+        "properties": {
+          "completedOn": {
+            "type": "string",
+            "format": "date",
+            "description": "The day it was done (UTC), not in the future."
+          },
+          "documentIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Up to 5 evidence documents of the workspace that prove it."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "string",
+            "description": "A ticket number, link or other reference. Optional only when the step permits it."
+          },
+          "stepKey": {
+            "type": "string",
+            "description": "The step's key: `screening`, `device` or `step:<id>`."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "ConfirmOffboardingRemoval": {
         "type": "object",
         "required": [
@@ -122345,6 +123544,49 @@
           },
           "sourcePlatform": {
             "$ref": "#/components/schemas/MigrationSourcePlatform"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateNewHireStep": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "name",
+          "ownerMemberId",
+          "dueOffsetDays",
+          "evidenceRequired"
+        ],
+        "properties": {
+          "appliesFrom": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "It applies to people who start on or after this day; today when left out."
+          },
+          "dueOffsetDays": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Days after the start date, 0 through 365."
+          },
+          "evidenceRequired": {
+            "type": "boolean"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "Up to 160 characters, unique among the active steps."
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
           }
         },
         "additionalProperties": false
@@ -136259,6 +137501,13 @@
           "name_managed_by_directory",
           "nda_acceptance_required",
           "netlify_run_in_progress",
+          "new_hire_already_confirmed",
+          "new_hire_already_tracked",
+          "new_hire_date_invalid",
+          "new_hire_period_invalid",
+          "new_hire_self_confirmation",
+          "new_hire_step_limit",
+          "new_hire_step_name_taken",
           "no_access_window",
           "no_domain_listed",
           "no_library_update",
@@ -164304,6 +165553,570 @@
         },
         "additionalProperties": false
       },
+      "NewHireConfirmation": {
+        "type": "object",
+        "description": "A member's confirmation that a step was done.",
+        "required": [
+          "id",
+          "completedOn",
+          "reference",
+          "confirmedBy",
+          "confirmedAt",
+          "documents"
+        ],
+        "properties": {
+          "completedOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "confirmedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "confirmedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "documents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OffboardingDocument"
+            },
+            "description": "The proof attached when it was confirmed. The audit team sees the documents the\nengagement shares with it."
+          },
+          "id": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          }
+        }
+      },
+      "NewHireDismissed": {
+        "type": "object",
+        "description": "A person who is not a new hire after all.",
+        "required": [
+          "access",
+          "id"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "id": {
+            "type": "string"
+          }
+        }
+      },
+      "NewHireEvidence": {
+        "type": "string",
+        "description": "What proves, or fails to prove, one step.",
+        "enum": [
+          "recorded",
+          "confirmed",
+          "partial",
+          "not_recorded",
+          "pending",
+          "needs_attention",
+          "nothing_assigned",
+          "unreadable",
+          "not_set_up",
+          "excluded"
+        ]
+      },
+      "NewHirePage": {
+        "type": "object",
+        "description": "A page of new hires, newest start date first.",
+        "required": [
+          "access",
+          "recordedSteps",
+          "teamSteps",
+          "records",
+          "total",
+          "page",
+          "pageSize",
+          "summary"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "recordedSteps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NewHireRecordedStep"
+            }
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NewHireRecord"
+            }
+          },
+          "summary": {
+            "$ref": "#/components/schemas/NewHireSummary"
+          },
+          "teamSteps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NewHireTeamStep"
+            },
+            "description": "The team's own steps, archived ones last."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "New hires matching the filters."
+          }
+        }
+      },
+      "NewHirePerson": {
+        "type": "object",
+        "description": "The person who started.",
+        "required": [
+          "id",
+          "displayName",
+          "email",
+          "department"
+        ],
+        "properties": {
+          "department": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "description": "The directory person's ID."
+          }
+        }
+      },
+      "NewHireRecord": {
+        "type": "object",
+        "description": "One new hire with their checklist.",
+        "required": [
+          "id",
+          "person",
+          "startOn",
+          "addedBy",
+          "recordedAt",
+          "leftOn",
+          "state",
+          "done",
+          "total",
+          "nextDueOn",
+          "steps",
+          "samples"
+        ],
+        "properties": {
+          "addedBy": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "The member who added them by hand; null when a source of people listed them."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "done": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Steps done and steps asked for."
+          },
+          "id": {
+            "type": "string"
+          },
+          "leftOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The day they left, when they no longer work here."
+          },
+          "nextDueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The earliest due date of a step that is not done."
+          },
+          "person": {
+            "$ref": "#/components/schemas/NewHirePerson"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "samples": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OffboardingSample"
+            },
+            "description": "The audit engagements that sampled this person, oldest sample first."
+          },
+          "startOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "state": {
+            "$ref": "#/components/schemas/NewHireState"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NewHireStep"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "NewHireRecordedStep": {
+        "type": "object",
+        "description": "How the workspace tracks a step the product reads from its records.",
+        "required": [
+          "kind",
+          "tracked",
+          "isDefault",
+          "available",
+          "owner",
+          "ownerEligible",
+          "dueOffsetDays"
+        ],
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "description": "Whether the workspace has the record it reads: a policy sent out, a training, a screening\nimport, a connected device manager."
+          },
+          "dueOffsetDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Days after the start date by which it is done. Null for policies and trainings, which carry\ntheir own due dates."
+          },
+          "isDefault": {
+            "type": "boolean",
+            "description": "Whether the workspace decided that itself. Otherwise the step is tracked once the workspace\nhas the record it reads."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/NewHireStepKind"
+          },
+          "owner": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "Who is asked for it. Always null for policies and trainings: the person does those."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ownerEligible": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the named owner still has program management access."
+          },
+          "tracked": {
+            "type": "boolean",
+            "description": "Whether new hires have this step."
+          }
+        }
+      },
+      "NewHireResponse": {
+        "type": "object",
+        "description": "One new hire after a change.",
+        "required": [
+          "access",
+          "record"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "record": {
+            "$ref": "#/components/schemas/NewHireRecord"
+          }
+        }
+      },
+      "NewHireState": {
+        "type": "string",
+        "description": "Where a new hire's checklist stands.",
+        "enum": [
+          "overdue",
+          "in_progress",
+          "completed_late",
+          "completed",
+          "left"
+        ]
+      },
+      "NewHireStep": {
+        "type": "object",
+        "description": "One step of one person's checklist.",
+        "required": [
+          "key",
+          "kind",
+          "name",
+          "owner",
+          "ownerEligible",
+          "deadlineOn",
+          "state",
+          "evidence",
+          "completedOn",
+          "done",
+          "total",
+          "detail",
+          "confirmable",
+          "evidenceRequired",
+          "confirmation"
+        ],
+        "properties": {
+          "completedOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The day it was done."
+          },
+          "confirmable": {
+            "type": "boolean",
+            "description": "Whether a member can confirm it by hand now."
+          },
+          "confirmation": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NewHireConfirmation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "deadlineOn": {
+            "type": "string",
+            "format": "date",
+            "description": "The day it is due. For policies and trainings: the earliest date still missed or ahead, or\nthe latest one once all are done."
+          },
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The device and its manager."
+          },
+          "done": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many of its policies, trainings or devices are done. 1 of 1 for a single task."
+          },
+          "evidence": {
+            "$ref": "#/components/schemas/NewHireEvidence"
+          },
+          "evidenceRequired": {
+            "type": "boolean",
+            "description": "Whether a confirmation needs a reference."
+          },
+          "key": {
+            "type": "string",
+            "description": "`policies`, `trainings`, `screening`, `device` or `step:<id>`."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/NewHireStepKind"
+          },
+          "name": {
+            "type": "string"
+          },
+          "owner": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ownerEligible": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the named owner still has program management access."
+          },
+          "state": {
+            "$ref": "#/components/schemas/NewHireStepState"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "NewHireStepKind": {
+        "type": "string",
+        "description": "What a step asks for.",
+        "enum": [
+          "policies",
+          "trainings",
+          "screening",
+          "device",
+          "team"
+        ]
+      },
+      "NewHireStepState": {
+        "type": "string",
+        "description": "Where one step stands.",
+        "enum": [
+          "overdue",
+          "open",
+          "late",
+          "on_time",
+          "left_open",
+          "not_required"
+        ]
+      },
+      "NewHireStepsResponse": {
+        "type": "object",
+        "description": "How the workspace tracks new hires after a change.",
+        "required": [
+          "access",
+          "recordedSteps",
+          "teamSteps"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "recordedSteps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NewHireRecordedStep"
+            }
+          },
+          "teamSteps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NewHireTeamStep"
+            }
+          }
+        }
+      },
+      "NewHireSummary": {
+        "type": "object",
+        "description": "New hires by state, over the whole period whatever the state filter.",
+        "required": [
+          "newHires",
+          "overdue",
+          "inProgress",
+          "completed",
+          "left"
+        ],
+        "properties": {
+          "completed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "inProgress": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "left": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "newHires": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "overdue": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "NewHireTeamStep": {
+        "type": "object",
+        "description": "A step the team added.",
+        "required": [
+          "id",
+          "name",
+          "owner",
+          "ownerEligible",
+          "dueOffsetDays",
+          "evidenceRequired",
+          "appliesFrom",
+          "createdAt",
+          "archivedAt"
+        ],
+        "properties": {
+          "appliesFrom": {
+            "type": "string",
+            "format": "date",
+            "description": "It applies to people who start on or after this day."
+          },
+          "archivedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "dueOffsetDays": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Days after the start date by which it is done."
+          },
+          "evidenceRequired": {
+            "type": "boolean",
+            "description": "Whether a confirmation needs a reference."
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "ownerEligible": {
+            "type": "boolean",
+            "description": "Whether the named owner still has program management access."
+          }
+        }
+      },
       "NewPasskey": {
         "type": "object",
         "required": [
@@ -177196,6 +179009,7 @@
           "facts",
           "drawId",
           "offboardingRecord",
+          "newHireRecord",
           "requestId",
           "requestNumber"
         ],
@@ -177219,6 +179033,10 @@
           },
           "label": {
             "type": "string"
+          },
+          "newHireRecord": {
+            "type": "boolean",
+            "description": "Whether the sampled person has a new hire checklist the audit team can open."
           },
           "occurredAt": {
             "type": "string",
@@ -193338,6 +195156,22 @@
           "held",
           "outstanding"
         ]
+      },
+      "SampledNewHire": {
+        "type": "object",
+        "description": "The checklist of a sampled new hire.",
+        "required": [
+          "access",
+          "record"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "record": {
+            "$ref": "#/components/schemas/NewHireRecord"
+          }
+        }
       },
       "SampledOffboarding": {
         "type": "object",
@@ -209672,6 +211506,41 @@
         },
         "additionalProperties": false
       },
+      "UpdateNewHireRecordedStep": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "tracked"
+        ],
+        "properties": {
+          "dueOffsetDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Days after the start date, 0 through 365. Only for `screening` and `device`."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "ownerMemberId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who is asked for it. Only for `screening` and `device`."
+          },
+          "tracked": {
+            "type": "boolean"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "UpdateNotificationDestinationRequest": {
         "type": "object",
         "properties": {
@@ -214563,6 +216432,7 @@
           "complete_training",
           "complete_task",
           "open_offboarding",
+          "open_new_hire",
           "review_access",
           "sign_off_access_review",
           "answer_audit_request",
@@ -214869,6 +216739,7 @@
           "mention",
           "ad_hoc_task",
           "offboarding_overdue",
+          "new_hire_step",
           "access_review",
           "audit_request"
         ]

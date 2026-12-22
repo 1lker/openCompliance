@@ -39,6 +39,7 @@ import {
 } from "./offboardingTransport";
 import { rememberLeaver } from "./queries";
 import { REFERENCE_MAX } from "./constants";
+import { todayUtc } from "./today";
 import { useProofDocument } from "./useProofDocument";
 
 type Opened = { kind: "confirm"; item: OffboardingItem } | { kind: "withdraw"; item: OffboardingItem };
@@ -51,10 +52,6 @@ export function OffboardingStatus({ entry, detail }: { entry: OffboardingRecord 
 function confirmLabel(item: OffboardingItem) {
   if (item.kind === "checklist") return translate("leaverPeek.confirmCompletion");
   return item.kind === "shared_account" ? translate("leaverPeek.confirmRotation") : translate("leaverPeek.confirmRemoval");
-}
-
-function todayUtc(): ISODateString {
-  return new Date().toISOString().slice(0, 10) as ISODateString;
 }
 
 function itemName(item: OffboardingItem): string {

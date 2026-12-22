@@ -10,6 +10,7 @@ import { isNonBlankString, isNonNegativeSafeInteger, isOneOf, isRecord, isTimest
 import { MAX_DUE_OFFSET_DAYS } from "./constants";
 import { periodParams } from "./offboardingTransport";
 import type { LeaverPeriod, NewHireStateFilter } from "./route";
+import { todayUtc } from "./today";
 
 type Schemas = components["schemas"];
 export type NewHireRecord = Schemas["NewHireRecord"];
@@ -42,7 +43,7 @@ export function progressText(record: NewHireRecord): string {
 
 /** Whether their first day, in UTC like every deadline, has come. */
 export function hasStarted(record: Pick<NewHireRecord, "startOn">): boolean {
-  return record.startOn <= new Date().toISOString().slice(0, 10);
+  return record.startOn <= todayUtc();
 }
 
 function isId(value: unknown): value is string {

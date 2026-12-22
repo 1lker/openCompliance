@@ -35,6 +35,7 @@ import {
   type NewHireTeamStep,
 } from "./newHiresTransport";
 import { rememberNewHires } from "./queries";
+import { todayUtc } from "./today";
 
 type Opened = { kind: "add" } | { kind: "recorded"; step: NewHireRecordedStep }
   | { kind: "assign" | "archive"; step: NewHireTeamStep };
@@ -101,7 +102,7 @@ export default function NewHireStepsDrawer({ access, isOpen, steps, onClose, onS
     setDirty(false);
     setName("");
     setRequired(true);
-    setAppliesFrom(new Date().toISOString().slice(0, 10) as ISODateString);
+    setAppliesFrom(todayUtc());
     setTracked(next.kind === "recorded" ? next.step.tracked : true);
     setOwner(next.kind === "recorded" || next.kind === "assign" ? next.step.owner?.id ?? "" : "");
     setOffset(String(next.kind === "recorded" ? next.step.dueOffsetDays ?? 0 : 0));

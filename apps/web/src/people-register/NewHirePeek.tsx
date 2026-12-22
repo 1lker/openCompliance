@@ -42,13 +42,10 @@ import {
 import { PeopleStatus } from "./PeopleStatus";
 import { peopleKeys, rememberNewHires } from "./queries";
 import { peopleHref } from "./route";
+import { todayUtc } from "./today";
 import { useProofDocument } from "./useProofDocument";
 
 type Opened = { kind: "confirm" | "withdraw"; step: NewHireStep } | { kind: "dismiss" };
-
-function todayUtc(): ISODateString {
-  return new Date().toISOString().slice(0, 10) as ISODateString;
-}
 
 function isDone(step: NewHireStep): boolean {
   return step.state === "on_time" || step.state === "late";
