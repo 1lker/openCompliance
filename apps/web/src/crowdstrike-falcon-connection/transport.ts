@@ -20,7 +20,6 @@ export type CrowdstrikeFalconAssessment = components["schemas"]["CrowdstrikeFalc
 export type CrowdstrikeFalconComputerResult = components["schemas"]["CrowdstrikeFalconComputerResult"];
 export type CrowdstrikeFalconUnmatchedHost = components["schemas"]["CrowdstrikeFalconUnmatchedHost"];
 export type CrowdstrikeFalconRunFailure = components["schemas"]["CrowdstrikeFalconRunFailure"];
-export type CrowdstrikeFalconComputerStanding = components["schemas"]["CrowdstrikeFalconComputerStanding"];
 
 export const CROWDSTRIKE_FALCON_PATH = "/api/connectors/crowdstrike-falcon";
 export const SENSOR_COVERAGE_RULE_ID = "crowdstrike-falcon-sensor-coverage";

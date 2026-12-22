@@ -143,7 +143,7 @@ function validateScreening(
  * Enforces Acceptance #3: activities flagged special categories and large scale cannot be marked
  * "No DPIA needed" without both a recorded reason and an approver.
  */
-export function DpiaScreeningDrawer({
+function DpiaScreeningDrawer({
   access,
   isOpen = true,
   activity,

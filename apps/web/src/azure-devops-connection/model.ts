@@ -20,7 +20,6 @@ import {
   type AzureDevopsTest,
 } from "./transport";
 
-export const AZURE_DEVOPS_MARK = { kind: "connector", id: "azure_devops" } as const;
 export const EMERGENCY_RULE_ID = "ado-merged-pr-approved";
 export const EMERGENCY_SETTING_KEYS = ["emergency_label", "retrospective_approval_days"] as const;
 

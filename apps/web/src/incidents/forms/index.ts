@@ -1,14 +1,10 @@
-export { BreachAssessmentDrawer, type BreachAssessmentDrawerProps } from "./BreachAssessmentDrawer";
+export { BreachAssessmentDrawer } from "./BreachAssessmentDrawer";
 export { CompleteFollowUpDialog } from "./CompleteFollowUpDialog";
-export { CloseIncidentDrawer, type CloseIncidentDrawerProps } from "./CloseIncidentDrawer";
-export { IncidentFormDrawer, type IncidentFormDrawerProps } from "./IncidentFormDrawer";
-export { IncidentLinksDrawer, type IncidentLinksDrawerProps } from "./IncidentLinksDrawer";
-export { IncidentSettingsDrawer, type IncidentSettingsDrawerProps } from "./IncidentSettingsDrawer";
-export {
-  SingleFactDialogs,
-  type SingleFactAction,
-  type SingleFactDialogsProps,
-} from "./SingleFactDialogs";
-export { TimelineEntryDrawer, type TimelineEntryDrawerProps } from "./TimelineEntryDrawer";
+export { CloseIncidentDrawer } from "./CloseIncidentDrawer";
+export { IncidentFormDrawer } from "./IncidentFormDrawer";
+export { IncidentLinksDrawer } from "./IncidentLinksDrawer";
+export { IncidentSettingsDrawer } from "./IncidentSettingsDrawer";
+export { SingleFactDialogs, type SingleFactAction } from "./SingleFactDialogs";
+export { TimelineEntryDrawer } from "./TimelineEntryDrawer";
 export { ExerciseRecordDrawer } from "./ExerciseRecordDrawer";
 export { ApproveExerciseDialog } from "./ApproveExerciseDialog";
