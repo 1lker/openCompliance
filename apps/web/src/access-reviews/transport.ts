@@ -197,6 +197,11 @@ export function recordAccessDecision(access: WorkspaceAccess, reviewId: string,
   return post(access, `${reviewsPath}/${encodeURIComponent(reviewId)}/decisions`, input, signal);
 }
 
+/** Keeps every account named, or none of them when one cannot be kept. */
+export function keepAccessAccounts(access: WorkspaceAccess, reviewId: string, accountIds: string[], signal: AbortSignal): Promise<AccessReviewDetail> {
+  return post(access, `${reviewsPath}/${encodeURIComponent(reviewId)}/decisions/keep`, { accountIds }, signal);
+}
+
 export function recordAccessRemoval(access: WorkspaceAccess, reviewId: string,
   input: Omit<RemovalBody, "workspaceId" | "memberId">, signal: AbortSignal): Promise<AccessReviewDetail> {
   return post(access, `${reviewsPath}/${encodeURIComponent(reviewId)}/removals`, input, signal);

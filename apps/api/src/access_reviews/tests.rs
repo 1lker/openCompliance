@@ -208,6 +208,26 @@ impl Fixture {
         .await
     }
 
+    async fn keep(
+        &self,
+        cookie: &str,
+        member: &str,
+        review: &str,
+        accounts: &[&str],
+    ) -> (StatusCode, Value) {
+        call(
+            &self.app,
+            &format!("{REVIEWS}/{review}/decisions/keep"),
+            Some(cookie),
+            Some(json!({
+                "workspaceId": self.workspace,
+                "memberId": member,
+                "accountIds": accounts,
+            })),
+        )
+        .await
+    }
+
     async fn record_removal(
         &self,
         cookie: &str,
@@ -511,6 +531,37 @@ async fn nobody_decides_on_their_own_account() {
         .await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
     assert_eq!(body["error"], "access_review_own_account");
+
+    // Keeping several at once keeps none when one is their own or already decided.
+    let priya = account_id(&detail, "priya");
+    let omar = account_id(&detail, "omar");
+    let (status, body) = fixture
+        .keep(&fixture.dana, "dana", &review, &[&priya, &dana])
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert_eq!(body["error"], "access_review_own_account");
+    let (status, body) = fixture
+        .keep(&fixture.dana, "dana", &review, &[&priya])
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["review"]["decidedCount"], 1);
+    let (status, body) = fixture
+        .keep(&fixture.dana, "dana", &review, &[&omar, &priya])
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["error"], "access_review_account_decided");
+    let (status, body) = fixture
+        .keep(&fixture.dana, "dana", &review, &[&omar, &omar])
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    let (_, body) = call(
+        &fixture.app,
+        &format!("{REVIEWS}/{review}"),
+        Some(&fixture.dana),
+        None,
+    )
+    .await;
+    assert_eq!(body["review"]["decidedCount"], 1);
 
     // Nor records the removal of their own account, through the API or in the database.
     let (status, body) = fixture
@@ -1605,6 +1656,10 @@ async fn system_reviewers_decide_only_their_system(fixture: &Fixture, detail: &V
     assert_eq!(body["allAccounts"], false);
     let (status, body) = fixture
         .decide(&fixture.dana, "dana", review, &account, "keep", None)
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    let (status, body) = fixture
+        .keep(&fixture.dana, "dana", review, &[&account])
         .await;
     assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
     let (status, body) = call(
