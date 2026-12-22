@@ -111,10 +111,6 @@
   border-radius: var(--radius-element);
 }
 
-.oc-outline-section[data-depth="0"] > .oc-outline-head {
-  background-color: var(--color-background-muted);
-}
-
 .oc-outline-section[data-depth="0"] + .oc-outline-section {
   margin-block-start: var(--spacing-2);
 }

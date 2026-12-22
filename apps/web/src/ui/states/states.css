@@ -441,8 +441,8 @@
 
 /*
  * A register or list row (`RegisterTable`, `ListRow`): the title line with the status chip at its end, the meta line
- * `--spacing-0-5` under it, `--spacing-3` above and below; 63 px. The hairline between rows is painted, as the table
- * paints its own, so it adds no height. Below 640 px the row stacks as the table's does: title, chip, meta lines.
+ * `--spacing-0-5` under it, `--spacing-3` above and below; 63 px, with no line between rows, as the
+ * loaded list has none. Below 640 px the row stacks as the table's does: title, chip, meta lines.
  */
 .oc-skeleton-row {
   display: grid;
@@ -465,12 +465,6 @@
   display: flex;
   grid-column: 2;
   grid-row: 1;
-}
-
-.oc-skeleton-row + .oc-skeleton-row {
-  background-image: linear-gradient(var(--color-border), var(--color-border));
-  background-size: 100% 1px;
-  background-repeat: no-repeat;
 }
 
 @media (width < 40rem) {
@@ -519,10 +513,10 @@
 
 /*
  * The register's filter row (`Page toolbar`), as the loaded row stands:
- * - `tabs-filters`: one 32 px line of view tabs (28 px pills), search, filter chips and sort, with the tab row's
- *   hairline `--spacing-2` under it, in the selection toolbar's 44 px slot (`ViewTabs` holding a `FilterBar`);
- * - `tabs`: the 28 px pills on their hairline (`AreaNav`), 37 px;
- * - `filters`: the 32 px filter line alone, no hairline (`FilterBar`).
+ * - `tabs-filters`: one 32 px line of view tabs (28 px pills), search, filter chips and sort, with
+ *   `--spacing-2` under it, in the selection toolbar's 44 px slot (`ViewTabs` holding a `FilterBar`);
+ * - `tabs`: the 28 px pills (`AreaNav`), 36 px;
+ * - `filters`: the 32 px filter line alone (`FilterBar`).
  * What does not fit is clipped, never wrapped onto a line the loaded row does not have. Below 640 px the tabs keep
  * their line (32 px pills) and the search takes the line under them at the touch height, as the loaded row folds.
  */
@@ -547,7 +541,6 @@
 
 .oc-skeleton-toolbar:not([data-variant="filters"]) > .oc-skeleton-toolbar-row {
   padding-block-end: var(--spacing-2);
-  border-block-end: var(--border-width) solid var(--color-border);
 }
 
 .oc-skeleton-toolbar-tabs {

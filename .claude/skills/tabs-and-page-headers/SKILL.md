@@ -23,7 +23,7 @@ Rules: DESIGN.md §4.1, §4.2, §4.4 (wayfinding line), §4.8, §4.9, "Areas wit
 
 ## Title and header
 
-- `PageHeader` alone draws the one `h1`: 24 / 32 semibold, tight tracking, balanced; 22 / 28 below 640 px. A Settings
+- `PageHeader` alone draws the one `h1`: 28 / 36 semibold, tight tracking, balanced; 24 / 32 below 640 px. A Settings
   pane title is 20 / 28 semibold. Never `Text as="h1"`–`"h3"` or a `Heading` with `weight`/`size`/`type` in a screen
   (lint); `Heading level={1}` stays inside `PageHeader`.
 - Header actions: `[one secondary] [⋯ PageHeaderMenu] [+ Primary]`; below 640 px the title and `⋯` share the first
@@ -61,11 +61,11 @@ Rules: DESIGN.md §4.1, §4.2, §4.4 (wayfinding line), §4.8, §4.9, "Areas wit
 
 ## Regions
 
-- `Region`: title 15 / 20 semibold `h2` (`h3` for `level={3}`), count beside it, actions at the end of the title row
-  (default `md` controls, 32 px at a fine pointer, as in the header; DESIGN.md §4.8), `gap={3}` to the content (8 px under a section band).
-- Flat pages: regions 32 px apart, no dividers. Record and connection pages: each titled region a section whose title sits
-  on a rounded muted band (a list group's band, as wide as the content column, title and content 12 px in), no frame, no hairline.
-- The record in a `SplitView` reading pane is a `DetailPane`: `PaneHeader`, one `Notice` for a record that needs attention, `PaneProperties`, then `Region` sections on muted bands (DESIGN.md "Reading pane of a split view").
+- `Region`: title 18 / 26 semibold `h2` (`h3` for `level={3}`), count beside it, actions at the end of the title row
+  (default `md` controls, 32 px at a fine pointer, as in the header; DESIGN.md §4.8), `gap={3}` to the content.
+- Every page: regions 32 px apart on the page itself, title and content on one edge, no band, frame or divider, record
+  and connection pages included (product owner, 22 Dec 2026). The page has no frame of its own either: it runs to the window's edges.
+- The record in a `SplitView` reading pane is a `DetailPane`: `PaneHeader`, one `Notice` for a record that needs attention, `PaneProperties`, then `Region` sections (DESIGN.md "Reading pane of a split view").
 - `SplitView` only for the audit evidence review and the requirement tree (no `ResizeHandle` or
   `useResizable` in screens, lint).
 - One scroller per view: the page's content at a desktop width, the shell's panel on a phone, never both. Do not put
@@ -75,4 +75,4 @@ Rules: DESIGN.md §4.1, §4.2, §4.4 (wayfinding line), §4.8, §4.9, "Areas wit
 ## Check
 
 Open the page at 1440 and 360: one title size on every page type, the trail in the top row and on one line, the same width on every tab, the first
-tab aligned with the title, the current tab muted. New page: also add it to the navigation map (DESIGN-GATE Check 16).
+tab aligned with the title, the current tab on the current marker. New page: also add it to the navigation map (DESIGN-GATE Check 16).

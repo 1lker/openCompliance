@@ -5,7 +5,7 @@ description: Master checklist for any UI change in apps/web. Read it before you 
 
 # Design rules (apps/web)
 
-The rules of record are `DESIGN.md` ("Component rules (design system, Dec 2026)" right after §0, then §1–§5) and
+The rules of record are `DESIGN.md` ("The look" first, then "Component rules (design system, Dec 2026)", then §1–§5) and
 `docs/design/component-map.md` (which component for which job). This is the checklist; the topic skills hold the detail:
 `links-and-actions`, `badges-and-status`, `cards-and-tiles`, `tables-and-lists`, `tabs-and-page-headers`,
 `forms-and-overlays`, `empty-loading-error-states`, `data-viz`, `foundations-tokens`, `component-map`,
@@ -17,6 +17,8 @@ The rules of record are `DESIGN.md` ("Component rules (design system, Dec 2026)"
 - Nothing clickable is underlined at rest or on hover.
 - Preserve visible content and actions from main, including repeated chips, dates, counts, names, labels and open groups. Only the owner can approve a specific removal. Moving an action behind an icon, menu or hover counts as a removal. This overrides older instructions to deduplicate or collapse existing content.
 - Every frontend PR shows before|after at desktop and 360 px.
+- The look is roomy and rounded (product owner, 22 Dec 2026): the page is the ground, headings carry no bar, sections carry no frame or line, figures
+  and Properties sit on one soft surface, fields are white with a thin outline, chips have no ring.
 
 ## Before you write code
 
@@ -35,14 +37,16 @@ The rules of record are `DESIGN.md` ("Component rules (design system, Dec 2026)"
 - [ ] Header actions `[one secondary] [⋯ PageHeaderMenu] [+ Primary]`; a create primary carries `data-create-action="true"` (the plus and the `C` key follow; never inferred from the label).
 - [ ] Check every related pair of mobile text actions in touched screens (DESIGN §4.4). Share one row, secondary then primary, equally where possible. Give longer translations room and stack only when the complete pair cannot fit.
 - [ ] Destructive menu items last, after a divider (`withDestructiveLast`).
-- [ ] Every "on" state (current tab or page, applied filter, pressed toggle, chosen option, selected row) shows the accent (`--oc-current-bg` / `--oc-current-ink`, `--oc-selected-bg`), never a grey fill (DESIGN.md rule 17).
+- [ ] No filled bar behind a heading, no surface inside a surface, no line between sections (DESIGN.md "The look").
+- [ ] Page title, tabs, section titles, group headings and row text start on one line.
+- [ ] Every "on" state (current tab, applied filter, pressed toggle, chosen option, selected row) shows the accent (`--oc-current-bg` / `--oc-current-ink`, `--oc-selected-bg`), never a grey fill; only the current page in the sidebar and in Settings is neutral (DESIGN.md rule 17).
 - [ ] Every status uses a `src/ui/status` family. Avoid adding redundant chips. Keep each existing status with its target.
-- [ ] Titles: `PageHeader` alone draws the `h1` (24 / 32 semibold); regions come from `Region` (15 / 20 semibold); no `weight`/`size`/`type` on `Heading`.
+- [ ] Titles: `PageHeader` alone draws the `h1` (28 / 36 semibold); regions come from `Region` (18 / 26 semibold); no `weight`/`size`/`type` on `Heading`.
 - [ ] Tabs use `Page tabs`, `AreaNav` or `ViewTabs`: 28 px pills, current on the current marker (`--oc-current-bg` / `--oc-current-ink`), never black, never underline-only.
-- [ ] Lists use `RegisterTable` or `Rows`/`ListRow`; rows on the content edge with no line between them; group headers a filled bar (Linear) with no line under them; no line under a tab row.
+- [ ] Lists use `RegisterTable` or `Rows`/`ListRow`; rows on the content edge with no line between them; group headers a semibold heading with no fill and no line under them; no line under a tab row.
 - [ ] Filters through `FilterBar` (chips, `SortMenu` last, `NarrowFilters` below 40rem); paging through `Pager`.
 - [ ] Overlays through `FormDrawer`, `FormDialog`, `ConfirmDialog`, `PeekPanel`, `InfoDrawer`; no `hasDivider`; footer `Cancel` outlined.
-- [ ] Forms: 28 px between fields, mark only optional fields, `MultiSelector triggerDisplay="labels"`, short date and number fields.
+- [ ] Forms: 20 px between fields, 40 px between sections, white fields with a thin outline, mark only optional fields, `MultiSelector triggerDisplay="labels"`, short date and number fields.
 - [ ] States: `EmptyState` (one sentence, one secondary action), `Notice` / `PageFailure`, `RecordNotFound`, `NotSetUp`, companion skeletons; toasts through `useActionToast`.
 - [ ] Figures: every number answers a question the reader acts on; `StatTile` label + figure + unit; no `0 …` facts; `formatCount`.
 - [ ] Tokens only: no hex, radius, shadow, font size or weight in module CSS; no `weight="bold"`.
