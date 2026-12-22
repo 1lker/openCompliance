@@ -622,7 +622,7 @@ pub async fn save(
             .await
             .map_err(errors::database_unavailable)?;
         if saved_settings::sends_kept_secret_elsewhere(&fields, &changes) {
-            return Err(errors::invalid());
+            return Err(errors::invalid_code(ErrorCode::ConnectorSecretRequired));
         }
     }
     if connection.provider == Provider::Zendesk {

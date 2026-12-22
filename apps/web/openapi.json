@@ -136480,6 +136480,7 @@
           "connector_repository_not_selected",
           "connector_scope_changed",
           "connector_scope_set_by_repository_selection",
+          "connector_secret_required",
           "connector_setting_set_by_environment",
           "connector_unavailable",
           "control_already_linked",
