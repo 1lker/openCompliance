@@ -84,7 +84,7 @@ export const LIFECYCLES = {
     get unsigned() { return plain(recordText("seals.unsigned")); },
   },
   policy_acknowledgement: {
-    get overdue() { return attention(recordText("ack.overdue")); },
+    get overdue() { return failure(recordText("ack.overdue")); },
     get pending() { return progress(recordText("ack.pending")); },
     get acknowledged() { return done(recordText("ack.acknowledged")); },
     get excluded() { return plain(recordText("ack.excluded")); },
@@ -234,7 +234,7 @@ export const LIFECYCLES = {
   },
   access_review: {
     get in_review() { return progress(commonText("lifecycle.access_review.in_review")); },
-    get overdue() { return attention(commonText("lifecycle.access_review.overdue")); },
+    get overdue() { return failure(commonText("lifecycle.access_review.overdue")); },
     get completed() { return done(commonText("lifecycle.access_review.completed")); },
   },
   access_review_account: {
@@ -271,7 +271,7 @@ export const LIFECYCLES = {
   },
   questionnaire: {
     get open() { return progress(privacyText("questionnaires.state.open")); },
-    get overdue() { return attention(privacyText("questionnaires.state.overdue")); },
+    get overdue() { return failure(privacyText("questionnaires.state.overdue")); },
     get completed() { return done(privacyText("questionnaires.state.completed")); },
   },
   questionnaire_question: {
@@ -590,7 +590,7 @@ export const LIFECYCLES = {
   knowbe4_person: {
     get completed() { return done(commonText("lifecycle.knowbe4_person.completed")); },
     get within_onboarding_grace() { return on(commonText("lifecycle.knowbe4_person.within_onboarding_grace")); },
-    get overdue() { return attention(commonText("lifecycle.knowbe4_person.overdue")); },
+    get overdue() { return failure(commonText("lifecycle.knowbe4_person.overdue")); },
     get not_enrolled() { return attention(commonText("lifecycle.knowbe4_person.not_enrolled")); },
     get incomplete() { return attention(commonText("lifecycle.knowbe4_person.incomplete")); },
     get no_work_email() { return attention(commonText("lifecycle.knowbe4_person.no_work_email")); },
@@ -685,7 +685,7 @@ export const LIFECYCLES = {
     get not_decided() { return attention(commonText("lifecycle.snyk_repository.not_decided")); },
   },
   snyk_finding: {
-    get overdue() { return attention(commonText("lifecycle.snyk_finding.overdue")); },
+    get overdue() { return failure(commonText("lifecycle.snyk_finding.overdue")); },
     get within_deadline() { return progress(commonText("lifecycle.snyk_finding.within_deadline")); },
     get deadline_unset() { return attention(commonText("lifecycle.snyk_finding.deadline_unset")); },
     get accepted() { return plain(commonText("lifecycle.snyk_finding.accepted")); },
@@ -707,18 +707,18 @@ export const LIFECYCLES = {
     get on_time() { return done(commonText("lifecycle.offboarding_checklist.on_time")); },
     get late() { return failure(commonText("lifecycle.offboarding_checklist.late")); },
     get open() { return progress(commonText("lifecycle.offboarding_checklist.open")); },
-    get overdue() { return attention(commonText("lifecycle.offboarding_checklist.overdue")); },
+    get overdue() { return failure(commonText("lifecycle.offboarding_checklist.overdue")); },
   },
   offboarding: {
     get on_time() { return done(commonText("lifecycle.offboarding.on_time")); },
     get late() { return failure(commonText("lifecycle.offboarding.late")); },
     get open() { return progress(commonText("lifecycle.offboarding.open")); },
-    get overdue() { return attention(commonText("lifecycle.offboarding.overdue")); },
+    get overdue() { return failure(commonText("lifecycle.offboarding.overdue")); },
   },
   training: {
     get complete() { return done(commonText("lifecycle.training.complete")); },
     get due() { return progress(commonText("lifecycle.training.due")); },
-    get overdue() { return attention(commonText("lifecycle.training.overdue")); },
+    get overdue() { return failure(commonText("lifecycle.training.overdue")); },
     get excluded() { return plain(commonText("lifecycle.training.excluded")); },
   },
   screening: {

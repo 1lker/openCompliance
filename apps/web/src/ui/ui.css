@@ -3190,7 +3190,7 @@ a:has(.oc-break-at-separators) {
 /*
  * Muted: the selected component background (step 5) of the state's scale, one step stronger than the badge fill of
  * the same state beside it, so a part keeps its length against the track. In the dark theme step 5 sits near the
- * track, so the two parts that need action take their solid step (9) there.
+ * track, so the parts still to act on, the waiting one included, take their solid step (9) there.
  */
 [data-tone="muted"] .oc-segment[data-variant="error"],
 [data-tone="muted"] .oc-segment-swatch[data-variant="error"] {
@@ -3214,7 +3214,7 @@ a:has(.oc-break-at-separators) {
 
 [data-tone="muted"] .oc-segment[data-variant="neutral"],
 [data-tone="muted"] .oc-segment-swatch[data-variant="neutral"] {
-  background-color: var(--color-background-gray);
+  background-color: light-dark(var(--oc-gray-5), var(--oc-gray-9));
 }
 
 /*

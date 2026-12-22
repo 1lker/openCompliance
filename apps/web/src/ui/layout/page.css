@@ -90,6 +90,11 @@
   position: absolute;
 }
 
+/* A count with a link in it ("3 vulnerabilities · 1 open past due") sits on one text line. */
+.oc-filter-bar-end .oc-facts-line {
+  align-items: baseline;
+}
+
 /*
  * The search: the same box, a soft fill and no edge, its leading search icon. Astryx draws a field's edge in
  * `--color-border-control`, so it is transparent here.
