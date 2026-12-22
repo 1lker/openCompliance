@@ -78,7 +78,6 @@ import {
   opensTaskInPlace,
   queueRows,
   rowTitle,
-  Why,
   WorkRows,
   type OpenItem,
   type OpenMode,
@@ -89,7 +88,7 @@ import { PageUnavailable } from "../routes/ViewUnavailable";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import { ActionLink } from "../ui/layout/ActionLink";
 
-export { workKindLabel, queueRows, Why, WorkRows, type OpenItem, type OpenMode, type QueueRow };
+export { workKindLabel, queueRows, WorkRows, type OpenMode, type QueueRow };
 
 const WORK_KIND_SET: ReadonlySet<string> = new Set(allWorkKinds);
 

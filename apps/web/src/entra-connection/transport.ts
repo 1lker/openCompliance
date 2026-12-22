@@ -14,20 +14,6 @@ import {
 } from "../shared/decoders";
 import { isDifference, isRosterEntry, isRosterExclusion } from "./rosterTransport";
 
-export {
-  decideEntraRoster,
-  isDifference,
-  isRosterEntry,
-  isRosterExclusion,
-  isValidEntraObjectId,
-  type EntraRosterChange,
-  type EntraRosterDecision,
-  type EntraRosterDifference,
-  type EntraRosterEntry,
-  type EntraRosterExclusion,
-  type EntraRosterRequest,
-} from "./rosterTransport";
-
 type Schemas = components["schemas"];
 
 export type EntraConnection = Schemas["EntraConnection"];

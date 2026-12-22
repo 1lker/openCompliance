@@ -10,7 +10,6 @@ import { TITLE_MAX } from "../shared/limits";
 
 export type ApiTokenRow = components["schemas"]["ApiTokenRow"];
 export type ApiTokenScope = components["schemas"]["ApiTokenScope"];
-export type ApiTokenState = components["schemas"]["ApiTokenState"];
 export type ApiTokenControl = components["schemas"]["ApiTokenControl"];
 export type ApiTokenEvidenceRequest = components["schemas"]["ApiTokenEvidenceRequest"];
 export type ExpiryChoice = components["schemas"]["ApiTokenExpiryChoice"];

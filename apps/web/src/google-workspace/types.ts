@@ -13,7 +13,6 @@ export type GoogleDirectoryExportContract =
 
 export type GoogleConnectorHealth = Schemas["ConnectorHealth"];
 export type GoogleDirectoryOutcome = Schemas["GoogleDirectoryOutcome"];
-export type GoogleDirectoryCoverage = Schemas["GoogleDirectoryRecordedCoverageV1"];
 export type GoogleDirectorySourceError = Schemas["GoogleDirectorySourceError"];
 export type GoogleDirectoryObservation = Schemas["GoogleDirectoryObservation"];
 export type GoogleDirectoryEvaluation = Schemas["GoogleDirectoryRecordedCheckV1"];

@@ -23,7 +23,6 @@ export type Knowbe4PersonResult = components["schemas"]["Knowbe4PersonResult"];
 export type Knowbe4UnmatchedRosterPerson = components["schemas"]["Knowbe4UnmatchedRosterPerson"];
 export type Knowbe4UnmatchedUser = components["schemas"]["Knowbe4UnmatchedUser"];
 export type Knowbe4RunFailure = components["schemas"]["Knowbe4RunFailure"];
-export type Knowbe4PersonStanding = components["schemas"]["Knowbe4PersonStanding"];
 
 export const KNOWBE4_PATH = "/api/connectors/knowbe4";
 export const TRAINING_COMPLETION_RULE_ID = "knowbe4-training-completion";

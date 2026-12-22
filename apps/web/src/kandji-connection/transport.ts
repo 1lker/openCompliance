@@ -18,7 +18,6 @@ export type KandjiPermission = components["schemas"]["KandjiPermission"];
 export type KandjiFileVaultParameters = components["schemas"]["KandjiFileVaultParameters"];
 export type KandjiFileVaultAssessment = components["schemas"]["KandjiFileVaultAssessment"];
 export type KandjiFileVaultComputer = components["schemas"]["KandjiFileVaultComputerResult"];
-export type KandjiFileVaultStanding = components["schemas"]["KandjiFileVaultStanding"];
 export type KandjiRunFailure = components["schemas"]["KandjiRunFailure"];
 
 export const KANDJI_PATH = "/api/connectors/kandji";

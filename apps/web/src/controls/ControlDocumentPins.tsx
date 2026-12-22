@@ -21,7 +21,6 @@ import {
   RecordPages,
   Region,
   Rows,
-  TightStack,
 } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -33,29 +32,6 @@ import { listDocumentPins, type DocumentPin, type DocumentPinPage } from "./docu
 import { useControlSectionLevel, useControlSubsectionLevel } from "./outline";
 import type { Control } from "./transport";
 import { useDocumentPinAction } from "./useDocumentPinAction";
-
-export function PinnedDocumentFacts({ pin }: { pin: DocumentPin }) {
-  const { t } = useTranslation("controls-frameworks");
-  return (
-    <TightStack>
-      <InlineFacts
-        items={[
-          t("versionNumber", { value: pin.version }),
-          pin.fileName,
-          <>{t("evidenceDate")} <DateText value={pin.evidenceOn} /></>,
-        ]}
-      />
-      {pin.newerVersionExists && (
-        <InlineRow wrap="nowrap" fill="end">
-          <Icon icon="info" size="sm" color="secondary" />
-          <Text type="supporting" color="secondary">
-            {t("pinNewer", { latest: pin.latestVersion, pinned: pin.version })}
-          </Text>
-        </InlineRow>
-      )}
-    </TightStack>
-  );
-}
 
 const nextBeforeOf = (page: DocumentPinPage) => page.nextBefore;
 

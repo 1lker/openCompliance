@@ -36,12 +36,6 @@ export interface ChangeRegisterRoute extends ListDisplay {
   peekId: string | null;
 }
 
-export interface ChangeRecordPageRoute {
-  changeId: string;
-  tab: ChangeRecordTab;
-  register: Omit<ChangeRegisterRoute, "peekId">;
-}
-
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const RECORD_ID_PATTERN = /^[1-9][0-9]{0,18}$/;
 

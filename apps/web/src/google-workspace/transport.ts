@@ -66,7 +66,6 @@ export const GOOGLE_SCOPE_NAMES: Readonly<Record<string, string>> = {
   get [GOOGLE_MOBILE_DEVICES_READ_SCOPE]() { return connectorText("providers.googleWorkspace.readMobileDevices"); },
   get [GOOGLE_CHROME_REPORTS_READ_SCOPE]() { return connectorText("providers.googleWorkspace.readChromeBrowserAndExtensionReports"); },
 };
-export const GOOGLE_DIRECTORY_CALLBACK_PATH = "/api/connectors/google-workspace/callback";
 export const GOOGLE_DIRECTORY_EXPORT_FORMAT = "open-compliance.google-directory-run.v1";
 export const GOOGLE_DIRECTORY_EXPORT_FILENAME = "google-directory-run.json" as const;
 

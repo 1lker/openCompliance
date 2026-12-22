@@ -68,5 +68,3 @@ export function NotRelevantDialog({ taskTitle, busy, error, onSubmit, onClose }:
     </FormDialog>
   );
 }
-
-export default NotRelevantDialog;

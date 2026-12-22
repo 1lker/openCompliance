@@ -1,6 +1,5 @@
 import { translate } from "../i18n/auditEngagements";
 import { useTranslation } from "react-i18next";
-import { formatDate } from "../ui/format";
 import { DateText } from "../ui/DateText";
 import { PageFailure } from "../ui/layout";
 import { DueText, TimeNoteText } from "../ui/status/DueText";
@@ -15,13 +14,6 @@ const stateKeys = {
   draft: "draft", released: "released", access_scheduled: "released", in_review: "inReview",
   completed: "completed", access_ended: "accessEnded", reviewer_removed: "reviewerRemoved",
 } as const;
-
-/** The engagement's state as words, for labels that cannot hold a `<time>`. */
-export function engagementStateText({ state, accessStartsOn, revokedAt }: StatedEngagement) {
-  if (revokedAt && state === "completed") return translate("revoked");
-  const label = translate(stateKeys[state]);
-  return state === "access_scheduled" && accessStartsOn ? translate("labelAccessFromAccessStartsOn", { label, accessStartsOn: formatDate(accessStartsOn) }) : label;
-}
 
 /**
  * Where the engagement stands for its audit team, as the server judged it. A released engagement

@@ -6,10 +6,8 @@ import { isNullableString, isNullableTimestamp, isRecord, isTimestamp } from "..
 export type MongodbAtlasConnection = components["schemas"]["MongodbAtlasConnection"];
 export type MongodbAtlasConnectionDetails = components["schemas"]["MongodbAtlasConnectionDetails"];
 export type MongodbAtlasConnectRequest = components["schemas"]["MongodbAtlasConnectRequest"];
-export type MongodbAtlasParameters = components["schemas"]["MongodbAtlasParameters"];
 export type MongodbAtlasPermissionPurpose = components["schemas"]["MongodbAtlasPermissionPurpose"];
 export type MongodbAtlasRuleAssessment = components["schemas"]["MongodbAtlasRuleAssessment"];
-export type MongodbAtlasRuleOutcome = components["schemas"]["MongodbAtlasRuleOutcome"];
 export type MongodbAtlasRun = components["schemas"]["MongodbAtlasRun"];
 export type MongodbAtlasRunFailure = components["schemas"]["MongodbAtlasRunFailure"];
 export type MongodbAtlasSchedule = components["schemas"]["MongodbAtlasSchedule"];

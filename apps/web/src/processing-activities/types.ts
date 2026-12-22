@@ -164,8 +164,6 @@ export type CreateProcessingActivityInput = Omit<
   "workspaceId" | "memberId" | "requestId"
 >;
 
-export type ProcessingActivityFieldsInput = Omit<CreateProcessingActivityInput, "lastReviewedOn">;
-
 export type ReviseProcessingActivityInput = Omit<
   components["schemas"]["ReviseProcessingActivity"],
   "workspaceId" | "memberId" | "requestId"

@@ -2,7 +2,7 @@ import { hrefForViewSearch, workspaceHref } from "../routes/paths";
 
 export const VIEW = "hipaa-risk-assessment";
 /** The view search key that names the assessment a record page shows (`/frameworks/hipaa/risk-assessment/<id>`). */
-export const ASSESSMENT_SEARCH_KEY = "assessment";
+const ASSESSMENT_SEARCH_KEY = "assessment";
 
 /** The shipped HIPAA Security Rule pack, whose framework page lists the assessments on its Risk assessment tab. */
 export const HIPAA_PACK_ID = "shipped/hipaa-security-rule/45cfr164c-2020";

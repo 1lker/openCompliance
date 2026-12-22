@@ -140,6 +140,14 @@ export default function IncidentFollowUps({
 
   const returnQuery = registerReturnQuery(route);
   const showsStatus = route.followUpStatus === "all";
+  // A list of one status has one kind of date, which its column names; a mixed list says it on each row.
+  const factHeaders = [
+    { key: "incident", label: t("incident") },
+    { key: "owner", label: t("owner") },
+    ...(showsStatus
+      ? [{ key: "status", label: t("status") }]
+      : [{ key: "date", label: route.followUpStatus === "open" ? t("due") : t("completedStatus") }]),
+  ];
   const filtered = route.followUpStatus !== "open" || route.followUpOwner !== null;
 
   const columns: TableColumn<IncidentFollowUp>[] = [{
@@ -191,9 +199,9 @@ export default function IncidentFollowUps({
           />
         ) : undefined}
         columns={[
-          { key: "incident", size: "time", content: <><MachineText as="span" type="supporting">{item.incidentReference}</MachineText> {item.incidentTitle}</> },
+          { key: "incident", size: "detail", content: <><MachineText as="span" type="supporting">{item.incidentReference}</MachineText> {item.incidentTitle}</> },
           { key: "owner", size: "person", content: <PersonCell person={item.owner} label={personFact(item.owner, [], item.ownerActive ? undefined : false)} /> },
-          { key: "date", size: "date", content: item.status === "open" ? <DueText date={item.dueOn} state={item.overdue ? "overdue" : "none"} prefix={t("due")} size="supporting" /> : item.completedAt ? <Trans ns="incidents-actions-registers" i18nKey="completed" components={{ date: <DateText value={item.completedAt} /> }} /> : undefined },
+          { key: "date", size: "time", content: item.status === "open" ? <DueText date={item.dueOn} state={item.overdue ? "overdue" : "none"} prefix={showsStatus ? t("due") : undefined} size="supporting" /> : !item.completedAt ? undefined : showsStatus ? <Trans ns="incidents-actions-registers" i18nKey="completed" components={{ date: <DateText value={item.completedAt} /> }} /> : <DateText value={item.completedAt} /> },
         ]}
       />
     ),
@@ -339,6 +347,7 @@ export default function IncidentFollowUps({
             data={followUps}
             idKey="id"
             columns={columns}
+            factHeaders={factHeaders}
             isOneColumnList
             recentlySavedRowId={recentlySavedRowId}
             onRecentlySavedEnd={clearSaved}

@@ -25,7 +25,6 @@ export type CheckDetail = CheckDetailResponse;
 export type CheckCursor = components["schemas"]["CheckCursor"];
 export type CheckPage = CheckPageResponse;
 export type WorkspaceAccess = NonNullable<CheckPageResponse["access"]> & { embeddedOrigin?: string };
-export type Capability = components["schemas"]["Capability"];
 export type Check = CheckDetailResponse["check"];
 export type CheckStatus = Check["status"];
 export type Observation = Check["observations"][number];

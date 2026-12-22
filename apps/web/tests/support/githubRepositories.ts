@@ -3,8 +3,6 @@ import type { NotCovered, Repository, RepositoryReport } from "../../src/github-
 import { person } from "./people";
 
 export const repositoriesPath = "**/api/connectors/github/repositories";
-export const verifyRepositoriesPath = `${repositoriesPath}/verify`;
-export const decisionsPath = `${repositoriesPath}/decisions`;
 export const settingsTestsPath = "**/api/connectors/github/tests";
 
 export const scope = { workspaceId: "example", memberId: "operator" };

@@ -6,7 +6,6 @@ import { isRecord } from "../shared/decoders";
 
 export type CheckDraftState = components["schemas"]["CheckDraftState"];
 export type CheckDraft = components["schemas"]["CheckDraft"];
-export type CitedSource = components["schemas"]["CitedSource"];
 export type DraftEvent = components["schemas"]["DraftEvent"];
 export type DraftDecision = components["schemas"]["DraftDecision"];
 
