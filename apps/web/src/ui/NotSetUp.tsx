@@ -1,4 +1,3 @@
-import { i18n } from "../i18n";
 import { useTranslation } from "react-i18next";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -12,9 +11,6 @@ import { useResolvedPageHeadingId } from "./PageHeader";
 import { ConnectorHealthText } from "./status/ConnectorHealthText";
 import { ActionLink } from "./layout/ActionLink";
 import { GuideLinks, type Guide } from "./GuideLinks";
-
-/** The line under a settings group whose values the viewer cannot edit because the server sets them. */
-export const SET_BY_SERVER_NOTE = i18n.t("shell-home:notifications.managed");
 
 function isOnSetupCheck(): boolean {
   if (typeof window === "undefined") return false;
