@@ -702,6 +702,8 @@ export function FilterBar({ label, extraFilters, committedSearch, count, endCont
 
     const leadingWidths: number[] = [];
     const trailingWidths: number[] = [];
+    // What a control that may shrink, the search on a row under its tabs, can still give up.
+    let shrinkRoom = 0;
 
     for (const child of Array.from(controls.children)) {
       if (!(child instanceof HTMLElement)) continue;
@@ -709,6 +711,8 @@ export function FilterBar({ label, extraFilters, committedSearch, count, endCont
       const rectWidth = Math.ceil(child.getBoundingClientRect().width);
       if (slot === "leading") {
         leadingWidths.push(rectWidth);
+        const { flexShrink, minWidth } = getComputedStyle(child);
+        if (Number.parseFloat(flexShrink) > 0) shrinkRoom += Math.max(0, rectWidth - (Number.parseFloat(minWidth) || 0));
       } else if (slot === "trailing") {
         trailingWidths.push(rectWidth);
       } else if (slot === "filter") {
@@ -776,8 +780,10 @@ export function FilterBar({ label, extraFilters, committedSearch, count, endCont
     }
 
     setVisibleFilterCount((previous) => (previous === nextVisible ? previous : nextVisible));
-    // Larger text can make the controls that never fold wider than the row: they then take a second line.
-    setIsStacked(totalWidthFor(nextVisible, nextVisible < filterCount) > availableWidth);
+    // Larger text can make the controls that never fold wider than the row, even with the search at its smallest and the
+    // gap before the end slot closed: they would be drawn over each other, so they take a second line.
+    const narrowestWidth = totalWidthFor(nextVisible, nextVisible < filterCount) - shrinkRoom - (endWidth > 0 ? barGap : 0);
+    setIsStacked(narrowestWidth > availableWidth);
   }, [canManageOverflow, filterItems.length, filterActiveCounts, overflowWidthTier, wrapBeforeFolding]);
 
   useLayoutEffect(() => {
