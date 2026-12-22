@@ -34,6 +34,7 @@ import {
   TightStack,
   useTabPanelIds,
 } from "../ui/layout";
+import { OutcomeBody, OutcomeSection } from "../ui/layout/OutcomePanel";
 import { OwnerField } from "../ui/people/OwnerField";
 import { personName } from "../ui/personName";
 import { Region } from "../ui/Region";
@@ -44,6 +45,7 @@ import { isReadyForEffectivenessReview, NONCONFORMITY_SOURCE_LABELS, SEVERITY_LA
 import { useNonconformityOwnerSave } from "./ownerSave";
 import { governanceKeys, nonconformityDetailQuery, useGovernanceRevisionHistory } from "./queries";
 import { engagementBackLink } from "./EngagementBackLink";
+import { ACTION_DETAILS_ID, LatestEffectivenessReview, NonconformityOutcome } from "./NonconformityOutcome";
 import { NonconformityRevisionItem } from "./RevisionHistoryEntries";
 import {
   governanceHref,
@@ -393,129 +395,142 @@ export default function NonconformityRecord({
       tabs={tabs}
       tabPanel={{ id: panelId(tab), labelledBy: tabId(tab) }}
       notice={noticeItems.length > 0 ? <ContentStack>{noticeItems}</ContentStack> : undefined}
-      facts={tab === "details" ? facts : undefined}
-      factsOnTab
+      facts={facts}
+      plainFacts
       overlays={overlays}
     >
       {tab === "details" && (
         <>
-          <Region title={t("correctiveActionDetails")}>
-            <ContentStack>
-              <ProseBlock label={t("description")}>
-                <WrittenText as="p">{nc.description}</WrittenText>
-              </ProseBlock>
-              <ProseBlock label={t("immediateCorrection")}>
-                {nc.correction
-                  ? <WrittenText as="p">{nc.correction}</WrittenText>
-                  : <Text color="secondary">{t("notRecordedYet")}</Text>}
-              </ProseBlock>
-              <ProseBlock label={t("rootCause")}>
-                {nc.rootCause
-                  ? <WrittenText as="p">{nc.rootCause}</WrittenText>
-                  : <Text color="secondary">{t("notRecordedYet")}</Text>}
-              </ProseBlock>
-              <ProseBlock label={t("correctiveAction")}>
-                {nc.correctiveAction
-                  ? <WrittenText as="p">{nc.correctiveAction}</WrittenText>
-                  : <Text color="secondary">{t("notRecordedYet")}</Text>}
-              </ProseBlock>
-              {nc.dueReason && (
-                <ProseBlock label={t("dueDateNote")}>
-                  <WrittenText as="p">{nc.dueReason}</WrittenText>
-                </ProseBlock>
-              )}
-            </ContentStack>
-          </Region>
+          <NonconformityOutcome
+            nc={nc}
+            reviews={detail.effectivenessReviews}
+            isPinned={isPinned}
+            onRecordCause={canEdit ? () => onEdit(detail) : undefined}
+            onCompleteAction={canEdit ? () => onEdit(detail, "action_completed") : undefined}
+            onReview={canReviewEffectiveness ? () => onReviewEffectiveness(detail) : undefined}
+            onOpenReviews={() => onTab("effectiveness")}
+          />
+          <OutcomeBody>
+            <LatestEffectivenessReview reviews={detail.effectivenessReviews} canOpenDocuments={canReadProgramRecords} />
 
-          {(nc.controlId || detail.internalAuditSource || detail.engagementSource || detail.checkSource || detail.managementReviewSource) && (
-            <Region title={t("linkedSource")}>
-              <Facts placement="page">
-                {nc.controlId && (
-                  <MetadataListItem label={t("relatedControl")}>
-                    {canManageProgram ? (
-                      <Link href={workspaceHref("controls", { control: nc.controlId })}>
-                        {nc.controlTitle ?? t("controlReference", { controlId: nc.controlId })}
-                      </Link>
-                    ) : (
-                      <Text>{nc.controlTitle ?? t("controlReference", { controlId: nc.controlId })}</Text>
-                    )}
-                  </MetadataListItem>
+            <OutcomeSection id={ACTION_DETAILS_ID} title={t("correctiveActionDetails")}>
+              <ContentStack>
+                <ProseBlock label={t("description")}>
+                  <WrittenText as="p">{nc.description}</WrittenText>
+                </ProseBlock>
+                <ProseBlock label={t("immediateCorrection")}>
+                  {nc.correction
+                    ? <WrittenText as="p">{nc.correction}</WrittenText>
+                    : <Text color="secondary">{t("notRecordedYet")}</Text>}
+                </ProseBlock>
+                <ProseBlock label={t("rootCause")}>
+                  {nc.rootCause
+                    ? <WrittenText as="p">{nc.rootCause}</WrittenText>
+                    : <Text color="secondary">{t("notRecordedYet")}</Text>}
+                </ProseBlock>
+                <ProseBlock label={t("correctiveAction")}>
+                  {nc.correctiveAction
+                    ? <WrittenText as="p">{nc.correctiveAction}</WrittenText>
+                    : <Text color="secondary">{t("notRecordedYet")}</Text>}
+                </ProseBlock>
+                {nc.dueReason && (
+                  <ProseBlock label={t("dueDateNote")}>
+                    <WrittenText as="p">{nc.dueReason}</WrittenText>
+                  </ProseBlock>
                 )}
-                {detail.internalAuditSource && (
-                  <MetadataListItem label={t("internalAudit")}>
-                    <TightStack>
+              </ContentStack>
+            </OutcomeSection>
+
+            {(nc.controlId || detail.internalAuditSource || detail.engagementSource || detail.checkSource || detail.managementReviewSource) && (
+              <OutcomeSection title={t("linkedSource")}>
+                <Facts placement="page">
+                  {nc.controlId && (
+                    <MetadataListItem label={t("relatedControl")}>
+                      {canManageProgram ? (
+                        <Link href={workspaceHref("controls", { control: nc.controlId })}>
+                          {nc.controlTitle ?? t("controlReference", { controlId: nc.controlId })}
+                        </Link>
+                      ) : (
+                        <Text>{nc.controlTitle ?? t("controlReference", { controlId: nc.controlId })}</Text>
+                      )}
+                    </MetadataListItem>
+                  )}
+                  {detail.internalAuditSource && (
+                    <MetadataListItem label={t("internalAudit")}>
+                      <TightStack>
+                        {canReadProgramRecords ? (
+                          <Link
+                            href={internalAuditHref(
+                              detail.internalAuditSource.auditId,
+                              pinnedEngagementId ? { tab: "findings", engagementId: pinnedEngagementId } : "findings",
+                            )}
+                          >
+                            {t("auditSource", { id: detail.internalAuditSource.auditId, title: detail.internalAuditSource.auditTitle })}
+                          </Link>
+                        ) : (
+                          <Text>
+                            {t("auditSource", { id: detail.internalAuditSource.auditId, title: detail.internalAuditSource.auditTitle })}
+                          </Text>
+                        )}
+                        {detail.internalAuditSource.findingTitle && (
+                          <Text type="supporting" color="secondary">{t("findingTitle", { findingTitle: detail.internalAuditSource.findingTitle })}</Text>
+                        )}
+                      </TightStack>
+                    </MetadataListItem>
+                  )}
+                  {detail.engagementSource && (
+                    <MetadataListItem label={t("auditEngagementException")}>
+                      <TightStack>
+                        {canReadProgramRecords ? (
+                          <Link
+                            href={hrefForViewSearch(buildEngagementsSearch({ engagementId: detail.engagementSource.engagementId }))}
+                          >
+                            {detail.engagementSource.engagementTitle}
+                          </Link>
+                        ) : (
+                          <Text>{detail.engagementSource.engagementTitle}</Text>
+                        )}
+                        <InlineFacts>
+                          <InlineFact>{detail.engagementSource.selectionLabel}</InlineFact>
+                          {detail.engagementSource.auditor && (
+                            <InlineFact>{personName(detail.engagementSource.auditor)}</InlineFact>
+                          )}
+                          {detail.engagementSource.recordedAt && (
+                            <InlineFact><DateText value={detail.engagementSource.recordedAt} withTime /></InlineFact>
+                          )}
+                        </InlineFacts>
+                      </TightStack>
+                    </MetadataListItem>
+                  )}
+                  {detail.checkSource && (
+                    <MetadataListItem label={t("failedCheck")}>
+                      <Link href={evidenceHref(detail.checkSource.checkId)}>
+                        {detail.checkSource.title ?? detail.checkSource.checkId}
+                      </Link>
+                    </MetadataListItem>
+                  )}
+                  {detail.managementReviewSource && (
+                    <MetadataListItem label={t("managementReview")}>
                       {canReadProgramRecords ? (
                         <Link
-                          href={internalAuditHref(
-                            detail.internalAuditSource.auditId,
-                            pinnedEngagementId ? { tab: "findings", engagementId: pinnedEngagementId } : "findings",
+                          href={managementReviewHref(
+                            detail.managementReviewSource.reviewId,
+                            pinnedEngagementId ? { engagementId: pinnedEngagementId } : undefined,
                           )}
                         >
-                          {t("auditSource", { id: detail.internalAuditSource.auditId, title: detail.internalAuditSource.auditTitle })}
+                          {t("reviewSource", { id: detail.managementReviewSource.reviewId, title: detail.managementReviewSource.title })}
                         </Link>
                       ) : (
                         <Text>
-                          {t("auditSource", { id: detail.internalAuditSource.auditId, title: detail.internalAuditSource.auditTitle })}
+                          {t("reviewSource", { id: detail.managementReviewSource.reviewId, title: detail.managementReviewSource.title })}
                         </Text>
                       )}
-                      {detail.internalAuditSource.findingTitle && (
-                        <Text type="supporting" color="secondary">{t("findingTitle", { findingTitle: detail.internalAuditSource.findingTitle })}</Text>
-                      )}
-                    </TightStack>
-                  </MetadataListItem>
-                )}
-                {detail.engagementSource && (
-                  <MetadataListItem label={t("auditEngagementException")}>
-                    <TightStack>
-                      {canReadProgramRecords ? (
-                        <Link
-                          href={hrefForViewSearch(buildEngagementsSearch({ engagementId: detail.engagementSource.engagementId }))}
-                        >
-                          {detail.engagementSource.engagementTitle}
-                        </Link>
-                      ) : (
-                        <Text>{detail.engagementSource.engagementTitle}</Text>
-                      )}
-                      <InlineFacts>
-                        <InlineFact>{detail.engagementSource.selectionLabel}</InlineFact>
-                        {detail.engagementSource.auditor && (
-                          <InlineFact>{personName(detail.engagementSource.auditor)}</InlineFact>
-                        )}
-                        {detail.engagementSource.recordedAt && (
-                          <InlineFact><DateText value={detail.engagementSource.recordedAt} withTime /></InlineFact>
-                        )}
-                      </InlineFacts>
-                    </TightStack>
-                  </MetadataListItem>
-                )}
-                {detail.checkSource && (
-                  <MetadataListItem label={t("failedCheck")}>
-                    <Link href={evidenceHref(detail.checkSource.checkId)}>
-                      {detail.checkSource.title ?? detail.checkSource.checkId}
-                    </Link>
-                  </MetadataListItem>
-                )}
-                {detail.managementReviewSource && (
-                  <MetadataListItem label={t("managementReview")}>
-                    {canReadProgramRecords ? (
-                      <Link
-                        href={managementReviewHref(
-                          detail.managementReviewSource.reviewId,
-                          pinnedEngagementId ? { engagementId: pinnedEngagementId } : undefined,
-                        )}
-                      >
-                        {t("reviewSource", { id: detail.managementReviewSource.reviewId, title: detail.managementReviewSource.title })}
-                      </Link>
-                    ) : (
-                      <Text>
-                        {t("reviewSource", { id: detail.managementReviewSource.reviewId, title: detail.managementReviewSource.title })}
-                      </Text>
-                    )}
-                  </MetadataListItem>
-                )}
-              </Facts>
-            </Region>
-          )}
+                    </MetadataListItem>
+                  )}
+                </Facts>
+              </OutcomeSection>
+            )}
+          </OutcomeBody>
         </>
       )}
 

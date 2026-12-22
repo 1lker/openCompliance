@@ -455,6 +455,7 @@
     "everyCheckPasses": "Alle controles geslaagd",
     "checks": "Controles",
     "checked": "Gecontroleerd",
+    "oldestResult": "Oudste resultaat",
     "openEvidence": "Bewijs openen",
     "frameworkCountsLoaded": "Aantallen per normenkader geladen",
     "frameworkCountsNotAvailable": "Aantallen per normenkader niet beschikbaar",

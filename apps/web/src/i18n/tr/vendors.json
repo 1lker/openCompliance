@@ -444,7 +444,7 @@
   "transfer": "Devret",
   "revision": "Revizyon {{number}} · {{change}}",
   "tierLevel": "{{level}} seviye",
-  "signalsCount": "{{total}} sinyalden {{met}} tanesi karşılandı",
+  "signalsCount": "{{met}}/{{total}} sinyal",
   "vendorsPage": "{{total}} tedarikçiden {{shown}} tanesi",
   "subprocessorsPage": "{{total}} alt işleyenden {{shown}} tanesi",
   "noVendorsPage": "Bu sayfada tedarikçi yok",
