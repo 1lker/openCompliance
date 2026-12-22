@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
 import { DocumentVersionPickerFields, useDocumentVersionPicker } from "../controls/DocumentVersionPicker";
@@ -13,7 +13,7 @@ import { useDocumentWrite } from "./useDocumentWrite";
  * DESIGN.md pattern 2 (create form): keeps the signed file as evidence. The file is uploaded to Evidence documents, or
  * chosen from there, and linked to the approved revision it is the signed copy of.
  */
-export default function SignedCopyDrawer({ access, document, revision, onClose, onSaved, onAccessChange }: {
+export default function SignedCopyDrawer({ access, document, revision: liveRevision, onClose, onSaved, onAccessChange }: {
   access: WorkspaceAccess;
   document: Soc2Document;
   /** The approved revision the file is the signed copy of. A newer draft may stand beside it. */
@@ -23,6 +23,8 @@ export default function SignedCopyDrawer({ access, document, revision, onClose, 
   onAccessChange: (error?: ApiError) => void;
 }) {
   const { t } = useTranslation("soc2-documents");
+  // Held as opened: a new approval must not move the file on to a revision it is not the signed copy of.
+  const [revision] = useState(liveRevision);
   const container = useRef<HTMLDivElement>(null);
   const picker = useDocumentVersionPicker(true, access, onAccessChange, { initialMode: "upload", choosesOwner: true });
   const write = useDocumentWrite({ onSaved, onAccessChange });

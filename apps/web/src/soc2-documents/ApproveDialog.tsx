@@ -10,7 +10,7 @@ import { approveSoc2Document, OwnRevisionError, type Soc2Document } from "./tran
 import { useDocumentWrite } from "./useDocumentWrite";
 
 /** Approves the revision shown. Someone who wrote part of the text says that no one else approved it. */
-export default function ApproveDialog({ access, document, onClose, onSaved, onAccessChange }: {
+export default function ApproveDialog({ access, document: liveDocument, onClose, onSaved, onAccessChange }: {
   access: WorkspaceAccess;
   document: Soc2Document;
   onClose: () => void;
@@ -18,6 +18,8 @@ export default function ApproveDialog({ access, document, onClose, onSaved, onAc
   onAccessChange: (error?: ApiError) => void;
 }) {
   const { t } = useTranslation("soc2-documents");
+  // Held as opened: a read again in the background must not move the form on to a revision the approver has not read.
+  const [document] = useState(liveDocument);
   const [isOwn, setIsOwn] = useState(document.editedByYou);
   const [singleOperator, setSingleOperator] = useState(false);
   const write = useDocumentWrite({

@@ -15,7 +15,7 @@ import { reviseSoc2Document, type Soc2Document } from "./transport";
 import { useDocumentWrite } from "./useDocumentWrite";
 
 /** DESIGN.md pattern 2 (edit form): the title and the report's facts. Sections nobody edited are written again from them. */
-export default function EditDetailsDrawer({ access, document, onClose, onSaved, onAccessChange }: {
+export default function EditDetailsDrawer({ access, document: liveDocument, onClose, onSaved, onAccessChange }: {
   access: WorkspaceAccess;
   document: Soc2Document;
   onClose: () => void;
@@ -23,6 +23,8 @@ export default function EditDetailsDrawer({ access, document, onClose, onSaved, 
   onAccessChange: (error?: ApiError) => void;
 }) {
   const { t } = useTranslation("soc2-documents");
+  // Held as opened: a read again in the background must not move the form on to a revision the writer has not seen.
+  const [document] = useState(liveDocument);
   const [title, setTitle] = useState(document.title);
   const [details, setDetails] = useState(document.details);
   const [titleProblem, setTitleProblem] = useState("");

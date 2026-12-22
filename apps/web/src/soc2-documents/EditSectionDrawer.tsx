@@ -21,7 +21,7 @@ import { useDocumentWrite } from "./useDocumentWrite";
  * other text than the section was last compared with, that text shows under the field and can replace it; saving
  * settles the difference shown, not one recorded in the meantime.
  */
-export default function EditSectionDrawer({ access, document, section, hasNext, onClose, onSaved, onAccessChange }: {
+export default function EditSectionDrawer({ access, document: liveDocument, section: liveSection, hasNext, onClose, onSaved, onAccessChange }: {
   access: WorkspaceAccess;
   document: Soc2Document;
   section: Soc2Section;
@@ -32,6 +32,9 @@ export default function EditSectionDrawer({ access, document, section, hasNext, 
   onAccessChange: (error?: ApiError) => void;
 }) {
   const { t } = useTranslation("soc2-documents");
+  // Held as opened: a read again in the background must not move the form on to a revision or records the writer has not seen.
+  const [document] = useState(liveDocument);
+  const [section] = useState(liveSection);
   const [body, setBody] = useState(section.body);
   const [problem, setProblem] = useState("");
   const write = useDocumentWrite({ onSaved, onAccessChange });
