@@ -71,6 +71,7 @@ import {
 import { ChangeDocumentPeek } from "./ChangeDocumentPeek";
 import { ChangeImplementationDrawer } from "./ChangeImplementationDrawer";
 import { ChangeRecordFormDrawer } from "./ChangeRecordFormDrawer";
+import { NoOtherApprover } from "./NoOtherApprover";
 import { ChangeOutcomeText, ChangeStateText, EmergencyApprovalStatusText } from "./ChangeStatusText";
 import {
   CHANGE_CATEGORY_LABEL_KEYS,
@@ -126,6 +127,7 @@ function renderTimeFact(record: ChangeRecord) {
 }
 
 function renderApprovalDetail(
+  access: WorkspaceAccess,
   record: ChangeRecord,
   blockedSelfApproval: boolean,
   noOtherApprover: boolean,
@@ -183,7 +185,7 @@ function renderApprovalDetail(
           dueAt={record.emergencyApprovalDueAt}
         />
         {noOtherApprover ? (
-          <Text color="secondary">{translate("changes.noOtherApprover")}</Text>
+          <NoOtherApprover access={access} />
         ) : blockedSelfApproval ? (
           <Text color="secondary">{translate("changes.waitingForApprover")}</Text>
         ) : null}
@@ -191,7 +193,7 @@ function renderApprovalDetail(
     );
   }
   if (noOtherApprover && record.state === "awaiting_approval") {
-    return <Text color="secondary">{translate("changes.noOtherApprover")}</Text>;
+    return <NoOtherApprover access={access} />;
   }
   if (blockedSelfApproval) {
     return <Text color="secondary">{translate("changes.waitingForApprover")}</Text>;
@@ -826,7 +828,7 @@ export default function ChangeRecordPage({
           </DetailRegion>
 
           <DetailRegion title={record.closedAt ? t("changes.approvalAndClosure") : t("changes.approval")}>
-            {renderApprovalDetail(record, blockedSelfApproval, soloEmergencyClose)}
+            {renderApprovalDetail(access, record, blockedSelfApproval, soloEmergencyClose)}
             {record.closedAt && (
               <ItemLines>
                 {record.closedBy && <Person person={record.closedBy} secondary={t("changes.closedBy")} inline />}
