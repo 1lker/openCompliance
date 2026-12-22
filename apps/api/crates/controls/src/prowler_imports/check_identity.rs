@@ -245,11 +245,6 @@ fn build_check_result_with_rule_override(
     )
 }
 
-/// Computes the deterministic `prowler-<64-hex>` check ID for one Prowler finding.
-pub fn check_id_for_finding(input: &FindingIdentityInput<'_>) -> Result<String, serde_json::Error> {
-    build_check_result(input).check_id()
-}
-
 /// Convenience wrapper building an [`ImportedCheckResult`] directly from a [`ParsedReport`]
 /// and one of its [`ParsedFinding`] entries.
 pub(crate) fn build_check_result_for_parsed(
