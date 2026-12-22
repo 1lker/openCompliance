@@ -2,7 +2,8 @@
   "title": {
     "risks": "Importer des risques",
     "vendors": "Importer des fournisseurs",
-    "assets": "Importer des systèmes"
+    "assets": "Importer des systèmes",
+    "people": "Importer des personnes"
   },
   "add": {
     "risks_one": "Ajouter {{number}} risque",
@@ -13,7 +14,10 @@
     "vendors_many": "Ajouter {{number}} fournisseurs",
     "assets_one": "Ajouter {{number}} système",
     "assets_other": "Ajouter {{number}} systèmes",
-    "assets_many": "Ajouter {{number}} systèmes"
+    "assets_many": "Ajouter {{number}} systèmes",
+    "people_one": "Ajouter {{number}} personne",
+    "people_other": "Ajouter {{number}} personnes",
+    "people_many": "Ajouter {{number}} personnes"
   },
   "done": {
     "risks_one": "{{number}} risque ajouté",
@@ -24,12 +28,16 @@
     "vendors_many": "{{number}} fournisseurs ajoutés",
     "assets_one": "{{number}} système ajouté",
     "assets_other": "{{number}} systèmes ajoutés",
-    "assets_many": "{{number}} systèmes ajoutés"
+    "assets_many": "{{number}} systèmes ajoutés",
+    "people_one": "{{number}} personne ajoutée",
+    "people_other": "{{number}} personnes ajoutées",
+    "people_many": "{{number}} personnes ajoutées"
   },
   "addFailed": {
     "risks": "Les risques n’ont pas pu être ajoutés. Réessayez ; rien n’est ajouté deux fois.",
     "vendors": "Les fournisseurs n’ont pas pu être ajoutés. Réessayez ; rien n’est ajouté deux fois.",
-    "assets": "Les systèmes n’ont pas pu être ajoutés. Réessayez ; rien n’est ajouté deux fois."
+    "assets": "Les systèmes n’ont pas pu être ajoutés. Réessayez ; rien n’est ajouté deux fois.",
+    "people": "Les personnes n’ont pas pu être ajoutées. Réessayez ; personne n’est ajouté deux fois."
   },
   "file": {
     "missing": "Choisissez un fichier CSV.",
@@ -61,7 +69,12 @@
     "owner_unknown": "« {{value}} » ne fait pas partie de l’équipe ; le responsable sera {{owner}}.",
     "owner_unknown_none": "« {{value}} » ne fait pas partie de l’équipe ; l’élément n’aura pas de responsable.",
     "owner_ambiguous": "Plusieurs membres de l’équipe s’appellent « {{value}} » ; le responsable sera {{owner}}.",
-    "owner_ambiguous_none": "Plusieurs membres de l’équipe s’appellent « {{value}} » ; l’élément n’aura pas de responsable."
+    "owner_ambiguous_none": "Plusieurs membres de l’équipe s’appellent « {{value}} » ; l’élément n’aura pas de responsable.",
+    "repeated_in_file_people": "La ligne {{line}} porte la même adresse e-mail.",
+    "invalid_email": "{{column}} n’est pas une adresse e-mail : « {{value}} ».",
+    "person_left": "« {{value}} » est l’adresse d’une personne enregistrée comme partie. Si elle travaille de nouveau ici, utilisez « Ajouter une personne ».",
+    "source_decides": "Votre source de personnes contient « {{value}} », mais ne compte pas ce compte comme une personne qui travaille ici. Décidez-en sous « Source ».",
+    "same_name": "Une personne nommée « {{value}} » figure déjà dans Personnes avec une autre adresse ou sans adresse. S’il s’agit de la même personne, retirez la ligne du fichier."
   },
   "cell": {
     "date": "Une date comme 2026-12-31",
@@ -78,7 +91,9 @@
     "vendorService": "Héberge l’application de production",
     "vendorCountry": "Allemagne",
     "assetName": "Exemple : base de facturation",
-    "assetDescription": "Contient les factures et les paiements."
+    "assetDescription": "Contient les factures et les paiements.",
+    "personName": "Ada Exemple",
+    "personDepartment": "Ingénierie"
   },
   "unused_one": "Cette colonne du fichier n’est pas importée : {{columns}}.",
   "unused_other": "Ces colonnes du fichier ne sont pas importées : {{columns}}.",
@@ -104,17 +119,21 @@
   "toAdd": "Nouveaux",
   "vendorsHelp": "Chaque fournisseur commence au statut Proposé et doit encore être approuvé.",
   "existing": "Déjà dans le registre",
+  "existing_people": "Déjà dans Personnes",
   "existingHelp": "Ces éléments restent tels quels.",
+  "existingHelp_people": "Leurs fiches restent telles quelles.",
   "unnamed": "Sans nom",
   "line": "Ligne {{line}}",
   "nowCalled": "S’appelle maintenant {{name}}",
+  "nowCalled_people": "Dans Personnes sous le nom {{name}}",
   "showAll": "Tout afficher ({{number}})",
   "changed": "Le registre a changé depuis la vérification du fichier.",
   "changedHelp": "Rien n’a été ajouté. Relisez les lignes avant de les ajouter.",
   "open": "Importer depuis un CSV",
   "more": {
     "vendors": "Autres actions sur le registre des fournisseurs",
-    "assets": "Autres actions sur l’inventaire des actifs"
+    "assets": "Autres actions sur l’inventaire des actifs",
+    "people": "Autres actions sur les personnes"
   },
   "step": {
     "file": "Étape 1 sur 2 · Fichier",

@@ -2,10 +2,10 @@
 //! anything is saved, how a row is matched with a record that is already there, and the checks an
 //! import runs before it writes. Each register keeps its own columns, its own reading of a row
 //! and its own write (`control_register::program_risks::import`, and `import` in vendors and
-//! assets).
+//! assets and `control_register::policies::audience::import` for people).
 //!
-//! An import only adds records. A row whose name is on the register is left out and shown with
-//! the record it matched, so the same file can be imported again and nothing is overwritten.
+//! An import only adds records. A row whose name, or a person's address, is on the register is
+//! left out and shown with the record it matched, so the same file can be imported again and nothing is overwritten.
 
 use std::collections::{HashMap, HashSet};
 
@@ -21,6 +21,7 @@ use crate::{
     AppError, ErrorCode,
     access::{self, Member, Role},
     errors::{self, conflict, forbidden, invalid, not_found},
+    limits::EMAIL_MAX,
     people::PersonRef,
     valid_id,
 };
@@ -79,13 +80,39 @@ pub struct ApplyRegisterImport {
     preview_digest: String,
 }
 
+impl ApplyRegisterImport {
+    /// Checks that the request is this session's, and names it and the file it imports: a retry
+    /// has both, another file under the same ID only the first.
+    ///
+    /// # Errors
+    ///
+    /// Refuses a request of another session, and a malformed request ID.
+    pub fn request(&self, member: &Member) -> Result<ImportRequest, AppError> {
+        self.file.bind(member)?;
+        if !valid_id(&self.request_id) {
+            return Err(invalid());
+        }
+        let content = serde_json::to_vec(&self.file).map_err(|_| invalid())?;
+        Ok(ImportRequest {
+            id: format!("csv:{}", self.request_id),
+            file_digest: sha256_hex(&content),
+        })
+    }
+}
+
+/// One confirmed import. The colon in its ID keeps it apart from the IDs a client can send.
+pub struct ImportRequest {
+    pub id: String,
+    pub file_digest: String,
+}
+
 /// What an import does with a row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ImportOutcome {
     /// Added as a new record.
     New,
-    /// Left out: a record with this name is on the register, and stays as it is.
+    /// Left out: a record with this name or address is on the register, and stays as it is.
     Existing,
     /// Left out until the row is corrected.
     Problem,
@@ -108,13 +135,15 @@ pub enum ImportIssueCode {
     InvalidDate,
     /// Not an https link.
     InvalidLink,
+    /// Not an email address.
+    InvalidEmail,
     /// Names nothing that exists.
     Unknown,
     /// Names more than one thing.
     Ambiguous,
     /// Given without the column named in `other`.
     NeedsOther,
-    /// The same name stands on the line in `line`.
+    /// The same name, or a person's address, stands on the line in `line`.
     RepeatedInFile,
     /// The row has more cells than the header.
     ExtraCells,
@@ -122,6 +151,13 @@ pub enum ImportIssueCode {
     OwnerUnknown,
     /// More than one team member has this name; the default owner is used.
     OwnerAmbiguous,
+    /// The address is that of someone recorded as having left.
+    PersonLeft,
+    /// The source of people lists an account with this address and does not count it as someone
+    /// who works here.
+    SourceDecides,
+    /// Someone with this name is on the register under another address, or without one.
+    SameName,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -160,10 +196,12 @@ impl ImportIssue {
     }
 }
 
-/// The record on the register that a row's name matches.
+/// The record on the register that a row's name or address matches.
 #[derive(Clone, Debug, Serialize, ToSchema)]
 pub struct ImportMatch {
-    pub id: String,
+    /// Absent for a team member the people directory has no record of yet.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
     /// Its name now, which may have changed since it had the row's name.
     pub name: String,
 }
@@ -175,6 +213,9 @@ pub struct RegisterImportRow {
     line: u32,
     #[schema(required = true)]
     name: Option<String>,
+    /// The address a person is matched by. Absent for the other registers.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    email: Option<String>,
     outcome: ImportOutcome,
     /// Who will own the new record.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -316,25 +357,34 @@ impl<D> Plan<D> {
 /// How one register reads a file.
 pub struct Format {
     pub columns: &'static [Column],
-    /// The column a record is known by.
+    /// The column that names a record.
     pub name: &'static str,
     pub name_max: usize,
+    pub found_by: FoundBy,
     /// Whether a record must have an owner.
     pub owner_required: bool,
 }
 
-/// A name a record has or had, for finding it again.
+/// What tells whether a row's record is on the register already.
+#[derive(Clone, Copy)]
+pub enum FoundBy {
+    Name,
+    /// The address in this column, which a row must have. Two people can share a name.
+    Email(&'static str),
+}
+
+/// A name or address a record has or had, for finding it again.
 #[derive(sqlx::FromRow)]
 pub struct KnownName {
-    pub id: i64,
-    /// The name it had.
+    pub id: Option<i64>,
+    /// The name it had, or its address.
     pub known_as: String,
     /// The name it has now.
     pub name: String,
 }
 
 /// Plans the import of `file`: reads each row with `read`, which reports what is wrong through
-/// the [`RowReader`], and matches its name with `known`.
+/// the [`RowReader`], and matches its name or address with `known`.
 ///
 /// # Errors
 ///
@@ -369,14 +419,22 @@ pub async fn plan<D>(
                 let mut reader = RowReader::new(&table, row);
                 let owner = owners.for_row(&mut reader, default_owner);
                 let name = reader.name(format.name, format.name_max);
+                let (key_column, email) = match format.found_by {
+                    FoundBy::Name => (format.name, None),
+                    FoundBy::Email(column) => (column, reader.email(column)),
+                };
                 let draft = read(&mut reader, owner.map(|owner| owner.id.as_str()));
-                let existing = name.as_deref().and_then(|name| names.on_register(name));
+                let key = match format.found_by {
+                    FoundBy::Name => name.as_deref(),
+                    FoundBy::Email(_) => email.as_deref(),
+                };
+                let existing = key.and_then(|key| names.on_register(key));
                 if existing.is_none()
-                    && let Some(name) = &name
-                    && let Some(line) = names.repeated(name, row.line)
+                    && let Some(key) = key
+                    && let Some(line) = names.repeated(key, row.line)
                 {
                     reader.problem(ImportIssue {
-                        column: Some(table.header(format.name)),
+                        column: Some(table.header(key_column)),
                         line: Some(line),
                         ..ImportIssue::new(ImportIssueCode::RepeatedInFile)
                     });
@@ -397,6 +455,7 @@ pub async fn plan<D>(
                 plan.rows.push(RegisterImportRow {
                     line: row.line,
                     name: name.or_else(|| table.cell(row, format.name).map(shown)),
+                    email,
                     owner: owner.filter(|_| outcome == ImportOutcome::New).cloned(),
                     outcome,
                     existing,
@@ -434,7 +493,7 @@ impl Names {
             known
                 .entry(name_key(&record.known_as))
                 .or_insert(ImportMatch {
-                    id: record.id.to_string(),
+                    id: record.id.map(|id| id.to_string()),
                     name: record.name,
                 });
         }
@@ -548,8 +607,7 @@ impl Owners {
             Some(None) => ImportIssueCode::OwnerAmbiguous,
             None => ImportIssueCode::OwnerUnknown,
         };
-        let note = reader.issue(code, OWNER);
-        reader.notes.push(note);
+        reader.note(code, OWNER);
         default
     }
 }
@@ -599,6 +657,12 @@ impl<'a> RowReader<'a> {
     pub fn refuse(&mut self, code: ImportIssueCode, column: &str) {
         let issue = self.issue(code, column);
         self.problem(issue);
+    }
+
+    /// Tells the member about `column` in the way `code` says. The row is still added.
+    pub fn note(&mut self, code: ImportIssueCode, column: &str) {
+        let issue = self.issue(code, column);
+        self.notes.push(issue);
     }
 
     /// Reports `column` as wrong because `value`, one of its values, is.
@@ -657,12 +721,31 @@ impl<'a> RowReader<'a> {
 
     /// A record's name: one line of text.
     fn name(&mut self, column: &str, maximum: usize) -> Option<String> {
-        let name = self.text(column, maximum)?;
-        if name.chars().any(char::is_control) {
+        self.require(column)?;
+        self.optional_line(column, maximum)
+    }
+
+    /// Text without line breaks or tabs.
+    pub fn optional_line(&mut self, column: &str, maximum: usize) -> Option<String> {
+        let line = self.optional_text(column, maximum)?;
+        if line.chars().any(char::is_control) {
             self.refuse(ImportIssueCode::InvalidCharacters, column);
             return None;
         }
-        Some(name)
+        Some(line)
+    }
+
+    /// An email address: one line with a name and a domain around its only `@`.
+    fn email(&mut self, column: &str) -> Option<String> {
+        let email = self.text(column, EMAIL_MAX)?;
+        let is_address = email.split_once('@').is_some_and(|(name, domain)| {
+            !name.is_empty() && !domain.is_empty() && !domain.contains('@')
+        }) && !email.chars().any(|c| c.is_whitespace() || c.is_control());
+        if !is_address {
+            self.refuse(ImportIssueCode::InvalidEmail, column);
+            return None;
+        }
+        Some(email)
     }
 
     fn require(&mut self, column: &str) -> Option<&'a str> {
@@ -777,17 +860,13 @@ pub async fn begin(
     register: Register,
     input: &ApplyRegisterImport,
 ) -> Result<Begin, AppError> {
-    input.file.bind(member)?;
-    if !valid_id(&input.request_id) {
-        return Err(invalid());
-    }
+    let request = input.request(member)?;
     access::lock_workspace(connection, &member.workspace_id)
         .await
         .map_err(errors::database_unavailable)?;
-    let request = format!("csv:{}:", input.request_id);
-    let content = serde_json::to_vec(&input.file).map_err(|_| invalid())?;
+    let of_this_request = format!("{}:", request.id);
     let ids = RequestIds {
-        prefix: format!("{request}{}:", sha256_hex(&content)),
+        prefix: format!("{of_this_request}{}:", request.file_digest),
     };
     let (added, of_this_file) = sqlx::query_as::<_, (i64, i64)>(sqlx::AssertSqlSafe(format!(
         "SELECT count(*), count(*) FILTER (WHERE starts_with(request_id, $4)) FROM {}
@@ -796,7 +875,7 @@ pub async fn begin(
     )))
     .bind(&member.workspace_id)
     .bind(&member.member_id)
-    .bind(&request)
+    .bind(&of_this_request)
     .bind(&ids.prefix)
     .fetch_one(connection)
     .await

@@ -11034,6 +11034,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/program/policy-audience/people/import/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["applyPeopleImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/policy-audience/people/import/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["previewPeopleImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/program/policy-audience/people/sync": {
         parameters: {
             query?: never;
@@ -29181,10 +29213,11 @@ export interface components {
             value?: string | null;
         };
         /** @enum {string} */
-        ImportIssueCode: "required" | "too_long" | "too_many" | "not_allowed" | "invalid_characters" | "invalid_date" | "invalid_link" | "unknown" | "ambiguous" | "needs_other" | "repeated_in_file" | "extra_cells" | "owner_unknown" | "owner_ambiguous";
-        /** @description The record on the register that a row's name matches. */
+        ImportIssueCode: "required" | "too_long" | "too_many" | "not_allowed" | "invalid_characters" | "invalid_date" | "invalid_link" | "invalid_email" | "unknown" | "ambiguous" | "needs_other" | "repeated_in_file" | "extra_cells" | "owner_unknown" | "owner_ambiguous" | "person_left" | "source_decides" | "same_name";
+        /** @description The record on the register that a row's name or address matches. */
         ImportMatch: {
-            id: string;
+            /** @description Absent for a team member the people directory has no record of yet. */
+            id?: string | null;
             /** @description Its name now, which may have changed since it had the row's name. */
             name: string;
         };
@@ -39841,6 +39874,8 @@ export interface components {
             created: number;
         };
         RegisterImportRow: {
+            /** @description The address a person is matched by. Absent for the other registers. */
+            email?: string | null;
             existing?: components["schemas"]["ImportMatch"] | null;
             /**
              * Format: int32
@@ -105185,6 +105220,171 @@ export interface operations {
                 };
             };
             /** @description Person could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    applyPeopleImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplyRegisterImport"];
+            };
+        };
+        responses: {
+            /** @description Every new row of the confirmed preview added as someone who works here; nobody already in the directory is changed. A retry adds nothing and answers the same */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegisterImportResult"];
+                };
+            };
+            /** @description Malformed request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The import would no longer do what was previewed (import_preview_changed), or the request ID imported another file */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description File larger than the configured import limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The people could not be stored; none was added */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    previewPeopleImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterImportFile"];
+            };
+        };
+        responses: {
+            /** @description What importing the file would do, row by row, or why it cannot be read; nothing is saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegisterImportPreview"];
+                };
+            };
+            /** @description Malformed request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description File larger than the configured import limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The people directory could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;

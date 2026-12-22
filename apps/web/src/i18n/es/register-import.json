@@ -2,7 +2,8 @@
   "title": {
     "risks": "Importar riesgos",
     "vendors": "Importar proveedores",
-    "assets": "Importar sistemas"
+    "assets": "Importar sistemas",
+    "people": "Importar personas"
   },
   "add": {
     "risks_one": "Añadir {{number}} riesgo",
@@ -13,7 +14,10 @@
     "vendors_many": "Añadir {{number}} proveedores",
     "assets_one": "Añadir {{number}} sistema",
     "assets_other": "Añadir {{number}} sistemas",
-    "assets_many": "Añadir {{number}} sistemas"
+    "assets_many": "Añadir {{number}} sistemas",
+    "people_one": "Añadir {{number}} persona",
+    "people_other": "Añadir {{number}} personas",
+    "people_many": "Añadir {{number}} personas"
   },
   "done": {
     "risks_one": "{{number}} riesgo añadido",
@@ -24,12 +28,16 @@
     "vendors_many": "{{number}} proveedores añadidos",
     "assets_one": "{{number}} sistema añadido",
     "assets_other": "{{number}} sistemas añadidos",
-    "assets_many": "{{number}} sistemas añadidos"
+    "assets_many": "{{number}} sistemas añadidos",
+    "people_one": "{{number}} persona añadida",
+    "people_other": "{{number}} personas añadidas",
+    "people_many": "{{number}} personas añadidas"
   },
   "addFailed": {
     "risks": "No se pudieron añadir los riesgos. Inténtalo de nuevo; nada se añade dos veces.",
     "vendors": "No se pudieron añadir los proveedores. Inténtalo de nuevo; nada se añade dos veces.",
-    "assets": "No se pudieron añadir los sistemas. Inténtalo de nuevo; nada se añade dos veces."
+    "assets": "No se pudieron añadir los sistemas. Inténtalo de nuevo; nada se añade dos veces.",
+    "people": "No se pudieron añadir las personas. Inténtalo de nuevo; nadie se añade dos veces."
   },
   "file": {
     "missing": "Elige un archivo CSV.",
@@ -61,7 +69,12 @@
     "owner_unknown": "«{{value}}» no es del equipo; el responsable será {{owner}}.",
     "owner_unknown_none": "«{{value}}» no es del equipo; el registro quedará sin responsable.",
     "owner_ambiguous": "Hay más de un miembro del equipo llamado «{{value}}»; el responsable será {{owner}}.",
-    "owner_ambiguous_none": "Hay más de un miembro del equipo llamado «{{value}}»; el registro quedará sin responsable."
+    "owner_ambiguous_none": "Hay más de un miembro del equipo llamado «{{value}}»; el registro quedará sin responsable.",
+    "repeated_in_file_people": "La línea {{line}} tiene la misma dirección de correo.",
+    "invalid_email": "{{column}} no es una dirección de correo: «{{value}}».",
+    "person_left": "«{{value}}» es la dirección de alguien que consta como baja. Si vuelve a trabajar aquí, usa «Añadir persona».",
+    "source_decides": "Tu origen de personas incluye «{{value}}», pero no cuenta la cuenta como alguien que trabaja aquí. Decídelo en «Origen».",
+    "same_name": "Ya hay alguien llamado «{{value}}» en Personas con otra dirección o sin ninguna. Si es la misma persona, quita la fila del archivo."
   },
   "cell": {
     "date": "Una fecha como 2026-12-31",
@@ -78,7 +91,9 @@
     "vendorService": "Aloja la aplicación de producción",
     "vendorCountry": "Alemania",
     "assetName": "Ejemplo: base de datos de facturación",
-    "assetDescription": "Contiene facturas y registros de pago."
+    "assetDescription": "Contiene facturas y registros de pago.",
+    "personName": "Ada Ejemplo",
+    "personDepartment": "Ingeniería"
   },
   "unused_one": "Esta columna del archivo no se importa: {{columns}}.",
   "unused_other": "Estas columnas del archivo no se importan: {{columns}}.",
@@ -104,17 +119,21 @@
   "toAdd": "Nuevos",
   "vendorsHelp": "Cada proveedor empieza como Propuesto y todavía necesita aprobación.",
   "existing": "Ya en el registro",
+  "existing_people": "Ya en Personas",
   "existingHelp": "Estos registros quedan como están.",
+  "existingHelp_people": "Sus registros quedan como están.",
   "unnamed": "Sin nombre",
   "line": "Línea {{line}}",
   "nowCalled": "Ahora se llama {{name}}",
+  "nowCalled_people": "En Personas como {{name}}",
   "showAll": "Mostrar los {{number}}",
   "changed": "El registro cambió después de comprobar el archivo.",
   "changedHelp": "No se añadió nada. Revisa las filas otra vez antes de añadirlas.",
   "open": "Importar desde CSV",
   "more": {
     "vendors": "Más acciones del registro de proveedores",
-    "assets": "Más acciones del inventario de activos"
+    "assets": "Más acciones del inventario de activos",
+    "people": "Más acciones de personas"
   },
   "step": {
     "file": "Paso 1 de 2 · Archivo",
