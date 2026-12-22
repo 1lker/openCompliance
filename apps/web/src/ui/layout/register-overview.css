@@ -1,0 +1,79 @@
+/* RegisterOverview: the register's totals on the one soft surface ("The look", DESIGN.md), with the detail behind them. */
+.oc-register-overview {
+  container-type: inline-size;
+  padding: var(--spacing-4) var(--spacing-5);
+  border-radius: var(--oc-radius-surface);
+  background-color: var(--oc-surface-soft);
+}
+
+.oc-register-overview-head {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-8);
+}
+
+.oc-register-overview-figures {
+  display: grid;
+  flex: 1;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: var(--spacing-8);
+  min-inline-size: 0;
+}
+
+.oc-register-overview-figure {
+  display: grid;
+  gap: var(--spacing-2);
+  min-inline-size: 0;
+}
+
+.oc-register-overview-name {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  column-gap: var(--spacing-3);
+  font-size: var(--text-label-size);
+  line-height: var(--text-label-leading);
+  font-weight: var(--font-weight-medium);
+}
+
+.oc-register-overview-note {
+  color: var(--color-text-secondary);
+  font-weight: var(--font-weight-normal);
+}
+
+.oc-register-overview-detail {
+  padding-block-start: var(--spacing-6);
+}
+
+/* An empty cell on the soft surface takes the page's own white, or the grid's shape is lost in it. */
+.oc-register-overview .oc-severity-cell:not([data-severity]) {
+  background-color: light-dark(var(--color-background-surface), transparent);
+}
+
+@container (width < 48rem) {
+  .oc-register-overview-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--spacing-3);
+  }
+
+  .oc-register-overview-head > button {
+    align-self: flex-start;
+    margin-inline-start: calc(-1 * var(--spacing-3));
+    margin-block-end: calc(-1 * var(--spacing-2));
+  }
+}
+
+@container (width < 34rem) {
+  .oc-register-overview-figures {
+    grid-auto-flow: row;
+    gap: var(--spacing-4);
+  }
+}
+
+@media (width < 40rem) {
+  .oc-register-overview {
+    padding: var(--spacing-4);
+  }
+}

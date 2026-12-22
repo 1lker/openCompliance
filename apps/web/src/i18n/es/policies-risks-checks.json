@@ -1413,7 +1413,6 @@
     "matrixLabel": "Matriz de riesgo {{name}}, probabilidad por impacto",
     "matrixHint": "Las filas indican la probabilidad y las columnas, el impacto, del 1 al 5.",
     "unassessedButton": "Sin evaluar {{value}}",
-    "highCount": "{{value}} altos",
     "withoutResidualCount": "{{value}} sin valoración residual completa",
     "unassessedCount": "{{value}} sin evaluar",
     "matrix": "Matriz de riesgos",

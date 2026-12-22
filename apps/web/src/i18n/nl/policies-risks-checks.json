@@ -1352,7 +1352,6 @@
     "matrixLabel": "Risicomatrix voor {{name}}, waarschijnlijkheid per impact",
     "matrixHint": "Rijen tonen waarschijnlijkheid, kolommen impact, van 1 tot 5.",
     "unassessedButton": "Onbeoordeeld {{value}}",
-    "highCount": "{{value}} hoog",
     "withoutResidualCount": "{{value}} zonder restrisico",
     "unassessedCount": "{{value}} onbeoordeeld",
     "matrix": "Risicomatrix",
