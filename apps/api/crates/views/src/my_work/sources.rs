@@ -2,6 +2,7 @@ use super::Source;
 
 mod access_reviews;
 mod ad_hoc_tasks;
+mod audit_requests;
 mod check_results;
 mod connector_attention;
 mod control_reviews;
@@ -85,4 +86,8 @@ pub const SOURCES: &[&Source] = &[
     &offboarding::SOURCE,
     &access_reviews::SOURCE,
     &access_reviews::SIGN_OFFS,
+    &audit_requests::ANSWERS,
+    &audit_requests::UNASSIGNED,
+    &audit_requests::SENDS,
+    &audit_requests::DECISIONS,
 ];

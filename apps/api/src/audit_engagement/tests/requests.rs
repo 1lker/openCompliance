@@ -7,6 +7,24 @@ use crate::handoff_package::{
     verify::verify,
 };
 
+/// The audit request rows of the member's My work, as (action, detail).
+async fn work(app: &Router, cookie: &str) -> Vec<(String, String)> {
+    let (status, body) = call(app, "/api/my-work?kind=audit_request", cookie, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let text = |item: &Value, field: &str| item[field].as_str().unwrap().to_owned();
+    body["groups"]
+        .as_object()
+        .unwrap()
+        .values()
+        .flat_map(|group| group["items"].as_array().unwrap())
+        .map(|item| (text(item, "primaryAction"), text(item, "detail")))
+        .collect()
+}
+
+fn row(action: &str, detail: &str) -> (String, String) {
+    (action.to_owned(), detail.to_owned())
+}
+
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn the_audit_team_sees_only_sent_answers_and_the_shared_thread_of_its_requests() {
@@ -75,6 +93,10 @@ async fn the_audit_team_sees_only_sent_answers_and_the_shared_thread_of_its_requ
     assert_eq!(made["request"]["internalDueState"], "none");
     let request = made["request"]["id"].as_str().unwrap().to_owned();
     let one = format!("{requests}/{request}");
+    // Until someone owns it, everyone who manages the program is asked to share it out.
+    for cookie in [&operator, &second] {
+        assert_eq!(work(&app, cookie).await, [row("assign_owner", "1 request")]);
+    }
 
     // A control outside the engagement and a sample that was never drawn are refused.
     let (status, refused) = call(
@@ -167,6 +189,33 @@ async fn the_audit_team_sees_only_sent_answers_and_the_shared_thread_of_its_requ
         StatusCode::NOT_FOUND,
         "an owner must be an operator"
     );
+    // Only a member who may open and answer the request may own it.
+    sign_in(&app, &pool, &workspace, "engineer", Role::Operator, None).await;
+    sqlx::query(
+        "UPDATE workspace_members SET presets = ARRAY['control_owner']
+         WHERE workspace_id = $1 AND member_id = 'engineer'",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, _) = call(
+        &app,
+        &format!("{one}/assign"),
+        &operator,
+        Some(with("operator", json!({"ownerMemberId":"engineer"}))),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let to_assign = row("assign_owner", "2 requests");
+    assert_eq!(
+        work(&app, &second).await,
+        [
+            row("answer_audit_request", "Request audit"),
+            to_assign.clone()
+        ]
+    );
+    assert_eq!(work(&app, &operator).await, [to_assign.clone()]);
     for (cookie, member, thread, body) in [
         (
             &second,
@@ -244,6 +293,17 @@ async fn the_audit_team_sees_only_sent_answers_and_the_shared_thread_of_its_requ
         "an unsent answer cannot be decided"
     );
 
+    // Someone other than the preparer is asked to send it; the audit team is asked nothing yet.
+    assert_eq!(
+        work(&app, &operator).await,
+        [
+            row("send_audit_answer", "Ready to send · Request audit"),
+            to_assign.clone()
+        ]
+    );
+    assert_eq!(work(&app, &second).await, [to_assign.clone()]);
+    assert!(work(&app, &reviewer).await.is_empty());
+
     // The preparer cannot send their own answer unless they say they are the only operator.
     let send = format!("{one}/answers/{answer}/send");
     let (status, refused) = call(&app, &send, &second, Some(by("second"))).await;
@@ -261,6 +321,15 @@ async fn the_audit_team_sees_only_sent_answers_and_the_shared_thread_of_its_requ
     assert_eq!(status, StatusCode::OK, "{sent}");
     assert_eq!(sent["request"]["state"], "submitted");
     assert_eq!(sent["answers"][0]["sentBy"]["id"], "operator");
+
+    assert_eq!(
+        work(&app, &reviewer).await,
+        [row(
+            "decide_audit_answer",
+            "Answer to review · Request audit"
+        )]
+    );
+    assert!(work(&app, &unassigned).await.is_empty());
 
     // The audit team returns it with a reason; the organization answers again; the team accepts.
     let decide = format!("{one}/answers/{answer}/decision");
@@ -284,6 +353,14 @@ async fn the_audit_team_sees_only_sent_answers_and_the_shared_thread_of_its_requ
     .await;
     assert_eq!(status, StatusCode::OK, "{returned}");
     assert_eq!(returned["request"]["state"], "returned");
+    assert_eq!(
+        work(&app, &second).await,
+        [
+            row("answer_audit_request", "Returned · Request audit"),
+            to_assign
+        ]
+    );
+    assert!(work(&app, &reviewer).await.is_empty());
     let (status, again) = call(
         &app,
         &format!("{one}/answers"),
@@ -360,6 +437,30 @@ async fn the_audit_team_sees_only_sent_answers_and_the_shared_thread_of_its_requ
     assert_eq!(status, StatusCode::OK, "{withdrawn}");
     assert_eq!(withdrawn["request"]["state"], "withdrawn");
     assert_eq!(withdrawn["answers"], json!([]));
+
+    // Each step told the side it left waiting, and an internal note never told the audit team.
+    let told: Vec<(String, Value)> = sqlx::query_as(
+        "SELECT event_kind, recipient_scope FROM notification_events
+         WHERE workspace_id = $1 AND target_kind = 'audit_request' ORDER BY id",
+    )
+    .bind(&workspace)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let managers = json!({"kind":"capability","name":"program_management"});
+    let owner = json!({"kind":"members","ids":["second"]});
+    let audit_team = json!({"kind":"engagement_reviewers","engagementId":id});
+    let expected = [
+        ("audit_request_asked", &managers),
+        ("assignment", &owner),
+        ("audit_request_message", &owner),
+        ("audit_request_message", &owner),
+        ("audit_request_answered", &audit_team),
+        ("audit_request_returned", &owner),
+        ("audit_request_answered", &audit_team),
+    ]
+    .map(|(kind, scope)| (kind.to_owned(), scope.clone()));
+    assert_eq!(told, expected);
 
     // Messages and answers are kept.
     let message_update = sqlx::query(

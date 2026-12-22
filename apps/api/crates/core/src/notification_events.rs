@@ -100,10 +100,20 @@ pub enum NotificationEventKind {
     AccessReviewAssigned,
     /// An access review passed its due date without its sign-off.
     AccessReviewOverdue,
+    /// The audit team asked the organization for something.
+    AuditRequestAsked,
+    /// The audit team added several requests at once, with a list or a sample.
+    AuditRequestsAdded,
+    /// The organization sent an answer to an audit request.
+    AuditRequestAnswered,
+    /// The audit team returned an answer to an audit request.
+    AuditRequestReturned,
+    /// A message was written on an audit request.
+    AuditRequestMessage,
 }
 
 impl NotificationEventKind {
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 21] = [
         Self::WorkDigest,
         Self::CollectionIncomplete,
         Self::ConnectorAttention,
@@ -120,6 +130,11 @@ impl NotificationEventKind {
         Self::OffboardingOverdue,
         Self::AccessReviewAssigned,
         Self::AccessReviewOverdue,
+        Self::AuditRequestAsked,
+        Self::AuditRequestsAdded,
+        Self::AuditRequestAnswered,
+        Self::AuditRequestReturned,
+        Self::AuditRequestMessage,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -140,6 +155,11 @@ impl NotificationEventKind {
             Self::OffboardingOverdue => "offboarding_overdue",
             Self::AccessReviewAssigned => "access_review_assigned",
             Self::AccessReviewOverdue => "access_review_overdue",
+            Self::AuditRequestAsked => "audit_request_asked",
+            Self::AuditRequestsAdded => "audit_requests_added",
+            Self::AuditRequestAnswered => "audit_request_answered",
+            Self::AuditRequestReturned => "audit_request_returned",
+            Self::AuditRequestMessage => "audit_request_message",
         }
     }
 
@@ -161,6 +181,11 @@ impl NotificationEventKind {
             "offboarding_overdue" => Some(Self::OffboardingOverdue),
             "access_review_assigned" => Some(Self::AccessReviewAssigned),
             "access_review_overdue" => Some(Self::AccessReviewOverdue),
+            "audit_request_asked" => Some(Self::AuditRequestAsked),
+            "audit_requests_added" => Some(Self::AuditRequestsAdded),
+            "audit_request_answered" => Some(Self::AuditRequestAnswered),
+            "audit_request_returned" => Some(Self::AuditRequestReturned),
+            "audit_request_message" => Some(Self::AuditRequestMessage),
             _ => None,
         }
     }
@@ -180,9 +205,14 @@ impl NotificationEventKind {
                 NotificationCategory::Approvals
             }
             Self::Assignment | Self::AccessReviewAssigned => NotificationCategory::Assignments,
-            Self::AuditorFollowUp | Self::AuditorReply | Self::AuditorResolved => {
-                NotificationCategory::AuditorFollowUps
-            }
+            Self::AuditorFollowUp
+            | Self::AuditorReply
+            | Self::AuditorResolved
+            | Self::AuditRequestAsked
+            | Self::AuditRequestsAdded
+            | Self::AuditRequestAnswered
+            | Self::AuditRequestReturned
+            | Self::AuditRequestMessage => NotificationCategory::AuditorFollowUps,
             Self::EngagementAccess => NotificationCategory::EngagementAccess,
         }
     }

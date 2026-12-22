@@ -10,6 +10,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Access reviews reach the reviewer: an open review is in their My work and work digest, they are told when it is
   assigned to them and when it is overdue, and a finished review asks the program managers who may sign it off.
   Upgrade applies migration `0579_access_review_notices`.
+- Audit requests reach the people they wait on: a request is in its owner's My work until it is answered,
+  requests nobody owns and prepared answers are in the program managers', and an answer that was sent is in the
+  auditor's. Each side is told about new requests, answers, returned answers and messages. Only a member who
+  manages the program can own a request; one that already has another owner is listed as needing an owner.
+  Upgrade applies migration `0590_audit_request_notices`.
 - Offboarding: a leaver's record lists the service accounts the person answered for on their end date that still
   worked then. Each stays open, and becomes overdue like any other access, until the account is revoked,
   its token expires or an administrator hands it to another member.

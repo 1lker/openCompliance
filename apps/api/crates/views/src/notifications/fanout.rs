@@ -328,6 +328,13 @@ fn message_for(
             K::OffboardingOverdue => format!("Offboarding is overdue for {title}"),
             K::AccessReviewAssigned => format!("Access review assigned to you: {title}"),
             K::AccessReviewOverdue => format!("Access review overdue: {title}"),
+            K::AuditRequestAsked => format!("An auditor requested {title}"),
+            K::AuditRequestsAdded => format!("An auditor added requests to the audit {title}"),
+            K::AuditRequestAnswered => format!("Your audit request {title} was answered"),
+            K::AuditRequestReturned => format!("An auditor returned the answer to {title}"),
+            K::AuditRequestMessage => {
+                format!("There is a new message on the audit request {title}")
+            }
             K::WorkDigest => format!("Your work digest: {title}"),
         };
         (headline, first.link_path.clone(), Vec::new(), 0)

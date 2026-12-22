@@ -790,7 +790,12 @@
     },
     "offboardingOverdue": "Desligamento atrasado",
     "accessReviewAssigned": "Análise de acesso atribuída",
-    "accessReviewOverdue": "Análise de acesso atrasada"
+    "accessReviewOverdue": "Análise de acesso atrasada",
+    "auditRequestAsked": "Solicitação de auditoria",
+    "auditRequestsAdded": "Solicitações de auditoria adicionadas",
+    "auditRequestAnswered": "Solicitação de auditoria respondida",
+    "auditRequestReturned": "Resposta de auditoria devolvida",
+    "auditRequestMessage": "Mensagem em solicitação de auditoria"
   },
   "inbox": {
     "selectNotification": "Selecione uma notificação para lê-la aqui.",
@@ -1943,7 +1948,12 @@
     "work_digest": "Resumo do seu trabalho: {{title}}",
     "offboarding_overdue": "O desligamento de {{title}} está atrasado",
     "access_review_assigned": "Análise de acesso atribuída a você: {{title}}",
-    "access_review_overdue": "Análise de acesso atrasada: {{title}}"
+    "access_review_overdue": "Análise de acesso atrasada: {{title}}",
+    "audit_request_asked": "Um auditor solicitou {{title}}",
+    "audit_requests_added": "Um auditor adicionou solicitações à auditoria {{title}}",
+    "audit_request_answered": "Sua solicitação de auditoria {{title}} foi respondida",
+    "audit_request_returned": "Um auditor devolveu a resposta a {{title}}",
+    "audit_request_message": "Há uma nova mensagem na solicitação de auditoria {{title}}"
   },
   "mention": {
     "control": "{{author}} mencionou você em um comentário sobre o controle {{title}}.",

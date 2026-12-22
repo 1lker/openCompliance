@@ -1712,7 +1712,8 @@
       "mention": "Mención",
       "ad_hoc_task": "Tarea",
       "offboarding_overdue": "Baja vencida",
-      "access_review": "Revisión de accesos"
+      "access_review": "Revisión de accesos",
+      "audit_request": "Solicitud de auditoría"
     },
     "scope": {
       "mine": "Lo mío",
@@ -1855,7 +1856,13 @@
     "accessReviewLeft_other": "Quedan {{value}} cuentas",
     "accessReviewLeft_many": "Quedan {{value}} cuentas",
     "accessReviewReady": "Lista para el visto bueno",
-    "overdueAcknowledgements": "{{value}} vencidos"
+    "overdueAcknowledgements": "{{value}} vencidos",
+    "auditRequestsUnassigned_one": "{{value}} solicitud por asignar",
+    "auditRequestsUnassigned_other": "{{value}} solicitudes por asignar",
+    "auditRequestsUnassigned_many": "{{value}} solicitudes por asignar",
+    "auditRequestReturned": "Devuelta · {{engagement}}",
+    "auditRequestReadyToSend": "Lista para enviar · {{engagement}}",
+    "auditRequestToReview": "Respuesta por revisar · {{engagement}}"
   },
   "assistants": {
     "permission": {

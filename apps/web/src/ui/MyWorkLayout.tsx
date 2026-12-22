@@ -6,7 +6,7 @@ import { PersonAvatar } from "./PersonAvatar";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import {
   AtSign, Building2, Bug, CalendarCheck, CircleAlert, CircleCheck, ClipboardCheck, ClipboardList, FileText, FileUp,
-  Gavel, GitPullRequest, GraduationCap, IdCard, ListChecks, Plug, ShieldAlert, ShieldCheck, Siren, Target, Wrench,
+  Gavel, GitPullRequest, GraduationCap, IdCard, ListChecks, MessageCircleQuestion, Plug, ShieldAlert, ShieldCheck, Siren, Target, Wrench,
   type LucideIcon,
   UserCheck, UserMinus,
 } from "lucide-react";
@@ -40,6 +40,7 @@ const WORK_GLYPHS: Record<string, LucideIcon> = {
   processing_activity: IdCard, data_subject_request: IdCard, vulnerability: ShieldAlert,
   change_record: GitPullRequest, security_incident: Siren, incident_follow_up: Siren,
   training: GraduationCap, mention: AtSign, ad_hoc_task: CircleCheck, offboarding_overdue: UserMinus, access_review: UserCheck,
+  audit_request: MessageCircleQuestion,
 };
 
 /**
@@ -51,7 +52,7 @@ const WORK_TINTS: Record<string, "violet" | "blue" | "teal" | "pink"> = {
   evidence_request: "blue", setup_evidence: "blue",
   policy_acknowledgement: "teal", policy_approval: "teal", setup_policy: "teal",
   policy_acknowledgements_overdue: "teal", policy_acknowledgement_renewal: "teal",
-  engagement: "blue", review_follow_up: "blue", management_review: "blue", internal_audit: "blue",
+  engagement: "blue", review_follow_up: "blue", audit_request: "blue", management_review: "blue", internal_audit: "blue",
   processing_activity: "pink", data_subject_request: "pink", offboarding_overdue: "pink", training: "pink",
   access_review: "pink",
   remediation_task: "teal", corrective_action: "teal",

@@ -772,7 +772,12 @@
     },
     "offboardingOverdue": "Offboarding überfällig",
     "accessReviewAssigned": "Zugriffsüberprüfung zugewiesen",
-    "accessReviewOverdue": "Zugriffsüberprüfung überfällig"
+    "accessReviewOverdue": "Zugriffsüberprüfung überfällig",
+    "auditRequestAsked": "Prüfungsanfrage",
+    "auditRequestsAdded": "Prüfungsanfragen hinzugefügt",
+    "auditRequestAnswered": "Prüfungsanfrage beantwortet",
+    "auditRequestReturned": "Antwort zurückgegeben",
+    "auditRequestMessage": "Nachricht zur Prüfungsanfrage"
   },
   "inbox": {
     "selectNotification": "Wählen Sie eine Benachrichtigung, um sie hier zu lesen.",
@@ -1907,7 +1912,12 @@
     "work_digest": "Ihre Aufgabenübersicht: {{title}}",
     "offboarding_overdue": "Das Offboarding für {{title}} ist überfällig",
     "access_review_assigned": "Zugriffsüberprüfung Ihnen zugewiesen: {{title}}",
-    "access_review_overdue": "Zugriffsüberprüfung überfällig: {{title}}"
+    "access_review_overdue": "Zugriffsüberprüfung überfällig: {{title}}",
+    "audit_request_asked": "Ein Auditor hat etwas angefordert: {{title}}",
+    "audit_requests_added": "Ein Auditor hat dem Audit {{title}} Anfragen hinzugefügt",
+    "audit_request_answered": "Ihre Prüfungsanfrage {{title}} wurde beantwortet",
+    "audit_request_returned": "Ein Auditor hat die Antwort zu {{title}} zurückgegeben",
+    "audit_request_message": "Neue Nachricht zur Prüfungsanfrage {{title}}"
   },
   "mention": {
     "control": "{{author}} hat Sie in einem Kommentar zur Maßnahme {{title}} erwähnt.",

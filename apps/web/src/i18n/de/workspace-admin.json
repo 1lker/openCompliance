@@ -1679,7 +1679,8 @@
       "mention": "Erwähnung",
       "ad_hoc_task": "Aufgabe",
       "offboarding_overdue": "Überfälliges Offboarding",
-      "access_review": "Zugriffsüberprüfung"
+      "access_review": "Zugriffsüberprüfung",
+      "audit_request": "Prüfungsanfrage"
     },
     "scope": {
       "mine": "Meine",
@@ -1817,7 +1818,12 @@
     "accessReviewLeft_one": "Noch {{value}} Konto",
     "accessReviewLeft_other": "Noch {{value}} Konten",
     "accessReviewReady": "Bereit zum Abzeichnen",
-    "overdueAcknowledgements": "{{value}} überfällig"
+    "overdueAcknowledgements": "{{value}} überfällig",
+    "auditRequestsUnassigned_one": "{{value}} Anfrage zuzuweisen",
+    "auditRequestsUnassigned_other": "{{value}} Anfragen zuzuweisen",
+    "auditRequestReturned": "Zurückgegeben · {{engagement}}",
+    "auditRequestReadyToSend": "Bereit zum Senden · {{engagement}}",
+    "auditRequestToReview": "Antwort zu prüfen · {{engagement}}"
   },
   "assistants": {
     "permission": {

@@ -772,7 +772,12 @@
     },
     "offboardingOverdue": "Achterstallige uitdiensttreding",
     "accessReviewAssigned": "Toegangsbeoordeling toegewezen",
-    "accessReviewOverdue": "Toegangsbeoordeling te laat"
+    "accessReviewOverdue": "Toegangsbeoordeling te laat",
+    "auditRequestAsked": "Auditverzoek",
+    "auditRequestsAdded": "Auditverzoeken toegevoegd",
+    "auditRequestAnswered": "Auditverzoek beantwoord",
+    "auditRequestReturned": "Auditantwoord teruggestuurd",
+    "auditRequestMessage": "Bericht bij auditverzoek"
   },
   "inbox": {
     "selectNotification": "Kies een melding om die hier te lezen.",
@@ -1907,7 +1912,12 @@
     "work_digest": "Je werkoverzicht: {{title}}",
     "offboarding_overdue": "De termijn voor de uitdiensttreding van {{title}} is verstreken",
     "access_review_assigned": "Toegangsbeoordeling aan je toegewezen: {{title}}",
-    "access_review_overdue": "Toegangsbeoordeling te laat: {{title}}"
+    "access_review_overdue": "Toegangsbeoordeling te laat: {{title}}",
+    "audit_request_asked": "Een auditor vroeg om {{title}}",
+    "audit_requests_added": "Een auditor voegde verzoeken toe aan de audit {{title}}",
+    "audit_request_answered": "Uw auditverzoek {{title}} is beantwoord",
+    "audit_request_returned": "Een auditor stuurde het antwoord op {{title}} terug",
+    "audit_request_message": "Er is een nieuw bericht bij het auditverzoek {{title}}"
   },
   "mention": {
     "control": "{{author}} noemde je in een opmerking bij de maatregel {{title}}.",
