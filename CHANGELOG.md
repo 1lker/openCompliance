@@ -16,6 +16,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Access reviews reach the reviewer: an open review is in their My work and work digest, they are told when it is
   assigned to them and when it is overdue, and a finished review asks the program managers who may sign it off.
   Upgrade applies migration `0579_access_review_notices`.
+- Access reviews repeat: a review of connected systems or workspace members can start again every month, quarter,
+  half year or year with the same systems and reviewers, and each connected system can have a reviewer of its own.
+  When the accounts of a system cannot be read, no review starts, program managers are told once and the server
+  tries again every hour. A finished review that nobody in the workspace may sign off now says so.
+  Upgrade applies migration `0581_access_review_schedules`.
 - Offboarding: a leaver's record lists the service accounts the person answered for on their end date that still
   worked then. Each stays open, and becomes overdue like any other access, until the account is revoked,
   its token expires or an administrator hands it to another member.

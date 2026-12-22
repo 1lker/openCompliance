@@ -10,7 +10,9 @@ use open_compliance_core::route_guard::{
     READ_PROWLER_IMPORTS,
 };
 
-use crate::{change_records, control_register, custom_rules, prowler_imports, vulnerabilities};
+use crate::{
+    change_records, control_register, custom_rules, custom_tests, prowler_imports, vulnerabilities,
+};
 
 pub(super) fn routes() -> ApiRoutes {
     ApiRoutes::new()
@@ -28,6 +30,25 @@ pub(super) fn routes() -> ApiRoutes {
         .route(
             "/custom-rules/{ruleId}/retire",
             route_guard::post(Members(MANAGE_PROGRAM), custom_rules::retire)
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route(
+            "/custom-tests/sources",
+            route_guard::get(Members(MANAGE_PROGRAM), custom_tests::sources),
+        )
+        .route(
+            "/custom-tests/preview",
+            route_guard::post(Members(MANAGE_PROGRAM), custom_tests::preview)
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route(
+            "/custom-tests",
+            route_guard::post(Members(MANAGE_PROGRAM), custom_tests::create)
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route(
+            "/custom-tests/{ruleId}/versions",
+            route_guard::post(Members(MANAGE_PROGRAM), custom_tests::revise)
                 .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
         .route(

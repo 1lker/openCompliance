@@ -127,7 +127,7 @@
             }
           },
           "400": {
-            "description": "Invalid review, a pasted list with no accounts or a repeated account, or a reviewer who is not an internal member (access_review_reviewer_not_eligible)",
+            "description": "Invalid review, a pasted list with no accounts or a repeated account, a repeat of a list that cannot be read again, or a reviewer who is not an internal member (access_review_reviewer_not_eligible)",
             "content": {
               "application/json": {
                 "schema": {
@@ -188,6 +188,149 @@
           },
           "500": {
             "description": "Access review could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/access-reviews/schedules": {
+      "get": {
+        "tags": [
+          "access_reviews::schedule"
+        ],
+        "operationId": "listAccessReviewSchedules",
+        "responses": {
+          "200": {
+            "description": "The access reviews that repeat, the next to start first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessReviewSchedules"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Schedules could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/access-reviews/schedules/{id}/stop": {
+      "post": {
+        "tags": [
+          "access_reviews::schedule"
+        ],
+        "operationId": "stopAccessReviewSchedule",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Access review schedule ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StopAccessReviewSchedule"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The review no longer repeats; the ones that still do",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessReviewSchedules"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Schedule unavailable in this scope, or already stopped",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Schedule could not be stopped",
             "content": {
               "application/json": {
                 "schema": {
@@ -576,7 +719,7 @@
             }
           },
           "403": {
-            "description": "The route does not admit the member's role",
+            "description": "The viewer reviews only a part of it; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -770,7 +913,7 @@
             }
           },
           "403": {
-            "description": "Program management required, the signer is the review's reviewer (access_review_signer_is_reviewer) or decided one of its accounts (access_review_signer_decided), or the session does not match; or the route does not admit the member's role",
+            "description": "Program management required, the signer is a reviewer of it (access_review_signer_is_reviewer) or decided one of its accounts (access_review_signer_decided), or the session does not match; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -38141,7 +38284,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The workspace's custom rules in use by identifier, a page at a time; retired rules are left out",
+            "description": "The workspace's custom rules in use that a script reports, by identifier, a page at a time; retired rules and tests on connected data are left out",
             "content": {
               "application/json": {
                 "schema": {
@@ -38321,7 +38464,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The rule, whether it is reported, its self-reported results newest first and the controls that pin one",
+            "description": "The rule, whether it is reported, its results newest first, the controls that pin one and, for a test on connected data, the controls it checks and its owner",
             "content": {
               "application/json": {
                 "schema": {
@@ -38413,7 +38556,7 @@
         },
         "responses": {
           "200": {
-            "description": "Rule retired and recorded in Activity: it accepts no result, is no longer expected and leaves the default lists; its results stay. Repeating the request ID returns the rule",
+            "description": "Rule retired and recorded in Activity: it accepts no result, is no longer expected and leaves the default lists; its results stay and the open remediation task of a test on connected data closes. Repeating the request ID returns the rule",
             "content": {
               "application/json": {
                 "schema": {
@@ -38576,6 +38719,341 @@
           },
           "500": {
             "description": "The rule could not be changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/custom-tests": {
+      "post": {
+        "tags": [
+          "custom_rules"
+        ],
+        "operationId": "createCustomTest",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCustomTest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Test turned on, judged against the data collected last and recorded in Activity. Repeating the request ID with the same request returns the test",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedCustomRule"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid text or request ID, or conditions the source cannot answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request origin is not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The source is not connected or was never collected, an unknown control or owner, or unavailable in the public demo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request ID was used for a different request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The test could not be created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/custom-tests/preview": {
+      "post": {
+        "tags": [
+          "custom_rules"
+        ],
+        "operationId": "previewCustomTest",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewCustomTest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What the conditions find in the data collected last. Nothing is recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomTestPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Conditions the source cannot answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request origin is not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The source is not connected or was never collected, or unavailable in the public demo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The preview could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/custom-tests/sources": {
+      "get": {
+        "tags": [
+          "custom_rules"
+        ],
+        "operationId": "listCustomTestSources",
+        "responses": {
+          "200": {
+            "description": "The connected sources a custom test can judge, each with its latest collection and the facts a condition may read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomTestSources"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in the public demo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The sources could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/custom-tests/{ruleId}/versions": {
+      "post": {
+        "tags": [
+          "custom_rules"
+        ],
+        "operationId": "reviseCustomTest",
+        "parameters": [
+          {
+            "name": "ruleId",
+            "in": "path",
+            "description": "The custom test's identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviseCustomTest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "A new version of the test, judged against the data collected last and recorded in Activity. Earlier results keep the version that produced them. Repeating the request ID with the same request returns the test",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedCustomRule"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid text, version or request ID, another source, or conditions the source cannot answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request origin is not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown test or control, the source is not connected or was never collected, or unavailable in the public demo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "custom_rule_retired: the test is retired; revision_changed: the test has a newer version than the one edited; custom_rule_unchanged: the definition is the current one; request_id_reused: the request ID was used for a different request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The test could not be changed",
             "content": {
               "application/json": {
                 "schema": {
@@ -83348,7 +83826,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The workspace's custom rules in use, or with archived=true its retired ones, by identifier, a page at a time, each with whether it is reported and its subjects' latest self-reported results counted by outcome. A reviewer gets only the rules with a result selected for them",
+            "description": "The workspace's custom rules in use, or with archived=true its retired ones, by identifier, a page at a time, each with whether it is reported and its subjects' latest results counted by outcome. A reviewer gets only the rules with a result selected for them",
             "content": {
               "application/json": {
                 "schema": {
@@ -100013,7 +100491,9 @@
           "revokedCount",
           "openRemovalCount",
           "openChangeCount",
-          "overdue"
+          "overdue",
+          "systemReviewers",
+          "repeat"
         ],
         "properties": {
           "accountCount": {
@@ -100048,6 +100528,17 @@
           "overdue": {
             "type": "boolean",
             "description": "Still in review after its due date (UTC)."
+          },
+          "repeat": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AccessReviewRepeat",
+                "description": "The schedule that starts the next review like this one; null when it does not repeat."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "reviewer": {
             "$ref": "#/components/schemas/PersonRef"
@@ -100091,6 +100582,13 @@
           },
           "systemName": {
             "type": "string"
+          },
+          "systemReviewers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccessReviewSystemReviewer"
+            },
+            "description": "The systems whose accounts another member reviews instead of `reviewer`."
           }
         }
       },
@@ -100331,8 +100829,10 @@
           "access",
           "review",
           "accounts",
+          "allAccounts",
           "canDecide",
-          "canSignOff"
+          "canSignOff",
+          "lacksSigner"
         ],
         "properties": {
           "access": {
@@ -100342,7 +100842,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/AccessReviewAccount"
-            }
+            },
+            "description": "Every account for program management, otherwise the accounts the viewer reviews."
+          },
+          "allAccounts": {
+            "type": "boolean",
+            "description": "Whether `accounts` is the review's whole list, which exporting it needs."
           },
           "canDecide": {
             "type": "boolean",
@@ -100350,7 +100855,11 @@
           },
           "canSignOff": {
             "type": "boolean",
-            "description": "Whether the viewer may sign the review off once it is ready: a program manager who is not\nthe reviewer and decided none of its accounts."
+            "description": "Whether the viewer may sign the review off once it is ready: a program manager who is not\na reviewer of it and decided none of its accounts."
+          },
+          "lacksSigner": {
+            "type": "boolean",
+            "description": "Whether the open review has nobody in the workspace who may sign it off."
           },
           "review": {
             "$ref": "#/components/schemas/AccessReview"
@@ -100415,6 +100924,106 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/AccessReview"
+            }
+          }
+        }
+      },
+      "AccessReviewRepeat": {
+        "type": "object",
+        "description": "How a review repeats.",
+        "required": [
+          "interval",
+          "nextOn"
+        ],
+        "properties": {
+          "interval": {
+            "$ref": "#/components/schemas/EvidenceInterval"
+          },
+          "nextOn": {
+            "type": "string",
+            "format": "date",
+            "description": "The day the next review starts (UTC)."
+          }
+        }
+      },
+      "AccessReviewSchedule": {
+        "type": "object",
+        "description": "An access review that repeats.",
+        "required": [
+          "id",
+          "systemName",
+          "source",
+          "providers",
+          "reviewer",
+          "systemReviewers",
+          "interval",
+          "nextOn",
+          "dueDays",
+          "failedProviders"
+        ],
+        "properties": {
+          "dueDays": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many days after its start each review is due."
+          },
+          "failedProviders": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The systems whose accounts could not be read when the review was due to start; empty when\nnothing is wrong."
+          },
+          "id": {
+            "type": "string"
+          },
+          "interval": {
+            "$ref": "#/components/schemas/EvidenceInterval"
+          },
+          "nextOn": {
+            "type": "string",
+            "format": "date",
+            "description": "The day the next review starts (UTC). In the past while its accounts cannot be read."
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The connected systems it reads; empty for workspace members."
+          },
+          "reviewer": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "source": {
+            "$ref": "#/components/schemas/AccessReviewSource"
+          },
+          "systemName": {
+            "type": "string"
+          },
+          "systemReviewers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccessReviewSystemReviewer"
+            }
+          }
+        }
+      },
+      "AccessReviewSchedules": {
+        "type": "object",
+        "description": "The access reviews that repeat, the next to start first.",
+        "required": [
+          "access",
+          "schedules"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "schedules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccessReviewSchedule"
             }
           }
         }
@@ -100515,6 +101124,22 @@
           "in_review",
           "completed"
         ]
+      },
+      "AccessReviewSystemReviewer": {
+        "type": "object",
+        "description": "The reviewer of one connected system of a review.",
+        "required": [
+          "provider",
+          "reviewer"
+        ],
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "reviewer": {
+            "$ref": "#/components/schemas/PersonRef"
+          }
+        }
       },
       "AccessReviewSystems": {
         "type": "object",
@@ -120463,6 +121088,49 @@
         },
         "additionalProperties": false
       },
+      "CreateCustomTest": {
+        "type": "object",
+        "required": [
+          "requestId",
+          "title",
+          "conditions",
+          "controlIds"
+        ],
+        "properties": {
+          "conditions": {
+            "$ref": "#/components/schemas/CustomTestConditions"
+          },
+          "controlIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The controls the test checks.",
+            "maxItems": 30
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the test checks and why; the conditions as a sentence when absent."
+          },
+          "ownerMemberId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The member who answers for its failures; the first control's owner when absent."
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "CreateDataSubjectRequest": {
         "type": "object",
         "required": [
@@ -123488,7 +124156,7 @@
       },
       "CustomCatalogEntry": {
         "type": "object",
-        "description": "A custom rule in the catalog. Its results are self-reported.",
+        "description": "A custom rule in the catalog. Its results are self-reported unless it has conditions.",
         "required": [
           "rule",
           "state",
@@ -123840,6 +124508,8 @@
           "createdBy",
           "createdAt",
           "version",
+          "conditions",
+          "controlIds",
           "retirement"
         ],
         "properties": {
@@ -123847,6 +124517,24 @@
             "type": "integer",
             "format": "int32",
             "description": "How often, in hours, a result is expected. A rule with no result within it is not\nreported."
+          },
+          "conditions": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CustomTestConditions",
+                "description": "What the rule judges in the data its source's connector collects; null for a rule a script\nreports."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "controlIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The controls a rule with conditions checks; empty for a rule a script reports."
           },
           "createdAt": {
             "type": "string",
@@ -123897,11 +124585,20 @@
           "results",
           "nextAfter",
           "controls",
+          "checkedControls",
+          "owner",
           "access"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "checkedControls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomTestControl"
+            },
+            "description": "The controls a test on connected data checks; operators only."
           },
           "controls": {
             "type": "array",
@@ -123919,6 +124616,17 @@
               "null"
             ],
             "description": "Pass as `after` to read older results."
+          },
+          "owner": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TestOwner",
+                "description": "The member who answers for a test on connected data; operators only."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "results": {
             "type": "array",
@@ -123952,13 +124660,13 @@
             "items": {
               "$ref": "#/components/schemas/CustomRuleDefinition"
             },
-            "description": "The workspace's custom rules in use by identifier, a page at a time; retired rules are left\nout."
+            "description": "The custom rules in use a script reports, by identifier, a page at a time."
           }
         }
       },
       "CustomRuleResult": {
         "type": "object",
-        "description": "One self-reported result of a custom rule.",
+        "description": "One result of a custom rule.",
         "required": [
           "checkId",
           "subject",
@@ -123967,7 +124675,10 @@
           "coverage",
           "coverageReason",
           "checkedAt",
-          "tokenName"
+          "tokenName",
+          "ruleVersion",
+          "conditions",
+          "evaluation"
         ],
         "properties": {
           "checkId": {
@@ -123978,6 +124689,17 @@
             "format": "date-time",
             "description": "The observation time, or the time the result arrived when the reported time is later."
           },
+          "conditions": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CustomTestConditions",
+                "description": "The conditions of that version; null for a pushed result."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "coverage": {
             "$ref": "#/components/schemas/CustomResultCoverage"
           },
@@ -123985,6 +124707,17 @@
             "type": [
               "string",
               "null"
+            ]
+          },
+          "evaluation": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CustomTestEvaluation",
+                "description": "What a test on connected data found; null for a pushed result. Only the newest result lists\nits resources."
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "reportedOutcome": {
@@ -123995,12 +124728,20 @@
             "$ref": "#/components/schemas/CheckStatus",
             "description": "The stored outcome, after the coverage rule."
           },
+          "ruleVersion": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The version of the rule it was reported under."
+          },
           "subject": {
             "type": "string"
           },
           "tokenName": {
-            "type": "string",
-            "description": "The API token that pushed it."
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The API token that pushed it; null for a result worked out from connected data."
           }
         }
       },
@@ -124028,6 +124769,375 @@
           "reported",
           "not_reported",
           "retired"
+        ]
+      },
+      "CustomTestCondition": {
+        "type": "object",
+        "required": [
+          "field",
+          "operator"
+        ],
+        "properties": {
+          "field": {
+            "$ref": "#/components/schemas/CustomTestField"
+          },
+          "key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The tag's key, for `tag` only."
+          },
+          "operator": {
+            "$ref": "#/components/schemas/CustomTestOperator"
+          },
+          "value": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The value to compare with, as text; absent for `is_set` and `is_not_set`."
+          }
+        },
+        "additionalProperties": false
+      },
+      "CustomTestConditions": {
+        "type": "object",
+        "description": "What a custom test judges and what a resource needs to pass.",
+        "required": [
+          "source",
+          "appliesTo",
+          "match",
+          "passesWhen"
+        ],
+        "properties": {
+          "appliesTo": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomTestCondition"
+            },
+            "description": "The test applies to the resources that meet all of these; to every resource when empty."
+          },
+          "match": {
+            "$ref": "#/components/schemas/CustomTestMatch"
+          },
+          "passesWhen": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomTestCondition"
+            },
+            "description": "What a resource the test applies to needs to pass: at least one condition."
+          },
+          "source": {
+            "$ref": "#/components/schemas/CustomTestSource"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CustomTestControl": {
+        "type": "object",
+        "description": "A control a test on connected data checks.",
+        "required": [
+          "controlId",
+          "title"
+        ],
+        "properties": {
+          "controlId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "CustomTestEvaluation": {
+        "type": "object",
+        "description": "What a test found in the data collected last.",
+        "required": [
+          "collectedAt",
+          "complete",
+          "outdated",
+          "decidedAt",
+          "listed",
+          "applies",
+          "passed",
+          "failed",
+          "undecided",
+          "resources"
+        ],
+        "properties": {
+          "applies": {
+            "type": "integer",
+            "description": "Those the test applies to: passed, failed and undecided together.",
+            "minimum": 0
+          },
+          "collectedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the source was last collected."
+          },
+          "complete": {
+            "type": "boolean",
+            "description": "Whether that collection read the whole source. If not, the result is insufficient evidence."
+          },
+          "decidedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When a member last changed one of the resources in the asset inventory."
+          },
+          "failed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "listed": {
+            "type": "integer",
+            "description": "Resources the source lists.",
+            "minimum": 0
+          },
+          "outdated": {
+            "type": "boolean",
+            "description": "Whether that collection was too long ago to count. If so, the result is insufficient\nevidence."
+          },
+          "passed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "resources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomTestResource"
+            },
+            "description": "The first resources, failed ones first, then undecided ones. A preview adds passed ones."
+          },
+          "undecided": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "CustomTestField": {
+        "type": "string",
+        "description": "A fact about a resource. `owner`, `scope_entry` and `classification` are what a member\nrecorded in the asset inventory; the others come from the source.",
+        "enum": [
+          "name",
+          "owner",
+          "scope_entry",
+          "classification",
+          "visibility",
+          "archived",
+          "account_type",
+          "suspended",
+          "two_step_enrolled",
+          "two_step_enforced",
+          "org_unit",
+          "tag",
+          "region",
+          "platform",
+          "disk_encrypted",
+          "os_version",
+          "last_seen_days"
+        ]
+      },
+      "CustomTestFieldChoice": {
+        "type": "object",
+        "description": "A fact a condition may read, and how it may be compared.",
+        "required": [
+          "field",
+          "operators",
+          "valueType",
+          "options"
+        ],
+        "properties": {
+          "field": {
+            "$ref": "#/components/schemas/CustomTestField"
+          },
+          "operators": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomTestOperator"
+            }
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The values a choice accepts; empty for any other type."
+          },
+          "valueType": {
+            "$ref": "#/components/schemas/CustomTestValueType"
+          }
+        }
+      },
+      "CustomTestMatch": {
+        "type": "string",
+        "description": "Whether a resource meets every condition or at least one.",
+        "enum": [
+          "all",
+          "any"
+        ]
+      },
+      "CustomTestOperator": {
+        "type": "string",
+        "description": "How a condition compares a fact.",
+        "enum": [
+          "is",
+          "is_not",
+          "contains",
+          "does_not_contain",
+          "starts_with",
+          "is_set",
+          "is_not_set",
+          "at_least",
+          "at_most"
+        ]
+      },
+      "CustomTestPreview": {
+        "type": "object",
+        "required": [
+          "access",
+          "result",
+          "evaluation"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "evaluation": {
+            "$ref": "#/components/schemas/CustomTestEvaluation"
+          },
+          "result": {
+            "$ref": "#/components/schemas/CheckStatus",
+            "description": "The result the test would record now."
+          }
+        }
+      },
+      "CustomTestResource": {
+        "type": "object",
+        "description": "One resource and how the test judges it.",
+        "required": [
+          "assetId",
+          "name",
+          "verdict",
+          "conditions"
+        ],
+        "properties": {
+          "assetId": {
+            "type": "string",
+            "description": "The resource's record in the asset inventory."
+          },
+          "conditions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomTestCondition"
+            },
+            "description": "The conditions it does not meet, or that its facts leave open."
+          },
+          "name": {
+            "type": "string"
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/CustomTestVerdict"
+          }
+        }
+      },
+      "CustomTestSource": {
+        "type": "string",
+        "description": "A kind of resource one connector lists.",
+        "enum": [
+          "github_repositories",
+          "google_workspace_accounts",
+          "aws_ec2_instances",
+          "aws_rds_instances",
+          "aws_rds_clusters",
+          "aws_s3_buckets",
+          "aws_lambda_functions",
+          "aws_eks_clusters",
+          "intune_devices",
+          "jamf_pro_devices",
+          "jumpcloud_devices",
+          "kandji_devices",
+          "fleet_devices",
+          "rippling_devices"
+        ]
+      },
+      "CustomTestSourceChoice": {
+        "type": "object",
+        "description": "A connected source and what a test can read from it.",
+        "required": [
+          "source",
+          "resources",
+          "collectedAt",
+          "complete",
+          "fields"
+        ],
+        "properties": {
+          "collectedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "complete": {
+            "type": "boolean",
+            "description": "Whether the latest collection read the whole source. If not, a test on it finds\ninsufficient evidence."
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomTestFieldChoice"
+            }
+          },
+          "resources": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Resources the latest collection holds."
+          },
+          "source": {
+            "$ref": "#/components/schemas/CustomTestSource"
+          }
+        }
+      },
+      "CustomTestSources": {
+        "type": "object",
+        "required": [
+          "access",
+          "sources"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomTestSourceChoice"
+            },
+            "description": "Only sources whose connector is connected and has collected resources at least once."
+          }
+        }
+      },
+      "CustomTestValueType": {
+        "type": "string",
+        "description": "What a condition's value has to look like.",
+        "enum": [
+          "yes_no",
+          "choice",
+          "text",
+          "days",
+          "version",
+          "none"
+        ]
+      },
+      "CustomTestVerdict": {
+        "type": "string",
+        "description": "How a test judges one resource.",
+        "enum": [
+          "passed",
+          "failed",
+          "undecided",
+          "left_out"
         ]
       },
       "DailyWorkspaceUsage": {
@@ -175860,6 +176970,18 @@
         },
         "additionalProperties": false
       },
+      "PreviewCustomTest": {
+        "type": "object",
+        "required": [
+          "conditions"
+        ],
+        "properties": {
+          "conditions": {
+            "$ref": "#/components/schemas/CustomTestConditions"
+          }
+        },
+        "additionalProperties": false
+      },
       "PreviewRequirement": {
         "type": "object",
         "required": [
@@ -188581,6 +189703,49 @@
         },
         "additionalProperties": false
       },
+      "ReviseCustomTest": {
+        "type": "object",
+        "required": [
+          "requestId",
+          "version",
+          "title",
+          "conditions",
+          "controlIds"
+        ],
+        "properties": {
+          "conditions": {
+            "$ref": "#/components/schemas/CustomTestConditions",
+            "description": "The source cannot change: a test on another source is another test."
+          },
+          "controlIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The controls the test checks.",
+            "maxItems": 30
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the test checks and why; the conditions as a sentence when absent."
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The version the edit was made from, which must still be the test's current version."
+          }
+        },
+        "additionalProperties": false
+      },
       "ReviseEvidenceItem": {
         "allOf": [
           {
@@ -199022,6 +200187,17 @@
               "type": "string"
             }
           },
+          "repeat": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EvidenceInterval",
+                "description": "Starts the same review again at this interval; only for connected systems and workspace\nmembers, whose accounts the server reads itself."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "requestId": {
             "type": "string"
           },
@@ -199040,6 +200216,16 @@
           },
           "systemName": {
             "type": "string"
+          },
+          "systemReviewers": {
+            "type": "object",
+            "description": "The connected systems another member reviews, by provider. The rest are the reviewer's.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
           },
           "workspaceId": {
             "type": "string"
@@ -199478,6 +200664,23 @@
           "failed",
           "skipped"
         ]
+      },
+      "StopAccessReviewSchedule": {
+        "type": "object",
+        "description": "Stops a review from repeating. Reviews already started stay.",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "StoredEvidenceFile": {
         "type": "object",

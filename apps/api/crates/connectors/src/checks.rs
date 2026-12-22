@@ -903,7 +903,8 @@ async fn overview_in(
                                  AND NOT custom_rule_result
                                  AND (target_id IS NULL OR target_id NOT LIKE 'prowler:%')) AS repository_count,
                count(DISTINCT repository COLLATE "C")
-                   FILTER (WHERE provider = 'google_workspace') AS tenant_count,
+                   FILTER (WHERE provider = 'google_workspace' AND NOT custom_rule_result)
+                   AS tenant_count,
                max(checked_at) AS latest_checked_at,
                (SELECT COALESCE(jsonb_agg(jsonb_build_object(
                    'id', id, 'title', title, 'repository', repository,

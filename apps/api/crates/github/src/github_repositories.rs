@@ -303,6 +303,9 @@ pub(crate) async fn reconcile_assets(
             .map(|repository| {
                 let mut details = serde_json::Map::new();
                 details.insert("archived".into(), serde_json::json!(repository.archived));
+                if let Some(visibility) = &repository.visibility {
+                    details.insert("visibility".into(), serde_json::json!(visibility));
+                }
                 asset_inventory::Observed {
                     provider_id: repository.id.to_string(),
                     name: repository.full_name.clone(),

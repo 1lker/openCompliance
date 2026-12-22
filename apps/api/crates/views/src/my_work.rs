@@ -716,7 +716,8 @@ fn item_json() -> String {
 
 /// SQL: whether the check of a check result item is one a script pushed for a custom rule.
 const SELF_REPORTED_CHECK: &str = "EXISTS (SELECT 1 FROM custom_rule_results custom
-    WHERE (custom.workspace_id,custom.check_id)=($1,item.check_id))";
+    WHERE (custom.workspace_id,custom.check_id)=($1,item.check_id)
+      AND custom.api_token_id IS NOT NULL)";
 
 /// SQL: when the connector of a remediation task item was disconnected, or NULL while connected.
 /// A connector removed from Open Compliance (migration 0573) counts as disconnected since then.

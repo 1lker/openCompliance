@@ -63,6 +63,18 @@ impl BackgroundTasks {
     }
 }
 
+/// The connector configurations the routes read from their request, kept for a background job that
+/// reads the same connectors.
+#[derive(Default)]
+struct ConnectorConfigs(axum::http::Extensions);
+
+impl ConnectorConfigs {
+    fn layer<T: Clone + Send + Sync + 'static>(&mut self, router: Router, config: T) -> Router {
+        self.0.insert(config.clone());
+        router.layer(Extension(config))
+    }
+}
+
 /// The workspace a connector's settings name, when they name a valid one. A refused connector
 /// still counts for it.
 fn named_workspace(setting: Option<String>) -> Option<String> {
@@ -155,6 +167,11 @@ pub(super) async fn start_and_layer(
     let background = !state.access.read_only;
     let evidence_schedule = background
         .then(|| tokio::spawn(control_register::evidence_schedule::job::run(state.clone())));
+    let custom_tests = background.then(|| {
+        tokio::spawn(
+            open_compliance_controls::custom_tests::evaluate::run_schedule(state.pool.clone()),
+        )
+    });
     let failing_tests = background.then(|| tokio::spawn(test_owners::run(state.pool.clone())));
     let overdue_offboarding =
         background.then(|| tokio::spawn(offboarding::run_overdue_sweep(state.pool.clone())));
@@ -621,6 +638,7 @@ pub(super) async fn start_and_layer(
         Arc::clone(&dns),
         breach_notices,
     );
+    let mut configs = ConnectorConfigs::default();
     router = router
         .layer(Extension(public_signals))
         .layer(Extension(dns))
@@ -633,13 +651,13 @@ pub(super) async fn start_and_layer(
         router = router.layer(Extension(seal));
     }
     if let Some(config) = google {
-        router = router.layer(Extension(config));
+        router = configs.layer(router, config);
     }
     if let Some(config) = google_cloud {
-        router = router.layer(Extension(config));
+        router = configs.layer(router, config);
     }
     if let Some(config) = slack {
-        router = router.layer(Extension(config));
+        router = configs.layer(router, config);
     }
     if let Some(scope) = startup.prowler {
         router = router.layer(Extension(scope));
@@ -671,159 +689,166 @@ pub(super) async fn start_and_layer(
     router = router.layer(Extension(startup.api_token_settings));
     router = router.layer(Extension(startup.sign_in_throttle));
     if let Some(config) = azure {
-        router = router.layer(Extension(config));
+        router = configs.layer(router, config);
     }
     if let Some(config) = aws {
-        router = router.layer(Extension(config));
+        router = configs.layer(router, config);
     }
     if let Some(config) = entra {
-        router = router.layer(Extension(config));
+        router = configs.layer(router, config);
     }
     if let Some(groups) = entra_groups {
         router = router.layer(Extension(groups));
     }
     if let Some(config) = okta {
-        router = router.layer(Extension(config));
+        router = configs.layer(router, config);
     }
     if let Some(config) = rippling {
-        router = router.layer(Extension(config));
+        router = configs.layer(router, config);
     }
     if let Some(config) = jumpcloud {
-        router = router.layer(Extension(config));
+        router = configs.layer(router, config);
     }
     if let Some(config) = supabase {
-        router = router.layer(Extension(config));
+        router = configs.layer(router, config);
     }
     if let Some(config) = vercel {
-        router = router.layer(Extension(config));
+        router = configs.layer(router, config);
     }
     if let Some(config) = cloudflare {
-        router = router.layer(Extension(config));
+        router = configs.layer(router, config);
     }
     if let Some(config) = netlify {
-        router = router.layer(Extension(config));
+        router = configs.layer(router, config);
     }
     if let Some(config) = render {
-        router = router.layer(Extension(config));
+        router = configs.layer(router, config);
     }
     if let Some(config) = digitalocean {
-        router = router.layer(Extension(config));
+        router = configs.layer(router, config);
     }
     if let Some(config) = mongodb_atlas {
-        router = router.layer(Extension(config));
+        router = configs.layer(router, config);
     }
     if let Some(config) = intune {
-        router = router.layer(Extension(config));
+        router = configs.layer(router, config);
     }
     if let Some(config) = jamf_pro {
-        router = router.layer(Extension(config));
+        router = configs.layer(router, config);
     }
     if let Some(config) = kandji {
-        router = router.layer(Extension(config));
+        router = configs.layer(router, config);
     }
     if let Some(config) = fleet {
-        router = router.layer(Extension(config));
+        router = configs.layer(router, config);
     }
     if let Some(config) = personio {
-        router = router.layer(Extension(config));
+        router = configs.layer(router, config);
     }
     if let Some(config) = auth0 {
-        router = router.layer(Extension(config));
+        router = configs.layer(router, config);
     }
     if let Some(config) = tailscale {
-        router = router.layer(Extension(config));
+        router = configs.layer(router, config);
     }
     if let Some(config) = sentinelone {
-        router = router.layer(Extension(config));
+        router = configs.layer(router, config);
     }
     if let Some(config) = oci {
-        router = router.layer(Extension(config));
+        router = configs.layer(router, config);
     }
     if let Some(config) = anthropic {
-        router = router.layer(Extension(config));
+        router = configs.layer(router, config);
     }
     if let Some(config) = openai {
-        router = router.layer(Extension(config));
+        router = configs.layer(router, config);
     }
     if let Some(config) = clerk {
-        router = router.layer(Extension(config));
+        router = configs.layer(router, config);
     }
     if let Some(config) = doppler {
-        router = router.layer(Extension(config));
+        router = configs.layer(router, config);
     }
     if let Some(config) = kubernetes {
-        router = router.layer(Extension(config));
+        router = configs.layer(router, config);
     }
     if let Some(config) = sentry {
-        router = router.layer(Extension(config));
+        router = configs.layer(router, config);
     }
     if let Some(config) = posthog {
-        router = router.layer(Extension(config));
+        router = configs.layer(router, config);
     }
     if let Some(config) = notion {
-        router = router.layer(Extension(config));
+        router = configs.layer(router, config);
     }
     if let Some(config) = confluence {
-        router = router.layer(Extension(config));
+        router = configs.layer(router, config);
     }
     if let Some(config) = zendesk {
-        router = router.layer(Extension(config));
+        router = configs.layer(router, config);
     }
     if let Some(config) = azure_devops {
-        router = router.layer(Extension(config));
+        router = configs.layer(router, config);
     }
     if let Some(config) = bitbucket {
-        router = router.layer(Extension(config));
+        router = configs.layer(router, config);
     }
     if let Some(config) = gitlab {
-        router = router.layer(Extension(config));
+        router = configs.layer(router, config);
     }
     if let Some(config) = falcon {
-        router = router.layer(Extension(config));
+        router = configs.layer(router, config);
     }
     if let Some(config) = defender {
-        router = router.layer(Extension(config));
+        router = configs.layer(router, config);
     }
     if let Some(config) = datadog {
-        router = router.layer(Extension(config));
+        router = configs.layer(router, config);
     }
     if let Some(config) = knowbe4 {
-        router = router.layer(Extension(config));
+        router = configs.layer(router, config);
     }
     if let Some(config) = onepassword {
-        router = router.layer(Extension(config));
+        router = configs.layer(router, config);
     }
     if let Some(config) = pagerduty {
-        router = router.layer(Extension(config));
+        router = configs.layer(router, config);
     }
     if let Some(config) = bamboohr {
-        router = router.layer(Extension(config));
+        router = configs.layer(router, config);
     }
     if let Some(config) = deel {
-        router = router.layer(Extension(config));
+        router = configs.layer(router, config);
     }
     if let Some(config) = jira {
-        router = router.layer(Extension(config));
+        router = configs.layer(router, config);
     }
     if let Some(config) = linear {
-        router = router.layer(Extension(config));
+        router = configs.layer(router, config);
     }
     if let Some(config) = snyk {
-        router = router.layer(Extension(config));
+        router = configs.layer(router, config);
     }
     if let Some(config) = sophos_central {
-        router = router.layer(Extension(config));
+        router = configs.layer(router, config);
     }
     if let Some(config) = snowflake {
-        router = router.layer(Extension(config));
+        router = configs.layer(router, config);
     }
     if let Some(config) = tenable_vm {
-        router = router.layer(Extension(config));
+        router = configs.layer(router, config);
     }
     if let Some(config) = qualys_vmdr {
-        router = router.layer(Extension(config));
+        router = configs.layer(router, config);
     }
 
+    let access_review_schedule = background.then(|| {
+        tokio::spawn(access_reviews::schedule::run(
+            state.clone(),
+            crate::router::account_readers::registry,
+            configs.0,
+        ))
+    });
     let task_sync = crate::task_sync::start(state);
     let audit_phases =
         background.then(|| tokio::spawn(audit_engagement::phases::schedule(state.pool.clone())));
@@ -835,9 +860,11 @@ pub(super) async fn start_and_layer(
         task_sync,
         scheduler,
         evidence_schedule,
+        custom_tests,
         failing_tests,
         overdue_offboarding,
         overdue_access_reviews,
+        access_review_schedule,
         receipt_cleanup,
         evidence_retention_job,
         policy_distribution_schedule,

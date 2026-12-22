@@ -370,6 +370,7 @@ export function DataSubjectRequestsPage({
     ...(showVerification ? [{ key: "verification", label: t("dsr.identityVerification") }] : []),
     { key: "received", label: t("dsr.received") },
     { key: "deadline", label: t("dsr.statutoryDeadline") },
+    { key: "status", label: t("dsr.status") },
   ];
   const columns: TableColumn<DataSubjectRequestSummary>[] = [{
     key: "request",

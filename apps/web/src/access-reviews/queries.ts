@@ -2,7 +2,7 @@ import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
 import { sessionScopeKey } from "../shared/access";
 import { withRequestTimeout } from "../shared/timeouts";
-import { readAccessReview, type AccessReviewDetail, type AccessReviewStatus } from "./transport";
+import { listAccessReviewSchedules, readAccessReview, type AccessReviewDetail, type AccessReviewStatus } from "./transport";
 
 /** Query keys of access reviews, all scoped to the signed-in session. */
 export const accessReviewKeys = {
@@ -10,7 +10,15 @@ export const accessReviewKeys = {
   lists: (access: WorkspaceAccess) => [...accessReviewKeys.all(access), "list"] as const,
   list: (access: WorkspaceAccess, status: AccessReviewStatus) => [...accessReviewKeys.lists(access), status] as const,
   detail: (access: WorkspaceAccess, id: string) => [...accessReviewKeys.all(access), "detail", id] as const,
+  schedules: (access: WorkspaceAccess) => [...accessReviewKeys.all(access), "schedules"] as const,
 };
+
+export function accessReviewSchedulesQuery(access: WorkspaceAccess) {
+  return queryOptions({
+    queryKey: accessReviewKeys.schedules(access),
+    queryFn: ({ signal }) => listAccessReviewSchedules(access, withRequestTimeout(signal)),
+  });
+}
 
 export function accessReviewQuery(access: WorkspaceAccess, id: string) {
   return queryOptions({

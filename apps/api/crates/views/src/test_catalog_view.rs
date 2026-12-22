@@ -714,6 +714,7 @@ async fn any_visible(
 /// only when it was read through `github`, the installation the connection uses now: one read
 /// through another installation, or recorded before results carried their installation, stays
 /// recorded and among the rule's runs but is neither the scope's result nor its last complete run.
+/// A custom test's results belong to its own list, never to the tests of its connector.
 async fn latest_results(
     connection: &mut PgConnection,
     viewer: Viewer<'_>,
@@ -731,6 +732,9 @@ async fn latest_results(
              FROM connector_check_records record
              JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
              WHERE {VISIBLE} AND record.target_id NOT LIKE 'prowler:%'
+               AND NOT EXISTS (SELECT 1 FROM custom_rule_results custom
+                                  WHERE (custom.workspace_id, custom.check_id)
+                                      = (record.workspace_id, record.check_id))
                AND ($3::text IS NULL OR record.rule_id = $3)
                AND (record.provider <> 'github' OR NOT record.rule_id = ANY($4)
                     OR EXISTS (SELECT 1 FROM github_organization_reads link

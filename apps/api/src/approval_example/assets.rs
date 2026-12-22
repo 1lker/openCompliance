@@ -209,12 +209,12 @@ pub(super) async fn seed(pool: &PgPool) -> Result<(), Box<dyn Error>> {
             observed(
                 "700000001",
                 "1lker/opencompliance",
-                json!({ "archived": false }),
+                json!({ "archived": false, "visibility": "public" }),
             ),
             observed(
                 "700000003",
                 "1lker/oc-sandbox",
-                json!({ "archived": false }),
+                json!({ "archived": false, "visibility": "private" }),
             ),
         ],
     )
@@ -229,14 +229,18 @@ pub(super) async fn seed(pool: &PgPool) -> Result<(), Box<dyn Error>> {
             observed(
                 "700000001",
                 "1lker/opencompliance",
-                json!({ "archived": false }),
+                json!({ "archived": false, "visibility": "public" }),
             ),
             observed(
                 "700000002",
                 "1lker/opencompliance-examples",
-                json!({ "archived": false }),
+                json!({ "archived": false, "visibility": "public" }),
             ),
-            observed("700000003", "1lker/oc-sandbox", json!({ "archived": true })),
+            observed(
+                "700000003",
+                "1lker/oc-sandbox",
+                json!({ "archived": true, "visibility": "private" }),
+            ),
         ],
     )
     .await?;

@@ -1,6 +1,6 @@
 //! Assembled API route table merging system routes and per-feature crate routers.
 
-mod account_readers;
+pub(crate) mod account_readers;
 mod connectors;
 mod system;
 
