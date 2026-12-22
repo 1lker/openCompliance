@@ -2,7 +2,7 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { LayoutHeader } from "@astryxdesign/core/Layout";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { Children, useState, type ReactNode } from "react";
+import { Children, useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ProductGlyph, WorkspaceBrandMark, WorkspaceLogoMark } from "./BrandMark";
 import { MarkEmblem } from "../marks/Mark";
@@ -167,11 +167,23 @@ export function PublicBrand({ logo, name, tagline }: { logo?: { src: string; nam
   );
 }
 
+/** Whether the page has moved under the top bar, which then shows the line that parts the two. */
+export function usePageScrolled() {
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const read = () => setScrolled(window.scrollY > 0);
+    read();
+    window.addEventListener("scroll", read, { passive: true });
+    return () => window.removeEventListener("scroll", read);
+  }, []);
+  return scrolled;
+}
+
 /**
  * Standalone frame for the anonymous public Trust Center page (standard column), with
  * zero internal workspace chrome. Top to bottom: a top bar that stays at the top of the window (the organisation, links
- * to the page's sections, the visitor's language and theme); an intro band on the surface (the page title with its
- * actions, the organisation's own summary, how to reach it); the sections on the page's ground; a quiet footer.
+ * to the page's sections, the visitor's language and theme); the introduction (the page title with its
+ * actions, the organisation's own summary, how to reach it); the sections; a quiet footer.
  * Below 64rem the section links take their own line under the bar and scroll sideways, so a phone keeps the bar short.
  */
 export function PublicTrustCenterFrame({
@@ -208,10 +220,11 @@ export function PublicTrustCenterFrame({
 }) {
   const hasSections = Children.toArray(children).length > 0;
   const { t } = useTranslation("trust-visitor");
+  const scrolled = usePageScrolled();
   return (
     <Page type="portal">
       <SkipToContent targetId={PORTAL_MAIN_ID} label={t("nav.skipToContent")} />
-      <header role="banner" className="oc-portal-bar">
+      <header role="banner" className="oc-portal-bar" data-scrolled={scrolled || undefined}>
         <div className="oc-portal-bar-inner">
           {documentBrand ? (
             <div className="oc-portal-brand">

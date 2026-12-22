@@ -278,7 +278,7 @@ dialog.oc-command-menu::backdrop {
   gap: 6px;
   min-inline-size: 0;
   font-size: var(--text-body-size);
-  line-height: 20px;
+  line-height: 1.25rem;
   white-space: nowrap;
 }
 
@@ -440,7 +440,7 @@ a.oc-inset-crumb-root > svg {
   box-sizing: border-box;
   color: var(--oc-sb-fg);
   font-size: var(--text-body-size);
-  line-height: 20px;
+  line-height: 1.25rem;
   /* A row's own width in the open sidebar: the sidebar less its padding and its groups'. */
   --oc-sb-row: calc(16rem - 4 * var(--spacing-2));
   --oc-sb-move: 220ms var(--oc-sb-ease);
@@ -524,12 +524,12 @@ a.oc-inset-crumb-root > svg {
   display: flex;
   align-items: center;
   flex: none;
-  block-size: 32px;
+  block-size: 2rem;
   padding-inline: var(--spacing-2);
   overflow: hidden;
   color: var(--oc-sb-fg-muted);
   font-size: var(--text-supporting-size);
-  line-height: 16px;
+  line-height: 1rem;
   font-weight: var(--font-weight-medium);
   white-space: nowrap;
   transition: color 120ms var(--oc-sb-ease) 100ms;
@@ -573,14 +573,14 @@ a.oc-inset-crumb-root > svg {
   min-inline-size: 0;
 }
 
-/* SidebarMenuButton. */
+/* SidebarMenuButton. Row heights and lines are in rem, so they grow with a reader's larger text and never cut it. */
 .oc-sb-btn {
   position: relative;
   display: flex;
   align-items: center;
   gap: var(--spacing-2);
   inline-size: 100%;
-  block-size: 32px;
+  block-size: 2rem;
   padding: var(--spacing-2);
   border: 0;
   border-radius: var(--radius-element);
@@ -590,7 +590,7 @@ a.oc-inset-crumb-root > svg {
   color: var(--oc-sb-fg);
   font: inherit;
   font-size: var(--text-body-size);
-  line-height: 20px;
+  line-height: 1.25rem;
   text-align: start;
   text-decoration: none;
   cursor: pointer;
@@ -686,7 +686,7 @@ a.oc-inset-crumb-root > svg {
   box-sizing: border-box;
   color: var(--oc-sb-fg);
   font-size: var(--text-supporting-size);
-  line-height: 20px;
+  line-height: 1.25rem;
   font-weight: var(--font-weight-medium);
   font-variant-numeric: tabular-nums;
   text-align: end;
@@ -712,7 +712,7 @@ a.oc-inset-crumb-root > svg {
 
 /* size="lg": the team switcher and the account row. */
 .oc-sb-btn-lg {
-  block-size: 48px;
+  block-size: 3rem;
 }
 
 /* As icons the mark alone is the row: it keeps its height and slides to the icons' column. */
@@ -774,7 +774,7 @@ a.oc-inset-crumb-root > svg {
 
 .oc-sb-btn-lg:has(> .oc-sb-avatar) {
   block-size: auto;
-  min-block-size: 48px;
+  min-block-size: 3rem;
   padding-block: var(--spacing-1);
 }
 
@@ -798,7 +798,7 @@ a.oc-inset-crumb-root > svg {
   align-items: center;
   gap: var(--spacing-2);
   inline-size: 100%;
-  block-size: 32px;
+  block-size: 2rem;
   padding-inline: 7px 6px;
   border: var(--border-width) solid transparent;
   overflow: hidden;
@@ -808,7 +808,7 @@ a.oc-inset-crumb-root > svg {
   color: var(--color-text-secondary);
   font: inherit;
   font-size: var(--text-body-size);
-  line-height: 20px;
+  line-height: 1.25rem;
   cursor: pointer;
   transition: border-color 150ms var(--oc-sb-ease), background-color 150ms var(--oc-sb-ease), color 150ms var(--oc-sb-ease);
 }
@@ -842,7 +842,7 @@ a.oc-inset-crumb-root > svg {
   display: inline-flex;
   align-items: center;
   flex: none;
-  block-size: 20px;
+  block-size: 1.25rem;
   padding-inline: 6px;
   border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-inner);
@@ -901,14 +901,14 @@ a.oc-inset-crumb-root > svg {
 .oc-sb-sub-btn {
   display: flex;
   align-items: center;
-  block-size: 28px;
+  block-size: 1.75rem;
   min-inline-size: 0;
   padding-inline: var(--spacing-2);
   border-radius: var(--radius-inner);
   overflow: hidden;
   color: var(--color-text-secondary);
   font-size: var(--text-body-size);
-  line-height: 20px;
+  line-height: 1.25rem;
   text-decoration: none;
   transform: translateX(-1px);
   transition: background-color 150ms var(--oc-sb-ease);
@@ -1035,12 +1035,12 @@ a.oc-inset-crumb-root > svg {
 
 .oc-sb[data-in-sheet="true"] .oc-sb-btn:not(.oc-sb-btn-lg),
 .oc-sb[data-in-sheet="true"] .oc-sb-search {
-  block-size: 44px;
+  block-size: var(--spacing-11);
   min-block-size: 0;
 }
 
 .oc-sb[data-in-sheet="true"] .oc-sb-sub-btn {
-  block-size: 44px;
+  block-size: var(--spacing-11);
   min-block-size: 0;
 }
 

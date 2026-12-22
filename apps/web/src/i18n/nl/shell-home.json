@@ -2034,6 +2034,8 @@
     "signInAgain": "Je wordt om {{time}} uitgelogd. Sla je werk op en log daarna opnieuw in.",
     "stay": "Ingelogd blijven"
   },
+  "showMoreRows": "Nog {{value}} tonen",
+  "stepLate": "Te laat",
   "feedback": {
     "title": "Feedback sturen",
     "kind": "Waar gaat het over?",

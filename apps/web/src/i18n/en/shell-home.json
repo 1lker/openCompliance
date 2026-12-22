@@ -2034,6 +2034,8 @@
     "signInAgain": "You will be signed out at {{time}}. Save your work, then sign in again.",
     "stay": "Stay signed in"
   },
+  "showMoreRows": "Show {{value}} more",
+  "stepLate": "Late",
   "feedback": {
     "title": "Send feedback",
     "kind": "What is it about?",

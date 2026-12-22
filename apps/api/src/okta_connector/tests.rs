@@ -14,7 +14,7 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 
 use super::{
-    Config, log_streams,
+    Config, log_streams, posture,
     routes::{configure_schedule, decide, read, run_now},
     rules::Receipt,
     test_support::{AIKO, FakeOkta, LENA, MARCUS, PRIYA, Page, SAM, private_key},
@@ -271,11 +271,13 @@ async fn an_operator_confirms_the_roster_and_runs_the_check_without_exposing_a_s
     assert_eq!(
         count(
             &pool,
-            "SELECT count(*) FROM connector_check_records WHERE workspace_id = $1 AND rule_id = 'okta.admin-mfa'",
+            "SELECT count(DISTINCT rule_id) FROM connector_check_records
+             WHERE workspace_id = $1 AND rule_id LIKE 'okta.%'",
             &workspace
         )
         .await,
-        1
+        // Administrator multi-factor, log streaming and every check on the whole org.
+        2 + i64::try_from(posture::RULES.len()).unwrap()
     );
     assert_eq!(
         count(

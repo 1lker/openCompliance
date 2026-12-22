@@ -182,14 +182,6 @@ pub fn ed25519_ssh_public_key() -> String {
     format!("ssh-ed25519 {} ed25519@northwind", encode_base64(&blob))
 }
 
-/// Builds a valid OpenSSH deprecated `ssh-dss` (DSA) public key string.
-pub fn dsa_ssh_public_key() -> String {
-    let mut blob = Vec::new();
-    push_ssh_string(&mut blob, b"ssh-dss");
-    push_ssh_string(&mut blob, &[0x11; 16]);
-    format!("ssh-dss {} dsa@northwind", encode_base64(&blob))
-}
-
 /// Complete, fully configured operator parameters where all 32 tests can evaluate deterministically.
 pub fn full_parameters() -> Parameters {
     Parameters {
@@ -661,14 +653,6 @@ impl FakeDigitalocean {
         self.inner.lock().unwrap().revoked = true;
     }
 
-    pub fn set_delay(&self, path_and_query: &str, duration: StdDuration) {
-        self.inner
-            .lock()
-            .unwrap()
-            .delays
-            .insert(path_and_query.to_owned(), duration);
-    }
-
     /// Installs a one-shot synchronization barrier on `path_and_query` for deterministic concurrency tests.
     pub fn pause_on(&self, path_and_query: &str) -> (Arc<Notify>, Arc<Notify>) {
         let arrived = Arc::new(Notify::new());
@@ -698,33 +682,6 @@ impl FakeDigitalocean {
                 }
             }))],
         );
-    }
-
-    /// Configures the fake server to simulate DigitalOcean's documented minimal starting scope
-    /// (`account:read` + `firewall:read` only, returning 403 Forbidden on all other endpoints).
-    pub fn set_minimal_starting_scope(&self, firewalls: Value) {
-        let forbidden = Page::status(
-            StatusCode::FORBIDDEN,
-            json!({ "id": "forbidden", "message": "Token does not have required read scope." }),
-        );
-        let keys: Vec<String> = self.inner.lock().unwrap().pages.keys().cloned().collect();
-        for key in keys {
-            if key == "/v2/account" {
-                continue;
-            }
-            if key == "/v2/firewalls?per_page=200&page=1" {
-                let total = firewalls.as_array().map_or(0, Vec::len);
-                self.set(
-                    &key,
-                    vec![Page::ok(json!({
-                        "firewalls": firewalls,
-                        "meta": { "total": total }
-                    }))],
-                );
-            } else {
-                self.set(&key, vec![forbidden.clone()]);
-            }
-        }
     }
 
     pub fn hits(&self, path_and_query: &str) -> usize {

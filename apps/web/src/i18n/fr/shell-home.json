@@ -2074,6 +2074,8 @@
     "signInAgain": "Vous serez déconnecté à {{time}}. Enregistrez votre travail, puis reconnectez-vous.",
     "stay": "Rester connecté"
   },
+  "showMoreRows": "Afficher {{value}} de plus",
+  "stepLate": "En retard",
   "feedback": {
     "title": "Envoyer un commentaire",
     "kind": "De quoi s’agit-il ?",

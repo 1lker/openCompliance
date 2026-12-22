@@ -10,7 +10,9 @@ import type { OwnerBatchRegister } from "../controls/BulkReassignOwnerDialog";
 import type { OwnerBatchOutcome } from "../controls/ownerBatchTransport";
 import { useOwnerBatchSelection } from "../controls/useOwnerBatchSelection";
 import { myWorkKeys } from "../my-work/queries";
+import { RegisterImportDrawer } from "../register-import/RegisterImportDrawer";
 import { useActionToast } from "../ui/feedback";
+import { PageHeaderMenu } from "../ui/PageHeader";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -74,6 +76,7 @@ export default function VendorRegister({
   const commentCounts = useCommentCounts(access, "vendor", !waitingForSession).data;
   const vm = useVendors(waitingForSession ? null : route, onAccessChange);
   const [task, setTask] = useState<VendorTask | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
   const savedRowScopeKey = JSON.stringify([
     route.view,
     route.tier,
@@ -272,6 +275,10 @@ export default function VendorRegister({
       </OverlayPresence>
       {drawer}
       {ownerBatch.dialog}
+      {canManage && (
+        <RegisterImportDrawer access={access} register="vendors" isOpen={importOpen}
+          onClose={() => setImportOpen(false)} onChanged={vm.reload} onAccessChange={onAccessChange} />
+      )}
     </>
   );
 
@@ -284,6 +291,10 @@ export default function VendorRegister({
       isReviewer={access.role === "reviewer"}
       primaryAction={canManage
         ? <Button data-create-action="true" id="add-vendor" data-command-id="create-vendor" label={tVendor("addVendor")} variant="primary" onClick={() => setTask("add")} />
+        : undefined}
+      secondaryActions={canManage
+        ? <PageHeaderMenu label={tVendor("register-import:more.vendors")}
+            items={[{ label: tVendor("register-import:open"), onClick: () => setImportOpen(true) }]} />
         : undefined}
       overlays={overlays}
       recentlySavedRowId={recentlySavedRowId}

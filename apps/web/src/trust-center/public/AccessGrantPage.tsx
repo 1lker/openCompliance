@@ -2,20 +2,22 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { FileText, Lock } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { formatBytes } from "../../evidence-documents/transport";
 import { DateText } from "../../ui/DateText";
 import { fieldStatus, type FieldProblem } from "../../ui/feedback";
-import { Actions, DividerRows, Facts, InlineFact, InlineFacts, ItemLines, PageFailure, ProseMeasure } from "../../ui/layout";
+import {
+  Actions, Facts, InlineFact, InlineFacts, ItemLines, PageFailure, PublicAgreement, PublicDocumentRow, PublicDownload, PublicRows, PublicSection,
+} from "../../ui/layout";
 import { PageHeader } from "../../ui/PageHeader";
-import { Region } from "../../ui/Region";
-import { RowWithAction } from "../../ui/RowWithAction";
 import { PageSkeleton } from "../../ui/states/PageSkeleton";
 import { WrittenText } from "../../ui/WrittenText";
+import { namesThePage } from "./pageName";
+import { PUBLIC_SECTIONS } from "./sections";
 import { PublicTrustCenterShell } from "./PublicTrustCenterShell";
 import { useVisitorLanguage, VisitorLanguageMenu } from "./VisitorLanguageMenu";
 import type { AccessGrantState } from "./useAccessGrant";
@@ -26,7 +28,7 @@ type Field = "name" | "accepted";
 /**
  * The page an approved Trust Center access link opens (IAN-76): the confidentiality terms to
  * accept first when the organization set them, then the documents the grant opens.
- * DESIGN.md "Frames by page type": the public 960 px column, a facts strip and Regions.
+ * DESIGN.md "Frames by page type": the public 960 px column, a facts strip and the portal's own sections.
  */
 export function AccessGrantPage({
   state,
@@ -38,6 +40,7 @@ export function AccessGrantPage({
   trustCenterHref: string;
 }) {
   const { t } = useTranslation("trust-center");
+  const { t: tv } = useTranslation("trust-visitor");
   useVisitorLanguage();
   const languageMenu = <VisitorLanguageMenu />;
   const [name, setName] = useState("");
@@ -104,6 +107,8 @@ export function AccessGrantPage({
 
   return (
     <PublicTrustCenterShell
+      name={grant.title}
+      tagline={namesThePage(grant.title, tv("trustCenter")) ? undefined : tv("trustCenter")}
       languageMenu={languageMenu} appearanceMenu={appearanceMenu}
       pageHeader={<PageHeader title={grant.title} />}
       notice={state.acceptError ? (
@@ -118,61 +123,55 @@ export function AccessGrantPage({
         </MetadataListItem>
         {grant.ndaAcceptedAt && (
           <MetadataListItem label={t("requests.accepted")}>
-            <InlineFacts>
-              <InlineFact><DateText value={grant.ndaAcceptedAt} withTime /></InlineFact>
-              {grant.ndaRecordPath && (
-                <InlineFact>
-                  <Link href={grant.ndaRecordPath} download>{t("grant.copy")}</Link>
-                </InlineFact>
-              )}
-            </InlineFacts>
+            <DateText value={grant.ndaAcceptedAt} withTime />
           </MetadataListItem>
         )}
       </Facts>
 
       {termsPending && (
-        <Region
-          title={t("access.nda")}
-          description={t("grant.accept")}
-          isDescriptionShown
-        >
-          <ProseMeasure>
-            <WrittenText>{grant.ndaText}</WrittenText>
-          </ProseMeasure>
-          <TextInput
-            label={t("fullName")}
-            value={name}
-            autoComplete="name"
-            isDisabled={state.isAccepting}
-            onChange={(value) => {
-              setName(value);
-              if (problem?.field === "name") setProblem(null);
-            }}
-            status={fieldStatus(problem, "name")}
-          />
-          <CheckboxInput
-            label={t("grant.agree")}
-            value={accepted}
-            isDisabled={state.isAccepting}
-            onChange={(value) => {
-              setAccepted(value);
-              if (problem?.field === "accepted") setProblem(null);
-            }}
-            status={fieldStatus(problem, "accepted")}
-          />
-          <Actions>
-            <Button
-              label={t("grant.continue")}
-              variant="primary"
-              isLoading={state.isAccepting}
+        <PublicSection id="agreement" title={t("access.nda")} description={t("grant.accept")}>
+          <PublicAgreement text={<WrittenText>{grant.ndaText}</WrittenText>}>
+            <TextInput
+              label={t("fullName")}
+              value={name}
+              autoComplete="name"
               isDisabled={state.isAccepting}
-              onClick={accept}
+              onChange={(value) => {
+                setName(value);
+                if (problem?.field === "name") setProblem(null);
+              }}
+              status={fieldStatus(problem, "name")}
             />
-          </Actions>
-        </Region>
+            <CheckboxInput
+              label={t("grant.agree")}
+              value={accepted}
+              isDisabled={state.isAccepting}
+              onChange={(value) => {
+                setAccepted(value);
+                if (problem?.field === "accepted") setProblem(null);
+              }}
+              status={fieldStatus(problem, "accepted")}
+            />
+            <Actions>
+              <Button
+                label={t("grant.continue")}
+                variant="primary"
+                isLoading={state.isAccepting}
+                isDisabled={state.isAccepting}
+                onClick={accept}
+              />
+            </Actions>
+          </PublicAgreement>
+        </PublicSection>
       )}
 
-      <Region title={t("tabs.documents")} level={2}>
+      <PublicSection
+        id={PUBLIC_SECTIONS.documents}
+        title={t("tabs.documents")}
+        actions={grant.ndaAcceptedAt && grant.ndaRecordPath ? (
+          <PublicDownload href={grant.ndaRecordPath} label={t("grant.copy")} />
+        ) : undefined}
+      >
         {grant.documents.length === 0 ? (
           <EmptyState
             isCompact
@@ -181,34 +180,37 @@ export function AccessGrantPage({
             description={t("grant.withdrawn")}
           />
         ) : (
-          <DividerRows as="ul" aria-label={t("grant.title")}>
+          <PublicRows aria-label={t("grant.title")}>
             {grant.documents.map((doc) => (
-              <RowWithAction
+              <PublicDocumentRow
                 key={doc.id}
-                summary={(
-                  <ItemLines
-                    lead={<Text weight="semibold">{doc.title}</Text>}
-                    supporting={(
-                      <InlineFacts>
-                        <InlineFact><bdi>{doc.fileName}</bdi></InlineFact>
-                        <InlineFact>{formatBytes(doc.sizeBytes)}</InlineFact>
-                      </InlineFacts>
-                    )}
-                    body={doc.summary ? <WrittenText color="secondary">{doc.summary}</WrittenText> : undefined}
-                  />
-                )}
+                icon={doc.downloadPath ? <FileText size={18} /> : <Lock size={18} />}
                 action={doc.downloadPath ? (
-                  <Link href={doc.downloadPath} download={doc.fileName} aria-label={t("downloadTitle", { title: doc.title })}>
-                    {t("download")}
-                  </Link>
+                  <PublicDownload
+                    href={doc.downloadPath}
+                    fileName={doc.fileName}
+                    label={t("download")}
+                    aria-label={t("downloadTitle", { title: doc.title })}
+                  />
                 ) : (
                   <Text color="secondary">{t("grant.after")}</Text>
                 )}
-              />
+              >
+                <ItemLines
+                  lead={<Text weight="semibold">{doc.title}</Text>}
+                  supporting={(
+                    <InlineFacts>
+                      <InlineFact><bdi>{doc.fileName}</bdi></InlineFact>
+                      <InlineFact>{formatBytes(doc.sizeBytes)}</InlineFact>
+                    </InlineFacts>
+                  )}
+                  body={doc.summary ? <WrittenText color="secondary">{doc.summary}</WrittenText> : undefined}
+                />
+              </PublicDocumentRow>
             ))}
-          </DividerRows>
+          </PublicRows>
         )}
-      </Region>
+      </PublicSection>
     </PublicTrustCenterShell>
   );
 }

@@ -422,37 +422,12 @@ impl FakePagerduty {
         self.inner.lock().unwrap().token_pages = pages;
     }
 
-    pub fn set_core_token_pages(&self, pages: Vec<Page>) {
-        self.inner.lock().unwrap().core_token_pages = pages;
-    }
-
-    pub fn set_reviews_token_pages(&self, pages: Vec<Page>) {
-        self.inner.lock().unwrap().reviews_token_pages = pages;
-    }
-
-    pub fn set_audit_token_pages(&self, pages: Vec<Page>) {
-        self.inner.lock().unwrap().audit_token_pages = pages;
-    }
-
     pub fn deny_reviews_scope(&self) {
         self.inner.lock().unwrap().deny_reviews_scope = true;
     }
 
     pub fn deny_audit_scope(&self) {
         self.inner.lock().unwrap().deny_audit_scope = true;
-    }
-
-    pub fn set_oncall_handoff(
-        &self,
-        handoff: DateTime<Utc>,
-        before_shift: Value,
-        after_shift: Value,
-    ) {
-        self.inner.lock().unwrap().oncall_handoff = Some(OncallHandoff {
-            handoff,
-            before_shift,
-            after_shift,
-        });
     }
 
     pub fn refuse_auth(&self) {
@@ -666,28 +641,6 @@ impl FakePagerduty {
                 None,
                 None,
             ))],
-        );
-    }
-
-    /// Serves a Free-tier account where core reads (Rules 1-2) succeed while Post-Incident Reviews
-    /// and Audit Trail return plan-gating HTTP 402 / code 2014 responses.
-    pub fn serve_plan_gated_free_tier(&self, now: DateTime<Utc>) {
-        self.serve_all_covered(now);
-        self.set(
-            REVIEWS_FIRST_PAGE,
-            vec![Page::pd_error(
-                StatusCode::PAYMENT_REQUIRED,
-                2014,
-                "Missing Account Ability: Post-Incident Reviews require a higher pricing plan",
-            )],
-        );
-        self.set(
-            AUDIT_RECORDS_FIRST_PAGE,
-            vec![Page::pd_error(
-                StatusCode::PAYMENT_REQUIRED,
-                2014,
-                "Missing Account Ability: Audit trail is not included in your plan",
-            )],
         );
     }
 

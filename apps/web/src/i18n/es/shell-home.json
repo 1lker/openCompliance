@@ -2074,6 +2074,8 @@
     "signInAgain": "Se cerrará su sesión a las {{time}}. Guarde su trabajo y vuelva a iniciar sesión.",
     "stay": "Mantener la sesión iniciada"
   },
+  "showMoreRows": "Mostrar {{value}} más",
+  "stepLate": "Con retraso",
   "feedback": {
     "title": "Enviar comentarios",
     "kind": "¿De qué se trata?",

@@ -2074,6 +2074,8 @@
     "signInAgain": "La sessione verrà chiusa alle {{time}}. Salvare il lavoro, poi accedere di nuovo.",
     "stay": "Rimani connesso"
   },
+  "showMoreRows": "Mostra altri {{value}}",
+  "stepLate": "In ritardo",
   "feedback": {
     "title": "Invia feedback",
     "kind": "Di cosa si tratta?",

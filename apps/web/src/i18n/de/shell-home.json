@@ -2034,6 +2034,8 @@
     "signInAgain": "Sie werden um {{time}} abgemeldet. Speichern Sie Ihre Arbeit und melden Sie sich dann erneut an.",
     "stay": "Angemeldet bleiben"
   },
+  "showMoreRows": "{{value}} weitere anzeigen",
+  "stepLate": "Verspätet",
   "feedback": {
     "title": "Feedback senden",
     "kind": "Worum geht es?",
