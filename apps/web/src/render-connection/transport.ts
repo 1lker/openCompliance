@@ -2,6 +2,7 @@ import { isConnectorHealth, isCoverageReasons, type WorkspaceAccess } from "../a
 import { requestControlPayload } from "../controls/transport";
 import type { components } from "../generated/schema";
 import { isNullableString, isNullableTimestamp, isRecord, isTimestamp } from "../shared/decoders";
+import { isPersonRef } from "../connector-screen/requests";
 
 export type RenderConnection = components["schemas"]["RenderConnection"];
 export type RenderConnectionDetails = components["schemas"]["RenderConnectionDetails"];
@@ -20,13 +21,6 @@ const plans = new Set<string>(["hobby", "pro", "scale", "enterprise", "unknown"]
 const outcomes = new Set<string>(["passed", "failed", "insufficient_evidence", "not_applicable"]);
 const failures = new Set<string>(["token_unreadable", "token_refused", "no_scope", "unavailable"]);
 const coverages = new Set<string>(["complete", "partial", "unknown"]);
-
-function isPersonRef(value: unknown): boolean {
-  return isRecord(value)
-    && typeof value.id === "string" && value.id.length > 0
-    && typeof value.displayName === "string"
-    && (value.active === undefined || typeof value.active === "boolean");
-}
 
 function isScope(value: unknown): value is RenderScope {
   return isRecord(value)

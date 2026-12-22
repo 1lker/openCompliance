@@ -1,4 +1,4 @@
-import { connectorCount, connectorText } from "../connectors/connectorText";
+import { connectorCount, connectorText, daysText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -34,11 +34,6 @@ const VAULT_STATE_LABELS: Readonly<Record<OnepasswordVaultState, string>> = {
   get suspended() { return connectorText("providers.onepassword.suspendedVault"); },
   get unknown() { return connectorText("providers.onepassword.vaultStateUnknown"); },
 };
-
-function daysText(days: number | null): string {
-  if (days === null) return connectorText("providers.common.notSet");
-  return connectorText("providers.common.days2", { count: days, amount: connectorCount(days) });
-}
 
 function rosterFactText(run: OnepasswordRun | null): string {
   if (!run) return connectorText("providers.common.readOnNextRun");

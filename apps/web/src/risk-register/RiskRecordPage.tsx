@@ -8,7 +8,6 @@ import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
-import { Text } from "@astryxdesign/core/Text";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import RecordComments from "../comments/RecordComments";
@@ -31,9 +30,10 @@ import RiskAcceptanceSection from "./RiskAcceptanceSection";
 import RiskDetails from "./RiskDetails";
 import RiskExceptions from "./RiskExceptions";
 import RiskHistory from "./RiskHistory";
+import { RiskRatingFact } from "./RiskRatingFact";
 import RiskVendorFindings from "./RiskVendorFindings";
 import { riskListHref, type RiskList, type RiskTab } from "./route";
-import { formatRatingPair, RiskStatusCell, RiskTreatmentCell } from "./riskStatus";
+import { RiskStatusCell, RiskTreatmentCell } from "./riskStatus";
 import TreatmentControls from "./TreatmentControls";
 import TreatmentItemsSection from "./TreatmentItemsSection";
 import type { Risk } from "./transport";
@@ -186,8 +186,6 @@ export default function RiskRecordPage({
     </TabList>
   );
 
-  const inherentRating = formatRatingPair(risk);
-  const residualRating = formatRatingPair(risk, "residual");
   const annexACodes = risk.annexACodes ?? [];
 
   const transition = isClosed ? onReopenRisk : onCloseRisk;
@@ -198,14 +196,10 @@ export default function RiskRecordPage({
         <MemberPerson person={risk.owner} operator={risk.ownerActive} />
       </MetadataListItem>
       <MetadataListItem label={t("risks.inherentRating")}>
-        <Text color={inherentRating ? "primary" : "secondary"}>
-          {inherentRating ?? t("risks.notAssessed")}
-        </Text>
+        <RiskRatingFact risk={risk} assessment="inherent" />
       </MetadataListItem>
       <MetadataListItem label={t("risks.residualRating")}>
-        <Text color={residualRating ? "primary" : "secondary"}>
-          {residualRating ?? t("risks.notAssessed")}
-        </Text>
+        <RiskRatingFact risk={risk} assessment="residual" />
       </MetadataListItem>
       <MetadataListItem label={t("risks.treatment")}>
         <RiskTreatmentCell risk={risk} />

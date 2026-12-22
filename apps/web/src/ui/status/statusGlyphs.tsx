@@ -11,6 +11,16 @@ function Glyph({ children }: { children: ReactNode }) {
 /** The sign's line, in the surface colour of whatever chip the mark stands on. */
 const sign = { fill: "none", stroke: "var(--oc-glyph-sign, var(--color-background-surface))", strokeWidth: 1.75, strokeLinecap: "round", strokeLinejoin: "round" } as const;
 
+/** A bar the level does not reach, faint so that the mark keeps one outline at every level. */
+const UNREACHED_OPACITY = 0.3;
+
+function levelBars(reached: 1 | 2 | 3) {
+  return [5, 9, 13].map((height, index) => (
+    <rect key={height} x={1.5 + index * 4.75} y={14.5 - height} width="3.5" height={height} rx="1.1"
+      opacity={index < reached ? undefined : UNREACHED_OPACITY} />
+  ));
+}
+
 export const statusGlyphs = {
   /** Good: a disc with a check. */
   "oc:glyphDone": <Glyph><circle cx="8" cy="8" r="7" /><path d="m5 8.3 2.1 2.1L11 6" {...sign} /></Glyph>,
@@ -41,4 +51,8 @@ export const statusGlyphs = {
       <path d="M6.2 6.3a1.85 1.85 0 1 1 2.7 1.6c-.6.3-.9.6-.9 1.2M8 11.4v.01" {...sign} />
     </Glyph>
   ),
+  /** A level, not a state: three rising bars, as many of them full as the level is high. */
+  "oc:glyphLevelLow": <Glyph>{levelBars(1)}</Glyph>,
+  "oc:glyphLevelMedium": <Glyph>{levelBars(2)}</Glyph>,
+  "oc:glyphLevelHigh": <Glyph>{levelBars(3)}</Glyph>,
 } as const;

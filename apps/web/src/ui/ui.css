@@ -1391,17 +1391,6 @@ form:has(.oc-selection-footer) input[type="checkbox"] {
   padding-block: var(--spacing-2);
 }
 
-.oc-wrap-button {
-  block-size: auto;
-  min-block-size: 0;
-  padding-block: var(--spacing-2);
-  justify-content: flex-start;
-  text-align: start;
-  white-space: normal;
-  max-inline-size: 100%;
-  overflow-wrap: anywhere;
-}
-
 .oc-row-trigger:is(:hover, :active, [data-astryx-press="on"]) {
   --color-text-secondary: var(--color-text-gray);
 }
@@ -1770,6 +1759,18 @@ textarea::placeholder {
   text-align: center;
   user-select: none;
   pointer-events: none;
+}
+
+/* A person beside other facts: the initials are higher than a line of text, so the line's facts share one middle line. */
+.oc-facts-line:has(> .oc-fact .oc-person):not(.oc-list-row-meta *),
+.oc-facts-line:not(.oc-list-row-meta *) > .oc-fact .oc-person {
+  align-items: center;
+}
+
+.oc-facts-line:not(.oc-list-row-meta *) > .oc-fact:has(.oc-person)::before {
+  inset-block: 0;
+  display: grid;
+  align-content: center;
 }
 
 .oc-fact-mark {
@@ -2175,7 +2176,6 @@ a:has(.oc-break-at-separators) {
   /* An `ActionLink` that goes somewhere is a link inside the span that carries its mark, which the rule above leaves at
    * its line; it is a button-shaped step, so it takes the touch target as its `onClick` twin does. */
   .oc-row-trigger,
-  .oc-wrap-button,
   .oc-action-link > a[href] {
     min-block-size: var(--spacing-11);
   }
@@ -3088,19 +3088,6 @@ a:has(.oc-break-at-separators) {
   display: flex;
   flex-direction: column;
   gap: var(--spacing-2);
-  min-inline-size: 0;
-}
-
-/* A segmented bar's legend key: a short piece of the same fill as its part of the bar, so key and part always match. */
-.oc-segment-key {
-  display: inline-block;
-  flex: none;
-  inline-size: var(--spacing-4);
-  overflow: hidden;
-}
-
-/* A solid bar's fill shrinks to its part, however small, instead of keeping the progress bar's own minimum width. */
-.oc-segment-fill {
   min-inline-size: 0;
 }
 
