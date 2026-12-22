@@ -283,6 +283,7 @@ function enhancePopoverFilter(child: ReactNode): ReactNode {
     const patch: Partial<MultiSelectorProps> = {
       isLabelHidden: false,
       width: "100%",
+      placeholder: translate("any"),
     };
     if (props.formatValue === undefined && (props.triggerDisplay === undefined || props.triggerDisplay === "count")) {
       patch.formatValue = formatMultiFilterValue;

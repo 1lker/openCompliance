@@ -112,15 +112,17 @@
 
 /*
  * Astryx's own `EmptyState` draws the same tile from the stylesheet, so both read as one state. The glyph is an image,
- * which cannot follow the theme's ink, so it takes one middle grey that reads on the tile in light and in dark.
+ * which cannot follow the theme's ink, so it takes one middle grey that reads on the tile in light and in dark. It is a
+ * file of the app, never a `data:` image: the server's Content-Security-Policy refuses those. A state that brings its
+ * own mark (`FullPageState`'s 404) keeps that one.
  */
-.astryx-empty-state::before {
+.astryx-empty-state:not(.oc-full-page-state *)::before {
   content: "";
   flex: none;
   inline-size: var(--spacing-10);
   block-size: var(--spacing-10);
   border-radius: var(--oc-radius-menu);
-  background: var(--oc-gray-a3) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23807e78' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 12h-6l-2 3h-4l-2-3H2'/%3E%3Cpath d='M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z'/%3E%3C/svg%3E") center / var(--spacing-5) no-repeat;
+  background: var(--oc-gray-a3) url("./empty-state.svg?no-inline") center / var(--spacing-5) no-repeat;
 }
 
 :where(.oc-region:not([data-title-hidden="true"]), .oc-detail-pane, dialog, [role="dialog"], [popover], .oc-panel, .oc-panel-card, .oc-record-properties, .oc-home-card, .oc-home-panel, .astryx-card, .oc-form-section) .astryx-empty-state.astryx-empty-state::before {
