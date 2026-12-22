@@ -668,5 +668,32 @@
   "impact5": "Grave",
   "tierScopeHint": "El nivel determina la frecuencia de revisión del proveedor y lo que debe examinarse.",
   "treatmentAndResidualRisk": "Tratamiento y riesgo residual",
-  "result": "Resultado"
+  "result": "Resultado",
+  "opening": {
+    "reviewOverdue": "Su revisión vencía el {{date}}.",
+    "reviewDueSoon": "Su próxima revisión vence el {{date}}.",
+    "certificateExpired": "Su certificado caducó el {{date}}.",
+    "noAgreement": "Recibe datos personales y no consta ningún contrato de encargo del tratamiento.",
+    "reviewedContinue": "La última revisión, del {{date}}, decidió continuar con este proveedor.",
+    "reviewedConditions": "La última revisión, del {{date}}, decidió continuar con condiciones.",
+    "reviewedEnd": "La última revisión, del {{date}}, decidió poner fin a la relación.",
+    "reviewed": "Este proveedor se revisó por última vez el {{date}}.",
+    "notReviewed": "Este proveedor aún no se ha revisado.",
+    "ended": "La relación con este proveedor terminó el {{date}}.",
+    "endedUndated": "La relación con este proveedor ha terminado.",
+    "dataUnknown": "No consta qué ocurrió con sus datos.",
+    "noTier": "Este proveedor aún no tiene nivel.",
+    "tierWhy": "El nivel determina con qué frecuencia se revisa.",
+    "findingsOverdue_one": "{{value}} hallazgo de sus últimas revisiones está vencido.",
+    "findingsOverdue_many": "{{value}} hallazgos de sus últimas revisiones están vencidos.",
+    "findingsOverdue_other": "{{value}} hallazgos de sus últimas revisiones están vencidos.",
+    "findingsOpen_one": "{{value}} hallazgo de sus últimas revisiones sigue abierto.",
+    "findingsOpen_many": "{{value}} hallazgos de sus últimas revisiones siguen abiertos.",
+    "findingsOpen_other": "{{value}} hallazgos de sus últimas revisiones siguen abiertos.",
+    "steps": "Recorrido hasta ahora",
+    "overdueFindings": "Hallazgos vencidos",
+    "openFindings": "Hallazgos abiertos",
+    "closedFindings": "Hallazgos cerrados",
+    "late": "Vencida"
+  }
 }

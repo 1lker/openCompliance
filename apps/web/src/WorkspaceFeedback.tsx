@@ -175,7 +175,7 @@ const skeletonKind: Record<WorkspaceView, SkeletonLayout> = {
   "risk-register": { kind: "register", filters: 4, recordOutcome: true, headerActions: { manager: ["secondary", "icon", "primary"] } },
   people: { kind: "register", toolbar: "tabs" },
   incidents: { kind: "register", recordSummary: true, headerActions: { manager: ["icon", "primary"] } },
-  vendors: { kind: "register" },
+  vendors: { kind: "register", recordOutcome: true },
   changes: { kind: "register", toolbar: "filters" },
   "applicability-statements": { kind: "register" },
   policies: { kind: "register", headerActions: { manager: ["secondary", "icon", "primary"], everyone: ["icon"] } },
