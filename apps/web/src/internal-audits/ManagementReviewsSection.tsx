@@ -292,6 +292,14 @@ export default function ManagementReviewsSection({
     ),
   }];
 
+  const factHeaders = [
+    { key: "id", label: t("referenceColumn") },
+    { key: "topics", label: t("topicsColumn") },
+    { key: "attendees", label: t("attendees") },
+    { key: "date", label: t("dateColumn") },
+    { key: "status", label: t("status") },
+  ];
+
   const hasFilters = route.status.length > 0 || Boolean(route.q.trim());
   const statusSummary = !list.loaded
     ? t("loadingManagementReviews")
@@ -308,6 +316,7 @@ export default function ManagementReviewsSection({
         isLabelHidden
         placeholder={t("searchReviews")}
         type="search"
+        startIcon="search"
         value={route.q}
         onChange={(q) => onNavigate({ q, page: 1, before: null }, true)}
       />
@@ -362,6 +371,7 @@ export default function ManagementReviewsSection({
                 data={list.items}
                 idKey="id"
                 columns={columns}
+                factHeaders={factHeaders}
                 isOneColumnList
                 recentlySavedRowId={recentlySavedRowId}
                 onRecentlySavedEnd={onRecentlySavedEnd}
