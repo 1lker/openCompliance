@@ -102,7 +102,8 @@ function isCounts(value: unknown): value is CustomResultCounts {
 
 function isCustomEntry(value: unknown): value is CustomCatalogEntry {
   return isRecord(value) && isDefinition(value.rule)
-    && (value.state === "reported" || value.state === "not_reported" || value.state === "retired")
+    && (value.state === "reported" || value.state === "not_reported" || value.state === "source_disconnected"
+      || value.state === "retired")
     && isNullableTimestamp(value.latestReportedAt)
     && isCounts(value.results);
 }
