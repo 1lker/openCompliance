@@ -4,6 +4,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Text } from "@astryxdesign/core/Text";
 import { DividerRows, EmptyState as SearchEmpty, FilterBar, InlineFact, InlineFacts, ItemLines } from "../../ui/layout";
+import { Mark } from "../../ui/marks/Mark";
 import { Region } from "../../ui/Region";
 import { FrameworkStatusText } from "../TrustStatus";
 import { groupTrustFrameworks } from "./frameworkGroups";
@@ -54,17 +55,18 @@ export default function FrameworksSection({
             const certificate = titleOf(framework.certificateId);
             const parts = framework.parts.length > 0 ? framework.parts.join(", ") : undefined;
             return (
-              <ItemLines
-                key={framework.key}
-                lead={<Text><bdi>{framework.name}</bdi></Text>}
-                supporting={framework.status || certificate || parts ? (
-                  <InlineFacts>
-                    {parts && <InlineFact>{parts}</InlineFact>}
-                    {framework.status && <InlineFact><FrameworkStatusText state={framework.status} /></InlineFact>}
-                    {certificate && <InlineFact><bdi>{certificate}</bdi></InlineFact>}
-                  </InlineFacts>
-                ) : undefined}
-              />
+              <Mark key={framework.key} kind="framework" id={framework.mark} size="lg">
+                <ItemLines
+                  lead={<Text><bdi>{framework.name}</bdi></Text>}
+                  supporting={framework.status || certificate || parts ? (
+                    <InlineFacts>
+                      {parts && <InlineFact>{parts}</InlineFact>}
+                      {framework.status && <InlineFact><FrameworkStatusText state={framework.status} /></InlineFact>}
+                      {certificate && <InlineFact><bdi>{certificate}</bdi></InlineFact>}
+                    </InlineFacts>
+                  ) : undefined}
+                />
+              </Mark>
             );
           })}
         </DividerRows>

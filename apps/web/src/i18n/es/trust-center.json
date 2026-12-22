@@ -234,7 +234,7 @@
     "hint": "Presentación y aspecto del Centro de confianza público.",
     "heading": "Encabezado público",
     "design": "Diseño",
-    "designHint": "Todos los diseños muestran las mismas secciones. Solo cambian el lugar de los enlaces y el marco de las secciones.",
+    "designHint": "Todos los diseños muestran las mismas secciones en el mismo orden. Solo cambian la disposición y el aspecto.",
     "accent": "Color de énfasis",
     "colour": "Los botones, enlaces e indicadores de foco de la página pública usarán este color.",
     "icon": "Icono del sitio",
@@ -415,6 +415,8 @@
   "retry": "Volver a intentar",
   "visibility": {
     "title": "Visibilidad",
+    "sectionsTitle": "Secciones de la página",
+    "intakeTitle": "Lo que pueden enviar los visitantes",
     "public": "Centro de confianza público",
     "hidden": "Si lo oculta, los enlaces privados seguirán funcionando hasta que caduquen o se revoquen.",
     "index": "Indexación en buscadores",

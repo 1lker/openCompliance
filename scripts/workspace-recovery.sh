@@ -982,56 +982,71 @@ run_pg_dump() {
     esac
 }
 
+# The tables that name a file in the evidence store: the tables of the view
+# evidence_object_references. A dump from an older version may lack some of them.
+evidence_tables='--table=github_change_captures --table=evidence_document_versions
+    --table=external_finding_report_files --table=training_material_files
+    --table=record_comment_files --table=prowler_scan_imports --table=evidence_redactions
+    --table=signing_requests --table=signing_outcomes'
+
+# Prints the digest of every file the dump still needs. A row with tombstoned_at set
+# keeps its digest, but retention or an erasure has deleted its file.
 capture_digests() {
     awk_prog='
-        /^COPY public\.(github_change_captures|evidence_document_versions|external_finding_report_files|record_comment_files|prowler_scan_imports) \(/ {
-            if ($0 ~ /^COPY public\.github_change_captures /) {
-                wanted = "artifact_digest"
-            } else if ($0 ~ /^COPY public\.prowler_scan_imports /) {
-                wanted = "source_sha256"
-            } else {
-                wanted = "content_digest"
-            }
+        BEGIN {
+            wanted["github_change_captures"] = "artifact_digest"
+            wanted["evidence_document_versions"] = "content_digest"
+            wanted["external_finding_report_files"] = "content_digest"
+            wanted["training_material_files"] = "content_digest"
+            wanted["record_comment_files"] = "content_digest"
+            wanted["prowler_scan_imports"] = "source_sha256"
+            wanted["evidence_redactions"] = "redacted_content_digest"
+            wanted["signing_requests"] = "source_hash"
+            wanted["signing_outcomes"] = "file_hash"
+        }
+        !in_copy && /^COPY public\.[a-z_]+ \(/ {
+            table = $0
+            sub(/^COPY public\./, "", table)
+            sub(/ .*$/, "", table)
             column_list = $0
-            sub(/^.*\(/, "", column_list)
+            sub(/^[^(]*\(/, "", column_list)
             sub(/\).*$/, "", column_list)
             count = split(column_list, columns, ", ")
-            for (i = 1; i <= count; i++) if (columns[i] == wanted) field = i
+            in_copy = 1
+            field = 0
+            deleted = 0
+            for (i = 1; i <= count; i++) {
+                if (columns[i] == wanted[table]) field = i
+                if (columns[i] == "tombstoned_at") deleted = i
+            }
             next
         }
-        $0 == "\\." { field = 0 }
-        field && $field != "\\N" {
+        $0 == "\\." { in_copy = 0; field = 0 }
+        field && $field != "\\N" && (!deleted || $deleted == "\\N") {
             if (length($field) != 64 || $field ~ /[^0-9a-f]/) exit 1
             print $field
         }
     '
+    # The table options are split into words on purpose.
+    # shellcheck disable=SC2086
     case "$pg_client" in
         bundled_container)
             docker exec -i --user postgres "$database_container" sh -ec '
                 set -o pipefail
-                pg_restore --format=custom --data-only --table=github_change_captures \
-                    --table=evidence_document_versions --table=external_finding_report_files \
-                    --table=record_comment_files --table=prowler_scan_imports \
-                    --file=- | awk -F "\t" "$1"
-            ' sh "$awk_prog" <"$archive"
+                pg_restore --format=custom --data-only $2 --file=- | awk -F "\t" "$1"
+            ' sh "$awk_prog" "$evidence_tables" <"$archive"
             ;;
         host)
             data_sql="$work_dir/evidence_refs.sql"
-            pg_restore --format=custom --data-only --table=github_change_captures \
-                --table=evidence_document_versions --table=external_finding_report_files \
-                --table=record_comment_files --table=prowler_scan_imports \
-                --file="$data_sql" "$archive"
+            pg_restore --format=custom --data-only $evidence_tables --file="$data_sql" "$archive"
             awk -F "\t" "$awk_prog" <"$data_sql"
             rm -f "$data_sql"
             ;;
         docker_postgres)
             pg_docker_exec sh -ec '
                 set -o pipefail
-                pg_restore --format=custom --data-only --table=github_change_captures \
-                    --table=evidence_document_versions --table=external_finding_report_files \
-                    --table=record_comment_files --table=prowler_scan_imports \
-                    --file=- | awk -F "\t" "$1"
-            ' sh "$awk_prog" <"$archive"
+                pg_restore --format=custom --data-only $2 --file=- | awk -F "\t" "$1"
+            ' sh "$awk_prog" "$evidence_tables" <"$archive"
             ;;
     esac
 }

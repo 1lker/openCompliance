@@ -8,9 +8,13 @@ import type { PublicFramework } from "./types";
 
 /**
  * Public tiles of the frameworks this organization runs its compliance program against, each with its emblem, the
- * status it states and the published document that proves it.
+ * status it states and the published document that proves it: a link that downloads it, or asks for it.
  */
-export function PublicFrameworksSection({ frameworks }: { frameworks: readonly PublicFramework[] }) {
+export function PublicFrameworksSection({ frameworks, onRequestAccess }: {
+  frameworks: readonly PublicFramework[];
+  /** Opens the access form with a document chosen. */
+  onRequestAccess: (documentIds: readonly string[]) => void;
+}) {
   const { t } = useTranslation("trust-center");
   return (
     <PublicSection
@@ -20,19 +24,33 @@ export function PublicFrameworksSection({ frameworks }: { frameworks: readonly P
       description={t("visitor.standards")}
     >
       <PublicTileGrid aria-label={t("framework.title")}>
-        {frameworks.map((framework, index) => (
+        {frameworks.map(({ certificate, ...framework }, index) => (
           <PublicFrameworkTile
             key={`${index}:${framework.name}`}
             emblem={<MarkEmblem kind="framework" id={framework.mark} />}
             name={<bdi>{framework.name}</bdi>}
             status={framework.status ? <FrameworkStatusText state={framework.status} /> : undefined}
-            proof={framework.certificate ? (
-              framework.certificate.downloadPath ? (
-                <TextLink href={framework.certificate.downloadPath} aria-label={t("downloadTitle", { title: framework.certificate.title })}>
-                  <bdi>{framework.certificate.title}</bdi>
+            proof={certificate ? (
+              certificate.downloadPath ? (
+                <TextLink href={certificate.downloadPath} aria-label={t("downloadTitle", { title: certificate.title })}>
+                  <bdi>{certificate.title}</bdi>
                 </TextLink>
               ) : (
-                <Trans t={t} i18nKey="visitor.onRequest" components={{ title: <bdi>{framework.certificate.title}</bdi> }} />
+                <Trans
+                  t={t}
+                  i18nKey="visitor.onRequest"
+                  components={{
+                    title: (
+                      <TextLink
+                        as="button"
+                        aria-label={t("visitor.requestDocument", { title: certificate.title })}
+                        onClick={() => onRequestAccess([certificate.id])}
+                      >
+                        <bdi>{certificate.title}</bdi>
+                      </TextLink>
+                    ),
+                  }}
+                />
               )
             ) : undefined}
           />

@@ -1,0 +1,52 @@
+import type { AccessReview, AccessReviewAccount } from "./transport";
+
+/**
+ * How far a role reaches: `high` where the system's own role model says it can change everything or who has access,
+ * `usual` where it names a role that cannot, and `unknown` where a name is all there is (a group, a custom role, a
+ * pasted list). A name is never read for words such as "admin": "Read-only administrators" would count as high.
+ */
+export type RoleReach = "high" | "usual" | "unknown";
+
+/**
+ * The Microsoft Entra built-in roles Microsoft labels as privileged, by their names in
+ * learn.microsoft.com/entra/identity/role-based-access-control/permissions-reference (read 22 December 2026).
+ */
+const ENTRA_PRIVILEGED = [
+  "Agent ID Administrator", "AI Administrator", "AI Reader", "Application Administrator", "Application Developer",
+  "Attribute Provisioning Administrator", "Attribute Provisioning Reader", "Authentication Administrator",
+  "Authentication Extensibility Administrator", "Authentication Extensibility Password Administrator",
+  "B2C IEF Keyset Administrator", "Cloud Application Administrator", "Cloud Device Administrator",
+  "Conditional Access Administrator", "Directory Writers", "Domain Name Administrator", "Entra SOC Identity Responder",
+  "External Identity Provider Administrator", "Global Administrator", "Global Reader", "Helpdesk Administrator",
+  "Hybrid Identity Administrator", "Identity Governance Administrator", "Intune Administrator",
+  "Lifecycle Workflows Administrator", "Partner Tier1 Support", "Partner Tier2 Support", "Password Administrator",
+  "Privileged Authentication Administrator", "Privileged Role Administrator", "Security Administrator",
+  "Security Operator", "Security Reader", "Tenant Governance Administrator", "User Administrator",
+] as const;
+
+/** The names each connector reports whose reach is known; every other system reports group or project names only. */
+const KNOWN_ROLES: Readonly<Record<string, { high: readonly string[]; usual: readonly string[] }>> = {
+  github: { high: ["Owner"], usual: ["Member", "Outside collaborator"] },
+  google_workspace: { high: ["Super admin"], usual: ["User"] },
+  slack: { high: ["Owner", "Admin"], usual: ["Member"] },
+  entra: { high: ENTRA_PRIVILEGED, usual: ["Member", "Guest"] },
+};
+
+/** This workspace's own roles; a custom role follows them behind a marker and its reach is not known here. */
+const WORKSPACE_ROLES = {
+  high: ["Administrator"],
+  usual: ["Compliance manager", "Control owner", "Contributor", "Approver", "Reviewer", "Tester", "Participant"],
+};
+const CUSTOM_ROLE = ", custom: ";
+
+export function roleReach(account: AccessReviewAccount, source: AccessReview["source"]): RoleReach {
+  const isWorkspace = source === "workspace_members" && !account.serviceAccount;
+  const known = isWorkspace ? WORKSPACE_ROLES : account.provider ? KNOWN_ROLES[account.provider] : undefined;
+  const names = isWorkspace
+    ? (account.role ?? "").split(CUSTOM_ROLE)[0]!.split(", ").filter(Boolean)
+    : [account.role, ...(account.groups ?? [])].filter((name): name is string => Boolean(name));
+  if (!known || names.length === 0) return "unknown";
+  if (names.some((name) => known.high.includes(name))) return "high";
+  if (isWorkspace && account.role?.includes(CUSTOM_ROLE)) return "unknown";
+  return names.every((name) => known.usual.includes(name)) ? "usual" : "unknown";
+}
