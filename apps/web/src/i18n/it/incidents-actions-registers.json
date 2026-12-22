@@ -145,6 +145,7 @@
   "moreActionsFor": "Altre azioni per {{name}}",
   "review": "Riesame <date/>",
   "seen": "Rilevata <date/>",
+  "lastSeen": "Ultimo rilevamento",
   "ofAssets": "{{matching}} risorse su {{total}}",
   "assetCount_one": "{{matching}} risorsa",
   "assetCount_many": "{{matching}} risorse",

@@ -144,6 +144,7 @@
   "moreActionsFor": "{{name}} için diğer işlemler",
   "review": "Gözden geçirme <date/>",
   "seen": "Son görülme <date/>",
+  "lastSeen": "Son görülme",
   "ofAssets": "{{total}} varlıktan {{matching}} tanesi",
   "assetCount_one": "{{matching}} varlık",
   "assetCount_other": "{{matching}} varlık",

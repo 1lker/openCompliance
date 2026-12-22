@@ -144,6 +144,7 @@
   "moreActionsFor": "Meer acties voor {{name}}",
   "review": "Beoordeling <date/>",
   "seen": "Gezien op <date/>",
+  "lastSeen": "Laatst gezien",
   "ofAssets": "{{matching}} van {{total}} bedrijfsmiddelen",
   "assetCount_one": "{{matching}} bedrijfsmiddel",
   "assetCount_other": "{{matching}} bedrijfsmiddelen",
