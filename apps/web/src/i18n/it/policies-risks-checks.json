@@ -2157,6 +2157,7 @@
     "listed_other": "{{value}} elementi, raccolti <date/>",
     "noSources": "Nessuna fonte collegata da testare",
     "noSourcesHint": "Collega una fonte che elenca repository, account, risorse cloud o dispositivi.",
+    "connection": "Connessione",
     "sourceDisconnected": "La fonte di questo test non è collegata",
     "sourceDisconnectedHint": "Collegala e attendi una raccolta per modificare il test.",
     "openConnectors": "Apri connettori",

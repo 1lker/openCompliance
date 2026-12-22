@@ -52,6 +52,7 @@ import type {
   DsrSettings,
   DsrVerificationStatus,
 } from "./types";
+import { focusFirstInvalidNextFrame } from "../shared/formFocus";
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const WHOLE_NUMBER_RE = /^[0-9]+$/;
@@ -62,14 +63,6 @@ function isIsoDate(value: string): boolean {
 
 function asIsoDate(value: string): ISODateString | undefined {
   return isIsoDate(value) ? (value as ISODateString) : undefined;
-}
-
-function focusFirstInvalid(form: HTMLFormElement | null) {
-  if (!form) return;
-  requestAnimationFrame(() => {
-    const target = form.querySelector<HTMLElement>("[aria-invalid='true'], [data-invalid='true']");
-    target?.focus();
-  });
 }
 
 function useDialogMutation(onAccessChange: (error?: ApiError) => void) {
@@ -168,7 +161,7 @@ function VerifyIdentityDialogBody({ access, request, onClose, onSaved, onAccessC
   function submit() {
     setSubmitted(true);
     if (verifiedDateError) {
-      focusFirstInvalid(formRef.current);
+      focusFirstInvalidNextFrame(formRef.current);
       return;
     }
     void mutation.run(
@@ -276,7 +269,7 @@ function PauseClockDialogBody({ access, request, onClose, onSaved, onAccessChang
   function submit() {
     setSubmitted(true);
     if (dateError) {
-      focusFirstInvalid(formRef.current);
+      focusFirstInvalidNextFrame(formRef.current);
       return;
     }
     void mutation.run(
@@ -369,7 +362,7 @@ function ResumeClockDialogBody({ access, request, onClose, onSaved, onAccessChan
   function submit() {
     setSubmitted(true);
     if (dateError) {
-      focusFirstInvalid(formRef.current);
+      focusFirstInvalidNextFrame(formRef.current);
       return;
     }
     void mutation.run(
@@ -477,7 +470,7 @@ function ExtendDeadlineDialogBody({ access, request, onClose, onSaved, onAccessC
   function submit() {
     setSubmitted(true);
     if (additionalMonths === null || reasonError || dateError) {
-      focusFirstInvalid(formRef.current);
+      focusFirstInvalidNextFrame(formRef.current);
       return;
     }
     void mutation.run(
@@ -658,7 +651,7 @@ function RecordOutcomeDialogBody({ access, request, onClose, onSaved, onAccessCh
   function submit() {
     setSubmitted(true);
     if (closureBlocked || outcome === null || dateError || refusalError || art19DateError) {
-      focusFirstInvalid(formRef.current);
+      focusFirstInvalidNextFrame(formRef.current);
       return;
     }
     void mutation.run(
@@ -937,7 +930,7 @@ function DsrSettingsDialogBody({ access, settings, onClose, onSaved, onAccessCha
   function submit() {
     setSubmitted(true);
     if (retentionError) {
-      focusFirstInvalid(formRef.current);
+      focusFirstInvalidNextFrame(formRef.current);
       return;
     }
     void mutation.run(

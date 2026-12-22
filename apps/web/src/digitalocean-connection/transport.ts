@@ -3,6 +3,7 @@ import { requestControlPayload } from "../controls/transport";
 import type { components } from "../generated/schema";
 import { ApiError } from "../shared/apiError";
 import { isNullableString, isNullableTimestamp, isRecord, isTimestamp } from "../shared/decoders";
+import { isPersonRef } from "../connector-screen/requests";
 
 export type DigitaloceanConnection = components["schemas"]["DigitaloceanConnection"];
 export type DigitaloceanConnectionDetails = components["schemas"]["DigitaloceanConnectionDetails"];
@@ -24,14 +25,6 @@ const outcomes = new Set<string>(["passed", "failed", "insufficient_evidence", "
 const failures = new Set<string>(["token_unreadable", "token_refused", "no_scope", "unavailable"]);
 const triggers = new Set<string>(["scheduled", "manual"]);
 const coverages = new Set<string>(["complete", "partial", "unknown"]);
-
-function isPersonRef(value: unknown): boolean {
-  return isRecord(value)
-    && typeof value.id === "string"
-    && value.id.length > 0
-    && typeof value.displayName === "string"
-    && (value.active === undefined || typeof value.active === "boolean");
-}
 
 function isTargetMismatch(value: unknown): value is DigitaloceanTargetMismatch {
   return isRecord(value)

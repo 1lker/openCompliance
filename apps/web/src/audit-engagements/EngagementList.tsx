@@ -195,6 +195,7 @@ export function EngagementList({
     { key: "progress", label: auditT("reviewProgress") },
     ...(showsFollowUps ? [{ key: "followUps", label: auditT("plan.followUps") }] : []),
     ...(showsAccessEnd ? [{ key: "access", label: auditT("access") }] : []),
+    { key: "status", label: auditT("status") },
   ];
   const columns: TableColumn<AuditEngagement>[] = [
     {

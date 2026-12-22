@@ -443,6 +443,25 @@ impl DirectoryGrant {
             .await
     }
 
+    /// Read only the directory user listing for the people list.
+    pub async fn people(
+        self,
+        directory: &Directory,
+        customer: &str,
+    ) -> Result<Vec<super::users::Person>, SourceError> {
+        if !super::valid_customer(customer) {
+            return Err(SourceError::Configuration);
+        }
+        let auth = super::bearer(self.0.secret())?;
+        directory
+            .list_people(
+                customer,
+                &auth,
+                tokio::time::Instant::now() + super::COLLECTION_TIMEOUT,
+            )
+            .await
+    }
+
     pub async fn collect(
         self,
         directory: &Directory,

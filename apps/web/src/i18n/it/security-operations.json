@@ -555,6 +555,7 @@
     "secretScanningOff": "Secret scanning disattivato",
     "incompleteCoverage": "Copertura incompleta",
     "disconnected": "{{provider}} non è collegato",
+    "disconnectedSince": "Dal <date/>",
     "sharedEvidence": "Evidenze condivise",
     "openSettings": "Apri impostazioni del test",
     "openCheck": "Apri controllo",

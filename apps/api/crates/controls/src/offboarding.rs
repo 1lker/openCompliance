@@ -49,6 +49,7 @@ use axum::{
     response::Response,
 };
 use chrono::{DateTime, Datelike, Days, NaiveDate, NaiveTime, Utc};
+use open_compliance_connectors::people_source;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgConnection, PgPool};
@@ -529,17 +530,24 @@ fn parse_leaver_key(key: &str) -> Option<(u8, &str)> {
     (order <= 3 && !person.is_empty()).then_some((order, person))
 }
 
-/// The HR person IDs a directory person's external reference can appear under in a run: the
-/// namespaced `provider:id` of a composed roster and the bare ID of a single-source one.
-fn hr_person_ids(external_ref: &str) -> Vec<String> {
-    let mut ids = vec![external_ref.to_owned()];
-    if let Some((provider, id)) = external_ref.split_once(':')
-        && matches!(provider, "rippling" | "bamboohr" | "deel" | "personio")
-        && !id.is_empty()
-    {
-        ids.push(id.to_owned());
+impl DepartureRow {
+    /// The IDs the person can appear under in a run: the namespaced `provider:id` of a composed
+    /// roster, the bare ID of a single-source one, and the account the identity provider lists
+    /// for someone who left under an earlier source.
+    fn roster_ids(&self) -> BTreeSet<String> {
+        let mut ids: BTreeSet<String> = self.account_ids.iter().cloned().collect();
+        if let Some(external_ref) = &self.external_ref {
+            ids.insert(external_ref.clone());
+            if let Some((provider, id)) = external_ref.split_once(':')
+                && (matches!(provider, "rippling" | "bamboohr" | "deel" | "personio")
+                    || Provider::parse(provider).is_some_and(people_source::is_provider))
+                && !id.is_empty()
+            {
+                ids.insert(id.to_owned());
+            }
+        }
+        ids
     }
-    ids
 }
 
 #[derive(FromRow)]
@@ -695,7 +703,11 @@ struct DepartureRow {
     id: i64,
     person_id: i64,
     member_id: Option<String>,
+    /// The reference the person had when they left.
     external_ref: Option<String>,
+    /// The accounts the identity provider the people come from lists for a person who left under
+    /// another source, by ID.
+    account_ids: Vec<String>,
     display_name: String,
     email: Option<String>,
     department: Option<String>,
@@ -705,7 +717,21 @@ struct DepartureRow {
 }
 
 const DEPARTURE_SELECT: &str = "SELECT departure.id, departure.person_id, person.member_id,
-            person.external_ref, person.display_name, person.email, person.department,
+            COALESCE(departure.roster_ref, person.external_ref) AS external_ref,
+            person.display_name, person.email, person.department,
+            ARRAY(SELECT account.account_id FROM people_source_accounts account
+                  WHERE account.workspace_id = person.workspace_id
+                    AND lower(account.email) = lower(person.email)
+                    -- Not an account of someone who had the address before or was given it since.
+                    AND NOT starts_with(
+                        COALESCE(departure.roster_ref, person.external_ref, ''),
+                        account.provider || ':')
+                    AND (account.created_on IS NULL OR account.created_on <= departure.left_on)
+                    AND NOT EXISTS (
+                        SELECT 1 FROM policy_directory_people other
+                        WHERE other.workspace_id = person.workspace_id AND other.id <> person.id
+                          AND other.external_ref = account.provider || ':' || account.account_id)
+                 ) AS account_ids,
             departure.left_on, departure.left_at, departure.reason
      FROM policy_directory_person_departures departure
      JOIN policy_directory_people person
@@ -931,11 +957,8 @@ async fn hits(
     let mut keys = Vec::new();
     let mut since = Vec::new();
     for departure in departures {
-        let Some(external_ref) = departure.external_ref.as_deref() else {
-            continue;
-        };
         let start = day_start(departure.left_on);
-        for id in hr_person_ids(external_ref) {
+        for id in departure.roster_ids() {
             for order in 0..=3 {
                 keys.push(leaver_key(order, &id));
                 since.push(start);
@@ -1100,10 +1123,7 @@ async fn evidence(
     // Which departure each looked-up key belongs to.
     let mut owners: BTreeMap<(String, DateTime<Utc>), Vec<i64>> = BTreeMap::new();
     for departure in departures {
-        let Some(external_ref) = departure.external_ref.as_deref() else {
-            continue;
-        };
-        for id in hr_person_ids(external_ref) {
+        for id in departure.roster_ids() {
             owners
                 .entry((id, day_start(departure.left_on)))
                 .or_default()

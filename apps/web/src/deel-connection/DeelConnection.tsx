@@ -10,7 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { intervalText } from "../connectors/ScheduleDialog";
 import { ApiError } from "../shared/apiError";
-import type { CoverageReason, TestCatalogEntry, TestScopeState } from "../test-catalog/transport";
+import type { CoverageReason, TestCatalogEntry } from "../test-catalog/transport";
 import { DateText } from "../ui/DateText";
 import { ContentStack, Facts } from "../ui/layout";
 import type { CheckResult } from "../ui/status/CheckResultBadge";
@@ -30,6 +30,7 @@ import {
   type DeelConnection as Connection,
   type DeelRun,
 } from "./transport";
+import { latestScope, timestampMs } from "../connectors/latestScope";
 
 const GOOGLE_LEAVERS_RULE_ID = "google-workspace.leavers-suspended";
 const SLACK_LEAVERS_RULE_ID = "slack.leavers-deactivated";
@@ -78,16 +79,6 @@ const COVERAGE_KINDS: Record<DeelRun["assessment"]["coverage"], Coverage> = {
   partial: "partial",
   unknown: "not_assessed",
 };
-
-function timestampMs(value: string): number {
-  const parsed = Date.parse(value);
-  return Number.isNaN(parsed) ? Number.NEGATIVE_INFINITY : parsed;
-}
-
-function latestScope(entry: TestCatalogEntry | undefined): TestScopeState | undefined {
-  if (!entry || entry.scopes.length === 0) return undefined;
-  return [...entry.scopes].sort((a, b) => timestampMs(a.checkedAt) - timestampMs(b.checkedAt)).at(-1);
-}
 
 function buildTestRows(
   connection: Connection,

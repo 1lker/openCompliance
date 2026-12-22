@@ -140,7 +140,79 @@ fn user_ids(ids: Vec<String>) -> Result<BTreeSet<String>, SourceError> {
     Ok(ids.into_iter().collect())
 }
 
+/// The fields of one user the people list keeps, all within the user scope the tests already use.
+const PERSON_FIELDS: &str = "users(id,customerId,primaryEmail,name/fullName,suspended,archived,creationTime,organizations(department,title,primary)),nextPageToken";
+
+/// One account as the people list reads it.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Person {
+    #[serde(rename = "id")]
+    pub user_id: String,
+    customer_id: String,
+    pub primary_email: Option<String>,
+    pub name: Option<AccountName>,
+    pub suspended: bool,
+    pub archived: bool,
+    pub creation_time: Option<DateTime<Utc>>,
+    #[serde(default)]
+    organizations: Vec<Organization>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+struct Organization {
+    department: Option<String>,
+    title: Option<String>,
+    #[serde(default)]
+    primary: bool,
+}
+
+impl Person {
+    /// The department and title of the user's primary organization, or of the only one.
+    pub fn position(&self) -> (Option<&str>, Option<&str>) {
+        let organization = self
+            .organizations
+            .iter()
+            .find(|organization| organization.primary)
+            .or(self.organizations.first());
+        (
+            organization.and_then(|organization| organization.department.as_deref()),
+            organization.and_then(|organization| organization.title.as_deref()),
+        )
+    }
+}
+
 impl Directory {
+    /// Every user of `customer_id` with what the people list keeps. `InvalidResponse` when Google
+    /// names a user of another customer or an ID that cannot be one.
+    pub(super) async fn list_people(
+        &self,
+        customer_id: &str,
+        authorization: &HeaderValue,
+        deadline: Instant,
+    ) -> Result<Vec<Person>, SourceError> {
+        let listed: Vec<Person> = self
+            .pages(
+                &["users"],
+                PERSON_FIELDS,
+                &[
+                    ("customer", customer_id),
+                    ("viewType", "admin_view"),
+                    ("maxResults", PAGE_SIZE),
+                ],
+                authorization,
+                deadline,
+            )
+            .await?;
+        if listed
+            .iter()
+            .any(|person| !valid_directory_id(&person.user_id) || person.customer_id != customer_id)
+        {
+            return Err(SourceError::InvalidResponse);
+        }
+        Ok(listed)
+    }
+
     /// Every user of `customer_id`, ordered by ID. `InvalidResponse` when Google names a user of
     /// another customer, an ID that cannot be one, or two different users under one ID.
     pub(super) async fn list_users(

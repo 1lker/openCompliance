@@ -16,6 +16,7 @@ import {
   isStringArray,
   isTimestamp,
 } from "../shared/decoders";
+import { postConnectorAction } from "../connector-screen/requests";
 
 type Schemas = components["schemas"];
 
@@ -218,14 +219,6 @@ function decodeConnection(payload: unknown): MicrosoftDefenderEndpointConnection
   return payload as unknown as MicrosoftDefenderEndpointConnection;
 }
 
-function post(access: WorkspaceAccess, path: string, body: object) {
-  return requestControlPayload(path, access, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, ...body }),
-  });
-}
-
 export async function loadMicrosoftDefenderEndpointConnection(
   access: WorkspaceAccess,
   signal: AbortSignal,
@@ -237,7 +230,7 @@ export async function loadMicrosoftDefenderEndpointConnection(
 export async function runMicrosoftDefenderEndpointCheck(
   access: WorkspaceAccess,
 ): Promise<MicrosoftDefenderEndpointConnection> {
-  return decodeConnection(await post(access, `${MICROSOFT_DEFENDER_ENDPOINT_PATH}/runs`, {}));
+  return decodeConnection(await postConnectorAction(access, `${MICROSOFT_DEFENDER_ENDPOINT_PATH}/runs`, {}));
 }
 
 /** Saves the workspace's schedule: on at an interval of 1 to 168 hours, or off. */
@@ -247,6 +240,6 @@ export async function scheduleMicrosoftDefenderEndpointCheck(
   enabled: boolean,
 ): Promise<MicrosoftDefenderEndpointConnection> {
   return decodeConnection(
-    await post(access, `${MICROSOFT_DEFENDER_ENDPOINT_PATH}/schedule`, { intervalHours, enabled }),
+    await postConnectorAction(access, `${MICROSOFT_DEFENDER_ENDPOINT_PATH}/schedule`, { intervalHours, enabled }),
   );
 }

@@ -20,6 +20,8 @@ use std::{io, path::PathBuf, sync::Arc};
 
 pub use open_compliance_connectors::microsoft_graph::{Credentials, valid_guid};
 
+use open_compliance_connectors::{microsoft_graph, people_source};
+
 use crate::{access, config::setting};
 
 /// Prefix of every Entra connector setting.
@@ -303,4 +305,85 @@ pub async fn review_accounts(
             })
         })
         .collect()
+}
+
+/// The fields of a user the people list keeps, all covered by `User.Read.All`.
+const PEOPLE_FIELDS: &str = "id,displayName,mail,userPrincipalName,userType,accountEnabled,department,jobTitle,createdDateTime,employeeHireDate";
+
+/// How the user principal name of a guest from another tenant is marked.
+const EXTERNAL_USER_MARK: &str = "#EXT#";
+
+/// The most users Microsoft Graph returns on one page of `GET /users`.
+const PEOPLE_PAGE_SIZE: &str = "999";
+
+/// The first year a hire date is believed: Entra ID answers year 1 for one that was cleared.
+const FIRST_HIRE_YEAR: i32 = 1900;
+
+/// Every account of the connected tenant, for the people list, read with `client`
+/// ([`schedule::client`]).
+pub async fn directory_people(
+    client: &reqwest::Client,
+    config: &Config,
+) -> Result<Vec<people_source::DirectoryAccount>, people_source::ReadFailure> {
+    use people_source::ReadFailure;
+    use source::{GRAPH, Graph, SourceError, list_all};
+    let token = auth::token_raw(client, &config.tenant_id, &config.credentials)
+        .await
+        .map_err(|error| match error {
+            microsoft_graph::auth::AuthError::Unavailable
+            | microsoft_graph::auth::AuthError::ResponseTooLarge => ReadFailure::Unavailable,
+            _ => ReadFailure::Refused,
+        })?;
+    let users = list_all(
+        &Graph::new(client.clone(), token),
+        format!("{GRAPH}/users?$select={PEOPLE_FIELDS}&$top={PEOPLE_PAGE_SIZE}"),
+    )
+    .await;
+    match users.gap {
+        None => {}
+        Some(SourceError::Refused | SourceError::Unauthorized) => return Err(ReadFailure::Refused),
+        Some(SourceError::RateLimited) => return Err(ReadFailure::RateLimited),
+        Some(_) => return Err(ReadFailure::Unavailable),
+    }
+    users
+        .items
+        .iter()
+        .map(|user| directory_account(user).ok_or(ReadFailure::Unavailable))
+        .collect()
+}
+
+/// `None` when Microsoft Graph left out the ID or whether the account is enabled.
+fn directory_account(user: &serde_json::Value) -> Option<people_source::DirectoryAccount> {
+    use people_source::AccountState;
+    let text = |field: &str| user[field].as_str().map(str::to_owned);
+    let day = |field: &str| {
+        user[field]
+            .as_str()?
+            .parse::<chrono::DateTime<chrono::Utc>>()
+            .ok()
+            .map(|at| at.date_naive())
+    };
+    let principal = text("userPrincipalName");
+    let enabled = user["accountEnabled"].as_bool()?;
+    Some(people_source::DirectoryAccount {
+        id: text("id")?,
+        guest: user["userType"].as_str() == Some("Guest")
+            || principal
+                .as_deref()
+                .is_some_and(|name| name.contains(EXTERNAL_USER_MARK)),
+        email: text("mail").or(principal),
+        display_name: text("displayName"),
+        department: text("department"),
+        title: text("jobTitle"),
+        state: if enabled {
+            AccountState::Active
+        } else {
+            AccountState::Suspended
+        },
+        source_status: if enabled { "ENABLED" } else { "DISABLED" }.to_owned(),
+        start_date: day("employeeHireDate")
+            .filter(|day| chrono::Datelike::year(day) >= FIRST_HIRE_YEAR),
+        created_on: day("createdDateTime"),
+        state_since: None,
+    })
 }

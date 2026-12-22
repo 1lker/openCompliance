@@ -12,9 +12,16 @@ use axum::{
     response::{IntoResponse, Redirect, Response},
 };
 use oauth2::{AuthorizationCode, ClientSecret, CsrfToken, PkceCodeChallenge, PkceCodeVerifier};
-use open_compliance_connectors::oauth_return_page::ReturnPage;
+use open_compliance_connectors::{
+    oauth_return_page::ReturnPage,
+    people_source::{AccountState, DirectoryAccount, ReadFailure},
+};
 use open_compliance_core::route_guard::{Cause, Refusal};
-use open_compliance_google_workspace::{Directory, Scope, oauth::OAuth, valid_customer};
+use open_compliance_google_workspace::{
+    Directory, Scope, SourceError,
+    oauth::{OAuth, RefreshError},
+    valid_customer,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -1175,4 +1182,66 @@ pub async fn review_accounts(
             })
             .collect(),
     )
+}
+
+/// Every account of the connected directory, for the people list.
+pub async fn directory_people(
+    config: &Config,
+    pool: &sqlx::PgPool,
+) -> Result<Vec<DirectoryAccount>, ReadFailure> {
+    let grant = {
+        let mut db = pool.acquire().await.map_err(|_| ReadFailure::Unavailable)?;
+        grant::read(&mut db, config.workspace(), false)
+            .await
+            .map_err(|_| ReadFailure::Unavailable)?
+            .ok_or(ReadFailure::NotConnected)?
+    };
+    let token = config
+        .seal()
+        .and_then(|seal| grant.token(seal, config.workspace()))
+        .ok_or(ReadFailure::Refused)?;
+    let (client, secret) = config.client();
+    let failure = |error: SourceError| match error {
+        SourceError::Authentication | SourceError::ScopeDenied => ReadFailure::Refused,
+        SourceError::RateLimited => ReadFailure::RateLimited,
+        _ => ReadFailure::Unavailable,
+    };
+    let (access, _) = client
+        .refresh(&token, secret)
+        .await
+        .map_err(|error| match error {
+            RefreshError::Refused => ReadFailure::Refused,
+            _ => ReadFailure::Unavailable,
+        })?;
+    let people = access
+        .people(config.directory(), config.customer())
+        .await
+        .map_err(failure)?;
+    Ok(people
+        .into_iter()
+        .map(|person| {
+            let (department, title) = person.position();
+            let (department, title) = (department.map(str::to_owned), title.map(str::to_owned));
+            let (state, source_status) = if person.suspended {
+                (AccountState::Suspended, "SUSPENDED")
+            } else if person.archived {
+                (AccountState::Suspended, "ARCHIVED")
+            } else {
+                (AccountState::Active, "ACTIVE")
+            };
+            DirectoryAccount {
+                id: person.user_id,
+                email: person.primary_email,
+                display_name: person.name.and_then(|name| name.full_name),
+                department,
+                title,
+                state,
+                source_status: source_status.to_owned(),
+                guest: false,
+                start_date: None,
+                created_on: person.creation_time.map(|at| at.date_naive()),
+                state_since: None,
+            }
+        })
+        .collect())
 }

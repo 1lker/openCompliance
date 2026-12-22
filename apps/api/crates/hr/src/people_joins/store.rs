@@ -800,6 +800,8 @@ pub async fn has_workspace_activity(
              SELECT 1 FROM people_joins_training_imports WHERE workspace_id = $1
          ) OR EXISTS (
              SELECT 1 FROM people_joins_runs WHERE workspace_id = $1
+         ) OR EXISTS (
+             SELECT 1 FROM people_sources WHERE workspace_id = $1 AND read_at IS NOT NULL
          )",
     )
     .bind(workspace)

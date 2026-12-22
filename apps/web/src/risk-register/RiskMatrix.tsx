@@ -52,7 +52,7 @@ export function riskRatingLabel(risk: Risk) {
 }
 
 /** A cell's band, as a risk's rating reads: the higher of its likelihood and impact bands. */
-function cellLevel(likelihood: RiskScore, impact: RiskScore): RiskLevel {
+export function cellLevel(likelihood: RiskScore, impact: RiskScore): RiskLevel {
   const order: RiskLevel[] = ["low", "medium", "high"];
   const [a, b] = [scoreLevel(likelihood), scoreLevel(impact)];
   return order.indexOf(a) > order.indexOf(b) ? a : b;

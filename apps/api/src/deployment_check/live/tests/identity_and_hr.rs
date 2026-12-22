@@ -537,6 +537,15 @@ async fn okta_probe_reports_configured_missing_setting_unreadable_and_workspace_
         Status::Failed,
         "private_key_unreadable",
     );
+    // A P-384 key is a valid EC key that the connector cannot sign with.
+    let p384 = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P384_SHA384).unwrap();
+    std::fs::write(&key_path, p384.serialize_pem()).unwrap();
+    assert_probe(
+        &okta::probes(&configured, Scope::Workspace("northwind")).await[0],
+        ProbeId::OktaConnection,
+        Status::Failed,
+        "private_key_unreadable",
+    );
     std::fs::write(&key_path, private_key()).unwrap();
     assert_probe(
         &okta::probes(&configured, Scope::Workspace("northwind")).await[0],

@@ -283,7 +283,7 @@ export default function VendorRegister({
       canManage={canManage}
       isReviewer={access.role === "reviewer"}
       primaryAction={canManage
-        ? <Button data-create-action="true" id="add-vendor" label={tVendor("addVendor")} variant="primary" onClick={() => setTask("add")} />
+        ? <Button data-create-action="true" id="add-vendor" data-command-id="create-vendor" label={tVendor("addVendor")} variant="primary" onClick={() => setTask("add")} />
         : undefined}
       overlays={overlays}
       recentlySavedRowId={recentlySavedRowId}
