@@ -424,6 +424,35 @@ async fn a_past_day_counts_an_automated_item_through_the_controls_own_test() {
     f.connector_run(RULE, "passed").await;
     assert_eq!(f.met_by_day().await, [Some(1); 4]);
 
+    // A custom test's pass counts until a member disconnects its source, on a past day as today.
+    for custom_result in [
+        "INSERT INTO custom_rules (workspace_id,id,title,description,passes_when,fails_when,
+                                   cadence_hours,created_by_member_id,request_id,conditions)
+         VALUES ($1,$2,'Custom','Custom','Passes','Fails',24,'operator','custom','{}')",
+        "INSERT INTO custom_rule_results (workspace_id,check_id,rule_id,subject,reported_outcome,
+                                          observed_at,coverage,evaluation)
+         VALUES ($1,'run',$2,'target','passed',statement_timestamp(),'complete','{}')",
+    ] {
+        sqlx::query(custom_result)
+            .bind(&f.workspace)
+            .bind(RULE)
+            .execute(&f.pool)
+            .await
+            .unwrap();
+    }
+    assert_eq!(f.met_by_day().await, [Some(1); 4]);
+    sqlx::query(
+        "INSERT INTO connector_inventory (workspace_id,provider,resources,updated_by_member_id,
+                                          disconnected_by_member_id,disconnected_at)
+         VALUES ($1,'aws','{northwind-production}','operator','operator',
+                 statement_timestamp()-interval '2 days')",
+    )
+    .bind(&f.workspace)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(f.met_by_day().await, [Some(1), Some(0), Some(0), Some(0)]);
+
     // Once retention has deleted the result, the days it counted on are a gap, never a figure.
     sqlx::query(
         "WITH deleted AS (DELETE FROM connector_check_records WHERE workspace_id=$1)
