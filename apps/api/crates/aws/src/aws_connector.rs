@@ -1,10 +1,12 @@
-//! AWS connector: reads one account through a read-only role and records each shipped AWS
-//! test as a connector check, on the operator's schedule or on demand.
+//! AWS connector: reads each connected account through its own read-only role and records each
+//! shipped AWS test as a connector check per account, on the operator's schedule or on demand.
 //!
+//! The AWS settings name the connection's own account; [`accounts`] holds any added beside it.
 //! The server takes its source credentials from the AWS default chain (or a named profile),
-//! assumes the configured role with its external ID for every run, and refuses to read an
-//! account other than the configured one.
+//! assumes each account's role with its external ID for every run, and refuses to read an
+//! account other than the one the role was connected for.
 
+pub mod accounts;
 pub(crate) mod collect;
 pub(crate) mod essential_eight_constants;
 pub mod essential_eight_settings;
@@ -122,10 +124,14 @@ pub(crate) struct AccessKey {
 pub struct Config {
     workspace: String,
     account_id: String,
+    /// The name an administrator gave an added account; none for the connection's own.
+    account_name: Option<String>,
     access_key: Option<AccessKey>,
     role: Option<Role>,
     profile: Option<String>,
     regions: Option<Vec<String>>,
+    /// Where an added account that selects no Region signs in when the source identity names none.
+    sign_in_region: Option<String>,
     password: PasswordStandard,
 }
 
@@ -150,6 +156,14 @@ impl fmt::Debug for Config {
 
 fn account_id_shape(value: &str) -> bool {
     value.len() == 12 && value.bytes().all(|byte| byte.is_ascii_digit())
+}
+
+/// The account a role ARN names, such as `111122223333` in
+/// `arn:aws:iam::111122223333:role/OpenComplianceRead`.
+fn role_account(arn: &str) -> Option<&str> {
+    arn.split(':')
+        .nth(4)
+        .filter(|account| account_id_shape(account) && role_arn_shape(arn, account))
 }
 
 fn role_arn_shape(value: &str, account: &str) -> bool {
@@ -408,10 +422,12 @@ impl Config {
         Ok(Some(Arc::new(Self {
             workspace,
             account_id,
+            account_name: None,
             access_key,
             role,
             profile: read("OPEN_COMPLIANCE_AWS_PROFILE"),
             regions,
+            sign_in_region: None,
             password,
         })))
     }
@@ -558,6 +574,28 @@ fn health_reasons<'a>(
         })
 }
 
+/// Health after every connected account was read: the connection is verified only when each account
+/// was, and revoked only when each account refused it. Otherwise it is degraded, so one account
+/// neither hides nor speaks for the others.
+fn combined_health(accounts: &[HealthChange]) -> HealthChange {
+    match accounts {
+        [] => HealthChange {
+            state: HealthState::Degraded,
+            reason: Some(CoverageReason::SourceUnavailable),
+        },
+        [first, rest @ ..] if rest.iter().all(|change| change.state == first.state) => {
+            HealthChange {
+                state: first.state,
+                reason: accounts.iter().filter_map(|change| change.reason).min(),
+            }
+        }
+        _ => HealthChange {
+            state: HealthState::Degraded,
+            reason: accounts.iter().filter_map(|change| change.reason).min(),
+        },
+    }
+}
+
 /// Health after a run: refused credentials revoke the connection, gaps degrade it.
 pub(crate) fn run_health(
     failure: Option<(Failure, CallError)>,
@@ -701,9 +739,17 @@ impl From<sqlx::Error> for RunError {
     }
 }
 
-/// What a run read, with the times it read between, before it is stored.
+/// What a run read of every connected account, before it is stored. The accounts share one start,
+/// so everything a collection listed is found by its time.
 pub(crate) struct Collected {
     started_at: DateTime<Utc>,
+    accounts: Vec<AccountReading>,
+}
+
+/// What a run read of one account, and when it was added; none for the connection's own.
+struct AccountReading {
+    config: Config,
+    added_at: Option<DateTime<Utc>>,
     finished_at: DateTime<Utc>,
     reading: Reading,
 }
@@ -722,7 +768,7 @@ pub(crate) struct Claim {
     pub(crate) fence: i64,
 }
 
-/// Reads the account by the deadline and records every test, if the run still holds the
+/// Reads every connected account by the deadline and records every test, if the run still holds the
 /// newest claim. A disconnected connector reads nothing, and a disconnect committed during the
 /// run stops its results being stored. However the run ends, it releases only its own lease.
 pub(crate) async fn run(
@@ -769,8 +815,8 @@ pub(crate) async fn run_logged(
     }
 }
 
-/// Reads the account by the deadline with no transaction open, unless the connector is
-/// disconnected.
+/// Reads every connected account at the same time by the deadline with no transaction open, unless
+/// the connector is disconnected.
 pub(crate) async fn collect_run(
     pool: &PgPool,
     config: &Config,
@@ -793,21 +839,34 @@ pub(crate) async fn collect_run(
     let identity_center =
         IdentityCenterSettings::resolve(&mut connection, &config.workspace).await?;
     let hr_roster = hr_roster::latest(&mut connection, &config.workspace).await?;
+    let configs = accounts::configs(&mut connection, config).await?;
     drop(connection);
     let started_at = Utc::now();
-    let (reading, finished_at) = read(
-        config,
-        &essential_eight,
-        &identity_center,
-        &hr_roster,
-        started_at,
-        deadline,
-    )
+    let accounts = futures_util::future::join_all(configs.into_iter().map(|(config, added_at)| {
+        let (essential_eight, identity_center, hr_roster) =
+            (&essential_eight, &identity_center, &hr_roster);
+        Box::pin(async move {
+            let (reading, finished_at) = read(
+                &config,
+                essential_eight,
+                identity_center,
+                hr_roster,
+                started_at,
+                deadline,
+            )
+            .await;
+            AccountReading {
+                config,
+                added_at,
+                finished_at,
+                reading,
+            }
+        })
+    }))
     .await;
     Ok(Collected {
         started_at,
-        finished_at,
-        reading,
+        accounts,
     })
 }
 
@@ -843,27 +902,135 @@ pub(crate) async fn store_run(
     if connector_inventory::disconnected_held(connection, &config.workspace, Provider::Aws).await? {
         return Err(RunError::Disconnected);
     }
-    Ok(record(
-        connection,
-        config,
-        trigger,
-        member,
-        collected.started_at,
-        collected.finished_at,
-        collected.reading,
-    )
-    .await?)
+    Ok(record(connection, config, trigger, member, collected).await?)
 }
 
+/// One account's checks, ready for its run row.
+struct AccountRun {
+    config: Config,
+    finished_at: DateTime<Utc>,
+    complete: bool,
+    regions: Vec<String>,
+    unread_regions: Vec<String>,
+    failure: Option<Failure>,
+    checks: Vec<RunCheck>,
+}
+
+/// Stores what a run read of each account that is still connected, one run row per account, and
+/// the connection's health over all of them. Returns the run of the connection's own account.
 async fn record(
     connection: &mut PgConnection,
     config: &Config,
     trigger: Trigger,
     member: Option<&str>,
-    started_at: DateTime<Utc>,
-    finished_at: DateTime<Utc>,
-    reading: Reading,
+    collected: Collected,
 ) -> Result<i64, store::StoreError> {
+    let started_at = collected.started_at;
+    // The AWS settings now name this account, so what was added or removed under it is over.
+    sqlx::query("DELETE FROM aws_accounts WHERE workspace_id = $1 AND account_id = $2")
+        .bind(&config.workspace)
+        .bind(&config.account_id)
+        .execute(&mut *connection)
+        .await?;
+    let connected = accounts::connected(connection, config).await?;
+    let connected_ids: Vec<&str> = connected
+        .iter()
+        .map(|account| account.account_id.as_str())
+        .collect();
+    // Failures and unread listings of accounts the workspace no longer reads say nothing about it.
+    sqlx::query(
+        "DELETE FROM asset_syncs WHERE workspace_id = $1 AND provider = 'aws'
+         AND kind = 'system' AND attempted_at <= $2
+         AND (strpos(source, '/') = 0 OR NOT complete)
+         AND split_part(source, '/', 1) <> ALL($3)",
+    )
+    .bind(&config.workspace)
+    .bind(started_at)
+    .bind(&connected_ids)
+    .execute(&mut *connection)
+    .await?;
+    let mut runs = Vec::new();
+    let mut read_ids = Vec::new();
+    let mut health = Vec::new();
+    for account in collected.accounts {
+        // An account removed, or removed and added again, while the run read it records nothing.
+        let still_connected = connected.iter().any(|current| {
+            current.account_id == account.config.account_id && current.added_at == account.added_at
+        });
+        if still_connected {
+            read_ids.push(account.config.account_id.clone());
+            health.push(account.reading.health);
+            runs.push(record_account(connection, account, started_at).await?);
+        }
+    }
+    // An account added while the run read the others is a gap in what this collection listed.
+    sqlx::query(
+        "INSERT INTO asset_syncs (workspace_id, provider, source, kind, attempted_at, complete)
+         SELECT $1, 'aws', account, 'system', $2, false FROM unnest($3::text[]) AS account
+         WHERE account <> ALL($4)
+         ON CONFLICT (workspace_id, provider, source, kind) DO UPDATE
+         SET attempted_at = GREATEST(asset_syncs.attempted_at, EXCLUDED.attempted_at),
+             complete = false",
+    )
+    .bind(&config.workspace)
+    .bind(started_at)
+    .bind(&connected_ids)
+    .bind(&read_ids)
+    .execute(&mut *connection)
+    .await?;
+    let every_account_read = runs.len() == connected.len() && runs.iter().all(|run| run.complete);
+    health::record_change(
+        connection,
+        &config.workspace,
+        Provider::Aws,
+        combined_health(&health),
+    )
+    .await?;
+    let mut own_run = None;
+    for run in runs {
+        let id = sqlx::query_scalar::<_, i64>(
+            "INSERT INTO aws_runs (workspace_id, account_id, trigger, requested_by_member_id,
+                 started_at, finished_at, complete, regions, unread_regions, failure, checks,
+                 collection_complete)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+             RETURNING id",
+        )
+        .bind(&config.workspace)
+        .bind(&run.config.account_id)
+        .bind(match trigger {
+            Trigger::Scheduled => "scheduled",
+            Trigger::Manual => "manual",
+        })
+        .bind(member)
+        .bind(started_at)
+        .bind(run.finished_at)
+        .bind(run.complete)
+        .bind(&run.regions)
+        .bind(&run.unread_regions)
+        .bind(run.failure.map(Failure::as_str))
+        .bind(Json(&run.checks))
+        .bind(every_account_read)
+        .fetch_one(&mut *connection)
+        .await?;
+        if run.config.account_id == config.account_id {
+            own_run = Some(id);
+        }
+    }
+    own_run.ok_or_else(|| sqlx::Error::RowNotFound.into())
+}
+
+/// Stores what a run read of one account.
+async fn record_account(
+    connection: &mut PgConnection,
+    account: AccountReading,
+    started_at: DateTime<Utc>,
+) -> Result<AccountRun, store::StoreError> {
+    let AccountReading {
+        config,
+        finished_at,
+        reading,
+        ..
+    } = account;
     // An account failure has no listings to reconcile. Invalidate only this account's
     // coverage, including a first attempt before any regions could be enumerated.
     if reading.failure.is_some() {
@@ -889,15 +1056,14 @@ async fn record(
         .execute(&mut *connection)
         .await?;
     } else {
-        // One configured account per workspace. A successful account read supersedes
-        // all account failures and stale warnings outside the current selection.
+        // A successful account read supersedes this account's failures and its stale warnings
+        // outside the current selection. Other accounts keep theirs.
         sqlx::query(
             "DELETE FROM asset_syncs WHERE workspace_id = $1 AND provider = 'aws'
              AND kind = 'system' AND attempted_at <= $3
-             AND (strpos(source, '/') = 0 OR (NOT complete AND (
-                 split_part(source, '/', 1) <> $2
-                 OR split_part(source, '/', 2) <> ALL($4::text[])
-             )))",
+             AND split_part(source, '/', 1) = $2
+             AND (strpos(source, '/') = 0
+                  OR (NOT complete AND split_part(source, '/', 2) <> ALL($4::text[])))",
         )
         .bind(&config.workspace)
         .bind(&config.account_id)
@@ -923,7 +1089,7 @@ async fn record(
         let unread = evaluation.unread.clone();
         let result = collect::recorded(
             &config.workspace,
-            &config.account_id,
+            config.label(),
             &reading.regions,
             rule,
             evaluation,
@@ -948,39 +1114,28 @@ async fn record(
         });
     }
     unread_regions.sort();
-    health::record_change(connection, &config.workspace, Provider::Aws, reading.health).await?;
-    let id = sqlx::query_scalar::<_, i64>(
-        "INSERT INTO aws_runs (workspace_id, account_id, trigger, requested_by_member_id,
-             started_at, finished_at, complete, regions, unread_regions, failure, checks)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-         RETURNING id",
-    )
-    .bind(&config.workspace)
-    .bind(&config.account_id)
-    .bind(match trigger {
-        Trigger::Scheduled => "scheduled",
-        Trigger::Manual => "manual",
+    Ok(AccountRun {
+        config,
+        finished_at,
+        complete,
+        regions: reading.regions,
+        unread_regions,
+        failure: reading.failure,
+        checks,
     })
-    .bind(member)
-    .bind(started_at)
-    .bind(finished_at)
-    .bind(complete)
-    .bind(&reading.regions)
-    .bind(&unread_regions)
-    .bind(reading.failure.map(Failure::as_str))
-    .bind(Json(&checks))
-    .fetch_one(connection)
-    .await?;
-    Ok(id)
 }
+
+/// How long after an account was added the schedule keeps trying its first read without waiting
+/// for the next due time. After that the account shows as not read until the next run.
+const FIRST_READ_HOURS: i32 = 1;
 
 /// Takes the claim and a fresh lease; `$1` is the lease in seconds.
 const TAKE: &str = "claim_fence = aws_check_schedules.claim_fence + 1,
      lease_until = statement_timestamp() + make_interval(secs => $1)";
 
-/// Claims the workspace's schedule when a run is due and no run holds the lease: it moves
-/// the next due time one interval on and takes the lease, so another server does not run it
-/// too.
+/// Claims the workspace's schedule when a run is due, or an account just added was never read, and
+/// no run holds the lease: it moves the next due time one interval on and takes the lease, so
+/// another server does not run it too.
 pub(crate) async fn claim_due(
     pool: &PgPool,
     workspace: &str,
@@ -991,13 +1146,24 @@ pub(crate) async fn claim_due(
     }
     let claim = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
         "UPDATE aws_check_schedules
-         SET {TAKE}, next_due_at = statement_timestamp() + make_interval(hours => interval_hours)
-         WHERE workspace_id = $2 AND enabled AND next_due_at <= statement_timestamp()
+         SET {TAKE}, next_due_at = CASE WHEN enabled
+             THEN statement_timestamp() + make_interval(hours => interval_hours)
+             ELSE next_due_at END
+         WHERE workspace_id = $2
+           AND ((enabled AND next_due_at <= statement_timestamp()) OR EXISTS (
+               SELECT 1 FROM aws_accounts account
+               WHERE account.workspace_id = $2 AND account.removed_at IS NULL
+                 AND account.added_at > statement_timestamp() - make_interval(hours => $3)
+                 AND NOT EXISTS (
+                     SELECT 1 FROM aws_runs run
+                     WHERE run.workspace_id = $2 AND run.account_id = account.account_id
+                       AND run.started_at >= account.added_at)))
            AND (lease_until IS NULL OR lease_until <= statement_timestamp())
          RETURNING claim_fence"
     )))
     .bind(f64::from(LEASE_SECONDS))
     .bind(workspace)
+    .bind(FIRST_READ_HOURS)
     .fetch_optional(&mut *tx)
     .await?
     .map(|fence| Claim {
@@ -1074,7 +1240,23 @@ pub async fn schedule(pool: PgPool, config: Arc<Config>) {
     }
 }
 
+/// Every user of every connected account, or none when one account could not be read: a review never
+/// starts from a list that leaves an account out. Added accounts put their own account before the
+/// user, because two accounts can hold a user of the same name.
 pub async fn review_accounts(
+    pool: &PgPool,
+    config: &Config,
+) -> Option<Vec<open_compliance_connectors::ReviewIdentity>> {
+    let configs = accounts::configs_from(pool, config).await.ok()?;
+    let read = futures_util::future::join_all(configs.iter().map(review_account)).await;
+    let mut reviewed = Vec::new();
+    for users in read {
+        reviewed.extend(users?);
+    }
+    Some(reviewed)
+}
+
+async fn review_account(
     config: &Config,
 ) -> Option<Vec<open_compliance_connectors::ReviewIdentity>> {
     use source::{Authorization, Source};
@@ -1100,7 +1282,10 @@ pub async fn review_accounts(
         if let Authorization::User(user) = item {
             let row = credentials.remove(&user.name);
             accounts.push(open_compliance_connectors::ReviewIdentity {
-                account: user.name,
+                account: match config.account_name {
+                    None => user.name,
+                    Some(_) => format!("{}: {}", config.label(), user.name),
+                },
                 roles: user.groups,
                 mfa: row.as_ref().map(|r| r.mfa_active),
                 last_activity: row.and_then(|r| r.password_last_used.parse().ok()),

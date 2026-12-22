@@ -1,20 +1,23 @@
 //! Operator routes of the AWS connection: read its state, verify the connection, run the
 //! tests now and set the schedule.
 
-use std::{future::Future, sync::Arc};
+use std::{collections::HashMap, future::Future, sync::Arc};
 
 use axum::{
     Extension, Json,
-    extract::{State, rejection::JsonRejection},
+    extract::{
+        Path, State,
+        rejection::{JsonRejection, PathRejection},
+    },
     http::{HeaderMap, StatusCode},
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::{Postgres, Transaction, types::Json as Stored};
+use sqlx::{PgConnection, Postgres, Transaction, types::Json as Stored};
 use utoipa::ToSchema;
 
 use super::{
-    Config, Failure, RunCheck, Trigger, collect,
+    Config, Failure, RunCheck, Trigger, accounts, collect,
     essential_eight_settings::{
         CW_APP_CONTROL_EVENT_WINDOW_HOURS, CW_APP_CONTROL_PARAMETER, CW_APP_CONTROL_PARAMS,
     },
@@ -28,14 +31,16 @@ use super::{
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
+    asset_inventory,
     connector_contract::{
         CoverageReason, Provider,
         health::{self, HealthChange, HealthState},
-        schedule::INTERVAL_HOURS,
+        schedule::{self, INTERVAL_HOURS},
     },
     connector_inventory::{self, CollectionState},
     errors,
     test_settings::{self, Settings},
+    validation,
 };
 
 #[derive(Deserialize, ToSchema)]
@@ -44,6 +49,17 @@ use crate::{
 pub struct OperatorRequest {
     workspace_id: String,
     member_id: String,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = AwsVerifyRequest)]
+pub struct VerifyRequest {
+    workspace_id: String,
+    member_id: String,
+    /// The connected account to verify; the connection's own account when left out.
+    #[serde(default)]
+    account_id: Option<String>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -67,7 +83,7 @@ pub(crate) struct Schedule {
     next_run_at: Option<DateTime<Utc>>,
 }
 
-#[derive(Serialize, ToSchema)]
+#[derive(Clone, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = AwsRun)]
 pub(crate) struct Run {
@@ -81,6 +97,39 @@ pub(crate) struct Run {
     failure: Option<Failure>,
 }
 
+/// One AWS account the workspace reads and its latest run.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = AwsAccount)]
+pub(crate) struct Account {
+    account_id: String,
+    /// The name an administrator gave the account; null for the connection's own account, which
+    /// the AWS settings name.
+    #[schema(required = true)]
+    name: Option<String>,
+    #[schema(required = true)]
+    role_name: Option<String>,
+    /// The selected Regions; empty means every Region enabled for the account.
+    regions: Vec<String>,
+    /// Null for the connection's own account, which only the AWS settings change.
+    #[schema(required = true)]
+    added_at: Option<DateTime<Utc>>,
+    /// Null until a run has read the account.
+    #[schema(required = true)]
+    latest_run: Option<Run>,
+}
+
+/// The check one test's latest run recorded for one account.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = AwsAccountCheck)]
+pub(crate) struct AccountCheck {
+    account_id: String,
+    /// Null until a run has read the account with this test.
+    #[schema(required = true)]
+    check: Option<RunCheck>,
+}
+
 /// One shipped AWS test and the check its latest run recorded.
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -89,9 +138,15 @@ pub(crate) struct Test {
     rule_id: &'static str,
     title: &'static str,
     statement: &'static str,
-    /// Null before the first run.
+    /// The check of the connection's own account; null before the first run.
     #[schema(required = true)]
     latest: Option<RunCheck>,
+    /// The result over every connected account: passed only when each account was read and passed,
+    /// and insufficient_evidence while one has no result. Null before the first run.
+    #[schema(required = true)]
+    result: Option<&'static str>,
+    /// One entry for each account in `accounts`, in the same order.
+    accounts: Vec<AccountCheck>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -114,8 +169,11 @@ pub struct Connection {
     schedule: Option<Schedule>,
     /// Whether a run is in progress; its results replace the latest run when it ends.
     running: bool,
+    /// The latest run of the connection's own account.
     #[schema(required = true)]
     latest_run: Option<Run>,
+    /// Every account the workspace reads, the connection's own first.
+    accounts: Vec<Account>,
     tests: Vec<Test>,
 }
 
@@ -189,15 +247,8 @@ async fn read_connection(
             schedule: None,
             running: false,
             latest_run: None,
-            tests: rules::ALL
-                .iter()
-                .map(|rule| Test {
-                    rule_id: rule.id,
-                    title: rule.title,
-                    statement: rule.statement,
-                    latest: None,
-                })
-                .collect(),
+            accounts: Vec::new(),
+            tests: tests(&[]),
         });
     };
     let health = match health::current(tx, workspace, Provider::Aws).await? {
@@ -225,57 +276,28 @@ async fn read_connection(
                 next_run_at: (enabled && !disconnected).then_some(next),
             })
     });
-    #[allow(clippy::type_complexity)]
-    let latest = sqlx::query_as::<
-        _,
-        (
-            String,
-            DateTime<Utc>,
-            DateTime<Utc>,
-            bool,
-            Vec<String>,
-            Vec<String>,
-            Option<String>,
-            Stored<Vec<RunCheck>>,
-        ),
-    >(
-        "SELECT trigger, started_at, finished_at, complete, regions, unread_regions, failure, checks
-         FROM aws_runs WHERE workspace_id = $1 AND account_id = $2 ORDER BY id DESC LIMIT 1",
-    )
-    .bind(workspace)
-    .bind(config.account_id())
-    .fetch_optional(&mut **tx)
-    .await?;
-    let (latest_run, checks) = match latest {
-        None => (None, Vec::new()),
-        Some((
-            trigger,
-            started_at,
-            finished_at,
-            complete,
-            regions,
-            unread_regions,
-            failure,
-            checks,
-        )) => (
-            Some(Run {
-                trigger: if trigger == "manual" {
-                    Trigger::Manual
-                } else {
-                    Trigger::Scheduled
-                },
-                started_at,
-                finished_at,
-                complete,
-                regions,
-                unread_regions,
-                failure: failure.and_then(|failure| {
-                    serde_json::from_value(serde_json::Value::String(failure)).ok()
-                }),
-            }),
-            checks.0,
-        ),
-    };
+    let configs = accounts::configs(tx, config).await?;
+    let mut runs = latest_runs(tx, workspace, &configs).await?;
+    let mut accounts = Vec::with_capacity(configs.len());
+    let mut checks = Vec::with_capacity(configs.len());
+    for (account, added_at) in &configs {
+        let (latest_run, recorded) = match runs.remove(account.account_id()) {
+            None => (None, Vec::new()),
+            Some((run, recorded)) => (Some(run), recorded),
+        };
+        accounts.push(Account {
+            account_id: account.account_id().to_owned(),
+            name: account.account_name.clone(),
+            role_name: account.role_name().map(str::to_owned),
+            regions: account
+                .regions()
+                .map(<[String]>::to_vec)
+                .unwrap_or_default(),
+            added_at: *added_at,
+            latest_run,
+        });
+        checks.push((account.account_id().to_owned(), recorded));
+    }
     Ok(Connection {
         access: member,
         configured: true,
@@ -286,20 +308,125 @@ async fn read_connection(
         disconnected,
         schedule,
         running,
-        latest_run,
-        tests: rules::ALL
-            .iter()
-            .map(|rule| Test {
+        latest_run: accounts.first().and_then(|own| own.latest_run.clone()),
+        accounts,
+        tests: tests(&checks),
+    })
+}
+
+/// Every shipped test with the check each account's latest run recorded, the connection's own
+/// account first.
+fn tests(accounts: &[(String, Vec<RunCheck>)]) -> Vec<Test> {
+    rules::ALL
+        .iter()
+        .map(|rule| {
+            let checks: Vec<AccountCheck> = accounts
+                .iter()
+                .map(|(account_id, checks)| AccountCheck {
+                    account_id: account_id.clone(),
+                    check: checks
+                        .iter()
+                        .find(|check| check.rule_id == rule.id)
+                        .cloned(),
+                })
+                .collect();
+            Test {
                 rule_id: rule.id,
                 title: rule.title,
                 statement: rule.statement,
-                latest: checks
-                    .iter()
-                    .find(|check| check.rule_id == rule.id)
-                    .cloned(),
-            })
-            .collect(),
-    })
+                latest: checks.first().and_then(|own| own.check.clone()),
+                result: result_over_accounts(&checks),
+                accounts: checks,
+            }
+        })
+        .collect()
+}
+
+/// The worst result over the accounts. An account with no result is missing evidence once
+/// another account has one.
+fn result_over_accounts(checks: &[AccountCheck]) -> Option<&'static str> {
+    let recorded = |outcome: &str| {
+        checks
+            .iter()
+            .filter_map(|account| account.check.as_ref())
+            .any(|check| check.outcome == outcome)
+    };
+    if checks.iter().all(|account| account.check.is_none()) {
+        None
+    } else if recorded("failed") {
+        Some("failed")
+    } else if recorded("insufficient_evidence")
+        || checks.iter().any(|account| account.check.is_none())
+    {
+        Some("insufficient_evidence")
+    } else if recorded("passed") {
+        Some("passed")
+    } else {
+        Some("not_applicable")
+    }
+}
+
+#[derive(sqlx::FromRow)]
+struct RunRow {
+    account_id: String,
+    trigger: String,
+    started_at: DateTime<Utc>,
+    finished_at: DateTime<Utc>,
+    complete: bool,
+    regions: Vec<String>,
+    unread_regions: Vec<String>,
+    failure: Option<String>,
+    checks: Stored<Vec<RunCheck>>,
+}
+
+/// The latest run of each account with its checks. A run from before an account was added again
+/// says nothing about the connection it has now.
+async fn latest_runs(
+    tx: &mut Transaction<'_, Postgres>,
+    workspace: &str,
+    configs: &[(Config, Option<DateTime<Utc>>)],
+) -> Result<HashMap<String, (Run, Vec<RunCheck>)>, sqlx::Error> {
+    let (account_ids, added): (Vec<&str>, Vec<Option<DateTime<Utc>>>) = configs
+        .iter()
+        .map(|(config, added_at)| (config.account_id(), *added_at))
+        .unzip();
+    let rows: Vec<RunRow> = sqlx::query_as(
+        "SELECT latest.* FROM unnest($2::text[], $3::timestamptz[]) AS account(id, added_at)
+         CROSS JOIN LATERAL (
+             SELECT account_id, trigger, started_at, finished_at, complete, regions,
+                    unread_regions, failure, checks
+             FROM aws_runs
+             WHERE workspace_id = $1 AND account_id = account.id
+               AND (account.added_at IS NULL OR started_at >= account.added_at)
+             ORDER BY id DESC LIMIT 1
+         ) latest",
+    )
+    .bind(workspace)
+    .bind(account_ids)
+    .bind(added)
+    .fetch_all(&mut **tx)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|row| {
+            let run = Run {
+                trigger: if row.trigger == "manual" {
+                    Trigger::Manual
+                } else {
+                    Trigger::Scheduled
+                },
+                started_at: row.started_at,
+                finished_at: row.finished_at,
+                complete: row.complete,
+                regions: row.regions,
+                unread_regions: row.unread_regions,
+                failure: row.failure.and_then(|failure| {
+                    serde_json::from_value(serde_json::Value::String(failure)).ok()
+                }),
+            };
+            (row.account_id, (run, row.checks.0))
+        })
+        .collect())
 }
 
 #[utoipa::path(
@@ -339,11 +466,13 @@ fn session_error(error: SessionError) -> AppError {
 }
 
 /// Records what Verify connection found, in a write transaction that first confirms the member
-/// still holds the session it started with.
+/// still holds the session it started with. Verifying one of several accounts never says that the
+/// whole connection works, and one account's refusal never says that every account refused.
 async fn record_health(
     state: &AppState,
     headers: &HeaderMap,
     member: &Member,
+    several_accounts: bool,
     change: HealthChange,
 ) -> Result<(), AppError> {
     let mut tx = state
@@ -352,9 +481,19 @@ async fn record_health(
         .await
         .map_err(errors::database_unavailable)?;
     access::require_same_member(&mut tx, state, headers, member).await?;
-    health::record_change(&mut tx, &member.workspace_id, Provider::Aws, change)
-        .await
-        .map_err(errors::database_unavailable)?;
+    let change = match change.state {
+        HealthState::Verified if several_accounts => None,
+        HealthState::Revoked if several_accounts => Some(HealthChange {
+            state: HealthState::Degraded,
+            ..change
+        }),
+        _ => Some(change),
+    };
+    if let Some(change) = change {
+        health::record_change(&mut tx, &member.workspace_id, Provider::Aws, change)
+            .await
+            .map_err(errors::database_unavailable)?;
+    }
     tx.commit().await.map_err(errors::database_unavailable)
 }
 
@@ -925,14 +1064,14 @@ pub(crate) async fn verify_with(
     post,
     path = "/api/connectors/aws/verify",
     operation_id = "verifyAwsConnection",
-    request_body = OperatorRequest,
+    request_body = VerifyRequest,
     responses(
         (status = 200, description = "The account the role reaches, the Regions a run reads and each permission the tests use", body = Verification),
         (status = 400, description = "Invalid request", body = ApiError),
         (status = 401, description = "A session is required", body = ApiError),
         (status = 403, description = "Scope, role, or request origin was refused", body = ApiError),
-        (status = 404, description = "No AWS account is connected to this workspace", body = ApiError),
-        (status = 409, description = "The role belongs to another AWS account than the configured one", body = ApiError),
+        (status = 404, description = "No such AWS account is connected to this workspace", body = ApiError),
+        (status = 409, description = "The role belongs to another AWS account than the connected one", body = ApiError),
         (status = 500, description = "The result could not be recorded", body = ApiError),
         (status = 502, description = "The role could not be assumed, no Region is set, or the Regions could not be listed", body = ApiError)
     )
@@ -941,27 +1080,38 @@ pub async fn verify(
     State(state): State<AppState>,
     aws: Aws,
     headers: HeaderMap,
-    payload: Result<Json<OperatorRequest>, JsonRejection>,
+    payload: Result<Json<VerifyRequest>, JsonRejection>,
 ) -> Result<Json<Verification>, AppError> {
     state.access.require_origin(&headers)?;
     let member = access::current_member(&state, &headers).await?;
     let Json(payload) = payload.map_err(|_| errors::invalid())?;
     same_member(&member, &payload.workspace_id, &payload.member_id)?;
     let config = config_for(&aws, &member).ok_or_else(errors::not_found)?;
-    let cw_settings = {
+    let (configs, cw_settings) = {
         let mut connection = state
             .pool
             .acquire()
             .await
             .map_err(errors::database_unavailable)?;
-        test_settings::resolve(
+        let configs = accounts::configs(&mut connection, &config)
+            .await
+            .map_err(errors::database_unavailable)?;
+        let settings = test_settings::resolve(
             &mut connection,
             &member.workspace_id,
             &CW_APP_CONTROL_PARAMS,
         )
         .await
-        .map_err(errors::database_unavailable)?
+        .map_err(errors::database_unavailable)?;
+        (configs, settings)
     };
+    let several_accounts = configs.len() > 1;
+    let account_id = payload.account_id.as_deref().unwrap_or(config.account_id());
+    let config = configs
+        .into_iter()
+        .map(|(config, _)| config)
+        .find(|config| config.account_id() == account_id)
+        .ok_or_else(errors::not_found)?;
     let session = match Session::open(&config).await {
         Ok(session) => session,
         Err(error) => {
@@ -976,7 +1126,7 @@ pub async fn verify(
                     reason: Some(CoverageReason::SourceUnavailable),
                 },
             };
-            record_health(&state, &headers, &member, change).await?;
+            record_health(&state, &headers, &member, several_accounts, change).await?;
             return Err(session_error(error));
         }
     };
@@ -998,7 +1148,7 @@ pub async fn verify(
         &cw_settings,
     )
     .await;
-    record_health(&state, &headers, &member, outcome.health).await?;
+    record_health(&state, &headers, &member, several_accounts, outcome.health).await?;
     Ok(Json(Verification {
         access: member,
         account_id: session.account().to_owned(),
@@ -1133,4 +1283,350 @@ pub async fn configure_schedule(
         .map_err(errors::database_unavailable)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(connection))
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = AwsAccountRequest)]
+pub struct AccountRequest {
+    workspace_id: String,
+    member_id: String,
+    /// What evidence calls the account, at most 80 characters and unique in the workspace.
+    name: String,
+    /// The read-only role in the account to read; the account ID is the one it names.
+    role_arn: String,
+    /// The external ID the role's trust policy requires. It is stored and never returned.
+    external_id: String,
+    /// The Regions to read; left out or empty reads every Region enabled for the account.
+    #[serde(default)]
+    regions: Vec<String>,
+}
+
+/// An account request whose fields have the right shape.
+struct NewAccount {
+    account_id: String,
+    name: String,
+    role_arn: String,
+    external_id: String,
+    regions: Option<Vec<String>>,
+}
+
+impl NewAccount {
+    fn read(request: AccountRequest) -> Option<Self> {
+        let role_arn = request.role_arn.trim().to_owned();
+        let external_id = request.external_id.trim().to_owned();
+        let mut regions: Vec<String> = request
+            .regions
+            .iter()
+            .map(|region| region.trim().to_owned())
+            .collect();
+        regions.sort();
+        regions.dedup();
+        let shaped = role_arn.len() <= ROLE_ARN_MAX
+            && role_arn.bytes().all(|byte| byte.is_ascii_graphic())
+            && super::external_id_shape(&external_id)
+            && regions.len() <= REGIONS_MAX
+            && regions.iter().all(|region| super::region_shape(region));
+        if !shaped {
+            return None;
+        }
+        Some(Self {
+            account_id: super::role_account(&role_arn)?.to_owned(),
+            name: validation::person_name(&request.name, accounts::NAME_MAX)?,
+            role_arn,
+            external_id,
+            regions: (!regions.is_empty()).then_some(regions),
+        })
+    }
+}
+
+/// The longest role ARN STS AssumeRole takes.
+/// https://docs.aws.amazon.com/STS/latest/APIReference/API_AssumeRole.html
+const ROLE_ARN_MAX: usize = 2048;
+/// More Regions than AWS has, so a request cannot name an unbounded list.
+const REGIONS_MAX: usize = 60;
+
+/// Refuses an account that is connected already, a name in use and one account too many.
+async fn room_for(
+    connection: &mut PgConnection,
+    config: &Config,
+    account: &NewAccount,
+) -> Result<(), AppError> {
+    let added = accounts::added(connection, config)
+        .await
+        .map_err(errors::database_unavailable)?;
+    if account.account_id == config.account_id()
+        || added
+            .iter()
+            .any(|current| current.account_id == account.account_id)
+    {
+        return Err(errors::conflict(ErrorCode::AwsAccountAlreadyConnected));
+    }
+    if added
+        .iter()
+        .any(|current| current.name.to_lowercase() == account.name.to_lowercase())
+    {
+        return Err(errors::conflict(ErrorCode::AwsAccountNameTaken));
+    }
+    if added.len() >= accounts::ADDED_ACCOUNTS_MAX {
+        return Err(errors::conflict(ErrorCode::AwsAccountLimitReached));
+    }
+    Ok(())
+}
+
+async fn require_connected(connection: &mut PgConnection, workspace: &str) -> Result<(), AppError> {
+    if connector_inventory::collection_state(connection, workspace, Provider::Aws, true)
+        .await
+        .map_err(errors::database_unavailable)?
+        == CollectionState::Disconnected
+    {
+        return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
+    }
+    Ok(())
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/connectors/aws/accounts",
+    operation_id = "addAwsAccount",
+    request_body = AccountRequest,
+    responses(
+        (status = 200, description = "The account is connected; the next run, due now, reads it with the others", body = Connection),
+        (status = 400, description = "Invalid request", body = ApiError),
+        (status = 401, description = "A session is required", body = ApiError),
+        (status = 403, description = "Scope, role, or request origin was refused", body = ApiError),
+        (status = 404, description = "No AWS account is connected to this workspace", body = ApiError),
+        (status = 409, description = "The account is already connected (aws_account_already_connected), another account has the name (aws_account_name_taken), the workspace has as many accounts as it may add (aws_account_limit_reached), the role belongs to another account (aws_account_mismatch), or the connector is disconnected in the inventory (connector_disconnected)", body = ApiError),
+        (status = 500, description = "The account could not be saved", body = ApiError),
+        (status = 502, description = "The role could not be assumed, or no Region is set to sign in to", body = ApiError)
+    )
+)]
+pub async fn add_account(
+    State(state): State<AppState>,
+    aws: Aws,
+    headers: HeaderMap,
+    payload: Result<Json<AccountRequest>, JsonRejection>,
+) -> Result<Json<Connection>, AppError> {
+    state.access.require_origin(&headers)?;
+    let member = access::current_member(&state, &headers).await?;
+    let Json(payload) = payload.map_err(|_| errors::invalid())?;
+    same_member(&member, &payload.workspace_id, &payload.member_id)?;
+    let config = config_for(&aws, &member).ok_or_else(errors::not_found)?;
+    let account = NewAccount::read(payload).ok_or_else(errors::invalid)?;
+    {
+        let mut connection = state
+            .pool
+            .acquire()
+            .await
+            .map_err(errors::database_unavailable)?;
+        require_connected(&mut connection, &member.workspace_id).await?;
+        room_for(&mut connection, &config, &account).await?;
+    }
+    let candidate = config.for_role(
+        &account.account_id,
+        Some(&account.name),
+        &account.role_arn,
+        &account.external_id,
+        account.regions.clone(),
+    );
+    // Only a role that opens the account it names is saved.
+    Session::open(&candidate).await.map_err(session_error)?;
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
+    access::require_same_member(&mut tx, &state, &headers, &member).await?;
+    // Locks the schedule row, as a run does while it stores, so a run sees the account whole.
+    schedule::read_after_save(
+        &mut tx,
+        Provider::Aws,
+        &member.workspace_id,
+        &member.member_id,
+    )
+    .await
+    .map_err(errors::database_unavailable)?;
+    require_connected(&mut tx, &member.workspace_id).await?;
+    room_for(&mut tx, &config, &account).await?;
+    save_account(&mut tx, &member, &account)
+        .await
+        .map_err(errors::database_input)?;
+    let connection = read_connection(&mut tx, Some(&config), member)
+        .await
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(connection))
+}
+
+/// Saves an account and marks its listing in the latest collection as not read, so a custom test does not pass on the other
+/// accounts alone. An account connected again keeps its earlier tasks open for a new run to close.
+async fn save_account(
+    connection: &mut PgConnection,
+    member: &Member,
+    account: &NewAccount,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO aws_accounts
+             (workspace_id, account_id, name, role_arn, external_id, regions, added_by_member_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         ON CONFLICT (workspace_id, account_id) DO UPDATE SET
+             name = EXCLUDED.name, role_arn = EXCLUDED.role_arn,
+             external_id = EXCLUDED.external_id, regions = EXCLUDED.regions,
+             added_by_member_id = EXCLUDED.added_by_member_id, added_at = EXCLUDED.added_at,
+             removed_by_member_id = NULL, removed_at = NULL",
+    )
+    .bind(&member.workspace_id)
+    .bind(&account.account_id)
+    .bind(&account.name)
+    .bind(&account.role_arn)
+    .bind(&account.external_id)
+    .bind(&account.regions)
+    .bind(&member.member_id)
+    .execute(&mut *connection)
+    .await?;
+    sqlx::query(
+        "DELETE FROM removed_connector_check_records marker
+         USING connector_check_records record
+         WHERE marker.workspace_id = $1 AND marker.provider = 'aws' AND marker.record IS NULL
+           AND (record.workspace_id, record.check_id) = (marker.workspace_id, marker.check_id)
+           AND record.target_id = $2",
+    )
+    .bind(&member.workspace_id)
+    .bind(&account.account_id)
+    .execute(&mut *connection)
+    .await?;
+    sqlx::query(
+        "INSERT INTO asset_syncs (workspace_id, provider, source, kind, attempted_at, complete)
+         SELECT $1, 'aws', $2, 'system',
+                COALESCE(max(attempted_at), statement_timestamp()), false
+         FROM asset_syncs WHERE workspace_id = $1 AND provider = 'aws' AND kind = 'system'
+         ON CONFLICT (workspace_id, provider, source, kind) DO UPDATE
+         SET attempted_at = EXCLUDED.attempted_at, complete = false",
+    )
+    .bind(&member.workspace_id)
+    .bind(&account.account_id)
+    .execute(&mut *connection)
+    .await?;
+    access::event(
+        connection,
+        &member.workspace_id,
+        &member.member_id,
+        "aws_account_added",
+        None,
+    )
+    .await
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/connectors/aws/accounts/{accountId}/remove",
+    operation_id = "removeAwsAccount",
+    params(("accountId" = String, Path, description = "The 12-digit ID of an account added beside the connection's own")),
+    request_body = OperatorRequest,
+    responses(
+        (status = 200, description = "The account is no longer read; its recorded evidence stays and its last results stop counting", body = Connection),
+        (status = 400, description = "Invalid request", body = ApiError),
+        (status = 401, description = "A session is required", body = ApiError),
+        (status = 403, description = "Scope, role, or request origin was refused", body = ApiError),
+        (status = 404, description = "No such account was added to this workspace", body = ApiError),
+        (status = 500, description = "The account could not be removed", body = ApiError)
+    )
+)]
+pub async fn remove_account(
+    State(state): State<AppState>,
+    aws: Aws,
+    headers: HeaderMap,
+    path: Result<Path<String>, PathRejection>,
+    payload: Result<Json<OperatorRequest>, JsonRejection>,
+) -> Result<Json<Connection>, AppError> {
+    state.access.require_origin(&headers)?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Path(account_id) = path.map_err(|_| errors::not_found())?;
+    let Json(payload) = payload.map_err(|_| errors::invalid())?;
+    same_member(&member, &payload.workspace_id, &payload.member_id)?;
+    let config = config_for(&aws, &member).ok_or_else(errors::not_found)?;
+    if !drop_account(&mut tx, &config, &member, &account_id)
+        .await
+        .map_err(errors::database_unavailable)?
+    {
+        return Err(errors::not_found());
+    }
+    let connection = read_connection(&mut tx, Some(&config), member)
+        .await
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(connection))
+}
+
+/// Stops reading an added account. Its recorded evidence, runs and tasks stay; its last results
+/// stop counting, its resources read as not seen, and an open task on it can be closed without
+/// proof. False when no such account is connected.
+async fn drop_account(
+    connection: &mut PgConnection,
+    config: &Config,
+    member: &Member,
+    account_id: &str,
+) -> Result<bool, sqlx::Error> {
+    let workspace = member.workspace_id.as_str();
+    // The schedule row first, as a run does while it stores. The remaining accounts are read again
+    // now, so a test that waited for the removed account does not wait for the next due time.
+    sqlx::query(
+        "UPDATE aws_check_schedules SET next_due_at = statement_timestamp()
+         WHERE workspace_id = $1 AND enabled",
+    )
+    .bind(workspace)
+    .execute(&mut *connection)
+    .await?;
+    sqlx::query("SELECT 1 FROM aws_check_schedules WHERE workspace_id = $1 FOR UPDATE")
+        .bind(workspace)
+        .execute(&mut *connection)
+        .await?;
+    let removed = sqlx::query(
+        "UPDATE aws_accounts SET removed_at = statement_timestamp(), removed_by_member_id = $3,
+             external_id = NULL
+         WHERE workspace_id = $1 AND account_id = $2 AND account_id <> $4 AND removed_at IS NULL",
+    )
+    .bind(workspace)
+    .bind(account_id)
+    .bind(&member.member_id)
+    .bind(config.account_id())
+    .execute(&mut *connection)
+    .await?
+    .rows_affected()
+        > 0;
+    if !removed {
+        return Ok(false);
+    }
+    sqlx::query(
+        "INSERT INTO removed_connector_check_records (workspace_id, check_id, provider, removed_at)
+         SELECT DISTINCT task.workspace_id, task.failure_check_id, 'aws', statement_timestamp()
+         FROM remediation_tasks task
+         JOIN connector_check_records record
+           ON (record.workspace_id, record.check_id) = (task.workspace_id, task.failure_check_id)
+         WHERE task.workspace_id = $1 AND task.source_kind = 'connector_check'
+           AND record.provider = 'aws' AND record.target_id = $2
+         ON CONFLICT (workspace_id, check_id) DO NOTHING",
+    )
+    .bind(workspace)
+    .bind(account_id)
+    .execute(&mut *connection)
+    .await?;
+    sqlx::query(
+        "DELETE FROM live_connector_heads
+         WHERE workspace_id = $1 AND provider = 'aws' AND target_id = $2",
+    )
+    .bind(workspace)
+    .bind(account_id)
+    .execute(&mut *connection)
+    .await?;
+    asset_inventory::stop_reading_account(connection, workspace, Provider::Aws, account_id).await?;
+    access::event(
+        connection,
+        workspace,
+        &member.member_id,
+        "aws_account_removed",
+        None,
+    )
+    .await?;
+    Ok(true)
 }

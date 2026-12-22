@@ -13,6 +13,7 @@ use utoipa::ToSchema;
 use crate::{
     access::Member,
     audit_engagement::team_open,
+    aws_connector,
     checks::CheckStatus,
     connector_contract::{
         CoverageReason, CoverageState, OVERLAPPING_SETTINGS_SQL, Provider, UNSET_SETTINGS_SQL,
@@ -65,6 +66,9 @@ pub struct Sources {
     /// The interval of the AWS schedule, when the connector is configured and connected and
     /// an operator turned the schedule on.
     pub aws_interval_hours: Option<i32>,
+    /// Every AWS account the workspace reads, when the connector is configured and connected. One
+    /// that no run has read yet is missing evidence for every AWS test.
+    pub aws_accounts: Vec<aws_connector::accounts::Connected>,
     /// The interval of the Microsoft Entra ID schedule, when the connector is connected, a run
     /// recorded health and an operator turned the schedule on.
     pub entra_interval_hours: Option<i32>,
@@ -754,6 +758,13 @@ async fn latest_results(
                                   WHERE (custom.workspace_id, custom.check_id)
                                       = (record.workspace_id, record.check_id))
                AND ($3::text IS NULL OR record.rule_id = $3)
+               -- A removed AWS account no longer counts, and one added again counts from then on.
+               AND NOT EXISTS (SELECT 1 FROM aws_accounts account
+                               WHERE record.provider = 'aws'
+                                 AND (account.workspace_id, account.account_id)
+                                     = (record.workspace_id, record.target_id)
+                                 AND (account.removed_at IS NOT NULL
+                                      OR checks.checked_at < account.added_at))
                AND (record.provider <> 'github' OR NOT record.rule_id = ANY($4)
                     OR EXISTS (SELECT 1 FROM github_organization_reads link
                                WHERE (link.workspace_id, link.check_id)
@@ -773,6 +784,44 @@ async fn latest_results(
     .bind(github.map(|installation| installation.to_string()))
     .fetch_all(connection)
     .await
+}
+
+/// Lists each connected AWS account the test has not read yet as insufficient evidence, once
+/// another account has a result, so the test does not pass on the accounts read so far.
+fn add_unread_accounts(
+    scopes: &mut Vec<ScopeState>,
+    sources: &Sources,
+    catalog_rule: &CatalogRule,
+) {
+    if catalog_rule.provider() != Provider::Aws || scopes.is_empty() {
+        return;
+    }
+    for account in &sources.aws_accounts {
+        let Some(added_at) = account.added_at else {
+            continue;
+        };
+        if scopes
+            .iter()
+            .any(|scope| scope.target_id == account.account_id)
+        {
+            continue;
+        }
+        scopes.push(ScopeState {
+            target_id: account.account_id.clone(),
+            target_name: account.target_name.clone(),
+            result: CheckStatus::InsufficientEvidence,
+            rule_version: catalog_rule.rule.version.to_owned(),
+            version_known: true,
+            check_id: None,
+            checked_at: added_at,
+            coverage: CoverageState::Unknown,
+            coverage_reasons: vec![CoverageReason::SourceUnavailable],
+            unset_settings: Vec::new(),
+            overlapping_settings: Vec::new(),
+            run_reason: None,
+            last_complete_run_at: None,
+        });
+    }
 }
 
 fn entry(
@@ -964,7 +1013,11 @@ pub(crate) async fn results<'r>(
         let scopes: Vec<ScopeState> = if catalog_rule.scheduled() {
             scheduled_results(connection, viewer, rules).await?
         } else {
-            rows.into_iter().map(|row| row.scope(rules)).collect()
+            let mut scopes = rows.into_iter().map(|row| row.scope(rules)).collect();
+            if viewer.reviewer.is_none() {
+                add_unread_accounts(&mut scopes, sources, catalog_rule);
+            }
+            scopes
         };
         if viewer.reviewer.is_some()
             && scopes.is_empty()
@@ -1215,7 +1268,7 @@ pub async fn rule(
     let scopes: Vec<ScopeState> = if catalog_rule.scheduled() {
         scheduled_results(connection, viewer, rules).await?
     } else {
-        latest_results(
+        let mut scopes = latest_results(
             connection,
             viewer,
             sources.github_installation,
@@ -1224,7 +1277,11 @@ pub async fn rule(
         .await?
         .into_iter()
         .map(|row| row.scope(rules))
-        .collect()
+        .collect();
+        if viewer.reviewer.is_none() {
+            add_unread_accounts(&mut scopes, sources, catalog_rule);
+        }
+        scopes
     };
     if viewer.reviewer.is_some()
         && scopes.is_empty()

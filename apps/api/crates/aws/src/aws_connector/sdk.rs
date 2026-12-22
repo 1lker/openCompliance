@@ -280,6 +280,7 @@ impl Session {
                 .regions
                 .as_ref()
                 .and_then(|regions| regions.first())
+                .or(config.sign_in_region.as_ref())
                 .ok_or(SessionError::NoRegion)?;
             base = base
                 .to_builder()

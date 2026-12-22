@@ -163,6 +163,7 @@ impl Connections {
                 Provider::Github => github(state, workspace).await?,
                 Provider::Aws => {
                     aws_connector::review_accounts(
+                        &state.pool,
                         self.aws.as_ref().filter(|c| c.workspace() == workspace)?,
                     )
                     .await?

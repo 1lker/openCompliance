@@ -7,6 +7,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- One workspace can read several AWS accounts, each through its own read-only role. A test passes only when every
+  connected account was read and passed, an account that could not be read is named, and each check says which
+  account it came from. Custom tests and access reviews cover every account. A workspace with one account keeps
+  working as before ([Several accounts in one workspace](docs/connectors/aws-account-setup.md#several-accounts-in-one-workspace)).
+  Upgrade applies migration `0592_aws_accounts`.
 - People can come from Google Workspace, Okta or Microsoft Entra ID. Choose the source under **People**,
   **Source**; it then replaces the connected HR systems, so there is one source at any time. Accounts that are
   no person are left out and can be corrected, and a suspended or deleted account is a possible leaver until
