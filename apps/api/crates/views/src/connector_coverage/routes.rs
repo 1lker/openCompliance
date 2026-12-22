@@ -116,7 +116,7 @@ async fn inputs(
     let github = github_routes::connection(state)
         .filter(|connection| connection.workspace() == member.workspace_id)
         .map(|connection| connection.installation_id());
-    let configured = Configured::read(
+    let mut configured = Configured::read(
         tx,
         &member.workspace_id,
         github,
@@ -132,6 +132,9 @@ async fn inputs(
     )
     .await
     .map_err(errors::database_unavailable)?;
+    if state.access.approval_example {
+        configured.fill_example();
+    }
     Ok((sources, configured))
 }
 
