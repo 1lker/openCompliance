@@ -33,10 +33,10 @@ const LOADED_TIMEOUT = 30000;
 /** Roles --click looks for, in this order. */
 const CLICKABLE_ROLES = ["button", "link", "tab", "menuitem"];
 
-/** Wait until the page draws no loading placeholder (`oc-skeleton-pulse`), so a shot never shows a skeleton. */
+/** Wait until the page shows no loading placeholder (`oc-skeleton-pulse`), so a shot never shows a skeleton. One kept in a closed panel does not count. */
 const loaded = (page, path) =>
   page
-    .waitForFunction(() => !document.querySelector(".oc-skeleton-pulse"), undefined, { timeout: LOADED_TIMEOUT })
+    .waitForFunction(() => ![...document.querySelectorAll(".oc-skeleton-pulse")].some((mark) => mark.checkVisibility()), undefined, { timeout: LOADED_TIMEOUT })
     .catch(() => console.warn(`${path} still shows a loading placeholder`));
 
 /** How many px of the page's tallest scroller are out of sight. */

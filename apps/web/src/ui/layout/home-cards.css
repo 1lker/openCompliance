@@ -36,9 +36,10 @@
 }
 
 .oc-home-card-title > :is(h2, h3) {
-  font-size: var(--text-body-size);
-  line-height: var(--text-body-leading);
+  font-size: var(--oc-text-section-size);
+  line-height: var(--oc-text-section-leading);
   font-weight: var(--font-weight-semibold, 600);
+  letter-spacing: -0.01em;
 }
 
 .oc-home-card-actions {
@@ -83,7 +84,7 @@
   container: setup-rail / inline-size;
 }
 
-/* A single contact shadow per dashboard section. Keep the groups and states inside it flat. */
+/* The dashboard's sections stand on the page with no frame: only the figures above them have a surface. */
 .oc-home-focus[data-has-summary] {
   --oc-home-inset: var(--spacing-4);
 }
@@ -94,15 +95,7 @@
   }
 }
 
-.oc-home-focus[data-has-summary] :is(.oc-home-summary, .oc-home-stack, .oc-home-card) {
-  box-shadow: var(--oc-shadow-contact);
-}
-
 .oc-home-focus[data-has-summary] .oc-home-stack {
-  background: var(--color-background-surface);
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-container);
-  padding: var(--oc-home-inset);
   gap: var(--spacing-2);
 }
 
@@ -116,7 +109,9 @@
 .oc-home-focus[data-has-summary] .oc-home-card {
   --oc-row-inset: var(--spacing-2);
   --oc-row-reach: 0px;
-  padding: var(--oc-home-inset);
+  padding: 0;
+  border: 0;
+  background: none;
 }
 
 .oc-home-focus[data-has-summary] .oc-home-card-head {
@@ -191,7 +186,7 @@
   margin-inline-end: calc(-1 * min(var(--spacing-3), var(--oc-home-inset, var(--spacing-3))));
 }
 
-/* ── Group of work (Linear's group header: a filled band with no line, inset like a row's fill) ── */
+/* ── Group of work (a heading on the ground, as every list group's) ── */
 .oc-home-group {
   min-inline-size: 0;
 }
@@ -199,8 +194,6 @@
 .oc-home-group-head {
   display: flex;
   align-items: center;
-  border-radius: var(--radius-element);
-  background: var(--color-background-muted);
   margin: 0;
   font: inherit;
 }
@@ -370,15 +363,11 @@
 }
 
 /* ── Summary band ── */
-/* One frame; the hairlines between tiles are the frame's own colour showing through a 1 px gap. */
+/* Each figure stands on its own soft surface, equal in width, with no frame and no hairline (product owner, 22 Dec 2026). */
 .oc-home-summary {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: 1px;
-  overflow: hidden;
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-container);
-  background: var(--color-border);
+  gap: var(--spacing-3);
 }
 
 /* No figure has answered yet: no empty frame. */
@@ -391,7 +380,8 @@
   display: flex;
   flex-direction: column;
   min-inline-size: 0;
-  background: var(--color-background-surface);
+  border-radius: var(--oc-radius-surface);
+  background: var(--oc-surface-soft);
 }
 
 .oc-home-summary-tile > a {
@@ -399,6 +389,7 @@
   align-items: stretch;
   flex: 1;
   min-inline-size: 0;
+  border-radius: inherit;
   text-decoration: none;
 }
 
@@ -409,17 +400,15 @@
 .oc-home-summary-tile > a:focus-visible {
   outline: var(--focus-outline-width) solid var(--color-accent);
   outline-offset: -2px;
-  /* Inside the band's rounded frame, which clips: the ring takes the frame's inner corner, so no corner is cut. */
-  border-radius: calc(var(--radius-container) - 1px);
 }
 
 .oc-home-summary-tile-body {
   display: flex;
   flex-direction: column;
-  gap: var(--spacing-1);
+  gap: var(--spacing-1-5);
   flex: 1;
   min-inline-size: 0;
-  padding: var(--spacing-3) var(--spacing-4);
+  padding: var(--spacing-5);
 }
 
 .oc-home-summary-label {
@@ -470,7 +459,7 @@
 
 .oc-home-summary-action {
   display: flex;
-  padding: 0 var(--spacing-4) var(--spacing-2);
+  padding: 0 var(--spacing-5) var(--spacing-3);
 }
 
 .oc-home-summary-action > .oc-action-link:first-child {
@@ -495,24 +484,7 @@
 
 @container home-summary (width >= 40rem) {
   .oc-home-summary:has(> [data-featured]:first-child:nth-last-child(3)) {
-    grid-template-columns: 2fr 1.5fr 1fr;
-  }
-
-  .oc-home-summary-tile[data-featured] .oc-home-summary-tile-body {
-    display: grid;
-    grid-template-columns: fit-content(50%) minmax(0, 1fr);
-    grid-template-rows: auto 1fr auto;
-    column-gap: var(--spacing-4);
-  }
-
-  .oc-home-summary-tile[data-featured] .oc-home-summary-detail {
-    grid-area: 1 / 2 / 3 / 3;
-    align-content: start;
-  }
-
-  .oc-home-summary-tile[data-featured] .oc-home-summary-chart {
-    grid-column: 1 / -1;
-    align-self: end;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
@@ -527,19 +499,8 @@
     grid-column: 1 / -1;
   }
 
-  .oc-home-summary-tile[data-featured]:first-child:nth-last-child(3) .oc-home-summary-tile-body {
-    display: grid;
-    grid-template-columns: 1fr fit-content(50%);
-    align-items: center;
-    column-gap: var(--spacing-2);
-  }
-
-  .oc-home-summary-tile[data-featured] :is(.oc-home-summary-detail, .oc-home-summary-chart) {
-    grid-column: 1 / -1;
-  }
-
   .oc-home-summary-tile-body {
-    padding: var(--spacing-2) var(--spacing-3);
+    padding: var(--spacing-4);
   }
 
   .oc-home-summary .oc-home-figure-value {
@@ -552,8 +513,8 @@
 
   /* Leave the trailing button inset available to longer translated labels. */
   .oc-home-summary-action {
-    padding: 0;
-    padding-inline-start: var(--spacing-3);
+    padding: 0 0 var(--spacing-2);
+    padding-inline-start: var(--spacing-4);
   }
 
   .oc-home-summary-action .oc-action-link {
@@ -884,9 +845,10 @@
 }
 
 .oc-home-stack-title > h2 {
-  font-size: var(--text-large-size);
-  line-height: var(--text-large-leading);
+  font-size: var(--oc-text-section-size);
+  line-height: var(--oc-text-section-leading);
   font-weight: var(--font-weight-semibold, 600);
+  letter-spacing: -0.01em;
 }
 
 .oc-home-panel {
@@ -968,20 +930,6 @@
   }
 }
 
-/* Home's title reads like a record page's title (record-page.css). */
-.oc-page-layout-dashboard .oc-header-heading {
-  font-size: var(--font-size-3xl);
-  line-height: var(--text-display-3-leading);
-  font-weight: var(--font-weight-semibold, 600);
-  letter-spacing: -0.015em;
-}
-
-@media (width < 40rem) {
-  .oc-page-layout-dashboard .oc-header-heading {
-    font-size: var(--font-size-2xl);
-    line-height: var(--text-heading-1-leading);
-  }
-}
 
 @media (width >= 64rem) {
   .oc-home-focus[data-has-main]:not([data-has-summary]) .oc-home-focus-rail {

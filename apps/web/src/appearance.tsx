@@ -373,21 +373,19 @@ const progressBarComponents = {
 
 /**
  * Status chips (DESIGN.md 2.1, "Three weights"): a 20 px pill with 12 px medium text and a 12 px leading shape icon.
- * - Good (`success`: Passed, Connected, On, Done): the green scale's soft fill (step 3), its subtle border (step 6) as
- *   the ring and its low-contrast text (step 11) for text and icon, so a good result reads at a glance beside a failed
+ * - Good (`success`: Passed, Connected, On, Done): the green scale's soft fill (step 3)
+ *   and its low-contrast text (step 11) for text and icon, so a good result reads at a glance beside a failed
  *   one (product owner, 18 Dec 2026: "Passed ve Connected ... uygun bir yeşil").
- * - Quiet (`info`, `neutral`: In progress, Plain): no fill, a gray alpha 7 ring (the border of an interactive
- *   component), primary text (secondary for `neutral`); only the icon carries the hue in step 11 (`StatusMark`
+ * - Quiet (`info`, `neutral`: In progress, Plain): a gray alpha 3 fill, primary text (secondary for `neutral`); only the icon carries the hue in step 11 (`StatusMark`
  *   colours it).
  * - Loud (`warning`, `error`: Attention, Failure, a failed check; Insufficient evidence takes the same treatment in the
- *   blue scale, set in `ui/ui.css` on `.oc-status-badge-gap`): the hue's component background (step 3), its
- *   subtle border (step 6) as the ring and its low-contrast text (step 11, 4.6:1 or more on step 3), Radix Themes'
- *   soft badge, so the rows someone must act on are the only coloured ones.
+ *   blue scale, set in `ui/ui.css` on `.oc-status-badge-gap`): the hue's component background (step 3)
+ *   and its low-contrast text (step 11, 4.6:1 or more on step 3), Radix Themes' soft badge, so the rows someone must act on are the only coloured ones.
  * Fills never take the Appearance accent. Text keeps 4.5:1 and icons 3:1 on the surface, the muted fill and a current
- * row, light and dark. The ring is an inset shadow, so the chip keeps its 20 px box.
+ * row, light and dark. A chip has one shape, its fill, and no ring around it (product owner, 22 Dec 2026).
  */
-const chipRing = (color: string) => `inset 0 0 0 1px ${color}`;
-const quietChipRing = chipRing(step("gray", "a7"));
+/** The quiet chip's fill: a gray alpha step, so it stays a chip on the page, on a soft surface and on a filled row. Step 3 keeps its secondary text at 4.5:1 on a hovered or current row, where step 4 fell to 4.3:1. */
+const quietChipFill = step("gray", "a3");
 const badgeComponents = {
   badge: {
     base: {
@@ -398,27 +396,22 @@ const badgeComponents = {
     },
     "variant:success": {
       backgroundColor: step("green", 3),
-      boxShadow: chipRing(step("green", 6)),
       color: step("green", 11),
     },
     "variant:info": {
-      backgroundColor: "transparent",
-      boxShadow: quietChipRing,
+      backgroundColor: quietChipFill,
       color: "var(--color-text-primary)",
     },
     "variant:neutral": {
-      backgroundColor: "transparent",
-      boxShadow: quietChipRing,
+      backgroundColor: quietChipFill,
       color: "var(--color-text-secondary)",
     },
     "variant:warning": {
       backgroundColor: step("amber", 3),
-      boxShadow: chipRing(step("amber", 6)),
       color: step("amber", 11),
     },
     "variant:error": {
       backgroundColor: step("red", 3),
-      boxShadow: chipRing(step("red", 6)),
       color: step("red", 11),
     },
   },
@@ -553,6 +546,16 @@ const measuredLocalTokens = {
    */
   "--oc-text-meta-size": "0.8125rem",
   "--oc-text-meta-leading": "1.3077",
+  /** A list row's title and a list group's heading: 15 / 22, one step over the facts beside them (product owner, 22 Dec 2026). */
+  "--oc-text-row-size": "0.9375rem",
+  "--oc-text-row-leading": "1.4667",
+  /** A section's title on a page: 18 / 26, between the 28 px page title and the 15 px row titles (product owner, 22 Dec 2026). */
+  "--oc-text-section-size": "1.125rem",
+  "--oc-text-section-leading": "1.4444",
+  /** A soft surface (Home's figures, a record's Properties): a muted fill with no edge, so its corner is one step rounder than a card's. */
+  "--oc-radius-surface": "16px",
+  /** Its fill: between gray 2 (the sidebar) and gray 3 (a muted fill), so it is seen beside white and stays quieter than a chip on it. */
+  "--oc-surface-soft": "light-dark(#1414140a, #e5e5e50b)",
   /**
    * Running text on a page read by people outside the workspace (the public Trust Center): 15 / 24. Astryx's body step
    * is 14 / 20, set for dense registers; a visitor reads sentences there, and one step more with open leading reads
