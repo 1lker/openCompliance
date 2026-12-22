@@ -1677,7 +1677,8 @@
       "training": "研修",
       "mention": "メンション",
       "ad_hoc_task": "タスク",
-      "offboarding_overdue": "期限を過ぎた退職手続き"
+      "offboarding_overdue": "期限を過ぎた退職手続き",
+      "access_review": "アクセス権レビュー"
     },
     "scope": {
       "mine": "自分のみ",
@@ -1812,6 +1813,9 @@
     },
     "overdueOffboardingItems_one": "期限超過{{value}}件",
     "overdueOffboardingItems_other": "期限超過{{value}}件",
+    "accessReviewLeft_one": "残り{{value}}アカウント",
+    "accessReviewLeft_other": "残り{{value}}アカウント",
+    "accessReviewReady": "最終承認待ち",
     "overdueAcknowledgements": "期限超過{{value}}件"
   },
   "assistants": {

@@ -1470,6 +1470,7 @@
     "approver": "Goedkeurder",
     "rejectedBy": "Afgewezen door",
     "noOtherApprover": "Geen andere goedkeurder in deze werkruimte",
+    "addApprover": "Voeg er een toe via <members>Leden</members> zodat deze wijziging kan worden goedgekeurd.",
     "waitingForApprover": "Wacht op een andere goedkeurder",
     "notApproved": "Nog niet goedgekeurd",
     "preApproved": "Vooraf goedgekeurd",

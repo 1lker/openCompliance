@@ -155,7 +155,9 @@ export function PageHeader({
   );
   const titleLine = titleSize === "section" ? SECTION_FIRST_LINE : FIRST_LINE;
   const titleWithHint = (
-    <Tooltip placement="below" isEnabled={hasList && titleSize === "page"} content={
+    // The heading takes focus only from the app, when a page opens. That must not cover the page with the shortcuts, which the
+    // command menu lists for the keyboard.
+    <Tooltip placement="below" focusTrigger="never" isEnabled={hasList && titleSize === "page"} content={
       <VStack gap={1}>
         {listShortcuts.map(({ action, keys, label }) => (
           <span key={action} className="oc-shortcut-label">

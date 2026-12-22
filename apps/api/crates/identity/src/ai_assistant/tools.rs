@@ -188,7 +188,9 @@ pub(crate) fn limit_fields(
                             | "auditor_reply"
                             | "auditor_resolved"
                             | "engagement_access"
-                            | "check_failed",
+                            | "check_failed"
+                            | "access_review_assigned"
+                            | "access_review_overdue",
                         ) => continue,
                         Some("offboarding_overdue") => "Offboarding is overdue",
                         Some("mention") => "You were mentioned in a comment",
