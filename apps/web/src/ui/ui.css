@@ -374,6 +374,17 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   margin-inline-start: auto;
 }
 
+/* On a wide page the actions stay beside the title while it keeps 12rem, enough for one long word of a title. With larger
+ * text they move under it, before the title breaks inside a word. */
+.oc-page-header-row[data-wide] > .oc-header-title-slot {
+  flex-basis: 12rem;
+}
+
+.oc-page-header-row[data-wide] > .oc-header-actions {
+  max-inline-size: 100%;
+  margin-inline-start: auto;
+}
+
 /* Compact phone headers give the title and status a full line. Translated actions can
  * wrap below them, with the height of the group set by its buttons. */
 .oc-page-header-row[data-compact-actions] > .oc-header-title-slot {
