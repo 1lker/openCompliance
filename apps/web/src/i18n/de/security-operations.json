@@ -1470,6 +1470,7 @@
     "approver": "Genehmigende Person",
     "rejectedBy": "Abgelehnt von",
     "noOtherApprover": "Keine weitere genehmigungsberechtigte Person in diesem Arbeitsbereich",
+    "addApprover": "Fügen Sie unter <members>Mitglieder</members> eine hinzu, damit diese Änderung genehmigt werden kann.",
     "waitingForApprover": "Warten auf eine andere genehmigungsberechtigte Person",
     "notApproved": "Noch nicht genehmigt",
     "preApproved": "Vorab genehmigt",
