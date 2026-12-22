@@ -286,7 +286,7 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
           columns={[
             { key: "source", size: "detail", content: <InlineFacts items={[source, region]} /> },
             ...(hasAws ? [{ key: "tag", size: "person" as const, content: ownerTagText(asset) }] : []),
-            { key: "owner", size: "person", content: asset.owner ? <PersonCell person={asset.owner} label={personInSentence(asset.owner)} /> : owner },
+            { key: "owner", size: "detail", content: asset.owner ? <PersonCell person={asset.owner} label={personInSentence(asset.owner)} /> : owner },
             { key: "scope", size: "detail", content: scope },
             { key: "date", size: "detail", content: <RowDate asset={asset} inColumn /> },
           ]}
