@@ -140,15 +140,18 @@ export function InlineRow({
  */
 export function TokenList({
   "aria-label": ariaLabel,
+  isSpaced = false,
   children,
 }: {
   "aria-label"?: string;
+  /** For items that carry their own logo: the gap between items is wider than the one between a logo and its name. */
+  isSpaced?: boolean;
   children?: ReactNode;
 }) {
   const items = Children.toArray(children).filter((child) => child !== "");
   return (
     <SizeProvider value={null}>
-      <HStack gap={2} wrap="wrap" vAlign="center" role="list" aria-label={ariaLabel}>
+      <HStack gap={2} wrap="wrap" vAlign="center" role="list" aria-label={ariaLabel} className={isSpaced ? "oc-token-list-spaced" : undefined}>
         {items.map((child, index) => (
           <div key={isValidElement(child) && child.key != null ? child.key : index} role="listitem">
             {child}
