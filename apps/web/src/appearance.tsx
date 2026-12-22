@@ -260,6 +260,8 @@ const colourRoleTokens = {
   "--color-overlay-pressed": grayA(5),
   "--color-border": grayA(6),
   "--color-border-emphasized": pick(grayScale, 8),
+  // The edge of a field, a checkbox and a radio: Astryx draws them from their own token, which our palette sets like the emphasized one.
+  "--color-border-control": pick(grayScale, 8),
   ...statusRoles("success", statusScales.green, grayScale.light[0]),
   ...statusRoles("warning", statusScales.amber, grayScale.light[11]),
   ...statusRoles("error", statusScales.red, grayScale.light[0]),

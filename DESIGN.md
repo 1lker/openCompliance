@@ -2,7 +2,7 @@
 
 Decided 4 Dec 2026 for `main` `b4e2694`. This section is canonical. Where it differs from an older line in this file, this section wins; each such difference is listed in "What this changes in the older text" at the end.
 
-Open Compliance has one design language of its own. It is built on [Astryx](https://github.com/meta/astryx) (`@astryxdesign/core` 0.7.17, theme Neutral, by Meta Open Source, MIT; [documentation](https://astryx.atmeta.com/storybook/)). Credit: this paragraph, the README, and `About` in the account area, which opens a dialog headed `Interface built with Astryx` (today a button in the rail dock and in the participant top bar; the decided account menu will hold it).
+Open Compliance has one design language of its own. It is built on [Astryx](https://github.com/meta/astryx) (`@astryxdesign/core` 0.7.25, theme Neutral, by Meta Open Source, MIT; [documentation](https://astryx.atmeta.com/storybook/)). Credit: this paragraph, the README, and `About` in the account area, which opens a dialog headed `Interface built with Astryx` (today a button in the rail dock and in the participant top bar; the decided account menu will hold it).
 
 Sources used: the component inventory and interaction census of 4 Dec 2026, the twelve contact sheets, UX-FOUNDATION.md (approved 3 Dec), and each Astryx component's own `*.doc.mjs`. Astryx facts below were read from those docs, not from memory.
 
@@ -1128,7 +1128,7 @@ Use neutral surfaces, text, lines and badges for the base interface. Keep semant
 
 ## Astryx tooling
 
-- Treat this file as the authoritative project design guide. When working in `apps/web`, use the project-scoped Astryx `0.7.17` component and CLI reference skill in [SKILL.md](apps/web/.agents/skills/astryx-project/SKILL.md) alongside these project rules.
+- Treat this file as the authoritative project design guide. When working in `apps/web`, use the project-scoped Astryx `0.7.25` component and CLI reference skill in [SKILL.md](apps/web/.agents/skills/astryx-project/SKILL.md) alongside these project rules.
 - **Before building or changing any screen:**
   1. Name the screen's page type from §4.9 (`register`, `record`, `connection`, `settings`, `form`, `overview`, or `split`) and check the `astryx build` template it maps to.
   2. Read `astryx docs layout` (and the topic doc for the surface: `layout/scaffold`, `layout/structure`, `layout/layout-spacing`, `layout/responsive`, `layout/side-panels`, `layout/headers-and-footers`) before touching any frame or wrapper in `src/ui`.
@@ -1182,7 +1182,7 @@ A framework, a connector or a catalog vendor whose logo ships is recognised by i
 
 ## Patterns
 
-Each pattern names the Astryx `0.7.17` components it is built from. Shared states apply everywhere: loading is the view's companion `Skeleton` layout; empty is an `EmptyState` that names the next step (or, for roles that cannot act, who can); denied is the shared warning `Banner` used by `App.tsx`; failure is the shared error `Banner` with `Retry` that keeps the last good result and its load time. Loading, data and errors never shift the layout. Name the pattern you used in the pull request.
+Each pattern names the Astryx `0.7.25` components it is built from. Shared states apply everywhere: loading is the view's companion `Skeleton` layout; empty is an `EmptyState` that names the next step (or, for roles that cannot act, who can); denied is the shared warning `Banner` used by `App.tsx`; failure is the shared error `Banner` with `Retry` that keeps the last good result and its load time. Loading, data and errors never shift the layout. Name the pattern you used in the pull request.
 
 ### 1. Register list and record detail
 

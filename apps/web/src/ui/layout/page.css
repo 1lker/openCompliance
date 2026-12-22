@@ -92,9 +92,10 @@
 
 /*
  * The search: the same box, a soft fill and no edge, its leading search icon. Astryx draws a field's edge in
- * `--color-border-emphasized`, so it is transparent here.
+ * `--color-border-control`, so it is transparent here.
  */
 .oc-filter-bar div:has(> input:is([type="search"], [type="text"], [enterkeyhint="search"])) {
+  --color-border-control: transparent;
   --color-border-emphasized: transparent;
   border-radius: var(--radius-full);
   background-color: var(--oc-surface-soft);
@@ -2788,4 +2789,14 @@ button.oc-list-row-trigger {
 .oc-list-row-summary[data-inline-status] .oc-fact:first-child > .oc-status-text > .oc-status-mark {
   position: absolute;
   inset-inline-start: 0;
+}
+
+/*
+ * A short row's words start at the top of its press target, where every row's words start. Astryx centres them there
+ * from 0.7.25 on.
+ */
+@layer astryx-theme {
+  .astryx-item > :is(a, button) {
+    justify-content: flex-start;
+  }
 }
