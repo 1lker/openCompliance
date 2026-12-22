@@ -105368,7 +105368,8 @@
           "vendorCertificatesExpiring",
           "vendorCertificatesExpired",
           "overdueManagementReviews",
-          "overdueInternalAudits"
+          "overdueInternalAudits",
+          "overdueAccessReviews"
         ],
         "properties": {
           "auditorFollowUps": {
@@ -105386,6 +105387,10 @@
           "missingOwners": {
             "$ref": "#/components/schemas/AttentionGroup",
             "description": "Controls and risks whose owner is not a current operator, open remediations without one, and\nevidence requests waiting on an assignee who may no longer be asked for evidence."
+          },
+          "overdueAccessReviews": {
+            "$ref": "#/components/schemas/AttentionGroup",
+            "description": "Access reviews past their due date in UTC that are not signed off."
           },
           "overdueInternalAudits": {
             "$ref": "#/components/schemas/AttentionGroup",
@@ -105441,7 +105446,8 @@
           "vendor",
           "evidence_request",
           "management_review",
-          "internal_audit"
+          "internal_audit",
+          "access_review"
         ]
       },
       "AttentionRow": {
@@ -108484,6 +108490,13 @@
           "organization"
         ],
         "properties": {
+          "apiBaseUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Test-only loopback override; absent in production builds."
+          },
           "auditingPolicyConfirmed": {
             "type": [
               "string",
@@ -108517,6 +108530,13 @@
               "null"
             ],
             "description": "Required for deployment-configured Entra service principal authentication (GUID or\nverified Entra domain)."
+          },
+          "tokenEndpointUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Test-only loopback override; absent in production builds."
           }
         },
         "additionalProperties": false
@@ -110148,6 +110168,13 @@
               "null"
             ],
             "description": "Optional Atlassian account email for Basic authentication with the scoped API token."
+          },
+          "apiBaseUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Test-only loopback origin override; absent from production builds."
           },
           "bbWorkspace": {
             "type": "string",
@@ -212291,7 +212318,9 @@
           "start_renewal",
           "complete_training",
           "complete_task",
-          "open_offboarding"
+          "open_offboarding",
+          "review_access",
+          "sign_off_access_review"
         ]
       },
       "WorkCheckAccount": {
@@ -212592,7 +212621,8 @@
           "training",
           "mention",
           "ad_hoc_task",
-          "offboarding_overdue"
+          "offboarding_overdue",
+          "access_review"
         ]
       },
       "WorkModel": {
