@@ -448,6 +448,11 @@ pub const SHIPPED: &[CatalogRule] = &[
     entra::CATALOG_RISK_DETECTIONS_TRIAGED,
     okta_connector::rules::CATALOG,
     okta_connector::log_streams::CATALOG,
+    okta_connector::posture::CATALOG[0],
+    okta_connector::posture::CATALOG[1],
+    okta_connector::posture::CATALOG[2],
+    okta_connector::posture::CATALOG[3],
+    okta_connector::posture::CATALOG[4],
     rippling::rules::CATALOG,
     rippling::leavers::END_DATE_CATALOG,
     jumpcloud_connector::rules::CATALOG[0],
@@ -737,6 +742,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
         crate::okta_connector::rules::RULE,
         crate::okta_connector::log_streams::RULE,
     ]);
+    rules.extend(crate::okta_connector::posture::RULES);
     rules.extend([
         crate::rippling::rules::RULE,
         crate::rippling::rules::RULE_V1,
@@ -837,6 +843,7 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
             crate::okta_connector::log_streams::PARAMETERS,
             slack::LEAVERS_PARAMETERS,
         ])
+        .chain(crate::okta_connector::posture::PARAMETERS)
         .chain(crate::microsoft_defender_endpoint::ALL_PARAMETERS)
         .chain(google_directory::essential_eight::PARAMETERS)
         .chain(entra::PARAMETERS)
@@ -912,6 +919,7 @@ pub fn rule_parameter_inputs() -> impl Iterator<Item = RuleParameterInput> {
         .chain(snyk::rules::PARAMETER_INPUTS)
         .chain(sophos_central::PARAMETER_INPUTS)
         .chain(okta_connector::log_streams::PARAMETER_INPUTS)
+        .chain(okta_connector::posture::PARAMETER_INPUTS)
         .chain(microsoft_defender_endpoint::alerts_triaged::PARAMETER_INPUTS)
         .chain(microsoft_defender_endpoint::asset_discovery::PARAMETER_INPUTS)
         .chain(microsoft_defender_endpoint::incidents_handled::PARAMETER_INPUTS)
@@ -958,6 +966,7 @@ pub fn replay_judges() -> Vec<Judge> {
             crate::okta_connector::log_streams::JUDGE,
             slack::LEAVERS_JUDGE,
         ])
+        .chain(crate::okta_connector::posture::JUDGES)
         .chain(crate::microsoft_defender_endpoint::ALL_JUDGES)
         .chain(google_directory::essential_eight::JUDGES)
         .chain(google_directory::essential_eight::HISTORICAL_JUDGES)

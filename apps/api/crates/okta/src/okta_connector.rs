@@ -1,12 +1,13 @@
 //! Okta connector: an API service app signs in with a private key JWT and reads, with read-only
 //! scopes, who holds an admin role, their factors and the Admin Console policy. The
-//! administrator multi-factor rule runs on the schedule an operator enables for the workspace and
+//! administrator multi-factor rule and the checks on how the whole org signs in ([`posture`]) run on the schedule an operator enables for the workspace and
 //! on demand, over the operator-confirmed roster, and every run keeps a receipt that replays
 //! offline.
 
 pub mod client;
 pub mod collect;
 pub mod log_streams;
+pub mod posture;
 pub mod roster;
 pub mod routes;
 pub mod rules;
@@ -237,6 +238,7 @@ pub struct Collected {
     started_at: DateTime<Utc>,
     pub receipt: Receipt,
     pub log_streams_check: CheckResult,
+    pub posture_checks: Vec<CheckResult>,
     pub failure: Option<Failure>,
     pub health: HealthChange,
 }
@@ -285,6 +287,30 @@ fn run_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
     }
 }
 
+/// The settings of the rules beside `okta.admin-mfa`, read before the run.
+pub struct RunSettings {
+    pub log_streams: Settings,
+    pub posture: posture::RuleSettings,
+}
+
+impl RunSettings {
+    /// Every setting at its default or unset, as in a workspace that set nothing.
+    pub fn defaults() -> Self {
+        Self {
+            log_streams: Settings::defaults(log_streams::PARAMETERS.parameters),
+            posture: posture::RuleSettings::defaults(),
+        }
+    }
+
+    async fn resolve(connection: &mut PgConnection, workspace: &str) -> Result<Self, sqlx::Error> {
+        Ok(Self {
+            log_streams: test_settings::resolve(connection, workspace, &log_streams::PARAMETERS)
+                .await?,
+            posture: posture::RuleSettings::resolve(connection, workspace).await?,
+        })
+    }
+}
+
 /// Reads the org for one run: the token, then every part the granted scopes allow. The roster,
 /// exclusions, and rule settings are read first, with no transaction held across the network calls.
 pub async fn collect(
@@ -292,15 +318,13 @@ pub async fn collect(
     config: &Config,
     deadline: tokio::time::Instant,
 ) -> Result<Collected, sqlx::Error> {
-    let (decisions, log_streams_settings) = {
+    let (decisions, settings) = {
         let mut connection = pool.acquire().await?;
         let decisions = roster::read(&mut connection, &config.workspace).await?;
-        let log_streams_settings =
-            test_settings::resolve(&mut connection, &config.workspace, &log_streams::PARAMETERS)
-                .await?;
-        (decisions, log_streams_settings)
+        let settings = RunSettings::resolve(&mut connection, &config.workspace).await?;
+        (decisions, settings)
     };
-    Ok(observe_with_settings(config, &decisions, &log_streams_settings, deadline).await)
+    Ok(observe_with_settings(config, &decisions, &settings, deadline).await)
 }
 
 /// Reads the org for one run against `decisions` with default rule settings, with no database.
@@ -309,16 +333,14 @@ pub async fn observe(
     decisions: &roster::Decisions,
     deadline: tokio::time::Instant,
 ) -> Collected {
-    let settings = Settings::defaults(log_streams::PARAMETERS.parameters);
-    observe_with_settings(config, decisions, &settings, deadline).await
+    observe_with_settings(config, decisions, &RunSettings::defaults(), deadline).await
 }
 
-/// Reads the org for one run against `decisions` and resolved `log_streams_settings`, with no
-/// database.
+/// Reads the org for one run against `decisions` and resolved `settings`, with no database.
 pub async fn observe_with_settings(
     config: &Config,
     decisions: &roster::Decisions,
-    log_streams_settings: &Settings,
+    settings: &RunSettings,
     deadline: tokio::time::Instant,
 ) -> Collected {
     let started_at = Utc::now();
@@ -358,6 +380,7 @@ pub async fn observe_with_settings(
                 .await
         }
     };
+    let readings;
     let failure = match token {
         Ok(token) => {
             inputs.missing_scopes = rules::SCOPES
@@ -365,10 +388,15 @@ pub async fn observe_with_settings(
                 .filter(|scope| !token.granted.iter().any(|granted| granted == *scope))
                 .map(|scope| (*scope).to_owned())
                 .collect();
-            let collection = config
-                .okta
-                .collect(&token, &roster_user_ids, &excluded, deadline)
-                .await;
+            // Both reads judge by the engine, so it is read once, before either.
+            let engine = config.okta.engine(deadline).await;
+            let (collection, posture) = tokio::join!(
+                config
+                    .okta
+                    .collect(&token, engine, &roster_user_ids, &excluded, deadline),
+                config.okta.posture(&token, engine, deadline),
+            );
+            readings = posture;
             inputs.administrators = collection.administrators;
             inputs.discovery_error = collection.discovery_error;
             inputs.engine = collection.engine;
@@ -391,6 +419,7 @@ pub async fn observe_with_settings(
             if failure == Failure::NoScope {
                 inputs.missing_scopes = rules::SCOPES.iter().map(|s| (*s).to_owned()).collect();
             }
+            readings = posture::Readings::unread(error);
             inputs.discovery_error = Some(error);
             inputs.accounts_error = Some(error);
             inputs.policy_error = Some(error);
@@ -453,14 +482,26 @@ pub async fn observe_with_settings(
     let log_streams_check = log_streams::result(
         &config.workspace,
         &log_streams_inputs,
-        log_streams_settings,
+        &settings.log_streams,
         started_at,
+    );
+    let posture_checks = posture::results(
+        &posture::Run {
+            workspace: &config.workspace,
+            org: &config.org,
+            started_at,
+            finished_at: observed_at,
+        },
+        &readings,
+        &inputs,
+        &settings.posture,
     );
     let health = run_health(&inputs, failure);
     Collected {
         started_at,
         receipt: Receipt::new(inputs),
         log_streams_check,
+        posture_checks,
         failure,
         health,
     }
@@ -497,7 +538,7 @@ pub struct Claim {
     fence: i64,
 }
 
-/// Stores a run in the caller's transaction: its check through the connector contract, health,
+/// Stores a run in the caller's transaction: its checks through the connector contract, health,
 /// the receipt and, for an operator's run, its Activity event. Refused when the connector was
 /// disconnected while the run read.
 pub async fn store_run(
@@ -515,6 +556,9 @@ pub async fn store_run(
     let result = rules::result(&receipt.inputs, &receipt.assessment, collected.started_at);
     let check_id = store::record(connection, &config.workspace, &result).await?;
     store::record(connection, &config.workspace, &collected.log_streams_check).await?;
+    for check in &collected.posture_checks {
+        store::record(connection, &config.workspace, check).await?;
+    }
     health::record_change(
         connection,
         &config.workspace,
