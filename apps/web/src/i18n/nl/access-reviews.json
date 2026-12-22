@@ -263,11 +263,10 @@
   "sentenceAllKept_other": "Alle accounts behielden hun toegang.",
   "sentencePart": "Dit is het deel van de beoordeling dat u kunt zien.",
   "sentenceNoAccounts": "Deze beoordeling bevat geen accounts die u kunt zien.",
-  "highAccessHint": "Bepaald op basis van de rolnaam. Het gekoppelde systeem meldt niet hoe ver een rol reikt.",
+  "highAccessHint": "Een GitHub-eigenaar, een Google Workspace-superbeheerder, een Slack-eigenaar of -beheerder, een Microsoft Entra-rol die Microsoft als bevoorrecht markeert, of een beheerder van deze werkruimte. Andere systemen melden niet hoe ver een rol reikt.",
   "noMfa": "Geen MFA",
-  "unusedDays_one": "{{formattedCount}} dag niet gebruikt",
-  "unusedDays_other": "{{formattedCount}} dagen niet gebruikt",
-  "notLinked": "Niet aan een persoon gekoppeld",
+  "unusedDays_one": "{{formattedCount}} dag niet aangemeld",
+  "unusedDays_other": "{{formattedCount}} dagen niet aangemeld",
   "unknownActivity": "Laatste gebruik onbekend",
   "unknownRole": "Rol onbekend",
   "stepList": "Accountlijst vastgelegd",
@@ -291,5 +290,12 @@
   "openNoReason_other": "{{formattedCount}} zonder vastgelegde reden",
   "nothingChanged": "Er is geen toegang ingetrokken of gewijzigd.",
   "noneKept": "Geen account is ongewijzigd behouden.",
-  "recordedByPerson": "Vastgelegd door {{person}}"
+  "recordedByPerson": "Vastgelegd door {{person}}",
+  "lastConsoleSignIn": "Laatste aanmelding bij de console",
+  "unknownConsoleSignIn": "Geen aanmelding bij de console gemeld",
+  "unknownReach": "Reikwijdte van de rol onbekend",
+  "noMember": "Geen overeenkomend lid in de werkruimte",
+  "decidedByPerson": "Beslist door {{person}}",
+  "highAccess": "Hoge rechten",
+  "usualAccessHint": "Geen signaal, geen hoge rechten en geen ontbrekende gegevens. Google Workspace noemt alleen superbeheerders, dus een andere beheerdersrol is hier niet zichtbaar."
 }

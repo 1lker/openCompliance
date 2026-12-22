@@ -263,11 +263,10 @@
   "sentenceAllKept_other": "Alle behielten ihren Zugriff.",
   "sentencePart": "Das ist der Teil der Überprüfung, den Sie sehen können.",
   "sentenceNoAccounts": "Diese Überprüfung enthält keine Konten, die Sie sehen können.",
-  "highAccessHint": "Anhand des Rollennamens eingestuft. Das verbundene System meldet nicht, wie weit eine Rolle reicht.",
+  "highAccessHint": "Ein GitHub-Inhaber, ein Google-Workspace-Super-Admin, ein Slack-Inhaber oder -Admin, eine von Microsoft als privilegiert gekennzeichnete Microsoft-Entra-Rolle oder ein Administrator dieses Arbeitsbereichs. Andere Systeme melden nicht, wie weit eine Rolle reicht.",
   "noMfa": "Keine MFA",
-  "unusedDays_one": "Seit {{formattedCount}} Tag nicht genutzt",
-  "unusedDays_other": "Seit {{formattedCount}} Tagen nicht genutzt",
-  "notLinked": "Keiner Person zugeordnet",
+  "unusedDays_one": "Seit {{formattedCount}} Tag keine Anmeldung",
+  "unusedDays_other": "Seit {{formattedCount}} Tagen keine Anmeldung",
   "unknownActivity": "Letzte Nutzung unbekannt",
   "unknownRole": "Rolle unbekannt",
   "stepList": "Kontenliste erfasst",
@@ -291,5 +290,12 @@
   "openNoReason_other": "{{formattedCount}} ohne erfasste Begründung",
   "nothingChanged": "Kein Zugriff wurde entzogen oder geändert.",
   "noneKept": "Kein Konto wurde unverändert behalten.",
-  "recordedByPerson": "Erfasst von {{person}}"
+  "recordedByPerson": "Erfasst von {{person}}",
+  "lastConsoleSignIn": "Letzte Konsolenanmeldung",
+  "unknownConsoleSignIn": "Keine Konsolenanmeldung gemeldet",
+  "unknownReach": "Reichweite der Rolle unbekannt",
+  "noMember": "Kein passendes Mitglied im Arbeitsbereich",
+  "decidedByPerson": "Entschieden von {{person}}",
+  "highAccess": "Weitreichender Zugriff",
+  "usualAccessHint": "Keine Auffälligkeit, kein weitreichender Zugriff und keine fehlende Angabe. Google Workspace nennt nur Super-Admins, andere Administratorrollen dort sind nicht sichtbar."
 }

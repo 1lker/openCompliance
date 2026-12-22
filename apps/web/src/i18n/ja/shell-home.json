@@ -2034,5 +2034,6 @@
     "signInAgain": "{{time}} にサインアウトされます。作業内容を保存してから、もう一度サインインしてください。",
     "stay": "サインインしたままにする"
   },
-  "showMoreRows": "さらに{{value}}件を表示"
+  "showMoreRows": "さらに{{value}}件を表示",
+  "stepLate": "遅延"
 }

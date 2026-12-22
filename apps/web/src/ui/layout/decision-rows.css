@@ -12,7 +12,7 @@
   list-style: none;
 }
 
-.oc-decision-group + .oc-decision-group {
+:where(.oc-decision-group) + .oc-decision-group {
   margin-block-start: var(--spacing-8);
 }
 
@@ -63,7 +63,8 @@
 }
 
 .oc-decision-row:has(> .oc-decision-facts) {
-  grid-template-columns: 1.75rem minmax(0, 6fr) minmax(0, 7fr) minmax(0, 4fr) minmax(0, 4fr);
+  grid-template-columns: 1.75rem minmax(0, 5fr) minmax(0, 6fr) minmax(0, 4fr) minmax(0, 6fr);
+  align-items: start;
 }
 
 /* With a decision to make, the last column holds its buttons. */

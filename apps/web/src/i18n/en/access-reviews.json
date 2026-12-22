@@ -263,11 +263,10 @@
   "sentenceAllKept_other": "Every account kept its access.",
   "sentencePart": "This is the part of the review you can see.",
   "sentenceNoAccounts": "This review lists no accounts you can see.",
-  "highAccessHint": "Judged by the role’s name. The connected system does not report how much a role can do.",
+  "highAccessHint": "A GitHub owner, a Google Workspace super admin, a Slack owner or admin, a Microsoft Entra role that Microsoft marks as privileged, or an administrator of this workspace. Other systems do not report how far a role reaches.",
   "noMfa": "No MFA",
-  "unusedDays_one": "Not used for {{formattedCount}} day",
-  "unusedDays_other": "Not used for {{formattedCount}} days",
-  "notLinked": "Not linked to a person",
+  "unusedDays_one": "No sign-in for {{formattedCount}} day",
+  "unusedDays_other": "No sign-in for {{formattedCount}} days",
   "unknownActivity": "Last use unknown",
   "unknownRole": "Role unknown",
   "stepList": "Account list taken",
@@ -291,5 +290,12 @@
   "openNoReason_other": "{{formattedCount}} without a recorded reason",
   "nothingChanged": "No access was removed or changed.",
   "noneKept": "No account was kept as it was.",
-  "recordedByPerson": "Recorded by {{person}}"
+  "recordedByPerson": "Recorded by {{person}}",
+  "lastConsoleSignIn": "Last console sign-in",
+  "unknownConsoleSignIn": "No console sign-in reported",
+  "unknownReach": "Reach of the role unknown",
+  "noMember": "No matching workspace member",
+  "decidedByPerson": "Decided by {{person}}",
+  "highAccess": "High access",
+  "usualAccessHint": "No flag, no high access, and nothing the system left out. Google Workspace names super admins only, so another admin role there does not show."
 }

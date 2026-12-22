@@ -8,7 +8,7 @@ import { OutcomeAttention, OutcomeBody, OutcomePanel, OutcomeSection, OutcomeSte
 import { Mark } from "../ui/marks/Mark";
 import { Person, personFact, personName } from "../ui/Person";
 import { SegmentedBar } from "../ui/SegmentedBar";
-import { accountRisk } from "./accountRisk";
+import { accountRisk, lastActivityLabel } from "./accountRisk";
 import { memberRole } from "./accountText";
 import { reviewSentence, systemName } from "./reviewSentence";
 import { serviceResponsible } from "./serviceAccounts";
@@ -31,7 +31,7 @@ function AccountRow({ account, detail }: { account: AccessReviewAccount; detail:
   const role = account.role && isMembers ? memberRole(account.role) : account.role;
   const groups = account.groups?.length ? account.groups.join(", ") : null;
   const held = role ?? groups;
-  const risk = accountRisk(account, review.asOf);
+  const risk = accountRisk(account, review);
   const system = account.provider;
   const hasSeveralDeciders = new Set(detail.accounts.map((row) => row.decidedBy?.id)).size > 1;
   const recorder = account.removalRecordedBy ?? account.changeRecordedBy;
@@ -44,6 +44,7 @@ function AccountRow({ account, detail }: { account: AccessReviewAccount; detail:
   return (
     <DecisionRow
       person={account.serviceAccount ? undefined : account.displayName ?? undefined}
+      isService={Boolean(account.serviceAccount)}
       title={<bdi>{account.displayName ?? (isMembers ? t("unnamed") : account.account)}</bdi>}
       detail={<InlineFacts items={[
         account.serviceAccount && t("serviceAccount"),
@@ -55,28 +56,31 @@ function AccountRow({ account, detail }: { account: AccessReviewAccount; detail:
         <>
           {system ? <Mark kind="connector" id={system} inline label={systemLabel(system)}>{heldText}</Mark> : heldText}
           <DecisionLines lines={[account.reason && <bdi>{account.reason}</bdi>]} />
-          {!account.reason && (risk.attention === "first" || risk.attention === "high") && <DecisionFlags reasons={[t("noReason")]} />}
+          {!account.reason && (risk.attention === "first" || risk.attention === "high"
+            ? <DecisionFlags reasons={[t("noReason")]} />
+            : <DecisionLines lines={[t("noReason")]} />)}
         </>
       )}
-      note={isDone ? (
+      note={(
         <>
-          <strong>{account.state === "removed" ? t("removed") : t("changed")}</strong>
-          <InlineFacts items={[<DateText value={(account.removedOn ?? account.changedOn)!} />, reference && <bdi>{reference}</bdi>]} />
-          {recorder && <DecisionLines lines={[t("recordedByPerson", { person: personFact(recorder) })]} />}
-        </>
-      ) : account.decidedAt && (
-        <>
-          <DecisionLines lines={[<>{t("kept")} <DateText value={account.decidedAt} /></>]} />
-          {account.decidedBy && hasSeveralDeciders && personFact(account.decidedBy)}
+          {isDone && <strong>{account.state === "removed" ? t("removed") : t("changed")}</strong>}
+          {isDone && <InlineFacts items={[<DateText value={(account.removedOn ?? account.changedOn)!} />, reference && <bdi>{reference}</bdi>]} />}
+          <DecisionLines lines={[
+            !isDone && account.decidedAt && <>{t("kept")} <DateText value={account.decidedAt} /></>,
+            account.decidedBy && hasSeveralDeciders && t("decidedByPerson", { person: personFact(account.decidedBy) }),
+            recorder && t("recordedByPerson", { person: personFact(recorder) }),
+          ]} />
         </>
       )}
       facts={(
         <>
-          {!isDone && <DecisionFlags reasons={risk.flags} />}
+          {!isDone && <DecisionFlags reasons={[...(risk.isHighAccess && risk.flags.length > 0 ? [t("highAccess")] : []), ...risk.flags]} />}
           <DecisionLines lines={[
-            account.lastActivity && <>{t("lastActive")} <DateText value={account.lastActivity} /></>,
+            isDone && risk.isHighAccess && t("highAccess"),
+            account.lastActivity && <>{lastActivityLabel(account)} <DateText value={account.lastActivity} withTime /></>,
             account.mfa ? t("enabledMfa") : isDone && account.mfa === false && t("disabledMfa"),
             ...risk.missing,
+            system && !account.isMember && t("noMember"),
           ]} />
         </>
       )}
@@ -121,26 +125,28 @@ export function FinishedReviewFacts({ detail }: { detail: AccessReviewDetail }) 
 export function FinishedReview({ detail }: { detail: AccessReviewDetail }) {
   const { t } = useTranslation("access-reviews");
   const { review, accounts } = detail;
+  // A reviewer of one system sees only its accounts, so nothing here may speak for the others.
+  const inPart = (text: string) => (detail.allAccounts ? text : `${text} ${t("sentencePart")}`);
   const removed = accounts.filter((account) => account.state === "removed" || account.state === "removal_open");
   const changed = accounts.filter((account) => account.state === "changed");
   const kept = accounts.filter((account) => account.state === "kept");
-  const keptWith = (attention: string) => kept.filter((account) => accountRisk(account, review.asOf).attention === attention);
+  const keptWith = (attention: string) => kept.filter((account) => accountRisk(account, review).attention === attention);
   const keptGroups = [
     { key: "high", id: SECTION.high, title: t("keptHigh"), hint: t("highAccessHint"), rows: keptWith("high"), preview: PREVIEW },
     { key: "first", id: SECTION.flagged, title: t("keptFlagged"), rows: keptWith("first"), preview: PREVIEW },
     { key: "unknown", id: `${SECTION.kept}-unknown`, title: t("keptUnknown"), rows: keptWith("unknown"), preview: PREVIEW },
-    { key: "plain", id: `${SECTION.kept}-plain`, title: t("keptPlain"), rows: keptWith("plain"), preview: PLAIN_PREVIEW },
+    { key: "plain", id: `${SECTION.kept}-plain`, title: t("keptPlain"), hint: t("usualAccessHint"), rows: keptWith("plain"), preview: PLAIN_PREVIEW },
     { key: "listed", id: `${SECTION.kept}-listed`, title: t("kept"), rows: keptWith("listed"), preview: PREVIEW },
   ].filter((group) => group.rows.length > 0);
   const flagged = keptWith("first");
-  const withoutReason = [...flagged, ...keptWith("high")].filter((account) => !account.reason);
+  const withoutReason = kept.filter((account) => !account.reason);
   const open = [
     ...(flagged.length > 0 ? [{
       key: "flagged", target: { sectionId: SECTION.flagged },
       label: t("openFlagged", { count: flagged.length, formattedCount: formatCount(flagged.length) }),
     }] : []),
     ...(withoutReason.length > 0 ? [{
-      key: "reason", target: { sectionId: withoutReason.some((account) => !flagged.includes(account)) ? SECTION.high : SECTION.flagged },
+      key: "reason", target: { sectionId: keptGroups.find((group) => group.rows.some((account) => !account.reason))!.id },
       label: t("openNoReason", { count: withoutReason.length, formattedCount: formatCount(withoutReason.length) }),
     }] : []),
   ];
@@ -149,12 +155,12 @@ export function FinishedReview({ detail }: { detail: AccessReviewDetail }) {
   const steps: OutcomeStep[] = [
     { key: "list", label: t("stepList"), state: "done", date: review.asOf, target: { sectionId: SECTION.about } },
     ...(accounts.length > 0 ? [{
-      key: "decided", label: t("stepDecided"), state: "done" as const, date: decided,
+      key: "decided", label: t("stepDecided"), state: "done" as const, date: detail.allAccounts ? decided : undefined,
       target: { sectionId: keptGroups[0]?.id ?? SECTION.changed },
     }] : []),
     ...(applied.length > 0 ? [{
       key: "applied", label: t("stepApplied"), state: "done" as const, target: { sectionId: SECTION.changed },
-      date: latest(applied.map((account) => account.removedOn ?? account.changedOn)),
+      date: detail.allAccounts ? latest(applied.map((account) => account.removedOn ?? account.changedOn)) : undefined,
     }] : []),
     { key: "signed", label: t("signed"), state: "done", date: review.signedOffAt, target: { sectionId: SECTION.about },
       note: review.signedOffBy ? personName(review.signedOffBy) : undefined },
@@ -175,7 +181,7 @@ export function FinishedReview({ detail }: { detail: AccessReviewDetail }) {
         <OutcomeSteps label={t("steps")} steps={steps} />
       </OutcomePanel>
       <OutcomeBody>
-        <DecisionGroup id={SECTION.changed} title={t("whatChanged")} count={applied.length} preview={PREVIEW} empty={t("nothingChanged")}>
+        <DecisionGroup id={SECTION.changed} title={t("whatChanged")} count={applied.length} empty={inPart(t("nothingChanged"))}>
           {applied.map((account) => <AccountRow key={account.id} account={account} detail={detail} />)}
         </DecisionGroup>
         {keptGroups.map((group) => (
@@ -184,7 +190,7 @@ export function FinishedReview({ detail }: { detail: AccessReviewDetail }) {
             {group.rows.map((account) => <AccountRow key={account.id} account={account} detail={detail} />)}
           </DecisionGroup>
         ))}
-        {keptGroups.length === 0 && <DecisionGroup title={t("kept")} count={0} empty={t("noneKept")} />}
+        {keptGroups.length === 0 && <DecisionGroup title={t("kept")} count={0} empty={inPart(t("noneKept"))} />}
         <OutcomeSection id={SECTION.about} title={t("aboutReview")}>
           <Facts placement="peek">
             <MetadataListItem label={t("source")}>

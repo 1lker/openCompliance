@@ -40,12 +40,14 @@ export function reviewSentence({ accounts, allAccounts }: AccessReviewDetail): {
   const removed = accounts.filter((row) => row.state === "removed").length;
   const changed = accounts.filter((row) => row.state === "changed" && row.changedOn).length;
   const kept = accounts.filter((row) => row.state === "kept").length;
-  const outcome = kept === accounts.length ? counted("sentenceAllKept", kept) : translate("sentenceOutcome", {
+  const text = kept === accounts.length ? counted("sentenceAllKept", kept) : translate("sentenceOutcome", {
     parts: joined([
       removed > 0 && counted("sentenceRemoved", removed),
       changed > 0 && counted("sentenceChanged", changed),
       kept > 0 && counted("sentenceKept", kept),
     ].filter((text): text is string => Boolean(text))),
   });
+  // Some languages open a part with a small word ("bei 2 wurde…"), which starts the sentence when it comes first.
+  const outcome = text.slice(0, 1).toLocaleUpperCase(i18n.language) + text.slice(1);
   return { lead, rest: part ? `${outcome} ${part}` : outcome };
 }

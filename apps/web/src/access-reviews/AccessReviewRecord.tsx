@@ -177,7 +177,7 @@ export default function AccessReviewRecord({
       );
     }
     return (
-      <PageSkeleton kind="record" label={t("loading")} breadcrumbs={crumbs(t("review"))} />
+      <PageSkeleton kind="record" hasOutcome={route.status === "completed"} label={t("loading")} breadcrumbs={crumbs(t("review"))} />
     );
   }
 

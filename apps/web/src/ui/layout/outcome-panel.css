@@ -38,8 +38,8 @@
 .oc-outcome-steps {
   --oc-step-dot: 0.8125rem;
   display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
+  /* As many steps on a line as stay readable; the rest take a second line. */
+  grid-template-columns: repeat(auto-fit, minmax(7.25rem, 1fr));
   gap: var(--spacing-5);
   margin: 1.875rem 0 0;
   padding: 0;
@@ -166,6 +166,14 @@
   outline: none;
 }
 
+/* On a phone the page scrolls under its fixed top bar. */
+@media (width < 40rem) {
+  .oc-outcome-section,
+  .oc-decision-group {
+    scroll-margin-block-start: calc(var(--oc-inset-header-size) + var(--spacing-4));
+  }
+}
+
 .oc-outcome-section > h2 {
   margin: 0 0 var(--spacing-3);
   color: var(--color-text-primary);
@@ -186,7 +194,7 @@
   }
 
   .oc-outcome-steps {
-    grid-auto-flow: row;
+    grid-template-columns: minmax(0, 1fr);
     gap: 0;
     margin-block-start: var(--spacing-5);
   }

@@ -1,5 +1,7 @@
 import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
+import { useTranslation } from "react-i18next";
 import { DateText } from "../DateText";
 import { GroupMark } from "./GroupMark";
 import "./outcome-panel.css";
@@ -30,7 +32,10 @@ type OutcomeTarget = { sectionId: string } | { href: string } | { onSelect: () =
 export type OutcomeStep = {
   key: string;
   label: string;
-  /** `late` is a step whose day has passed without it; say so in `note` too, never by colour alone. */
+  /**
+   * `late` is a step whose day has passed without it. A step not started or late says so in words under its name; a
+   * `note` that says it better ("7 days late") takes their place on screen.
+   */
   state: "done" | "now" | "todo" | "late";
   /** The day it happened, or is due. */
   date?: string | null;
@@ -78,11 +83,16 @@ export function OutcomeAttention({ items }: { items: readonly { key: string; lab
  * the one quiet button that changes the steps themselves, such as their dates.
  */
 export function OutcomeSteps({ label, steps, action }: { label: string; steps: readonly OutcomeStep[]; action?: ReactNode }) {
+  const { t } = useTranslation("shell-home");
+  const states = { done: t("home.done"), now: null, todo: t("home.notStarted"), late: t("stepLate") };
   const list = (
     <ol className="oc-outcome-steps" role="list" aria-label={label}>
       {steps.map((step) => (
         <li key={step.key} data-state={step.state} aria-current={step.state === "now" ? "step" : undefined}>
           <TargetText className="oc-outcome-step-label" target={step.target}>{step.label}</TargetText>
+          {states[step.state] && (step.state === "done" || step.note
+            ? <VisuallyHidden>{states[step.state]}</VisuallyHidden>
+            : <span className="oc-outcome-step-note">{states[step.state]}</span>)}
           {step.date && <span className="oc-outcome-step-date"><DateText value={step.date} /></span>}
           {step.note && <span className="oc-outcome-step-note"><bdi>{step.note}</bdi></span>}
         </li>

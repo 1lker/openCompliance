@@ -2074,5 +2074,6 @@
     "signInAgain": "Você sairá às {{time}}. Salve seu trabalho e entre novamente.",
     "stay": "Continuar conectado"
   },
-  "showMoreRows": "Mostrar mais {{value}}"
+  "showMoreRows": "Mostrar mais {{value}}",
+  "stepLate": "Atrasada"
 }

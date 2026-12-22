@@ -2034,5 +2034,6 @@
     "signInAgain": "Oturumunuz {{time}} itibarıyla kapanacak. Çalışmanızı kaydedip yeniden giriş yapın.",
     "stay": "Oturumu açık tut"
   },
-  "showMoreRows": "{{value}} tane daha göster"
+  "showMoreRows": "{{value}} tane daha göster",
+  "stepLate": "Gecikti"
 }

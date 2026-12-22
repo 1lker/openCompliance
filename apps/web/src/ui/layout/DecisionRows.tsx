@@ -1,5 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
-import { KeyRound } from "lucide-react";
+import { KeyRound, UserRound } from "lucide-react";
 import { Children, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { DescriptionTip } from "../DescriptionTip";
@@ -63,9 +63,11 @@ export function DecisionGroup({ id, title, count, hint, action, preview, empty, 
  * One record to decide on, read left to right: who or what it is, what it holds, what stands out about it, and the
  * decision in the same place on every row. On a phone the four stand under one another.
  */
-export function DecisionRow({ person, title, detail, holds, note, facts, end, isBusy }: {
-  /** The person's name behind the initials; an account with nobody behind it shows a key in the same place. */
+export function DecisionRow({ person, isService = false, title, detail, holds, note, facts, end, isBusy }: {
+  /** The person's name behind the initials; an account whose name nobody gave shows a plain figure in the same place. */
   person?: string;
+  /** An account a program uses: a key takes the place of the person. */
+  isService?: boolean;
   title: ReactNode;
   detail?: ReactNode;
   holds?: ReactNode;
@@ -78,7 +80,7 @@ export function DecisionRow({ person, title, detail, holds, note, facts, end, is
 }) {
   return (
     <li className="oc-decision-row" aria-busy={isBusy || undefined}>
-      <span className="oc-decision-mark">{person ? <PersonAvatar name={person} /> : <KeyRound aria-hidden="true" />}</span>
+      <span className="oc-decision-mark">{person ? <PersonAvatar name={person} /> : isService ? <KeyRound aria-hidden="true" /> : <UserRound aria-hidden="true" />}</span>
       <span className="oc-decision-who">
         <span className="oc-decision-title">{title}</span>
         {detail && <span className="oc-decision-detail">{detail}</span>}
