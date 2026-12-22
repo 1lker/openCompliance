@@ -15,8 +15,8 @@ import {
   useTableSelectionState,
   type TableColumn,
 } from "@astryxdesign/core/Table";
-import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -61,6 +61,7 @@ import {
   SelectionToolbarSlot,
   NarrowFilters,
 } from "../ui/layout";
+import { CodeTags, LateFact, PersonCell } from "../ui/layout/RowFacts";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { noOwnerLabel, PersonFact } from "../ui/Person";
 import { personName } from "../ui/personName";
@@ -139,14 +140,18 @@ function requestMetaTitle(request: RegisterRequest, commentCounts: CommentCounts
 
 /**
  * The request's dates at the end of its muted line, under the state: the due date, after the last submission when
- * there is one. The due date is in ink only while the request is overdue (waiting for a submission past it).
+ * there is one. The due date takes the late ink while the request is overdue (waiting for a submission past it).
  */
-function DueFact({ request }: { request: RegisterRequest }) {
+function DueFact({ request, underHeader = false }: {
+  request: RegisterRequest;
+  /** True in the Due column, whose name already says "Due": the word stays for a screen reader only. */
+  underHeader?: boolean;
+}) {
   const { t } = useTranslation("evidence-connectors");
   const due = request.lastSubmittedAt
     ? <>{t("evidence.dueLower")} <DateText value={request.dueOn} /></>
-    : <>{t("evidence.due")} <DateText value={request.dueOn} /></>;
-  const dueText = request.state === "overdue" ? <Text as="span" type="supporting" color="primary">{due}</Text> : due;
+    : <>{underHeader ? <VisuallyHidden>{t("evidence.due")}</VisuallyHidden> : t("evidence.due")} <DateText value={request.dueOn} /></>;
+  const dueText = request.state === "overdue" ? <LateFact>{due}</LateFact> : due;
   return request.lastSubmittedAt
     ? <>{t("evidence.submitted")} <DateText value={request.lastSubmittedAt} />, {dueText}</>
     : dueText;
@@ -384,6 +389,8 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
 
   const page = register.data;
   const rows = page?.requests ?? EMPTY_REQUESTS;
+  // The last submission stands beside the due date, so only a page with one needs the wider place.
+  const hasSubmissions = rows.some((request) => request.lastSubmittedAt);
   const showThreads = rows.some((request) => commentCounts?.get(request.id));
   const { selectionConfig, selectionState } = useTableSelectionState({
     data: rows,
@@ -667,16 +674,30 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
               : undefined}
             keepsMenuSlot
             columns={[
-              { key: "control", size: "time", content: control },
-              { key: "owner", size: "person", content: owner },
-              { key: "requirements", size: "reference", content: requirements },
+              { key: "control", size: "detail", content: control },
+              {
+                key: "owner",
+                size: "person",
+                content: request.assigneeActive && request.assignee
+                  ? <PersonCell person={request.assignee} label={personName(request.assignee)} />
+                  : owner,
+              },
+              { key: "requirements", size: "reference", content: <CodeTags codes={request.requirements.map(({ identifier }) => identifier)} /> },
               ...(showThreads ? [commentColumn(commentCounts?.get(request.id), "short")] : []),
-              { key: "due", size: "date", content: <DueFact request={request} /> },
+              { key: "due", size: hasSubmissions ? "detail" : "person", content: <DueFact request={request} underHeader /> },
             ]}
           />
         );
       },
     },
+  ];
+
+  const factHeaders = [
+    { key: "control", label: t("evidence.control") },
+    { key: "owner", label: t("evidence.owner") },
+    { key: "requirements", label: t("evidence.requirements") },
+    { key: "due", label: t("evidence.due") },
+    { key: "status", label: t("evidence.state") },
   ];
 
   const narrowed = hasActiveRegisterFilters(filters);
@@ -886,6 +907,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
           ) : (
             <RegisterTable
               kind="records"
+              factHeaders={factHeaders}
               aria-label={t("evidence.evidenceRequests")}
               aria-busy={register.isFetching}
               data={rows}

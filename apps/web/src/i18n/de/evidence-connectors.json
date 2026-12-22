@@ -280,7 +280,6 @@
     "checksPages": "Seiten mit Prüfungen",
     "newestChecks": "Neueste Prüfungen",
     "olderChecks": "Ältere Prüfungen",
-    "filterChecks": "Prüfungen filtern",
     "searchChecks": "Prüfungen suchen",
     "noChecksOnThisPage": "Keine Prüfungen auf dieser Seite",
     "noChecksMatch": "Keine passenden Prüfungen",
@@ -592,7 +591,9 @@
       "open": "Vorschau",
       "openVersion": "Vorschau von Version {{version}}",
       "close": "Schließen"
-    }
+    },
+    "source": "Quelle",
+    "uploadedColumn": "Hochgeladen"
   },
   "connectors": {
     "checked": "Geprüft",
@@ -2013,7 +2014,11 @@
     "whichTestsCount": "Welche Tests zählen",
     "editConnection": "Verbindung bearbeiten",
     "connectionSaved": "Gespeichert. {{name}} liest das Konto erneut.",
-    "saveConnection": "Verbindung speichern"
+    "saveConnection": "Verbindung speichern",
+    "issue": "Problem",
+    "neededToConnect": "Zum Verbinden nötig",
+    "requirements": "Anforderungen",
+    "issueOrSetup": "Problem oder Einrichtung"
   },
   "providers": {
     "aws": {

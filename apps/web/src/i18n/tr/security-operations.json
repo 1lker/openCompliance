@@ -628,7 +628,10 @@
     "openCheck": "Doğrulamayı aç",
     "proposeException": "İstisna öner",
     "notNeeded": "Framework'lerinizin gerektirmedikleri",
-    "notCounted": "Sayılmıyor"
+    "notCounted": "Sayılmıyor",
+    "reason": "Neden",
+    "result": "Sonuç",
+    "source": "Kaynak"
   },
   "scope": {
     "noChecks": "Sabitlenen doğrulama yok",

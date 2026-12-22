@@ -501,6 +501,8 @@ export function FilterFooter({ total, matching, onClear }: {
 export type FilterBarProps = {
   /** Keep wide-screen facets visible when trailing actions need a second line. */
   wrapFacets?: boolean;
+  /** On a tabs row, take the line under the tabs before folding a filter into "Filters". */
+  wrapBeforeFolding?: boolean;
   /** Fold facets into Filters below 40rem, keeping search and count inline. */
   foldOnNarrow?: boolean;
   /** Filters outside the standard selectors, such as a selected matrix cell. */
@@ -533,7 +535,7 @@ export type FilterBarProps = {
  *   under the row names every applied filter, including the ones behind the overflow button.
  * - A first and a last day are one filter, `DateRangeFilter`, never two date fields.
  */
-export function FilterBar({ label, extraFilters, committedSearch, count, endContent, children, overflowLabels, foldOnNarrow, wrapFacets }: FilterBarProps) {
+export function FilterBar({ label, extraFilters, committedSearch, count, endContent, children, overflowLabels, foldOnNarrow, wrapFacets, wrapBeforeFolding = false }: FilterBarProps) {
   const narrow = useIsNarrow();
   // Keep page shortcuts available when a filter leaves no rows.
   useListKeyboard();
@@ -740,8 +742,10 @@ export function FilterBar({ label, extraFilters, committedSearch, count, endCont
 
     const filterCount = filterItems.length;
     // On a tabs row the end slot keeps room for the controls that never fold (search, count and the "Filters"
-    // button), so when the tabs leave less than that the bar moves under the tabs instead of running over them.
-    tabsRowEnd?.style.setProperty("--oc-view-tabs-end-min", `${totalWidthFor(0, filterCount > 0)}px`);
+    // button), so when the tabs leave less than that the bar moves under the tabs instead of running over them. A bar that
+    // wraps before folding asks for room for every filter.
+    const roomBesideTabs = wrapBeforeFolding ? totalWidthFor(filterCount, false) : totalWidthFor(0, filterCount > 0);
+    tabsRowEnd?.style.setProperty("--oc-view-tabs-end-min", `${roomBesideTabs}px`);
     let nextVisible = filterCount;
     if (filterCount > 0 && totalWidthFor(filterCount, false) > availableWidth) {
       nextVisible = 0;
@@ -754,7 +758,7 @@ export function FilterBar({ label, extraFilters, committedSearch, count, endCont
     }
 
     setVisibleFilterCount((previous) => (previous === nextVisible ? previous : nextVisible));
-  }, [canManageOverflow, filterItems.length, filterActiveCounts, overflowWidthTier]);
+  }, [canManageOverflow, filterItems.length, filterActiveCounts, overflowWidthTier, wrapBeforeFolding]);
 
   useLayoutEffect(() => {
     if (!canManageOverflow) {

@@ -3,11 +3,12 @@ import type { OcIconName } from "../icons";
 import "../icons";
 import "./row-facts.css";
 
-export type GroupTone = "danger" | "attention" | "good" | "neutral" | "idle";
+export type GroupTone = "danger" | "attention" | "gap" | "good" | "neutral" | "idle";
 
 const MARKS: Record<GroupTone, OcIconName> = {
   danger: "oc:glyphFailure",
   attention: "oc:glyphAttention",
+  gap: "oc:glyphGap",
   good: "oc:glyphDone",
   neutral: "oc:glyphProgress",
   idle: "oc:glyphIdle",

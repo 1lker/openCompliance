@@ -65,7 +65,7 @@ Rules: DESIGN.md §4.1, §4.2, §4.4 (wayfinding line), §4.8, §4.9, "Areas wit
   (default `md` controls, 32 px at a fine pointer, as in the header; DESIGN.md §4.8), `gap={3}` to the content.
 - Every page: regions 32 px apart on the page itself, title and content on one edge, no band, frame or divider, record
   and connection pages included (product owner, 22 Dec 2026). The page has no frame of its own either: it runs to the window's edges.
-- The record in a `SplitView` reading pane is a `DetailPane`: `PaneHeader`, one `Notice` for a record that needs attention, `PaneProperties`, then `Region` sections (DESIGN.md "Reading pane of a split view").
+- The record in a `SplitView` reading pane is a `DetailPane`: `PaneHeader`, one `Notice` for a record that needs attention, `PaneColumns`, then `Region` sections (DESIGN.md "Reading pane of a split view").
 - `SplitView` only for the audit evidence review and the requirement tree (no `ResizeHandle` or
   `useResizable` in screens, lint).
 - One scroller per view: the page's content at a desktop width, the shell's panel on a phone, never both. Do not put

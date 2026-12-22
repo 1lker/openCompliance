@@ -280,7 +280,6 @@
     "checksPages": "Pagina’s met controles",
     "newestChecks": "Nieuwste controles",
     "olderChecks": "Oudere controles",
-    "filterChecks": "Controles filteren",
     "searchChecks": "Controles zoeken",
     "noChecksOnThisPage": "Geen controles op deze pagina",
     "noChecksMatch": "Geen overeenkomende controles",
@@ -592,7 +591,9 @@
       "open": "Bekijken",
       "openVersion": "Versie {{version}} bekijken",
       "close": "Sluiten"
-    }
+    },
+    "source": "Bron",
+    "uploadedColumn": "Geüpload"
   },
   "connectors": {
     "checked": "Gecontroleerd",
@@ -2013,7 +2014,11 @@
     "whichTestsCount": "Welke tests tellen",
     "editConnection": "Verbinding bewerken",
     "connectionSaved": "Opgeslagen. {{name}} leest het account opnieuw.",
-    "saveConnection": "Verbinding opslaan"
+    "saveConnection": "Verbinding opslaan",
+    "issue": "Probleem",
+    "neededToConnect": "Nodig om te verbinden",
+    "requirements": "Vereisten",
+    "issueOrSetup": "Probleem of configuratie"
   },
   "providers": {
     "aws": {

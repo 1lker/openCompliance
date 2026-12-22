@@ -628,7 +628,10 @@
     "versionLabel": "Versie",
     "openConnector": "Connector openen",
     "notNeeded": "Niet nodig voor je frameworks",
-    "notCounted": "Telt niet"
+    "notCounted": "Telt niet",
+    "reason": "Reden",
+    "result": "Resultaat",
+    "source": "Bron"
   },
   "scope": {
     "noChecks": "Geen vastgezette controles",

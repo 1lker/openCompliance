@@ -365,7 +365,7 @@ export function RowHoverActions({ isBusy = false, children }: { isBusy?: boolean
  */
 export type RowColumn = {
   key: string;
-  size: "short" | "person" | "reference" | "rating" | "text" | "date" | "time" | "long-time" | "reason" | "content";
+  size: "short" | "person" | "reference" | "rating" | "text" | "date" | "time" | "long-time" | "reason" | "content" | "detail";
   /** The fact, worded so it reads without a header (`Review 17 Jan 2027`, a person, reference codes). Blank leaves the place empty. */
   content?: ReactNode;
 };
@@ -426,6 +426,8 @@ export type RowSummaryProps = {
   statusSize?: "long" | "none";
   /** Keep a single state beside a marked title and line up the facts under the name. */
   statusOnTitleLine?: boolean;
+  /** Start every line under a marked title at the title, not at its mark. */
+  factsUnderTitle?: boolean;
   /** Align statuses before variable-width row actions. */
   keepsActionSlot?: boolean;
   /** Use when secondary facts need to remain readable across multiple lines. */
@@ -470,7 +472,7 @@ export type RowSummaryProps = {
  * `note`, a third muted line a row shows only while a search is hitting text the row does not show.
  */
 export function RowSummary({
-  title, status, meta, metaTitle, date, note, stackedDetail, action, menu, keepsMenuSlot = false, statusId, metaId, columns, statusSize, keepsActionSlot, wrapFacts, statusOnTitleLine,
+  title, status, meta, metaTitle, date, note, stackedDetail, action, menu, keepsMenuSlot = false, statusId, metaId, columns, statusSize, keepsActionSlot, wrapFacts, statusOnTitleLine, factsUnderTitle,
 }: RowSummaryProps) {
   const narrow = useIsNarrow();
   const inColumns = useRowColumns() && (keepsActionSlot || (columns !== undefined && columns.length > 0));
@@ -512,7 +514,7 @@ export function RowSummary({
     );
   }
   return (
-    <div className="oc-list-row-summary" data-inline-status={statusOnTitleLine || undefined} data-wrap-facts={wrapFacts || narrow || statusOnTitleLine || undefined} data-stacked-detail={stackedDetail ? "true" : undefined}>
+    <div className="oc-list-row-summary" data-inline-status={statusOnTitleLine || undefined} data-facts-under-title={factsUnderTitle || undefined} data-wrap-facts={wrapFacts || narrow || statusOnTitleLine || undefined} data-stacked-detail={stackedDetail ? "true" : undefined}>
       <div className="oc-list-row-head" data-labeled-action={keepsActionSlot && action ? "true" : undefined}>
         <div className="oc-list-row-title">{title}</div>
         {status && <span className="oc-list-row-status" id={statusId}>{status}</span>}

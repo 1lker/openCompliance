@@ -35,7 +35,8 @@ import { PageHostProvider } from "../ui/layout/PageHostContext";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
-import { PersonFact } from "../ui/Person";
+import { personFact, PersonFact } from "../ui/Person";
+import { PersonCell } from "../ui/layout/RowFacts";
 import { Pager, EmptyState as OcEmptyState } from "../ui/states";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
@@ -364,6 +365,12 @@ export function DataSubjectRequestsPage({
   // title line, over owner, a verification that still blocks acceptance (before the date, so a short line keeps it)
   // and the received date, with the statutory deadline at the end of that line, under the status. While the search
   // term is in a request's summary, a third muted line starts at that term.
+  const factHeaders = [
+    { key: "owner", label: t("dsr.owner") },
+    ...(showVerification ? [{ key: "verification", label: t("dsr.identityVerification") }] : []),
+    { key: "received", label: t("dsr.received") },
+    { key: "deadline", label: t("dsr.statutoryDeadline") },
+  ];
   const columns: TableColumn<DataSubjectRequestSummary>[] = [{
     key: "request",
     header: t("dsr.request"),
@@ -386,14 +393,14 @@ export function DataSubjectRequestsPage({
         date={<DsrDeadlineFact request={row} />}
         note={dsrSummaryMatch(row.summary, filters.search) ?? undefined}
         columns={[
-          { key: "owner", size: "person", content: <PersonFact person={row.owner} /> },
+          { key: "owner", size: "person", content: row.owner ? <PersonCell person={row.owner} label={personFact(row.owner)} /> : <PersonFact person={row.owner} /> },
           ...(showVerification ? [{
             key: "verification",
             size: "text" as const,
             content: isIdentityVerifiedForAcceptance(row.identityVerificationStatus) ? undefined : <DsrVerificationFact status={row.identityVerificationStatus} closed={isDsrClosed(row)} />,
           }] : []),
-          { key: "received", size: "date", content: <Trans ns="privacy" i18nKey="dsr.receivedDate" components={{ date: <DateText value={row.receivedOn} /> }} /> },
-          { key: "deadline", size: "date", content: <DsrDeadlineFact request={row} /> },
+          { key: "received", size: "date", content: <DateText value={row.receivedOn} /> },
+          { key: "deadline", size: "date", content: <DsrDeadlineFact request={row} inColumn /> },
         ]}
       />
     ),
@@ -691,6 +698,7 @@ export function DataSubjectRequestsPage({
                 verticalAlign="middle"
                 textOverflow="wrap"
                 columns={columns}
+                factHeaders={factHeaders}
                 isOneColumnList
                 recentlySavedRowId={recentlySavedRowId}
                 onRecentlySavedEnd={clearSaved}
