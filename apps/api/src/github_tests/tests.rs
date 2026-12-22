@@ -809,8 +809,17 @@ async fn secret_scanning_alerts(
     if let Some(refused) = not_accessible(&source, "secret_scanning_alerts") {
         return refused;
     }
-    let (alerts, by_cursor) =
+    let (mut alerts, by_cursor) =
         source.with(|github| (github.secret_open.clone(), github.scanning_by_cursor));
+    // As GitHub does, a generic pattern or a password is listed only when its type is asked for.
+    let asked = query.get("secret_type");
+    alerts.retain(|alert| {
+        let kind = alert["secret_type"].as_str().unwrap_or_default();
+        match asked {
+            Some(asked) => asked.split(',').any(|asked| asked == kind),
+            None => !["password", "rsa_private_key"].contains(&kind),
+        }
+    });
     alert_page(
         &alerts,
         &query,
