@@ -3461,6 +3461,11 @@ a:has(.oc-break-at-separators) {
   font-weight: var(--font-weight-semibold);
 }
 
+/* A long link in a row's facts is cut at the row's end like text; as a box of its own it would leave only the ellipsis. */
+.oc-list-row-meta .oc-facts-line .oc-text-link {
+  display: inline;
+}
+
 /* Let a settings link wrap within the sentence instead of pushing its conjunction onto a line alone. */
 .astryx-banner-description .oc-text-link:has(> .astryx-text[data-type="inherit"]),
 .astryx-banner-description .oc-text-link > .astryx-text[data-type="inherit"] {
@@ -3544,6 +3549,11 @@ input[type="search"]::-webkit-search-cancel-button {
   gap: var(--spacing-2);
   --size-element-sm: var(--spacing-6);
   --text-label-size: var(--text-supporting-size);
+}
+
+/* The heading cell must not cut the start of that pill. */
+.oc-register-table thead th:has(> .oc-register-sort) {
+  overflow: visible;
 }
 
 /* A column's name starts on the edge its values start on; the pill under it reaches out into the gap before it. */
