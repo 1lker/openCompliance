@@ -42,7 +42,7 @@
   }
 
   /*
-   * The border and the hover ring Astryx draws read `--color-border-emphasized`, so the field takes that token as its
+   * The border and the hover ring Astryx draws read `--color-border-control`, so the field takes that token as its
    * edge; the focus ring (primary-ink border plus halo) and the status
    * borders (`--color-border-error`, `--color-border-warning`) keep their own colours.
    */
@@ -55,6 +55,7 @@
   .astryx-selector[data-variant="input"],
   .astryx-multi-selector[data-variant="input"],
   .oc-files-field {
+    --color-border-control: var(--oc-field-edge);
     --color-border-emphasized: var(--oc-field-edge);
     background-color: var(--oc-field-fill);
   }

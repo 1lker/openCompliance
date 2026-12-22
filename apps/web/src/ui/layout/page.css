@@ -92,9 +92,10 @@
 
 /*
  * The search: the same box, a soft fill and no edge, its leading search icon. Astryx draws a field's edge in
- * `--color-border-emphasized`, so it is transparent here.
+ * `--color-border-control`, so it is transparent here.
  */
 .oc-filter-bar div:has(> input:is([type="search"], [type="text"], [enterkeyhint="search"])) {
+  --color-border-control: transparent;
   --color-border-emphasized: transparent;
   border-radius: var(--radius-full);
   background-color: var(--oc-surface-soft);
