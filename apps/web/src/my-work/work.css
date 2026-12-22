@@ -54,22 +54,6 @@
   margin-inline-end: var(--spacing-1);
 }
 
-.work-group-dot {
-  flex: none;
-  inline-size: var(--spacing-2);
-  block-size: var(--spacing-2);
-  border-radius: var(--radius-full);
-  background: var(--color-border-strong, var(--color-text-secondary));
-}
-
-.work-group-dot[data-tone="danger"] {
-  background: var(--color-error);
-}
-
-.work-group-dot[data-tone="attention"] {
-  background: var(--color-warning);
-}
-
 .work-group-title {
   margin: 0;
   font-size: inherit;

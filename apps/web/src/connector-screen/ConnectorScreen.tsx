@@ -24,7 +24,7 @@ import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { PageUnavailable } from "../routes/ViewUnavailable";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { reasonText } from "../test-catalog/display";
-import { readCatalog, type CoverageReason, type TestCatalogEntry, type TestScopeState } from "../test-catalog/transport";
+import { readCatalog, type CoverageReason, type TestCatalogEntry } from "../test-catalog/transport";
 import { RegionDescriptionPlacement } from "../ui/Region";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
@@ -58,6 +58,7 @@ import {
   type ConnectorScreenDefinition,
 } from "./definition";
 import { REVALIDATE_INTERVAL_MS } from "../shared/queryTiming";
+import { latestScope, timestampMs } from "../connectors/latestScope";
 
 type ScheduleChange = { intervalHours: number; enabled: boolean };
 type CatalogLoadState = "loading" | "error" | "ready";
@@ -67,19 +68,6 @@ const COVERAGE_KINDS: Record<"complete" | "partial" | "unknown", Coverage> = {
   partial: "partial",
   unknown: "not_assessed",
 };
-
-function timestampMs(value: string): number {
-  const parsed = Date.parse(value);
-  return Number.isNaN(parsed) ? Number.NEGATIVE_INFINITY : parsed;
-}
-
-function latestScope(entry: TestCatalogEntry | undefined, targetId: string | null, exact: boolean): TestScopeState | undefined {
-  if (!entry || entry.scopes.length === 0) return undefined;
-  const matching = targetId ? entry.scopes.filter((scope) => scope.targetId === targetId) : entry.scopes;
-  // Where the target is the recorded one, another target's result is never this connection's.
-  const scopes = matching.length > 0 || (exact && targetId) ? matching : entry.scopes;
-  return [...scopes].sort((a, b) => timestampMs(a.checkedAt) - timestampMs(b.checkedAt)).at(-1);
-}
 
 /** The header checks every recorded reason before it reports missing settings. */
 type ScreenTestRow = ConnectorTestRow & { coverageReasons: readonly CoverageReason[] };

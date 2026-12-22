@@ -247,22 +247,6 @@
   outline-offset: calc(-1 * var(--focus-outline-width));
 }
 
-.oc-home-group-dot {
-  flex: none;
-  inline-size: var(--spacing-2);
-  block-size: var(--spacing-2);
-  border-radius: var(--radius-full);
-  background: var(--color-border-strong, var(--color-text-secondary));
-}
-
-.oc-home-group-dot[data-tone="danger"] {
-  background: var(--color-error);
-}
-
-.oc-home-group-dot[data-tone="attention"] {
-  background: var(--color-warning);
-}
-
 .oc-home-group-body {
   --oc-row-inset: var(--spacing-2);
   --oc-row-reach: 0px;

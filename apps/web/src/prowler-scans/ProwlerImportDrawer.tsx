@@ -21,16 +21,9 @@ import {
   type ProwlerScanImportResponse,
   type ProwlerSettingsReply,
 } from "./prowlerRegisterTransport";
+import { focusFirstInvalidNextFrame } from "../shared/formFocus";
 
 type ImportField = "file";
-
-function focusFirstInvalid(form: HTMLFormElement | null) {
-  if (!form) return;
-  requestAnimationFrame(() => {
-    const target = form.querySelector<HTMLElement>("[aria-invalid='true'], [data-invalid='true']");
-    target?.focus();
-  });
-}
 
 export type ProwlerImportDrawerProps = {
   isOpen: boolean;
@@ -74,7 +67,7 @@ export function ProwlerImportDrawer({
   }, [isOpen]);
 
   useEffect(() => {
-    if (focusInvalid) focusFirstInvalid(formRef.current);
+    if (focusInvalid) focusFirstInvalidNextFrame(formRef.current);
   }, [focusInvalid]);
 
   const serverError = useServerError(

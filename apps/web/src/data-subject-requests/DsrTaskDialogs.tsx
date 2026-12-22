@@ -17,14 +17,7 @@ import {
 } from "./api";
 import { formatDate, DSR_TEXT_MAX } from "./format";
 import type { DataSubjectRequestDetail, DsrAffectedSystem } from "./types";
-
-function focusFirstInvalid(form: HTMLFormElement | null) {
-  if (!form) return;
-  requestAnimationFrame(() => {
-    const target = form.querySelector<HTMLElement>("[aria-invalid='true'], [data-invalid='true']");
-    target?.focus();
-  });
-}
+import { focusFirstInvalidNextFrame } from "../shared/formFocus";
 
 function initialAssignees(
   access: WorkspaceAccess,
@@ -92,7 +85,7 @@ function AcceptRequestDialogBody({
     setSubmitted(true);
     if (busy) return;
     if (missingSystem) {
-      focusFirstInvalid(formRef.current);
+      focusFirstInvalidNextFrame(formRef.current);
       return;
     }
     const systemAssignments = request.affectedSystems.map((system) => ({
@@ -245,7 +238,7 @@ function ReassignSystemTaskOwnerDialogBody({
     setSubmitted(true);
     if (busy || unchanged) return;
     if (ownerError) {
-      focusFirstInvalid(formRef.current);
+      focusFirstInvalidNextFrame(formRef.current);
       return;
     }
     setBusy(true);
@@ -354,7 +347,7 @@ function CloseSystemTaskDialogBody({
     setSubmitted(true);
     if (busy) return;
     if (noteError) {
-      focusFirstInvalid(formRef.current);
+      focusFirstInvalidNextFrame(formRef.current);
       return;
     }
     setBusy(true);

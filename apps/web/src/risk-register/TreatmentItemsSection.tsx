@@ -52,7 +52,7 @@ import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { lacksViewCapability, MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
-import { focusFirstInvalid } from "./AcceptanceProposalForm";
+import { focusFirstInvalid } from "../shared/formFocus";
 import {
   riskRegisterKeys,
   useCancelRiskTreatmentItem,

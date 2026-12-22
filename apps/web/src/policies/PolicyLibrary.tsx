@@ -656,7 +656,7 @@ export default function PolicyLibrary({
       )}
       {canManagePolicies && (
         <Button
-          data-create-action="true"
+          data-create-action="true" data-command-id="create-policy"
           label={t("policies.newPolicy")}
           variant="primary"
           ref={newButton}

@@ -18,7 +18,7 @@ import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { setConnected } from "../connectors/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { ApiError, isAuthError } from "../shared/apiError";
-import type { CoverageReason, TestCatalogEntry, TestScopeState } from "../test-catalog/transport";
+import type { CoverageReason, TestCatalogEntry } from "../test-catalog/transport";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
@@ -41,6 +41,7 @@ import {
   type KandjiRun,
 } from "./transport";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
+import { latestScope, timestampMs } from "../connectors/latestScope";
 
 type Load =
   | { kind: "loading" }
@@ -77,20 +78,6 @@ const COVERAGE_KINDS: Record<KandjiRun["filevault"]["coverage"], Coverage> = {
   unknown: "not_assessed",
 };
 
-function timestampMs(value: string): number {
-  const parsed = Date.parse(value);
-  return Number.isNaN(parsed) ? Number.NEGATIVE_INFINITY : parsed;
-}
-
-function latestScope(entry: TestCatalogEntry | undefined, targetId: string | null): TestScopeState | undefined {
-  if (!entry || entry.scopes.length === 0) return undefined;
-  const matching = targetId
-    ? entry.scopes.filter((scope) => scope.targetId === targetId)
-    : entry.scopes;
-  if (matching.length === 0) return undefined;
-  return [...matching].sort((a, b) => timestampMs(a.checkedAt) - timestampMs(b.checkedAt)).at(-1);
-}
-
 function buildTestRows(
   connection: Connection,
   entries: readonly TestCatalogEntry[] | undefined,
@@ -102,7 +89,7 @@ function buildTestRows(
 
   const toRow = (ruleId: string, fallbackTitle: string): KandjiTestRow => {
     const entry = byId.get(ruleId);
-    const scope = latestScope(entry, connection.apiHost);
+    const scope = latestScope(entry, connection.apiHost, true);
     const run = connection.latestRun;
     const isFilevault = ruleId === FILEVAULT_RULE_ID;
     const assessment = run && isFilevault ? run.filevault : null;
