@@ -34,6 +34,7 @@ use types::{DRAFT_COLUMNS, Draft};
 pub mod attention;
 pub mod bulk;
 pub mod catalog;
+pub mod import;
 mod mutations;
 pub mod public_signals;
 mod queries;

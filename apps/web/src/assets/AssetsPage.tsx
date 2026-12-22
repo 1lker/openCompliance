@@ -9,9 +9,12 @@ import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
+import { useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { connectorsViewTabs } from "../connectors/ConnectorsShell";
 import { personInSentence } from "../program-scope/ScopeRecords";
+import { RegisterImportDrawer } from "../register-import/RegisterImportDrawer";
 import { useIsNarrow } from "../ui/breakpoints";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
@@ -33,6 +36,7 @@ import {
 } from "../ui/layout";
 import { PageHostProvider } from "../ui/layout/PageHostContext";
 import { Mark } from "../ui/marks/Mark";
+import { PageHeaderMenu } from "../ui/PageHeader";
 import { PersonFact } from "../ui/Person";
 import { PersonCell } from "../ui/layout/RowFacts";
 import { RegionSkeleton, SearchFacetsSkeleton } from "../ui/states/PageSkeleton";
@@ -41,7 +45,7 @@ import { StatusMark } from "../ui/status/StatusMark";
 import { RegisterLifecycle } from "../i18n/RegisterLifecycle";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { RecordSystemDrawer } from "./RecordSystemDrawer";
-import { useAssetList } from "./queries";
+import { assetKeys, useAssetList } from "./queries";
 import { EmptyState as OcEmptyState } from "../ui/states";
 import {
   assetHref,
@@ -122,6 +126,8 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
   const { t } = useTranslation("incidents-actions-registers");
   const { t: inventory } = useTranslation();
   const narrow = useIsNarrow();
+  const queryClient = useQueryClient();
+  const [importOpen, setImportOpen] = useState(false);
   const route = parseAssetsRoute(search);
   const list = useAssetList(access, route, onAccessChange);
   const page = list.data;
@@ -332,8 +338,12 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
         primaryAction={(
           <Button data-create-action="true" label={t("addSystem")} icon={<Icon icon="oc:add" />} variant="primary" onClick={() => navigate({ ...route, openRecord: true }, false)} />
         )}
+        secondaryActions={(
+          <PageHeaderMenu label={t("register-import:more.assets")}
+            items={[{ label: t("register-import:open"), onClick: () => setImportOpen(true) }]} />
+        )}
         notice={notice}
-        overlays={(
+        overlays={(<>
           <RecordSystemDrawer
             access={access}
             isOpen={route.openRecord}
@@ -345,7 +355,10 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
             )}
             onAccessChange={onAccessChange}
           />
-        )}
+          <RegisterImportDrawer access={access} register="assets" isOpen={importOpen} onClose={() => setImportOpen(false)}
+            onChanged={() => void queryClient.invalidateQueries({ queryKey: assetKeys.lists(access) })}
+            onAccessChange={onAccessChange} />
+        </>)}
       >
         <ContentStack>
           {!page && list.isLoading ? (

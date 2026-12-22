@@ -1,0 +1,115 @@
+{
+  "title": {
+    "risks": "Riskleri içe aktar",
+    "vendors": "Tedarikçileri içe aktar",
+    "assets": "Sistemleri içe aktar"
+  },
+  "add": {
+    "risks_one": "{{number}} risk ekle",
+    "risks_other": "{{number}} risk ekle",
+    "vendors_one": "{{number}} tedarikçi ekle",
+    "vendors_other": "{{number}} tedarikçi ekle",
+    "assets_one": "{{number}} sistem ekle",
+    "assets_other": "{{number}} sistem ekle"
+  },
+  "done": {
+    "risks_one": "{{number}} risk eklendi",
+    "risks_other": "{{number}} risk eklendi",
+    "vendors_one": "{{number}} tedarikçi eklendi",
+    "vendors_other": "{{number}} tedarikçi eklendi",
+    "assets_one": "{{number}} sistem eklendi",
+    "assets_other": "{{number}} sistem eklendi"
+  },
+  "addFailed": {
+    "risks": "Riskler eklenemedi. Yeniden deneyin; hiçbir kayıt iki kez eklenmez.",
+    "vendors": "Tedarikçiler eklenemedi. Yeniden deneyin; hiçbir kayıt iki kez eklenmez.",
+    "assets": "Sistemler eklenemedi. Yeniden deneyin; hiçbir kayıt iki kez eklenmez."
+  },
+  "file": {
+    "missing": "Bir CSV dosyası seçin.",
+    "unreadable": "Bu dosya UTF-8 biçiminde bir CSV dosyası değil. Tablo programında “CSV UTF-8” olarak kaydedip yeniden seçin.",
+    "tooLarge": "En fazla {{limit}} MB boyutunda bir dosya seçin.",
+    "empty": "Dosyada başlığın altında satır yok.",
+    "unclosed_quote": "{{line}}. satırda başlayan tırnaklı metnin kapanış tırnağı yok.",
+    "malformed_quote": "{{line}}. satırda kapanış tırnağından sonra metin var. Tırnaklı metnin içindeki tırnağı iki kez yazın.",
+    "repeated_column": "İki sütun aynı sütun olarak okunuyor. “{{columns}}” sütununu kaldırın veya yeniden adlandırın.",
+    "too_many_rows": "Dosyada {{limit}} satırdan fazlası var. Daha küçük dosyalara bölün.",
+    "missing_columns_one": "Dosyada {{columns}} sütunu yok. İlk satırda sütun adları olmalı.",
+    "missing_columns_other": "Dosyada şu sütunlar yok: {{columns}}. İlk satırda sütun adları olmalı.",
+    "refusedSize": "Bu dosya içe aktarılamayacak kadar büyük. Daha küçük dosyalara bölün."
+  },
+  "issue": {
+    "required": "{{column}} boş.",
+    "too_long": "{{column}} {{limit}} karakterden uzun.",
+    "too_many": "{{column}} {{limit}} değerden fazlasını içeriyor.",
+    "not_allowed": "{{column}} “{{value}}” olamaz. Şunlardan birini yazın: {{allowed}}.",
+    "invalid_characters": "{{column}} kaydedilemeyen karakterler içeriyor.",
+    "invalid_date": "{{column}} bir tarih değil: “{{value}}”. 2026-12-31 biçiminde yazın.",
+    "invalid_link": "{{column}} https:// ile başlayan bir bağlantı değil: “{{value}}”.",
+    "unknown": "{{column}} sütunundaki “{{value}}” bulunamadı.",
+    "ambiguous": "{{column}} sütunundaki “{{value}}” birden fazla kayda uyuyor.",
+    "needs_other": "{{column}} doluysa {{other}} da dolu olmalı.",
+    "repeated_in_file": "{{line}}. satırda aynı ad var.",
+    "extra_cells": "Bu satırda başlıktan fazla hücre var. Ayırıcı içeren metni tırnak içine alın.",
+    "owner_unknown": "“{{value}}” ekipte yok; sorumlu {{owner}} olacak.",
+    "owner_unknown_none": "“{{value}}” ekipte yok; kaydın sorumlusu olmayacak.",
+    "owner_ambiguous": "Ekipte birden fazla “{{value}}” var; sorumlu {{owner}} olacak.",
+    "owner_ambiguous_none": "Ekipte birden fazla “{{value}}” var; kaydın sorumlusu olmayacak."
+  },
+  "cell": {
+    "date": "2026-12-31 gibi bir tarih",
+    "link": "https:// ile başlayan bir bağlantı",
+    "list": "Virgülle ayrılmış birden fazla değer",
+    "owner": "Bir ekip üyesinin adı veya e-posta adresi",
+    "scope": "Bir program kapsamı kaydının adı"
+  },
+  "example": {
+    "riskTitle": "Örnek: sızan parola",
+    "riskStatement": "Sızan bir parola, birinin müşteri verilerine erişmesine yol açar.",
+    "riskPlan": "Tüm hesaplarda çok faktörlü kimlik doğrulamayı zorunlu kılın.",
+    "vendorName": "Örnek Barındırma",
+    "vendorService": "Canlı uygulamayı barındırır",
+    "vendorCountry": "Almanya",
+    "assetName": "Örnek: fatura veritabanı",
+    "assetDescription": "Faturaları ve ödeme kayıtlarını tutar."
+  },
+  "unused_one": "Dosyadaki şu sütun içe aktarılmaz: {{columns}}.",
+  "unused_other": "Dosyadaki şu sütunlar içe aktarılmaz: {{columns}}.",
+  "check": "Dosyayı kontrol et",
+  "addNone": "Satırları ekle",
+  "nothingNew": "Dosyada eklenecek yeni satır yok.",
+  "checkFailed": "Dosya kontrol edilemedi. Yeniden deneyin.",
+  "fileTitle": "Dosya",
+  "fileLabel": "CSV dosyası",
+  "filePlaceholder": "CSV dosyası seçin veya buraya bırakın",
+  "template": "Şablonu indir",
+  "columns": "Dosyadaki sütunlar",
+  "required": "Zorunlu",
+  "optional": "İsteğe bağlı",
+  "gapsTitle": "Değeri boş olan satırlar için",
+  "owner": "Varsayılan sorumlu",
+  "ownerMissing": "Satırında sorumlu yazmayan kayıtların sorumlusunu seçin.",
+  "reviewOn": "Sonraki gözden geçirme",
+  "reviewMissing": "Sistemlerin bir sonraki gözden geçirme tarihini seçin.",
+  "toCorrect": "Düzeltilecek satırlar",
+  "toCorrectHelp": "Bu satırlar eklenmez. Dosyada düzeltip yeniden içe aktarın: daha önce eklenen satırlar ikinci kez eklenmez.",
+  "toAdd": "Yeni",
+  "vendorsHelp": "Her tedarikçi Önerildi durumunda başlar ve ayrıca onaylanması gerekir.",
+  "existing": "Zaten kayıtlı",
+  "existingHelp": "Bu kayıtlar olduğu gibi kalır.",
+  "unnamed": "Ad yok",
+  "line": "{{line}}. satır",
+  "nowCalled": "Şimdiki adı: {{name}}",
+  "showAll": "Tümünü göster ({{number}})",
+  "changed": "Dosya kontrol edildikten sonra kayıtlar değişti.",
+  "changedHelp": "Hiçbir şey eklenmedi. Eklemeden önce satırlara yeniden bakın.",
+  "open": "CSV dosyasından içe aktar",
+  "more": {
+    "vendors": "Diğer tedarikçi kaydı işlemleri",
+    "assets": "Diğer varlık envanteri işlemleri"
+  },
+  "step": {
+    "file": "1. adım / 2 · Dosya",
+    "review": "2. adım / 2 · {{name}} dosyasını inceleyin"
+  }
+}

@@ -107,6 +107,22 @@ pub fn routes() -> ApiRoutes {
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
         )
         .route(
+            "/assets/import/preview",
+            route_guard::post(Members(ADMINISTER_OR_MANAGE_PROGRAM), asset_routes::import::preview)
+                .layer(DefaultBodyLimit::disable())
+                .layer(axum::middleware::from_fn(
+                    open_compliance_controls::control_register::starter_controls::import::limit_body,
+                )),
+        )
+        .route(
+            "/assets/import/apply",
+            route_guard::post(Members(ADMINISTER_OR_MANAGE_PROGRAM), asset_routes::import::apply)
+                .layer(DefaultBodyLimit::disable())
+                .layer(axum::middleware::from_fn(
+                    open_compliance_controls::control_register::starter_controls::import::limit_body,
+                )),
+        )
+        .route(
             "/assets/{id}",
             route_guard::get(Members(ADMINISTER_OR_MANAGE_PROGRAM), asset_routes::read)
                 .put(Members(ADMINISTER_OR_MANAGE_PROGRAM), asset_routes::update)

@@ -26,6 +26,8 @@ use crate::{
     valid_id,
 };
 
+pub mod import;
+
 /// The OpenAPI tag the published contract groups these routes under.
 const OPENAPI_TAG: &str = "asset_inventory::routes";
 /// The most assets one page lists.
@@ -34,6 +36,10 @@ const PAGE_SIZE: i64 = 200;
 const HISTORY_LIMIT: i64 = 200;
 const MAX_TAGS: usize = 8;
 const MAX_TAG_LENGTH: usize = 40;
+/// The longest asset name, in characters.
+const NAME_MAX: usize = 300;
+/// The longest description, in characters.
+const DESCRIPTION_MAX: usize = 1000;
 
 /// What an asset is.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, ToSchema)]
@@ -693,6 +699,66 @@ async fn member_event(
     Ok(())
 }
 
+/// A system no connector lists, checked and ready to record.
+struct NewSystem {
+    name: String,
+    description: Option<String>,
+    owner_member_id: Option<String>,
+    scope_entry: Option<i64>,
+    classification: Vec<String>,
+    review_due_on: NaiveDate,
+}
+
+/// Records a manual system with the first entry of its history, and gives its ID.
+async fn insert(
+    connection: &mut PgConnection,
+    member: &Member,
+    system: &NewSystem,
+    request_id: &str,
+) -> Result<i64, AppError> {
+    let id = sqlx::query_scalar::<_, i64>(
+        "INSERT INTO assets
+             (workspace_id, kind, name, state, owner_member_id, scope_entry_id, classification,
+              description, review_due_on, first_seen_at, last_seen_at, changed_at,
+              created_by_member_id, request_id)
+         VALUES ($1, 'system', $2, 'active', $3, $4, $5, $6, $7, statement_timestamp(),
+                 statement_timestamp(), statement_timestamp(), $8, $9)
+         RETURNING id",
+    )
+    .bind(&member.workspace_id)
+    .bind(&system.name)
+    .bind(&system.owner_member_id)
+    .bind(system.scope_entry)
+    .bind(&system.classification)
+    .bind(&system.description)
+    .bind(system.review_due_on)
+    .bind(&member.member_id)
+    .bind(request_id)
+    .fetch_one(&mut *connection)
+    .await
+    .map_err(errors::database_input)?;
+    member_event(
+        &mut *connection,
+        &member.workspace_id,
+        id,
+        &member.member_id,
+        "recorded",
+        Value::Null,
+        json!({ "name": system.name, "reviewDueOn": system.review_due_on }),
+    )
+    .await?;
+    access::event(
+        &mut *connection,
+        &member.workspace_id,
+        &member.member_id,
+        "asset_recorded",
+        None,
+    )
+    .await
+    .map_err(errors::database_unavailable)?;
+    Ok(id)
+}
+
 #[utoipa::path(
     post,
     path = "/api/assets",
@@ -719,8 +785,8 @@ pub async fn record(
     if !valid_id(&payload.request_id) {
         return Err(errors::invalid());
     }
-    let name = text(Some(payload.name), 300)?.ok_or_else(errors::invalid)?;
-    let description = text(payload.description, 1000)?;
+    let name = text(Some(payload.name), NAME_MAX)?.ok_or_else(errors::invalid)?;
+    let description = text(payload.description, DESCRIPTION_MAX)?;
     let classification = tags(payload.classification)?;
     let existing = sqlx::query_as::<_, (i64, String)>(
         "SELECT id, name FROM assets
@@ -747,46 +813,15 @@ pub async fn record(
         payload.scope_entry_id.as_deref(),
     )
     .await?;
-    let id = sqlx::query_scalar::<_, i64>(
-        "INSERT INTO assets
-             (workspace_id, kind, name, state, owner_member_id, scope_entry_id, classification,
-              description, review_due_on, first_seen_at, last_seen_at, changed_at,
-              created_by_member_id, request_id)
-         VALUES ($1, 'system', $2, 'active', $3, $4, $5, $6, $7, statement_timestamp(),
-                 statement_timestamp(), statement_timestamp(), $8, $9)
-         RETURNING id",
-    )
-    .bind(&member.workspace_id)
-    .bind(&name)
-    .bind(&payload.owner_member_id)
-    .bind(scope_entry)
-    .bind(&classification)
-    .bind(&description)
-    .bind(payload.review_due_on)
-    .bind(&member.member_id)
-    .bind(&payload.request_id)
-    .fetch_one(&mut *tx)
-    .await
-    .map_err(errors::database_input)?;
-    member_event(
-        &mut tx,
-        &member.workspace_id,
-        id,
-        &member.member_id,
-        "recorded",
-        Value::Null,
-        json!({ "name": name, "reviewDueOn": payload.review_due_on }),
-    )
-    .await?;
-    access::event(
-        &mut tx,
-        &member.workspace_id,
-        &member.member_id,
-        "asset_recorded",
-        None,
-    )
-    .await
-    .map_err(errors::database_unavailable)?;
+    let system = NewSystem {
+        name,
+        description,
+        owner_member_id: payload.owner_member_id,
+        scope_entry,
+        classification,
+        review_due_on: payload.review_due_on,
+    };
+    let id = insert(&mut tx, &member, &system, &payload.request_id).await?;
     let detail = detail(&mut tx, member, id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((StatusCode::CREATED, Json(detail)))
@@ -826,7 +861,7 @@ pub async fn update(
         return Err(errors::invalid());
     }
     let classification = tags(payload.classification)?;
-    let description = text(payload.description, 1000)?;
+    let description = text(payload.description, DESCRIPTION_MAX)?;
     // A GitHub repository's scope is decided on the GitHub repositories screen, never here.
     let scoped_on_github =
         current.provider.as_deref() == Some("github") && current.kind == Kind::Repository.as_str();
