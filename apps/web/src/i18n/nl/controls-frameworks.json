@@ -1888,6 +1888,7 @@
   "dateRangeLast7": "Laatste 7 dagen",
   "dateRangeLast30": "Laatste 30 dagen",
   "dateRangeLast90": "Laatste 90 dagen",
+  "dateRangeLast365": "Laatste 12 maanden",
   "dateRangeThisYear": "Dit jaar",
   "dateRangeBetween": "{{from}} – {{to}}",
   "dateRangeFrom": "Vanaf {{date}}",

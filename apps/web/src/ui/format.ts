@@ -30,6 +30,11 @@ export function formatCount(value: number): string {
   return formatNumber(value);
 }
 
+/** How much a count changed, with its sign: "+12", "−4", "0". */
+export function formatNumberChange(change: number): string {
+  return formatNumber(change, { signDisplay: "exceptZero" });
+}
+
 /** A figure passed as a node: a number is printed as a count, anything else as it is. */
 export function formatFigure<T>(value: T): T | string {
   return typeof value === "number" ? formatCount(value) : value;
@@ -132,6 +137,29 @@ function dayText(date: Date, timeZone: string): string {
   }
   const parts = clockParts(date, timeZone);
   return `${parts.day} ${MONTHS[parts.month] ?? ""} ${parts.year}`;
+}
+
+/** A calendar date without its year, "22 Dec": a chart's axis, whose period is written in full beside it. */
+export function formatDayMonth(day: string): string {
+  const date = parseInstant(day);
+  if (!date) return unavailableDateText();
+  if (i18n.language !== "en") return localizedDate(date, { day: "numeric", month: "short", timeZone: UTC });
+  return `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()] ?? ""}`;
+}
+
+/** The days from one calendar date to another, both counted: "16 – 22 Dec 2026", "28 Nov – 4 Dec 2026", "22 Dec 2026". */
+export function formatDaySpan(from: string, to: string): string {
+  const start = parseInstant(from);
+  const end = parseInstant(to);
+  if (!start || !end) return unavailableDateText();
+  if (from === to) return formatDate(to);
+  if (i18n.language !== "en") {
+    return new Intl.DateTimeFormat(i18n.language, { day: "numeric", month: "short", year: "numeric", timeZone: UTC })
+      .formatRange(start, end);
+  }
+  if (start.getUTCFullYear() !== end.getUTCFullYear()) return `${formatDate(from)} – ${formatDate(to)}`;
+  const first = start.getUTCMonth() === end.getUTCMonth() ? String(start.getUTCDate()) : formatDayMonth(from);
+  return `${first} – ${formatDate(to)}`;
 }
 
 function clockText(date: Date, timeZone: string): string {

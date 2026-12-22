@@ -1888,6 +1888,7 @@
   "dateRangeLast7": "Last 7 days",
   "dateRangeLast30": "Last 30 days",
   "dateRangeLast90": "Last 90 days",
+  "dateRangeLast365": "Last 12 months",
   "dateRangeThisYear": "This year",
   "dateRangeBetween": "{{from}} – {{to}}",
   "dateRangeFrom": "From {{date}}",

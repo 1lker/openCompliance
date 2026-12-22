@@ -1,0 +1,392 @@
+/*
+ * Charts over time (DESIGN.md "Charts over time"): `ResultColumns`, `ResultSpark`, `ProgressTrend` and `ChartTable`.
+ * Lines are solid hairlines, fills are flat, words are in the text inks and only a mark carries a colour.
+ */
+.oc-chart {
+  --oc-chart-height: 14rem;
+  --oc-chart-scale-width: 2.25rem;
+
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-5);
+  min-inline-size: 0;
+  padding: var(--spacing-5);
+  border-radius: var(--oc-radius-surface);
+  background-color: var(--oc-surface-soft);
+}
+
+.oc-chart-tile {
+  gap: var(--spacing-3);
+}
+
+.oc-chart-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+  gap: var(--spacing-4);
+}
+
+/*
+ * The results' fills keep the hues of the check badges. Passed is one step quieter than its badge's solid, the
+ * lightest green that stands out 3:1 from the soft surface in both themes.
+ */
+:is(.oc-chart-part, .oc-chart-swatch)[data-result="failed"] {
+  background-color: var(--color-error);
+}
+
+:is(.oc-chart-part, .oc-chart-swatch)[data-result="insufficientEvidence"] {
+  background-color: var(--oc-blue-9);
+}
+
+:is(.oc-chart-part, .oc-chart-swatch)[data-result="passed"] {
+  background-color: var(--oc-green-8);
+}
+
+:is(.oc-chart-part, .oc-chart-swatch)[data-result="noResult"] {
+  background-color: var(--oc-gray-8);
+}
+
+/* The readout: the step, then each count, which is also the legend. */
+.oc-chart-readout {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+}
+
+.oc-chart-tile .oc-chart-readout {
+  gap: 0;
+}
+
+.oc-chart-readout p {
+  margin: 0;
+}
+
+.oc-chart-period {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--spacing-2);
+  font-size: var(--text-supporting-size);
+  line-height: var(--text-supporting-leading);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-primary);
+}
+
+.oc-chart-note,
+.oc-chart-tile .oc-chart-period {
+  color: var(--color-text-secondary);
+}
+
+.oc-chart-title {
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-leading);
+  font-weight: var(--font-weight-medium);
+}
+
+.oc-chart-figures {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--spacing-3) var(--spacing-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.oc-chart-figures > li {
+  min-inline-size: 0;
+}
+
+.oc-chart-figure-label {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-1-5);
+  font-size: var(--text-supporting-size);
+  line-height: var(--text-supporting-leading);
+  color: var(--color-text-secondary);
+}
+
+.oc-chart-swatch {
+  flex: none;
+  inline-size: var(--spacing-2);
+  block-size: var(--spacing-2);
+  border-radius: var(--spacing-0-5);
+}
+
+.oc-chart-figure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--spacing-1-5);
+}
+
+.oc-chart-value {
+  font-size: var(--font-size-2xl);
+  line-height: var(--spacing-8);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: -0.015em;
+  font-variant-numeric: tabular-nums;
+}
+
+.oc-chart-change,
+.oc-chart-unit {
+  font-size: var(--text-supporting-size);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary);
+}
+
+/* The plot, its count axis at the start and its days under it. */
+.oc-chart-body {
+  display: grid;
+  grid-template-columns: var(--oc-chart-scale-width) minmax(0, 1fr);
+  row-gap: var(--spacing-1-5);
+}
+
+.oc-chart-body[data-scale="none"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.oc-chart-scale {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  margin-block: calc(-0.5 * var(--spacing-4));
+  font-size: var(--text-supporting-size);
+  line-height: var(--spacing-4);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary);
+}
+
+.oc-chart-plot {
+  position: relative;
+  display: flex;
+  block-size: var(--oc-chart-height);
+  border-block-end: var(--border-width) solid var(--oc-gray-8);
+  touch-action: pan-y;
+  outline: none;
+}
+
+.oc-chart-plot[data-size="short"] {
+  --oc-chart-height: 6rem;
+}
+
+.oc-chart-plot:focus-visible {
+  border-radius: var(--spacing-0-5);
+  outline: var(--focus-outline-width) solid var(--color-accent);
+  outline-offset: var(--spacing-1);
+}
+
+.oc-chart-line {
+  position: absolute;
+  inset-inline: 0;
+  block-size: var(--border-width);
+  background-color: var(--color-border);
+}
+
+.oc-chart-line[data-at="top"] {
+  inset-block-start: 0;
+}
+
+.oc-chart-line[data-at="middle"] {
+  inset-block-start: 50%;
+}
+
+.oc-chart-slot {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  align-items: flex-end;
+  justify-content: center;
+  min-inline-size: 0;
+}
+
+.oc-chart-slot[data-current] {
+  background-color: var(--color-overlay-hover);
+}
+
+.oc-chart-column {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: var(--spacing-0-5);
+  inline-size: 60%;
+  max-inline-size: var(--spacing-10);
+  overflow: hidden;
+  border-start-start-radius: var(--spacing-1);
+  border-start-end-radius: var(--spacing-1);
+}
+
+/* A count of one stays visible beside hundreds. */
+.oc-chart-part {
+  flex: 0 1 0;
+  min-block-size: var(--spacing-0-5);
+}
+
+.oc-chart-axis {
+  display: flex;
+  grid-column: -2 / -1;
+  min-block-size: var(--spacing-4);
+  font-size: var(--text-supporting-size);
+  line-height: var(--spacing-4);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary);
+}
+
+/* A name may be wider than its step; it stays centred on it. */
+.oc-chart-tick {
+  display: flex;
+  flex: 1 1 0;
+  justify-content: center;
+  min-inline-size: 0;
+  white-space: nowrap;
+}
+
+.oc-chart-tick > span {
+  flex: none;
+}
+
+/* Where steps are narrower than their names, the outer names keep to the plot's edges. */
+.oc-chart-body[data-scale="none"] .oc-chart-tick:first-child {
+  justify-content: flex-start;
+}
+
+.oc-chart-body[data-scale="none"] .oc-chart-tick:last-child {
+  justify-content: flex-end;
+}
+
+.oc-chart-progress {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.oc-chart-progress-line {
+  fill: none;
+  stroke: var(--color-text-primary);
+  stroke-width: 2px;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.oc-chart-progress-area {
+  fill: var(--color-overlay-hover);
+}
+
+.oc-chart-cursor {
+  position: absolute;
+  inset-block: 0;
+  inline-size: var(--border-width);
+  background-color: var(--oc-gray-8);
+}
+
+.oc-chart-dot {
+  position: absolute;
+  inline-size: var(--spacing-2);
+  block-size: var(--spacing-2);
+  translate: -50% -50%;
+  border-radius: var(--radius-full);
+  background-color: var(--color-text-primary);
+}
+
+.oc-chart-dot[data-quiet] {
+  background-color: var(--oc-gray-8);
+}
+
+.oc-chart-spark {
+  display: flex;
+  inline-size: 100%;
+  min-inline-size: 4rem;
+  max-inline-size: 16rem;
+  block-size: var(--spacing-8);
+}
+
+.oc-chart-spark .oc-chart-column {
+  gap: 1px;
+  inline-size: 70%;
+  max-inline-size: var(--spacing-3);
+  border-start-start-radius: var(--spacing-0-5);
+  border-start-end-radius: var(--spacing-0-5);
+}
+
+.oc-chart-spark .oc-chart-part {
+  min-block-size: 1px;
+}
+
+/* The figures as a table. */
+.oc-chart-table {
+  max-inline-size: 100%;
+  overflow-x: auto;
+}
+
+.oc-chart-table:focus-visible {
+  outline: var(--focus-outline-width) solid var(--color-accent);
+  outline-offset: var(--spacing-1);
+}
+
+.oc-chart-table table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-leading);
+  font-variant-numeric: tabular-nums;
+}
+
+.oc-chart-table :is(th, td) {
+  padding-block: var(--spacing-2);
+  padding-inline: var(--spacing-4) 0;
+  text-align: start;
+  font-weight: inherit;
+  overflow-wrap: normal;
+  vertical-align: middle;
+}
+
+.oc-chart-table :is(th, td):first-child {
+  position: sticky;
+  inset-inline-start: 0;
+  min-inline-size: 7rem;
+  padding-inline-start: 0;
+  background-color: var(--color-background-surface);
+}
+
+.oc-chart-table thead :is(th, td) {
+  font-size: var(--text-supporting-size);
+  line-height: var(--text-supporting-leading);
+  color: var(--color-text-secondary);
+}
+
+.oc-chart-table [data-kind="number"] {
+  text-align: end;
+  white-space: nowrap;
+}
+
+.oc-chart-table td[data-kind="spark"] {
+  inline-size: 18rem;
+}
+
+@media (width < 40rem) {
+  .oc-chart {
+    --oc-chart-height: 11rem;
+
+    padding: var(--spacing-4);
+  }
+
+  .oc-chart-figures {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .oc-chart-tick[data-second] > span {
+    visibility: hidden;
+  }
+
+  .oc-chart-table :is(th, td) {
+    padding-inline-start: var(--spacing-3);
+  }
+
+  .oc-chart-table td[data-kind="spark"] {
+    inline-size: 5rem;
+  }
+}
+
+@media (forced-colors: active) {
+  :is(.oc-chart-part, .oc-chart-swatch, .oc-chart-dot, .oc-chart-line, .oc-chart-cursor) {
+    forced-color-adjust: none;
+  }
+}

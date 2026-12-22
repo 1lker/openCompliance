@@ -50,6 +50,7 @@ Before a UI change, run the checklist in [`.claude/skills/design-rules/SKILL.md`
 | Loading | `PageSkeleton`, `RegionSkeleton`, `PeekSkeleton`, `InlineTextSkeleton`, `CellPendingSkeleton`, `PendingBox` | Astryx `Skeleton` in a screen, `Spinner` outside a busy button |
 | An action succeeded or failed | `useActionToast` (`ui/feedback.ts`) | A success `Banner`, `useToast` |
 | A part-to-whole picture | `SegmentedBar` (≤ 4 parts) | A pie, a ring on new screens |
+| Results or progress over time | `ResultColumns`, `ProgressTrend` with a `ChartTable` of the same figures | A chart library, a floating tooltip, a gap drawn as zero |
 | A single ratio | `ProgressBar` with `max`, or `StatTile progress` | `RingStatCard` in a screen |
 | History | `TimelineEntry` in `DividerRows` | A table of revisions |
 | A date / age | `DateText`; `RelativeTime` only in lists read by recency | Raw ISO, a relative phrase standing alone |
@@ -205,6 +206,7 @@ Before a UI change, run the checklist in [`.claude/skills/design-rules/SKILL.md`
 | Component | File | Rules | Used | Use instead / never |
 | --- | --- | --- | --- | --- |
 | `SegmentedBar` | `ui/SegmentedBar.tsx` | 8 px track, rounded outer ends, 2 px gaps, at most four parts (lint); acted-on part in full ink, neutral part light gray; legend of 8 px swatches, label, count; total said once. | 2 · connector-coverage, home | No pie charts. |
+| `ResultColumns`, `ResultSpark`, `ProgressTrend`, `ProgressTrendGrid`, `ChartTable` | `ui/charts` | Recorded history by day, week or month: result columns, one progress line per framework on its own soft tile, a small picture for a row, and the figures as a table. The plot is a slider whose value is the step read above it. | trends | Empty slot for a gap. No chart library. |
 | `SeverityGrid`, `SeverityCell`, `SeverityLegend` | `ui/layout/SeverityGrid.tsx`, `ui/layout/SeverityCell.tsx` | The only severity tint: empty faintest, low gray, medium warning, high error; dark: empty outlined, medium/high at 40%; both axes named (`columnAxis`, lint); legend in words. | 1 · risk-register | No other severity colour. |
 | `TimelineEntry` | `ui/layout/TimelineEntry.tsx` | In `DividerRows`, one rail with a node per entry; changes as label beside value, `old → new`. | 15 · 9 | No revision tables. |
 | `Stepper`, `Step` (A) | `@astryxdesign/core/Stepper` | 3–6 steps of one or two words; horizontal only (lint); below 40rem `Step 2 of 4 · <name>`; two steps use a subtitle instead. | 6 · 5 | Never `SegmentedControl` for steps. |

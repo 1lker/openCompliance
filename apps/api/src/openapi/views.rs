@@ -57,6 +57,8 @@ define_openapi! {
         workspace_activity::records::list,
         policy_reminders::remind_round,
         needs_attention::list,
+        open_compliance_views::trends::read,
+        open_compliance_views::trends::pdf,
         setup_checklist::read,
         my_work::list,
         my_work::list_group,

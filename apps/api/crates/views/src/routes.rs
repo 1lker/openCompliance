@@ -14,7 +14,8 @@ use crate::{
     connector_settings_routes, custom_rule_view, gdpr_readiness, invitation_email,
     isms_suggestions, iso27001_isms, member_handover, my_work, needs_attention, notifications,
     policy_reminders, record_comments, release_update, setup_checklist, test_catalog_routes,
-    test_owners, test_selection_routes, test_settings, test_settings_routes, workspace_activity,
+    test_owners, test_selection_routes, test_settings, test_settings_routes, trends,
+    workspace_activity,
 };
 
 pub fn platform_routes() -> ApiRoutes {
@@ -99,6 +100,14 @@ pub fn routes() -> ApiRoutes {
         .route(
             "/workspace/readiness/needs-attention",
             route_guard::get(Members(MANAGE_PROGRAM), needs_attention::list),
+        )
+        .route(
+            "/workspace/trends",
+            route_guard::get(Members(MANAGE_PROGRAM), trends::read),
+        )
+        .route(
+            "/workspace/trends/pdf",
+            route_guard::get(Members(MANAGE_PROGRAM), trends::pdf),
         )
         .route(
             "/assets",

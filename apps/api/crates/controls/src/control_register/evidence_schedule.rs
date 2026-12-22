@@ -303,12 +303,17 @@ pub(crate) struct OnDay<'a> {
     /// A `timestamptz` expression; a record made at or after it is left out. A `NULL` value, or
     /// `None`, keeps every record.
     pub(crate) recorded_before: Option<&'a str>,
+    /// A relation holding the results the controls' own tests had at the cut-off, one row per
+    /// test, with the columns of [`control_test_results`] and `provider`. `None` leaves own tests
+    /// out of a past day; today always reads today's results.
+    pub(crate) recorded_tests: Option<&'a str>,
 }
 
 impl OnDay<'_> {
     pub(crate) const TODAY: OnDay<'static> = OnDay {
         day: TODAY_UTC,
         recorded_before: None,
+        recorded_tests: None,
     };
 
     /// SQL: ` AND <column> was recorded before the cut-off`, or nothing without one.
@@ -356,14 +361,22 @@ impl CheckResults {
 /// SQL: the tests that check a control, by rule ID without its version: the automated test of
 /// its current definition, the connector tests of the starter entry it was adopted from (as the
 /// entry was offered) and the rule of each active evidence item.
-fn control_test_rules(workspace: &str, control: &str) -> String {
+/// With `on`'s cut-off, the definitions recorded before it.
+fn control_test_rules(workspace: &str, control: &str, on: OnDay<'_>) -> String {
+    let revised = on.recorded("r.revised_at");
+    let item_created = on.recorded("item.created_at");
+    let custom_created = on.recorded("custom.created_at");
+    let custom_active = on.recorded_before.map_or_else(
+        || "custom.retired_at IS NULL".to_owned(),
+        |before| format!("(custom.retired_at IS NULL OR custom.retired_at>={before})"),
+    );
     format!(
         "SELECT DISTINCT split_part(named.rule,'@',1) AS rule_id FROM (
              SELECT COALESCE(latest.definition,jsonb_build_object('automatedRule',pc.automated_rule))->>'automatedRule' AS rule
              FROM program_controls pc
              LEFT JOIN LATERAL (
                  SELECT r.definition FROM program_control_revisions r
-                 WHERE (r.workspace_id,r.control_id)=(pc.workspace_id,pc.id)
+                 WHERE (r.workspace_id,r.control_id)=(pc.workspace_id,pc.id){revised}
                  ORDER BY r.revision DESC LIMIT 1
              ) latest ON TRUE
              WHERE (pc.workspace_id,pc.id)=({workspace},{control})
@@ -378,16 +391,16 @@ fn control_test_rules(workspace: &str, control: &str) -> String {
              SELECT item_latest.definition->>'rule' FROM control_evidence_items item
              CROSS JOIN LATERAL (
                  SELECT r.definition,r.status FROM control_evidence_item_revisions r
-                 WHERE (r.workspace_id,r.item_id)=(item.workspace_id,item.id)
+                 WHERE (r.workspace_id,r.item_id)=(item.workspace_id,item.id){revised}
                  ORDER BY r.revision DESC LIMIT 1
              ) item_latest
              WHERE (item.workspace_id,item.control_id)=({workspace},{control})
-               AND item_latest.status='active'
+               AND item_latest.status='active'{item_created}
              UNION ALL
              -- A custom test on connected data names the controls it checks.
              SELECT custom.id FROM custom_rules custom
              WHERE custom.workspace_id={workspace} AND custom.conditions IS NOT NULL
-               AND custom.retired_at IS NULL AND {control}=ANY(custom.control_ids)
+               AND {custom_active}{custom_created} AND {control}=ANY(custom.control_ids)
          ) named
          WHERE named.rule IS NOT NULL AND named.rule<>''"
     )
@@ -398,7 +411,7 @@ fn control_test_rules(workspace: &str, control: &str) -> String {
 /// stopped running (disconnected, paused or removed) or the target is never read again (a merged
 /// pull request): it no longer evidences the control. A failing or insufficient run keeps holding
 /// the control back until a later run on its target replaces it, as the Tests page shows it.
-pub(crate) const OWN_TEST_RESULT_DAYS: i32 = 8;
+pub const OWN_TEST_RESULT_DAYS: i32 = 8;
 
 /// SQL: the current result of each of the control's own tests ([`control_test_rules`]), read as
 /// the Tests page reads a test: its worst result across the latest run on each of its targets
@@ -408,7 +421,7 @@ pub(crate) const OWN_TEST_RESULT_DAYS: i32 = 8;
 /// workspace does not count (`test_rule_needed`, read once per test) are left out. These are
 /// today's results only: a past day's readiness reads the checks attached to the control alone.
 pub(crate) fn control_test_results(workspace: &str, control: &str) -> String {
-    let rules = control_test_rules(workspace, control);
+    let rules = control_test_rules(workspace, control, OnDay::TODAY);
     format!(
         "SELECT DISTINCT ON (counted.provider,counted.rule_id)
                 ch.id AS check_id,ch.title,ch.status::text AS result,ch.checked_at,counted.rule_id,
@@ -434,6 +447,23 @@ pub(crate) fn control_test_results(workspace: &str, control: &str) -> String {
          ORDER BY counted.provider,counted.rule_id,
                   CASE ch.status::text WHEN 'failed' THEN 0 WHEN 'insufficient_evidence' THEN 1 ELSE 2 END,
                   ch.checked_at DESC,ch.id"
+    )
+}
+
+/// SQL: the results of the control's own tests on a past day, from the relation `recorded`
+/// ([`OnDay::recorded_tests`]), which holds every test's result at the cut-off by the rule of
+/// [`control_test_results`]. The tests are the ones the control named by then.
+pub(crate) fn recorded_test_results(
+    workspace: &str,
+    control: &str,
+    recorded: &str,
+    on: OnDay<'_>,
+) -> String {
+    format!(
+        "SELECT recorded.check_id,recorded.title,recorded.result,recorded.checked_at,
+                recorded.rule_id,recorded.latest_at
+         FROM {recorded} recorded WHERE recorded.rule_id IN ({rules})",
+        rules = control_test_rules(workspace, control, on),
     )
 }
 
@@ -674,16 +704,23 @@ pub(crate) fn freshness_join_on(
     let covers_previous = period_answer_on(workspace, control, "period.previous_period", on);
     let periods = on.schedule_periods(workspace, control, "schedule.day");
     // A control without recurring manual evidence is evidenced today while its own tests pass on
-    // every target they read and none fails; a past day reads only the evidence recorded for it.
+    // every target they read and none fails; a past day reads only the evidence recorded for it,
+    // and its own tests only when the caller hands their results of that day.
     let today = on
         .recorded_before
         .map_or_else(|| "TRUE".to_owned(), |before| format!("{before} IS NULL"));
+    let own_results = match on.recorded_tests {
+        None => format!(
+            "SELECT * FROM ({}) results WHERE {today}",
+            control_test_results(workspace, control)
+        ),
+        Some(recorded) => recorded_test_results(workspace, control, recorded, on),
+    };
     let own_tests = format!(
         "SELECT CASE WHEN bool_and(own.result='passed')
                      THEN max((own.latest_at AT TIME ZONE 'UTC')::date) END AS latest
-         FROM ({}) own
-         WHERE {today} AND NOT schedule.periodic",
-        control_test_results(workspace, control)
+         FROM ({own_results}) own
+         WHERE NOT schedule.periodic"
     );
     format!(
         "LEFT JOIN LATERAL (

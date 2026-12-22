@@ -1,0 +1,53 @@
+{
+  "title": "Andamento",
+  "period": "Periodo",
+  "exportPdf": "Esporta PDF",
+  "exportFailed": "Impossibile scaricare il rapporto. Riprova.",
+  "loadFailed": "Impossibile caricare l’andamento",
+  "retry": "Riprova",
+  "loading": "Caricamento dell’andamento",
+  "notCollected": "Non raccolto",
+  "notRecorded": "Non registrato",
+  "changeSince": "Variazione da {{period}}",
+  "changeOf": "{{change}} da {{period}}",
+  "chart": "Grafico",
+  "table": "Tabella",
+  "viewOf": "Vista: {{name}}",
+  "showAll": "Mostra tutto ({{value}})",
+  "showFewer": "Mostra meno",
+  "result": {
+    "failed": "Non superata",
+    "insufficientEvidence": "Evidenze insufficienti",
+    "passed": "Superata",
+    "noResult": "Nessun risultato"
+  },
+  "tests": {
+    "title": "Risultati dei test",
+    "help": "Ogni test conta una volta per intervallo mostrato, con il peggiore dei suoi ultimi risultati. Un test non eseguito in quel periodo non ha risultato. I risultati eliminati dalle regole di conservazione mancano anche qui.",
+    "recordedSince": "Primo risultato registrato: {{date}}",
+    "none": "Nessun test eseguito in questo periodo",
+    "noneHint": "I risultati compaiono qui quando un connettore o un test personalizzato li ha registrati.",
+    "openTests": "Apri i test"
+  },
+  "requirements": {
+    "title": "Requisiti soddisfatti",
+    "of": "Requisiti soddisfatti: {{name}}",
+    "unit": "su {{total}} soddisfatti",
+    "metOf": "{{met}} su {{total}}",
+    "help": "Requisiti soddisfatti alla fine di ogni intervallo mostrato, in base alle evidenze e alle revisioni registrate fino ad allora. La linea superiore indica tutti i requisiti applicabili.",
+    "none": "Nessun framework attivo",
+    "noneHint": "Attiva un framework per seguire i requisiti che soddisfa.",
+    "openFrameworks": "Apri i framework"
+  },
+  "breakdown": {
+    "label": "Raggruppa i risultati per",
+    "byConnector": "Risultati dei test per connettore",
+    "byFramework": "Risultati dei test per framework",
+    "connector": "Connettore",
+    "framework": "Framework",
+    "custom": "Test personalizzati",
+    "change": "Variazione",
+    "help": "Test non superati negli ultimi risultati e variazione dai primi risultati del periodo. Un test può supportare più framework.",
+    "noneFramework": "Nessun test eseguito in questo periodo supporta un framework attivo."
+  }
+}

@@ -224,6 +224,7 @@
     "internal-audits": "サインインして内部監査を表示",
     "access-reviews": "サインインしてアクセスレビューを表示",
     "questionnaires": "サインインしてセキュリティ質問票を表示",
+    "trends": "サインインして推移を表示",
     "controls": "サインインして管理策を表示",
     "program-scope": "サインインしてプログラムの適用範囲を表示",
     "responsibilities": "サインインしてプログラムの責任分担を表示",

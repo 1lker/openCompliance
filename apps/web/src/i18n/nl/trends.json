@@ -1,0 +1,53 @@
+{
+  "title": "Trends",
+  "period": "Periode",
+  "exportPdf": "PDF exporteren",
+  "exportFailed": "Het rapport kon niet worden gedownload. Probeer het opnieuw.",
+  "loadFailed": "Trends konden niet worden geladen",
+  "retry": "Opnieuw proberen",
+  "loading": "Trends laden",
+  "notCollected": "Niet verzameld",
+  "notRecorded": "Niet vastgelegd",
+  "changeSince": "Verandering sinds {{period}}",
+  "changeOf": "{{change}} sinds {{period}}",
+  "chart": "Grafiek",
+  "table": "Tabel",
+  "viewOf": "Weergave: {{name}}",
+  "showAll": "Alle {{value}} tonen",
+  "showFewer": "Minder tonen",
+  "result": {
+    "failed": "Mislukt",
+    "insufficientEvidence": "Onvoldoende bewijs",
+    "passed": "Geslaagd",
+    "noResult": "Geen resultaat"
+  },
+  "tests": {
+    "title": "Testresultaten",
+    "help": "Elke test telt één keer per getoond tijdvak, met het slechtste van de laatste resultaten. Een test die in die tijd niet is uitgevoerd, heeft geen resultaat. Resultaten die door uw bewaarregels zijn verwijderd, ontbreken ook hier.",
+    "recordedSince": "Eerste vastgelegde resultaat: {{date}}",
+    "none": "In deze periode is geen test uitgevoerd",
+    "noneHint": "Resultaten verschijnen hier zodra een connector of een eigen test ze heeft vastgelegd.",
+    "openTests": "Tests openen"
+  },
+  "requirements": {
+    "title": "Eisen waaraan is voldaan",
+    "of": "Eisen waaraan is voldaan: {{name}}",
+    "unit": "van {{total}} voldaan",
+    "metOf": "{{met}} van {{total}}",
+    "help": "Eisen waaraan aan het einde van elk getoond tijdvak was voldaan, op basis van het bewijs en de beoordelingen die toen waren vastgelegd. De bovenste lijn staat voor alle toepasselijke eisen.",
+    "none": "Geen actieve normenkaders",
+    "noneHint": "Activeer een normenkader om te volgen aan welke eisen is voldaan.",
+    "openFrameworks": "Normenkaders openen"
+  },
+  "breakdown": {
+    "label": "Testresultaten groeperen op",
+    "byConnector": "Testresultaten per connector",
+    "byFramework": "Testresultaten per normenkader",
+    "connector": "Connector",
+    "framework": "Normenkader",
+    "custom": "Eigen tests",
+    "change": "Verandering",
+    "help": "Mislukte tests in de laatste resultaten en de verandering sinds de eerste resultaten in de periode. Eén test kan meerdere normenkaders ondersteunen.",
+    "noneFramework": "Geen test die in deze periode is uitgevoerd, ondersteunt een actief normenkader."
+  }
+}

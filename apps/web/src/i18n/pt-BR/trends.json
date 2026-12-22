@@ -1,0 +1,53 @@
+{
+  "title": "Tendências",
+  "period": "Período",
+  "exportPdf": "Exportar PDF",
+  "exportFailed": "Não foi possível baixar o relatório. Tente novamente.",
+  "loadFailed": "Não foi possível carregar as tendências",
+  "retry": "Tentar novamente",
+  "loading": "Carregando tendências",
+  "notCollected": "Não coletado",
+  "notRecorded": "Não registrado",
+  "changeSince": "Variação desde {{period}}",
+  "changeOf": "{{change}} desde {{period}}",
+  "chart": "Gráfico",
+  "table": "Tabela",
+  "viewOf": "Visualização: {{name}}",
+  "showAll": "Mostrar tudo ({{value}})",
+  "showFewer": "Mostrar menos",
+  "result": {
+    "failed": "Falhou",
+    "insufficientEvidence": "Evidência insuficiente",
+    "passed": "Passou",
+    "noResult": "Sem resultado"
+  },
+  "tests": {
+    "title": "Resultados dos testes",
+    "help": "Cada teste conta uma vez por intervalo exibido, pelo pior dos seus últimos resultados. Um teste que não foi executado nesse tempo não tem resultado. Resultados excluídos pelas suas regras de retenção também não aparecem aqui.",
+    "recordedSince": "Primeiro resultado registrado: {{date}}",
+    "none": "Nenhum teste foi executado neste período",
+    "noneHint": "Os resultados aparecem aqui quando um conector ou um teste personalizado os registra.",
+    "openTests": "Abrir testes"
+  },
+  "requirements": {
+    "title": "Requisitos atendidos",
+    "of": "Requisitos atendidos: {{name}}",
+    "unit": "de {{total}} atendidos",
+    "metOf": "{{met}} de {{total}}",
+    "help": "Requisitos atendidos no fim de cada intervalo exibido, conforme as evidências e revisões registradas até então. A linha superior representa todos os requisitos aplicáveis.",
+    "none": "Nenhum referencial ativo",
+    "noneHint": "Ative um referencial para acompanhar os requisitos que ele atende.",
+    "openFrameworks": "Abrir referenciais"
+  },
+  "breakdown": {
+    "label": "Agrupar resultados por",
+    "byConnector": "Resultados dos testes por conector",
+    "byFramework": "Resultados dos testes por referencial",
+    "connector": "Conector",
+    "framework": "Referencial",
+    "custom": "Testes personalizados",
+    "change": "Variação",
+    "help": "Testes que falharam nos últimos resultados e variação desde os primeiros resultados do período. Um teste pode apoiar vários referenciais.",
+    "noneFramework": "Nenhum teste executado neste período apoia um referencial ativo."
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "title": "Tendances",
+  "period": "Période",
+  "exportPdf": "Exporter en PDF",
+  "exportFailed": "Le rapport n’a pas pu être téléchargé. Réessayez.",
+  "loadFailed": "Les tendances n’ont pas pu être chargées",
+  "retry": "Réessayer",
+  "loading": "Chargement des tendances",
+  "notCollected": "Non collecté",
+  "notRecorded": "Non enregistré",
+  "changeSince": "Évolution depuis {{period}}",
+  "changeOf": "{{change}} depuis {{period}}",
+  "chart": "Graphique",
+  "table": "Tableau",
+  "viewOf": "Affichage : {{name}}",
+  "showAll": "Tout afficher ({{value}})",
+  "showFewer": "Afficher moins",
+  "result": {
+    "failed": "Échec",
+    "insufficientEvidence": "Preuves insuffisantes",
+    "passed": "Réussite",
+    "noResult": "Aucun résultat"
+  },
+  "tests": {
+    "title": "Résultats des tests",
+    "help": "Chaque test compte une fois par intervalle affiché, selon le pire de ses derniers résultats. Un test qui n’a pas été exécuté pendant ce temps n’a pas de résultat. Les résultats supprimés par vos règles de conservation manquent aussi ici.",
+    "recordedSince": "Premier résultat enregistré : {{date}}",
+    "none": "Aucun test exécuté pendant cette période",
+    "noneHint": "Les résultats apparaissent ici dès qu’un connecteur ou un test personnalisé les a enregistrés.",
+    "openTests": "Ouvrir les tests"
+  },
+  "requirements": {
+    "title": "Exigences satisfaites",
+    "of": "Exigences satisfaites : {{name}}",
+    "unit": "sur {{total}} satisfaites",
+    "metOf": "{{met}} sur {{total}}",
+    "help": "Exigences satisfaites à la fin de chaque intervalle affiché, d’après les preuves et les revues enregistrées à cette date. La ligne supérieure représente toutes les exigences applicables.",
+    "none": "Aucun référentiel actif",
+    "noneHint": "Activez un référentiel pour suivre les exigences satisfaites.",
+    "openFrameworks": "Ouvrir les référentiels"
+  },
+  "breakdown": {
+    "label": "Regrouper les résultats par",
+    "byConnector": "Résultats des tests par connecteur",
+    "byFramework": "Résultats des tests par référentiel",
+    "connector": "Connecteur",
+    "framework": "Référentiel",
+    "custom": "Tests personnalisés",
+    "change": "Évolution",
+    "help": "Tests en échec dans les derniers résultats, et évolution depuis les premiers résultats de la période. Un test peut couvrir plusieurs référentiels.",
+    "noneFramework": "Aucun test exécuté pendant cette période ne couvre un référentiel actif."
+  }
+}

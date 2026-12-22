@@ -304,6 +304,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams("questionnaire", "status", "page", "q"),
     ...screenOptions("questionnaires", () => import("./screens/QuestionnairesScreen")),
   });
+  const trendsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.trends,
+    validateSearch: searchParams("from", "to", "by"),
+    ...screenOptions("trends", () => import("./screens/TrendsScreen")),
+  });
   const controlsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.controls,
@@ -1149,6 +1155,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       legacyAccessReviewsRoute,
       accessReviewsRoute,
       questionnairesRoute,
+      trendsRoute,
       controlsRoute,
       controlRecordRoute,
       programScopeRoute,

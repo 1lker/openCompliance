@@ -1,0 +1,53 @@
+{
+  "title": "Verlauf",
+  "period": "Zeitraum",
+  "exportPdf": "PDF exportieren",
+  "exportFailed": "Der Bericht konnte nicht heruntergeladen werden. Versuchen Sie es erneut.",
+  "loadFailed": "Der Verlauf konnte nicht geladen werden",
+  "retry": "Erneut versuchen",
+  "loading": "Verlauf wird geladen",
+  "notCollected": "Nicht erfasst",
+  "notRecorded": "Nicht aufgezeichnet",
+  "changeSince": "Änderung seit {{period}}",
+  "changeOf": "{{change}} seit {{period}}",
+  "chart": "Diagramm",
+  "table": "Tabelle",
+  "viewOf": "Ansicht: {{name}}",
+  "showAll": "Alle {{value}} anzeigen",
+  "showFewer": "Weniger anzeigen",
+  "result": {
+    "failed": "Fehlgeschlagen",
+    "insufficientEvidence": "Unzureichende Nachweise",
+    "passed": "Bestanden",
+    "noResult": "Kein Ergebnis"
+  },
+  "tests": {
+    "title": "Testergebnisse",
+    "help": "Jeder Test zählt je angezeigtem Zeitabschnitt einmal, mit dem schlechtesten seiner letzten Ergebnisse. Ein Test, der in dieser Zeit nicht lief, hat kein Ergebnis. Nach Ihren Aufbewahrungsregeln gelöschte Ergebnisse fehlen auch hier.",
+    "recordedSince": "Erstes aufgezeichnetes Ergebnis: {{date}}",
+    "none": "In diesem Zeitraum lief kein Test",
+    "noneHint": "Ergebnisse erscheinen hier, sobald ein Konnektor oder ein eigener Test sie aufgezeichnet hat.",
+    "openTests": "Tests öffnen"
+  },
+  "requirements": {
+    "title": "Erfüllte Anforderungen",
+    "of": "Erfüllte Anforderungen: {{name}}",
+    "unit": "von {{total}} erfüllt",
+    "metOf": "{{met}} von {{total}}",
+    "help": "Erfüllte Anforderungen am Ende jedes angezeigten Zeitabschnitts, nach den bis dahin aufgezeichneten Nachweisen und Prüfungen. Die obere Linie steht für alle anwendbaren Anforderungen.",
+    "none": "Keine aktiven Regelwerke",
+    "noneHint": "Aktivieren Sie ein Regelwerk, um seine erfüllten Anforderungen zu verfolgen.",
+    "openFrameworks": "Regelwerke öffnen"
+  },
+  "breakdown": {
+    "label": "Testergebnisse gruppieren nach",
+    "byConnector": "Testergebnisse nach Konnektor",
+    "byFramework": "Testergebnisse nach Regelwerk",
+    "connector": "Konnektor",
+    "framework": "Regelwerk",
+    "custom": "Eigene Tests",
+    "change": "Änderung",
+    "help": "Fehlgeschlagene Tests in den letzten Ergebnissen und die Änderung seit den ersten Ergebnissen im Zeitraum. Ein Test kann mehrere Regelwerke unterstützen.",
+    "noneFramework": "Kein in diesem Zeitraum ausgeführter Test unterstützt ein aktives Regelwerk."
+  }
+}

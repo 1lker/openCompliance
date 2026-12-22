@@ -20,7 +20,8 @@
 //!   workspace does not count is left out. A control without recurring manual evidence has
 //!   current evidence while its own tests pass and none fails, without anyone attaching a
 //!   result. Own tests are read for today only: a past day's readiness reads the attached checks
-//!   alone.
+//!   alone, except on the Trends report, which hands [`figures_on`] each test's result of that
+//!   day so its past figures and today's follow one rule.
 //! - A control has current evidence when the evidence-freshness rule says current or due soon
 //!   and none of its active required evidence documents is missing or stale.
 //! - The policies it needs are the framework's required policies that list it, each judged by
@@ -74,7 +75,7 @@ use crate::{
         },
         evidence_schedule::{
             Freshness, FreshnessState, OnDay, control_test_results, freshness_join_on,
-            period_answer_on,
+            period_answer_on, recorded_test_results,
         },
         policies::links::{self as policy_links, PolicyStanding},
     },
@@ -631,6 +632,18 @@ pub(crate) async fn compute_many(
     window: Option<DueSoonWindow>,
     on: Option<NaiveDate>,
 ) -> Result<HashMap<i64, Judged>, AppError> {
+    compute_recorded(connection, member, targets, window, on, None).await
+}
+
+/// [`compute_many`] with the results every test had at the end of `on`, when the caller read them.
+async fn compute_recorded(
+    connection: &mut PgConnection,
+    member: &Member,
+    targets: &[PackTarget<'_>],
+    window: Option<DueSoonWindow>,
+    on: Option<NaiveDate>,
+    recorded_tests: Option<&[RecordedTest]>,
+) -> Result<HashMap<i64, Judged>, AppError> {
     if targets.is_empty() {
         return Ok(HashMap::new());
     }
@@ -722,6 +735,7 @@ pub(crate) async fn compute_many(
             mappings_by_pack,
             retired_by_pack,
             include_excluded_policies: false,
+            recorded_tests,
         },
     )
     .await
@@ -763,6 +777,7 @@ pub(crate) async fn compute_with_preloaded(
             mappings_by_pack,
             retired_by_pack,
             include_excluded_policies,
+            recorded_tests: None,
         },
     )
     .await?
@@ -781,6 +796,9 @@ struct BatchInput<'a> {
     mappings_by_pack: HashMap<i64, Vec<(i64, i64)>>,
     retired_by_pack: HashMap<i64, HashMap<i64, i64>>,
     include_excluded_policies: bool,
+    /// Each test's result at the end of `on`; `None` leaves the controls' own tests out of a past
+    /// day.
+    recorded_tests: Option<&'a [RecordedTest]>,
 }
 
 async fn finish_batch(
@@ -799,6 +817,7 @@ async fn finish_batch(
         mut mappings_by_pack,
         mut retired_by_pack,
         include_excluded_policies,
+        recorded_tests,
     } = input;
     let workspace = &member.workspace_id;
     let mapped_all: Vec<i64> = mappings_by_pack
@@ -814,9 +833,22 @@ async fn finish_batch(
         let on_day = OnDay {
             day: &day,
             recorded_before: Some("$4::timestamptz"),
+            recorded_tests: recorded_tests.map(|_| "recorded_tests"),
+        };
+        let own_results = match on_day.recorded_tests {
+            None => format!(
+                "SELECT * FROM ({}) results WHERE $4::timestamptz IS NULL",
+                control_test_results("c.workspace_id", "c.id")
+            ),
+            Some(recorded) => recorded_test_results("c.workspace_id", "c.id", recorded, on_day),
         };
         sqlx::query_as::<_, ControlRow>(sqlx::AssertSqlSafe(format!(
-            "SELECT c.id, COALESCE(latest.definition->>'title', c.title) AS title,
+            "WITH recorded_tests AS MATERIALIZED (
+                 SELECT * FROM jsonb_to_recordset($5) AS t(
+                     provider text, rule_id text, check_id text, title text, result text,
+                     checked_at timestamptz, latest_at timestamptz)
+             )
+             SELECT c.id, COALESCE(latest.definition->>'title', c.title) AS title,
                     {owner} AS owner,
                     COALESCE(latest.definition->>'applicability', c.applicability::text) = 'excluded' AS excluded,
                     CASE WHEN latest.definition IS NOT NULL THEN latest.definition->>'evidenceInterval'
@@ -849,8 +881,7 @@ async fn finish_batch(
                                                             'selfReported', NULL, 'notReported', FALSE)
                                          ORDER BY own.check_id)
                         FROM ({own_results}) own
-                        WHERE $4::timestamptz IS NULL
-                          AND NOT EXISTS (
+                        WHERE NOT EXISTS (
                               SELECT 1 FROM control_evidence_links linked
                               WHERE (linked.workspace_id, linked.control_id, linked.control_revision, linked.check_id)
                                   = (c.workspace_id, c.id, COALESCE(latest.revision, 1), own.check_id)
@@ -874,7 +905,6 @@ async fn finish_batch(
                 &format!("COALESCE(latest.definition, {ORIGINAL_DEFINITION})"),
                 on_day,
             ),
-            own_results = control_test_results("c.workspace_id", "c.id"),
             self_reported = self_reported_json("link.workspace_id", "link.check_id"),
             not_reported = check_not_reported(
                 "link.workspace_id",
@@ -887,6 +917,7 @@ async fn finish_batch(
         .bind(&mapped_all)
         .bind(on)
         .bind(before)
+        .bind(DbJson(recorded_tests.unwrap_or_default()))
         .fetch_all(&mut *connection)
         .await
         .map_err(database_unavailable)?
@@ -1575,6 +1606,62 @@ fn judge(reads: Reads) -> Judged {
     }
 }
 
+/// The result one test had at the end of a past day: the worst across the latest run on each of
+/// its targets, by the rule of `evidence_schedule::control_test_results`.
+#[derive(Clone, Debug, Serialize)]
+pub struct RecordedTest {
+    pub provider: String,
+    pub rule_id: String,
+    /// The run that decided the result.
+    pub check_id: String,
+    pub title: String,
+    pub result: CheckStatus,
+    pub checked_at: DateTime<Utc>,
+    /// The time of the test's newest run by then.
+    pub latest_at: DateTime<Utc>,
+}
+
+/// A recorded pack whose figure [`figures_on`] judges.
+#[derive(Clone, Debug)]
+pub struct RecordedPack {
+    pub id: i64,
+    pub origin: Origin,
+    pub framework: String,
+    pub edition: String,
+}
+
+/// Each pack's readiness figure at the end of the past day `on`, or now when it is `None`, by the
+/// same rule on every day: the records made by the end of that day, and for the controls' own
+/// tests the results `tests` says they had then.
+pub async fn figures_on(
+    connection: &mut PgConnection,
+    member: &Member,
+    packs: &[RecordedPack],
+    window: Option<DueSoonWindow>,
+    on: Option<NaiveDate>,
+    tests: &[RecordedTest],
+) -> Result<HashMap<i64, ReadinessFigure>, AppError> {
+    let paths: Vec<PackPath> = packs
+        .iter()
+        .map(|pack| PackPath {
+            origin: pack.origin,
+            framework: pack.framework.clone(),
+            edition: pack.edition.clone(),
+        })
+        .collect();
+    let targets: Vec<PackTarget<'_>> = packs
+        .iter()
+        .zip(&paths)
+        .map(|(pack, path)| PackTarget { id: pack.id, path })
+        .collect();
+    let judged =
+        compute_recorded(connection, member, &targets, window, on, on.map(|_| tests)).await?;
+    Ok(judged
+        .into_iter()
+        .map(|(id, reading)| (id, reading.report.figure))
+        .collect())
+}
+
 /// Computes the canonical readiness report and gap summaries for an active pack in the member's
 /// workspace. Returns `None` when the pack is not recorded or not active.
 pub async fn compute_for_pack(
@@ -1819,6 +1906,7 @@ async fn evidence_periods(
     let on = OnDay {
         day: "$3::date",
         recorded_before: Some("$5::timestamptz"),
+        recorded_tests: None,
     };
     let answer = period_answer_on("c.workspace_id", "c.id", "listed", on);
     let periods = on.schedule_periods("c.workspace_id", "c.id", "$3::date");

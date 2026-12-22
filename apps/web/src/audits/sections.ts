@@ -6,7 +6,7 @@ import { reachesSection } from "../workspace-session/capabilities";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import type { WorkspaceView } from "../workspace-session/types";
 
-export type AuditsView = "engagements" | "internal-audits" | "questionnaires" | "findings";
+export type AuditsView = "engagements" | "internal-audits" | "questionnaires" | "findings" | "trends";
 
 export type AuditsSectionId =
   | "engagements"
@@ -14,7 +14,8 @@ export type AuditsSectionId =
   | "management-reviews"
   | "corrective-actions"
   | "questionnaires"
-  | "findings";
+  | "findings"
+  | "trends";
 
 export type AuditsNavItem = {
   id: Exclude<AuditsSectionId, "corrective-actions">;
@@ -28,10 +29,12 @@ export const AUDITS_VIEW_ORDER: readonly AuditsView[] = [
   "internal-audits",
   "questionnaires",
   "findings",
+  "trends",
 ];
 
 export function isAuditsView(view: WorkspaceView | undefined): view is AuditsView {
-  return view === "engagements" || view === "internal-audits" || view === "questionnaires" || view === "findings";
+  return view === "engagements" || view === "internal-audits" || view === "questionnaires" || view === "findings"
+    || view === "trends";
 }
 
 export function firstAllowedAuditsView(access: WorkspaceAccess | undefined): AuditsView | undefined {
@@ -94,6 +97,14 @@ export function visibleAuditsSections(access: WorkspaceAccess | undefined): read
       search: "?view=findings",
     });
   }
+  if (!isRoleRestricted(access, "trends")) {
+    items.push({
+      id: "trends",
+      label: translate("trends"),
+      href: workspaceHref("trends"),
+      search: "?view=trends",
+    });
+  }
   return items;
 }
 
@@ -105,6 +116,7 @@ export function resolveActiveSectionId(
   if (view === "engagements") return "engagements";
   if (view === "findings") return "findings";
   if (view === "questionnaires") return "questionnaires";
+  if (view === "trends") return "trends";
   const canReadProgramRecords = Boolean(
     access && (access.role === "reviewer" || reachesSection(access, "internalAuditsRegister")),
   );
@@ -129,6 +141,8 @@ export function sectionLabel(id: AuditsSectionId): string {
       return translate("questionnaires");
     case "findings":
       return translate("externalFindings");
+    case "trends":
+      return translate("trends");
   }
 }
 
@@ -153,5 +167,6 @@ export function isAuditsDetailSearch(view: AuditsView, search: string): boolean 
   if (view === "questionnaires") {
     return Boolean(params.get("questionnaire")?.trim());
   }
+  if (view === "trends") return false;
   return Boolean(params.get("finding")?.trim());
 }

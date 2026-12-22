@@ -1,0 +1,53 @@
+{
+  "title": "Eğilimler",
+  "period": "Dönem",
+  "exportPdf": "PDF indir",
+  "exportFailed": "Rapor indirilemedi. Tekrar deneyin.",
+  "loadFailed": "Eğilimler yüklenemedi",
+  "retry": "Tekrar dene",
+  "loading": "Eğilimler yükleniyor",
+  "notCollected": "Veri toplanmadı",
+  "notRecorded": "Kayıt yok",
+  "changeSince": "{{period}} dönemine göre değişim",
+  "changeOf": "{{period}} dönemine göre {{change}}",
+  "chart": "Grafik",
+  "table": "Tablo",
+  "viewOf": "Görünüm: {{name}}",
+  "showAll": "Tümünü göster ({{value}})",
+  "showFewer": "Daha az göster",
+  "result": {
+    "failed": "Başarısız",
+    "insufficientEvidence": "Yetersiz kanıt",
+    "passed": "Başarılı",
+    "noResult": "Sonuç yok"
+  },
+  "tests": {
+    "title": "Test sonuçları",
+    "help": "Her test, gösterilen her dönemde son sonuçlarının en kötüsüyle bir kez sayılır. O sürede çalışmayan testin sonucu yoktur. Saklama kurallarınızla silinen sonuçlar burada da yer almaz.",
+    "recordedSince": "İlk kayıtlı sonuç: {{date}}",
+    "none": "Bu dönemde hiçbir test çalışmadı",
+    "noneHint": "Bir entegrasyon veya özel test sonuç kaydettiğinde burada görünür.",
+    "openTests": "Testleri aç"
+  },
+  "requirements": {
+    "title": "Karşılanan gereksinimler",
+    "of": "Karşılanan gereksinimler: {{name}}",
+    "unit": "/ {{total}} karşılandı",
+    "metOf": "{{met}} / {{total}}",
+    "help": "Gösterilen her dönemin sonunda, o güne kadar kaydedilen kanıt ve incelemelere göre karşılanan gereksinimler. Üst çizgi, geçerli olan tüm gereksinimleri gösterir.",
+    "none": "Etkin çerçeve yok",
+    "noneHint": "Karşılanan gereksinimleri izlemek için bir çerçeveyi etkinleştirin.",
+    "openFrameworks": "Çerçeveleri aç"
+  },
+  "breakdown": {
+    "label": "Test sonuçlarını grupla",
+    "byConnector": "Entegrasyona göre test sonuçları",
+    "byFramework": "Çerçeveye göre test sonuçları",
+    "connector": "Entegrasyon",
+    "framework": "Çerçeve",
+    "custom": "Özel testler",
+    "change": "Değişim",
+    "help": "En son sonuçlardaki başarısız testler ve dönemin ilk sonuçlarına göre değişim. Bir test birden çok çerçeveyi destekleyebilir.",
+    "noneFramework": "Bu dönemde çalışan testlerin hiçbiri etkin bir çerçeveyi desteklemiyor."
+  }
+}

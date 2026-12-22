@@ -1,0 +1,53 @@
+{
+  "title": "Tendencias",
+  "period": "Período",
+  "exportPdf": "Exportar PDF",
+  "exportFailed": "No se pudo descargar el informe. Inténtelo de nuevo.",
+  "loadFailed": "No se pudieron cargar las tendencias",
+  "retry": "Reintentar",
+  "loading": "Cargando tendencias",
+  "notCollected": "Sin recopilar",
+  "notRecorded": "Sin registro",
+  "changeSince": "Cambio desde {{period}}",
+  "changeOf": "{{change}} desde {{period}}",
+  "chart": "Gráfico",
+  "table": "Tabla",
+  "viewOf": "Vista: {{name}}",
+  "showAll": "Mostrar todo ({{value}})",
+  "showFewer": "Mostrar menos",
+  "result": {
+    "failed": "Fallida",
+    "insufficientEvidence": "Evidencia insuficiente",
+    "passed": "Superada",
+    "noResult": "Sin resultado"
+  },
+  "tests": {
+    "title": "Resultados de las pruebas",
+    "help": "Cada prueba cuenta una vez por intervalo mostrado, según el peor de sus últimos resultados. Una prueba que no se ejecutó en ese tiempo no tiene resultado. Los resultados eliminados por sus reglas de conservación tampoco aparecen aquí.",
+    "recordedSince": "Primer resultado registrado: {{date}}",
+    "none": "No se ejecutó ninguna prueba en este período",
+    "noneHint": "Los resultados aparecen aquí cuando un conector o una prueba personalizada los registra.",
+    "openTests": "Abrir pruebas"
+  },
+  "requirements": {
+    "title": "Requisitos satisfechos",
+    "of": "Requisitos satisfechos: {{name}}",
+    "unit": "de {{total}} satisfechos",
+    "metOf": "{{met}} de {{total}}",
+    "help": "Requisitos satisfechos al final de cada intervalo mostrado, según la evidencia y las revisiones registradas hasta entonces. La línea superior representa todos los requisitos aplicables.",
+    "none": "No hay marcos activos",
+    "noneHint": "Active un marco para seguir los requisitos que satisface.",
+    "openFrameworks": "Abrir marcos"
+  },
+  "breakdown": {
+    "label": "Agrupar los resultados por",
+    "byConnector": "Resultados de las pruebas por conector",
+    "byFramework": "Resultados de las pruebas por marco",
+    "connector": "Conector",
+    "framework": "Marco",
+    "custom": "Pruebas personalizadas",
+    "change": "Cambio",
+    "help": "Pruebas fallidas en los últimos resultados y cambio desde los primeros resultados del período. Una prueba puede respaldar varios marcos.",
+    "noneFramework": "Ninguna prueba ejecutada en este período respalda un marco activo."
+  }
+}

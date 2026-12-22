@@ -1888,6 +1888,7 @@
   "dateRangeLast7": "Son 7 gün",
   "dateRangeLast30": "Son 30 gün",
   "dateRangeLast90": "Son 90 gün",
+  "dateRangeLast365": "Son 12 ay",
   "dateRangeThisYear": "Bu yıl",
   "dateRangeBetween": "{{from}} – {{to}}",
   "dateRangeFrom": "{{date}} tarihinden itibaren",

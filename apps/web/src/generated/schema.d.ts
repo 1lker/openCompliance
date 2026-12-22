@@ -15300,6 +15300,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspace/trends": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readTrends"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspace/trends/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["downloadTrendsPdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspace/website": {
         parameters: {
             query?: never;
@@ -45939,6 +45971,92 @@ export interface components {
             overdue: number;
             /** Format: int64 */
             total: number;
+        };
+        /** @description One connector's tests over the period. */
+        TrendConnector: {
+            provider: components["schemas"]["ConnectorProvider"] | null;
+            /** @description One entry per step. */
+            tests: components["schemas"]["TrendTestCounts"][];
+        };
+        /** @description One active framework over the period. */
+        TrendFramework: {
+            /**
+             * Format: date
+             * @description The first day of its current stretch of being active.
+             */
+            activeSince: string;
+            edition: string;
+            framework: string;
+            name: string;
+            origin: components["schemas"]["Origin"];
+            /** @description One entry per step; null while the framework was not active. */
+            requirements: (components["schemas"]["TrendRequirementCount"] | null)[];
+            /**
+             * @description The tests that support the framework, one entry per step. Empty when no test that ran in
+             *     the period supports it.
+             */
+            tests: components["schemas"]["TrendTestCounts"][];
+        };
+        /** @description The requirements a framework met at the end of one step. */
+        TrendRequirementCount: {
+            /**
+             * Format: int64
+             * @description Requirements that applied then.
+             */
+            applicable: number;
+            /** Format: int64 */
+            met: number;
+        };
+        /**
+         * @description One step of the period, both days counted (UTC). The first and the last may be shorter than
+         *     the others.
+         */
+        TrendSpan: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+        };
+        /**
+         * @description How long one step of the period is.
+         * @enum {string}
+         */
+        TrendStep: "day" | "week" | "month";
+        /** @description How many tests had each result in one step. */
+        TrendTestCounts: {
+            /** @description Whether any of the tests ran in the step. When false, the step is a gap. */
+            collected: boolean;
+            /** Format: int64 */
+            failed: number;
+            /** Format: int64 */
+            insufficientEvidence: number;
+            /**
+             * Format: int64
+             * @description Tests that had run before and did not run in the step.
+             */
+            noResult: number;
+            /** Format: int64 */
+            passed: number;
+        };
+        /** @description How the workspace's tests and active frameworks stood over a period, from what was recorded. */
+        Trends: {
+            access: components["schemas"]["Member"];
+            connectors: components["schemas"]["TrendConnector"][];
+            /**
+             * Format: date
+             * @description The day of the first test result the workspace still has; null before any.
+             */
+            firstResultOn: string | null;
+            frameworks: components["schemas"]["TrendFramework"][];
+            /** Format: date */
+            from: string;
+            step: components["schemas"]["TrendStep"];
+            /** @description The steps of the period, oldest first. Every list of figures has one entry per step. */
+            steps: components["schemas"]["TrendSpan"][];
+            /** @description Every test together, one entry per step. */
+            tests: components["schemas"]["TrendTestCounts"][];
+            /** Format: date */
+            to: string;
         };
         /** @description An access request as operators see it. */
         TrustCenterAccessRequest: {
@@ -127832,6 +127950,128 @@ export interface operations {
             };
             /** @description The workspace has no connection of this kind */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readTrends: {
+        parameters: {
+            query?: {
+                /** @description First day of the period (UTC), 90 days by default */
+                from?: string;
+                /** @description Last day of the period (UTC), today by default and at the latest */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Test results and requirements met per framework over the period, from the recorded history; steps nothing was collected in are marked as gaps */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Trends"];
+                };
+            };
+            /** @description The period is not a range of days up to today of at most two years */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The history could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    downloadTrendsPdf: {
+        parameters: {
+            query?: {
+                /** @description First day of the period (UTC), 90 days by default */
+                from?: string;
+                /** @description Last day of the period (UTC), today by default and at the latest */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The period's figures as a PDF report for a management review */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": number[];
+                };
+            };
+            /** @description The period is not a range of days up to today of at most two years */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The report could not be read or written as PDF */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

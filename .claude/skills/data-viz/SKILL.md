@@ -1,6 +1,6 @@
 ---
 name: data-viz
-description: Use when you show a number, percentage, stat tile, progress bar, part-to-whole bar, risk matrix, timeline, stepper or relative time in apps/web.
+description: Use when you show a number, percentage, stat tile, progress bar, part-to-whole bar, risk matrix, timeline, stepper, chart over time or relative time in apps/web.
 ---
 
 # Figures, bars and timelines
@@ -31,6 +31,15 @@ verdict wording, a percentage only as an active framework's readiness and never 
 - Part-to-whole: `SegmentedBar`, at most four parts (lint), parts sum to at most the total, the rest is track; 8 px
   track, rounded outer ends, 2 px gaps; the acted-on part in full ink, a neutral part light gray (dark mode keeps failed
   parts solid); zero parts not drawn; legend of 8 px swatches, label, count; the total said once.
+
+## Charts over time
+
+- Recorded history only: `ResultColumns` (tests by result) and `ProgressTrend` (one framework's requirements met), from
+  `ui/charts`; the figures again as a `ChartTable`, a row's small picture as `ResultSpark`. Never a chart library.
+- A step without data is an empty slot or a broken line and says `Not collected`; never a zero, never a pass, never a
+  line drawn across it. Steps come from the server: days up to a month, weeks up to half a year, then months.
+- The counts above the plot are legend and readout in one; the plot is one slider (pointer, arrow keys, Home, End).
+- Solid hairlines, at most three; text in text inks; result hues only on marks. No workspace-wide figure.
 
 ## Risk matrix
 
