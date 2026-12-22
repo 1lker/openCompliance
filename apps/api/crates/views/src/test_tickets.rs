@@ -647,11 +647,16 @@ pub struct Ticket {
     opened_at: DateTime<Utc>,
 }
 
+/// The table is named in full: inside the person's subqueries a bare `workspace_id` would be their
+/// own column, and so match the same member ID in every workspace.
 fn ticket_columns() -> String {
     format!(
         "id::text AS id, account_id, remote_id, provider, remote_key AS key, url, state,
          status_name, status_read_at, {} AS opened_by, opened_at",
-        person_json("workspace_id", "opened_by_member_id")
+        person_json(
+            "test_tickets.workspace_id",
+            "test_tickets.opened_by_member_id"
+        )
     )
 }
 
@@ -1209,8 +1214,14 @@ pub async fn open(
         .execute(&mut *tx)
         .await
         .map_err(errors::database_unavailable)?;
-        let view = ticket_view(&mut tx, &state, member, rule_id).await?;
+        // The link is kept first: a failure to read the answer back must not lose it.
         tx.commit().await.map_err(errors::database_unavailable)?;
+        let mut db = state
+            .pool
+            .acquire()
+            .await
+            .map_err(errors::database_unavailable)?;
+        let view = ticket_view(&mut db, &state, member, rule_id).await?;
         Ok((StatusCode::CREATED, Json(view)))
     });
     finish

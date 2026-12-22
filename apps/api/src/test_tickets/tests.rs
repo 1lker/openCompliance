@@ -140,6 +140,17 @@ pub(crate) async fn tickets_leave_once_as_approved_and_never_change_a_result() {
     let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
     let reviewer = sign_in(&pool, &app, &workspace, "reviewer", Role::Reviewer).await;
     let foreign_operator = sign_in(&pool, &app, &foreign, "operator", Role::Operator).await;
+    // Both workspaces have a member "operator": a ticket must name the one of its own workspace.
+    sqlx::query(
+        "INSERT INTO workspace_member_profiles (workspace_id, member_id, display_name)
+         VALUES ($1, 'operator', 'Ours'), ($2, 'operator', 'Theirs')
+         ON CONFLICT (workspace_id, member_id) DO UPDATE SET display_name = EXCLUDED.display_name",
+    )
+    .bind(&workspace)
+    .bind(&foreign)
+    .execute(&pool)
+    .await
+    .unwrap();
     record_failing_google(&pool, &workspace, "2026-11-20T09:00:00Z").await;
     let path = format!("/api/test-catalog/{GOOGLE}/ticket");
     let text = json!({"title": "Turn on *2SV*", "description": "Failing:\n- 201\nhttps://oc.example.org/t"});
@@ -212,6 +223,7 @@ pub(crate) async fn tickets_leave_once_as_approved_and_never_change_a_result() {
     let (_, view) = get(&app, &path, &operator).await;
     assert_eq!(view["ticket"]["key"], "ENG-7");
     assert_eq!(view["ticket"]["state"], "open");
+    assert_eq!(view["ticket"]["openedBy"]["displayName"], "Ours");
     let (_, theirs) = get(&app, &path, &foreign_operator).await;
     assert_eq!(theirs["ticket"], Value::Null);
     let (status, body) = send(&app, Method::POST, &path, &operator, text.clone()).await;
