@@ -2059,6 +2059,10 @@ pub(crate) struct PublicPage {
     payload: PublicTrustCenter,
     /// The workspace permits indexing and has content to show.
     indexable: bool,
+    /// Where the picture made from the workspace's logo is served, for link previews and a
+    /// phone's home screen; `None` without a logo the server can decode. Only the page the server
+    /// writes names it, so it is not part of the payload.
+    share_image_path: Option<String>,
 }
 
 /// Whether a Trust Center has public content: a published update, a document not withdrawn
@@ -2144,15 +2148,17 @@ async fn load_public(
     let own_favicon = settings_row
         .as_ref()
         .is_some_and(|row| row.favicon.is_some());
-    let logo_favicon_url = match logo_updated_at {
-        Some(at) if !own_favicon => {
-            open_compliance_core::workspace_logo::tab_icon(&mut tx, &slug, at)
-                .await
-                .map_err(errors::database_unavailable)?
-                .map(|_| branding::logo_favicon_path(&slug, at))
-        }
-        _ => None,
+    let decoded_logo_at = match logo_updated_at {
+        Some(at) => open_compliance_core::workspace_logo::tab_icon(&mut tx, &slug, at)
+            .await
+            .map_err(errors::database_unavailable)?
+            .map(|_| at),
+        None => None,
     };
+    let logo_favicon_url = decoded_logo_at
+        .filter(|_| !own_favicon)
+        .map(|at| branding::logo_favicon_path(&slug, at));
+    let share_image_path = decoded_logo_at.map(|at| branding::share_image_path(&slug, at));
     let (
         title,
         summary,
@@ -2270,6 +2276,7 @@ async fn load_public(
         !subprocessors.is_empty(),
     );
     Ok(Some(PublicPage {
+        share_image_path,
         payload: PublicTrustCenter {
             slug,
             title,
@@ -2423,18 +2430,7 @@ pub async fn public_favicon(
                 .acquire()
                 .await
                 .map_err(errors::database_unavailable)?;
-            let updated_at: DateTime<Utc> = sqlx::query_scalar(
-                "SELECT w.logo_updated_at FROM workspaces w
-                 WHERE w.id = $1 AND w.id <> $2 AND w.logo_updated_at IS NOT NULL
-                   AND NOT EXISTS (SELECT 1 FROM trust_center_settings s
-                                   WHERE s.workspace_id = w.id AND NOT s.public_visible)",
-            )
-            .bind(&slug)
-            .bind(access::DEMO_WORKSPACE)
-            .fetch_optional(&mut *connection)
-            .await
-            .map_err(errors::database_unavailable)?
-            .ok_or_else(not_found)?;
+            let updated_at = public_logo_time(&mut connection, &slug).await?;
             let icon =
                 open_compliance_core::workspace_logo::tab_icon(&mut connection, &slug, updated_at)
                     .await
@@ -2451,6 +2447,68 @@ pub async fn public_favicon(
     headers.insert(
         axum::http::header::CACHE_CONTROL,
         axum::http::HeaderValue::from_static("public, max-age=86400"),
+    );
+    headers.insert(
+        route_guard::X_ROBOTS_TAG,
+        axum::http::HeaderValue::from_static(route_guard::NOINDEX),
+    );
+    Ok(response)
+}
+
+/// When the logo of `slug`'s workspace was uploaded, under the same rule as the logo itself
+/// (`public_logo`): a workspace whose Trust Center is switched off, or that has no logo, answers
+/// like a workspace that does not exist.
+async fn public_logo_time(
+    connection: &mut PgConnection,
+    slug: &str,
+) -> Result<DateTime<Utc>, AppError> {
+    sqlx::query_scalar(
+        "SELECT w.logo_updated_at FROM workspaces w
+         WHERE w.id = $1 AND w.id <> $2 AND w.logo_updated_at IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM trust_center_settings s
+                           WHERE s.workspace_id = w.id AND NOT s.public_visible)",
+    )
+    .bind(slug)
+    .bind(access::DEMO_WORKSPACE)
+    .fetch_optional(connection)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(not_found)
+}
+
+#[utoipa::path(
+    get, path = "/api/public/trust-center/{slug}/share-image",
+    operation_id = "getTrustCenterShareImage",
+    params(("slug" = String, Path, description = "Trust Center workspace slug")),
+    responses(
+        (status = 200, description = "The picture link previews and a phone's home screen show for the Trust Center: a square PNG made from the workspace's logo", content_type = "image/png", body = Vec<u8>),
+        (status = 404, description = "The workspace has no logo the server can read, or the Trust Center is not public", body = ApiError)
+    )
+)]
+pub async fn public_share_image(
+    State(state): State<AppState>,
+    Path(slug): Path<String>,
+) -> Result<Response, AppError> {
+    state.access.require_private_mode()?;
+    if !valid_id(&slug) || slug == access::DEMO_WORKSPACE {
+        return Err(not_found());
+    }
+    let mut connection = state
+        .pool
+        .acquire()
+        .await
+        .map_err(errors::database_unavailable)?;
+    let updated_at = public_logo_time(&mut connection, &slug).await?;
+    let picture =
+        open_compliance_core::workspace_logo::share_image(&mut connection, &slug, updated_at)
+            .await
+            .map_err(errors::database_unavailable)?
+            .ok_or_else(not_found)?;
+    let mut response = Response::new(axum::body::Body::from(picture.to_vec()));
+    let headers = response.headers_mut();
+    headers.insert(
+        axum::http::header::CONTENT_TYPE,
+        axum::http::HeaderValue::from_static("image/png"),
     );
     headers.insert(
         route_guard::X_ROBOTS_TAG,

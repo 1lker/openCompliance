@@ -238,6 +238,15 @@ pub(crate) fn public_trust_center() -> ApiRoutes {
             ),
         )
         .route(
+            "/public/trust-center/{slug}/share-image",
+            route_guard::get(
+                Public(
+                    "serves the picture link previews show for the public Trust Center page, made from the workspace's logo, only while that page is public",
+                ),
+                trust_center::public_share_image,
+            ),
+        )
+        .route(
             "/public/trust-center/{slug}/logo",
             route_guard::get(
                 Public(

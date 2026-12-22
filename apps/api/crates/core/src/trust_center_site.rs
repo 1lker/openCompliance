@@ -104,6 +104,16 @@ pub(crate) const PUBLIC_PAGES: &[(Surface, &str, &str)] = &[
         "/sitemap.xml",
         "Crawlers find the site's page through it.",
     ),
+    (
+        Surface::TrustCenter,
+        "/favicon.ico",
+        "A client that asks for the icon without reading the page is sent to the workspace's public favicon.",
+    ),
+    (
+        Surface::TrustCenter,
+        "/apple-touch-icon.png",
+        "The same for a phone's home screen icon: it is sent to the public picture made from the workspace's logo.",
+    ),
 ];
 
 /// Whether `path` is one of [`PUBLIC_PAGES`] on `surface`.

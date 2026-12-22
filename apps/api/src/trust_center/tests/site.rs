@@ -167,6 +167,37 @@ async fn the_site_answers_only_its_workspaces_public_trust_center() {
         "{sitemap}"
     );
 
+    // The two icon addresses a client tries without reading the page lead to this workspace's
+    // public icon routes and nowhere else. It has no logo, so the picture made from one answers
+    // like any missing record.
+    for (path, route) in [
+        ("/favicon.ico", "favicon"),
+        ("/apple-touch-icon.png", "share-image"),
+    ] {
+        let (status, headers, _) = send_raw(&fx.site, Method::GET, path, None, None).await;
+        assert_eq!(status, StatusCode::TEMPORARY_REDIRECT, "{path}");
+        assert_eq!(headers[header::LOCATION], format!("{public}/{route}"));
+    }
+    let (status, _, no_logo) = send_raw(
+        &fx.site,
+        Method::GET,
+        &format!("{public}/share-image"),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _, missing) = send_raw(
+        &fx.app,
+        Method::GET,
+        "/api/public/trust-center/does-not-exist/share-image",
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(no_logo, missing);
+
     // Another workspace, sign-in, sessions, the workspace app and its API do not exist here,
     // signed in or not.
     let other = access::random_token().unwrap();
@@ -177,6 +208,10 @@ async fn the_site_answers_only_its_workspaces_public_trust_center() {
         .unwrap();
     for (method, path) in [
         (Method::GET, format!("/api/public/trust-center/{other}")),
+        (
+            Method::GET,
+            format!("/api/public/trust-center/{other}/share-image"),
+        ),
         (Method::GET, format!("{public}x")),
         (Method::GET, "/api/session".to_owned()),
         (Method::POST, "/api/session".to_owned()),
@@ -399,6 +434,8 @@ async fn workspaces_share_the_listener_by_host_name(fx: &SiteFixture) {
             "/",
             "/robots.txt",
             "/sitemap.xml",
+            "/favicon.ico",
+            "/apple-touch-icon.png",
             "/assets/app.js",
             "/access/token",
             &north.api(),
