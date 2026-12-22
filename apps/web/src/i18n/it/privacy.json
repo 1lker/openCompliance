@@ -1276,6 +1276,7 @@
     "invalidMonths": "La proroga può essere di 1 o 2 mesi di calendario.",
     "alreadyExtended": "Per questa richiesta è già stata registrata una proroga.",
     "responseBeforeReceipt": "La data della risposta non può precedere la data di ricezione.",
+    "dateAfterToday": "La data non può essere successiva a oggi (UTC).",
     "resumeFirst": "Terminare la sospensione per la verifica dell’identità prima di continuare.",
     "alreadyClosed": "La richiesta è già chiusa.",
     "onlyClosed": "È possibile anonimizzare solo le richieste chiuse.",

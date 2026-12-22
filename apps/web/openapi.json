@@ -40967,7 +40967,7 @@
             }
           },
           "400": {
-            "description": "Invalid response date or missing refusal reason",
+            "description": "Response date before the receipt or after today, or missing refusal reason",
             "content": {
               "application/json": {
                 "schema": {

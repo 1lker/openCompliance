@@ -928,6 +928,7 @@
   "enterAWrittenReasonForThisChange": "変更の理由を記入してください。",
   "awarenessRequired": "監督機関への通知日時を記録する前に認知日時を入力してください。",
   "notificationTimeCannotBeEarlierThanAwareness": "通知日時は認知日時より前にできません。",
+  "notificationTimeCannotBeInTheFuture": "通知日時に未来の日時は指定できません（UTC）。",
   "whetherARecordIsAnExerciseCannot": "演習かどうかは記録の作成後に変更できません。",
   "thisFollowUpItemIsAlreadyCompleted": "このフォローアップ項目は完了済みです。",
   "theRequestConflictedWithAnEarlierSave": "以前の保存と競合しました。変更を確認して再度お試しください。",

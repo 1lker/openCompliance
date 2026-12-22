@@ -82341,7 +82341,7 @@ export interface operations {
                     "application/json": components["schemas"]["DataSubjectRequestDetailResponse"];
                 };
             };
-            /** @description Invalid response date or missing refusal reason */
+            /** @description Response date before the receipt or after today, or missing refusal reason */
             400: {
                 headers: {
                     [name: string]: unknown;

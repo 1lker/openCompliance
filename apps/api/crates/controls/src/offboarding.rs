@@ -1238,9 +1238,7 @@ fn build(evidence: &Evidence, departure: &DepartureRow) -> OffboardingRecord {
             }
             (Some(seen), _) => (OffboardingEvidence::Observed, Some(seen)),
             (None, Some(confirmed)) => (OffboardingEvidence::Confirmed, Some(confirmed)),
-            (None, None) if last_active.is_some() => {
-                (OffboardingEvidence::StillActive, None)
-            }
+            (None, None) if last_active.is_some() => (OffboardingEvidence::StillActive, None),
             (None, None) => (OffboardingEvidence::NotVerified, None),
         };
         items.push(OffboardingItem {

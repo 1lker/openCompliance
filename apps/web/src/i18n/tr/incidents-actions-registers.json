@@ -928,6 +928,7 @@
   "enterAWrittenReasonForThisChange": "Bu değişikliğin nedenini yazın.",
   "awarenessRequired": "Denetim makamına bildirim zamanını kaydetmeden önce ihlalin öğrenilme zamanını girin.",
   "notificationTimeCannotBeEarlierThanAwareness": "Bildirim zamanı, ihlalin öğrenilme zamanından önce olamaz.",
+  "notificationTimeCannotBeInTheFuture": "Bildirim zamanı gelecekte olamaz (UTC).",
   "whetherARecordIsAnExerciseCannot": "Bir kaydın tatbikat olup olmadığı oluşturulduktan sonra değiştirilemez.",
   "thisFollowUpItemIsAlreadyCompleted": "Bu takip maddesi zaten tamamlanmış.",
   "theRequestConflictedWithAnEarlierSave": "İstek önceki bir kayıt işlemiyle çakıştı. Değişikliklerinizi gözden geçirip tekrar deneyin.",

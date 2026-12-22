@@ -928,6 +928,7 @@
   "enterAWrittenReasonForThisChange": "Enter a written reason for this change.",
   "awarenessRequired": "Enter awareness time before recording when the supervisory authority was notified.",
   "notificationTimeCannotBeEarlierThanAwareness": "Notification time cannot be earlier than awareness time.",
+  "notificationTimeCannotBeInTheFuture": "The notification time cannot be in the future (UTC).",
   "whetherARecordIsAnExerciseCannot": "Whether a record is an exercise cannot be changed after creation.",
   "thisFollowUpItemIsAlreadyCompleted": "This follow-up item is already completed.",
   "theRequestConflictedWithAnEarlierSave": "The request conflicted with an earlier save. Review your changes and try again.",

@@ -928,6 +928,7 @@
   "enterAWrittenReasonForThisChange": "Geef een schriftelijke reden voor deze wijziging.",
   "awarenessRequired": "Voer het tijdstip van kennisname in voordat je vastlegt wanneer de toezichthoudende autoriteit is geïnformeerd.",
   "notificationTimeCannotBeEarlierThanAwareness": "Het meldingstijdstip mag niet vóór het tijdstip van kennisname liggen.",
+  "notificationTimeCannotBeInTheFuture": "Het tijdstip van de melding mag niet in de toekomst liggen (UTC).",
   "whetherARecordIsAnExerciseCannot": "Na het aanmaken kun je niet meer wijzigen of een record een oefening is.",
   "thisFollowUpItemIsAlreadyCompleted": "Deze vervolgactie is al voltooid.",
   "theRequestConflictedWithAnEarlierSave": "Het verzoek is in strijd met eerder opgeslagen gegevens. Controleer je wijzigingen en probeer het opnieuw.",

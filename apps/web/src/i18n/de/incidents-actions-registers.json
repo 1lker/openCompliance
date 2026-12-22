@@ -928,6 +928,7 @@
   "enterAWrittenReasonForThisChange": "Begründen Sie diese Änderung schriftlich.",
   "awarenessRequired": "Geben Sie vor der Erfassung des Zeitpunkts der Meldung an die Aufsichtsbehörde den Zeitpunkt der Kenntnisnahme ein.",
   "notificationTimeCannotBeEarlierThanAwareness": "Die Meldung darf nicht vor der Kenntnisnahme liegen.",
+  "notificationTimeCannotBeInTheFuture": "Der Zeitpunkt der Meldung darf nicht in der Zukunft liegen (UTC).",
   "whetherARecordIsAnExerciseCannot": "Ob ein Datensatz eine Übung ist, kann nach der Erstellung nicht mehr geändert werden.",
   "thisFollowUpItemIsAlreadyCompleted": "Diese Folgemaßnahme ist bereits abgeschlossen.",
   "theRequestConflictedWithAnEarlierSave": "Die Anfrage steht im Konflikt mit einem früheren Speichervorgang. Prüfen Sie Ihre Änderungen und versuchen Sie es erneut.",
