@@ -155,7 +155,7 @@ export function ResultPeek({ access, result, entry, check, lastComplete, setting
           <>
             {fix && <Button variant="primary" href={fix} label={t(fixSettings ? "tests.peekFixSetting" : "tests.peekFixAccess")} />}
             {roster && <Button variant={fix || hasPrimaryAction ? "secondary" : "primary"} {...roster} />}
-            {href && <Button variant={fix || roster || hasPrimaryAction ? "secondary" : "primary"} href={href} label={t("tests.openCheck")} />}
+            {href && !openHref && <Button variant={fix || roster || hasPrimaryAction ? "secondary" : "primary"} href={href} label={t("tests.openCheck")} />}
             {propose && <Button variant="secondary" href={proposalHref(checkId)} label={t("tests.proposeException")} />}
             {mayRun && result !== "not_applicable" && (
               <Button
