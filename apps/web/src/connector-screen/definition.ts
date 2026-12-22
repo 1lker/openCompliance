@@ -9,6 +9,7 @@ import { isNullableTimestamp, isRecord, isTimestamp } from "../shared/decoders";
 import type { CoverageReason } from "../test-catalog/transport";
 import type { CheckResult } from "../ui/status/CheckResultBadge";
 import type { WorkspaceView } from "../workspace-session/types";
+import { isConnectorSchedule, postConnectorAction } from "./requests";
 
 /** What every scheduled connector's connection answers, whatever it collects. */
 export type BaseRun = {
@@ -103,16 +104,6 @@ export type ConnectorScreenDefinition<C extends BaseConnection> = {
 
 const healthStates: ReadonlySet<string> = new Set(["not_configured", "configured", "verified", "degraded", "revoked"]);
 
-function isSchedule(value: unknown): boolean {
-  return value === null || (
-    isRecord(value)
-    && typeof value.enabled === "boolean"
-    && typeof value.intervalHours === "number"
-    && Number.isSafeInteger(value.intervalHours)
-    && value.intervalHours > 0
-  );
-}
-
 function isRun(value: unknown): boolean {
   return isRecord(value)
     && isTimestamp(value.startedAt)
@@ -133,7 +124,7 @@ function decodeConnection<C extends BaseConnection>(
     || typeof payload.configured !== "boolean"
     || typeof payload.health !== "string" || !healthStates.has(payload.health)
     || typeof payload.disconnected !== "boolean"
-    || !isSchedule(payload.schedule)
+    || !isConnectorSchedule(payload.schedule)
     || !isNullableTimestamp(payload.nextRunAt)
     || typeof payload.running !== "boolean"
     || !(payload.parameters === undefined || isRecord(payload.parameters))
@@ -143,14 +134,6 @@ function decodeConnection<C extends BaseConnection>(
     throw new Error(`Invalid ${label} connection`);
   }
   return payload as unknown as C;
-}
-
-function post(access: WorkspaceAccess, path: string, body: object) {
-  return requestControlPayload(path, access, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, ...body }),
-  });
 }
 
 /** The query keys of a connector screen: its connection and the test catalogue it shows. */
@@ -172,7 +155,7 @@ export async function loadConnection<C extends BaseConnection>(
 export async function startRun<C extends BaseConnection>(
   access: WorkspaceAccess, path: string, label: string, isValid?: (payload: Record<string, unknown>) => boolean,
 ): Promise<C> {
-  return decodeConnection<C>(await post(access, `${path}/runs`, {}), label, isValid);
+  return decodeConnection<C>(await postConnectorAction(access, `${path}/runs`, {}), label, isValid);
 }
 
 /** Saves the workspace's schedule: on at an interval of 1 to 168 hours, or off. */
@@ -180,5 +163,5 @@ export async function saveSchedule<C extends BaseConnection>(
   access: WorkspaceAccess, path: string, label: string, intervalHours: number, enabled: boolean,
   isValid?: (payload: Record<string, unknown>) => boolean,
 ): Promise<C> {
-  return decodeConnection<C>(await post(access, `${path}/schedule`, { intervalHours, enabled }), label, isValid);
+  return decodeConnection<C>(await postConnectorAction(access, `${path}/schedule`, { intervalHours, enabled }), label, isValid);
 }

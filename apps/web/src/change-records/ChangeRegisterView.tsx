@@ -441,7 +441,7 @@ export default function ChangeRegisterView({
   );
 
   const primaryHeaderAction = canCreate ? (
-    <Button data-create-action="true" label={t("changes.newChange")} variant="primary" onClick={() => setCreating(true)} />
+    <Button data-create-action="true" data-command-id="create-change" label={t("changes.newChange")} variant="primary" onClick={() => setCreating(true)} />
   ) : undefined;
 
   const secondaryHeaderActions = canManage ? (
@@ -588,12 +588,12 @@ export default function ChangeRegisterView({
       ...sortHeader(route.sort, changeSort, t("changeSchedule"), "date_asc", "date_desc"),
     }] : [],
   };
-  const factHeaders = ([
+  const factHeaders = [...([
     { key: "number", label: t("changeNumber") },
     { key: "type", label: t("changes.type") },
     { key: "requester", label: t("changes.requester") },
     { key: "schedule", label: t("changeSchedule") },
-  ] as const).filter(({ key }) => shown(key));
+  ] as const).filter(({ key }) => shown(key)), { key: "status", label: t("changes.state") }];
   const sortControl = (
     <SortMenu
       settings={{

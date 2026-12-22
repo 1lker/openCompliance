@@ -2135,6 +2135,8 @@
     "approvedProgress": "{{approved}} of {{total}} approved",
     "completedAt": "Completed <date/>",
     "dueOn": "Due <date/>",
+    "receivedDate": "Received",
+    "completedDate": "Completed",
     "receivedAt": "Received <date/>",
     "noCompleted": "No completed questionnaires yet",
     "noOpen": "No open questionnaires",

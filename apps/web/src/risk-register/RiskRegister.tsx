@@ -975,7 +975,7 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
       toolbar={toolbar}
       notice={skippedBanner}
       primaryAction={canManage && (records.page || hasLoadedOnce) ? (
-        <Button id="add-risk" data-create-action="true" label={t("risks.add")} variant="primary" isDisabled={loading || formOpen}
+        <Button id="add-risk" data-create-action="true" data-command-id="create-risk" label={t("risks.add")} variant="primary" isDisabled={loading || formOpen}
           onClick={() => edit("new", "add-risk")} />
       ) : undefined}
       overlays={overlays}

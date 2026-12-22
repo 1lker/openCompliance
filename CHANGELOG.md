@@ -12,6 +12,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   account it came from. Custom tests and access reviews cover every account. A workspace with one account keeps
   working as before ([Several accounts in one workspace](docs/connectors/aws-account-setup.md#several-accounts-in-one-workspace)).
   Upgrade applies migration `0592_aws_accounts`.
+- The command menu does things as well as finding them: it lists what the open record or page offers, such as a
+  status change, a new owner or a test run, and creates a risk, vendor, policy, incident or access review from any
+  page. Each action is the screen's own button, so it asks for the same permission, form and confirmation.
 - People can come from Google Workspace, Okta or Microsoft Entra ID. Choose the source under **People**,
   **Source**; it then replaces the connected HR systems, so there is one source at any time. Accounts that are
   no person are left out and can be corrected, and a suspended or deleted account is a possible leaver until

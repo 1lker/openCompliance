@@ -1,4 +1,4 @@
-import { Button, type ButtonProps } from "@astryxdesign/core/Button";
+import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -258,11 +258,6 @@ export function TableRowButton({
       {children}
     </Button>
   );
-}
-
-/** Multiline-wrapping button for dynamic titles inside narrow drawers or rows. */
-export function WrapButton(props: Omit<ButtonProps, "className" | "xstyle" | "style">) {
-  return <Button {...props} className="oc-wrap-button" />;
 }
 
 /** Supporting text carrying an inline action button that steps onto its own row below 640 px for touch targets. */

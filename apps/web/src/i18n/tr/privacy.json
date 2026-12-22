@@ -2135,6 +2135,8 @@
     "approvedProgress": "{{approved}}/{{total}} onaylandı",
     "completedAt": "Tamamlanma tarihi: <date/>",
     "dueOn": "Son tarih: <date/>",
+    "receivedDate": "Alınma tarihi",
+    "completedDate": "Tamamlanma tarihi",
     "receivedAt": "Alınma tarihi: <date/>",
     "noCompleted": "Henüz tamamlanmış anket yok",
     "noOpen": "Açık anket yok",

@@ -69,7 +69,7 @@ export default function OrganisationTree({ access, route, onNavigate, onScopeErr
   const filters = (
     <FilterBar label={t("orgChart.filterOrganisationChart")}
       count={data ? t("orgChart.count", { count: data.length, value: formatCount(data.length) }) : undefined}>
-      <TextInput label={t("orgChart.searchOrganisationChart")} isLabelHidden type="search"
+      <TextInput label={t("orgChart.searchOrganisationChart")} isLabelHidden type="search" startIcon="search"
         placeholder={t("orgChart.searchPeople")} value={search.draft}
         onChange={(value) => { setIndex(0); search.onChange(value); }}
         onKeyDown={(event) => {

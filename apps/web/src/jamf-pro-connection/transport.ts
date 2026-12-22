@@ -10,6 +10,7 @@ import {
   isStringArray,
   isTimestamp,
 } from "../shared/decoders";
+import { isConnectorSchedule, postConnectorAction } from "../connector-screen/requests";
 
 export type JamfProConnection = components["schemas"]["JamfProConnection"];
 export type JamfProRun = components["schemas"]["JamfProRun"];
@@ -77,15 +78,7 @@ function isPrivilege(value: unknown): value is JamfProPrivilege {
     && isNullableBoolean(value.granted);
 }
 
-function isSchedule(value: unknown): value is JamfProSchedule | null {
-  return value === null || (
-    isRecord(value)
-    && typeof value.enabled === "boolean"
-    && typeof value.intervalHours === "number"
-    && Number.isSafeInteger(value.intervalHours)
-    && value.intervalHours > 0
-  );
-}
+const isSchedule = isConnectorSchedule<JamfProSchedule>;
 
 function isFileVaultParameters(value: unknown): value is JamfProFileVaultParameters {
   return isRecord(value)
@@ -190,21 +183,13 @@ function decodeConnection(payload: unknown): JamfProConnection {
   return payload as unknown as JamfProConnection;
 }
 
-function post(access: WorkspaceAccess, path: string, body: object) {
-  return requestControlPayload(path, access, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, ...body }),
-  });
-}
-
 export async function loadJamfProConnection(access: WorkspaceAccess, signal: AbortSignal): Promise<JamfProConnection> {
   return decodeConnection(await requestControlPayload(JAMF_PRO_PATH, access, { signal }));
 }
 
 /** Starts a run; the connection it answers shows the run in progress. */
 export async function runJamfProCheck(access: WorkspaceAccess): Promise<JamfProConnection> {
-  return decodeConnection(await post(access, `${JAMF_PRO_PATH}/runs`, {}));
+  return decodeConnection(await postConnectorAction(access, `${JAMF_PRO_PATH}/runs`, {}));
 }
 
 /** Saves the workspace's schedule: on at an interval of 1 to 168 hours, or off. */
@@ -213,5 +198,5 @@ export async function scheduleJamfProCheck(
   intervalHours: number,
   enabled: boolean,
 ): Promise<JamfProConnection> {
-  return decodeConnection(await post(access, `${JAMF_PRO_PATH}/schedule`, { intervalHours, enabled }));
+  return decodeConnection(await postConnectorAction(access, `${JAMF_PRO_PATH}/schedule`, { intervalHours, enabled }));
 }
