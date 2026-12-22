@@ -293,6 +293,11 @@ pub struct Snapshot {
     pub(crate) bucket_policies: Vec<BucketPolicy>,
     pub(crate) networks: Listing,
     pub(crate) firewalls: Listing,
+    /// The project's global and regional network firewall policies.
+    pub(crate) network_firewall_policies: Listing,
+    /// The hierarchical firewall policies of the folders and the organization above the project;
+    /// None when the organization walk did not find them.
+    pub(crate) hierarchical_firewall_policies: Option<Listing>,
     pub(crate) sql_instances: Listing,
     // Essential Eight shared project resources.
     pub(crate) backup_vaults: Listing,
@@ -364,6 +369,8 @@ impl Snapshot {
             bucket_policies: Vec::new(),
             networks: Listing::default(),
             firewalls: Listing::default(),
+            network_firewall_policies: Listing::default(),
+            hierarchical_firewall_policies: None,
             sql_instances: Listing::default(),
             backup_vaults: Listing::default(),
             backup_plans: Listing::default(),
@@ -438,6 +445,7 @@ async fn allow_policy(fetch: &impl Fetch, resource: &str) -> Result<Value, Sourc
 #[derive(Default)]
 pub struct AncestorPolicies {
     read: HashMap<String, Result<Value, SourceError>>,
+    firewall: HashMap<String, Listing>,
 }
 
 impl AncestorPolicies {
@@ -447,6 +455,23 @@ impl AncestorPolicies {
         }
         let read = allow_policy(fetch, resource).await;
         self.read.insert(resource.to_owned(), read.clone());
+        read
+    }
+
+    /// The firewall policies a folder or the organization owns:
+    /// https://cloud.google.com/compute/docs/reference/rest/v1/firewallPolicies/list
+    async fn firewall_policies_of(&mut self, fetch: &impl Fetch, resource: &str) -> Listing {
+        if let Some(read) = self.firewall.get(resource) {
+            return read.clone();
+        }
+        let read = list_all(
+            fetch,
+            &format!("{COMPUTE}/locations/global/firewallPolicies?parentId={resource}"),
+            "items",
+            TokenScope::ReadOnly,
+        )
+        .await;
+        self.firewall.insert(resource.to_owned(), read.clone());
         read
     }
 }
@@ -1364,6 +1389,26 @@ pub async fn snapshot(
         TokenScope::ReadOnly,
     )
     .await;
+    // Global and regional network firewall policies:
+    // https://cloud.google.com/compute/docs/reference/rest/v1/networkFirewallPolicies/aggregatedList
+    let network_firewall_policies = list_aggregated(
+        fetch,
+        &format!("{COMPUTE}/projects/{id}/aggregated/firewallPolicies?returnPartialSuccess=true"),
+        "firewallPolicies",
+        TokenScope::ReadOnly,
+    )
+    .await;
+    let mut hierarchical_firewall_policies = None;
+    if let Some(ancestors) = &project.ancestors {
+        let mut policies = Listing::default();
+        for resource in ancestors {
+            extend_listing(
+                &mut policies,
+                ancestors_read.firewall_policies_of(fetch, resource).await,
+            );
+        }
+        hierarchical_firewall_policies = Some(policies);
+    }
     let sql_instances = list_all(
         fetch,
         &format!("{SQL_ADMIN}/projects/{id}/instances"),
@@ -1751,6 +1796,8 @@ pub async fn snapshot(
         bucket_policies,
         networks,
         firewalls,
+        network_firewall_policies,
+        hierarchical_firewall_policies,
         sql_instances,
         backup_vaults,
         backup_plans,

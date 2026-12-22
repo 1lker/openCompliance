@@ -133,22 +133,37 @@ pub const NO_DEFAULT_NETWORK: RuleIdentity = rule(
     "No project has the default network",
     "The project has no VPC network named default.",
 );
+/// What the firewall tests read: the VPC rules, and whether firewall policies are attached.
+pub(crate) const FIREWALL_PERMISSIONS: &[&str] =
+    &["compute.firewalls.list", "compute.firewallPolicies.list"];
 pub const NO_PUBLIC_SSH: RuleIdentity = rule(
     "google-cloud.fw-no-public-ssh",
-    "google-cloud.fw-no-public-ssh@1",
-    &["compute.firewalls.list"],
+    "google-cloud.fw-no-public-ssh@2",
+    FIREWALL_PERMISSIONS,
     "gcp-fw-no-public-ssh",
     "No firewall rule opens SSH to the internet",
     "No enabled ingress firewall rule allows SSH (TCP or SCTP port 22) from a public source range.",
 );
+/// Historical receipts did not look for firewall policies.
+pub const NO_PUBLIC_SSH_V1: RuleIdentity = RuleIdentity {
+    version: "google-cloud.fw-no-public-ssh@1",
+    permissions: &["compute.firewalls.list"],
+    ..NO_PUBLIC_SSH
+};
 pub const NO_PUBLIC_RDP: RuleIdentity = rule(
     "google-cloud.fw-no-public-rdp",
-    "google-cloud.fw-no-public-rdp@1",
-    &["compute.firewalls.list"],
+    "google-cloud.fw-no-public-rdp@2",
+    FIREWALL_PERMISSIONS,
     "gcp-fw-no-public-rdp",
     "No firewall rule opens RDP to the internet",
     "No enabled ingress firewall rule allows RDP (TCP or UDP port 3389) from a public source range.",
 );
+/// Historical receipts did not look for firewall policies.
+pub const NO_PUBLIC_RDP_V1: RuleIdentity = RuleIdentity {
+    version: "google-cloud.fw-no-public-rdp@1",
+    permissions: &["compute.firewalls.list"],
+    ..NO_PUBLIC_RDP
+};
 pub const SQL_NOT_OPEN: RuleIdentity = rule(
     "google-cloud.sql-not-open-to-internet",
     "google-cloud.sql-not-open-to-internet@1",
@@ -167,6 +182,12 @@ pub const SQL_SSL_ENFORCED: RuleIdentity = rule(
 );
 
 /// Every shipped rule, in the order the connection screen lists them.
+/// Historical `@1` identities of the firewall tests, kept replayable for recorded checks.
+pub const FIREWALL_V1_RULES: [RuleIdentity; 3] = [
+    NO_PUBLIC_SSH_V1,
+    NO_PUBLIC_RDP_V1,
+    critical_tests::FW_NO_PUBLIC_ALL_PORTS_V1,
+];
 pub const RULES: &[RuleIdentity] = &[
     BASIC_ROLES,
     KEYS_ROTATED,
@@ -337,6 +358,7 @@ const IAM_SOURCE: &str = "IAM serviceAccounts.keys.list";
 const STORAGE_SOURCE: &str = "Cloud Storage buckets.list and buckets.getIamPolicy";
 const NETWORK_SOURCE: &str = "Compute Engine networks.list";
 const FIREWALL_SOURCE: &str = "Compute Engine firewalls.list";
+pub(crate) const FIREWALL_POLICY_SOURCE: &str = "Compute Engine firewallPolicies.list";
 const SQL_SOURCE: &str = "Cloud SQL Admin instances.list";
 
 fn basic_role_grants(policy: &Value) -> Vec<(&str, &str)> {
@@ -660,7 +682,9 @@ fn open_firewall(
     parameters: &Parameters,
     protocol_ports: &[&str],
 ) -> Evaluation {
-    let mut facts = gap_facts(FIREWALL_SOURCE, &snapshot.firewalls.gaps);
+    let mut gaps = snapshot.firewalls.gaps.clone();
+    let mut facts = gap_facts(FIREWALL_SOURCE, &gaps);
+    firewall_policy_limits(snapshot, &mut gaps, &mut facts);
     let mut resources = Resources::default();
     let mut failed = false;
     for rule in listed(&snapshot.firewalls) {
@@ -724,11 +748,73 @@ fn open_firewall(
     Evaluation {
         resources,
         outcome: verdict(failed),
-        coverage: coverage(
-            !snapshot.firewalls.items.is_empty(),
-            &snapshot.firewalls.gaps,
-        ),
+        coverage: coverage(!snapshot.firewalls.items.is_empty(), &gaps),
         facts,
+    }
+}
+
+/// Records what the firewall tests do not read. The rules inside firewall policies are not judged,
+/// so an attached policy, or a policy listing that did not arrive, keeps a test from passing.
+pub(crate) fn firewall_policy_limits(
+    snapshot: &Snapshot,
+    gaps: &mut Vec<SourceError>,
+    facts: &mut Vec<Fact>,
+) {
+    let listings = [Some(&snapshot.network_firewall_policies)]
+        .into_iter()
+        .chain([snapshot.hierarchical_firewall_policies.as_ref()])
+        .flatten();
+    for listing in listings {
+        for gap in &listing.gaps {
+            facts.push(Fact {
+                key: format!("firewall-policies-not-read-{}", facts.len()),
+                label: "Not read",
+                detail: format!("Firewall policies could not be listed: {}.", gap.describe()),
+                source: FIREWALL_POLICY_SOURCE,
+            });
+            gaps.push(*gap);
+        }
+        if !listing.unreachable.is_empty() {
+            facts.push(Fact {
+                key: format!("firewall-policies-unreachable-{}", facts.len()),
+                label: "Not read",
+                detail: format!(
+                    "Firewall policies could not be listed in: {}.",
+                    listing.unreachable.join(", ")
+                ),
+                source: FIREWALL_POLICY_SOURCE,
+            });
+            gaps.push(SourceError::PartialListing);
+        }
+        for policy in listed(listing) {
+            let attached = policy["associations"]
+                .as_array()
+                .is_some_and(|associations| !associations.is_empty());
+            if !attached {
+                continue;
+            }
+            let name = policy["shortName"]
+                .as_str()
+                .or_else(|| policy["name"].as_str())
+                .unwrap_or("unnamed policy");
+            facts.push(Fact {
+                key: format!("firewall-policy-{}", facts.len()),
+                label: "Firewall policy not judged",
+                detail: format!(
+                    "Firewall policy {name} is attached. Its rules are not read yet, so this test cannot pass."
+                ),
+                source: FIREWALL_POLICY_SOURCE,
+            });
+            gaps.push(SourceError::PartialListing);
+        }
+    }
+    if snapshot.hierarchical_firewall_policies.is_none() {
+        facts.push(Fact {
+            key: "hierarchical-firewall-policies-not-read".to_owned(),
+            label: "Not checked",
+            detail: "Hierarchical firewall policies of folders or an organization above the project are not looked for when projects are listed one by one.".to_owned(),
+            source: FIREWALL_POLICY_SOURCE,
+        });
     }
 }
 
@@ -917,6 +1003,8 @@ pub fn unread_with_settings(
         bucket_policies: Vec::new(),
         networks: Listing::failed(error),
         firewalls: Listing::failed(error),
+        network_firewall_policies: Listing::failed(error),
+        hierarchical_firewall_policies: None,
         sql_instances: Listing::failed(error),
         backup_vaults: Listing::failed(error),
         backup_plans: Listing::failed(error),
