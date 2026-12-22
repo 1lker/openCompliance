@@ -449,6 +449,7 @@
       "github-dependabot-medium-low-within-sla@1": "Kleinere lekken die zich over pakketten opstapelen zijn lastiger te verhelpen.",
       "github-code-scanning-critical-high-within-sla@1": "Een ernstig lek in de code kan gebruikers nog lang na ontdekking in gevaar brengen.",
       "github-secret-alerts-resolved@1": "Een gelekte sleutel kan toegang blijven geven zolang de melding openstaat.",
+      "github-secret-alerts-resolved@2": "Een gelekte sleutel kan toegang blijven geven zolang de melding openstaat.",
       "github-repository-visibility-approved@1": "Een wijziging in de zichtbaarheid kan privécode met de hele geschiedenis onbedoeld openbaar maken.",
       "github-org-owners-approved@1": "Een onbevoegde eigenaar kan de toegang tot alle repository’s van de organisatie wijzigen.",
       "github-accounts-linked-to-current-people@1": "Achtergebleven accounts kunnen buitenstaanders toegang tot privécode geven.",
