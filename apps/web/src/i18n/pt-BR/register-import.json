@@ -72,8 +72,8 @@
     "owner_ambiguous_none": "Mais de um membro da equipe se chama “{{value}}”; o registro ficará sem responsável.",
     "repeated_in_file_people": "A linha {{line}} tem o mesmo endereço de e-mail.",
     "invalid_email": "{{column}} não é um endereço de e-mail: “{{value}}”.",
-    "person_left": "“{{value}}” é o endereço de alguém registrado como desligado. Se a pessoa voltou a trabalhar aqui, use “Adicionar pessoa”.",
-    "source_decides": "Sua origem de pessoas lista “{{value}}”, mas não conta a conta como alguém que trabalha aqui. Decida em “Origem”.",
+    "person_left": "“{{value}}” é o endereço de alguém registrado como desligado. Uma importação não readmite ninguém.",
+    "source_decides": "Sua origem de pessoas lista “{{value}}”, mas não considera essa conta como a de alguém que trabalha aqui. Decida em “Origem”.",
     "same_name": "Já existe alguém chamado “{{value}}” em Pessoas com outro endereço ou sem endereço. Se for a mesma pessoa, remova a linha do arquivo."
   },
   "cell": {

@@ -63,7 +63,7 @@
     "owner_ambiguous_none": "More than one team member is called “{{value}}”, so it will have no owner.",
     "repeated_in_file_people": "Line {{line}} has the same email address.",
     "invalid_email": "{{column}} is not an email address: “{{value}}”.",
-    "person_left": "“{{value}}” is the address of someone recorded as having left. If they work here again, use Add person.",
+    "person_left": "“{{value}}” is the address of someone recorded as having left. An import brings nobody back.",
     "source_decides": "Your source of people lists “{{value}}” but does not count the account as someone who works here. Decide under Source.",
     "same_name": "Someone called “{{value}}” is already on People with another address or none. If it is the same person, remove the row from the file."
   },

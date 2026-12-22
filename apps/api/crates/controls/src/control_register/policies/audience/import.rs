@@ -121,15 +121,15 @@ async fn known_people(
 }
 
 /// The addresses the chosen source of people lists without counting any of their accounts as
-/// someone who works here. Whether they do is answered under the source, never by a file.
+/// someone who works here. Whether they do is answered under the source, never by a file, also
+/// while its provider is disconnected: the accounts and answers it holds still stand.
 async fn undecided_addresses(
     connection: &mut PgConnection,
     workspace: &str,
 ) -> Result<HashSet<String>, AppError> {
     let source = people_source::chosen(&mut *connection, workspace)
         .await
-        .map_err(errors::database_unavailable)?
-        .filter(|source| source.connected);
+        .map_err(errors::database_unavailable)?;
     let Some(source) = source else {
         return Ok(HashSet::new());
     };
@@ -275,6 +275,12 @@ pub async fn apply(
             .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?
             .created
     } else {
+        // Held until the end, so a read of the source and the import never add the same person.
+        sqlx::query("SELECT 1 FROM people_sources WHERE workspace_id = $1 FOR UPDATE")
+            .bind(&member.workspace_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?;
         let new = plan(&mut tx, &member, &input.file)
             .await?
             .confirmed(&input)?;

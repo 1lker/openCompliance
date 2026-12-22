@@ -63,7 +63,7 @@
     "owner_ambiguous_none": "Ekipte birden fazla “{{value}}” var; kaydın sorumlusu olmayacak.",
     "repeated_in_file_people": "{{line}}. satırda aynı e-posta adresi var.",
     "invalid_email": "{{column}} bir e-posta adresi değil: “{{value}}”.",
-    "person_left": "“{{value}}”, ayrıldığı kaydedilmiş birinin adresi. Yeniden burada çalışıyorsa “Kişi ekle”yi kullanın.",
+    "person_left": "“{{value}}”, ayrıldığı kaydedilmiş birinin adresi. İçe aktarma, ayrılan birini geri getirmez.",
     "source_decides": "Kişi kaynağınızda “{{value}}” var, ancak bu hesap burada çalışan biri olarak sayılmıyor. “Kaynak” sekmesinde karar verin.",
     "same_name": "Kişiler’de “{{value}}” adında, başka bir adresle veya adressiz kayıtlı biri zaten var. Aynı kişiyse satırı dosyadan çıkarın."
   },

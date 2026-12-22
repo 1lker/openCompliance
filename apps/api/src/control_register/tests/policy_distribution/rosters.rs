@@ -1281,7 +1281,22 @@ async fn sync_people_composes_multiple_active_hr_rosters_skips_conflicts_and_fai
                 Nobody,nobody,,\n",
     });
     let path = format!("{AUDIENCE}/people/import");
+    // The answers about its accounts stand while the source is disconnected.
+    sqlx::query(
+        "INSERT INTO connector_inventory
+             (workspace_id, provider, resources, disconnected_by_member_id, disconnected_at, updated_by_member_id)
+         VALUES ($1, 'okta', ARRAY['org'], 'operator', statement_timestamp(), 'operator')",
+    )
+    .bind(&f.workspace)
+    .execute(&f.pool)
+    .await
+    .unwrap();
     let preview = import_csv(&f.app, &path, &f.operator, &file, 2).await;
+    sqlx::query("DELETE FROM connector_inventory WHERE workspace_id = $1 AND provider = 'okta'")
+        .bind(&f.workspace)
+        .execute(&f.pool)
+        .await
+        .unwrap();
     let rows: Vec<_> = preview["rows"]
         .as_array()
         .unwrap()

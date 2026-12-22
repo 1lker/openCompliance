@@ -72,7 +72,7 @@
     "owner_ambiguous_none": "Più membri del team si chiamano “{{value}}”; il record non avrà un responsabile.",
     "repeated_in_file_people": "La riga {{line}} ha lo stesso indirizzo e-mail.",
     "invalid_email": "{{column}} non è un indirizzo e-mail: “{{value}}”.",
-    "person_left": "“{{value}}” è l’indirizzo di una persona registrata come uscita. Se lavora di nuovo qui, usa “Aggiungi persona”.",
+    "person_left": "“{{value}}” è l’indirizzo di una persona registrata come uscita. Un’importazione non riammette nessuno.",
     "source_decides": "La tua origine delle persone elenca “{{value}}”, ma non conta l’account come una persona che lavora qui. Decidi in “Origine”.",
     "same_name": "In Persone c’è già qualcuno di nome “{{value}}” con un altro indirizzo o senza. Se è la stessa persona, togli la riga dal file."
   },

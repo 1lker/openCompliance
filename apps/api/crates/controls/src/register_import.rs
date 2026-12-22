@@ -1,11 +1,12 @@
 //! What every register's CSV import shares: the preview that names each problem by line before
 //! anything is saved, how a row is matched with a record that is already there, and the checks an
 //! import runs before it writes. Each register keeps its own columns, its own reading of a row
-//! and its own write (`control_register::program_risks::import`, and `import` in vendors and
-//! assets and `control_register::policies::audience::import` for people).
+//! and its own write (`import` in `control_register::program_risks`, in vendors, in assets and,
+//! for people, in `control_register::policies::audience`).
 //!
 //! An import only adds records. A row whose name, or a person's address, is on the register is
-//! left out and shown with the record it matched, so the same file can be imported again and nothing is overwritten.
+//! left out and shown with the record it matched, so the same file can be imported again and
+//! nothing is overwritten.
 
 use std::collections::{HashMap, HashSet};
 

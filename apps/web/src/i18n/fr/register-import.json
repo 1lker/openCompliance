@@ -72,7 +72,7 @@
     "owner_ambiguous_none": "Plusieurs membres de l’équipe s’appellent « {{value}} » ; l’élément n’aura pas de responsable.",
     "repeated_in_file_people": "La ligne {{line}} porte la même adresse e-mail.",
     "invalid_email": "{{column}} n’est pas une adresse e-mail : « {{value}} ».",
-    "person_left": "« {{value}} » est l’adresse d’une personne enregistrée comme partie. Si elle travaille de nouveau ici, utilisez « Ajouter une personne ».",
+    "person_left": "« {{value}} » est l’adresse d’une personne enregistrée comme partie. Une importation ne réintègre personne.",
     "source_decides": "Votre source de personnes contient « {{value}} », mais ne compte pas ce compte comme une personne qui travaille ici. Décidez-en sous « Source ».",
     "same_name": "Une personne nommée « {{value}} » figure déjà dans Personnes avec une autre adresse ou sans adresse. S’il s’agit de la même personne, retirez la ligne du fichier."
   },

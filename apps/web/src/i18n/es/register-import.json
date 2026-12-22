@@ -72,7 +72,7 @@
     "owner_ambiguous_none": "Hay más de un miembro del equipo llamado «{{value}}»; el registro quedará sin responsable.",
     "repeated_in_file_people": "La línea {{line}} tiene la misma dirección de correo.",
     "invalid_email": "{{column}} no es una dirección de correo: «{{value}}».",
-    "person_left": "«{{value}}» es la dirección de alguien que consta como baja. Si vuelve a trabajar aquí, usa «Añadir persona».",
+    "person_left": "«{{value}}» es la dirección de alguien que consta como baja. Una importación no reincorpora a nadie.",
     "source_decides": "Tu origen de personas incluye «{{value}}», pero no cuenta la cuenta como alguien que trabaja aquí. Decídelo en «Origen».",
     "same_name": "Ya hay alguien llamado «{{value}}» en Personas con otra dirección o sin ninguna. Si es la misma persona, quita la fila del archivo."
   },

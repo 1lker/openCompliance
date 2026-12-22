@@ -63,7 +63,7 @@
     "owner_ambiguous_none": "Mehrere Teammitglieder heißen „{{value}}“. Der Eintrag bleibt ohne Zuständigkeit.",
     "repeated_in_file_people": "Zeile {{line}} hat dieselbe E-Mail-Adresse.",
     "invalid_email": "{{column}} ist keine E-Mail-Adresse: „{{value}}“.",
-    "person_left": "„{{value}}“ ist die Adresse einer Person, die als ausgetreten erfasst ist. Arbeitet sie wieder hier, nutzen Sie „Person hinzufügen“.",
+    "person_left": "„{{value}}“ ist die Adresse einer Person, die als ausgetreten erfasst ist. Ein Import nimmt niemanden wieder auf.",
     "source_decides": "Ihre Personenquelle führt „{{value}}“, zählt das Konto aber nicht als Person, die hier arbeitet. Entscheiden Sie das unter „Quelle“.",
     "same_name": "Eine Person namens „{{value}}“ ist bereits mit einer anderen oder ohne Adresse unter „Personen“ erfasst. Ist es dieselbe Person, entfernen Sie die Zeile aus der Datei."
   },

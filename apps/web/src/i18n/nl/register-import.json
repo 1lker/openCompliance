@@ -63,7 +63,7 @@
     "owner_ambiguous_none": "Meer dan één teamlid heet ‘{{value}}’; het record krijgt geen eigenaar.",
     "repeated_in_file_people": "Regel {{line}} heeft hetzelfde e-mailadres.",
     "invalid_email": "{{column}} is geen e-mailadres: ‘{{value}}’.",
-    "person_left": "‘{{value}}’ is het adres van iemand die als vertrokken is geregistreerd. Werkt die persoon hier weer, gebruik dan ‘Persoon toevoegen’.",
+    "person_left": "‘{{value}}’ is het adres van iemand die als vertrokken is geregistreerd. Een import neemt niemand opnieuw op.",
     "source_decides": "Je bron van personen bevat ‘{{value}}’, maar telt het account niet als iemand die hier werkt. Beslis dit onder ‘Bron’.",
     "same_name": "Iemand met de naam ‘{{value}}’ staat al bij Personen met een ander adres of zonder adres. Is het dezelfde persoon, verwijder de regel dan uit het bestand."
   },
