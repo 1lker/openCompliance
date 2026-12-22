@@ -2,11 +2,12 @@ import { workspaceHref } from "../routes/paths";
 import { TITLE_MAX } from "../shared/limits";
 import { parsePageParam } from "../shared/pageParam";
 import { DEVICE_FILTERS, type DeviceFilter } from "./devicesTransport";
+import { SOURCE_VIEWS, type SourceView } from "./sourceTransport";
 import type { PeopleQuery, PeopleStatus } from "./transport";
 
-export type PeopleTab = "people" | "devices" | "org-chart" | "trainings" | "leavers";
+export type PeopleTab = "people" | "devices" | "org-chart" | "trainings" | "leavers" | "source";
 
-const TABS: readonly PeopleTab[] = ["people", "devices", "org-chart", "trainings", "leavers"];
+const TABS: readonly PeopleTab[] = ["people", "devices", "org-chart", "trainings", "leavers", "source"];
 
 export function isPeopleTab(value: string | null): value is PeopleTab {
   return TABS.includes(value as PeopleTab);
@@ -31,7 +32,8 @@ export function isLeaverState(value: string | null): value is LeaverStateFilter 
 /**
  * The People page's URL state: the tab, the people filters and page, and the record open in the peek
  * (`?peek=<person id>` on People, `?peek=<provider>:<device id>` on Devices, `?peek=<training id>` on Trainings,
- * `?peek=<departure id>` on Leavers), the Devices tab's standing, and the Leavers tab's period and state.
+ * `?peek=<departure id>` on Leavers), the Devices tab's standing, the Leavers tab's period and state, and which of the
+ * directory's accounts the Source tab lists (null: what needs an answer, else the people).
  */
 export type PeopleRoute = PeopleQuery & {
   tab: PeopleTab;
@@ -39,6 +41,7 @@ export type PeopleRoute = PeopleQuery & {
   period: LeaverPeriod;
   leaverState: LeaverStateFilter;
   standing: DeviceFilter;
+  accounts: SourceView | null;
 };
 
 const ID = /^[1-9][0-9]{0,18}$/;
@@ -53,12 +56,14 @@ export function parsePeopleRoute(search: string): PeopleRoute {
   const period = params.get("period");
   const leaverState = params.get("state");
   const standing = params.get("standing");
+  const accounts = params.get("accounts");
   const parsedTab = isPeopleTab(tab) ? tab : "people";
   return {
     tab: parsedTab,
     period: isLeaverPeriod(period) ? period : "all",
     leaverState: isLeaverState(leaverState) ? leaverState : "all",
     standing: DEVICE_FILTERS.includes(standing as DeviceFilter) ? standing as DeviceFilter : "all",
+    accounts: SOURCE_VIEWS.includes(accounts as SourceView) ? accounts as SourceView : null,
     q: (params.get("q") ?? "").slice(0, TITLE_MAX),
     status: status === "left" || status === "all" ? status : "active",
     overdue: params.get("overdue") === "true",
@@ -74,6 +79,7 @@ function params(next: Partial<PeopleRoute>): Record<string, string> {
   if (next.tab === "leavers" && next.period && next.period !== "all") result.period = next.period;
   if (next.tab === "leavers" && next.leaverState && next.leaverState !== "all") result.state = next.leaverState;
   if (next.tab === "devices" && next.standing && next.standing !== "all") result.standing = next.standing;
+  if (next.tab === "source" && next.accounts) result.accounts = next.accounts;
   if (next.q?.trim()) result.q = next.q.trim();
   if (next.status && next.status !== "active") result.status = next.status;
   if (next.overdue) result.overdue = "true";

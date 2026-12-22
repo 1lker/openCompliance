@@ -353,6 +353,60 @@ async fn an_incomplete_run_proves_nothing() {
     let (status, body) = fixture.post(&path, &fixture.priya, "priya", input).await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
     assert_eq!(google_item(&body["record"])["evidence"], "confirmed");
+
+    // A complete run proves it for a person from an identity provider, whom it lists by the bare
+    // account ID, also when they left under an earlier HR system.
+    let from_okta = fixture
+        .leaver("Omar Haddad", "1004", "omar@example.com", left_on)
+        .await;
+    sqlx::query(
+        "UPDATE policy_directory_person_departures SET roster_ref = 'okta:00uomar'
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&fixture.workspace)
+    .bind(from_okta)
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
+    let from_hr = fixture
+        .leaver("Uma Lind", "1005", "uma@example.com", left_on)
+        .await;
+    sqlx::query(
+        "WITH source AS (
+             INSERT INTO people_sources (workspace_id, provider, chosen_by_member_id)
+             VALUES ($1, 'okta', 'priya') RETURNING workspace_id, provider)
+         INSERT INTO people_source_accounts
+             (workspace_id, provider, account_id, email, state, source_status, created_on)
+         SELECT workspace_id, provider, account.id, account.email, 'suspended', 'SUSPENDED',
+                account.created_on
+         FROM source, (VALUES ('00uuma', 'Uma@example.com', $2::date),
+                              ('00uuma2', 'uma@example.com', $2::date + 1),
+                              ('00uomar0', 'omar@example.com', $2::date))
+              AS account(id, email, created_on)",
+    )
+    .bind(&fixture.workspace)
+    .bind(left_on)
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
+    // Whoever had Omar's address before, or was given Uma's since, still has an open account.
+    fixture
+        .run(
+            at(left_on, 2),
+            true,
+            &[
+                (3, "00uomar"),
+                (3, "00uuma"),
+                (0, "00uomar0"),
+                (0, "00uuma2"),
+            ],
+        )
+        .await;
+    for departure in [from_okta, from_hr] {
+        let record = fixture.record(departure).await;
+        assert_eq!(google_item(&record)["state"], "on_time", "{record}");
+        assert_eq!(google_item(&record)["evidence"], "observed", "{record}");
+    }
 }
 
 #[tokio::test]

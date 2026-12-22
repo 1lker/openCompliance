@@ -2071,6 +2071,7 @@
     "listed_other": "{{value}} 件、収集日時 <date/>",
     "noSources": "テストできる接続済みソースがありません",
     "noSourcesHint": "リポジトリ、アカウント、クラウドリソース、またはデバイスを一覧するソースを接続してください。",
+    "connection": "接続",
     "sourceDisconnected": "このテストのソースは接続されていません",
     "sourceDisconnectedHint": "テストを編集するには、ソースを接続し、一度収集が完了するまでお待ちください。",
     "openConnectors": "コネクタを開く",

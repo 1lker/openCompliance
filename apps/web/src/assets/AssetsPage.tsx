@@ -6,12 +6,14 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
+import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { connectorsViewTabs } from "../connectors/ConnectorsShell";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { useIsNarrow } from "../ui/breakpoints";
+import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import {
@@ -27,12 +29,15 @@ import {
   PageFailure,
   RegisterTable,
   RowSummary,
+  TightStack,
 } from "../ui/layout";
 import { PageHostProvider } from "../ui/layout/PageHostContext";
 import { Mark } from "../ui/marks/Mark";
 import { PersonFact } from "../ui/Person";
+import { PersonCell } from "../ui/layout/RowFacts";
 import { RegionSkeleton, SearchFacetsSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
+import { StatusMark } from "../ui/status/StatusMark";
 import { RegisterLifecycle } from "../i18n/RegisterLifecycle";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { RecordSystemDrawer } from "./RecordSystemDrawer";
@@ -91,18 +96,22 @@ export function AssetStateText({ state }: { state: AssetState }) {
   return <RegisterLifecycle kind="asset" state={state} />;
 }
 
-function RowDate({ asset }: { asset: Asset }) {
+function RowDate({ asset, inColumn = false }: { asset: Asset; inColumn?: boolean }) {
   if (!asset.provider && asset.reviewDueOn) {
-    if (asset.reviewOverdue) return <DueText date={asset.reviewDueOn} state="overdue" size="supporting" />;
-    return <><Trans ns="incidents-actions-registers" i18nKey="review" components={{ date: <DateText value={asset.reviewDueOn} /> }} /></>;
+    const review = <Trans ns="incidents-actions-registers" i18nKey="review" components={{ date: <DateText value={asset.reviewDueOn} /> }} />;
+    if (!asset.reviewOverdue) return review;
+    // The column is named "Last seen", so a late review says that it is a review.
+    if (inColumn) return <TightStack><StatusMark form="failure" label={translate("scheduleOverdue")} size="supporting" /><Text type="supporting" color="secondary">{review}</Text></TightStack>;
+    return <DueText date={asset.reviewDueOn} state="overdue" size="supporting" />;
   }
+  if (inColumn) return <DateText value={asset.lastSeenAt} />;
   return <><Trans ns="incidents-actions-registers" i18nKey="seen" components={{ date: <DateText value={asset.lastSeenAt} /> }} /></>;
 }
 
 /**
- * The asset inventory (`/connectors/assets`): DESIGN.md pattern 1, a register under the Connectors tabs. One column of
- * two-line rows: the name with its state when it is not active, over what it is, its owner and its scope entry; the
- * search and the kind, source, state and decision filters, each option with its count, at the end of the tabs row.
+ * The asset inventory (`/connectors/assets`): DESIGN.md pattern 1, a register under the Connectors tabs. Source, owner
+ * tag, owner, scope entry and last sighting stand under their column names; a narrower box shows two-line rows. The
+ * search and the kind, source, state and decision filters, each option with its count, end the tabs row.
  */
 export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }: {
   access: WorkspaceAccess;
@@ -241,7 +250,23 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
     ];
   }
 
+  /** The AWS owner tag's value alone, for the column its header names. */
+  function ownerTagText(asset: Asset) {
+    if (asset.provider !== "aws") return undefined;
+    const { ownerTag, ownerTagUnreadable }: Record<string, unknown> = asset.details;
+    if (typeof ownerTag === "string" && ownerTag.trim()) return <bdi>{ownerTag}</bdi>;
+    return inventory(ownerTagUnreadable ? "awsInventory.unreadable" : "awsInventory.untagged");
+  }
+
   const hasAws = assets.some((item) => item.provider === "aws");
+  const factHeaders = [
+    { key: "source", label: t("source") },
+    ...(hasAws ? [{ key: "tag", label: t("awsOwnerTag") }] : []),
+    { key: "owner", label: t("owner") },
+    { key: "scope", label: t("scope") },
+    { key: "date", label: t("lastSeen") },
+    ...(assets.some((item) => item.state !== "active") ? [{ key: "status", label: t("state") }] : []),
+  ];
   const columns: TableColumn<Asset>[] = [{
     key: "asset",
     header: t("asset"),
@@ -254,18 +279,15 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
           ? !narrow && <PersonFact key="owner" person={null} emptyLabel={t("noOwner")} open={asset.state === "active"} />
           : <PersonFact key="owner" person={null} emptyLabel={t("noOwner")} open={asset.state === "active"} />;
       const scope = scopeText(asset);
-      const title = <Link href={assetHref(asset.id, route)}>{asset.name}</Link>;
+      const title = <Link href={assetHref(asset.id, route)}><BreakAtSeparators value={asset.name} /></Link>;
       return (
         <RowSummary
           columns={[
-            { key: "source", size: hasAws ? "date" : "time", content: source },
-            ...(hasAws ? [
-              { key: "region", size: "text" as const, content: region },
-              { key: "tag", size: "time" as const, content: tag },
-            ] : []),
-            { key: "owner", size: hasAws ? "short" : "text", content: owner },
-            { key: "scope", size: hasAws ? "text" : "time", content: scope },
-            { key: "date", size: "date", content: <RowDate asset={asset} /> },
+            { key: "source", size: "detail", content: <InlineFacts items={[source, region]} /> },
+            ...(hasAws ? [{ key: "tag", size: "person" as const, content: ownerTagText(asset) }] : []),
+            { key: "owner", size: "person", content: asset.owner ? <PersonCell person={asset.owner} label={personInSentence(asset.owner)} /> : owner },
+            { key: "scope", size: "detail", content: scope },
+            { key: "date", size: "detail", content: <RowDate asset={asset} inColumn /> },
           ]}
           // Every row leads with its source's mark (a manual system with the neutral tile), so every name starts at one x.
           title={<Mark inline lazy kind="connector" id={asset.provider ?? "manual"}>{title}</Mark>}
@@ -335,6 +357,7 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
               data={assets}
               idKey="id"
               columns={columns}
+              factHeaders={factHeaders}
               isOneColumnList
               pagination={route.page > 1 || hasMore ? (
                 <CursorPagination

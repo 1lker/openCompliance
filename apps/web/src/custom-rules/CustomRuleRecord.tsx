@@ -13,6 +13,7 @@ import { controlHref } from "../controls/links";
 import { workspaceHref } from "../routes/paths";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
+import { ConnectionFact } from "../test-catalog/ConnectionFact";
 import { testHref } from "../test-catalog/display";
 import { TestOwnerFact } from "../test-catalog/TestOwnerFact";
 import { DateText } from "../ui/DateText";
@@ -281,6 +282,13 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
       ) : undefined}
       facts={(
         <Facts placement="page">
+          {loaded.sourceDisconnectedAt && !rule.retirement && (
+            <MetadataListItem label={t("customTests.connection")}>
+              <ConnectionFact state="not_configured" since={loaded.sourceDisconnectedAt}
+                action={isRouteRestricted(access, "connectors", false) ? undefined
+                  : <TextLink href={workspaceHref("connectors")}>{t("customTests.openConnectors")}</TextLink>} />
+            </MetadataListItem>
+          )}
           {(!test || entry.state !== "reported") && (
             <MetadataListItem label={t("rules.state")}><ReportStateText entry={entry} /></MetadataListItem>
           )}

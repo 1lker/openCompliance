@@ -34,6 +34,7 @@ import {
   FileClock,
   FileText,
   FlaskConical,
+  Gauge,
   Gavel,
   GitCommitHorizontal,
   HeartPulse,
@@ -56,6 +57,7 @@ import {
   PencilLine,
   Plug,
   Send,
+  Server,
   Plus,
   Replace,
   Settings,
@@ -162,6 +164,8 @@ const ocIcons = {
   "oc:factOwner": <CircleUserRound {...iconProps} />,
   "oc:factHealth": <HeartPulse {...iconProps} />,
   "oc:factDate": <CalendarClock {...iconProps} />,
+  "oc:factSeverity": <Gauge {...iconProps} />,
+  "oc:factSystems": <Server {...iconProps} />,
   "oc:factRevision": <GitCommitHorizontal {...iconProps} />,
 } as const;
 

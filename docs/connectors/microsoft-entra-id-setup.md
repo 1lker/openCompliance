@@ -58,7 +58,7 @@ Every permission is a read-only application permission on Microsoft Graph `v1.0`
 | `RoleManagement.Read.Directory` | Active directory role assignments and role names | None |
 | `RoleEligibilitySchedule.Read.Directory` | Eligible role assignments through Privileged Identity Management. [Graph also accepts `RoleManagement.Read.Directory`](https://learn.microsoft.com/en-us/graph/api/rbacapplication-list-roleeligibilityscheduleinstances?view=graph-rest-1.0), so the app above needs no separate eligibility grant. | Microsoft Entra ID P2 or Microsoft Entra ID Governance |
 | `GroupMember.ReadBasic.All` | Members of groups that hold a role | None |
-| `User.Read.All` | Whether each account is enabled and whether it is a guest | None |
+| `User.Read.All` | Whether each account is enabled and whether it is a guest. While Microsoft Entra ID is chosen as the [source of people](people-joins-setup.md#people-from-an-identity-provider), also each account's name, email, department, title and hire date | None |
 | `AuditLog.Read.All` | Registration details: MFA capable, MFA registered and the methods registered | Microsoft Entra ID P1 or P2 |
 | `Policy.Read.All` | Security defaults and Conditional Access policies, which say whether MFA is enforced | Microsoft Entra ID P1 for Conditional Access |
 | `Device.Read.All` | Directory device operating systems, versions and approximate last sign-in times | None |

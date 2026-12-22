@@ -596,6 +596,8 @@
     "recovery_code_used": "Accesso con un codice di recupero",
     "passkey_added": "Passkey aggiunta",
     "passkey_removed": "Passkey rimossa",
+    "people_source_changed": "Origine delle persone modificata",
+    "people_source_decided": "Account dell'origine delle persone verificati",
     "email_settings_saved": "Invio email configurato",
     "email_settings_removed": "Invio email rimosso",
     "password_reset_requested": "Link di reimpostazione della password richiesto",
