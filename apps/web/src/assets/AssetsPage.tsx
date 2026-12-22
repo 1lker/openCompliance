@@ -28,13 +28,15 @@ import {
   PageFailure,
   RegisterTable,
   RowSummary,
+  TightStack,
 } from "../ui/layout";
 import { PageHostProvider } from "../ui/layout/PageHostContext";
 import { Mark } from "../ui/marks/Mark";
 import { PersonFact } from "../ui/Person";
-import { LateFact, PersonCell } from "../ui/layout/RowFacts";
+import { PersonCell } from "../ui/layout/RowFacts";
 import { RegionSkeleton, SearchFacetsSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
+import { StatusMark } from "../ui/status/StatusMark";
 import { RegisterLifecycle } from "../i18n/RegisterLifecycle";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { RecordSystemDrawer } from "./RecordSystemDrawer";
@@ -98,7 +100,7 @@ function RowDate({ asset, inColumn = false }: { asset: Asset; inColumn?: boolean
     const review = <Trans ns="incidents-actions-registers" i18nKey="review" components={{ date: <DateText value={asset.reviewDueOn} /> }} />;
     if (!asset.reviewOverdue) return review;
     // The column is named "Last seen", so a late review says that it is a review.
-    if (inColumn) return <LateFact>{translate("scheduleOverdue")} · {review}</LateFact>;
+    if (inColumn) return <TightStack><StatusMark form="failure" label={translate("scheduleOverdue")} size="supporting" /><span>{review}</span></TightStack>;
     return <DueText date={asset.reviewDueOn} state="overdue" size="supporting" />;
   }
   if (inColumn) return <DateText value={asset.lastSeenAt} />;
