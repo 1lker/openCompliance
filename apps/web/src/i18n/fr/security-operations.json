@@ -449,6 +449,7 @@
       "github-dependabot-medium-low-within-sla@1": "Les failles mineures accumulées dans plusieurs paquets deviennent plus difficiles à corriger.",
       "github-code-scanning-critical-high-within-sla@1": "Une faille grave dans le code peut menacer les utilisateurs longtemps après sa découverte.",
       "github-secret-alerts-resolved@1": "Une clé exposée peut continuer à donner accès tant que l’alerte reste sans réponse.",
+      "github-secret-alerts-resolved@2": "Une clé exposée peut continuer à donner accès tant que l’alerte reste sans réponse.",
       "github-repository-visibility-approved@1": "Un changement de visibilité peut publier par erreur du code privé et tout son historique.",
       "github-org-owners-approved@1": "Un propriétaire non autorisé peut modifier les accès à tous les dépôts de l’organisation.",
       "github-accounts-linked-to-current-people@1": "Les comptes restés actifs après un départ peuvent donner à des tiers accès au code privé.",
