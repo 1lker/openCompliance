@@ -408,6 +408,8 @@
   "retry": "Tekrar dene",
   "visibility": {
     "title": "Görünürlük",
+    "sectionsTitle": "Sayfadaki bölümler",
+    "intakeTitle": "Ziyaretçilerin gönderebilecekleri",
     "public": "Herkese açık Güven Merkezi",
     "hidden": "Sayfa gizlendiğinde özel bağlantılar süreleri dolana veya iptal edilene kadar çalışır.",
     "index": "Arama motoru dizinleri",

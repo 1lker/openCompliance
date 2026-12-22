@@ -415,6 +415,8 @@
   "retry": "Tentar novamente",
   "visibility": {
     "title": "Visibilidade",
+    "sectionsTitle": "Seções da página",
+    "intakeTitle": "O que os visitantes podem enviar",
     "public": "Central de Confiança pública",
     "hidden": "Mesmo com a página oculta, os links privados funcionam até expirar ou serem revogados.",
     "index": "Indexação em buscadores",

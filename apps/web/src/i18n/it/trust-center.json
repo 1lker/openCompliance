@@ -415,6 +415,8 @@
   "retry": "Riprova",
   "visibility": {
     "title": "Visibilità",
+    "sectionsTitle": "Sezioni della pagina",
+    "intakeTitle": "Cosa possono inviare i visitatori",
     "public": "Trust Center pubblico",
     "hidden": "Se nascosto, i link privati restano validi fino alla scadenza o alla revoca.",
     "index": "Indicizzazione nei motori di ricerca",

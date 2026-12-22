@@ -408,6 +408,8 @@
   "retry": "Retry",
   "visibility": {
     "title": "Visibility",
+    "sectionsTitle": "Sections on the page",
+    "intakeTitle": "What visitors can send",
     "public": "Public Trust Center",
     "hidden": "When hidden, private links still work until expiry or revocation.",
     "index": "Search engine indexing",

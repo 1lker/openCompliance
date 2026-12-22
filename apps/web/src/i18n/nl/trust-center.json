@@ -408,6 +408,8 @@
   "retry": "Opnieuw proberen",
   "visibility": {
     "title": "Zichtbaarheid",
+    "sectionsTitle": "Onderdelen op de pagina",
+    "intakeTitle": "Wat bezoekers kunnen sturen",
     "public": "Openbaar Trust Center",
     "hidden": "Als je het Trust Center verbergt, blijven privélinks werken tot ze verlopen of worden ingetrokken.",
     "index": "Indexering door zoekmachines",

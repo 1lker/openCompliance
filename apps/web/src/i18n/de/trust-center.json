@@ -408,6 +408,8 @@
   "retry": "Erneut versuchen",
   "visibility": {
     "title": "Sichtbarkeit",
+    "sectionsTitle": "Abschnitte auf der Seite",
+    "intakeTitle": "Was Besucher senden können",
     "public": "Öffentliches Trust Center",
     "hidden": "Bei ausgeblendetem Trust Center bleiben private Links bis zum Ablauf oder Widerruf gültig.",
     "index": "Indexierung durch Suchmaschinen",
