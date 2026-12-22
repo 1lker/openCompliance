@@ -28,7 +28,7 @@ export type OpenPoint = {
 };
 
 /**
- * The engagement's answer first (DESIGN.md "Record outcome"): one sentence on where it stands and what it waits for,
+ * The engagement's answer first (DESIGN.md "The record page"): one sentence on where it stands and what it waits for,
  * what the audit team decided so far, and its plan as steps that open the work of each phase. On a tab of work it is
  * slim, the sentence and the bar.
  */
