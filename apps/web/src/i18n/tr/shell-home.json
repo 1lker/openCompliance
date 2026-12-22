@@ -455,6 +455,7 @@
     "everyCheckPasses": "Tüm doğrulamalar başarılı",
     "checks": "Doğrulamalar",
     "checked": "Kontrol zamanı",
+    "oldestResult": "En eski sonuç",
     "openEvidence": "Kanıtları aç",
     "frameworkCountsLoaded": "Çerçeve sayıları yüklendi",
     "frameworkCountsNotAvailable": "Çerçeve sayıları kullanılamıyor",
