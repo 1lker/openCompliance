@@ -152,6 +152,13 @@ pub async fn evaluate_blockers(
                                SELECT 1 FROM audit_engagement_feedback f
                                WHERE (f.workspace_id, f.engagement_id, f.attachment_document_id, f.attachment_document_version)
                                    = (e.workspace_id, e.id, $2, $3)
+                           ) OR EXISTS (
+                               SELECT 1 FROM audit_engagement_request_answers a
+                               JOIN audit_engagement_requests q
+                                 ON (q.workspace_id, q.id) = (a.workspace_id, a.request_id)
+                               WHERE (q.workspace_id, q.engagement_id, a.attachment_document_id, a.attachment_document_version)
+                                   = (e.workspace_id, e.id, $2, $3)
+                                 AND a.discarded_at IS NULL
                            )
                        )
                      ORDER BY e.id",
