@@ -1691,8 +1691,8 @@
       "document_signature": "İmza",
       "ai_system_review": "Yapay zeka sistemi gözden geçirmesi",
       "obligation_review": "Yükümlülük gözden geçirmesi",
-      "dpia_review": "DPIA gözden geçirmesi",
-      "transfer_assessment_review": "Aktarım değerlendirmesi gözden geçirmesi",
+      "dpia_review": "Veri koruma etki değerlendirmesi gözden geçirmesi",
+      "transfer_assessment_review": "Aktarım etki değerlendirmesi gözden geçirmesi",
       "management_review_action": "Yönetim gözden geçirmesi aksiyonu"
     },
     "scope": {
