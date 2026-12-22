@@ -92,6 +92,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - A single sign-on that is cancelled at the identity provider, or refused, leads back to the sign-in screen with a
   message instead of ending on an error answer. An administrator's SAML connection test leads back to the
   workspace settings.
+- Trust Center: publishing an internal document on request now says that only people whose request is approved can
+  download it, and a waiting request whose documents were all withdrawn says so instead of offering an approval
+  the server refuses.
 
 ## 0.1.5 (2026-12-20)
 

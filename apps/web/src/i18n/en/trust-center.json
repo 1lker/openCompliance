@@ -47,6 +47,7 @@
     "asked": "Asked",
     "approve": "Approve",
     "approveFor": "Approve request from {{name}}",
+    "withdrawn": "Every requested document was withdrawn, so this request can only be declined.",
     "more": "More actions for {{name}}",
     "decline": "Decline",
     "actions": "Actions for {{name}}",
@@ -297,7 +298,13 @@
     "replace": "Upload a new version of this document in Evidence to replace the published copy in place.",
     "openEvidence": "Open in Evidence",
     "renamed": "\"{{documentTitle}}\" (Version {{version}}, {{fileName}}) is classified {{classificationLabel}} and will be published as \"{{publicTitle}}\". Anyone with the Trust Center link can download it. You can withdraw it later.",
-    "disclosure": "\"{{documentTitle}}\" (Version {{version}}, {{fileName}}) is classified {{classificationLabel}}. Anyone with the Trust Center link can download it. You can withdraw it later."
+    "disclosure": "\"{{documentTitle}}\" (Version {{version}}, {{fileName}}) is classified {{classificationLabel}}. Anyone with the Trust Center link can download it. You can withdraw it later.",
+    "onRequest": {
+      "confirm": "Publish {{classification}} document on request?",
+      "action": "Publish on request",
+      "renamed": "\"{{documentTitle}}\" (Version {{version}}, {{fileName}}) is classified {{classificationLabel}} and will be published as \"{{publicTitle}}\". The Trust Center lists it, and only people whose request is approved can download it. You can withdraw it later.",
+      "disclosure": "\"{{documentTitle}}\" (Version {{version}}, {{fileName}}) is classified {{classificationLabel}}. The Trust Center lists it, and only people whose request is approved can download it. You can withdraw it later."
+    }
   },
   "filter": {
     "all": "All",

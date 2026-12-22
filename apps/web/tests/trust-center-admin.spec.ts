@@ -217,7 +217,7 @@ test("publishes an existing evidence document via FormDrawer and opens its peek 
 
   // Confirming disclosure sends confirmNonPublicDisclosure: true and publishes.
   await submitButton.click();
-  await disclosureConfirm.getByRole("button", { name: "Publish publicly", exact: true }).click();
+  await disclosureConfirm.getByRole("button", { name: "Publish on request", exact: true }).click();
   await expect(drawer).toBeHidden();
   await expect(notifications(page)).toContainText("Document published");
 
@@ -229,6 +229,7 @@ test("publishes an existing evidence document via FormDrawer and opens its peek 
     version: 2,
     publicTitle: "SOC 2 Type II Report (2026)",
     publicSummary: "Independent auditor report covering the 2026 observation period.",
+    access: "on_request",
     confirmNonPublicDisclosure: true,
   });
 
