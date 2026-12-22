@@ -87,7 +87,7 @@ const LEAVER_SETTING: &str = "leaver_grace_days";
 pub const MAX_CONFIRMATION_DOCUMENTS: usize = 5;
 /// An item that became overdue longer ago than this is listed as work but no longer announced:
 /// the first sweep of a workspace must not send a notice for every old leaver.
-const ANNOUNCE_WITHIN_DAYS: u64 = 7;
+pub const ANNOUNCE_WITHIN_DAYS: u64 = 7;
 const SWEEP_INTERVAL: std::time::Duration = std::time::Duration::from_secs(600);
 
 /// Where the removal of one leaver's access to one system stands, or the worst of them for the

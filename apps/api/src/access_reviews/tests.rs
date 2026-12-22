@@ -131,6 +131,41 @@ impl Fixture {
         call(&self.app, REVIEWS, Some(&self.priya), Some(payload)).await
     }
 
+    /// The access review rows of the member's My work, as (action, detail).
+    async fn work(&self, cookie: &str) -> Vec<(String, String)> {
+        let (status, body) = call(
+            &self.app,
+            "/api/my-work?kind=access_review",
+            Some(cookie),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        body["groups"]
+            .as_object()
+            .unwrap()
+            .values()
+            .flat_map(|group| group["items"].as_array().unwrap().clone())
+            .map(|item| {
+                let text = |field: &str| item[field].as_str().unwrap().to_owned();
+                (text("primaryAction"), text("detail"))
+            })
+            .collect()
+    }
+
+    /// The members named by the workspace's notices of one kind.
+    async fn told(&self, kind: &str) -> Vec<Value> {
+        sqlx::query_scalar(
+            "SELECT recipient_scope FROM notification_events
+             WHERE workspace_id = $1 AND event_kind = $2 ORDER BY id",
+        )
+        .bind(&self.workspace)
+        .bind(kind)
+        .fetch_all(&self.pool)
+        .await
+        .unwrap()
+    }
+
     async fn start_members(&self, request: &str) -> Value {
         let (status, body) = self
             .start(request, json!({ "source": "workspace_members" }))
@@ -583,6 +618,35 @@ async fn a_review_is_signed_off_only_when_complete_and_then_never_changes() {
     )
     .await;
 
+    // The review waits on its reviewer alone, who is told once.
+    let review_access = |detail: &str| vec![("review_access".to_owned(), detail.to_owned())];
+    assert_eq!(
+        fixture.work(&fixture.dana).await,
+        review_access("2 accounts left")
+    );
+    for cookie in [&fixture.priya, &fixture.omar, &lena] {
+        assert!(fixture.work(cookie).await.is_empty());
+    }
+    let dana_alone = json!({ "kind": "members", "ids": ["dana"] });
+    assert_eq!(
+        fixture.told("access_review_assigned").await,
+        std::slice::from_ref(&dana_alone)
+    );
+    sqlx::query(
+        "UPDATE access_reviews SET due_on = (statement_timestamp() AT TIME ZONE 'UTC')::date - 1
+         WHERE workspace_id = $1",
+    )
+    .bind(&fixture.workspace)
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
+    for _ in 0..2 {
+        super::work::sweep_overdue(&fixture.pool, Some(&fixture.workspace))
+            .await
+            .unwrap();
+    }
+    assert_eq!(fixture.told("access_review_overdue").await, [dana_alone]);
+
     // A revoke needs a reason.
     let (status, _) = fixture
         .decide(&fixture.dana, "dana", &review, &omar, "revoke", None)
@@ -615,6 +679,13 @@ async fn a_review_is_signed_off_only_when_complete_and_then_never_changes() {
     assert_eq!(body["review"]["decidedCount"], 3);
     assert_eq!(body["review"]["openRemovalCount"], 1);
 
+    // The removal is still the reviewer's.
+    assert_eq!(
+        fixture.work(&fixture.dana).await,
+        review_access("1 account left")
+    );
+    assert!(fixture.work(&lena).await.is_empty());
+
     // An open removal holds it too, and only a revoked account has a removal.
     let (status, body) = fixture.sign_off(&lena, "lena", &review).await;
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
@@ -643,6 +714,18 @@ async fn a_review_is_signed_off_only_when_complete_and_then_never_changes() {
     assert_eq!(removed["state"], "removed");
     assert_eq!(removed["removalReference"], "CHG-4410");
     assert_eq!(removed["removalRecordedBy"]["id"], "dana");
+
+    // The finished review asks only the managers who may sign it: Priya decided an account.
+    assert_eq!(
+        fixture.work(&lena).await,
+        [(
+            "sign_off_access_review".to_owned(),
+            "Ready to sign off".to_owned()
+        )]
+    );
+    for cookie in [&fixture.priya, &fixture.dana, &fixture.omar] {
+        assert!(fixture.work(cookie).await.is_empty());
+    }
 
     // The reviewer never signs off their own review.
     sqlx::query(

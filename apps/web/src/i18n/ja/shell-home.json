@@ -770,7 +770,9 @@
       "hintMicrosoft": "Microsoftは2026年12月末からSMTPのパスワードサインインを既定で無効にします。管理者がこのメールボックスでSMTP AUTHを許可する必要があります。",
       "hintSes": "AWSのアクセスキーではなく、SESコンソールのSMTP認証情報を使ってください。"
     },
-    "offboardingOverdue": "退職手続きの期限超過"
+    "offboardingOverdue": "退職手続きの期限超過",
+    "accessReviewAssigned": "アクセス権レビューの割り当て",
+    "accessReviewOverdue": "アクセス権レビューの期限超過"
   },
   "inbox": {
     "selectNotification": "通知を選択すると、ここに表示されます。",
@@ -1903,7 +1905,9 @@
     "approval_decided": "{{title}}の判断が記録されました",
     "policy_acknowledgement_reminder": "{{title}}を確認してください",
     "work_digest": "作業ダイジェスト：{{title}}",
-    "offboarding_overdue": "{{title}}の退職手続きが期限を過ぎています"
+    "offboarding_overdue": "{{title}}の退職手続きが期限を過ぎています",
+    "access_review_assigned": "アクセス権レビューの担当になりました：{{title}}",
+    "access_review_overdue": "期限を過ぎたアクセス権レビュー：{{title}}"
   },
   "mention": {
     "control": "{{author}}さんが管理策「{{title}}」のコメントであなたに言及しました。",

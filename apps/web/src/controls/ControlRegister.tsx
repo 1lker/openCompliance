@@ -1,3 +1,5 @@
+import { LateFact, CodeTags, PersonCell } from "../ui/layout/RowFacts";
+import { GroupMark, type GroupTone } from "../ui/layout/GroupMark";
 import { sortHeader } from "../ui/layout/RegisterSort";
 import { usePageGroups } from "../ui/layout/GroupedRegister";
 import { visibleProperties } from "../ui/listDisplay";
@@ -117,6 +119,16 @@ type BulkTarget = { id: string; title: string };
 const CONTROL_NOUN = { get one() { return translate("controlNoun"); }, get many() { return translate("controlsNoun"); } };
 
 /** The owner as one fact; a former operator or a member who left says so in brackets. */
+/** The mark each health group's heading carries. */
+const SECTION_TONES: Record<ControlSectionKey, GroupTone> = {
+  check_failed: "danger",
+  needs_attention: "attention",
+  review_overdue: "attention",
+  no_evidence: "idle",
+  current: "good",
+  excluded: "idle",
+};
+
 function ownerFact(control: Control): string {
   if (!control.owner) return control.ownerActive ? translate("unknownMember") : translate("unknownMemberNoLongerAnOperator");
   return personFact(control.owner, [], control.ownerActive);
@@ -147,9 +159,9 @@ function ReviewFact({ control, inOverdueGroup = false, inColumn = false }: { con
   const date = nextReviewDate(control);
   if (!date) return null;
   // The "Review overdue" group's header already says it, so its rows give only the date.
-  if (control.reviewState === "overdue" && inOverdueGroup) return <DateText value={date} />;
+  if (control.reviewState === "overdue" && inOverdueGroup) return <LateFact><DateText value={date} /></LateFact>;
   if (control.reviewState === "overdue") {
-    return <Text type="supporting" color="primary">{t("reviewOverdue")} <DateText value={date} /></Text>;
+    return <LateFact>{t("reviewOverdue")} <DateText value={date} /></LateFact>;
   }
   if (control.reviewState === "due_soon") {
     return <Text type="supporting" color="primary">{t("reviewDue")} <DateText value={date} /></Text>;
@@ -724,8 +736,10 @@ export default function ControlRegister({
   ].filter((item) => Boolean(item));
 
   const rowColumns = (control: Control, group: ControlSectionKey | null): RowColumn[] => [
-    { key: "references", size: "reference", content: frameworkFact(control, frameworkNames(frameworks).length) },
-    { key: "owner", size: "person", content: ownerFact(control) },
+    { key: "references", size: "reference", content: (control.requirementRefs?.length ?? 0) > 0
+      ? <CodeTags codes={control.requirementRefs!} />
+      : frameworkFact(control, frameworkNames(frameworks).length) },
+    { key: "owner", size: "person", content: control.owner ? <PersonCell person={control.owner} label={ownerFact(control)} /> : ownerFact(control) },
     {
       key: "review",
       size: "date",
@@ -748,7 +762,8 @@ export default function ControlRegister({
       renderCell: (control) => (
         <RowSummary
           title={titleLink(control)}
-          status={statusRepeatsGroup(control, group) ? undefined : <RowStatus control={control} />}
+          // On a phone the group's header says it; a wide list keeps the value under its named column.
+          status={narrow && statusRepeatsGroup(control, group) ? undefined : <RowStatus control={control} />}
           meta={<InlineFacts items={rowMeta(control, group)} />}
           columns={rowColumns(control, group).filter(({ key }) => shown(key))}
           statusSize="long"
@@ -844,6 +859,11 @@ export default function ControlRegister({
       ...sortHeader(effectiveSort, changeSort, t("nextReview"), "next_review_asc", "next_review_desc"),
     }] : [],
   };
+  const factHeaders = [
+    { key: "references", label: t("framework") },
+    { key: "owner", label: t("owner") },
+    { key: "review", label: t("nextReview") },
+  ].filter(({ key }) => shown(key as "owner")).concat({ key: "status", label: t("evidenceHealth") });
   const sortControl = (
     <SortMenu
       settings={{
@@ -1073,6 +1093,7 @@ export default function ControlRegister({
                   <RowSection
                     key={section.key}
                     label={section.label}
+                    mark={<GroupMark tone={SECTION_TONES[section.key]} />}
                     add={section.key === "excluded" && meets(access, CREATE_CONTROL_REQUIRES) && !verifyingNavigation ? {
                       id: "add-excluded-control",
                       label: t("newExcludedControl"),
@@ -1095,6 +1116,7 @@ export default function ControlRegister({
                       data={rows}
                       idKey="id"
                       columns={columnsFor(section.key)}
+                      factHeaders={section.foldKey === firstOpenFoldKey ? factHeaders : undefined}
                       sortHeaders={section.foldKey === firstOpenFoldKey ? sortHeaders : undefined}
                       isOneColumnList
                       plugins={tablePlugins}
@@ -1129,6 +1151,7 @@ export default function ControlRegister({
               data={controls}
               idKey="id"
               columns={columnsFor(null)}
+              factHeaders={factHeaders}
               sortHeaders={sortHeaders}
               isOneColumnList
               plugins={tablePlugins}

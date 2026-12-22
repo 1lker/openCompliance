@@ -343,7 +343,7 @@ export default function HomeQueue({
         key={key}
         label={label}
         count={count ?? undefined}
-        tone={key === "overdue" ? "danger" : key === "due" ? "attention" : "neutral"}
+        tone={key === "overdue" ? "danger" : key === "failedChecks" ? "danger" : key === "due" || key === "connections" || key === "insufficientEvidence" ? "attention" : "neutral"}
         isOpen={holdsPeek || groupOpen(key, isOpen)}
         onOpenChange={(open) => toggleGroup(key, open)}
         action={<MoreLink section={sections[index]!} listed={sectionListed} />}

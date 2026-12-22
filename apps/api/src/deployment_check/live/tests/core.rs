@@ -213,7 +213,7 @@ async fn a_certificate_inside_the_warning_window_is_a_warning_not_a_pass() {
 
 struct Authority {
     certificate: rcgen::Certificate,
-    key: KeyPair,
+    issuer: rcgen::Issuer<'static, KeyPair>,
 }
 
 fn authority() -> Authority {
@@ -224,7 +224,10 @@ fn authority() -> Authority {
         .push(DnType::CommonName, "Test authority");
     let key = KeyPair::generate().unwrap();
     let certificate = params.self_signed(&key).unwrap();
-    Authority { certificate, key }
+    Authority {
+        certificate,
+        issuer: rcgen::Issuer::new(params, key),
+    }
 }
 
 fn set_validity(params: &mut CertificateParams, from_days: i64, until_days: i64) {
@@ -239,9 +242,7 @@ async fn tls_endpoint(authority: &Authority, expires_in_days: i64) -> (Server, S
     params.subject_alt_names = vec![SanType::IpAddress("127.0.0.1".parse().unwrap())];
     set_validity(&mut params, -800, expires_in_days);
     let key = KeyPair::generate().unwrap();
-    let leaf = params
-        .signed_by(&key, &authority.certificate, &authority.key)
-        .unwrap();
+    let leaf = params.signed_by(&key, &authority.issuer).unwrap();
     let config = ServerConfig::builder_with_provider(open_compliance_core::tls_provider())
         .with_safe_default_protocol_versions()
         .unwrap()

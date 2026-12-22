@@ -1291,7 +1291,7 @@ form:has(.oc-selection-footer) input[type="checkbox"] {
  * rule; the header row is a label for the columns, never louder than a row's title.
  */
 .oc-register-table thead th {
-  font-size: var(--text-supporting-size);
+  font-size: var(--oc-text-meta-size);
   line-height: var(--text-supporting-leading);
   font-weight: var(--font-weight-normal);
   color: var(--color-text-secondary);
@@ -3550,6 +3550,11 @@ a:has(.oc-break-at-separators) {
 .oc-register-sort > button {
   margin-inline-start: calc(-1 * var(--spacing-3));
   color: var(--color-text-secondary);
+}
+
+.oc-register-sort > button span,
+.oc-register-sort > .oc-register-fact-label {
+  font-size: var(--oc-text-meta-size);
 }
 
 /* The sorted column is told by the accent's ink and its arrow; a filled pill there outweighed the rows (product owner, 22 Dec 2026). */

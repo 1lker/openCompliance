@@ -155,6 +155,12 @@
   font: inherit;
 }
 
+/* The phase in progress stands on the neutral fill the sidebar's current page has; the accent stays on the progress bar. */
+.oc-setup-phase-heading .oc-group-band[data-current] {
+  background: var(--oc-gray-a3);
+  color: var(--color-text-primary);
+}
+
 .oc-setup-phase-heading .oc-group-band {
   min-block-size: var(--oc-setup-band-height);
 }
@@ -286,6 +292,16 @@
 /* A title with its source's mark: the mark keeps its place and the name takes the clamp. */
 .oc-home-group .oc-list-row-trigger .oc-mark {
   flex-wrap: nowrap;
+  gap: var(--spacing-3);
+}
+
+/* A source's own mark takes the kind tile's box, so every title of the queue starts at one place. */
+.oc-home-group .oc-list-row-trigger :is(.oc-mark-slot, .oc-mark-tile).oc-mark-md {
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  border-radius: var(--oc-radius-control);
+  background: light-dark(var(--color-background-surface), var(--oc-gray-3));
+  box-shadow: inset 0 0 0 1px var(--color-border);
 }
 
 .oc-home-group .oc-list-row-trigger .oc-mark-name {
@@ -405,13 +421,16 @@
 .oc-home-summary-tile-body {
   display: flex;
   flex-direction: column;
-  gap: var(--spacing-1-5);
+  gap: var(--spacing-2);
   flex: 1;
   min-inline-size: 0;
   padding: var(--spacing-5);
 }
 
 .oc-home-summary-label {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
   font-size: var(--text-supporting-size);
   line-height: var(--text-supporting-leading);
   font-weight: var(--font-weight-medium, 500);
@@ -420,8 +439,9 @@
 
 .oc-home-summary .oc-home-figure-value {
   overflow-wrap: anywhere;
-  font-size: var(--font-size-3xl);
-  line-height: var(--text-display-3-leading);
+  font-size: var(--font-size-4xl);
+  line-height: 1.1;
+  letter-spacing: -0.03em;
 }
 
 .oc-home-summary .oc-home-figure[data-tone="danger"] .oc-home-figure-value {
@@ -431,6 +451,7 @@
 .oc-home-summary-detail {
   display: flex;
   flex-direction: column;
+  row-gap: var(--spacing-1);
   min-inline-size: 0;
   font-size: var(--text-supporting-size);
   line-height: var(--text-supporting-leading);
@@ -484,7 +505,7 @@
 
 @container home-summary (width >= 40rem) {
   .oc-home-summary:has(> [data-featured]:first-child:nth-last-child(3)) {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 5fr) minmax(0, 5fr) minmax(0, 3fr);
   }
 }
 
@@ -975,4 +996,35 @@
 
 .oc-home-card .oc-row-with-action-end > * {
   justify-content: flex-start;
+}
+
+/* The other results beside the tests' figure: each a swatch, its name and its count, the bar's own legend. */
+.oc-home-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-1) var(--spacing-4);
+}
+
+.oc-home-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-1-5);
+}
+
+.oc-home-legend-item > .oc-home-swatch {
+  inline-size: var(--spacing-2);
+  block-size: var(--spacing-2);
+  border-radius: var(--radius-full);
+}
+
+.oc-home-legend-item > strong {
+  white-space: nowrap;
+  overflow-wrap: normal;
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
+.oc-home-summary-label > .oc-kind-tile[data-tone="danger"] {
+  background: var(--oc-red-3);
+  color: var(--oc-red-11);
 }

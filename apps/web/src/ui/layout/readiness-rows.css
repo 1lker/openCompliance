@@ -4,8 +4,6 @@
 }
 
 .oc-readiness-table {
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-container);
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) max-content minmax(min-content, max-content) max-content var(--size-element-md);
   padding: var(--spacing-4) var(--spacing-5);

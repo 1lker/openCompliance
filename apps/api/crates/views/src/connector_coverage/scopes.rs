@@ -265,6 +265,8 @@ pub(super) struct Configured {
     /// Display names resolved directly from connector configuration or inventory tables, keyed by
     /// `(provider.as_str(), kind, target_id)`.
     names: BTreeMap<(&'static str, ScopeKind, String), String>,
+    /// Whether this is the approval example, whose connectors have results and no settings.
+    example: bool,
 }
 
 impl Configured {
@@ -1231,7 +1233,20 @@ impl Configured {
             bitbucket_repositories,
             listed,
             names,
+            example: false,
         })
+    }
+
+    /// Reads each connector the approval example leaves unconfigured by the scopes its seed
+    /// recorded, as the inventory and the test catalog do, so all three say the same of it.
+    pub(super) fn fill_example(&mut self) {
+        self.example = true;
+    }
+
+    /// Whether the rule's connector is one the approval example has results and no settings for.
+    fn is_example_only(&self, provider: Provider, rule_id: &str) -> bool {
+        self.example
+            && matches!(self.set_up(provider, rule_id), Scopes::Only(scopes) if scopes.is_empty())
     }
 
     /// The display name known from configuration or inventory tables for `(provider, kind,
@@ -1252,6 +1267,9 @@ impl Configured {
     /// keep their configured target in scope for unread scopes, partial reasons, unset settings,
     /// and `last_complete_run_at`.
     pub(super) fn is_decided(&self, provider: Provider, rule_id: &str) -> bool {
+        if self.is_example_only(provider, rule_id) {
+            return true;
+        }
         match provider {
             Provider::Rippling if rule_id == rippling::leavers::END_DATE_RULE.id => true,
             Provider::Rippling => self.rippling_devices_decided,
@@ -1296,6 +1314,14 @@ impl Configured {
 
     /// The scopes the rule must have read.
     pub(super) fn of(&self, provider: Provider, rule_id: &str) -> Scopes<'_> {
+        if self.is_example_only(provider, rule_id) {
+            return Scopes::Recorded;
+        }
+        self.set_up(provider, rule_id)
+    }
+
+    /// The scopes the connector's settings name for the rule.
+    fn set_up(&self, provider: Provider, rule_id: &str) -> Scopes<'_> {
         match provider {
             Provider::Github if ORGANIZATION_RULES.iter().any(|rule| rule.id == rule_id) => {
                 Scopes::Only(&self.github_organization)

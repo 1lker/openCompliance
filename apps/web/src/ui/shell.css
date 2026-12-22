@@ -613,8 +613,14 @@ a.oc-inset-crumb-root > svg {
   font-weight: var(--font-weight-medium);
 }
 
+/* Icons carry a faint body of their own ink, a little stronger on the current page, so they read as shapes, not wires. */
 .oc-sb-icon {
   flex: none;
+  fill: color-mix(in srgb, currentcolor 12%, transparent);
+}
+
+.oc-sb-btn[data-active="true"] .oc-sb-icon {
+  fill: color-mix(in srgb, currentcolor 24%, transparent);
 }
 
 /* A newer release: the row stays in navigation ink, and only its icon takes the accent, so it is seen without
@@ -700,16 +706,20 @@ a.oc-inset-crumb-root > svg {
   border-radius: var(--radius-element);
 }
 
-.oc-sb-avatar {
+.oc-sb-avatar:not([data-tint]) {
   background-color: light-dark(
     color-mix(in srgb, var(--color-text-primary) 9%, var(--color-background-surface)),
     color-mix(in srgb, var(--color-text-primary) 16%, var(--color-background-surface))
   );
   color: var(--color-text-primary);
+}
+
+.oc-sb-avatar.oc-avatar {
+  inline-size: 32px;
+  block-size: 32px;
+  border-radius: var(--radius-full);
   font-size: var(--text-supporting-size);
-  line-height: 1;
   font-weight: var(--font-weight-medium);
-  letter-spacing: 0.01em;
 }
 
 .oc-sb-lg-text {

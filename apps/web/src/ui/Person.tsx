@@ -1,4 +1,3 @@
-import { Avatar } from "@astryxdesign/core/Avatar";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
@@ -7,6 +6,7 @@ import "./icons";
 import "./ui.css";
 import { BreakAtSeparators } from "./BreakAtSeparators";
 import { InlineFacts } from "./layout/InlineFacts";
+import { PersonAvatar } from "./PersonAvatar";
 import { StatusMark } from "./status/StatusMark";
 import { unnamedPersonLabel, personName } from "./personName";
 import { PERSON_WHOLE_CLASS, useInWideRegister } from "./wholeUnits";
@@ -225,7 +225,7 @@ export function Person({
     personStatus(person, operator),
     showId || !displayName ? person.id : null,
   );
-  const avatar = !hideAvatar && <Avatar name={displayName || undefined} size="xsm" tooltip={false} aria-hidden />;
+  const avatar = !hideAvatar && <PersonAvatar name={displayName || undefined} />;
   if (inline) {
     return (
       <HStack gap={2} vAlign={size === "supporting" ? "center" : "start"} className="oc-person">

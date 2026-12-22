@@ -4346,7 +4346,9 @@ async fn start_holding_tls_gitlab(
             std::net::Ipv4Addr::LOCALHOST,
         )));
     let leaf_key = rcgen::KeyPair::generate().unwrap();
-    let leaf_cert = leaf_params.signed_by(&leaf_key, &ca_cert, &ca_key).unwrap();
+    let leaf_cert = leaf_params
+        .signed_by(&leaf_key, &rcgen::Issuer::from_params(&ca_params, &ca_key))
+        .unwrap();
 
     let server_config =
         rustls::ServerConfig::builder_with_provider(open_compliance_core::tls_provider())

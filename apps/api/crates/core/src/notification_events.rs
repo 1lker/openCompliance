@@ -96,10 +96,14 @@ pub enum NotificationEventKind {
     EngagementAccess,
     /// An offboarding item (an access removal or a checklist task) passed its deadline.
     OffboardingOverdue,
+    /// An access review was started with the member as its reviewer.
+    AccessReviewAssigned,
+    /// An access review passed its due date without its sign-off.
+    AccessReviewOverdue,
 }
 
 impl NotificationEventKind {
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 16] = [
         Self::WorkDigest,
         Self::CollectionIncomplete,
         Self::ConnectorAttention,
@@ -114,6 +118,8 @@ impl NotificationEventKind {
         Self::AuditorResolved,
         Self::EngagementAccess,
         Self::OffboardingOverdue,
+        Self::AccessReviewAssigned,
+        Self::AccessReviewOverdue,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -132,6 +138,8 @@ impl NotificationEventKind {
             Self::AuditorResolved => "auditor_resolved",
             Self::EngagementAccess => "engagement_access",
             Self::OffboardingOverdue => "offboarding_overdue",
+            Self::AccessReviewAssigned => "access_review_assigned",
+            Self::AccessReviewOverdue => "access_review_overdue",
         }
     }
 
@@ -151,6 +159,8 @@ impl NotificationEventKind {
             "auditor_resolved" => Some(Self::AuditorResolved),
             "engagement_access" => Some(Self::EngagementAccess),
             "offboarding_overdue" => Some(Self::OffboardingOverdue),
+            "access_review_assigned" => Some(Self::AccessReviewAssigned),
+            "access_review_overdue" => Some(Self::AccessReviewOverdue),
             _ => None,
         }
     }
@@ -163,13 +173,13 @@ impl NotificationEventKind {
                 NotificationCategory::ConnectorHealth
             }
             Self::CheckFailed => NotificationCategory::FailedChecks,
-            Self::PolicyAcknowledgementReminder | Self::OffboardingOverdue => {
-                NotificationCategory::DueReminders
-            }
+            Self::PolicyAcknowledgementReminder
+            | Self::OffboardingOverdue
+            | Self::AccessReviewOverdue => NotificationCategory::DueReminders,
             Self::PolicyApprovalRequested | Self::ApprovalRequested | Self::ApprovalDecided => {
                 NotificationCategory::Approvals
             }
-            Self::Assignment => NotificationCategory::Assignments,
+            Self::Assignment | Self::AccessReviewAssigned => NotificationCategory::Assignments,
             Self::AuditorFollowUp | Self::AuditorReply | Self::AuditorResolved => {
                 NotificationCategory::AuditorFollowUps
             }

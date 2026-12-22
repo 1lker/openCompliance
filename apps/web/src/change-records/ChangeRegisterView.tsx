@@ -1,3 +1,4 @@
+import { PersonCell } from "../ui/layout/RowFacts";
 import { sortHeader } from "../ui/layout/RegisterSort";
 import { visibleProperties } from "../ui/listDisplay";
 import { GroupedRegister, usePageGroups } from "../ui/layout/GroupedRegister";
@@ -329,7 +330,7 @@ export default function ChangeRegisterView({
         columns={([
           { key: "number", size: "short", content: t("changes.number", { id: record.id }) },
           { key: "type", size: "short", content: t(CHANGE_TYPE_LABEL_KEYS[record.changeType]) },
-          { key: "requester", size: "person", content: record.requester ? personName(record.requester) : t("changes.unknownMember") },
+          { key: "requester", size: "person", content: record.requester ? <PersonCell person={record.requester} label={personName(record.requester)} /> : t("changes.unknownMember") },
           { key: "schedule", size: "time", content: changeScheduleFact(record) },
         ] satisfies RowColumn[]).filter(({ key }) => shown(key))}
       />
@@ -587,6 +588,12 @@ export default function ChangeRegisterView({
       ...sortHeader(route.sort, changeSort, t("changeSchedule"), "date_asc", "date_desc"),
     }] : [],
   };
+  const factHeaders = ([
+    { key: "number", label: t("changeNumber") },
+    { key: "type", label: t("changes.type") },
+    { key: "requester", label: t("changes.requester") },
+    { key: "schedule", label: t("changeSchedule") },
+  ] as const).filter(({ key }) => shown(key));
   const sortControl = (
     <SortMenu
       settings={{
@@ -674,6 +681,7 @@ export default function ChangeRegisterView({
             data={rows}
             idKey="id"
             columns={columns}
+            factHeaders={factHeaders}
             sortHeaders={sortHeaders}
             isOneColumnList
             recentlySavedRowId={recentlySavedRowId}

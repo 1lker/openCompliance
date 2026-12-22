@@ -1,3 +1,4 @@
+import { PersonCell } from "../ui/layout/RowFacts";
 import { sortHeader } from "../ui/layout/RegisterSort";
 import { visibleProperties } from "../ui/listDisplay";
 import { GroupedRegister, usePageGroups } from "../ui/layout/GroupedRegister";
@@ -437,7 +438,7 @@ function IncidentsList({
             ? [{ key: "type", size: "text" as const, content: incident.exerciseType ? EXERCISE_TYPE_LABELS[incident.exerciseType] : undefined }]
             : []),
           { key: "severity", size: "short", content: <IncidentSeverityFact severity={incident.severity} settings={page?.settings} /> },
-          { key: "owner", size: "person", content: personFact(incident.owner, [], incident.ownerActive ? undefined : false) },
+          { key: "owner", size: "person", content: <PersonCell person={incident.owner} label={personFact(incident.owner, [], incident.ownerActive ? undefined : false)} /> },
           // A place for the end fact only while a row of the list has one, so the title keeps the room.
           ...(hasEndFact ? [{ key: "end", size: "date" as const, content: endFact(incident) }] : []),
         ] satisfies RowColumn[]).filter(({ key }) => shown(key))}
@@ -707,6 +708,13 @@ function IncidentsList({
       ...sortHeader(route.sort, changeSort, t("severity"), "severity_asc", "severity_desc"),
     }] : [],
   };
+  const factHeaders = ([
+    { key: "reference", label: t("reference") },
+    ...(isExercises ? [{ key: "type" as const, label: t("exerciseProperty") }] : []),
+    { key: "severity", label: t("severity") },
+    { key: "owner", label: t("owner") },
+    ...(hasEndFact ? [{ key: "end" as const, label: t("endProperty") }] : []),
+  ] as const).filter(({ key }) => shown(key));
   const sortControl = (
     <SortMenu
       settings={{
@@ -852,6 +860,7 @@ function IncidentsList({
             data={incidents}
             idKey="id"
             columns={columns}
+            factHeaders={factHeaders}
             sortHeaders={sortHeaders}
             isOneColumnList
             plugins={ownerBatch.plugins}

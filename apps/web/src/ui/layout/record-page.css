@@ -275,7 +275,7 @@
   row-gap: 0;
 }
 .oc-record-properties {
-  --oc-properties-label: calc(var(--spacing-12) * 2 + var(--spacing-5));
+  --oc-properties-label: 8.75rem;
 }
 .oc-record-properties .oc-facts[data-oc-facts-labels-top="true"] > dl > dd:not(:last-child) {
   margin: 0;
@@ -288,7 +288,9 @@
   align-self: stretch;
   display: flex;
   align-items: flex-start;
-  padding-inline-end: var(--spacing-3);
+  min-block-size: var(--spacing-6);
+  line-height: var(--spacing-6);
+  padding-inline-end: var(--spacing-2);
 }
 .oc-record-properties .oc-facts > dl > dd {
   align-self: stretch;

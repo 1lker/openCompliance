@@ -1677,7 +1677,8 @@
       "training": "Eğitim",
       "mention": "Bahsetme",
       "ad_hoc_task": "Görev",
-      "offboarding_overdue": "Geciken işten ayrılma"
+      "offboarding_overdue": "Geciken işten ayrılma",
+      "access_review": "Erişim incelemesi"
     },
     "scope": {
       "mine": "Benim",
@@ -1812,6 +1813,9 @@
     },
     "overdueOffboardingItems_one": "{{value}} gecikmiş işlem",
     "overdueOffboardingItems_other": "{{value}} gecikmiş işlem",
+    "accessReviewLeft_one": "{{value}} hesap kaldı",
+    "accessReviewLeft_other": "{{value}} hesap kaldı",
+    "accessReviewReady": "Onaya hazır",
     "overdueAcknowledgements": "{{value}} gecikmiş teyit"
   },
   "assistants": {

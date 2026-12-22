@@ -220,7 +220,7 @@ fn rsa_certificate_pem() -> String {
 }
 
 fn ec_certificate_pem() -> (String, String) {
-    let key = KeyPair::generate().unwrap();
+    let key = KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).unwrap();
     let key_pem = key.serialize_pem();
     let cert_pem = CertificateParams::new(Vec::new())
         .unwrap()

@@ -1,0 +1,116 @@
+/* Facts with a shape of their own in a list's columns (RowFacts): a person with initials, requirement codes as tags. */
+.oc-list-row-column .oc-person-cell,
+.oc-list-row-column .oc-code-tags {
+  display: flex;
+  align-items: center;
+  min-inline-size: 0;
+}
+
+.oc-list-row-title .oc-person-cell { display: inline-flex; align-items: center; }
+
+.oc-person-cell { gap: var(--spacing-2); }
+
+.oc-person-cell > :last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.oc-code-tags { gap: var(--spacing-1); }
+
+.oc-code-tag {
+  flex: none;
+  padding: 1px var(--spacing-1-5);
+  border-radius: var(--radius-inner);
+  background: var(--oc-gray-a3);
+  color: var(--color-text-secondary);
+  font-size: var(--text-supporting-size);
+  font-weight: var(--font-weight-medium);
+  font-variant-numeric: tabular-nums;
+}
+
+.oc-code-more {
+  font-size: var(--text-supporting-size);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The mark of a list group's state, before its name (GroupMark). */
+.oc-group-mark {
+  display: inline-flex;
+  flex: none;
+  font-size: var(--spacing-4);
+  color: var(--color-text-secondary);
+}
+
+.oc-group-mark[data-tone="danger"] { color: var(--color-error); }
+.oc-group-mark[data-tone="attention"] { color: var(--color-warning); }
+.oc-group-mark[data-tone="good"] { color: var(--color-success); }
+
+/* A row's kind, or the part of a record it opens, as an icon on a soft tile (WorkGlyph, RecordSections). */
+.oc-kind-tile,
+.oc-section-tile {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  border-radius: var(--oc-radius-control);
+  background: var(--oc-gray-a3);
+  color: var(--color-text-secondary);
+}
+
+.oc-kind-tile[data-tint] {
+  background: light-dark(oklch(0.95 0.028 var(--oc-tile-hue)), oklch(0.3 0.05 var(--oc-tile-hue)));
+  color: light-dark(oklch(0.47 0.13 var(--oc-tile-hue)), oklch(0.82 0.09 var(--oc-tile-hue)));
+}
+
+.oc-kind-tile[data-tint="violet"] { --oc-tile-hue: 290; }
+.oc-kind-tile[data-tint="blue"] { --oc-tile-hue: 250; }
+.oc-kind-tile[data-tint="teal"] { --oc-tile-hue: 200; }
+.oc-kind-tile[data-tint="pink"] { --oc-tile-hue: 345; }
+
+.oc-list-row-item:has(> .oc-list-row-leading > :is(.oc-section-tile, .oc-kind-tile)) {
+  align-items: center;
+  gap: var(--spacing-3);
+}
+
+.oc-list-row-leading:has(> :is(.oc-section-tile, .oc-kind-tile)) {
+  inline-size: auto;
+  block-size: auto;
+  margin: 0;
+}
+
+/* A fact's icon stands beside its label, on the label's line. */
+.oc-facts dt > :first-child:has(svg) {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 1lh;
+  gap: var(--spacing-2);
+}
+
+.oc-facts dt:has(svg) {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+}
+
+/* Under a person's name on a narrow list the facts start where the name does. */
+.oc-list-row-summary:has(.oc-list-row-title .oc-person-cell) .oc-list-row-meta-line {
+  padding-inline-start: calc(1.375rem + var(--spacing-2));
+}
+
+/* A result as a group's name has the weight of every other group's name. */
+.oc-group-band .oc-status-text, .oc-group-band .oc-status-text * { font-weight: var(--font-weight-semibold); }
+
+.oc-late-fact { color: var(--color-text-error); }
+
+/* On a phone a row is as tall as its lines: the gaps between rows, not inside them, separate the records. */
+@media (width < 40rem) {
+  .oc-register-table[data-oc-kind="records"] tbody tr > td:has(> .oc-list-row-summary) {
+    padding-block: var(--spacing-2);
+  }
+
+  .oc-list-row-summary,
+  .oc-list-row-summary[data-wrap-facts]:not(:has(.oc-list-row-column)) {
+    gap: var(--spacing-0-5);
+  }
+}

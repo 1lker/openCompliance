@@ -137,9 +137,8 @@
 
 .work-title {
   display: flex;
-  /* The glyph stays level with the first line of a title that wraps. */
-  align-items: flex-start;
-  gap: var(--spacing-2);
+  align-items: center;
+  gap: var(--spacing-3);
   min-inline-size: 0;
 }
 
@@ -148,13 +147,24 @@
   min-inline-size: 0;
 }
 
+/* A source's own mark takes the kind tile's box, so every title of the queue starts at one place. */
+.work-title .oc-mark {
+  gap: var(--spacing-3);
+}
+
+.work-title :is(.oc-mark-slot, .oc-mark-tile).oc-mark-md {
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  border-radius: var(--oc-radius-control);
+  background: light-dark(var(--color-background-surface), var(--oc-gray-3));
+  box-shadow: inset 0 0 0 1px var(--color-border);
+}
+
 .work-glyph {
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
-  inline-size: var(--spacing-5);
-  block-size: var(--spacing-5);
   color: var(--color-text-secondary);
 }
 
@@ -252,7 +262,7 @@
     .work-kind,
     .work-status {
       grid-area: kind;
-      padding-inline-start: calc(var(--spacing-5) + var(--spacing-2));
+      padding-inline-start: calc(var(--spacing-7) + var(--spacing-3));
     }
 
     .work-date {
@@ -319,7 +329,7 @@
 
   .work-detail {
     flex: 1 0 100%;
-    padding-inline-start: calc(var(--spacing-5) + var(--spacing-2));
+    padding-inline-start: calc(var(--spacing-7) + var(--spacing-3));
   }
 
   .work-group-select:empty {
@@ -337,7 +347,7 @@
   }
 
   .work-kind {
-    padding-inline-start: calc(var(--spacing-5) + var(--spacing-2));
+    padding-inline-start: calc(var(--spacing-7) + var(--spacing-3));
   }
 
   /* A status is never cut or wrapped: it starts at the row's edge, under the mark. */

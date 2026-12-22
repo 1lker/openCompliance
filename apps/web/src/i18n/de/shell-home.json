@@ -770,7 +770,9 @@
       "hintMicrosoft": "Microsoft deaktiviert die Passwortanmeldung für SMTP ab Ende Dezember 2026 standardmäßig; ein Administrator muss SMTP AUTH für dieses Postfach erlauben.",
       "hintSes": "Verwenden Sie die SMTP-Anmeldedaten aus der SES-Konsole, nicht Ihre AWS-Zugriffsschlüssel."
     },
-    "offboardingOverdue": "Offboarding überfällig"
+    "offboardingOverdue": "Offboarding überfällig",
+    "accessReviewAssigned": "Zugriffsüberprüfung zugewiesen",
+    "accessReviewOverdue": "Zugriffsüberprüfung überfällig"
   },
   "inbox": {
     "selectNotification": "Wählen Sie eine Benachrichtigung, um sie hier zu lesen.",
@@ -1903,7 +1905,9 @@
     "approval_decided": "Eine Entscheidung zu {{title}} wurde erfasst",
     "policy_acknowledgement_reminder": "Bitte bestätigen Sie {{title}}",
     "work_digest": "Ihre Aufgabenübersicht: {{title}}",
-    "offboarding_overdue": "Das Offboarding für {{title}} ist überfällig"
+    "offboarding_overdue": "Das Offboarding für {{title}} ist überfällig",
+    "access_review_assigned": "Zugriffsüberprüfung Ihnen zugewiesen: {{title}}",
+    "access_review_overdue": "Zugriffsüberprüfung überfällig: {{title}}"
   },
   "mention": {
     "control": "{{author}} hat Sie in einem Kommentar zur Maßnahme {{title}} erwähnt.",

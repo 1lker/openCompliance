@@ -31,6 +31,8 @@ Rules: DESIGN.md §2.1 (forms and the three weights), §2.2 (families), §2.4 (o
 - Quiet (In progress, Plain): neutral soft fill (gray a3), primary text (secondary for neutral), only the icon in the
   hue.
 - Loud (Attention, Failure, a failed or insufficient check): soft fill, the hue's strong ink.
+- The mark is a solid glyph from `statusGlyphs.tsx` (disc with a check, triangle, disc with a cross, half-filled disc, dashed ring),
+  never an outline icon or a bare dot (product owner, 22 Dec 2026). A group's heading carries the same glyph (`GroupMark`).
 - No chip has a ring (product owner, 22 Dec 2026).
 - A single-line chip is a 20 px pill with 12 px medium text and a 12 px leading shape icon. Let long phone labels wrap.
 - Styles live once in `appearance.tsx` (`badgeComponents`) and `badgeIconOf` in `StatusMark.tsx`.

@@ -11,7 +11,7 @@ import { sameMemberScope, sessionScopeKey } from "../shared/access";
 import { withRequestTimeout } from "../shared/timeouts";
 import { RelativeTime } from "../ui/DateText";
 import { formatCount, formatDate } from "../ui/format";
-import { HomeSummary, HomeSummaryTile, StackedBar, UrgencyText, type HomeSwatch } from "../ui/layout";
+import { HomeSummary, HomeLegend, HomeSummaryTile, StackedBar, UrgencyText, type HomeSwatch } from "../ui/layout";
 import { ActionLink } from "../ui/layout/ActionLink";
 import { COUNTED_RESULTS, countResults, type CountedResult } from "../test-catalog/display";
 import { readCatalog } from "../test-catalog/transport";
@@ -69,6 +69,7 @@ function NextAuditTile({ access, milestone }: { access: WorkspaceAccess; milesto
   return (
     <HomeSummaryTile
       featured
+      icon="oc:audits"
       label={t("home.nextAudit")}
       value={next ? next.value : countdown ? countdown.value : date}
       unit={next ? next.unit : countdown?.unit}
@@ -128,17 +129,18 @@ function TestsTile({ access, overview }: { access: WorkspaceAccess; overview: Ov
   }
   const lead: CountedResult = counts.failed > 0 ? "failed" : counts.insufficient_evidence > 0 ? "insufficient_evidence" : "passed";
   const others = results.filter(([result, part]) => result !== lead && part > 0)
-    .map(([result, part]) => `${CHECK_RESULT_FORMS[result].label} ${formatCount(part)}`);
+    .map(([result, part]) => ({ key: result, label: CHECK_RESULT_FORMS[result].label, count: part, swatch: TEST_SWATCHES[result] }));
   const label = lead === "failed" ? t("home.failedTests") : lead === "insufficient_evidence" ? t("home.testsWithInsufficientEvidence") : t("home.passedTests");
   return (
     <HomeSummaryTile
       label={label}
+      icon="oc:tests"
       value={formatCount(counts[lead])}
       unit={t("home.ofTotal", { total: formatCount(total) })}
       tone={lead === "failed" ? "danger" : "neutral"}
       href={workspaceHref("tests", { status: lead })}
       details={[
-        others.length > 0 && others.join(" · "),
+        others.length > 0 && <HomeLegend parts={others} />,
         overview?.latestCheckedAt && <>{t("home.checked")} <RelativeTime value={overview.latestCheckedAt} isCompact /></>,
       ]}
       chart={<StackedBar parts={results.map(([result, part]) => ({ key: result, count: part, swatch: TEST_SWATCHES[result] }))} />}
@@ -173,6 +175,7 @@ export default function HomeSummaryBand({ access, overview }: { access: Workspac
       {waiting && (
         <HomeSummaryTile
           label={t("home.auditRequests")}
+          icon="oc:tasks"
           value={formatCount(waiting.waiting)}
           unit={t("home.waitingUnit")}
           href={workspaceHref("engagements", { engagement: waiting.id, section: "requests" })}

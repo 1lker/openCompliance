@@ -1,3 +1,6 @@
+import { Icon } from "@astryxdesign/core/Icon";
+import type { OcIconName } from "../icons";
+import "../layout/row-facts.css";
 import { ListRow, RowGoEnd, Rows } from "../layout/Rows";
 import { PeekBlock } from "./PeekBlock";
 import { translate as commonText } from "../../i18n/common";
@@ -7,6 +10,8 @@ export type RecordSection = {
   label: string;
   /** The record page opened at that tab. */
   href: string;
+  /** The part's icon, on a soft tile before its name. */
+  icon?: OcIconName;
   /** How many items the tab holds, when the record counts them; a string is a count already written out ("50+"). */
   count?: number | string;
 };
@@ -32,6 +37,7 @@ export function RecordSections({
         {sections.map((section) => (
           <ListRow
             key={section.href}
+            leading={section.icon && <span className="oc-section-tile" aria-hidden="true"><Icon icon={section.icon} size="sm" color="inherit" /></span>}
             title={section.label}
             href={section.href}
             status={<RowGoEnd count={section.count} />}
