@@ -55,8 +55,18 @@ node $S/capture.mjs --base http://127.0.0.1:5174 --out /tmp/shots --label after 
 python3 $S/pair.py /tmp/shots /tmp/pairs     # pair-<page>-<width>.png, before left, after right
 ```
 
-Viewports: width x 1000 (x 780 below 600), `deviceScaleFactor: 2`; `--full` for whole pages. Open a few pairs and
-look: a shot of the sign-in page or a spinner means the capture ran too early or the proxy is wrong.
+Viewports: width x 1000 (x 780 below 600), `deviceScaleFactor: 2`.
+
+- `--full` takes the whole page, not only the first window. It grows the window to the page's own scroller.
+- `--click "<exact name>"` presses one button, link, tab or menu item first. When a change lives in a drawer, menu, dialog
+  or tab, shoot the page at rest and again with it open, into another `--out` folder: a still of the closed page proves nothing.
+
+Open every pair before you use it. Take it again when:
+
+- it shows the sign-in page, a spinner, a skeleton or a fallback font (too early, or the proxy is wrong);
+- a toast, tooltip or hover fill that is not part of the change covers something;
+- before and after differ in data, scroll position, open groups or role, so the pair compares two things at once;
+- the script printed a page error, or the picture does not show what its caption says.
 
 ## 4. Into the pull request (two commits)
 

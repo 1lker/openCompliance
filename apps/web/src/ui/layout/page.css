@@ -59,14 +59,19 @@
 }
 
 /*
- * One control shape on a filter row (design-system fix round): the search, the facet chips, the "Filters" disclosure
- * and the sort are all 32 px pills (`--radius-full`, DESIGN.md "Pills") with a 1 px edge. The "Filters" disclosure (wide
- * overflow and `NarrowFilters`) is a chip like the facets it holds: a solid hairline, tinted once a filter inside
- * narrows the list.
+ * One control shape on a filter row: the search, the facet chips, the "Filters" disclosure and the sort are all 32 px
+ * pills (`--radius-full`, DESIGN.md "Pills"). At rest only the search has a fill, so the row reads as one field and a
+ * few words; a facet has no edge and takes the hover fill under the pointer and the accent once it narrows the list
+ * (product owner, 22 Dec 2026).
  */
 .oc-filter-bar,
 .oc-filter-popover {
-  --oc-filter-edge: var(--oc-gray-a7);
+  --oc-filter-edge: transparent;
+}
+
+.oc-filter-bar .oc-filter-bar-end .astryx-button[data-variant="secondary"] {
+  box-shadow: none;
+  background-color: transparent;
 }
 
 .oc-filter-overflow-trigger {
@@ -86,14 +91,13 @@
 }
 
 /*
- * The search: the same box, a hairline edge on no fill, its leading search icon. Astryx draws a field's edge in
- * `--color-border-emphasized`, which the form fields set to transparent (`fields.css`); the toolbar search takes the
- * row's edge colour there instead.
+ * The search: the same box, a soft fill and no edge, its leading search icon. Astryx draws a field's edge in
+ * `--color-border-emphasized`, so it is transparent here.
  */
-.oc-filter-bar div:has(> input:is([type="search"], [enterkeyhint="search"])) {
-  --color-border-emphasized: var(--oc-filter-edge);
+.oc-filter-bar div:has(> input:is([type="search"], [type="text"], [enterkeyhint="search"])) {
+  --color-border-emphasized: transparent;
   border-radius: var(--radius-full);
-  background-color: transparent;
+  background-color: var(--oc-surface-soft);
 }
 
 /*
@@ -667,22 +671,23 @@
 
 /*
  * Regions (design-system page-frame, 16 Dec 2026).
- * - A top-level region's title is the one section-title step: 15 / 20 semibold in primary ink, the title a record
- *   page's section carries (PR #1048). Astryx has no 15 px step; the size is the body step plus one pixel.
+ * - A top-level region's title is the one section-title step (`--oc-text-section-size`): 18 / 26 semibold in primary
+ *   ink on the page's own ground, never on a filled bar (product owner, 22 Dec 2026).
  * - Flat pages (register, overview, settings, form): regions sit straight on the page, 32 px apart (the stack's
  *   `--spacing-6` gap and the `--spacing-2` that `ui.css` puts before every region after the first).
- * - A connection page is a connector's record: each top-level region is a section on a muted band, `--spacing-4`
+ * - A connection page is a connector's record: each top-level region is a section, `--spacing-8`
  *   apart, the same section a record page draws (`record-page.css`). It takes no `--spacing-2` before it: the gap
  *   between sections already sets it apart.
  */
 .oc-region-title h2 {
-  font-size: calc(var(--text-body-size) + 1px);
-  line-height: var(--spacing-5);
+  font-size: var(--oc-text-section-size);
+  line-height: var(--oc-text-section-leading);
   font-weight: var(--font-weight-semibold);
+  letter-spacing: -0.01em;
 }
 
 .oc-page-type-connection .oc-page-regions {
-  row-gap: var(--spacing-4);
+  row-gap: var(--spacing-8);
 }
 
 .oc-page-type-connection .oc-page-regions > .oc-region:not([data-title-hidden="true"]) {
@@ -797,8 +802,10 @@
  *   the search field and the hairlines, and the row's text sits `--oc-row-inset` (`--spacing-3`) inside it.
  * - Inside a card or a section (a record's section, a Home card), whose padding gives it room, the text stays on its content line
  *   and the fill reaches `--oc-row-reach` (`--spacing-3`) past it, short of the card's edge.
- * A list none of whose rows can show a fill keeps its text on the content line.
+ * A list none of whose rows can show a fill keeps its text on the content line. On the page itself (product owner,
+ * 22 Dec 2026) titles, rows, group headings and prose share the page title's edge too.
  */
+.oc-page-regions,
 /* The cards and sections: a record page's and a reading pane's sections (12 px inset, `record-page.css`) and Properties, and Home's cards. */
 :is(.oc-detail-page .oc-page-regions, .oc-detail-pane) .oc-region:not([data-title-hidden="true"]),
 .oc-detail-pane > :is(section, .astryx-collapsible),
@@ -1046,9 +1053,6 @@ ol.oc-rows {
 .oc-compact-group > :first-child {
   min-inline-size: 0;
 }
-.oc-row-section > button[aria-expanded]:has(.oc-compact-group)::before {
-  background: color-mix(in srgb, var(--color-background-muted) 70%, transparent);
-}
 .oc-compact-group > .astryx-text:first-child {
   font-size: var(--oc-text-meta-size);
   line-height: var(--text-body-leading);
@@ -1277,10 +1281,9 @@ ol.oc-rows {
   padding: var(--spacing-1) var(--spacing-2);
   border-radius: var(--radius-element);
   color: var(--color-text-primary);
-  background: var(--color-background-muted);
-  font-size: var(--oc-text-meta-size);
-  line-height: var(--oc-text-meta-leading);
-  font-weight: var(--font-weight-medium);
+  font-size: var(--oc-text-row-size);
+  line-height: var(--oc-text-row-leading);
+  font-weight: var(--font-weight-semibold);
 }
 
 .oc-group-band-slot {
@@ -1612,8 +1615,10 @@ ol.oc-rows {
   --text-supporting-leading: var(--oc-text-meta-leading);
 }
 
-/* The row's title: body size, medium weight, primary ink (tables spec), so it reads apart from the meta line under it. */
+/* The row's title: one step over the body text (15 / 22), medium weight, primary ink, so a list reads by its titles. */
 .oc-list-row-title {
+  --text-body-size: var(--oc-text-row-size);
+  --text-body-leading: var(--oc-text-row-leading);
   flex: 1 1 auto;
   min-inline-size: 0;
   overflow-wrap: break-word;
@@ -1893,11 +1898,11 @@ ol.oc-rows {
   --oc-row-column-size: 18rem;
 }
 
-/* The status keeps one width down the list, so the facts before it line up: two words by default. */
+/* The status keeps one width and one left edge down the list, so chips read as a column: two words by default. */
 .oc-list-row-head[data-oc-row-columns] > .oc-list-row-status {
   inline-size: 9rem;
   flex-wrap: nowrap;
-  justify-content: flex-end;
+  justify-content: flex-start;
   white-space: nowrap;
 }
 
@@ -2160,11 +2165,9 @@ button.oc-list-row-trigger {
 }
 
 /*
- * RowSection (Linear's group headers, product owner 18 Dec 2026: Linear is the design reference): the trigger is a
- * filled bar with no line under it: the chevron, the group's label (medium) and its count (secondary, tabular) on a
- * rounded muted fill, drawn behind it in the place a row's fill has (`--oc-row-reach`, `--oc-row-inset`); hover lays
- * the hover overlay over it. On the page the bar is as wide as the content column and its chevron sits `--spacing-3`
- * inside, where the rows' text starts.
+ * RowSection: a group's heading stands on the page's ground, with no bar and no line (product owner, 22 Dec 2026): the
+ * chevron, the group's label (15 px semibold) and its count (secondary, tabular). Only the pointer fills it, in the
+ * place a row's fill has (`--oc-row-reach`, `--oc-row-inset`), so the heading leads by weight and space.
  */
 .oc-row-section > button[aria-expanded] {
   position: relative;
@@ -2186,7 +2189,6 @@ button.oc-list-row-trigger {
   inset-inline: calc(-1 * var(--oc-row-reach, 0px));
   z-index: -1;
   border-radius: var(--radius-element);
-  background-color: var(--color-background-muted);
   pointer-events: none;
   transition: background-color var(--duration-fast) var(--ease-standard);
 }
@@ -2213,7 +2215,9 @@ button.oc-list-row-trigger {
 }
 
 .oc-row-section > button[aria-expanded] .astryx-text:first-child {
-  font-weight: var(--font-weight-medium);
+  font-size: var(--oc-text-row-size);
+  line-height: var(--oc-text-row-leading);
+  font-weight: var(--font-weight-semibold);
 }
 
 /* Share the band without putting a second button inside the collapse trigger. */

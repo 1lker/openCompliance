@@ -2,7 +2,7 @@
 
 Usage: python3 pair.py <shots dir> <out dir>
 Each side is scaled to 900 px wide (450 px for widths under 600), before on the left, after on the right,
-with a 4 px grey gap. Needs Pillow (pip install pillow).
+with a 4 px grey gap. The shorter side ends in the same grey, so nothing is cut off the longer one. Needs Pillow (pip install pillow).
 """
 import pathlib
 import re
@@ -23,10 +23,10 @@ for before in sorted(shots.glob("before-*.png")):
     for path in (before, after):
         image = Image.open(path).convert("RGB")
         sides.append(image.resize((side, round(image.height * side / image.width))))
-    height = min(image.height for image in sides)
+    height = max(image.height for image in sides)
     pair = Image.new("RGB", (side * 2 + 4, height), (200, 200, 200))
-    pair.paste(sides[0].crop((0, 0, side, height)), (0, 0))
-    pair.paste(sides[1].crop((0, 0, side, height)), (side + 4, 0))
+    pair.paste(sides[0], (0, 0))
+    pair.paste(sides[1], (side + 4, 0))
     target = out / ("pair-" + before.name[len("before-"):])
     pair.save(target, optimize=True)
     print(target, pair.size)

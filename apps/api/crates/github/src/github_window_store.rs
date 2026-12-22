@@ -99,6 +99,44 @@ async fn inspect_window(
             }),
         ));
     }
+    // A window that Run now recorded in parts has no run of its own range: asking for it again
+    // replays the parts, so a person who retries after a lost answer sees what was recorded.
+    if checkpoint.is_some_and(|checkpoint| window.range.end <= checkpoint) {
+        let (covered, check_ids): (bool, Vec<String>) = sqlx::query_as(
+            "WITH parts AS (
+                SELECT window_from, window_until, check_ids FROM github_collection_runs
+                WHERE workspace_id = $1 AND installation_id = $2::text::numeric
+                  AND repository_id = $3::text::numeric AND failure IS NULL
+                  AND window_from >= $4 AND window_until <= $5
+             )
+             SELECT
+                coalesce(EXISTS (SELECT FROM parts WHERE window_from = $4)
+                    AND EXISTS (SELECT FROM parts WHERE window_until = $5)
+                    AND (SELECT sum(window_until - window_from) FROM parts) = $5 - $4, false),
+                coalesce((SELECT array_agg(id ORDER BY window_from, position)
+                          FROM parts, unnest(check_ids) WITH ORDINALITY AS part(id, position)),
+                         '{}')",
+        )
+        .bind(workspace)
+        .bind(installation_id)
+        .bind(repository_id)
+        .bind(window.range.start)
+        .bind(window.range.end)
+        .fetch_one(&mut **transaction)
+        .await?;
+        if covered {
+            return Ok((
+                checkpoint,
+                Some(WindowOutcome {
+                    complete: true,
+                    checkpoint,
+                    captured: check_ids.len(),
+                    check_ids,
+                    failure: None,
+                }),
+            ));
+        }
+    }
     if let Some(required_start) = checkpoint.or(window.first_start)
         && window.range.start != required_start
     {

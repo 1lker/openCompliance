@@ -303,6 +303,7 @@
     "digitalocean_schedule_configured": "Zeitplan für DigitalOcean aktualisiert",
     "document_access_denied": "Zugriff auf Dokument verweigert",
     "document_downloaded": "Dokument heruntergeladen",
+    "document_viewed": "Dokument angesehen",
     "document_uploaded": "Dokument hochgeladen",
     "dsr_anonymised": "Betroffenenanfrage anonymisiert",
     "dsr_clock_paused": "Fristlauf für Betroffenenanfrage ausgesetzt",
