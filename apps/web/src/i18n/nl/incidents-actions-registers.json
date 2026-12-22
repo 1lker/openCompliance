@@ -100,7 +100,6 @@
   "awsRegion": "Regio",
   "awsResourceType": "Resourcetype",
   "awsOwnerValue": "Owner-tag: {{owner}}",
-  "awsUnowned": "Zonder eigenaar",
   "awsOwnerTag": "Owner-tag",
   "awsTags": "AWS-tags",
   "awsResourceId": "Resource-ID",

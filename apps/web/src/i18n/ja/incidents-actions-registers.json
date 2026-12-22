@@ -100,7 +100,6 @@
   "awsRegion": "リージョン",
   "awsResourceType": "リソースの種類",
   "awsOwnerValue": "Owner タグ: {{owner}}",
-  "awsUnowned": "責任者なし",
   "awsOwnerTag": "Owner タグ",
   "awsTags": "AWS タグ",
   "awsResourceId": "リソース ID",
