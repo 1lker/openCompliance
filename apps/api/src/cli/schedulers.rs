@@ -18,9 +18,9 @@ use crate::{
     google_cloud, google_routes, google_schedule, handoff_package, intune, jamf_pro, jira,
     jumpcloud_connector, kandji, knowbe4, linear, microsoft_defender_endpoint,
     mongodb_atlas_connector, netlify, notifications, offboarding, okta_connector, onepassword,
-    ops_metrics, pagerduty_connector, personio, platform_migration, qualys_vmdr, render_connector,
-    rippling, sentinelone, signin_throttle, slack_connector, snowflake, snyk, sophos_central,
-    supabase, tailscale, tenable_vm, test_owners, vercel,
+    ops_metrics, pagerduty_connector, people_source, personio, platform_migration, qualys_vmdr,
+    render_connector, rippling, sentinelone, signin_throttle, slack_connector, snowflake, snyk,
+    sophos_central, supabase, tailscale, tenable_vm, test_owners, vercel,
 };
 use crate::{
     anthropic, clerk, confluence, doppler, kubernetes, notion, oci, openai, posthog, sentry,
@@ -258,6 +258,16 @@ pub(super) async fn start_and_layer(
     let okta_schedule = okta
         .clone()
         .map(|config| tokio::spawn(okta_connector::schedule(state.pool.clone(), config)));
+    let people_source_schedule = background.then(|| {
+        tokio::spawn(people_source::schedule::run(
+            state.clone(),
+            people_source::Directories {
+                google: google.clone(),
+                okta: okta.clone(),
+                entra: entra.clone(),
+            },
+        ))
+    });
     let rippling_schedule = rippling
         .clone()
         .map(|config| tokio::spawn(rippling::schedule(state.pool.clone(), config)));
@@ -863,6 +873,7 @@ pub(super) async fn start_and_layer(
         custom_tests,
         failing_tests,
         overdue_offboarding,
+        people_source_schedule,
         overdue_access_reviews,
         access_review_schedule,
         receipt_cleanup,

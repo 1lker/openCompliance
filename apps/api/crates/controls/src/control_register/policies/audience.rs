@@ -2,7 +2,7 @@
 //! named groups with history-preserving memberships, joiner propagation, leaver closure,
 //! and directory or policy-scoped exclusions (IAN-63).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use axum::{
     Json,
@@ -13,7 +13,10 @@ use axum::{
     http::{HeaderMap, StatusCode},
 };
 use chrono::{DateTime, NaiveDate, Utc};
-use open_compliance_connectors::hr_roster::{self, Status as HrStatus};
+use open_compliance_connectors::{
+    hr_roster::{self, Status as HrStatus},
+    people_source,
+};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection};
 use utoipa::{IntoParams, ToSchema};
@@ -597,7 +600,7 @@ struct WorkspaceMemberProfileRow {
     deactivated_at: Option<DateTime<Utc>>,
 }
 
-async fn close_open_departure_in_tx(
+pub(crate) async fn close_open_departure_in_tx(
     connection: &mut PgConnection,
     workspace_id: &str,
     person_id: i64,
@@ -928,7 +931,7 @@ async fn load_person(
     hydrated.pop().ok_or_else(not_found)
 }
 
-async fn close_person_as_leaver_in_tx(
+pub(crate) async fn close_person_as_leaver_in_tx(
     connection: &mut PgConnection,
     workspace_id: &str,
     person_id: i64,
@@ -1364,6 +1367,257 @@ pub async fn create_person(
     ))
 }
 
+/// The external references of people who came from a roster: the provider's name, a colon and its
+/// own ID of the person.
+pub(crate) const ROSTER_REF_PATTERN: &str =
+    "^(rippling|bamboohr|deel|personio|google_workspace|okta|entra):";
+
+/// What applying a people roster changed in the directory.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct AppliedRoster {
+    pub(crate) added: i64,
+    pub(crate) updated: i64,
+    pub(crate) left: i64,
+}
+
+/// Brings the directory in line with a complete roster, or with the people `only` names by their
+/// ID in the source. It adds people who work here and closes those who left; a person it does not
+/// list is left as they are. When the source changed, a person who came from the earlier one now
+/// names the new one.
+pub(crate) async fn apply_roster_people_in_tx(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    actor_member_id: Option<&str>,
+    recorded: &hr_roster::Recorded,
+    only: Option<&BTreeSet<String>>,
+    today: NaiveDate,
+) -> Result<AppliedRoster, AppError> {
+    let mut applied = AppliedRoster::default();
+    let from_directory = people_source::is_provider(recorded.provider);
+    let roster_providers: Vec<&str> = recorded
+        .providers()
+        .into_iter()
+        .map(|provider| provider.as_str())
+        .collect();
+    // An HR roster carries no names. An identity provider's list does, with the day each account
+    // was created, which stands in for the day a person joined when the directory has no hire date.
+    let listed_accounts: BTreeMap<String, people_source::Account> = if from_directory {
+        people_source::accounts(&mut *connection, workspace_id, recorded.provider)
+            .await
+            .map_err(errors::database_unavailable)?
+            .into_iter()
+            .map(|account| (account.account_id.clone(), account))
+            .collect()
+    } else {
+        BTreeMap::new()
+    };
+    let clean_external_ref = |raw: &str| -> String {
+        raw.trim()
+            .chars()
+            .filter(|ch| !ch.is_control())
+            .take(EXTERNAL_REF_MAX)
+            .collect()
+    };
+    let mut people: Vec<&hr_roster::Person> = recorded.roster.people.iter().collect();
+    if from_directory {
+        // Leavers first, so someone who was given a leaver's address is not taken for them.
+        people.sort_by_key(|person| person.status != HrStatus::Leaver);
+    }
+    for hr_person in people {
+        if only.is_some_and(|only| !only.contains(&hr_person.id)) {
+            continue;
+        }
+        let listed = listed_accounts.get(hr_person.id.as_str());
+        let listed_name = listed
+            .and_then(|account| account.display_name.as_deref())
+            .and_then(|raw| validation::single_line_text(raw, limits::TITLE_MAX));
+        let clean_id: String = hr_person
+            .id
+            .trim()
+            .chars()
+            .filter(|ch| !ch.is_control())
+            .collect();
+        if clean_id.is_empty() {
+            continue;
+        }
+        let ext_ref = clean_external_ref(&hr_person.source_external_ref(recorded.provider));
+        if ext_ref.is_empty() {
+            continue;
+        }
+        let mut candidate_refs = vec![ext_ref.clone()];
+        for source in &hr_person.sources {
+            let source_id: String = source
+                .person_id
+                .trim()
+                .chars()
+                .filter(|ch| !ch.is_control())
+                .collect();
+            if source_id.is_empty() {
+                continue;
+            }
+            let candidate =
+                clean_external_ref(&format!("{}:{source_id}", source.provider.as_str()));
+            if !candidate.is_empty() && !candidate_refs.contains(&candidate) {
+                candidate_refs.push(candidate);
+            }
+        }
+        let email = hr_person
+            .work_email
+            .as_deref()
+            .and_then(|raw| validation::single_line_text(raw, limits::EMAIL_MAX));
+        let dept = hr_person
+            .department
+            .as_deref()
+            .and_then(|raw| validation::single_line_text(raw, limits::TITLE_MAX));
+
+        let matched: Option<(i64, bool)> = sqlx::query_as(
+            "SELECT id, active FROM policy_directory_people
+             WHERE workspace_id = $1 AND external_ref = ANY($2)
+             ORDER BY active DESC, (external_ref = $3) DESC, id ASC
+             LIMIT 1",
+        )
+        .bind(workspace_id)
+        .bind(&candidate_refs)
+        .bind(&ext_ref)
+        .fetch_optional(&mut *connection)
+        .await
+        .map_err(errors::database_unavailable)?;
+
+        let matched = match matched {
+            Some(found) => Some(found),
+            // Someone else has the leaver's address now, so whoever it finds may be them.
+            None if hr_person.status == HrStatus::Leaver
+                && listed.is_some_and(|account| {
+                    people_source::address_held_elsewhere(listed_accounts.values(), account)
+                }) =>
+            {
+                None
+            }
+            None => {
+                if let Some(ref em) = email {
+                    // An identity provider can give a leaver's address to a new account. Its
+                    // person is then not the leaver, and the leaver's old account does not close
+                    // the person of the new one.
+                    let by_email: Vec<(i64, bool)> = sqlx::query_as(
+                        "SELECT id, active FROM policy_directory_people
+                         WHERE workspace_id = $1 AND lower(email) = lower($2)
+                           AND (NOT $3 OR CASE WHEN $4
+                                THEN split_part(COALESCE(external_ref, ''), ':', 1) <> $5
+                                ELSE active END)
+                         LIMIT 2",
+                    )
+                    .bind(workspace_id)
+                    .bind(em)
+                    .bind(from_directory)
+                    .bind(hr_person.status == HrStatus::Leaver)
+                    .bind(recorded.provider.as_str())
+                    .fetch_all(&mut *connection)
+                    .await
+                    .map_err(errors::database_unavailable)?;
+                    if by_email.len() == 1 {
+                        Some(by_email[0])
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
+            }
+        };
+
+        match hr_person.status {
+            HrStatus::Active => {
+                if let Some((person_id, _was_active)) = matched {
+                    sqlx::query(
+                        "UPDATE policy_directory_people
+                         SET external_ref = CASE
+                                                 WHEN external_ref IS NULL
+                                                   OR (external_ref ~ $6
+                                                       AND split_part(external_ref, ':', 1) <> ALL($7))
+                                                 THEN $3 ELSE external_ref END,
+                                         display_name = CASE
+                                                 WHEN $8::text IS NOT NULL AND member_id IS NULL
+                                                  AND (external_ref = $3
+                                                       OR lower(display_name) = lower(email))
+                                                 THEN $8 ELSE display_name END,
+                             email = COALESCE($4, email),
+                             department = COALESCE($5, department),
+                             updated_at = statement_timestamp()
+                         WHERE workspace_id = $1 AND id = $2",
+                    )
+                    .bind(workspace_id)
+                    .bind(person_id)
+                    .bind(&ext_ref)
+                    .bind(&email)
+                    .bind(&dept)
+                    .bind(ROSTER_REF_PATTERN)
+                    .bind(&roster_providers)
+                    .bind(&listed_name)
+                    .execute(&mut *connection)
+                    .await
+                    .map_err(errors::database_unavailable)?;
+                    applied.updated += 1;
+                } else {
+                    let display: String = listed_name
+                        .as_deref()
+                        .or(email.as_deref())
+                        .unwrap_or(clean_id.as_str())
+                        .chars()
+                        .take(limits::TITLE_MAX)
+                        .collect();
+                    let display = if display.is_empty() {
+                        ext_ref.chars().take(limits::TITLE_MAX).collect()
+                    } else {
+                        display
+                    };
+                    let joined = hr_person
+                        .start_date
+                        .or(listed.and_then(|account| account.created_on))
+                        .and_then(|day| validate_calendar_date(day).ok())
+                        .unwrap_or(today);
+                    sqlx::query(
+                        "INSERT INTO policy_directory_people
+                             (workspace_id, external_ref, display_name, email, department, active, joined_on)
+                         VALUES ($1, $2, $3, $4, $5, true, $6)
+                         ON CONFLICT (workspace_id, external_ref) WHERE external_ref IS NOT NULL DO NOTHING",
+                    )
+                    .bind(workspace_id)
+                    .bind(&ext_ref)
+                    .bind(&display)
+                    .bind(&email)
+                    .bind(&dept)
+                    .bind(joined)
+                    .execute(&mut *connection)
+                    .await
+                    .map_err(errors::database_unavailable)?;
+                    applied.added += 1;
+                }
+            }
+            HrStatus::Leaver => {
+                if let Some((person_id, true)) = matched {
+                    let left_on = hr_person
+                        .end_date
+                        .and_then(|day| validate_calendar_date(day).ok())
+                        .unwrap_or(today);
+                    close_person_as_leaver_in_tx(
+                        connection,
+                        workspace_id,
+                        person_id,
+                        left_on,
+                        None,
+                        LEFT_WORKSPACE_REASON,
+                        actor_member_id,
+                    )
+                    .await?;
+                    applied.left += 1;
+                }
+            }
+            HrStatus::NotStarted | HrStatus::Other => {}
+        }
+    }
+    Ok(applied)
+}
+
 #[utoipa::path(
     post,
     path = "/api/program/policy-audience/people/sync",
@@ -1514,167 +1768,18 @@ pub async fn sync_people(
                     detail: conflict.detail(),
                 })
                 .collect();
-            let clean_external_ref = |raw: &str| -> String {
-                raw.trim()
-                    .chars()
-                    .filter(|ch| !ch.is_control())
-                    .take(EXTERNAL_REF_MAX)
-                    .collect()
-            };
-            for hr_person in &recorded.roster.people {
-                let clean_id: String = hr_person
-                    .id
-                    .trim()
-                    .chars()
-                    .filter(|ch| !ch.is_control())
-                    .collect();
-                if clean_id.is_empty() {
-                    continue;
-                }
-                let ext_ref = clean_external_ref(&hr_person.source_external_ref(recorded.provider));
-                if ext_ref.is_empty() {
-                    continue;
-                }
-                let mut candidate_refs = vec![ext_ref.clone()];
-                for source in &hr_person.sources {
-                    let source_id: String = source
-                        .person_id
-                        .trim()
-                        .chars()
-                        .filter(|ch| !ch.is_control())
-                        .collect();
-                    if source_id.is_empty() {
-                        continue;
-                    }
-                    let candidate =
-                        clean_external_ref(&format!("{}:{source_id}", source.provider.as_str()));
-                    if !candidate.is_empty() && !candidate_refs.contains(&candidate) {
-                        candidate_refs.push(candidate);
-                    }
-                }
-                let email = hr_person
-                    .work_email
-                    .as_deref()
-                    .and_then(|raw| validation::single_line_text(raw, limits::EMAIL_MAX));
-                let dept = hr_person
-                    .department
-                    .as_deref()
-                    .and_then(|raw| validation::single_line_text(raw, limits::TITLE_MAX));
-
-                let matched: Option<(i64, bool)> = sqlx::query_as(
-                    "SELECT id, active FROM policy_directory_people
-                     WHERE workspace_id = $1 AND external_ref = ANY($2)
-                     ORDER BY active DESC, (external_ref = $3) DESC, id ASC
-                     LIMIT 1",
-                )
-                .bind(&member.workspace_id)
-                .bind(&candidate_refs)
-                .bind(&ext_ref)
-                .fetch_optional(&mut *tx)
-                .await
-                .map_err(errors::database_unavailable)?;
-
-                let matched = match matched {
-                    Some(found) => Some(found),
-                    None => {
-                        if let Some(ref em) = email {
-                            let by_email: Vec<(i64, bool)> = sqlx::query_as(
-                                "SELECT id, active FROM policy_directory_people
-                                 WHERE workspace_id = $1 AND lower(email) = lower($2)
-                                 LIMIT 2",
-                            )
-                            .bind(&member.workspace_id)
-                            .bind(em)
-                            .fetch_all(&mut *tx)
-                            .await
-                            .map_err(errors::database_unavailable)?;
-                            if by_email.len() == 1 {
-                                Some(by_email[0])
-                            } else {
-                                None
-                            }
-                        } else {
-                            None
-                        }
-                    }
-                };
-
-                match hr_person.status {
-                    HrStatus::Active => {
-                        if let Some((person_id, _was_active)) = matched {
-                            sqlx::query(
-                                "UPDATE policy_directory_people
-                                 SET external_ref = COALESCE(external_ref, $3),
-                                     email = COALESCE($4, email),
-                                     department = COALESCE($5, department),
-                                     updated_at = statement_timestamp()
-                                 WHERE workspace_id = $1 AND id = $2",
-                            )
-                            .bind(&member.workspace_id)
-                            .bind(person_id)
-                            .bind(&ext_ref)
-                            .bind(&email)
-                            .bind(&dept)
-                            .execute(&mut *tx)
-                            .await
-                            .map_err(errors::database_unavailable)?;
-                            updated_count += 1;
-                        } else {
-                            let display: String = email
-                                .as_deref()
-                                .unwrap_or(clean_id.as_str())
-                                .chars()
-                                .take(limits::TITLE_MAX)
-                                .collect();
-                            let display = if display.is_empty() {
-                                ext_ref.chars().take(limits::TITLE_MAX).collect()
-                            } else {
-                                display
-                            };
-                            let joined = hr_person
-                                .start_date
-                                .and_then(|day| validate_calendar_date(day).ok())
-                                .unwrap_or(today);
-                            sqlx::query(
-                                "INSERT INTO policy_directory_people
-                                     (workspace_id, external_ref, display_name, email, department, active, joined_on)
-                                 VALUES ($1, $2, $3, $4, $5, true, $6)
-                                 ON CONFLICT (workspace_id, external_ref) WHERE external_ref IS NOT NULL DO NOTHING",
-                            )
-                            .bind(&member.workspace_id)
-                            .bind(&ext_ref)
-                            .bind(&display)
-                            .bind(&email)
-                            .bind(&dept)
-                            .bind(joined)
-                            .execute(&mut *tx)
-                            .await
-                            .map_err(errors::database_unavailable)?;
-                            added_count += 1;
-                        }
-                    }
-                    HrStatus::Leaver => {
-                        if let Some((person_id, true)) = matched {
-                            let left_on = hr_person
-                                .end_date
-                                .and_then(|day| validate_calendar_date(day).ok())
-                                .unwrap_or(today);
-                            close_person_as_leaver_in_tx(
-                                &mut tx,
-                                &member.workspace_id,
-                                person_id,
-                                left_on,
-                                None,
-                                LEFT_WORKSPACE_REASON,
-                                Some(&member.member_id),
-                            )
-                            .await?;
-                            leavers_closed_count += 1;
-                        }
-                    }
-                    HrStatus::NotStarted | HrStatus::Other => {}
-                }
-            }
+            let applied = apply_roster_people_in_tx(
+                &mut tx,
+                &member.workspace_id,
+                Some(&member.member_id),
+                &recorded,
+                None,
+                today,
+            )
+            .await?;
+            added_count += applied.added;
+            updated_count += applied.updated;
+            leavers_closed_count += applied.left;
         }
         hr_roster::Latest::None | hr_roster::Latest::One(_) | hr_roster::Latest::Multiple(_) => {}
     }
@@ -1833,6 +1938,16 @@ pub async fn mark_person_left(
     } else {
         0
     };
+    // Answers the same question for the person's account in the source of people, so nobody is
+    // asked twice.
+    crate::people_source::record_person_left(
+        &mut tx,
+        &member.workspace_id,
+        person_id,
+        input_left_on.unwrap_or(today),
+        &member.member_id,
+    )
+    .await?;
 
     let person = load_person(&mut tx, &member.workspace_id, person_id).await?;
     let response_json = serde_json::to_value(SavedLeaverResponse {
@@ -2331,6 +2446,97 @@ pub async fn list_exclusions(
     }))
 }
 
+/// Takes a person out of one policy's counts, or of all with no `policy_id`, and closes what they
+/// have not answered. Returns the exclusion and how many requests it closed.
+pub(crate) async fn exclude_person_in_tx(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    actor_member_id: &str,
+    person_id: i64,
+    policy_id: Option<i64>,
+    reason: &str,
+) -> Result<(i64, i64), AppError> {
+    let (exclusion_id, excluded_at): (i64, DateTime<Utc>) = sqlx::query_as(
+        "INSERT INTO policy_directory_exclusions
+             (workspace_id, person_id, policy_id, reason, excluded_by_member_id)
+         VALUES ($1, $2, $3, $4, $5)
+         RETURNING id, excluded_at",
+    )
+    .bind(workspace_id)
+    .bind(person_id)
+    .bind(policy_id)
+    .bind(reason)
+    .bind(actor_member_id)
+    .fetch_one(&mut *connection)
+    .await
+    .map_err(errors::database_input)?;
+
+    let excluded_recipients: Vec<(i64, i64, Option<i64>)> = sqlx::query_as(
+        "WITH targets AS (
+             SELECT r.id
+             FROM policy_distribution_recipients r
+             WHERE r.workspace_id = $1
+               AND r.person_id = $2
+               AND ($3::bigint IS NULL OR r.policy_id = $3)
+               AND r.acknowledged_at IS NULL
+               AND r.closed_state IS NULL
+               AND EXISTS (
+                   SELECT 1 FROM policy_distribution_rounds rd
+                   WHERE (rd.workspace_id, rd.id) = (r.workspace_id, r.round_id)
+                     AND rd.closed_at IS NULL
+               )
+             ORDER BY r.id
+             FOR UPDATE
+         )
+         UPDATE policy_distribution_recipients r
+         SET closed_state = 'excluded',
+             closed_cause = 'excluded',
+             closed_reason = $4,
+             closed_at = $5,
+             closed_by_member_id = $6
+         FROM targets
+         WHERE r.workspace_id = $1
+           AND r.id = targets.id
+         RETURNING r.id, r.round_id, r.assignment_id",
+    )
+    .bind(workspace_id)
+    .bind(person_id)
+    .bind(policy_id)
+    .bind(reason)
+    .bind(excluded_at)
+    .bind(actor_member_id)
+    .fetch_all(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+
+    for &(recipient_id, round_id, assignment_id) in &excluded_recipients {
+        if let Some(aid) = assignment_id {
+            distribution::delete_unacknowledged_grant_for_assignment_in_tx(
+                connection,
+                workspace_id,
+                aid,
+            )
+            .await?;
+        }
+        sqlx::query(
+            "INSERT INTO policy_distribution_events
+                 (workspace_id, round_id, recipient_id, kind, detail, actor_member_id, recorded_at)
+             VALUES ($1, $2, $3, 'recipient_excluded', $4, $5, $6)",
+        )
+        .bind(workspace_id)
+        .bind(round_id)
+        .bind(recipient_id)
+        .bind(reason)
+        .bind(actor_member_id)
+        .bind(excluded_at)
+        .execute(&mut *connection)
+        .await
+        .map_err(errors::database_unavailable)?;
+    }
+
+    Ok((exclusion_id, excluded_recipients.len() as i64))
+}
+
 #[utoipa::path(
     post,
     path = "/api/program/policy-audience/exclusions",
@@ -2464,83 +2670,15 @@ pub async fn create_exclusion(
         return Err(errors::conflict(ErrorCode::PolicyExclusionAlreadyActive));
     }
 
-    let (exclusion_id, excluded_at): (i64, DateTime<Utc>) = sqlx::query_as(
-        "INSERT INTO policy_directory_exclusions
-             (workspace_id, person_id, policy_id, reason, excluded_by_member_id)
-         VALUES ($1, $2, $3, $4, $5)
-         RETURNING id, excluded_at",
+    let (exclusion_id, affected_recipients_count) = exclude_person_in_tx(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+        person_id,
+        policy_id,
+        &reason,
     )
-    .bind(&member.workspace_id)
-    .bind(person_id)
-    .bind(policy_id)
-    .bind(&reason)
-    .bind(&member.member_id)
-    .fetch_one(&mut *tx)
-    .await
-    .map_err(errors::database_input)?;
-
-    let excluded_recipients: Vec<(i64, i64, Option<i64>)> = sqlx::query_as(
-        "WITH targets AS (
-             SELECT r.id
-             FROM policy_distribution_recipients r
-             WHERE r.workspace_id = $1
-               AND r.person_id = $2
-               AND ($3::bigint IS NULL OR r.policy_id = $3)
-               AND r.acknowledged_at IS NULL
-               AND r.closed_state IS NULL
-               AND EXISTS (
-                   SELECT 1 FROM policy_distribution_rounds rd
-                   WHERE (rd.workspace_id, rd.id) = (r.workspace_id, r.round_id)
-                     AND rd.closed_at IS NULL
-               )
-             ORDER BY r.id
-             FOR UPDATE
-         )
-         UPDATE policy_distribution_recipients r
-         SET closed_state = 'excluded',
-             closed_cause = 'excluded',
-             closed_reason = $4,
-             closed_at = $5,
-             closed_by_member_id = $6
-         FROM targets
-         WHERE r.workspace_id = $1
-           AND r.id = targets.id
-         RETURNING r.id, r.round_id, r.assignment_id",
-    )
-    .bind(&member.workspace_id)
-    .bind(person_id)
-    .bind(policy_id)
-    .bind(&reason)
-    .bind(excluded_at)
-    .bind(&member.member_id)
-    .fetch_all(&mut *tx)
-    .await
-    .map_err(errors::database_unavailable)?;
-
-    for &(recipient_id, round_id, assignment_id) in &excluded_recipients {
-        if let Some(aid) = assignment_id {
-            distribution::delete_unacknowledged_grant_for_assignment_in_tx(
-                &mut tx,
-                &member.workspace_id,
-                aid,
-            )
-            .await?;
-        }
-        sqlx::query(
-            "INSERT INTO policy_distribution_events
-                 (workspace_id, round_id, recipient_id, kind, detail, actor_member_id, recorded_at)
-             VALUES ($1, $2, $3, 'recipient_excluded', $4, $5, $6)",
-        )
-        .bind(&member.workspace_id)
-        .bind(round_id)
-        .bind(recipient_id)
-        .bind(&reason)
-        .bind(&member.member_id)
-        .bind(excluded_at)
-        .execute(&mut *tx)
-        .await
-        .map_err(errors::database_unavailable)?;
-    }
+    .await?;
 
     record_optional_policy_event(
         &mut tx,
@@ -2551,7 +2689,6 @@ pub async fn create_exclusion(
     .await?;
 
     let exclusion = load_exclusion(&mut tx, &member.workspace_id, exclusion_id).await?;
-    let affected_recipients_count = excluded_recipients.len() as i64;
     let response_json = serde_json::to_value(SavedExclusionResponse {
         exclusion: exclusion.clone(),
         affected_recipients_count,
@@ -2577,6 +2714,127 @@ pub async fn create_exclusion(
             affected_recipients_count,
         }),
     ))
+}
+
+/// Ends an exclusion and asks the person again for what it had closed in the open rounds. Returns
+/// how many requests it opened.
+pub(crate) async fn end_exclusion_in_tx(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    actor_member_id: &str,
+    exclusion_id: i64,
+    person_id: i64,
+    policy_id: Option<i64>,
+) -> Result<i64, AppError> {
+    let mut reopened_count: i64 = 0;
+    let ended_at: DateTime<Utc> = sqlx::query_scalar(
+        "UPDATE policy_directory_exclusions
+             SET ended_at = statement_timestamp(),
+                 ended_by_member_id = $3
+             WHERE workspace_id = $1 AND id = $2
+             RETURNING ended_at",
+    )
+    .bind(workspace_id)
+    .bind(exclusion_id)
+    .bind(actor_member_id)
+    .fetch_one(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+
+    let candidates = sqlx::query_as::<_, ReopenRecipientRow>(
+        "SELECT r.id AS recipient_id, r.round_id, r.policy_id, r.revision,
+                    active.active_revision, rd.revision_digest, r.due_on,
+                    p.member_id, r.assignment_id
+             FROM policy_distribution_recipients r
+             JOIN policy_distribution_rounds rd
+               ON (rd.workspace_id, rd.id) = (r.workspace_id, r.round_id)
+             JOIN policy_distribution_active_rounds active
+               ON (active.workspace_id, active.round_id) = (rd.workspace_id, rd.id)
+             JOIN policy_directory_people p
+               ON (p.workspace_id, p.id) = (r.workspace_id, r.person_id)
+             WHERE r.workspace_id = $1
+               AND r.person_id = $2
+               AND ($3::bigint IS NULL OR r.policy_id = $3)
+               AND r.closed_state = 'excluded'
+               AND r.acknowledged_at IS NULL
+               AND p.active = true
+               AND NOT EXISTS (
+                   SELECT 1 FROM policy_directory_exclusions other
+                   WHERE other.workspace_id = r.workspace_id
+                     AND other.person_id = r.person_id
+                     AND other.ended_at IS NULL
+                     AND (other.policy_id IS NULL OR other.policy_id = r.policy_id)
+               )
+             FOR UPDATE OF r",
+    )
+    .bind(workspace_id)
+    .bind(person_id)
+    .bind(policy_id)
+    .fetch_all(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+
+    for rec in candidates {
+        sqlx::query(
+            "UPDATE policy_distribution_recipients
+                 SET closed_state = NULL,
+                     closed_cause = NULL,
+                     closed_reason = NULL,
+                     closed_at = NULL,
+                     closed_by_member_id = NULL,
+                     member_id = COALESCE($3, member_id)
+                 WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(workspace_id)
+        .bind(rec.recipient_id)
+        .bind(&rec.member_id)
+        .execute(&mut *connection)
+        .await
+        .map_err(errors::database_unavailable)?;
+
+        let active_digest = distribution::active_revision_digest_in_tx(
+            connection,
+            workspace_id,
+            rec.policy_id,
+            rec.revision,
+            rec.active_revision,
+            &rec.revision_digest,
+        )
+        .await?;
+
+        distribution::ensure_participant_assignment_for_recipient_in_tx(
+            connection,
+            workspace_id,
+            actor_member_id,
+            rec.round_id,
+            rec.policy_id,
+            rec.active_revision,
+            &active_digest,
+            rec.recipient_id,
+            rec.member_id.as_deref(),
+            rec.due_on,
+            rec.assignment_id,
+        )
+        .await?;
+
+        sqlx::query(
+                "INSERT INTO policy_distribution_events
+                     (workspace_id, round_id, recipient_id, kind, detail, actor_member_id, recorded_at)
+                 VALUES ($1, $2, $3, 'exclusion_lifted', $4, $5, $6)",
+            )
+            .bind(workspace_id)
+            .bind(rec.round_id)
+            .bind(rec.recipient_id)
+            .bind("Exclusion ended; acknowledgement required")
+            .bind(actor_member_id)
+            .bind(ended_at)
+            .execute(&mut *connection)
+            .await
+            .map_err(errors::database_unavailable)?;
+
+        reopened_count += 1;
+    }
+    Ok(reopened_count)
 }
 
 #[utoipa::path(
@@ -2649,116 +2907,19 @@ pub async fn end_exclusion(
         }));
     }
 
-    let mut reopened_count: i64 = 0;
-    if !already_ended {
-        let ended_at: DateTime<Utc> = sqlx::query_scalar(
-            "UPDATE policy_directory_exclusions
-             SET ended_at = statement_timestamp(),
-                 ended_by_member_id = $3
-             WHERE workspace_id = $1 AND id = $2
-             RETURNING ended_at",
+    let reopened_count = if already_ended {
+        0
+    } else {
+        end_exclusion_in_tx(
+            &mut tx,
+            &member.workspace_id,
+            &member.member_id,
+            exclusion_id,
+            person_id,
+            policy_id,
         )
-        .bind(&member.workspace_id)
-        .bind(exclusion_id)
-        .bind(&member.member_id)
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(errors::database_unavailable)?;
-
-        let candidates = sqlx::query_as::<_, ReopenRecipientRow>(
-            "SELECT r.id AS recipient_id, r.round_id, r.policy_id, r.revision,
-                    active.active_revision, rd.revision_digest, r.due_on,
-                    p.member_id, r.assignment_id
-             FROM policy_distribution_recipients r
-             JOIN policy_distribution_rounds rd
-               ON (rd.workspace_id, rd.id) = (r.workspace_id, r.round_id)
-             JOIN policy_distribution_active_rounds active
-               ON (active.workspace_id, active.round_id) = (rd.workspace_id, rd.id)
-             JOIN policy_directory_people p
-               ON (p.workspace_id, p.id) = (r.workspace_id, r.person_id)
-             WHERE r.workspace_id = $1
-               AND r.person_id = $2
-               AND ($3::bigint IS NULL OR r.policy_id = $3)
-               AND r.closed_state = 'excluded'
-               AND r.acknowledged_at IS NULL
-               AND p.active = true
-               AND NOT EXISTS (
-                   SELECT 1 FROM policy_directory_exclusions other
-                   WHERE other.workspace_id = r.workspace_id
-                     AND other.person_id = r.person_id
-                     AND other.ended_at IS NULL
-                     AND (other.policy_id IS NULL OR other.policy_id = r.policy_id)
-               )
-             FOR UPDATE OF r",
-        )
-        .bind(&member.workspace_id)
-        .bind(person_id)
-        .bind(policy_id)
-        .fetch_all(&mut *tx)
-        .await
-        .map_err(errors::database_unavailable)?;
-
-        for rec in candidates {
-            sqlx::query(
-                "UPDATE policy_distribution_recipients
-                 SET closed_state = NULL,
-                     closed_cause = NULL,
-                     closed_reason = NULL,
-                     closed_at = NULL,
-                     closed_by_member_id = NULL,
-                     member_id = COALESCE($3, member_id)
-                 WHERE workspace_id = $1 AND id = $2",
-            )
-            .bind(&member.workspace_id)
-            .bind(rec.recipient_id)
-            .bind(&rec.member_id)
-            .execute(&mut *tx)
-            .await
-            .map_err(errors::database_unavailable)?;
-
-            let active_digest = distribution::active_revision_digest_in_tx(
-                &mut tx,
-                &member.workspace_id,
-                rec.policy_id,
-                rec.revision,
-                rec.active_revision,
-                &rec.revision_digest,
-            )
-            .await?;
-
-            distribution::ensure_participant_assignment_for_recipient_in_tx(
-                &mut tx,
-                &member.workspace_id,
-                &member.member_id,
-                rec.round_id,
-                rec.policy_id,
-                rec.active_revision,
-                &active_digest,
-                rec.recipient_id,
-                rec.member_id.as_deref(),
-                rec.due_on,
-                rec.assignment_id,
-            )
-            .await?;
-
-            sqlx::query(
-                "INSERT INTO policy_distribution_events
-                     (workspace_id, round_id, recipient_id, kind, detail, actor_member_id, recorded_at)
-                 VALUES ($1, $2, $3, 'exclusion_lifted', $4, $5, $6)",
-            )
-            .bind(&member.workspace_id)
-            .bind(rec.round_id)
-            .bind(rec.recipient_id)
-            .bind("Exclusion ended; acknowledgement required")
-            .bind(&member.member_id)
-            .bind(ended_at)
-            .execute(&mut *tx)
-            .await
-            .map_err(errors::database_unavailable)?;
-
-            reopened_count += 1;
-        }
-    }
+        .await?
+    };
 
     let exclusion = load_exclusion(&mut tx, &member.workspace_id, exclusion_id).await?;
     let response_json = serde_json::to_value(SavedExclusionResponse {

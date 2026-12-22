@@ -596,6 +596,8 @@
     "recovery_code_used": "Inicio de sesión con un código de recuperación",
     "passkey_added": "Llave de acceso añadida",
     "passkey_removed": "Llave de acceso quitada",
+    "people_source_changed": "Origen de personas cambiado",
+    "people_source_decided": "Cuentas del origen de personas revisadas",
     "email_settings_saved": "Envío de correo configurado",
     "email_settings_removed": "Envío de correo eliminado",
     "password_reset_requested": "Enlace de restablecimiento de contraseña solicitado",

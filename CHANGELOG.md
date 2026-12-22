@@ -7,6 +7,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- People can come from Google Workspace, Okta or Microsoft Entra ID. Choose the source under **People**,
+  **Source**; it then replaces the connected HR systems, so there is one source at any time. Accounts that are
+  no person are left out and can be corrected, and a suspended or deleted account is a possible leaver until
+  someone confirms it. The connectors need no new permission
+  ([People from an identity provider](docs/connectors/people-joins-setup.md#people-from-an-identity-provider)). Upgrade applies migration
+  `0584_people_sources`.
 - Security questionnaires: **Suggest answers** now matches a question to an earlier answer or a policy in force
   that covers the same topics in other words or another language, shows which topics they share, and says when the
   answer is in another language than the question. It leaves out an answer that does not say how often, how long,

@@ -595,6 +595,8 @@
     "recovery_code_used": "復旧コードでサインイン",
     "passkey_added": "パスキーを追加",
     "passkey_removed": "パスキーを削除",
+    "people_source_changed": "ユーザー情報の取得元を変更",
+    "people_source_decided": "取得元のアカウントを確認",
     "email_settings_saved": "メール送信を設定",
     "email_settings_removed": "メール送信を削除",
     "password_reset_requested": "パスワード再設定リンクを依頼",
