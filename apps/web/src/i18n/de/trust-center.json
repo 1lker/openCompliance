@@ -231,7 +231,7 @@
     "hint": "Ihre Vorstellung und das Erscheinungsbild im öffentlichen Trust Center.",
     "heading": "Öffentliche Überschrift",
     "design": "Design",
-    "designHint": "Jedes Design zeigt dieselben Abschnitte. Nur die Position der Links und der Rahmen der Abschnitte unterscheiden sich.",
+    "designHint": "Jedes Design zeigt dieselben Abschnitte in derselben Reihenfolge. Nur Anordnung und Aussehen unterscheiden sich.",
     "accent": "Akzentfarbe",
     "colour": "Diese Farbe gilt auf der öffentlichen Seite für Schaltflächen, Links und Fokusrahmen.",
     "icon": "Favicon",
@@ -408,6 +408,8 @@
   "retry": "Erneut versuchen",
   "visibility": {
     "title": "Sichtbarkeit",
+    "sectionsTitle": "Abschnitte auf der Seite",
+    "intakeTitle": "Was Besucher senden können",
     "public": "Öffentliches Trust Center",
     "hidden": "Bei ausgeblendetem Trust Center bleiben private Links bis zum Ablauf oder Widerruf gültig.",
     "index": "Indexierung durch Suchmaschinen",

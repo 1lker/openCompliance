@@ -566,7 +566,7 @@
     "noDefault": "Kein Standardwert: Die veröffentlichte Quelle gibt für diese Einstellung keinen Wert an",
     "byOperatorOrigin": "Vom Operator festgelegt",
     "defaultValue": "Standard ({{source}}, {{version}})",
-    "ran": "Ausgeführt am <date/>",
+    "ran": "Ausgeführt <date/>",
     "filtered_one": "{{shown}} von {{total}} Test",
     "filtered_other": "{{shown}} von {{total}} Tests",
     "showing_one": "{{start}}–{{end}} von {{total}} Test",

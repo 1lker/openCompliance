@@ -63,7 +63,6 @@ pub const REPO_SANDBOX_UUID: &str = "{33333333-3333-3333-3333-333333333333}";
 
 pub const USER_ANA_UUID: &str = "{aaaa0001-0000-0000-0000-000000000001}";
 pub const USER_BEN_UUID: &str = "{bbbb0002-0000-0000-0000-000000000002}";
-pub const USER_CLEO_UUID: &str = "{cccc0003-0000-0000-0000-000000000003}";
 pub const USER_BOT_UUID: &str = "{dddd0004-0000-0000-0000-000000000004}";
 
 /// Synthetic workspace member stored by [`FakeBitbucket`] so unfiltered `/members` omits email
@@ -231,10 +230,6 @@ impl FakeBitbucket {
             .insert(bb_workspace.to_owned(), members);
     }
 
-    pub fn set_email_query_override(&self, page: Option<Page>) {
-        self.inner.lock().unwrap().email_query_override = page;
-    }
-
     /// Holds the next request whose path equals `path` until the returned `release` notify fires.
     pub fn hold_path(&self, path: &str) -> (Arc<Notify>, Arc<Notify>) {
         let reached = Arc::new(Notify::new());
@@ -247,10 +242,6 @@ impl FakeBitbucket {
         self.inner.lock().unwrap().hold = None;
     }
 
-    pub fn set_string_scope_detail(&self, enabled: bool) {
-        self.inner.lock().unwrap().string_scope_detail = enabled;
-    }
-
     pub fn require_basic_email(&self, email: &str) {
         self.inner.lock().unwrap().expected_email = Some(email.to_owned());
     }
@@ -261,10 +252,6 @@ impl FakeBitbucket {
 
     pub fn revoke_scope(&self, scope: &str) {
         self.inner.lock().unwrap().granted_scopes.remove(scope);
-    }
-
-    pub fn set_workspace_admin(&self, is_admin: bool) {
-        self.inner.lock().unwrap().workspace_admin = is_admin;
     }
 
     pub fn hits(&self, path_and_query: &str) -> usize {

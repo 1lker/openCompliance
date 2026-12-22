@@ -1658,6 +1658,7 @@
   "refusedOnSubmit": "提出時に拒否",
   "connected": "接続済み",
   "notConnected": "未接続",
+  "notWorking": "動作していません",
   "notCheckedYet": "未確認",
   "pendingReview": "レビュー待ち",
   "followUpRequested": "追加依頼済み",

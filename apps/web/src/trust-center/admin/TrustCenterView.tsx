@@ -2,6 +2,7 @@ import { useListSearch } from "../../routes/useListSearch";
 import { formatCount } from "../../ui/format";
 import { useClipboard } from "@astryxdesign/core/hooks";
 import { Button } from "@astryxdesign/core/Button";
+import { Icon } from "@astryxdesign/core/Icon";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { Link } from "@astryxdesign/core/Link";
@@ -16,7 +17,7 @@ import { BreakAtSeparators } from "../../ui/BreakAtSeparators";
 import { CopyInline, Identifier } from "../../ui/Identifier";
 import { DateText } from "../../ui/DateText";
 import { TrustStatus } from "../TrustStatus";
-import { AccentSwatch, Actions, DividerRows, EmptyState, FilterBar, Facts, FaviconPreview, InlineRow, ItemLines, Page, PageFailure, ProseMeasure, ListRow, Rows, TextLink } from "../../ui/layout";
+import { AccentSwatch, Actions, DividerRows, EmptyState, FilterBar, Facts, FaviconPreview, InlineFact, InlineFacts, InlineRow, ItemLines, Page, PageFailure, ProseMeasure, ListRow, Rows, TextLink } from "../../ui/layout";
 import { useRecentlySavedRow } from "../../ui/motion/useRecentlySavedRow";
 import { ConfirmDialog, ReasonDialog } from "../../ui/overlay/Dialogs";
 import { OverlayPresence } from "../../ui/overlay/OverlayPresence";
@@ -748,6 +749,17 @@ export default function TrustCenterView({
           onClick={openPublish}
         />
       ) : undefined}
+      secondaryActions={overview.settings.publicVisible && (route.section === "overview" || route.section === "branding") ? (
+        <Button
+          label={t("viewPublic")}
+          aria-label={t("openPublicTab")}
+          variant="secondary"
+          href={overview.settings.publicUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          endContent={<Icon icon="externalLink" size="sm" />}
+        />
+      ) : undefined}
       notice={notice}
       overlays={(
         <>
@@ -1108,6 +1120,13 @@ export default function TrustCenterView({
                   )}
                 />
               )}
+              <ToggleRow
+                title={tc("visibility.index")}
+                description={tc("visibility.indexHint")}
+                checked={overview.settings.indexingEnabled}
+                disabled={vm.isUpdatingSettings}
+                onChange={(next) => void changePublication("indexingEnabled", next)}
+              />
               {overview.settings.publicVisible && (
                 <SettingRow label={tc("embed.title")} labelTooltip={tc("embed.hint")} value={(
                   <InlineRow>
@@ -1117,13 +1136,11 @@ export default function TrustCenterView({
                   </InlineRow>
                 )} />
               )}
-              <ToggleRow
-                title={tc("visibility.index")}
-                description={tc("visibility.indexHint")}
-                checked={overview.settings.indexingEnabled}
-                disabled={vm.isUpdatingSettings}
-                onChange={(next) => void changePublication("indexingEnabled", next)}
-              />
+            </ToggleRows>
+          </Region>
+
+          <Region title={tc("visibility.sectionsTitle")}>
+            <ToggleRows aria-label={tc("visibility.sectionsTitle")}>
               <ToggleRow
                 title={tc("visibility.frameworks")}
                 description={tc("visibility.frameworksHint")}
@@ -1141,6 +1158,11 @@ export default function TrustCenterView({
                   onChange={(next) => void handleSection(section, next)}
                 />
               ))}
+            </ToggleRows>
+          </Region>
+
+          <Region title={tc("visibility.intakeTitle")}>
+            <ToggleRows aria-label={tc("visibility.intakeTitle")}>
               <ToggleRow
                 isDescriptionShown
                 title={t("privacyRequests")}
@@ -1302,18 +1324,22 @@ export default function TrustCenterView({
                 )}
               </MetadataListItem>
               <MetadataListItem label={tc("page.look")}>
-                <InlineRow>
-                  <Text>{tc(pageDesignLabels[overview.settings.design])}</Text>
-                  {overview.settings.brandAccent ? (
-                    <>
-                      <AccentSwatch color={publicAccentSwatch(overview.settings.brandAccent) ?? "currentColor"} />
-                      <Text>{tc(brandAccentLabels[overview.settings.brandAccent])}</Text>
-                    </>
-                  ) : <Text>{tc("accent.neutral")}</Text>}
-                  {overview.settings.faviconUrl
-                    ? <FaviconPreview src={overview.settings.faviconUrl} alt={tc("page.icon")} />
-                    : <Text color="secondary">{tc("page.default")}</Text>}
-                </InlineRow>
+                <InlineFacts tone="body">
+                  <InlineFact>{tc(pageDesignLabels[overview.settings.design])}</InlineFact>
+                  <InlineFact>
+                    {overview.settings.brandAccent ? (
+                      <InlineRow>
+                        <AccentSwatch color={publicAccentSwatch(overview.settings.brandAccent) ?? "currentColor"} />
+                        {tc(brandAccentLabels[overview.settings.brandAccent])}
+                      </InlineRow>
+                    ) : tc("accent.neutral")}
+                  </InlineFact>
+                  <InlineFact>
+                    {overview.settings.faviconUrl
+                      ? <FaviconPreview src={overview.settings.faviconUrl} alt={tc("page.icon")} />
+                      : tc("page.default")}
+                  </InlineFact>
+                </InlineFacts>
               </MetadataListItem>
             </Facts>
           </Region>
@@ -1349,13 +1375,13 @@ export default function TrustCenterView({
               </MetadataListItem>
               <MetadataListItem label={tc("contact.links")}>
                 {overview.settings.links.length > 0 ? (
-                  <DividerRows as="ul" aria-label={tc("contact.public")}>
+                  <InlineFacts tone="body" aria-label={tc("contact.public")}>
                     {overview.settings.links.map((link, index) => (
                       <Link key={`${index}:${link.url}`} href={link.url} target="_blank" rel="noopener noreferrer">
                         <bdi>{link.label}</bdi>
                       </Link>
                     ))}
-                  </DividerRows>
+                  </InlineFacts>
                 ) : <Text color="secondary">{tc("contact.empty")}</Text>}
               </MetadataListItem>
             </Facts>

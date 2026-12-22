@@ -64,8 +64,8 @@ export { SplitView, type SplitViewProps } from "./SplitView";
 export { useTabPanelIds, type TabPanelIds } from "./tabPanelIds";
 export { EntryPendingFrame, PublicTrustCenterFrame, SignInFrame } from "./StandalonePage";
 export {
-  PUBLIC_DESIGNS, PublicCard, PublicCardGrid, PublicCardGroup, PublicCardGroups, PublicDocumentRow, PublicFrameworkTile, PublicLinkGrid,
-  PublicLinkTile, PublicMeta, PublicMetaItem, PublicPanel, PublicPortalFrame, PublicRows, PublicSection, PublicTileGrid, PublicVendor,
+  PUBLIC_DESIGNS, PublicAgreement, PublicCard, PublicCardGrid, PublicCardGroup, PublicCardGroups, PublicDocumentRow, PublicDownload, PublicFrameworkTile, PublicLinkGrid,
+  PublicLinkTile, PublicMeta, PublicMetaItem, PublicPortalFrame, PublicRows, PublicSection, PublicTileGrid, PublicVendor,
   PublicVendorList, type PublicDesign, type PublicNavItem,
 } from "./PublicPortal";
 export { PublicDesignThumb } from "./PublicDesignThumb";

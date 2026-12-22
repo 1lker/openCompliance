@@ -43,6 +43,22 @@ pub(super) fn routes() -> ApiRoutes {
                 .layer(DefaultBodyLimit::max(crate::limits::BODY_LIMIT_256K)),
         )
         .route(
+            "/vendors/import/preview",
+            route_guard::post(Members(MANAGE_PROGRAM), vendors::import::preview)
+                .layer(DefaultBodyLimit::disable())
+                .layer(axum::middleware::from_fn(
+                    control_register::starter_controls::import::limit_body,
+                )),
+        )
+        .route(
+            "/vendors/import/apply",
+            route_guard::post(Members(MANAGE_PROGRAM), vendors::import::apply)
+                .layer(DefaultBodyLimit::disable())
+                .layer(axum::middleware::from_fn(
+                    control_register::starter_controls::import::limit_body,
+                )),
+        )
+        .route(
             "/vendors/catalog",
             route_guard::get(Members(MANAGE_PROGRAM), vendors::catalog::list),
         )
