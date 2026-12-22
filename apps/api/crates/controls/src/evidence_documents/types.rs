@@ -121,6 +121,22 @@ impl NamesPeople for DocumentUpload {
     }
 }
 
+/// Why a version's bytes are read: to save a copy (`download`, the default) or to show the file in the app
+/// (`preview`). Activity records the two apart, so a preview never reads as a copy taken.
+#[derive(Deserialize, Default, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum ReadPurpose {
+    #[default]
+    Download,
+    Preview,
+}
+
+#[derive(Deserialize)]
+pub struct ReadQuery {
+    #[serde(default)]
+    pub(super) purpose: ReadPurpose,
+}
+
 #[derive(Deserialize)]
 pub struct PageQuery {
     pub(super) before: Option<String>,

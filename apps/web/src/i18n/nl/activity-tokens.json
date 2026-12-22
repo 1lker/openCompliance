@@ -303,6 +303,7 @@
     "digitalocean_schedule_configured": "Planning voor DigitalOcean bijgewerkt",
     "document_access_denied": "Toegang tot document geweigerd",
     "document_downloaded": "Document gedownload",
+    "document_viewed": "Document bekeken",
     "document_uploaded": "Document geüpload",
     "dsr_anonymised": "Verzoek van betrokkene geanonimiseerd",
     "dsr_clock_paused": "Termijn voor verzoek van betrokkene opgeschort",

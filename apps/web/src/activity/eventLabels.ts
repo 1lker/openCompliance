@@ -506,6 +506,7 @@ export const VIEWED_EVENT_KIND_SET: ReadonlySet<string> = new Set([
   "ai_drafting_settings_read",
   "ai_assistant_read",
   "evidence_read",
+  "document_viewed",
   "review_read",
   "external_finding_read",
   "audit_engagement_read",
