@@ -1485,6 +1485,14 @@ pub(crate) async fn apply_roster_people_in_tx(
 
         let matched = match matched {
             Some(found) => Some(found),
+            // Someone else has the leaver's address now, so whoever it finds may be them.
+            None if hr_person.status == HrStatus::Leaver
+                && listed.is_some_and(|account| {
+                    people_source::address_held_elsewhere(listed_accounts.values(), account)
+                }) =>
+            {
+                None
+            }
             None => {
                 if let Some(ref em) = email {
                     // An identity provider can give a leaver's address to a new account. Its

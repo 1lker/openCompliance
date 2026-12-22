@@ -509,10 +509,22 @@ pub struct PeopleSourceAccount {
     pub left_on: Option<NaiveDate>,
     /// The account is suspended or deleted, and another account that is in use has its address.
     pub address_in_use: bool,
+    /// Someone recorded as having left who had this address and is not recorded under this
+    /// account. Whether the account is theirs or someone new's has to be said with `here`.
+    #[schema(required = true)]
+    pub address_leaver: Option<PeopleSourceAddressLeaver>,
     #[schema(required = true)]
     pub decided_by: Option<PersonRef>,
     #[schema(required = true)]
     pub decided_at: Option<DateTime<Utc>>,
+}
+
+/// A person who left and had the address an account has now.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PeopleSourceAddressLeaver {
+    pub name: String,
+    pub left_on: NaiveDate,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -602,6 +614,12 @@ pub async fn accounts(
                         left_out_reason,
                         left_on: account.person_left_on(),
                         address_in_use: store::successor(&stored, account).is_some(),
+                        address_leaver: account.address_leaver().map(|leaver| {
+                            PeopleSourceAddressLeaver {
+                                name: leaver.name.clone(),
+                                left_on: leaver.left_on,
+                            }
+                        }),
                         decided_by: account.decided_by.clone(),
                         decided_at: account.decided_at,
                     },
@@ -648,6 +666,10 @@ pub struct DecidedAccount {
     /// The day the person left, for `left` only; null when it is not known.
     #[serde(default)]
     left_on: Option<NaiveDate>,
+    /// For `here` only, and needed when the account has an `addressLeaver`: true when that person
+    /// is back, false when the account is someone new's, whose record is then their own.
+    #[serde(default)]
+    same_person: Option<bool>,
 }
 
 #[utoipa::path(
@@ -688,6 +710,11 @@ pub async fn decide(
             .iter()
             .filter_map(|account| account.left_on)
             .any(|day| input.decision != Decision::Left || day > today)
+        || (input.decision != Decision::Here
+            && input
+                .accounts
+                .iter()
+                .any(|account| account.same_person.is_some()))
     {
         return Err(errors::invalid());
     }
@@ -711,9 +738,16 @@ pub async fn decide(
             .iter()
             .find(|account| account.account_id == decided.id)
             .ok_or_else(errors::not_found)?;
-        if account.state != decided.state {
+        // "Works here" without saying who would give a newcomer the record of someone who left.
+        if account.state != decided.state
+            || (input.decision == Decision::Here
+                && account.address_leaver().is_some() != decided.same_person.is_some())
+        {
             return Err(changed());
         }
+        let returned = account
+            .address_leaver()
+            .filter(|_| decided.same_person == Some(true));
         let successor = store::successor(&stored, account);
         // The directory follows both accounts: the person moves to the newer one, or the newer one
         // is someone else's and gets a person of its own.
@@ -729,7 +763,7 @@ pub async fn decide(
                 (decision, _) => decision,
             },
             (input.decision == Decision::Left)
-                .then(|| decided.left_on.or(account.recorded_left_on))
+                .then(|| decided.left_on.or_else(|| account.recorded_left_on()))
                 .flatten(),
             &member.member_id,
         )
@@ -748,13 +782,34 @@ pub async fn decide(
         }
         match input.decision {
             Decision::Here => {
-                let present = successor.unwrap_or(account);
+                // The closed account they left with no longer stands for them.
+                if let Some(former) = returned
+                    .and_then(|leaver| leaver.account_id.as_deref())
+                    .and_then(|id| {
+                        stored
+                            .iter()
+                            .find(|other| other.account_id == id && other.state.gone())
+                    })
+                {
+                    store::decide(
+                        &mut tx,
+                        &member.workspace_id,
+                        source.provider(),
+                        former,
+                        Decision::LeftOut,
+                        None,
+                        &member.member_id,
+                    )
+                    .await
+                    .map_err(errors::database_input)?;
+                }
                 restore(
                     &mut tx,
                     &member.workspace_id,
                     &member.member_id,
-                    &reference(present),
-                    present.email.as_deref(),
+                    &reference(successor.unwrap_or(account)),
+                    &person,
+                    returned.and(account.email.as_deref()),
                 )
                 .await?;
             }
@@ -785,8 +840,8 @@ pub async fn decide(
     Ok(Json(answer))
 }
 
-/// Moves a person from an account that is gone to the one they use now, unless that one already
-/// has a person.
+/// Moves a person who works here from an account that is gone to the one they use now, unless that
+/// one already has a person.
 async fn follow(
     connection: &mut PgConnection,
     workspace: &str,
@@ -796,7 +851,7 @@ async fn follow(
     sqlx::query(
         "UPDATE policy_directory_people person
          SET external_ref = $3, updated_at = statement_timestamp()
-         WHERE person.workspace_id = $1 AND person.external_ref = $2
+         WHERE person.workspace_id = $1 AND person.external_ref = $2 AND person.active
            AND NOT EXISTS (SELECT 1 FROM policy_directory_people other
                            WHERE other.workspace_id = $1 AND other.external_ref = $3)",
     )
@@ -810,8 +865,9 @@ async fn follow(
 }
 
 /// A person who left and whom an operator says works here is active again, and what was closed
-/// because their account was left out is asked for again. They are found by the account or, when
-/// they left under an earlier account or source, by its address, and are linked to the account.
+/// because their account was left out is asked for again. They are found by the account answered
+/// for or the one they use now and, when the operator said that they are the person who had the
+/// address before, by `email`; they are linked to the account they use now.
 /// The row of a present workspace member follows their membership; a former member's row is no
 /// longer tied to it.
 async fn restore(
@@ -819,6 +875,7 @@ async fn restore(
     workspace: &str,
     actor_member_id: &str,
     external_ref: &str,
+    answered_ref: &str,
     email: Option<&str>,
 ) -> Result<(), AppError> {
     let returned: Option<(i64, DateTime<Utc>)> = sqlx::query_as(
@@ -830,7 +887,7 @@ async fn restore(
          WHERE workspace_id = $1 AND id = (
              SELECT person.id FROM policy_directory_people person
              WHERE person.workspace_id = $1 AND NOT person.active
-               AND (person.external_ref = $2 OR lower(person.email) = lower($3))
+               AND (person.external_ref IN ($2, $5) OR lower(person.email) = lower($3))
                AND NOT EXISTS (
                    SELECT 1 FROM workspace_members member
                    WHERE (member.workspace_id, member.member_id)
@@ -838,8 +895,14 @@ async fn restore(
                AND NOT EXISTS (
                    SELECT 1 FROM policy_directory_people present
                    WHERE present.workspace_id = $1 AND present.active
-                     AND (present.external_ref = $2 OR lower(present.email) = lower($3)))
-             ORDER BY (person.external_ref = $2) DESC NULLS LAST, person.left_on DESC,
+                     AND (present.external_ref IN ($2, $5)
+                          OR (lower(present.email) = lower(person.email)
+                              -- As in `people_source::accounts`: another account's person is
+                              -- not the one recorded under this account.
+                              AND NOT (COALESCE(person.external_ref IN ($2, $5), false)
+                                       AND COALESCE(split_part(present.external_ref, ':', 1)
+                                                    = split_part($2, ':', 1), false)))))
+             ORDER BY COALESCE(person.external_ref IN ($2, $5), false) DESC, person.left_on DESC,
                       person.id DESC
              LIMIT 1
              FOR UPDATE)
@@ -849,6 +912,7 @@ async fn restore(
     .bind(external_ref)
     .bind(email)
     .bind(ROSTER_REF_PATTERN)
+    .bind(answered_ref)
     .fetch_optional(&mut *connection)
     .await
     .map_err(errors::database_unavailable)?;

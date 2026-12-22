@@ -65,6 +65,24 @@ CREATE TABLE people_source_decisions (
 CREATE INDEX people_source_decisions_latest
     ON people_source_decisions (workspace_id, provider, account_id, id DESC);
 
+-- The reference a person had when they left, kept once they are linked to another account or source,
+-- so the proof that the earlier access was removed is still found. Null while it has not changed.
+ALTER TABLE policy_directory_person_departures ADD COLUMN roster_ref text;
+
+CREATE FUNCTION keep_departure_roster_ref() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    UPDATE policy_directory_person_departures
+    SET roster_ref = OLD.external_ref
+    WHERE workspace_id = OLD.workspace_id AND person_id = OLD.id AND roster_ref IS NULL;
+    RETURN NULL;
+END $$;
+CREATE TRIGGER policy_directory_people_keep_departure_roster_ref
+    AFTER UPDATE OF external_ref ON policy_directory_people
+    FOR EACH ROW
+    WHEN (OLD.external_ref IS NOT NULL AND OLD.external_ref IS DISTINCT FROM NEW.external_ref)
+    EXECUTE FUNCTION keep_departure_roster_ref();
+
 DO $$
 DECLARE
     previous_check text;

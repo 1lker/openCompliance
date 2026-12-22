@@ -1074,6 +1074,15 @@
     "accountsTotal_one": "{{value}} Konto",
     "accountsTotal_other": "{{value}} Konten",
     "mayHaveLeft_one": "{{value}} Person ist möglicherweise ausgeschieden",
-    "mayHaveLeft_other": "{{value}} Personen sind möglicherweise ausgeschieden"
+    "mayHaveLeft_other": "{{value}} Personen sind möglicherweise ausgeschieden",
+    "addressLeaver": "{{name}} hatte die Adresse {{email}} und ist ausgeschieden. Ist das dieselbe Person?",
+    "addressesOfLeavers": "Einige dieser Adressen gehörten jemandem, der ausgeschieden ist. Beantworten Sie diese einzeln, um anzugeben, dass die Person hier arbeitet.",
+    "samePerson": "Dieselbe Person, wieder im Unternehmen",
+    "samePersonHint": "Der Eintrag von {{name}} wird wieder aktiv und geht auf dieses Konto über.",
+    "someoneNew": "Jemand Neues",
+    "someoneNewHint": "Die Person erhält einen eigenen Eintrag. Der Eintrag von {{name}} bleibt unverändert.",
+    "hasLeftHolderHint": "Wer dieses Konto hatte, ist ausgeschieden. Der Eintrag von {{name}} bleibt unverändert.",
+    "addressOf": "Gleiche Adresse wie {{name}}, ausgeschieden",
+    "whoUsesThis": "Wer nutzt das Konto {{name}}?"
   }
 }

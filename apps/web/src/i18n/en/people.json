@@ -1074,6 +1074,15 @@
     "accountsTotal_one": "{{value}} account",
     "accountsTotal_other": "{{value}} accounts",
     "mayHaveLeft_one": "{{value}} person may have left",
-    "mayHaveLeft_other": "{{value}} people may have left"
+    "mayHaveLeft_other": "{{value}} people may have left",
+    "addressLeaver": "{{name}} had the address {{email}} and left. Is this the same person?",
+    "addressesOfLeavers": "Some of these addresses belonged to someone who left. Answer those one at a time to say that the person works here.",
+    "samePerson": "The same person, back at work",
+    "samePersonHint": "{{name}}'s record is active again and moves to this account.",
+    "someoneNew": "Someone new",
+    "someoneNewHint": "They get a record of their own. {{name}}'s record stays as it is.",
+    "hasLeftHolderHint": "Whoever had this account has left. {{name}}'s record stays as it is.",
+    "addressOf": "Same address as {{name}}, who left",
+    "whoUsesThis": "Who uses the account {{name}}?"
   }
 }

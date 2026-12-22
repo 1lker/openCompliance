@@ -18106,6 +18106,8 @@ export interface components {
         AzureDevopsAuthKind: "entra_client_secret" | "entra_client_certificate" | "entra_managed_identity" | "pat" | "delegated_token";
         AzureDevopsConnectConflictError: components["schemas"]["AzureDevopsOrganizationConflictError"] | components["schemas"]["ApiError"];
         AzureDevopsConnectRequest: {
+            /** @description Test-only loopback override; absent in production builds. */
+            apiBaseUrl?: string | null;
             /** @description Optional operator confirmation that organisation auditing policy is turned `"off"`. */
             auditingPolicyConfirmed?: string | null;
             /**
@@ -18122,6 +18124,8 @@ export interface components {
              *     verified Entra domain).
              */
             tenantId?: string | null;
+            /** @description Test-only loopback override; absent in production builds. */
+            tokenEndpointUrl?: string | null;
         };
         AzureDevopsConnectionDetails: {
             auditingPolicyConfirmed: string | null;
@@ -18560,6 +18564,8 @@ export interface components {
         BitbucketConnectRequest: {
             /** @description Optional Atlassian account email for Basic authentication with the scoped API token. */
             accountEmail?: string | null;
+            /** @description Test-only loopback origin override; absent from production builds. */
+            apiBaseUrl?: string | null;
             /** @description Bitbucket Cloud workspace slug (lowercase letters, digits, hyphens, underscores, or braced UUID). */
             bbWorkspace: string;
             /**
@@ -23116,6 +23122,11 @@ export interface components {
              * @description The day the person left, for `left` only; null when it is not known.
              */
             leftOn?: string | null;
+            /**
+             * @description For `here` only, and needed when the account has an `addressLeaver`: true when that person
+             *     is back, false when the account is someone new's, whose record is then their own.
+             */
+            samePerson?: boolean | null;
             /** @description The state the operator saw, so nothing is decided about an account that changed since. */
             state: components["schemas"]["PeopleSourceAccountState"];
         };
@@ -28633,7 +28644,7 @@ export interface components {
          * @description Why one person's records across connected HR systems conflict and cannot be guessed.
          * @enum {string}
          */
-        HrPersonConflictKind: "conflicting_status" | "unmapped_status" | "conflicting_start_date" | "conflicting_end_date" | "duplicate_work_email" | "unconfirmed_leaver";
+        HrPersonConflictKind: "conflicting_status" | "unmapped_status" | "conflicting_start_date" | "conflicting_end_date" | "duplicate_work_email" | "unconfirmed_leaver" | "unconfirmed_holder";
         /**
          * @description Optional pre-employment screening summary populated directly from HRIS fields (no report file,
          *     no report URL, no report content, and no personal PII).
@@ -35637,6 +35648,7 @@ export interface components {
         PeopleSourceAccount: {
             /** @description The account is suspended or deleted, and another account that is in use has its address. */
             addressInUse: boolean;
+            addressLeaver: components["schemas"]["PeopleSourceAddressLeaver"] | null;
             /** Format: date-time */
             decidedAt: string | null;
             decidedBy: components["schemas"]["PersonRef"] | null;
@@ -35675,6 +35687,12 @@ export interface components {
              * @description Accounts matching the view and the search.
              */
             total: number;
+        };
+        /** @description A person who left and had the address an account has now. */
+        PeopleSourceAddressLeaver: {
+            /** Format: date */
+            leftOn: string;
+            name: string;
         };
         /**
          * @description What an operator decided about an account.

@@ -1101,6 +1101,15 @@
     "accountsTotal_many": "{{value}} contas",
     "mayHaveLeft_one": "{{value}} pessoa pode ter saído",
     "mayHaveLeft_other": "{{value}} pessoas podem ter saído",
-    "mayHaveLeft_many": "{{value}} pessoas podem ter saído"
+    "mayHaveLeft_many": "{{value}} pessoas podem ter saído",
+    "addressLeaver": "{{name}} tinha o endereço {{email}} e saiu da empresa. É a mesma pessoa?",
+    "addressesOfLeavers": "Alguns destes endereços eram de alguém que saiu. Responda um de cada vez para informar que a pessoa trabalha aqui.",
+    "samePerson": "A mesma pessoa, de volta",
+    "samePersonHint": "O registro de {{name}} volta a ficar ativo e passa para esta conta.",
+    "someoneNew": "Uma pessoa nova",
+    "someoneNewHint": "Ela recebe um registro próprio. O de {{name}} fica como está.",
+    "hasLeftHolderHint": "Quem tinha esta conta saiu da empresa. O registro de {{name}} fica como está.",
+    "addressOf": "Mesmo endereço de {{name}}, que saiu",
+    "whoUsesThis": "Quem usa a conta {{name}}?"
   }
 }

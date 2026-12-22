@@ -1770,7 +1770,7 @@ pub(super) const TABLES: &[Table] = &[
     ),
     table!(policy_directory_person_departures, Export(Workspace),
         Export(Portable) => [workspace_id, id, person_id, left_on, left_at, reason,
-            recorded_by_member_id, rejoined_on, rejoined_at],
+            recorded_by_member_id, rejoined_on, rejoined_at, roster_ref],
     ),
     table!(policy_distribution_events, Export(Workspace),
         Export(Portable) => [workspace_id, id, round_id, recipient_id, kind, detail,

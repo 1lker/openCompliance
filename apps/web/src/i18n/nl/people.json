@@ -1074,6 +1074,15 @@
     "accountsTotal_one": "{{value}} account",
     "accountsTotal_other": "{{value}} accounts",
     "mayHaveLeft_one": "{{value}} persoon is mogelijk vertrokken",
-    "mayHaveLeft_other": "{{value}} personen zijn mogelijk vertrokken"
+    "mayHaveLeft_other": "{{value}} personen zijn mogelijk vertrokken",
+    "addressLeaver": "{{name}} had het adres {{email}} en is vertrokken. Is dit dezelfde persoon?",
+    "addressesOfLeavers": "Sommige van deze adressen waren van iemand die is vertrokken. Beantwoord die een voor een om aan te geven dat de persoon hier werkt.",
+    "samePerson": "Dezelfde persoon, weer in dienst",
+    "samePersonHint": "De gegevens van {{name}} worden weer actief en gaan over naar dit account.",
+    "someoneNew": "Iemand anders",
+    "someoneNewHint": "Deze persoon krijgt eigen gegevens. Die van {{name}} blijven zoals ze zijn.",
+    "hasLeftHolderHint": "Wie dit account had, is vertrokken. De gegevens van {{name}} blijven zoals ze zijn.",
+    "addressOf": "Zelfde adres als {{name}}, vertrokken",
+    "whoUsesThis": "Wie gebruikt het account {{name}}?"
   }
 }

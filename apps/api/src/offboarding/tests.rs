@@ -360,10 +360,11 @@ async fn an_incomplete_run_proves_nothing() {
         .leaver("Omar Haddad", "1004", "omar@example.com", left_on)
         .await;
     sqlx::query(
-        "UPDATE policy_directory_people SET external_ref = 'okta:00uomar'
-         WHERE workspace_id = $1 AND external_ref = 'rippling:1004'",
+        "UPDATE policy_directory_person_departures SET roster_ref = 'okta:00uomar'
+         WHERE workspace_id = $1 AND id = $2",
     )
     .bind(&fixture.workspace)
+    .bind(from_okta)
     .execute(&fixture.pool)
     .await
     .unwrap();
@@ -375,16 +376,31 @@ async fn an_incomplete_run_proves_nothing() {
              INSERT INTO people_sources (workspace_id, provider, chosen_by_member_id)
              VALUES ($1, 'okta', 'priya') RETURNING workspace_id, provider)
          INSERT INTO people_source_accounts
-             (workspace_id, provider, account_id, email, state, source_status)
-         SELECT workspace_id, provider, '00uuma', 'Uma@example.com', 'suspended', 'SUSPENDED'
-         FROM source",
+             (workspace_id, provider, account_id, email, state, source_status, created_on)
+         SELECT workspace_id, provider, account.id, account.email, 'suspended', 'SUSPENDED',
+                account.created_on
+         FROM source, (VALUES ('00uuma', 'Uma@example.com', $2::date),
+                              ('00uuma2', 'uma@example.com', $2::date + 1),
+                              ('00uomar0', 'omar@example.com', $2::date))
+              AS account(id, email, created_on)",
     )
     .bind(&fixture.workspace)
+    .bind(left_on)
     .execute(&fixture.pool)
     .await
     .unwrap();
+    // Whoever had Omar's address before, or was given Uma's since, still has an open account.
     fixture
-        .run(at(left_on, 2), true, &[(3, "00uomar"), (3, "00uuma")])
+        .run(
+            at(left_on, 2),
+            true,
+            &[
+                (3, "00uomar"),
+                (3, "00uuma"),
+                (0, "00uomar0"),
+                (0, "00uuma2"),
+            ],
+        )
         .await;
     for departure in [from_okta, from_hr] {
         let record = fixture.record(departure).await;

@@ -176,6 +176,9 @@ pub enum ConflictKind {
     /// The person's account in the identity provider that is the source of people is suspended or
     /// deleted, and no operator has said whether they left.
     UnconfirmedLeaver,
+    /// The account's address in the identity provider that is the source of people was that of
+    /// someone who left, and no operator has said whether it is the same person or someone new.
+    UnconfirmedHolder,
 }
 
 /// One person whose records conflict across connected HR systems and must be reported, not guessed.
@@ -210,6 +213,15 @@ impl PersonConflict {
                 record.map_or("unknown", |rec| rec.source_status.as_str()),
             );
         }
+        if self.kind == ConflictKind::UnconfirmedHolder {
+            return format!(
+                "{} has an account in {} with the address of someone who left, and nobody has said whether it is the same person or someone new. Answer it under People, Source, so this person can be judged.",
+                self.work_email,
+                self.records
+                    .first()
+                    .map_or("the source of people", |rec| source_name(rec.provider)),
+            );
+        }
         let reason = match self.kind {
             ConflictKind::ConflictingStatus => {
                 "has conflicting employment statuses across connected HR sources"
@@ -227,6 +239,7 @@ impl PersonConflict {
                 "has duplicate records for this work email across connected HR sources"
             }
             ConflictKind::UnconfirmedLeaver => "has an account that is no longer active",
+            ConflictKind::UnconfirmedHolder => "has the address of someone who left",
         };
         let records: Vec<String> = self
             .records

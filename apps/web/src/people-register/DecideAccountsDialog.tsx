@@ -21,11 +21,19 @@ import {
   type SourceView,
 } from "./sourceTransport";
 
+/** Whether an answer says that the person works here. */
+function isHere(answer: Answer): answer is "here" | "same_person" | "someone_new" {
+  return answer === "here" || answer === "same_person" || answer === "someone_new";
+}
+
 /** The length of the calendar date an ISO timestamp starts with. */
 const ISO_DATE_LENGTH = 10;
 
+/** An answer: a decision, where "works here" is split for an account whose address someone who left had. */
+type Answer = SourceDecision | "same_person" | "someone_new";
+
 /** The answer that would only repeat where the account already stands. */
-const REPEATS: Partial<Record<SourceView, SourceDecision>> = { left_out: "left_out", people: "here" };
+const REPEATS: Partial<Record<SourceView, Answer>> = { left_out: "left_out", people: "here" };
 
 /**
  * Says what one account, or several at once, stand for: the person left, still works here, or the account is no person.
@@ -53,13 +61,14 @@ export default function DecideAccountsDialog({
   const only = accounts.length === 1 ? accounts[0] : undefined;
   const knownDay = (account: SourceAccount) => account.leftOn
     ?? (account.state === "suspended" || account.state === "deleted" ? account.stateSince : null);
-  const [decision, setDecision] = useState<SourceDecision | null>(null);
+  const [decision, setDecision] = useState<Answer | null>(null);
   const [leftOn, setLeftOn] = useState(() => (only ? knownDay(only) ?? "" : ""));
   const saving = useMutation({
-    mutationFn: (chosen: SourceDecision) => decideSourceAccounts(access, provider, chosen, accounts.map((account) => ({
+    mutationFn: (chosen: Answer) => decideSourceAccounts(access, provider, isHere(chosen) ? "here" : chosen, accounts.map((account) => ({
       id: account.id,
       state: account.state,
       leftOn: chosen === "left" ? (only ? leftOn || null : knownDay(account)) : null,
+      ...(chosen === "same_person" || chosen === "someone_new" ? { samePerson: chosen === "same_person" } : {}),
     })), withRequestTimeout()),
     onSuccess: (next) => {
       toast.done(t("source.saved"));
@@ -72,11 +81,32 @@ export default function DecideAccountsDialog({
   // The address moved on to an account in use: the same person's newer one, or someone else's.
   const isReplaced = only?.addressInUse === true;
   const isRecordedLeaver = only != null && view === "to_confirm" && only.leftOn != null;
-  const options = (["left", "here", "left_out"] as const).filter((option) => option !== REPEATS[view]);
+  // Someone who left had this address, so "works here" has to say whose the account is.
+  const leaver = only?.addressLeaver;
+  const hasLeaverAddress = accounts.some((account) => account.addressLeaver);
+  const answers: readonly Answer[] = leaver
+    ? isRecordedLeaver ? ["left", "same_person", "someone_new", "left_out"] : ["same_person", "someone_new", "left", "left_out"]
+    : hasLeaverAddress ? ["left", "left_out"] : ["left", "here", "left_out"];
+  const options = answers.filter((option) => option !== REPEATS[view]);
+  const labels: Record<Answer, string> = {
+    left: t("source.hasLeft"),
+    here: t("source.worksHere"),
+    same_person: t("source.samePerson"),
+    someone_new: t("source.someoneNew"),
+    left_out: t("source.notAPerson"),
+  };
+  const hints: Record<Answer, string | undefined> = {
+    left: leaver && !isRecordedLeaver ? t("source.hasLeftHolderHint", { name: leaver.name })
+      : t(isReplaced ? "source.hasLeftReplacedHint" : "source.hasLeftHint"),
+    here: isRecordedLeaver ? undefined : t(isReplaced ? "source.worksHereReplacedHint" : "source.worksHereHint"),
+    same_person: leaver ? t("source.samePersonHint", { name: leaver.name }) : undefined,
+    someone_new: leaver ? t("source.someoneNewHint", { name: leaver.name }) : undefined,
+    left_out: t("source.notAPersonHint"),
+  };
 
   return (
     <FormDialog
-      title={only ? t("source.whoIsThis", { name: accountName(only) }) : t("source.whoAreThese", { value: inlineCount(accounts.length) })}
+      title={only ? t(leaver && !isRecordedLeaver ? "source.whoUsesThis" : "source.whoIsThis", { name: accountName(only) }) : t("source.whoAreThese", { value: inlineCount(accounts.length) })}
       onClose={onClose}
       onSubmit={() => { if (decision) saving.mutate(decision); }}
       submitLabel={t("source.save")}
@@ -88,14 +118,14 @@ export default function DecideAccountsDialog({
     >
       {isReplaced && <Text>{t("source.addressInUse", { email: only.email })}</Text>}
       {!only && accounts.some((account) => account.addressInUse) && <Text>{t("source.addressesInUse")}</Text>}
+      {leaver && !isRecordedLeaver && <Text>{t("source.addressLeaver", { name: leaver.name, email: only?.email })}</Text>}
+      {!only && hasLeaverAddress && <Text>{t("source.addressesOfLeavers")}</Text>}
       {isRecordedLeaver && <Text>{t("source.recordedAsLeft")}</Text>}
       <RadioList label={t("source.answer")} isLabelHidden value={decision ?? ""} isDisabled={saving.isPending}
         onChange={(value) => setDecision(options.find((option) => option === value) ?? null)}>
         {options.map((option) => (
           <RadioListItem key={option} value={option} align="first-line"
-            label={option === "left" ? t("source.hasLeft") : option === "here" ? t("source.worksHere") : t("source.notAPerson")}
-            description={option === "left" ? t(isReplaced ? "source.hasLeftReplacedHint" : "source.hasLeftHint")
-              : option === "here" ? (isRecordedLeaver ? undefined : t(isReplaced ? "source.worksHereReplacedHint" : "source.worksHereHint")) : t("source.notAPersonHint")} />
+            label={labels[option]} description={hints[option]} />
         ))}
       </RadioList>
       {decision === "left" && (only ? (

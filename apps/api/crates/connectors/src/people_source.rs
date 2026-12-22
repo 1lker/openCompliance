@@ -10,7 +10,9 @@
 //! person, which [`left_out_reason`] leaves out until an operator says otherwise, and a suspended
 //! or deleted account may belong to someone on leave. Such a person is neither active nor a leaver
 //! until an operator decides: [`roster`] reports them as [`ConflictKind::UnconfirmedLeaver`], so a
-//! test that would need the answer records insufficient evidence.
+//! test that would need the answer records insufficient evidence. An account with the address of
+//! someone who left before may be theirs or a newcomer's, and waits for an answer the same way
+//! ([`ConflictKind::UnconfirmedHolder`]).
 
 use std::collections::BTreeMap;
 
@@ -128,8 +130,9 @@ pub enum LeftOutReason {
 pub enum Standing {
     /// In the list as someone who works here.
     Person,
-    /// Suspended or deleted, and nobody has said whether the person left; or in use although the
-    /// person is recorded as having left.
+    /// Suspended or deleted, and nobody has said whether the person left; in use although the
+    /// person is recorded as having left; or with the address of someone who left before, and
+    /// nobody has said whether it is the same person.
     ToConfirm,
     /// An operator confirmed that the person left.
     Left,
@@ -227,28 +230,75 @@ pub struct Account {
     /// Who decided, as [`open_compliance_core::people::PersonRef`].
     #[sqlx(json(nullable))]
     pub decided_by: Option<PersonRef>,
-    /// The day the people directory recorded that this account's person left, when nobody has
-    /// answered for the account since.
-    pub recorded_left_on: Option<NaiveDate>,
+    /// Someone the people directory records as having left, by this account or its address, while
+    /// nobody who works here is recorded under either.
+    #[sqlx(json(nullable))]
+    pub leaver: Option<RecordedLeaver>,
+}
+
+/// A person the people directory records as having left.
+#[derive(Clone, Debug, Deserialize)]
+pub struct RecordedLeaver {
+    pub name: String,
+    pub left_on: NaiveDate,
+    left_at: Option<DateTime<Utc>>,
+    /// The account of this source the person is recorded under, if any.
+    pub account_id: Option<String>,
+    /// The person was recorded under another account of this source, or left before this account
+    /// was created, so the account may be that of someone who was given the address since.
+    maybe_someone_else: bool,
 }
 
 impl AccountState {
     /// Suspended or deleted, so nobody can use the account.
-    fn gone(self) -> bool {
+    pub fn gone(self) -> bool {
         matches!(self, Self::Suspended | Self::Deleted)
     }
 }
 
 impl Account {
+    /// The day the people directory recorded that this account's person left, when nobody has
+    /// answered for the account since.
+    pub fn recorded_left_on(&self) -> Option<NaiveDate> {
+        let leaver = self
+            .leaver
+            .as_ref()
+            .filter(|leaver| !leaver.maybe_someone_else)?;
+        let unanswered = match self.decision {
+            None => true,
+            Some(Decision::Here) => self.decided_at < leaver.left_at,
+            Some(Decision::Left | Decision::LeftOut) => false,
+        };
+        unanswered.then_some(leaver.left_on)
+    }
+
+    /// Someone who left and had this account's address, and is not recorded under the account
+    /// itself. Whether the account is theirs is for an operator to say.
+    pub fn address_leaver(&self) -> Option<&RecordedLeaver> {
+        self.leaver
+            .as_ref()
+            .filter(|leaver| leaver.account_id.as_ref() != Some(&self.account_id))
+    }
+
+    /// The address was that of someone who left, and nobody has said whether this account is
+    /// theirs or a newcomer's.
+    fn holder_unknown(&self) -> bool {
+        self.decision.is_none()
+            && self
+                .leaver
+                .as_ref()
+                .is_some_and(|leaver| leaver.maybe_someone_else)
+    }
+
     /// The day the account's person left, as an operator or the people directory recorded it.
     pub fn person_left_on(&self) -> Option<NaiveDate> {
-        self.left_on.or(self.recorded_left_on)
+        self.left_on.or_else(|| self.recorded_left_on())
     }
 
     /// The person left, by an operator's answer or the people directory's record. They stay a
     /// leaver while an account that can be used waits for a new answer.
     fn person_left(&self) -> bool {
-        self.decision == Some(Decision::Left) || self.recorded_left_on.is_some()
+        self.decision == Some(Decision::Left) || self.recorded_left_on().is_some()
     }
 
     /// Where the account stands, and why when it is left out.
@@ -262,7 +312,7 @@ impl Account {
             }
             Some(Decision::Left) => return (Standing::Left, None),
             Some(Decision::LeftOut) => return (Standing::LeftOut, Some(LeftOutReason::ByHand)),
-            _ if self.recorded_left_on.is_some() => {
+            _ if self.recorded_left_on().is_some() => {
                 return if self.state.gone() {
                     (Standing::Left, None)
                 } else {
@@ -282,7 +332,7 @@ impl Account {
         if let Some(reason) = left_out_reason(self.guest, self.email.as_deref()) {
             return (Standing::LeftOut, Some(reason));
         }
-        if self.state.gone() {
+        if self.state.gone() || self.holder_unknown() {
             (Standing::ToConfirm, None)
         } else {
             (Standing::Person, None)
@@ -320,7 +370,13 @@ pub fn successor<'a>(accounts: &'a [Account], account: &Account) -> Option<&'a A
     accounts.iter().find(|other| {
         other.account_id != account.account_id
             && !other.state.gone()
-            && other.standing().0 == Standing::Person
+            && (other.standing().0 == Standing::Person
+                // Waits for an answer about this account's own person.
+                || (other.holder_unknown()
+                    && other
+                        .leaver
+                        .as_ref()
+                        .is_some_and(|leaver| leaver.account_id.as_ref() == Some(&account.account_id))))
             && other
                 .email
                 .as_deref()
@@ -392,8 +448,28 @@ pub async fn chosen(
     .await
 }
 
+/// Whether another account that can be used has the address of `account`, so a person known by the
+/// address alone is not taken for this account's.
+pub fn address_held_elsewhere<'a>(
+    mut accounts: impl Iterator<Item = &'a Account>,
+    account: &Account,
+) -> bool {
+    let Some(address) = account.email.as_deref().map(str::to_lowercase) else {
+        return false;
+    };
+    accounts.any(|other| {
+        other.account_id != account.account_id
+            && !other.state.gone()
+            && !matches!(other.standing().0, Standing::Left | Standing::LeftOut)
+            && other
+                .email
+                .as_deref()
+                .is_some_and(|email| email.to_lowercase() == address)
+    })
+}
+
 /// Every stored account of the workspace's source, by ID, with the newest decision about each and
-/// whether the people directory recorded since that its person left.
+/// the leaver the people directory records under the account or its address.
 pub async fn accounts(
     connection: &mut PgConnection,
     workspace: &str,
@@ -404,7 +480,7 @@ pub async fn accounts(
                 account.title, account.state, account.source_status, account.guest,
                 account.start_date, account.created_on, account.state_since,
                 decided.decision, decided.left_on, decided.account_state AS decided_state,
-                decided.decided_at, recorded.left_on AS recorded_left_on,
+                decided.decided_at, recorded.leaver,
                 ",
         person_sql!("account.workspace_id", "decided.decided_by_member_id"),
         " AS decided_by
@@ -417,19 +493,37 @@ pub async fn accounts(
              ORDER BY decision.id DESC LIMIT 1
          ) decided ON true
          LEFT JOIN LATERAL (
-             SELECT person.left_on
+             SELECT jsonb_build_object(
+                        'name', person.display_name,
+                        'left_on', person.left_on,
+                        'left_at', person.left_at,
+                        'account_id', CASE WHEN reference.of_source
+                            THEN substr(person.external_ref, length(account.provider) + 2) END,
+                        'maybe_someone_else', NOT reference.own
+                            AND (reference.of_source
+                                 OR COALESCE(account.created_on > person.left_on, false))
+                    ) AS leaver
              FROM policy_directory_people person
+             CROSS JOIN LATERAL (
+                 SELECT COALESCE(person.external_ref = account.provider || ':' || account.account_id,
+                                 false) AS own,
+                        COALESCE(starts_with(person.external_ref, account.provider || ':'),
+                                 false) AS of_source
+             ) reference
              WHERE person.workspace_id = account.workspace_id AND NOT person.active
-               AND (person.external_ref = account.provider || ':' || account.account_id
-                    OR lower(person.email) = lower(account.email))
-               AND (decided.decision IS NULL
-                    OR (decided.decision = 'here' AND decided.decided_at < person.left_at))
+               AND person.left_on IS NOT NULL
+               AND (reference.own OR lower(person.email) = lower(account.email))
                AND NOT EXISTS (
                    SELECT 1 FROM policy_directory_people present
                    WHERE present.workspace_id = account.workspace_id AND present.active
                      AND (present.external_ref = account.provider || ':' || account.account_id
-                          OR lower(present.email) = lower(account.email)))
-             ORDER BY person.left_on DESC, person.id DESC LIMIT 1
+                          OR (lower(present.email) = lower(account.email)
+                              -- Whoever has the address now under another account is not the
+                              -- person recorded under this one.
+                              AND NOT (reference.own AND COALESCE(
+                                  starts_with(present.external_ref, account.provider || ':'),
+                                  false)))))
+             ORDER BY reference.own DESC, person.left_on DESC, person.id DESC LIMIT 1
          ) recorded ON true
          WHERE account.workspace_id = $1 AND account.provider = $2
          ORDER BY account.account_id"
@@ -503,7 +597,11 @@ pub fn roster(source: &Source, accounts: &[Account]) -> Roster {
                     .email
                     .clone()
                     .unwrap_or_else(|| account.account_id.clone()),
-                kind: ConflictKind::UnconfirmedLeaver,
+                kind: if account.holder_unknown() {
+                    ConflictKind::UnconfirmedHolder
+                } else {
+                    ConflictKind::UnconfirmedLeaver
+                },
                 records: vec![PersonSource::from_person(
                     source.provider(),
                     &account.person(Status::Other),

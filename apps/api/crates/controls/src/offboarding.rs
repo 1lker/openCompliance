@@ -703,8 +703,10 @@ struct DepartureRow {
     id: i64,
     person_id: i64,
     member_id: Option<String>,
+    /// The reference the person had when they left.
     external_ref: Option<String>,
-    /// The person's accounts in the identity provider the people come from, by ID.
+    /// The accounts the identity provider the people come from lists for a person who left under
+    /// another source, by ID.
     account_ids: Vec<String>,
     display_name: String,
     email: Option<String>,
@@ -715,10 +717,21 @@ struct DepartureRow {
 }
 
 const DEPARTURE_SELECT: &str = "SELECT departure.id, departure.person_id, person.member_id,
-            person.external_ref, person.display_name, person.email, person.department,
+            COALESCE(departure.roster_ref, person.external_ref) AS external_ref,
+            person.display_name, person.email, person.department,
             ARRAY(SELECT account.account_id FROM people_source_accounts account
                   WHERE account.workspace_id = person.workspace_id
-                    AND lower(account.email) = lower(person.email)) AS account_ids,
+                    AND lower(account.email) = lower(person.email)
+                    -- Not an account of someone who had the address before or was given it since.
+                    AND NOT starts_with(
+                        COALESCE(departure.roster_ref, person.external_ref, ''),
+                        account.provider || ':')
+                    AND (account.created_on IS NULL OR account.created_on <= departure.left_on)
+                    AND NOT EXISTS (
+                        SELECT 1 FROM policy_directory_people other
+                        WHERE other.workspace_id = person.workspace_id AND other.id <> person.id
+                          AND other.external_ref = account.provider || ':' || account.account_id)
+                 ) AS account_ids,
             departure.left_on, departure.left_at, departure.reason
      FROM policy_directory_person_departures departure
      JOIN policy_directory_people person

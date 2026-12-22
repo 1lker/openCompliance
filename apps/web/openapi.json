@@ -108917,6 +108917,13 @@
           "organization"
         ],
         "properties": {
+          "apiBaseUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Test-only loopback override; absent in production builds."
+          },
           "auditingPolicyConfirmed": {
             "type": [
               "string",
@@ -108950,6 +108957,13 @@
               "null"
             ],
             "description": "Required for deployment-configured Entra service principal authentication (GUID or\nverified Entra domain)."
+          },
+          "tokenEndpointUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Test-only loopback override; absent in production builds."
           }
         },
         "additionalProperties": false
@@ -110581,6 +110595,13 @@
               "null"
             ],
             "description": "Optional Atlassian account email for Basic authentication with the scoped API token."
+          },
+          "apiBaseUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Test-only loopback origin override; absent from production builds."
           },
           "bbWorkspace": {
             "type": "string",
@@ -125919,6 +125940,13 @@
             ],
             "format": "date",
             "description": "The day the person left, for `left` only; null when it is not known."
+          },
+          "samePerson": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "For `here` only, and needed when the account has an `addressLeaver`: true when that person\nis back, false when the account is someone new's, whose record is then their own."
           },
           "state": {
             "$ref": "#/components/schemas/PeopleSourceAccountState",
@@ -145613,7 +145641,8 @@
           "conflicting_start_date",
           "conflicting_end_date",
           "duplicate_work_email",
-          "unconfirmed_leaver"
+          "unconfirmed_leaver",
+          "unconfirmed_holder"
         ]
       },
       "HrPersonScreening": {
@@ -170954,6 +170983,7 @@
           "leftOutReason",
           "leftOn",
           "addressInUse",
+          "addressLeaver",
           "decidedBy",
           "decidedAt"
         ],
@@ -170961,6 +170991,17 @@
           "addressInUse": {
             "type": "boolean",
             "description": "The account is suspended or deleted, and another account that is in use has its address."
+          },
+          "addressLeaver": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PeopleSourceAddressLeaver",
+                "description": "Someone recorded as having left who had this address and is not recorded under this\naccount. Whether the account is theirs or someone new's has to be said with `here`."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "decidedAt": {
             "type": [
@@ -171079,6 +171120,23 @@
             "type": "integer",
             "format": "int64",
             "description": "Accounts matching the view and the search."
+          }
+        }
+      },
+      "PeopleSourceAddressLeaver": {
+        "type": "object",
+        "description": "A person who left and had the address an account has now.",
+        "required": [
+          "name",
+          "leftOn"
+        ],
+        "properties": {
+          "leftOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "name": {
+            "type": "string"
           }
         }
       },

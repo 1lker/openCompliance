@@ -110,6 +110,9 @@ function StandingFact({ account, view }: { account: SourceAccount; view: SourceV
       : account.state === "not_started" ? t("source.notStarted") : null;
   // Recorded as having left, and the account can still be used.
   if (view === "to_confirm" && account.leftOn) return <>{t("source.leftOn")} <DateText value={account.leftOn} /></>;
+  if (view === "to_confirm" && !state && account.addressLeaver) {
+    return <>{t("source.addressOf", { name: account.addressLeaver.name })} <DateText value={account.addressLeaver.leftOn} /></>;
+  }
   if (!state) return null;
   return account.stateSince ? <>{state} <DateText value={account.stateSince} /></> : state;
 }

@@ -1101,6 +1101,15 @@
     "accountsTotal_many": "{{value}} comptes",
     "mayHaveLeft_one": "{{value}} personne est peut-être partie",
     "mayHaveLeft_other": "{{value}} personnes sont peut-être parties",
-    "mayHaveLeft_many": "{{value}} personnes sont peut-être parties"
+    "mayHaveLeft_many": "{{value}} personnes sont peut-être parties",
+    "addressLeaver": "{{name}} avait l’adresse {{email}} et a quitté l’entreprise. Est-ce la même personne ?",
+    "addressesOfLeavers": "Certaines de ces adresses appartenaient à une personne partie. Répondez-y une par une pour indiquer que la personne travaille ici.",
+    "samePerson": "La même personne, de retour",
+    "samePersonHint": "La fiche de {{name}} redevient active et passe à ce compte.",
+    "someoneNew": "Une nouvelle personne",
+    "someoneNewHint": "Elle reçoit sa propre fiche. Celle de {{name}} reste inchangée.",
+    "hasLeftHolderHint": "La personne qui avait ce compte est partie. La fiche de {{name}} reste inchangée.",
+    "addressOf": "Même adresse que {{name}}, qui a quitté l’entreprise",
+    "whoUsesThis": "Qui utilise le compte {{name}} ?"
   }
 }

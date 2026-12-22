@@ -1074,6 +1074,15 @@
     "accountsTotal_one": "{{value}} hesap",
     "accountsTotal_other": "{{value}} hesap",
     "mayHaveLeft_one": "{{value}} kişi ayrılmış olabilir",
-    "mayHaveLeft_other": "{{value}} kişi ayrılmış olabilir"
+    "mayHaveLeft_other": "{{value}} kişi ayrılmış olabilir",
+    "addressLeaver": "{{name}}, {{email}} adresini kullanıyordu ve ayrıldı. Bu aynı kişi mi?",
+    "addressesOfLeavers": "Bu adreslerin bazıları ayrılmış birine aitti. Kişinin burada çalıştığını söylemek için onları tek tek yanıtlayın.",
+    "samePerson": "Aynı kişi, işe geri döndü",
+    "samePersonHint": "{{name}} için olan kayıt yeniden etkinleşir ve bu hesaba geçer.",
+    "someoneNew": "Yeni biri",
+    "someoneNewHint": "Kendi kaydı açılır. {{name}} için olan kayıt olduğu gibi kalır.",
+    "hasLeftHolderHint": "Bu hesabı kullanan kişi ayrıldı. {{name}} için olan kayıt olduğu gibi kalır.",
+    "addressOf": "Adresi ayrılan {{name}} ile aynı",
+    "whoUsesThis": "{{name}} hesabını kim kullanıyor?"
   }
 }

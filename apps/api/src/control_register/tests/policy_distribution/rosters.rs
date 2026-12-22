@@ -1055,7 +1055,10 @@ async fn sync_people_composes_multiple_active_hr_rosters_skips_conflicts_and_fai
         &f.app,
         DECISIONS,
         Some(&f.operator),
-        Some(decide("here", json!([{"id": "zed", "state": "active"}]))),
+        Some(decide(
+            "here",
+            json!([{"id": "zed", "state": "active", "samePerson": true}]),
+        )),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{answer}");
@@ -1074,6 +1077,168 @@ async fn sync_people_composes_multiple_active_hr_rosters_skips_conflicts_and_fai
     assert_eq!(person("kai-new").await, Some((true, None)));
     assert_eq!(person("mel-new").await, Some((true, None)));
     assert_eq!(person("zed").await, Some((true, None)));
+
+    // An address used again after its person left: `ira` and `noa` left with accounts of this
+    // directory, `eve` under the HR system before the account that has the address was created.
+    let answer = async |decision: &str, accounts: Value| {
+        call(
+            &f.app,
+            DECISIONS,
+            Some(&f.operator),
+            Some(decide(decision, accounts)),
+        )
+        .await
+    };
+    let read_again = async |request: &str| {
+        let (status, answer) = call(
+            &f.app,
+            &format!("{AUDIENCE}/people/sync"),
+            Some(&f.operator),
+            Some(sync(request)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{answer}");
+        answer["hrConflicts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|conflict| {
+                assert_eq!(conflict["kind"], "unconfirmed_holder", "{conflict}");
+                conflict["workEmail"].as_str().unwrap().to_owned()
+            })
+            .collect::<Vec<_>>()
+    };
+    let leavers = async || -> Vec<String> {
+        let mut connection = f.pool.acquire().await.unwrap();
+        let crate::hr_roster::Latest::One(listed) =
+            crate::hr_roster::latest(&mut connection, &f.workspace)
+                .await
+                .unwrap()
+        else {
+            panic!("the directory is the one source")
+        };
+        listed
+            .roster
+            .people
+            .into_iter()
+            .filter(|person| person.status == crate::hr_roster::Status::Leaver)
+            .map(|person| person.id)
+            .collect()
+    };
+    for id in ["ira", "noa"] {
+        account(id, id, "active").await;
+    }
+    assert!(read_again("directory-before-reuse").await.is_empty());
+    for id in ["ira", "noa"] {
+        account(id, id, "deleted").await;
+        let left = json!([{"id": id, "state": "deleted", "leftOn": left_day}]);
+        let (status, body) = answer("left", left).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        account(&format!("{id}-new"), id, "active").await;
+    }
+    sqlx::query(
+        "WITH hired AS (
+             INSERT INTO people_source_accounts
+                 (workspace_id, provider, account_id, email, display_name, state, source_status, created_on)
+             VALUES ($1, 'okta', 'eve-new', 'eve@northwind.example', 'eve-new', 'active', 'ACTIVE',
+                     $2::date + 1))
+         INSERT INTO policy_directory_people
+             (workspace_id, external_ref, display_name, email, active, joined_on, left_on, left_at)
+         VALUES ($1, 'rippling:eve', 'eve', 'eve@northwind.example', false, $2, $2,
+                 statement_timestamp())",
+    )
+    .bind(&f.workspace)
+    .bind(left_day)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        read_again("directory-reuse").await,
+        [
+            "eve@northwind.example",
+            "ira@northwind.example",
+            "noa@northwind.example"
+        ]
+    );
+    assert_eq!(leavers().await, ["ira", "kai", "noa"]);
+    let (status, waiting) = call(
+        &f.app,
+        &format!("{SOURCE}/accounts?view=to_confirm"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{waiting}");
+    for (row, name) in waiting["accounts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .zip(["eve", "ira", "noa"])
+    {
+        assert_eq!(
+            row["addressLeaver"],
+            json!({"name": name, "leftOn": left_day}),
+            "{row}"
+        );
+        assert_eq!(row["leftOn"], Value::Null, "{row}");
+    }
+    // Nobody gets a leaver's record without the operator saying that it is the same person.
+    let (status, body) = answer("here", json!([{"id": "ira-new", "state": "active"}])).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    let newcomers = json!([
+        {"id": "ira-new", "state": "active", "samePerson": false},
+        {"id": "eve-new", "state": "active", "samePerson": false},
+    ]);
+    let (status, body) = answer("here", newcomers).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let returned = json!([{"id": "noa-new", "state": "active", "samePerson": true}]);
+    let (status, body) = answer("here", returned).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let still_left = Some((false, Some(left_day)));
+    assert!(read_again("directory-reuse-answered").await.is_empty());
+    assert_eq!(person("ira").await, still_left);
+    assert_eq!(person("ira-new").await, Some((true, None)));
+    assert_eq!(person("eve-new").await, Some((true, None)));
+    assert_eq!(person("noa").await, None);
+    assert_eq!(person("noa-new").await, Some((true, None)));
+    assert_eq!(leavers().await, ["ira", "kai"], "noa is back");
+    let records: Vec<(String, bool, Option<String>)> = sqlx::query_as(
+        "SELECT person.external_ref, person.active, departure.roster_ref
+         FROM policy_directory_people person
+         LEFT JOIN policy_directory_person_departures departure
+           ON (departure.workspace_id, departure.person_id) = (person.workspace_id, person.id)
+         WHERE person.workspace_id = $1 AND person.external_ref IN ('rippling:eve', 'okta:noa-new')
+         ORDER BY person.external_ref",
+    )
+    .bind(&f.workspace)
+    .fetch_all(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        records,
+        [
+            // The earlier departure keeps the account its proof names.
+            ("okta:noa-new".to_owned(), true, Some("okta:noa".to_owned())),
+            ("rippling:eve".to_owned(), false, None),
+        ]
+    );
+    // The second holder leaves too. A third account waits, and is no person of the company.
+    account("ira-new", "ira", "deleted").await;
+    let left = json!([{"id": "ira-new", "state": "deleted", "leftOn": today}]);
+    let (status, body) = answer("left", left).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    account("ira-third", "ira", "active").await;
+    assert_eq!(
+        read_again("directory-both-left").await,
+        ["ira@northwind.example"]
+    );
+    let third = json!([{"id": "ira-third", "state": "active"}]);
+    let (status, body) = answer("left_out", third).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(read_again("directory-no-third").await.is_empty());
+    assert_eq!(person("ira").await, still_left);
+    assert_eq!(person("ira-new").await, Some((false, Some(today))));
+    assert_eq!(person("ira-third").await, None);
 
     // A directory that could not be read is no people list, and the HR system does not stand in.
     sqlx::query("UPDATE people_sources SET failure = 'refused' WHERE workspace_id = $1")

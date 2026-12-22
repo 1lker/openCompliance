@@ -1074,6 +1074,15 @@
     "accountsTotal_one": "{{value}} 件",
     "accountsTotal_other": "{{value}} 件",
     "mayHaveLeft_one": "{{value}} 人が退職した可能性があります",
-    "mayHaveLeft_other": "{{value}} 人が退職した可能性があります"
+    "mayHaveLeft_other": "{{value}} 人が退職した可能性があります",
+    "addressLeaver": "{{name}} さんは {{email}} を使用していて、退職しました。同じ人ですか？",
+    "addressesOfLeavers": "一部のアドレスは退職した人が使用していたものです。在籍中と回答するには、1 件ずつ回答してください。",
+    "samePerson": "同じ人が復職した",
+    "samePersonHint": "{{name}} さんの記録が再び有効になり、このアカウントに移ります。",
+    "someoneNew": "新しい人",
+    "someoneNewHint": "新しい人の記録が別に作成されます。{{name}} さんの記録は変わりません。",
+    "hasLeftHolderHint": "このアカウントを使っていた人は退職しました。{{name}} さんの記録は変わりません。",
+    "addressOf": "退職した {{name}} さんと同じアドレス",
+    "whoUsesThis": "{{name}} のアカウントを使っているのは誰ですか？"
   }
 }
