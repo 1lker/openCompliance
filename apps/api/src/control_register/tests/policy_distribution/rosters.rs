@@ -897,6 +897,20 @@ async fn sync_people_composes_multiple_active_hr_rosters_skips_conflicts_and_fai
     let (status, answer) = call(&f.app, DECISIONS, Some(&f.operator), Some(here)).await;
     assert_eq!(status, StatusCode::OK, "{answer}");
     assert_eq!(person("ada").await, Some((true, None)));
+    // The checklist a new account was given does not keep it in the directory.
+    sqlx::query(
+        "WITH hire AS (
+             INSERT INTO new_hires (workspace_id, person_id, start_on)
+             SELECT workspace_id, id, joined_on FROM policy_directory_people
+             WHERE workspace_id = $1 AND external_ref = 'okta:lin'
+             RETURNING workspace_id, id)
+         INSERT INTO new_hire_checklist_steps (workspace_id, new_hire_id, step_key)
+         SELECT workspace_id, id, 'policies' FROM hire",
+    )
+    .bind(&f.workspace)
+    .execute(&f.pool)
+    .await
+    .unwrap();
     let left_out = decide("left_out", json!([{"id": "lin", "state": "active"}]));
     let (status, answer) = call(&f.app, DECISIONS, Some(&f.operator), Some(left_out)).await;
     assert_eq!(status, StatusCode::OK, "{answer}");
