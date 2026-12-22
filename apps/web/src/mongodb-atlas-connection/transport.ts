@@ -2,6 +2,7 @@ import { isCoverageReasons, type WorkspaceAccess } from "../api";
 import { requestControlPayload } from "../controls/transport";
 import type { components } from "../generated/schema";
 import { isNullableString, isNullableTimestamp, isRecord, isTimestamp } from "../shared/decoders";
+import { isPersonRef } from "../connector-screen/requests";
 
 export type MongodbAtlasConnection = components["schemas"]["MongodbAtlasConnection"];
 export type MongodbAtlasConnectionDetails = components["schemas"]["MongodbAtlasConnectionDetails"];
@@ -19,13 +20,6 @@ const healthStates: ReadonlySet<string> = new Set(["not_configured", "configured
 const outcomes: ReadonlySet<string> = new Set(["passed", "failed", "insufficient_evidence", "not_applicable"]);
 const failures: ReadonlySet<string> = new Set(["token_unreadable", "token_refused", "no_scope", "unavailable"]);
 const coverages: ReadonlySet<string> = new Set(["complete", "partial", "unknown"]);
-
-function isPersonRef(value: unknown): boolean {
-  return isRecord(value)
-    && typeof value.id === "string" && value.id.length > 0
-    && typeof value.displayName === "string"
-    && (value.active === undefined || typeof value.active === "boolean");
-}
 
 function isPermission(value: unknown): value is MongodbAtlasPermissionPurpose {
   return isRecord(value) && typeof value.roleName === "string" && typeof value.purpose === "string";

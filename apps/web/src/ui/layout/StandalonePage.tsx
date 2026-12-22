@@ -5,6 +5,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { Children, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ProductGlyph, WorkspaceBrandMark, WorkspaceLogoMark } from "./BrandMark";
+import { MarkEmblem } from "../marks/Mark";
 import { Page } from "./Page";
 import "../ui.css";
 import "./public-portal.css";
@@ -37,13 +38,55 @@ export function EntryPendingFrame({ children }: { children: ReactNode }) {
   return <Page type="entry">{children}</Page>;
 }
 
+/** Sources and frameworks the sign-in panel draws under its sentence: the ones that sentence speaks of. */
+const SIGN_IN_SOURCES = ["github", "aws", "google_workspace", "okta", "slack"] as const;
+const SIGN_IN_FRAMEWORKS = ["aicpa-soc2-security", "iso-iec-27001", "eu-gdpr"] as const;
+
+/** Where the picture's lines meet its tiles, in CSS px: tile centres in a 328 px wide row of five 56 px tiles. */
+const PICTURE_WIDTH = 328;
+const PICTURE_CENTRE = PICTURE_WIDTH / 2;
+const PICTURE_LINES_HEIGHT = 44;
+const SOURCE_CENTRES = [28, 96, 164, 232, 300] as const;
+const FRAMEWORK_CENTRES = [96, 164, 232] as const;
+
+function PictureLines({ paths }: { paths: readonly string[] }) {
+  return (
+    <svg className="oc-sign-in-lines" width={PICTURE_WIDTH} height={PICTURE_LINES_HEIGHT} fill="none">
+      {paths.map((d) => <path key={d} d={d} />)}
+    </svg>
+  );
+}
+
+/** A line from one tile's centre to another's that leaves and arrives straight down. */
+function pictureLine(from: number, to: number) {
+  const middle = PICTURE_LINES_HEIGHT / 2;
+  return `M${from} 0C${from} ${middle} ${to} ${middle} ${to} ${PICTURE_LINES_HEIGHT}`;
+}
+
 /**
- * Standalone sign-in and session-check frame (the form column,
- * with a minimal top bar holding the product name and appearance menu).
- *
- * Preview: from 1024 px the frame is split, a quiet brand panel on the start side (the mark, one line on what Open
- * Compliance is, on a faint grid) and the unchanged form column beside it; the top bar then drops its product name,
- * which the panel carries. Narrower, the top bar carries that one line under the product name.
+ * The panel's one picture: connected systems lead into the product, and the product to the frameworks. The words
+ * under it say the same, so it is hidden from assistive technology.
+ */
+function SourcesToFrameworks() {
+  return (
+    <div className="oc-sign-in-picture" aria-hidden="true">
+      <div className="oc-sign-in-marks">
+        {SIGN_IN_SOURCES.map((id) => <MarkEmblem key={id} kind="connector" id={id} lazy />)}
+      </div>
+      <PictureLines paths={SOURCE_CENTRES.map((x) => pictureLine(x, PICTURE_CENTRE))} />
+      <span className="oc-mark-emblem oc-sign-in-product"><ProductGlyph size={32} /></span>
+      <PictureLines paths={FRAMEWORK_CENTRES.map((x) => pictureLine(PICTURE_CENTRE, x))} />
+      <div className="oc-sign-in-marks">
+        {SIGN_IN_FRAMEWORKS.map((id) => <MarkEmblem key={id} kind="framework" id={id} lazy />)}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Standalone frame of every page before the app: sign-in, first setup, sign-up, unsubscribe and the session check. One
+ * narrow column holds the title, the fields and full-width buttons. From 1024 px it stands in the middle of the window
+ * beside a soft panel that says what Open Compliance is; narrower, the top bar carries the panel's one line.
  */
 export function SignInFrame({
   appearanceMenu,
@@ -57,24 +100,25 @@ export function SignInFrame({
     <div className="oc-sign-in-split">
       <SkipToContent targetId={SIGN_IN_MAIN_ID} label={t("brand.skipToContent")} />
       <aside className="oc-sign-in-brand" aria-label={t("brand.about")}>
-        <HStack gap={2} vAlign="center" className="oc-sign-in-brand-name">
+        <HStack gap={2} vAlign="center">
           <WorkspaceBrandMark />
           <Text weight="semibold">Open Compliance</Text>
         </HStack>
-        <VStack gap={2} className="oc-sign-in-brand-copy">
-          <Text as="p" type="large">{t("brand.tagline")}</Text>
-          <Text as="p" color="secondary" className="oc-sign-in-brand-detail">
-            {t("brand.detail")}
-          </Text>
-        </VStack>
-        <Text type="supporting" color="secondary" className="oc-sign-in-brand-foot">{t("brand.footer")}</Text>
+        <div className="oc-sign-in-brand-body">
+          <SourcesToFrameworks />
+          <VStack gap={3}>
+            <Text as="p" className="oc-sign-in-tagline">{t("brand.tagline")}</Text>
+            <Text as="p" color="secondary" className="oc-sign-in-detail">{t("brand.detail")}</Text>
+          </VStack>
+        </div>
+        <Text type="supporting" color="secondary">{t("brand.footer")}</Text>
       </aside>
       <div className="oc-sign-in-main">
         <Page
           type="entry"
           id={SIGN_IN_MAIN_ID}
           banner={(
-            <LayoutHeader role="banner" hasDivider padding={6}>
+            <LayoutHeader role="banner" padding={6}>
               <VStack gap={1}>
                 <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
                   <HStack gap={2} vAlign="center" className="oc-sign-in-header-brand">

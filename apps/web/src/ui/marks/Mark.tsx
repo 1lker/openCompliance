@@ -108,13 +108,13 @@ export function Mark({ kind, id, size = "md", inline = false, lazy = false, plac
 /**
  * A framework's mark alone, for a tile whose name is written under it (the public Trust Center's framework tiles).
  * The name stands beside or under it, so the mark is hidden from assistive technology. With no id (a framework the
- * organisation imported) it is the neutral tile.
+ * organisation imported) it is the neutral tile. `lazy` leaves a mark that is not shown at this width unread.
  */
-export function MarkEmblem({ kind, id }: { kind: MarkKind; id: string | null }) {
+export function MarkEmblem({ kind, id, lazy = false }: { kind: MarkKind; id: string | null; lazy?: boolean }) {
   const mark: MarkForm = id === null ? { form: "fallback" } : resolveMarkForm(kind, id, assetUrls);
   return (
     <span className="oc-mark-emblem" data-mark={mark.form} aria-hidden="true">
-      <MarkSymbol mark={mark} size="lg" lazy={false} />
+      <MarkSymbol mark={mark} size="lg" lazy={lazy} />
     </span>
   );
 }

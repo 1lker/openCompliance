@@ -40,21 +40,12 @@ import type {
   EmergencyWindowSettingDialogProps,
 } from "./types";
 import { Notice } from "../ui/states";
+import { focusFirstInvalid } from "../shared/formFocus";
 
 const WINDOW_RULE = "changes.hoursRule";
 
 function formatHours(hours: number): string {
   return translate("changes.hours", { count: hours, value: formatCount(hours) });
-}
-
-function focusFirstInvalid(form: HTMLFormElement | null) {
-  const target = form?.querySelector<HTMLElement>('[aria-invalid="true"]');
-  if (!target) return;
-  if (target.matches("input, textarea, select, button, [tabindex]")) {
-    target.focus();
-  } else {
-    (target.querySelector<HTMLElement>("textarea, input, select, button") ?? target).focus();
-  }
 }
 
 function noteValidationError(value: string): string | null {

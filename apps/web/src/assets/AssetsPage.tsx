@@ -203,6 +203,7 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
       <FilterSelector
         label={t("needsADecision")}
         isLabelHidden
+        showsRestingOption
         defaultValue={ALL}
         value={route.attention ?? ALL}
         options={[

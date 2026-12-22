@@ -10,6 +10,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Import from CSV on Risks, Vendors and Assets: each register has a template and reads files of up to 1,000 rows.
   Before anything is saved, a review names each problem by its line and shows which records are already there.
   An import only adds records: one with the same name stays as it is, so the same file can be imported again.
+- The command menu does things as well as finding them: it lists what the open record or page offers, such as a
+  status change, a new owner or a test run, and creates a risk, vendor, policy, incident or access review from any
+  page. Each action is the screen's own button, so it asks for the same permission, form and confirmation.
 - People can come from Google Workspace, Okta or Microsoft Entra ID. Choose the source under **People**,
   **Source**; it then replaces the connected HR systems, so there is one source at any time. Accounts that are
   no person are left out and can be corrected, and a suspended or deleted account is a possible leaver until

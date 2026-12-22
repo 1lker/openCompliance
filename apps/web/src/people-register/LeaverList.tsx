@@ -175,6 +175,7 @@ export default function LeaverList({
         <FilterSelector
           label={t("leaverList.left")}
           isLabelHidden
+          showsRestingOption
           options={PERIOD_OPTIONS}
           value={route.period}
           defaultValue="all"

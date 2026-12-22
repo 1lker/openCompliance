@@ -1,6 +1,6 @@
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { hasCompleteCollection, resolveRunUnsetSettings } from "../connectors/runCoverage";
-import type { CoverageReason, TestCatalogEntry, TestScopeState } from "../test-catalog/transport";
+import type { CoverageReason, TestCatalogEntry } from "../test-catalog/transport";
 import type { CheckResult } from "../ui/status/CheckResultBadge";
 import type { Coverage } from "../ui/status/CoverageText";
 import type {
@@ -11,6 +11,7 @@ import type {
   MicrosoftDefenderEndpointCredentialSource,
   MicrosoftDefenderEndpointMatchedBy,
 } from "./transport";
+import { latestScope, timestampMs } from "../connectors/latestScope";
 
 export const SENSOR_COVERAGE_RULE_ID = "microsoft-defender-endpoint-sensor-coverage";
 export const DEFENDER_SCOPE = "https://api.securitycenter.microsoft.com/.default";
@@ -140,20 +141,6 @@ export function isMissingOrIncompleteRoster(connection: MicrosoftDefenderEndpoin
   );
 }
 
-function timestampMs(value: string): number {
-  const parsed = Date.parse(value);
-  return Number.isNaN(parsed) ? Number.NEGATIVE_INFINITY : parsed;
-}
-
-function latestScope(entry: TestCatalogEntry | undefined, targetId: string | null): TestScopeState | undefined {
-  if (!entry || entry.scopes.length === 0) return undefined;
-  const matching = targetId
-    ? entry.scopes.filter((scope) => scope.targetId === targetId)
-    : entry.scopes;
-  if (matching.length === 0) return undefined;
-  return [...matching].sort((a, b) => timestampMs(a.checkedAt) - timestampMs(b.checkedAt)).at(-1);
-}
-
 function formatAssessmentScope(connection: MicrosoftDefenderEndpointConnection): {
   summary: string | null;
   detail: string | null;
@@ -209,7 +196,7 @@ export function buildDefenderTestRows(
 
   const toRow = (ruleId: string, fallbackTitle: string): DefenderTestRow => {
     const entry = byId.get(ruleId);
-    const scope = latestScope(entry, connection.tenantId);
+    const scope = latestScope(entry, connection.tenantId, true);
     const title = entry?.title ?? fallbackTitle;
 
     if (ruleId === SENSOR_COVERAGE_RULE_ID) {

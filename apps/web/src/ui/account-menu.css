@@ -16,10 +16,6 @@
   white-space: normal;
 }
 
-.oc-account-trigger-collapsed {
-  padding-inline: var(--spacing-1);
-}
-
 .oc-account-trigger-topbar {
   padding-inline: var(--spacing-2);
   text-align: start;

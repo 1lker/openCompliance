@@ -9,7 +9,6 @@ import {
   isHrRoster,
   isHrSchedule,
   isHrScope,
-  postHrAction,
 } from "../hr-roster/transport";
 import {
   isNullableString,
@@ -17,6 +16,7 @@ import {
   isRecord,
   isTimestamp,
 } from "../shared/decoders";
+import { postConnectorAction } from "../connector-screen/requests";
 
 export type BamboohrConnection = components["schemas"]["BamboohrConnection"];
 export type BamboohrRun = components["schemas"]["BamboohrRun"];
@@ -86,7 +86,7 @@ export async function loadBamboohrJoinersAndLeavers(
 
 /** Starts a manual run; the connection it returns reflects the active run lease. */
 export async function runBamboohrCheck(access: WorkspaceAccess): Promise<BamboohrConnection> {
-  return decodeConnection(await postHrAction(access, `${BAMBOOHR_PATH}/runs`, {}));
+  return decodeConnection(await postConnectorAction(access, `${BAMBOOHR_PATH}/runs`, {}));
 }
 
 /** Saves the workspace's recurring schedule: on at 1 to 168 hours, or off. */
@@ -95,5 +95,5 @@ export async function scheduleBamboohrCheck(
   intervalHours: number,
   enabled: boolean,
 ): Promise<BamboohrConnection> {
-  return decodeConnection(await postHrAction(access, `${BAMBOOHR_PATH}/schedule`, { intervalHours, enabled }));
+  return decodeConnection(await postConnectorAction(access, `${BAMBOOHR_PATH}/schedule`, { intervalHours, enabled }));
 }

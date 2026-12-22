@@ -65,6 +65,7 @@ import {
   buildRiskSearch,
   parseRatingFilter,
   parseRiskRoute,
+  DEFAULT_RISK_SORT,
   parseSortOrder,
   parseStatusFilter,
   parseTreatmentFilter,
@@ -169,7 +170,7 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
     ...(treatmentFilter ? { treatment: treatmentFilter } : {}),
     status: list === "closed" ? "closed" : (statusFilter ?? "open"),
     ...(ratingFilter ? { rating: ratingFilter } : {}),
-    ...(sortOrder ? { sort: sortOrder } : {}),
+    sort: sortOrder ?? DEFAULT_RISK_SORT,
   }), [activeQuery, list, ownerFilter, ratingFilter, sortOrder, statusFilter, treatmentFilter]);
 
   const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow(
@@ -702,11 +703,11 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
   ];
 
   const sortOptions: { value: RiskSort; label: string }[] = [
+    { value: "rating_desc", label: t("risks.highestRating") },
+    { value: "rating_asc", label: t("risks.lowestRating") },
     { value: "newest", label: t("risks.newest") },
     { value: "title_asc", label: t("risks.titleAsc") },
     { value: "title_desc", label: t("risks.titleDesc") },
-    { value: "rating_desc", label: t("risks.highestRating") },
-    { value: "rating_asc", label: t("risks.lowestRating") },
   ];
 
   const secondaryFilterControls = (
@@ -756,7 +757,7 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
     </>
   );
 
-  const currentSort = sortOrder ?? "newest";
+  const currentSort = sortOrder ?? DEFAULT_RISK_SORT;
   const shown = visibleProperties(facets);
   const changeSort = (sort: RiskSort) => changeFacets({ sort: parseSortOrder(sort) });
   const sortFromHeader = (sort: RiskSort) => {
@@ -994,7 +995,7 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
       toolbar={toolbar}
       notice={skippedBanner}
       primaryAction={canManage && (records.page || hasLoadedOnce) ? (
-        <Button id="add-risk" data-create-action="true" label={t("risks.add")} variant="primary" isDisabled={loading || formOpen}
+        <Button id="add-risk" data-create-action="true" data-command-id="create-risk" label={t("risks.add")} variant="primary" isDisabled={loading || formOpen}
           onClick={() => edit("new", "add-risk")} />
       ) : undefined}
       overlays={overlays}

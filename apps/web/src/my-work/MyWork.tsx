@@ -41,7 +41,7 @@ import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { workspaceHref } from "../routes/paths";
 import { views } from "../workspace-nav";
-import { meets } from "../workspace-session/capabilities";
+import { meets, TEAM_QUEUE_REQUIRES } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { AdHocTaskForm } from "./AdHocTaskForm";
 import BulkAssignOwnerDialog from "./BulkAssignOwnerDialog";
@@ -254,7 +254,6 @@ const emptyNextSteps: Partial<Record<WorkspaceAccess["role"], "engagements" | "f
   participant: "assigned-policies",
 };
 
-const TEAM_QUEUE_REQUIRES = "program_management:workspace";
 
 type BulkDialogState =
   | { kind: "assign"; items: QueueRow[]; skippedItems: QueueRow[] }
@@ -1152,7 +1151,7 @@ export default function MyWork({
       toolbar={filterBarNode}
       notice={notice}
       primaryAction={canManageTeam ? (
-        <Button data-create-action="true" label={t("myWork.task.new")} variant="primary" icon={<Icon icon="oc:add" />} isDisabled={creatingTask} onClick={() => setCreatingTask(true)} />
+        <Button data-create-action="true" data-command-id="create-task" label={t("myWork.task.new")} variant="primary" icon={<Icon icon="oc:add" />} isDisabled={creatingTask} onClick={() => setCreatingTask(true)} />
       ) : undefined}
       overlays={overlays}
       isBusy={isFetching}

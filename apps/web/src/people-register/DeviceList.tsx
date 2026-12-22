@@ -210,6 +210,7 @@ export default function DeviceList({
           isLabelHidden
           placeholder={t("deviceList.searchDevices")}
           type="search"
+          startIcon="search"
           enterKeyHint="search"
           value={searchBox.draft}
           onChange={searchBox.onChange}
