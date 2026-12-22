@@ -18,15 +18,15 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import { reachesSection } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import CreateDocumentDrawer from "./CreateDocumentDrawer";
-import { kindLabels, reportTypeLabels } from "./labels";
+import { reportTypeLabels } from "./labels";
 import { rememberSoc2Document, soc2DocumentKeys } from "./queries";
 import { reportPeriod } from "./ReportPeriod";
 import { soc2DocumentsHref, soc2DocumentsSearch } from "./route";
 import { listSoc2Documents, type Soc2Summary } from "./transport";
 
 /**
- * DESIGN.md pattern 1 (register list): the SOC 2 documents as one-column rows (title, kind, report type, what is left
- * to fill, last change, state), with New document as the page's one primary action.
+ * DESIGN.md pattern 1 (register list): the SOC 2 documents as rows (title, report type, period, what is left to
+ * fill, last change, state), with New document as the page's one primary action.
  */
 export default function DocumentList({ access, page, onNavigateSearch, onAccessChange }: {
   access: WorkspaceAccess;
@@ -56,7 +56,7 @@ export default function DocumentList({ access, page, onNavigateSearch, onAccessC
     header: t("list.document"),
     width: proportional(1, { minWidth: 0 }),
     renderCell: (document) => {
-      const kind = `${kindLabels[document.kind]} · ${reportTypeLabels[document.reportType]}`;
+      const type = reportTypeLabels[document.reportType];
       const left = document.gapCount > 0 && t("list.toFill", { count: document.gapCount, value: formatCount(document.gapCount) });
       const changed = <Trans ns="soc2-documents" i18nKey="list.changed" components={{ date: <DateText value={document.revisedAt} /> }} />;
       return (
@@ -73,13 +73,13 @@ export default function DocumentList({ access, page, onNavigateSearch, onAccessC
           )}
           status={<LifecycleText kind="soc2_document" state={document.state} />}
           columns={[
-            { key: "kind", size: "text", content: kind },
-            { key: "period", size: "text", content: reportPeriod(document) },
-            { key: "left", size: "text", content: left },
-            { key: "changed", size: "date", content: changed },
+            { key: "type", size: "text", content: type },
+            { key: "period", size: "date", content: reportPeriod(document) },
+            { key: "left", size: "short", content: document.gapCount > 0 && formatCount(document.gapCount) },
+            { key: "changed", size: "short", content: <DateText value={document.revisedAt} /> },
           ]}
-          meta={<InlineFacts items={[kind, reportPeriod(document), left]} />}
-          metaTitle={kind}
+          meta={<InlineFacts items={[type, reportPeriod(document), left]} />}
+          metaTitle={type}
           date={changed}
         />
       );
@@ -124,6 +124,12 @@ export default function DocumentList({ access, page, onNavigateSearch, onAccessC
             data={items}
             idKey="id"
             columns={columns}
+            factHeaders={[
+              { key: "type", label: t("reportType.label") },
+              { key: "period", label: t("details.period") },
+              { key: "left", label: t("record.gaps") },
+              { key: "changed", label: t("record.changedBy") },
+            ]}
             isOneColumnList
             pagination={(
               <RecordPages label={t("list.pages")} page={records.pageNumber} hasMore={records.hasNext}

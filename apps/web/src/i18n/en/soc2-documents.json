@@ -107,7 +107,9 @@
     "history": "History",
     "number": "Revision {{revision}}",
     "earlier": "You are reading revision {{revision}}, an earlier version",
-    "openCurrent": "Open current"
+    "openCurrent": "Open current",
+    "newDraft": "Saving starts a new draft",
+    "newDraftHint": "The approved revision {{revision}} stays in the history. The new draft needs its own approval."
   },
   "record": {
     "navigation": "SOC 2 document navigation",

@@ -107,7 +107,9 @@
     "history": "Geschiedenis",
     "number": "Revisie {{revision}}",
     "earlier": "U leest revisie {{revision}}, een eerdere versie",
-    "openCurrent": "Huidige versie openen"
+    "openCurrent": "Huidige versie openen",
+    "newDraft": "Opslaan maakt een nieuw concept",
+    "newDraftHint": "De goedgekeurde revisie {{revision}} blijft in de geschiedenis. Het nieuwe concept vraagt een eigen goedkeuring."
   },
   "record": {
     "navigation": "Navigatie SOC 2-documenten",

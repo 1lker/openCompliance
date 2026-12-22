@@ -109,7 +109,9 @@
     "history": "Historique",
     "number": "Révision {{revision}}",
     "earlier": "Vous lisez la révision {{revision}}, une version antérieure",
-    "openCurrent": "Ouvrir la version actuelle"
+    "openCurrent": "Ouvrir la version actuelle",
+    "newDraft": "L’enregistrement crée un nouveau brouillon",
+    "newDraftHint": "La révision {{revision}} approuvée reste dans l’historique. Le nouveau brouillon exige sa propre approbation."
   },
   "record": {
     "navigation": "Navigation des documents SOC 2",

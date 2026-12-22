@@ -107,7 +107,9 @@
     "history": "Verlauf",
     "number": "Revision {{revision}}",
     "earlier": "Sie lesen Revision {{revision}}, eine frühere Fassung",
-    "openCurrent": "Aktuelle Fassung öffnen"
+    "openCurrent": "Aktuelle Fassung öffnen",
+    "newDraft": "Beim Speichern entsteht ein neuer Entwurf",
+    "newDraftHint": "Die genehmigte Revision {{revision}} bleibt im Verlauf. Der neue Entwurf braucht eine eigene Genehmigung."
   },
   "record": {
     "navigation": "Navigation der SOC-2-Dokumente",

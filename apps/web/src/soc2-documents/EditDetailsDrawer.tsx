@@ -10,6 +10,7 @@ import { formatCount } from "../ui/format";
 import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import DetailsFields, { detailProblems, detailsFor, type DetailProblems } from "./DetailsFields";
+import NewDraftNotice from "./NewDraftNotice";
 import { reviseSoc2Document, type Soc2Document } from "./transport";
 import { useDocumentWrite } from "./useDocumentWrite";
 
@@ -56,6 +57,7 @@ export default function EditDetailsDrawer({ access, document, onClose, onSaved, 
       error={serverError.shown}
       onFormChange={serverError.edited}
     >
+      <NewDraftNotice document={document} />
       <FormSection title={t("create.document")}>
         <TextInput label={t("details.title")} value={title} isDisabled={write.busy}
           status={titleProblem ? { type: "error", message: t(titleProblem, { limit: formatCount(TITLE_MAX) }) } : undefined}

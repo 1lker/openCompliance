@@ -12,6 +12,7 @@ import { MarkdownEditor } from "../ui/forms/MarkdownEditor";
 import { MarkdownText } from "../ui/forms/MarkdownEditorPreview";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { gapMarks } from "./gaps";
+import NewDraftNotice from "./NewDraftNotice";
 import { reviseSoc2Document, type Soc2Document, type Soc2Section } from "./transport";
 import { useDocumentWrite } from "./useDocumentWrite";
 
@@ -64,6 +65,7 @@ export default function EditSectionDrawer({ access, document, section, hasNext, 
       error={serverError.shown}
       onFormChange={serverError.edited}
     >
+      <NewDraftNotice document={document} />
       <FormSection>
         <MarkdownEditor label={t("section.text")} value={body} rows={16} isDisabled={write.busy} placeholders={gapMarks(body)}
           status={problem ? { type: "error", message: t(problem, { limit: formatCount(SECTION_MAX) }) } : undefined}

@@ -109,7 +109,9 @@
     "history": "Cronologia",
     "number": "Revisione {{revision}}",
     "earlier": "Stai leggendo la revisione {{revision}}, una versione precedente",
-    "openCurrent": "Apri quella attuale"
+    "openCurrent": "Apri quella attuale",
+    "newDraft": "Salvando si crea una nuova bozza",
+    "newDraftHint": "La revisione {{revision}} approvata resta nella cronologia. La nuova bozza richiede una propria approvazione."
   },
   "record": {
     "navigation": "Navigazione dei documenti SOC 2",

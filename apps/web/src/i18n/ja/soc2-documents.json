@@ -107,7 +107,9 @@
     "history": "履歴",
     "number": "リビジョン {{revision}}",
     "earlier": "以前の版 (リビジョン {{revision}}) を表示しています",
-    "openCurrent": "現在の版を開く"
+    "openCurrent": "現在の版を開く",
+    "newDraft": "保存すると新しい下書きになります",
+    "newDraftHint": "承認済みのリビジョン {{revision}} は履歴に残ります。新しい下書きには改めて承認が必要です。"
   },
   "record": {
     "navigation": "SOC 2 文書のナビゲーション",

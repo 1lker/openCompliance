@@ -107,7 +107,9 @@
     "history": "Geçmiş",
     "number": "Revizyon {{revision}}",
     "earlier": "Eski bir sürümü okuyorsunuz: revizyon {{revision}}",
-    "openCurrent": "Güncel sürümü aç"
+    "openCurrent": "Güncel sürümü aç",
+    "newDraft": "Kaydedince yeni bir taslak başlar",
+    "newDraftHint": "Onaylanan {{revision}}. revizyon geçmişte kalır. Yeni taslak ayrıca onaylanmalıdır."
   },
   "record": {
     "navigation": "SOC 2 belgesi gezintisi",

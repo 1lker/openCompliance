@@ -109,7 +109,9 @@
     "history": "Historial",
     "number": "Revisión {{revision}}",
     "earlier": "Está leyendo la revisión {{revision}}, una versión anterior",
-    "openCurrent": "Abrir la actual"
+    "openCurrent": "Abrir la actual",
+    "newDraft": "Al guardar se crea un nuevo borrador",
+    "newDraftHint": "La revisión {{revision}} aprobada queda en el historial. El nuevo borrador requiere su propia aprobación."
   },
   "record": {
     "navigation": "Navegación de documentos SOC 2",

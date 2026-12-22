@@ -1,6 +1,5 @@
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
-import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -208,37 +207,47 @@ export default function DocumentRecord({ access, documentId, revision, tab, onNa
       )}
       notice={notice}
       facts={(
-        <Facts placement="page">
-          <MetadataListItem label={t("list.document")}>{kindLabels[document.kind]}</MetadataListItem>
-          <MetadataListItem label={t("reportType.label")}>{reportTypeLabels[document.reportType]}</MetadataListItem>
-          <MetadataListItem label={document.reportType === "type1" ? t("details.asOf") : t("details.period")}>
-            {reportPeriod(document)}
-          </MetadataListItem>
-          <MetadataListItem label={t("details.bridgeThrough")}>
-            {document.details.bridgeThrough && <DateText value={document.details.bridgeThrough} />}
-          </MetadataListItem>
-          <MetadataListItem label={t("record.audit")}>
-            {document.engagement && (
+        <Facts placement="page" items={[
+          { icon: "oc:document", label: t("list.document"), value: kindLabels[document.kind] },
+          { icon: "oc:evidence", label: t("reportType.label"), value: reportTypeLabels[document.reportType] },
+          {
+            icon: "oc:factDate",
+            label: document.reportType === "type1" ? t("details.asOf") : t("details.period"),
+            value: reportPeriod(document),
+          },
+          {
+            icon: "oc:periodCovered",
+            label: t("details.bridgeThrough"),
+            value: document.details.bridgeThrough && <DateText value={document.details.bridgeThrough} />,
+          },
+          {
+            icon: "oc:audits",
+            label: t("record.audit"),
+            value: document.engagement && (
               <TextLink href={engagementHref({ engagementId: document.engagement.id })} type="inherit">
                 <bdi>{document.engagement.title}</bdi>
               </TextLink>
-            )}
-          </MetadataListItem>
-          <MetadataListItem label={t("details.auditorFirm")}>
-            {document.details.auditorFirm && <bdi>{document.details.auditorFirm}</bdi>}
-          </MetadataListItem>
-          <MetadataListItem label={t("record.gaps")}>
-            {document.gapCount > 0 && formatCount(document.gapCount)}
-          </MetadataListItem>
-          <MetadataListItem label={t("record.changedBy")}>
-            <Person person={document.revisedBy} secondary={<DateText value={document.revisedAt} />} inline />
-          </MetadataListItem>
-          <MetadataListItem label={t("record.approvedBy")}>
-            {document.approval && (
+            ),
+          },
+          {
+            icon: "oc:workspace",
+            label: t("details.auditorFirm"),
+            value: document.details.auditorFirm && <bdi>{document.details.auditorFirm}</bdi>,
+          },
+          { icon: "oc:evidenceGap", label: t("record.gaps"), value: document.gapCount > 0 && formatCount(document.gapCount) },
+          {
+            icon: "oc:factRevision",
+            label: t("record.changedBy"),
+            value: <Person person={document.revisedBy} secondary={<DateText value={document.revisedAt} />} inline />,
+          },
+          {
+            icon: "oc:approved",
+            label: t("record.approvedBy"),
+            value: document.approval && (
               <Person person={document.approval.approvedBy} secondary={<DateText value={document.approval.approvedAt} />} inline />
-            )}
-          </MetadataListItem>
-        </Facts>
+            ),
+          },
+        ]} />
       )}
       tabs={(
         <TabList role="tablist" value={tab} aria-label={t("record.sections")}

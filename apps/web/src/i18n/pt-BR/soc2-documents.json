@@ -109,7 +109,9 @@
     "history": "Histórico",
     "number": "Revisão {{revision}}",
     "earlier": "Você está lendo a revisão {{revision}}, uma versão anterior",
-    "openCurrent": "Abrir a atual"
+    "openCurrent": "Abrir a atual",
+    "newDraft": "Ao salvar, um novo rascunho é criado",
+    "newDraftHint": "A revisão {{revision}} aprovada fica no histórico. O novo rascunho exige sua própria aprovação."
   },
   "record": {
     "navigation": "Navegação dos documentos SOC 2",
