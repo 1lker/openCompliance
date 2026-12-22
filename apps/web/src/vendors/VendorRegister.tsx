@@ -277,7 +277,7 @@ export default function VendorRegister({
       {ownerBatch.dialog}
       {canManage && (
         <RegisterImportDrawer access={access} register="vendors" isOpen={importOpen}
-          onClose={() => setImportOpen(false)} onImported={vm.reload} onAccessChange={onAccessChange} />
+          onClose={() => setImportOpen(false)} onChanged={vm.reload} onAccessChange={onAccessChange} />
       )}
     </>
   );

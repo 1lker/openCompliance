@@ -355,7 +355,7 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
             onAccessChange={onAccessChange}
           />
           <RegisterImportDrawer access={access} register="assets" isOpen={importOpen} onClose={() => setImportOpen(false)}
-            onImported={() => void queryClient.invalidateQueries({ queryKey: assetKeys.lists(access) })}
+            onChanged={() => void queryClient.invalidateQueries({ queryKey: assetKeys.lists(access) })}
             onAccessChange={onAccessChange} />
         </>)}
       >

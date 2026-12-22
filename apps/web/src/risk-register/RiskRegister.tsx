@@ -976,9 +976,11 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
           isOpen={importOpen}
           onClose={() => setImportOpen(false)}
           onAccessChange={onAccessChange}
-          onImported={() => {
+          onChanged={() => {
             void queryClient.invalidateQueries({ queryKey: riskRegisterKeys.riskLists(access) });
             void invalidateIso27001Readiness(queryClient, access);
+          }}
+          onImported={() => {
             if (list !== "open") selectList("open");
           }}
         />

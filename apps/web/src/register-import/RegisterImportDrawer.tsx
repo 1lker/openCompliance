@@ -10,6 +10,7 @@ import { i18n } from "../i18n";
 import { apiErrorCode, isAuthError } from "../shared/apiError";
 import { CONTROL_IMPORT_MAX_BYTES } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
+import { aYearFromToday } from "../shared/reviewDates";
 import { DateField, toDateValue } from "../ui/DateField";
 import { fieldStatus, useActionToast, useServerError, type FieldProblem } from "../ui/feedback";
 import { formatCount } from "../ui/format";
@@ -35,13 +36,6 @@ const ROWS_SHOWN = 8;
 const MAX_FILE_MIB = Math.round(CONTROL_IMPORT_MAX_BYTES / (1024 * 1024));
 
 type Field = "file" | "owner" | "review";
-
-/** A year from today, as a UTC day: when an imported system is reviewed first unless the file or the member says. */
-function aYearFromToday(): string {
-  const day = new Date();
-  day.setUTCFullYear(day.getUTCFullYear() + 1);
-  return day.toISOString().slice(0, 10);
-}
 
 function oneOf(values: readonly string[]): string {
   return new Intl.ListFormat(i18n.language, { type: "disjunction" }).format(values);
@@ -163,8 +157,10 @@ type RegisterImportDrawerProps = {
   register: ImportRegister;
   isOpen: boolean;
   onClose: () => void;
-  /** Records were added: the screen reads its list again. */
-  onImported: () => void;
+  /** Records were added, or may have been when the answer was lost: the screen reads its list again. */
+  onChanged: () => void;
+  /** The import finished: the screen can show where the new records are. */
+  onImported?: () => void;
   onAccessChange: (error?: ApiError) => void;
 };
 
@@ -181,7 +177,7 @@ export function RegisterImportDrawer({ isOpen, ...props }: RegisterImportDrawerP
   );
 }
 
-function ImportDrawer({ access, register, onClose, onImported, onAccessChange }: Omit<RegisterImportDrawerProps, "isOpen">) {
+function ImportDrawer({ access, register, onClose, onChanged, onImported, onAccessChange }: Omit<RegisterImportDrawerProps, "isOpen">) {
   const { t } = useTranslation("register-import");
   const toast = useActionToast();
   const [file, setFile] = useState<File | null>(null);
@@ -194,14 +190,19 @@ function ImportDrawer({ access, register, onClose, onImported, onAccessChange }:
   const serverError = useServerError(error, problem);
   const ownerIsOptional = register === "assets";
 
-  function failed(failure: unknown, message: string) {
+  /** Shows the failure, and says whether the request may still have reached the register. */
+  function failed(failure: unknown, message: string): boolean {
     if (isAuthError(failure)) onAccessChange(failure);
     else if (failure instanceof ControlScopeError) onAccessChange();
     else if (apiErrorCode(failure) === "import_too_large") {
       setReview(null);
       // The server measures the request, in which quotes and line breaks take more room than in the file.
       setProblem({ field: "file", message: t("file.refusedSize") });
-    } else setError(message);
+    } else {
+      setError(message);
+      return true;
+    }
+    return false;
   }
 
   const check = useMutation({
@@ -225,17 +226,15 @@ function ImportDrawer({ access, register, onClose, onImported, onAccessChange }:
     ),
     onSuccess: (created) => {
       toast.done(t(`done.${register}`, { count: created, number: formatCount(created) }));
-      onImported();
+      onChanged();
+      onImported?.();
       onClose();
     },
     onError: (failure, { input }) => {
       // The register or the team changed since the check: show what the import would do now.
       if (apiErrorCode(failure) === "import_preview_changed") check.mutate({ input, hasChanged: true });
-      else {
-        failed(failure, t(`addFailed.${register}`));
-        // The answer may be all that was lost, so the list behind the drawer is read again too.
-        if (!isAuthError(failure)) onImported();
-      }
+      // The answer may be all that was lost, so the list behind the drawer is read again too.
+      else if (failed(failure, t(`addFailed.${register}`))) onChanged();
     },
   });
   const busy = check.isPending || add.isPending;
