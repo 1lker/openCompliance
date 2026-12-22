@@ -54,6 +54,27 @@ The product owner chose this direction on real screens ("roomy and rounded", clo
 10. **One row height per list.** A one-line register row is 46 px, at every register; on a phone a row is as tall as its lines plus `--spacing-2` above and below.
 11. **Nothing was taken away to get here.** Names, dates, counts, badges and actions stay as they were ("Preserve visible information and actions").
 
+## 3. The eleven product-owner questions, answered
+
+> **Replaced since.** The one page width of `80rem` in answer 1: pages are 640, 960 or 1200 px wide (4.9), and model pages use [DESIGN.md, Measures](../../../DESIGN.md#measures). The other answers stand.
+
+1. **Widths.**
+   - Drawers: `default` (Astryx default, prop omitted) and `wide` (`WIDE_DRAWER_WIDTH`, 40rem to 760 px). Dialogs are 520 wide (`--oc-dialog-width`); menus take the Astryx width, prop omitted (menu widths 192 and 240 go).
+   - Astryx ships no width tokens (the theme has spacing, radius, font-size and element-size only). The app therefore names exactly two layout constants in `ui/layout.css`, both taken from values already in the code, and no other width literal is allowed:
+     - `--oc-page-max: 80rem` for every page (72 and 76rem go).
+     - `--oc-measure: 42rem` for prose read in a column (policy text, observations). The 40rem variant goes.
+   - Forms have no max width of their own: the drawer is the width.
+2. **Splits.** Two keep it: audit evidence review, framework requirement tree. Findings, Scope, Documents, Engagements and Evidence checks lose it and use list plus peek.
+3. **Finding outcome and remediation state.** They are work state, in the lifecycle family, rendered through the shared status kit (`StatusMark` / `LifecycleText`) rather than hand-rolled chips or palette orange, teal or green. Mapping in 2.2.
+4. **Reviewer disposition as `Token`.** No. It is `DispositionText`: a dot plus the state, then the reviewer's name, with no tone. `Token` is kept for things a user can remove (selections, filters), which is what its doc describes. This replaces the `Token` line in pattern 7.
+5. **Overview metric tiles.** Removed. Coverage is one line of counts, each a link to the filtered list: `11 controls with checks: Failed 2 · Insufficient evidence 2 · Passed 5 · Not run 2`. Non-zero check results render through `CheckResultBadge`; zero counts stay plain text. No `Card` tiles, no tinted backgrounds, no "Compliance workflow" strip. (Pattern 4 and UX-FOUNDATION §3 already say this; the older "framed neutral result cards" line goes.)
+6. **Primary action per view.** Table in 4.6. Create is the primary on every register. A record's primary follows its state. A view whose rows carry their own action has none.
+7. **Inline confirmation.** Not used. The three outcomes in 1.8 cover every case. Acknowledging a policy and submitting evidence run from the primary button with one line saying what is recorded.
+8. **No page descriptions.** No page carries a description sentence under its title (product owner, 16 Dec 2026; DESIGN-GATE Check 17; R3). A record page keeps the record's own text that is data (objective, risk statement, purpose, summary) as the first line of its content through `Page`'s `summary` prop. See 4.7.
+9. **Account area.** One row at the foot of the rail: `Person` (name; role and workspace name as supporting text). It opens a menu: `Appearance`, `Switch role` (example workspace only), `About`, `Sign out`. `Settings` stays a nav item above it. Roles on `TopNav` get the same menu. The separate Appearance, Switch role and Sign out rows, their three icon sources and the menu-height measuring code go.
+10. **Multi-step host.** Both, by rule (1.7): a page when each step saves, a wide form drawer when the flow commits once and has three steps at most. Starter controls stays in a drawer with four steps (frameworks, controls, owner, a review of the result); it saves the activation at the first step, after a confirmation, and creates the controls at the third.
+11. **Success banners.** None. Every success is a toast, and the new or changed record is shown (peek opens, row updates). Results the user must read stay as content, not as success banners: per-item bulk results (pattern 10), the one-time secret (pattern 12), the finished export (pattern 13).
+
 ## 5. The shared layer in `apps/web/src/ui`
 
 ## 5.1 Wrappers
@@ -140,6 +161,10 @@ Lint enforces the layout, stylesheet, drawer, feedback and inline-`style` guardr
 - Separate work status, review state, and source freshness. Show dates and outcomes from observed data. Keep the last usable result visible through a temporary refresh failure and identify its age. [Claude Artifacts](https://www.anthropic.com/news/artifacts)
 - Use Astryx typography, focus, density, and spacing. Use local layout CSS for breakpoint and wrapping behavior. Keep source IDs, exact timestamps, and keyboard labels readable. Show a word or icon plus a word for every status.
 - Ship the Indigo default and verify each supported appearance mode. Check the actual foreground against the selected and hovered surfaces. Include 320 px reflow, 200% text scaling, visible keyboard focus, menu dismissal, and preference persistence when those behaviors change. [WCAG 2.2](https://www.w3.org/TR/WCAG22/)
+
+## Checks on each Astryx upgrade
+
+- `experimental.isFullWidthOnMobile`: check that drawers still take the full width on a phone.
 
 ## Astryx tooling
 

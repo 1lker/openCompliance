@@ -23,7 +23,7 @@ The pictures come from a prototype with example data, at 1440 and 360 px. They s
 2. **What waits for work stands first.** The first section holds what is broken or needs a decision. What is in order follows, quieter.
 3. **One strong button on a screen.** The filled button is for the screen's main task. Every other button is quiet. A primary that cannot be pressed yet is neutral.
 4. **Each fact is said once.** Under a group named "Check failed" a row does not say "Check failed" again; it adds something: "2 of 18 checks failed".
-5. **Empty things take no room, unknown things are named.** A section with nothing in it is not drawn on a model page. An unknown value is written out ("No reason recorded"), never left blank and never shown as zero.
+5. **What is missing or unknown is said.** An empty place says in one line what is missing ("No evidence linked"), so a gap never disappears from a page. An unknown value is written out ("No reason recorded"), never left blank and never shown as zero.
 
 ## Preserve visible information and actions
 
@@ -31,7 +31,7 @@ This rule of the product owner comes before every other line here. Compare with 
 
 With the models the owner approved exactly these removals, each in the pull request that builds that screen:
 
-- **Record pages:** the grey Properties box gives way to the facts beside the content; a control's objective moves below the work; a section with nothing in it is not drawn.
+- **Record pages:** the grey Properties box gives way to the facts beside the content; a control's objective moves below the work.
 - **Finished access review:** the tabs become sections of the page. **Open review:** the disabled `Export` button goes.
 - **Controls list:** the status chip in a row, `Current` included, gives way to a mark and words; four filter buttons become one `Filters`.
 - **Deciding about accounts:** the `To decide` chip gives way to the three buttons, and keeping a flagged or high-access account asks for a reason.
@@ -87,7 +87,7 @@ Text and rows start on the page title's edge; a row's fill reaches 12 past it. P
 ## Colour
 
 - Colour is for a state, the main button and whatever is on. An on state (current tab, applied filter, chosen option, selected row) shows the accent, never grey. The one exception is where you are: the current page in the sidebar and in Settings is a neutral fill.
-- Failed is red, attention orange, passed and connected green, no clear result blue, not started a grey dashed ring. The same result has the same colour on every screen.
+- Failed is red, attention orange, passed and connected green, insufficient evidence blue, not started a grey dashed ring. The same result has the same colour on every screen.
 - Colour is never the only sign: a mark has its own shape and its word.
 - Every colour is a step of a scale in `appearance.tsx`. No hex value in a screen, and no gradient or glow.
 
@@ -100,7 +100,7 @@ These stand until the product owner changes them. The dates are the days of the 
 - **No line between rows** and none under column names or a tab row (17 and 18 Dec).
 - **No dashed edge**, with one exception: the frame of an empty page (18 Dec).
 - **A framework is never split into parts**, on any screen (16 Dec).
-- **Chips for a normal state stay** (`Active`, `In use`, `In force`), and `Connected` stays on every connector (17 Dec). The Controls list is the one approved exception (22 Dec). No chip has a ring (22 Dec).
+- **Chips already on a screen stay**, those for a normal state included (`Active`, `In use`, `In force`), and `Connected` stays on every connector (17 Dec). The Controls list is the one approved exception (22 Dec). No chip has a ring (22 Dec).
 - **Good states are green**, so they read beside a failed one; insufficient evidence is blue, never the orange of attention (18 Dec).
 - **Roomy and rounded** (22 Dec): the page is the ground, with no frame, band or line around a section; buttons, tabs and filters are pills; form fields are white with a thin edge; the greys are warm.
 - **Indigo is the accent, Inter the typeface** (16 and 18 Dec).
@@ -135,6 +135,7 @@ Code comments, lint messages and older pull requests cite these numbers and name
 | Cited as | Page |
 | --- | --- |
 | §0 the five rules · Component rules 1 to 18 ("rule 17") · "The look" · §5, 5.1 wrappers · "Shared components", "Severity colour" · "Workspace overview" · "Evidence workspace" · "Astryx tooling" | [The shared layer](docs/design/reference/shared-layer.md) |
+| §3 the eleven answered questions, 3.1 widths · "Checks on each Astryx upgrade" | [The shared layer](docs/design/reference/shared-layer.md) |
 | §1, 1.1 to 1.9 surfaces, peek, "File preview", URL, focus, form drawer, multi-step flows, confirmation | [Panels, pages and forms](docs/design/reference/interaction.md) |
 | §2, 2.1 to 2.6 states, families, placement | [Status words and marks](docs/design/reference/status.md) |
 | 4.1 frames, "Result cards and actions", "The public Trust Center" · 4.6 primary action per view · 4.7 page descriptions · 4.9 frames and rhythm | [Page frames, titles and tabs](docs/design/reference/pages.md) |

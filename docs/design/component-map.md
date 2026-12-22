@@ -8,6 +8,10 @@ uses at main `16e5eb3` (the inventory the review started from): count, then the 
 
 Before a UI change, run the checklist in [`.claude/skills/design-rules/SKILL.md`](../../.claude/skills/design-rules/SKILL.md).
 
+Sizes in this map are those of the pages that have not moved to a model. A page that moves takes the numbers in
+[DESIGN.md, Measures](../../DESIGN.md#measures) instead: tabs 32 px, section titles 17 / 24, 48 px between sections
+(40 on a phone), a panel corner of 20 px and a 12 px proportion bar.
+
 ## Which component do I use for…
 
 | I need… | Use | Never |

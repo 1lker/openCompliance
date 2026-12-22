@@ -65,7 +65,13 @@ pnpm --dir apps/web lint            # 0 errors; never add to a suppression list 
 ```
 
 Look at the real app at 1440, 768 and 360 px, in light and dark, with the keyboard, and at the empty, loading, failed and
-restricted states. Then have it judged with `design-review`.
+restricted states. Then:
+
+- Scroll to the last action and check that it clears the footer.
+- For results, check a failed, an incomplete, a passed and a not-run case.
+- Check that secondary actions stay with their own finding, also when the history sorts another item first.
+
+Then have it judged with `design-review`.
 
 The pull request holds **Design decisions** (the decision from step 1, the model and the pattern or section you followed),
 **Removed or hidden compared with main** ("Nothing", or the owner's approval for each item), **Proposed removals (not
