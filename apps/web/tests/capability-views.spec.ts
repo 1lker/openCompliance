@@ -38,6 +38,7 @@ test("every view hides by the capability its route requires in the contract", ()
   expect(contractRequirement("POST /api/processing-activities/{id}/dpia/records")).toBe(DPIA_APPROVAL_REQUIRES);
   expect(contractRequirement("POST /api/access-reviews")).toBe(MANAGE_ACCESS_REVIEWS_REQUIRES);
   expect(contractRequirement("POST /api/access-reviews/{id}/sign-off")).toBe(MANAGE_ACCESS_REVIEWS_REQUIRES);
+  expect(contractRequirement("POST /api/access-reviews/{id}/evidence")).toBe(MANAGE_ACCESS_REVIEWS_REQUIRES);
   for (const action of [
     "revisions", "evidence-links", "manual-evidence", "prowler-evidence", "document-pins", "evidence-items",
     "evidence-items/library-changes", "evidence-items/{item}/revisions", "evidence-items/{item}/documents",

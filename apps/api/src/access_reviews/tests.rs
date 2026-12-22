@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::{os::unix::fs::PermissionsExt, path::Path};
 
 use axum::{Router, http::StatusCode};
 use serde_json::{Value, json};
@@ -27,10 +27,17 @@ struct Fixture {
 }
 
 fn router(pool: &PgPool) -> Router {
+    router_storing(pool, None)
+}
+
+fn router_storing(
+    pool: &PgPool,
+    evidence_store: Option<crate::evidence_store::EvidenceStore>,
+) -> Router {
     crate::app(
         AppState {
             pool: pool.clone(),
-            evidence_store: None,
+            evidence_store,
             access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
             oidc: None,
             github: None,
@@ -599,6 +606,103 @@ async fn nobody_decides_on_their_own_account() {
     failed_sources_never_create_partial_reviews_and_csv_cannot_bypass_self_review().await;
 }
 
+/// Adds a review as evidence through an API that has document storage.
+struct Evidence<'a> {
+    fixture: &'a Fixture,
+    cookie: &'a str,
+    path: String,
+    app: Router,
+    control: i64,
+    foreign: i64,
+    _root: tempfile::TempDir,
+}
+
+impl<'a> Evidence<'a> {
+    async fn new(fixture: &'a Fixture, review: &str, cookie: &'a str) -> Self {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::set_permissions(root.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+        let store = crate::evidence_store::EvidenceStore::open(root.path().to_path_buf()).unwrap();
+        let foreign = access::random_token().unwrap();
+        sign_in(
+            &fixture.pool,
+            &fixture.app,
+            &foreign,
+            "priya",
+            Role::Operator,
+        )
+        .await;
+        let control = async |workspace: &str| -> i64 {
+            sqlx::query_scalar(
+                "INSERT INTO program_controls
+                    (workspace_id,title,objective,scope,owner_member_id,applicability,next_review_on,
+                     created_by_member_id,request_id,evidence_cadence)
+                 VALUES ($1,'Quarterly access review','Review access','Production','priya',
+                         'applicable','2028-01-01','priya','access-review-control','event_driven')
+                 RETURNING id",
+            )
+            .bind(workspace)
+            .fetch_one(&fixture.pool)
+            .await
+            .unwrap()
+        };
+        Self {
+            fixture,
+            cookie,
+            path: format!("{REVIEWS}/{review}/evidence"),
+            app: router_storing(&fixture.pool, Some(store)),
+            control: control(&fixture.workspace).await,
+            foreign: control(&foreign).await,
+            _root: root,
+        }
+    }
+
+    async fn add(&self, control: i64) -> (StatusCode, Value) {
+        let body = json!({
+            "workspaceId": self.fixture.workspace,
+            "memberId": "lena",
+            "controlId": control.to_string(),
+        });
+        call(&self.app, &self.path, Some(self.cookie), Some(body)).await
+    }
+
+    async fn refuses_an_open_review(&self) {
+        let (status, body) = self.add(self.control).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{body}");
+        assert_eq!(body["error"], "access_review_not_ready");
+    }
+
+    async fn stores_the_review_once(&self, signed: &Value) {
+        assert_eq!(signed["evidence"], Value::Null);
+        assert_eq!(
+            signed["suggestedControl"]["id"],
+            json!(self.control.to_string())
+        );
+        // Another workspace's control answers like a missing one.
+        let missing = self.add(i64::MAX).await;
+        assert_eq!(missing.0, StatusCode::NOT_FOUND);
+        assert_eq!(self.add(self.foreign).await, missing);
+
+        let (status, added) = self.add(self.control).await;
+        assert_eq!(status, StatusCode::OK, "{added}");
+        assert_eq!(
+            added["evidence"]["controls"],
+            json!([{ "id": self.control.to_string(), "title": "Quarterly access review" }])
+        );
+        assert_eq!(self.add(self.control).await, (StatusCode::OK, added));
+        let stored: Vec<(String, i64)> = sqlx::query_as(
+            "SELECT document.classification::text,
+                    (SELECT count(*) FROM control_document_pins pin
+                     WHERE pin.workspace_id = document.workspace_id AND pin.document_id = document.id)
+             FROM evidence_documents document WHERE document.workspace_id = $1",
+        )
+        .bind(&self.fixture.workspace)
+        .fetch_all(&self.fixture.pool)
+        .await
+        .unwrap();
+        assert_eq!(stored, [("restricted".to_owned(), 1)]);
+    }
+}
+
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn a_review_is_signed_off_only_when_complete_and_then_never_changes() {
@@ -785,8 +889,11 @@ async fn a_review_is_signed_off_only_when_complete_and_then_never_changes() {
     let (status, body) = fixture.sign_off(&fixture.priya, "priya", &review).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
     assert_eq!(body["error"], "access_review_signer_decided");
+    let evidence = Evidence::new(&fixture, &review, &lena).await;
+    evidence.refuses_an_open_review().await;
     let (status, body) = fixture.sign_off(&lena, "lena", &review).await;
     assert_eq!(status, StatusCode::OK, "{body}");
+    evidence.stores_the_review_once(&body).await;
     assert_eq!(body["review"]["status"], "completed");
     assert_eq!(body["review"]["signedOffBy"]["id"], "lena");
     assert_eq!(body["canDecide"], false);
@@ -1590,6 +1697,37 @@ async fn a_repeating_review_starts_again_with_the_same_systems_and_reviewers(
     let (status, body) = call(&fixture.app, &schedules, Some(&fixture.priya), None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["schedules"][0]["failedProviders"], json!(["github"]));
+
+    // A start that fails for any other reason is announced once too: here the database refuses the
+    // review of a schedule nobody created.
+    sqlx::query(
+        "UPDATE access_review_schedules
+         SET source = 'workspace_members', providers = '{}', system_reviewers = '{}',
+             created_by_member_id = ' ', failed_providers = NULL, failed_at = NULL,
+             next_on = next_on - 1
+         WHERE workspace_id = $1",
+    )
+    .bind(&fixture.workspace)
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
+    for _ in 0..2 {
+        super::schedule::start_due(state, &connections, Some(&fixture.workspace))
+            .await
+            .unwrap();
+        sqlx::query(
+            "UPDATE access_review_schedules SET failed_at = failed_at - interval '2 hours'
+             WHERE workspace_id = $1",
+        )
+        .bind(&fixture.workspace)
+        .execute(&fixture.pool)
+        .await
+        .unwrap();
+    }
+    assert_eq!(fixture.told("access_review_not_started").await.len(), 2);
+    let (_, body) = call(&fixture.app, &schedules, Some(&fixture.priya), None).await;
+    assert_eq!(body["schedules"][0]["failed"], true, "{body}");
+    assert_eq!(body["schedules"][0]["failedProviders"], json!([]));
     let id = body["schedules"][0]["id"].as_str().unwrap().to_owned();
     let other = format!("{}-manager", fixture.workspace);
     let manager = [Preset::ComplianceManager];

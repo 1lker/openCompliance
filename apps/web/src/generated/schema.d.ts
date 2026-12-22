@@ -116,6 +116,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/access-reviews/{id}/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["addAccessReviewEvidence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/access-reviews/{id}/export": {
         parameters: {
             query?: never;
@@ -15574,6 +15590,11 @@ export interface components {
             error: string;
             failedSources: string[];
         };
+        /** @description A control, by ID and current title. */
+        AccessReviewControl: {
+            id: string;
+            title: string;
+        };
         /** @description One access review with its frozen list and what the viewer may do with it. */
         AccessReviewDetail: {
             access: components["schemas"]["Member"];
@@ -15588,9 +15609,11 @@ export interface components {
              *     a reviewer of it and decided none of its accounts.
              */
             canSignOff: boolean;
+            evidence: components["schemas"]["AccessReviewEvidence"] | null;
             /** @description Whether the open review has nobody in the workspace who may sign it off. */
             lacksSigner: boolean;
             review: components["schemas"]["AccessReview"];
+            suggestedControl: components["schemas"]["AccessReviewControl"] | null;
         };
         /** @enum {string} */
         AccessReviewDisposition: "keep" | "change" | "revoke";
@@ -15600,6 +15623,11 @@ export interface components {
             permissions: string;
             role: string;
             system: string;
+        };
+        /** @description The document a signed-off review is stored as, and the controls it is evidence for. */
+        AccessReviewEvidence: {
+            controls: components["schemas"]["AccessReviewControl"][];
+            documentId: string;
         };
         /** @description A page of access reviews, newest first. */
         AccessReviewPage: {
@@ -15623,9 +15651,11 @@ export interface components {
              * @description How many days after its start each review is due.
              */
             dueDays: number;
+            /** @description Whether the review that was due did not start. The server tries again every hour. */
+            failed: boolean;
             /**
              * @description The systems whose accounts could not be read when the review was due to start; empty when
-             *     nothing is wrong.
+             *     nothing is wrong, or when it failed for another reason.
              */
             failedProviders: string[];
             id: string;
@@ -16139,6 +16169,12 @@ export interface components {
              * @description Increases with every edit; an edit names the version it read.
              */
             version: number;
+        };
+        /** @description Adds a signed-off review as evidence for a control. */
+        AddAccessReviewEvidence: {
+            controlId: string;
+            memberId: string;
+            workspaceId: string;
         };
         AddEmailDomain: {
             /** @description The domain, such as example.com. */
@@ -48802,6 +48838,114 @@ export interface operations {
             };
             /** @description Decision could not be stored */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    addAccessReviewEvidence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Access review ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddAccessReviewEvidence"];
+            };
+        };
+        responses: {
+            /** @description The signed-off review is a restricted document pinned to the control; adding it to the same control again changes nothing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessReviewDetail"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management required or session does not match; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Access review or control unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not signed off yet (access_review_not_ready), or the control is retired (control_retired) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The review exceeds the document size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description CSV documents are disabled */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Evidence could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Private storage unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

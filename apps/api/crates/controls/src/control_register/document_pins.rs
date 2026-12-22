@@ -255,7 +255,7 @@ pub async fn pin(
 /// one. An evidence date that has not begun anywhere is refused (`evidence_date_after_upload`), as
 /// for every other record of evidence: a pin dated ahead would count as cover for a period
 /// that is still under way.
-pub(crate) async fn insert_pin(
+pub async fn insert_pin(
     connection: &mut PgConnection,
     member: &Member,
     (control_id, revision): (i64, i32),

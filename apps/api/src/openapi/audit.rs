@@ -280,6 +280,7 @@ define_openapi! {
         access_reviews::record_removal,
         access_reviews::record_change,
         access_reviews::export,
+        access_reviews::evidence::add,
         access_reviews::sign_off
     )
 }

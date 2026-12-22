@@ -1,4 +1,4 @@
-//! Snapshot boundary at migration 0581. Every identifier is explicit.
+//! Snapshot boundary at migration 0585. Every identifier is explicit.
 //! A schema change requires review even when the whole table is excluded.
 use super::{Class::*, Field::*, Owner::*, Reason::*, Table};
 
@@ -49,6 +49,9 @@ pub(super) const TABLES: &[Table] = &[
             service_responsible_member_id, service_responsible_active, service_created_at,
             service_rotated_at, reviewer_member_id],
         Export(Project) => [linked_members, groups, service_scopes, service_grants],
+    ),
+    table!(access_review_evidence, Export(Workspace),
+        Export(Portable) => [workspace_id, review_id, document_id, document_version],
     ),
     table!(access_review_schedules, Export(Workspace),
         Export(Portable) => [workspace_id, id, system_name, source, reviewer_member_id,

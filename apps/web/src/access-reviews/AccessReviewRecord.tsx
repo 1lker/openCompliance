@@ -5,6 +5,8 @@ import { TabCount } from "../ui/layout/TabCount";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { Icon } from "@astryxdesign/core/Icon";
+import { IconButton } from "@astryxdesign/core/IconButton";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -21,16 +23,20 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { LateFact } from "../ui/layout/RowFacts";
 import { ActionLink } from "../ui/layout/ActionLink";
-import { meets } from "../workspace-session/capabilities";
+import { FactAction } from "../ui/layout/FactAction";
+import { TextLink } from "../ui/layout/TextLink";
+import { controlRecordHref } from "../controls/links";
+import { MANAGE_ACCESS_REVIEWS_REQUIRES, meets } from "../workspace-session/capabilities";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
-import { ContentStack, Facts, InlineFacts, Page, PageFailure, RegisterTable, RowSummary, ViewTabs } from "../ui/layout";
+import { ContentStack, Facts, InlineFacts, InlineRow, Page, PageFailure, RegisterTable, RowSummary, TightStack, ViewTabs } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person, personFact } from "../ui/Person";
 import { RecordNotFound } from "../ui/states";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { ReviewStatus } from "./AccessReviewList";
+import { AddEvidenceDrawer } from "./AddEvidenceDrawer";
 import { DecideAccountDialog, RecordCompletionDialog } from "./AccountDialogs";
 import { accessReviewKeys, accessReviewQuery, rememberAccessReview } from "./queries";
 import { accessReviewsHref, type AccessReviewRoute } from "./route";
@@ -42,7 +48,7 @@ import { exportAccessReview, signOffAccessReview, type AccessReviewAccount, type
 import { saveBlob } from "../shared/download";
 
 type AccountTab = "to_decide" | "revoked" | "changed" | "kept";
-type Opened = { kind: "decide" | "completion"; account: AccessReviewAccount } | { kind: "sign_off" } | null;
+type Opened = { kind: "decide" | "completion"; account: AccessReviewAccount } | { kind: "sign_off" | "evidence" } | null;
 
 function inTab(account: AccessReviewAccount, tab: AccountTab): boolean {
   if (tab === "to_decide") return account.state === "to_decide";
@@ -197,9 +203,10 @@ export default function AccessReviewRecord({
     );
   }
 
-  const { review, accounts } = detail;
+  const { review, accounts, evidence } = detail;
   const open = review.status === "in_review";
   const ready = review.decidedCount === review.accountCount && review.openRemovalCount === 0 && review.openChangeCount === 0;
+  const canAddEvidence = !open && meets(access, MANAGE_ACCESS_REVIEWS_REQUIRES);
   const unlinked = accounts.filter((row) => row.provider && !row.isMember && row.decision === "keep");
   const exportNotice = t("exportNotice");
   const counts = {
@@ -255,7 +262,8 @@ export default function AccessReviewRecord({
     void signOffAccessReview(access, reviewId, unlinked.map((row) => row.id), withRequestTimeout()).then(
       (next) => {
         rememberAccessReview(queryClient, access, next);
-        setOpened(null);
+        // The signed result is offered as evidence at once; closing the drawer leaves the action in the facts.
+        setOpened({ kind: "evidence" });
         toast.done(t("signedToast"));
       },
       (error: unknown) => {
@@ -389,6 +397,24 @@ export default function AccessReviewRecord({
               <Person person={review.signedOffBy} secondary={<DateText value={review.signedOffAt} />} inline />
             </MetadataListItem>
           )}
+          {canAddEvidence && (
+            <MetadataListItem label={t("evidenceFor")}>
+              {evidence?.controls.length ? (
+                <InlineRow justify="between" wrap="nowrap">
+                  <TightStack>
+                    {evidence.controls.map((control) => (
+                      <TextLink key={control.id} href={controlRecordHref(control.id)}><bdi>{control.title}</bdi></TextLink>
+                    ))}
+                  </TightStack>
+                  <IconButton variant="ghost" icon={<Icon icon="oc:add" />} tooltip={t("evidenceAddControl")}
+                    label={t("evidenceAddControl")} onClick={() => setOpened({ kind: "evidence" })} />
+                </InlineRow>
+              ) : (
+                <FactAction variant="ghost" icon={<Icon icon="oc:add" />} label={t("evidenceAddControl")}
+                  onClick={() => setOpened({ kind: "evidence" })} />
+              )}
+            </MetadataListItem>
+          )}
         </Facts>
       )}
       overlays={(
@@ -421,6 +447,14 @@ export default function AccessReviewRecord({
               />
             )}
           </OverlayPresence>
+          <AddEvidenceDrawer
+            access={access}
+            detail={detail}
+            isOpen={opened?.kind === "evidence"}
+            onClose={() => setOpened(null)}
+            onSaved={saved}
+            onAuthFailure={onAccessChange}
+          />
           <ConfirmDialog
             cancelLabel={t("cancel")}
             isOpen={opened?.kind === "sign_off"}

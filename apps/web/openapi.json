@@ -670,6 +670,138 @@
         "x-required-capability": "any_internal_member"
       }
     },
+    "/api/access-reviews/{id}/evidence": {
+      "post": {
+        "tags": [
+          "access_reviews::evidence"
+        ],
+        "operationId": "addAccessReviewEvidence",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Access review ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddAccessReviewEvidence"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The signed-off review is a restricted document pinned to the control; adding it to the same control again changes nothing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessReviewDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required or session does not match; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Access review or control unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not signed off yet (access_review_not_ready), or the control is retired (control_retired)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The review exceeds the document size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "CSV documents are disabled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Evidence could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private storage unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/access-reviews/{id}/export": {
       "post": {
         "tags": [
@@ -100701,6 +100833,22 @@
           }
         }
       },
+      "AccessReviewControl": {
+        "type": "object",
+        "description": "A control, by ID and current title.",
+        "required": [
+          "id",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "AccessReviewDetail": {
         "type": "object",
         "description": "One access review with its frozen list and what the viewer may do with it.",
@@ -100711,7 +100859,9 @@
           "allAccounts",
           "canDecide",
           "canSignOff",
-          "lacksSigner"
+          "lacksSigner",
+          "evidence",
+          "suggestedControl"
         ],
         "properties": {
           "access": {
@@ -100736,12 +100886,34 @@
             "type": "boolean",
             "description": "Whether the viewer may sign the review off once it is ready: a program manager who is not\na reviewer of it and decided none of its accounts."
           },
+          "evidence": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AccessReviewEvidence",
+                "description": "For program management, where a signed-off review was added as evidence; null while it was not."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "lacksSigner": {
             "type": "boolean",
             "description": "Whether the open review has nobody in the workspace who may sign it off."
           },
           "review": {
             "$ref": "#/components/schemas/AccessReview"
+          },
+          "suggestedControl": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AccessReviewControl",
+                "description": "For program management, once the review is signed off: the control to offer first."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -100780,6 +100952,25 @@
           }
         },
         "additionalProperties": false
+      },
+      "AccessReviewEvidence": {
+        "type": "object",
+        "description": "The document a signed-off review is stored as, and the controls it is evidence for.",
+        "required": [
+          "documentId",
+          "controls"
+        ],
+        "properties": {
+          "controls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccessReviewControl"
+            }
+          },
+          "documentId": {
+            "type": "string"
+          }
+        }
       },
       "AccessReviewPage": {
         "type": "object",
@@ -100838,6 +101029,7 @@
           "interval",
           "nextOn",
           "dueDays",
+          "failed",
           "failedProviders"
         ],
         "properties": {
@@ -100846,12 +101038,16 @@
             "format": "int32",
             "description": "How many days after its start each review is due."
           },
+          "failed": {
+            "type": "boolean",
+            "description": "Whether the review that was due did not start. The server tries again every hour."
+          },
           "failedProviders": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "The systems whose accounts could not be read when the review was due to start; empty when\nnothing is wrong."
+            "description": "The systems whose accounts could not be read when the review was due to start; empty when\nnothing is wrong, or when it failed for another reason."
           },
           "id": {
             "type": "string"
@@ -102533,6 +102729,27 @@
             "description": "Increases with every edit; an edit names the version it read."
           }
         }
+      },
+      "AddAccessReviewEvidence": {
+        "type": "object",
+        "description": "Adds a signed-off review as evidence for a control.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "controlId"
+        ],
+        "properties": {
+          "controlId": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "AddEmailDomain": {
         "type": "object",

@@ -7,6 +7,7 @@
 //! member who created one and the member responsible for it count as its owners, so neither decides
 //! on it.
 
+pub mod evidence;
 pub mod live;
 pub mod schedule;
 pub mod work;
@@ -283,6 +284,12 @@ pub struct AccessReviewDetail {
     pub can_sign_off: bool,
     /// Whether the open review has nobody in the workspace who may sign it off.
     pub lacks_signer: bool,
+    /// For program management, where a signed-off review was added as evidence; null while it was not.
+    #[schema(required = true)]
+    pub evidence: Option<evidence::AccessReviewEvidence>,
+    /// For program management, once the review is signed off: the control to offer first.
+    #[schema(required = true)]
+    pub suggested_control: Option<evidence::AccessReviewControl>,
 }
 
 #[derive(Deserialize)]
@@ -749,6 +756,14 @@ async fn read_detail(
         && work::read_lacks_signer(&mut *connection, &member.workspace_id, id)
             .await
             .map_err(errors::database_unavailable)?;
+    let (added, suggested_control) = if open || !manages_program(member) {
+        (None, None)
+    } else {
+        (
+            evidence::read(&mut *connection, &member.workspace_id, id).await?,
+            evidence::suggested(&mut *connection, &member.workspace_id, id).await?,
+        )
+    };
     people::as_seen_by(member.role, [&mut review]);
     people::as_seen_by(member.role, &mut accounts);
     let is_reviewer = review.reviewer.id == member.member_id
@@ -766,6 +781,8 @@ async fn read_detail(
         can_decide: open && (manages_program(member) || is_reviewer),
         can_sign_off: open && manages_program(member) && !is_reviewer && !decided_any,
         lacks_signer,
+        evidence: added,
+        suggested_control,
         access: member.clone(),
         review,
         accounts,

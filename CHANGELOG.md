@@ -15,6 +15,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   When the accounts of a system cannot be read, no review starts, program managers are told once and the server
   tries again every hour. A finished review that nobody in the workspace may sign off now says so.
   Upgrade applies migration `0581_access_review_schedules`.
+- Access reviews are evidence: a signed-off review can be added to a control as a restricted document, with the likely
+  control already chosen. A repeating review that cannot start for any reason now says so and program managers are
+  told once. Upgrade applies migration `0585_access_review_evidence`.
 - Offboarding: a leaver's record lists the service accounts the person answered for on their end date that still
   worked then. Each stays open, and becomes overdue like any other access, until the account is revoked,
   its token expires or an administrator hands it to another member.

@@ -166,7 +166,7 @@ export default function AccessReviewList({
       type="register"
       title={t("reviews")}
       primaryAction={canStart ? (
-        <Button label={t("start")} variant="primary" onClick={() => setStarting(true)} />
+        <Button data-create-action="true" label={t("start")} variant="primary" onClick={() => setStarting(true)} />
       ) : undefined}
       toolbar={(
         <ViewTabs

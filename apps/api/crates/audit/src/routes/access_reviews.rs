@@ -62,6 +62,11 @@ pub(super) fn routes(registry: Registry) -> ApiRoutes {
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
+            "/access-reviews/{id}/evidence",
+            route_guard::post(Members(MANAGE_PROGRAM), access_reviews::evidence::add)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
             "/access-reviews/{id}/sign-off",
             route_guard::post(Members(MANAGE_PROGRAM), access_reviews::sign_off)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)),

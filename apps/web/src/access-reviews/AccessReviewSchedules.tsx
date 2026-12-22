@@ -55,7 +55,8 @@ export default function AccessReviewSchedules({ access, onAccessChange }: {
     header: t("review"),
     width: proportional(1, { minWidth: 0 }),
     renderCell: (schedule) => {
-      const failed = schedule.failedProviders.map(systemLabel).join(", ");
+      const { failed } = schedule;
+      const unreadable = schedule.failedProviders.map(systemLabel).join(", ");
       const interval = t(`repeats.${schedule.interval}`);
       const systems = schedule.source === "connected" ? schedule.providers.map(systemLabel).join(", ") : t("workspaceMembers");
       const facts = [interval, systems, reviewers(schedule)];
@@ -75,7 +76,7 @@ export default function AccessReviewSchedules({ access, onAccessChange }: {
             { key: "reviewer", size: "person", content: <ReviewersCell review={schedule} /> },
             { key: "date", size: "date", content: date },
           ]}
-          note={failed ? t("unreadable", { systems: failed }) : undefined}
+          note={unreadable ? t("unreadable", { systems: unreadable }) : failed ? t("startFailedRetrying") : undefined}
           menu={(
             <MoreMenu
               alignment="end"
