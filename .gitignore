@@ -7,5 +7,7 @@
 .env
 .DS_Store
 /open-compliance/
+/apps/web/open-compliance/
+*.tsbuildinfo
 __pycache__/
 *.whl
