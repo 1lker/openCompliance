@@ -6,7 +6,7 @@ use std::{
     time::Duration,
 };
 
-use chrono::{DateTime, Utc};
+use chrono::Utc;
 use open_compliance_core::http_defaults::{BACKOFF_DOUBLINGS, BACKOFF_UNIT};
 use reqwest::StatusCode;
 use serde_json::Value;
@@ -327,7 +327,6 @@ pub struct Graph {
     deadline: Mutex<Instant>,
     v1_base_override: Option<String>,
     backoff_unit: Duration,
-    fixed_now: Option<DateTime<Utc>>,
     allow_no_content: bool,
     refusal_policy: RefusalPolicy,
 }
@@ -345,7 +344,6 @@ impl Graph {
             deadline: Mutex::new(Self::run_deadline()),
             v1_base_override: None,
             backoff_unit: BACKOFF_UNIT,
-            fixed_now: None,
             allow_no_content: false,
             refusal_policy: RefusalPolicy::PermissionAndLicence,
         }
@@ -396,17 +394,6 @@ impl Graph {
     #[cfg(any(test, feature = "test-support"))]
     pub fn set_backoff_unit(&mut self, unit: Duration) {
         self.backoff_unit = unit;
-    }
-
-    /// Fixes the wall-clock timestamp used to evaluate HTTP-date `Retry-After` headers for
-    /// composite test wrappers.
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn set_now(&mut self, now: DateTime<Utc>) {
-        self.fixed_now = Some(now);
-    }
-
-    fn now(&self) -> DateTime<Utc> {
-        self.fixed_now.unwrap_or_else(Utc::now)
     }
 
     fn deadline(&self) -> Instant {
@@ -477,7 +464,7 @@ impl Fetch for Graph {
                 if retries > BACKOFF_DOUBLINGS {
                     return Err(SourceError::RateLimited);
                 }
-                let wait = retry_after_header_saturating(response.headers(), self.now())
+                let wait = retry_after_header_saturating(response.headers(), Utc::now())
                     .filter(|wait| !wait.is_zero())
                     .unwrap_or_else(|| self.backoff_unit.saturating_mul(2u32.pow(retries)));
                 drop(response);

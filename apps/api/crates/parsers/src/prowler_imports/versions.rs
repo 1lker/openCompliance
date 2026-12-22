@@ -25,14 +25,6 @@ pub const OCSF_SCHEMA_VERSION: &str = "1.5.0";
 pub(crate) const OCSF_DETECTION_FINDING_SCHEMA_URL: &str =
     "https://schema.ocsf.io/1.5.0/classes/detection_finding";
 
-/// Authoritative `py-ocsf-models` release pinned by Prowler `5.51.0..=5.54.0`.
-pub const PY_OCSF_MODELS_RELEASE_URL: &str =
-    "https://github.com/prowler-cloud/py-ocsf-models/releases/tag/0.10.0";
-
-/// Authoritative AWS regional endpoints documentation referenced by [`DOCUMENTED_AWS_REGIONS`].
-pub const AWS_REGIONS_DOCS_URL: &str =
-    "https://docs.aws.amazon.com/general/latest/gr/rande.html#regional-endpoints";
-
 /// Documented AWS regional endpoints across commercial, GovCloud, China, ISO, and European
 /// Sovereign Cloud partitions, sorted alphabetically for binary search.
 pub const DOCUMENTED_AWS_REGIONS: &[&str] = &[

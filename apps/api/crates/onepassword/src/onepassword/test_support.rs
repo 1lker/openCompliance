@@ -391,11 +391,6 @@ impl FakeOnePassword {
         self.inner.lock().unwrap().token_pages = pages;
     }
 
-    /// Overrides the `scope` string issued in the default 200 OAuth token response (`None` omits `scope`).
-    pub fn set_token_scope(&self, scope: Option<&str>) {
-        self.inner.lock().unwrap().token_scope = scope.map(str::to_owned);
-    }
-
     /// Rejects all client credentials on `POST /v1/oauth/token` with HTTP 401.
     pub fn refuse_client(&self) {
         self.inner.lock().unwrap().refuse_client = true;

@@ -13,7 +13,7 @@ use tower::ServiceExt;
 use super::*;
 use crate::{
     access::AccessPolicy,
-    control_register::tests::{ORIGIN, call, sign_in},
+    control_register::tests::{ORIGIN, call, import_csv, outcomes, sign_in},
     github_routes::tests::harness::skewed_pool,
     my_work,
 };
@@ -1361,6 +1361,37 @@ async fn list_filters_by_status_tier_and_owner_and_scopes_owners_by_role() {
         let (status, body) = call(&fx.app, "/api/vendors?status=in_use", Some(denied), None).await;
         assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
     }
+
+    // An imported vendor waits for its own review, whatever the file says; one on the register
+    // keeps its status, tier and owner.
+    let path = format!("{VENDORS}/{}", v_high_in_use["id"].as_str().unwrap());
+    let before = call(&fx.app, &path, Some(&fx.operator), None).await;
+    let file = json!({"workspaceId":fx.workspace,"memberId":"priya","defaultOwnerMemberId":"priya",
+        "csv":"name,service,owner,data_shared,processing_role,country,status\n\
+            Parcel Print,Labels,Omar Haddad,personal,processor,Ireland,in_use\n\
+            COURIER MAIL,Other,omar,none,none,,\n\
+            Blank Service,,,none,none,,\n"});
+    let preview = import_csv(
+        &fx.app,
+        &format!("{VENDORS}/import"),
+        &fx.operator,
+        &file,
+        1,
+    )
+    .await;
+    assert_eq!(outcomes(&preview), ["new", "existing", "problem"]);
+    assert_eq!(preview["unusedColumns"], json!(["status"]));
+    assert_eq!(preview["rows"][2]["problems"][0]["code"], "required");
+    let after = call(&fx.app, &path, Some(&fx.operator), None).await;
+    assert_eq!(after.1["vendor"], before.1["vendor"]);
+    let (_, proposed) = call(
+        &fx.app,
+        "/api/vendors?status=proposed&owner=omar",
+        Some(&fx.operator),
+        None,
+    )
+    .await;
+    assert!(proposed.to_string().contains("Parcel Print"), "{proposed}");
 }
 
 mod catalog;

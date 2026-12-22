@@ -801,7 +801,7 @@
   "revision1WasSaved": "Revizyon {{value}} kaydedildi",
   "couldNotLoadTheCurrentRevisionRetryTo": "Güncel revizyon yüklenemedi. Devam etmek için tekrar deneyin.",
   "loadingTheCurrentRevision": "Güncel revizyon yükleniyor.",
-  "needsAttention": "İlgilenilmesi gerekiyor",
+  "needsAttention": "Dikkat gerekiyor",
   "reviewOverdueText": "İnceleme gecikti",
   "excludedAndRetired": "Hariç tutulanlar ve kullanımdan kaldırılanlar",
   "alreadyCoveredByOtherEvidence": "Başka kanıtlarla zaten karşılandı.",

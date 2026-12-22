@@ -549,31 +549,6 @@ impl M365Settings {
         self
     }
 
-    pub fn with_max_sharing_capability(mut self, max_sharing_capability: &str) -> Self {
-        self.sharepoint_external_sharing = with_normalized(
-            self.sharepoint_external_sharing,
-            &MAX_SHARING_CAPABILITY,
-            SettingValue::Label {
-                label: max_sharing_capability.to_owned(),
-            },
-        );
-        self
-    }
-
-    pub fn with_required_domain_restriction_mode(
-        mut self,
-        required_domain_restriction_mode: &str,
-    ) -> Self {
-        self.sharepoint_external_sharing = with_normalized(
-            self.sharepoint_external_sharing,
-            &REQUIRED_DOMAIN_RESTRICTION_MODE,
-            SettingValue::Label {
-                label: required_domain_restriction_mode.to_owned(),
-            },
-        );
-        self
-    }
-
     pub fn with_security_alerts_triage(
         self,
         severities: &[&str],
