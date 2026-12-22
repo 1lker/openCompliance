@@ -415,6 +415,22 @@ FROM github_change_captures WHERE workspace_id = 'approval-example';
         require_documents(source, operator, document_path, document_versions)
         compose(source, "stop", "app")
 
+        # Retention keeps the row of a document it deleted, with the digest of a file that is gone.
+        sql(source, f"""
+WITH deleted AS (
+    INSERT INTO evidence_documents
+        (workspace_id, title, classification, owner_member_id, created_by_member_id, request_id)
+    VALUES ('{WORKSPACE}', 'Deleted by retention', 'internal', 'bundle-owner', 'bundle-owner', 'recovery-deleted')
+    RETURNING id
+)
+INSERT INTO evidence_document_versions
+    (workspace_id, document_id, version, content_digest, size_bytes, content_type, file_name,
+     uploaded_by_member_id, request_id, tombstoned_at)
+SELECT '{WORKSPACE}', id, 1, repeat('d', 64), 1, 'text/plain', 'deleted.txt', 'bundle-owner',
+       'recovery-deleted-file', now()
+FROM deleted;
+""")
+
         phase = "writing and checking a V3 split backup"
         backup = scratch / "v3"
         recovery("backup", source, backup)
