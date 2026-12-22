@@ -81992,7 +81992,10 @@ export interface operations {
     };
     downloadEvidenceDocumentVersion: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description `download` (default) to save a copy, recorded as document_downloaded; `preview` to show the file in the app, recorded as document_viewed */
+                purpose?: string;
+            };
             header?: never;
             path: {
                 /** @description Document ID */

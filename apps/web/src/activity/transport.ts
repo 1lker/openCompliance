@@ -394,6 +394,7 @@ export const auditPolicyEventLabels = new Map([
 export const documentEventLabels = new Map([
   ["document_uploaded", () => translate("events.document_uploaded")],
   ["document_downloaded", () => translate("events.document_downloaded")],
+  ["document_viewed", () => translate("events.document_viewed")],
   ["document_access_denied", () => translate("events.document_access_denied")],
 ]);
 
