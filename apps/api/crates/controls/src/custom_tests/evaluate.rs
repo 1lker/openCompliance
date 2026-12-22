@@ -84,6 +84,8 @@ struct AssetRow {
     owned: bool,
     scoped: bool,
     classification: Vec<String>,
+    /// Whether the source reported a name. Without one the inventory shows an identifier.
+    named: bool,
     posture: Option<Json<Value>>,
 }
 
@@ -110,6 +112,7 @@ impl AssetRow {
         let detail = |key: &str| self.details.get(key);
         let posture = |key: &str| self.posture.as_ref().and_then(|posture| posture.get(key));
         match condition.field {
+            Field::Name if !self.named => Fact::Unknown,
             Field::Name => Fact::Text(self.name.clone()),
             Field::Owner => known(self.owned),
             Field::ScopeEntry => known(self.scoped),
@@ -250,6 +253,15 @@ pub(super) async fn judge(
                            AND repo.repository_id::text = asset.provider_id
                            AND repo.decision = 'selected')
                      ELSE asset.scope_entry_id IS NOT NULL END AS scoped,
+                CASE WHEN $3 = 'device' THEN EXISTS (
+                         SELECT 1 FROM device_rosters roster
+                         CROSS JOIN LATERAL jsonb_array_elements(
+                             CASE WHEN jsonb_typeof(roster.roster->'devices') = 'array'
+                                  THEN roster.roster->'devices' ELSE '[]'::jsonb END) device
+                         WHERE roster.workspace_id = $1 AND roster.provider = $2
+                           AND device->>'id' = asset.provider_id
+                           AND btrim(device->>'hostname') <> '')
+                     ELSE NOT $5 OR asset.name <> asset.provider_id END AS named,
                 posture.item AS posture
          {}
          ORDER BY asset.name, asset.id",
@@ -272,6 +284,7 @@ pub(super) async fn judge(
     .bind(source.provider().as_str())
     .bind(source.kind())
     .bind(&collected.sources)
+    .bind(source.may_lack_name())
     .fetch_all(connection)
     .await?;
 

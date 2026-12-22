@@ -62,15 +62,19 @@ pub(super) enum Fact {
     Seen(DateTime<Utc>),
 }
 
-/// The numbers of a version, or `None` when `text` does not name exactly one.
+/// The numbers of a version, or `None` when `text` does not name exactly one. A number without a
+/// dot is a version only when it is the whole text: in "Windows Server 2012 R2" it is a name.
 fn version(text: &str) -> Option<Vec<u64>> {
-    let mut found = text.split_whitespace().filter_map(|word| {
+    let numbers = |word: &str| {
         word.split('.')
             .map(|part| part.parse::<u64>().ok())
             .collect::<Option<Vec<_>>>()
-    });
+    };
+    let text = text.trim();
+    let mut found = text.split_whitespace().filter_map(numbers);
     let version = found.next()?;
-    found.next().is_none().then_some(version)
+    let clear = found.next().is_none() && (version.len() > 1 || numbers(text).is_some());
+    clear.then_some(version)
 }
 
 fn compare_versions(left: &[u64], right: &[u64]) -> Ordering {

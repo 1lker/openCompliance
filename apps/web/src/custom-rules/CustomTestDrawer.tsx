@@ -257,7 +257,8 @@ export default function CustomTestDrawer({ access, rule, controls: linked = [], 
       }} />
   );
 
-  const ready = sources.data !== undefined && (sources.data.length > 0 || rule !== undefined);
+  // An edit is judged at once, so it needs its source as much as a new test does.
+  const ready = sources.data !== undefined && (rule ? chosen !== undefined : sources.data.length > 0);
   return (
     <FormDrawer
       title={rule ? t("customTests.edit") : t("customTests.create")}
@@ -266,7 +267,7 @@ export default function CustomTestDrawer({ access, rule, controls: linked = [], 
       onClose={onClose} onSubmit={submit} submitLabel={rule ? t("rules.save") : t("customTests.turnOn")} isSubmitting={busy}
       isDirty={isDirty}
       isSubmitDisabled={!ready || (Boolean(rule) && !isDirty)}
-      disabledReason={rule && !isDirty ? t("rules.noChanges") : undefined}
+      disabledReason={rule && ready && !isDirty ? t("rules.noChanges") : undefined}
       error={serverError.shown || undefined} formRef={form}>
       {!sources.data ? (
         <FormSection>
@@ -276,9 +277,9 @@ export default function CustomTestDrawer({ access, rule, controls: linked = [], 
         </FormSection>
       ) : !ready ? (
         <FormSection>
-          <EmptyState variant="first-use" hint={t("customTests.noSourcesHint")}
+          <EmptyState variant="first-use" hint={rule ? t("customTests.sourceDisconnectedHint") : t("customTests.noSourcesHint")}
             action={<ActionLink href={workspaceHref("connectors")} label={t("customTests.openConnectors")} />}>
-            {t("customTests.noSources")}
+            {rule ? t("customTests.sourceDisconnected") : t("customTests.noSources")}
           </EmptyState>
         </FormSection>
       ) : (

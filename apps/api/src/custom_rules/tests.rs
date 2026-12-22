@@ -21,8 +21,12 @@ use crate::{
     github_transport::{Capture, Repository},
     test_catalog::tests::{pin_to_control, select_for_reviewer, sign_in},
 };
-use open_compliance_connectors::asset_inventory::{self, Kind, Observed, Source};
+use open_compliance_connectors::{
+    asset_inventory::{self, Kind, Observed, Source},
+    device_roster::{self, Device, DevicePosture, Platform, Roster},
+};
 use open_compliance_controls::custom_tests::evaluate;
+use open_compliance_views::test_owners;
 
 const RULES: &str = "/api/custom-rules";
 const CUSTOM_TESTS: &str = "/api/custom-tests";
@@ -630,7 +634,11 @@ async fn a_result_marked_incomplete_or_without_coverage_never_shows_as_passed() 
     // that did not read everything, is never a pass.
     let private = json!({ "visibility": "private", "archived": false });
     let unreported = json!({ "archived": false });
-    let conditions = |request| repository_test(request, "visibility", "private", &[]);
+    let conditions = |request| {
+        let mut test = repository_test(request, "visibility", "private", &[]);
+        test["ownerMemberId"] = json!("operator");
+        test
+    };
     let unread = post(&app, &cookie, CUSTOM_TESTS, conditions("never-collected")).await;
     assert_eq!(unread.status, StatusCode::NOT_FOUND, "{}", unread.text);
     collect(
@@ -648,7 +656,9 @@ async fn a_result_marked_incomplete_or_without_coverage_never_shows_as_passed() 
     .await;
     assert_eq!(preview.body["result"], "insufficient_evidence");
     assert_eq!(preview.body["evaluation"]["undecided"], 1);
-    let created = post(&app, &cookie, CUSTOM_TESTS, conditions("create")).await;
+    let mut owned = conditions("create");
+    owned["ownerMemberId"] = json!("operator");
+    let created = post(&app, &cookie, CUSTOM_TESTS, owned).await;
     assert_eq!(created.status, StatusCode::OK, "{}", created.text);
     let record_path = format!("{RULES}/custom.repositories-are-private");
     let complete_listing = [("api", private.clone()), ("web", private)];
@@ -696,6 +706,111 @@ async fn a_result_marked_incomplete_or_without_coverage_never_shows_as_passed() 
         "{}",
         record.text
     );
+
+    // A device without a name does not pass or leave a condition on its name, and a number that
+    // is no version does not pass one.
+    let device = |id: &str, hostname: Option<&str>| Device {
+        id: id.to_owned(),
+        serial_number: Some(format!("SN-{id}")),
+        hostname: hostname.map(str::to_owned),
+        entra_device_id: None,
+        platform: Platform::Windows,
+        source_platform: None,
+    };
+    let posture = |id: &str, version: &str| DevicePosture {
+        device_id: id.to_owned(),
+        os_version: Some(version.to_owned()),
+        ..DevicePosture::default()
+    };
+    device_roster::record_with_postures(
+        &mut pool.acquire().await.unwrap(),
+        &workspace,
+        Provider::Fleet,
+        &Roster {
+            as_of: Utc::now(),
+            complete: true,
+            devices: vec![device("1", Some("laptop")), device("2", None)],
+        },
+        &[
+            posture("1", "Windows 10.0.22631"),
+            posture("2", "Windows Server 2012 R2"),
+        ],
+    )
+    .await
+    .unwrap();
+    let named = json!({ "field": "name", "operator": "does_not_contain", "value": "kiosk" });
+    let kiosk = json!({ "field": "name", "operator": "contains", "value": "kiosk" });
+    let recent = json!({ "field": "os_version", "operator": "at_least", "value": "10.0.17763" });
+    for (applies_to, passes_when) in [
+        (json!([]), named),
+        (json!([]), recent.clone()),
+        (json!([kiosk]), recent),
+    ] {
+        let preview = post(
+            &app,
+            &cookie,
+            &format!("{CUSTOM_TESTS}/preview"),
+            json!({ "conditions": {
+                "source": "fleet_devices", "appliesTo": applies_to, "match": "all",
+                "passesWhen": [passes_when],
+            }}),
+        )
+        .await;
+        assert_eq!(
+            preview.body["result"], "insufficient_evidence",
+            "{}",
+            preview.text
+        );
+        assert_eq!(
+            preview.body["evaluation"]["undecided"], 1,
+            "{}",
+            preview.text
+        );
+    }
+
+    // Without its source a test takes no new version, which would stand on an older result.
+    sqlx::query(
+        "INSERT INTO connector_inventory
+             (workspace_id, provider, resources, updated_by_member_id, disconnected_by_member_id,
+              disconnected_at)
+         VALUES ($1, 'github', '{}', 'operator', 'operator', now())",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let mut edit = repository_test("edit-disconnected", "archived", "false", &[]);
+    edit["version"] = json!(2);
+    let refused = post(
+        &app,
+        &cookie,
+        &format!("{CUSTOM_TESTS}/custom.repositories-are-private/versions"),
+        edit,
+    )
+    .await;
+    assert_eq!(refused.status, StatusCode::NOT_FOUND, "{}", refused.text);
+    let record = get(&app, &cookie, &record_path).await;
+    assert_eq!(
+        record.body["entry"]["rule"]["version"], 2,
+        "{}",
+        record.text
+    );
+
+    // Retiring a failing test closes its task, which no later run could, and none opens again.
+    let open = || test_owners::open_for_workspace(&pool, &workspace);
+    assert_eq!(open().await.unwrap(), 1);
+    let retired = retire(&app, &cookie, "custom.repositories-are-private", "retire").await;
+    assert_eq!(retired.status, StatusCode::OK, "{}", retired.text);
+    assert_eq!(open().await.unwrap(), 0);
+    let tasks: Vec<(Option<String>, bool)> = sqlx::query_as(
+        "SELECT closure_note, verified_at IS NOT NULL FROM remediation_tasks
+         WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(tasks, [(Some("The test was retired.".to_owned()), true)]);
 }
 
 #[tokio::test]

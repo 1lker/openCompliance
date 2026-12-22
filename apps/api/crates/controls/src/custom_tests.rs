@@ -275,6 +275,19 @@ impl Definition {
     }
 }
 
+/// Records the first result of a version just stored. A source that is not connected has nothing to
+/// judge and refuses the version, so no version stands on the result of an earlier one.
+async fn judge_new_version(
+    connection: &mut PgConnection,
+    workspace: &str,
+    rule_id: &str,
+) -> Result<(), AppError> {
+    let recorded = evaluate::run(connection, workspace, rule_id)
+        .await
+        .map_err(database_unavailable)?;
+    recorded.then_some(()).ok_or_else(not_found)
+}
+
 /// The title as an identifier: its ASCII letters and digits in words joined by hyphens.
 fn slug(title: &str) -> String {
     let lower = title.to_lowercase();
@@ -360,10 +373,6 @@ pub async fn create(
         access::require_admitted_member(&mut tx, &actor.workspace_id, owner, &REMEDIATION_OWNERS)
             .await?;
     }
-    evaluate::collected(&mut tx, &actor.workspace_id, definition.conditions.source)
-        .await
-        .map_err(database_unavailable)?
-        .ok_or_else(not_found)?;
     let base = format!("{RULE_ID_PREFIX}{}", slug(&definition.title));
     let mut number = 1_u32;
     let id = loop {
@@ -417,9 +426,7 @@ pub async fn create(
         .map_err(database_input)?;
     }
     rule_event(&mut tx, &actor, "custom_rule_created", &id).await?;
-    evaluate::run(&mut tx, &actor.workspace_id, &id)
-        .await
-        .map_err(database_unavailable)?;
+    judge_new_version(&mut tx, &actor.workspace_id, &id).await?;
     saved(tx, actor, &id).await
 }
 
@@ -432,7 +439,7 @@ pub async fn create(
         (status = 200, description = "A new version of the test, judged against the data collected last and recorded in Activity. Earlier results keep the version that produced them. Repeating the request ID with the same request returns the test", body = SavedCustomRule),
         (status = 400, description = "Invalid text, version or request ID, another source, or conditions the source cannot answer", body = ApiError),
         (status = 403, description = "Request origin is not allowed", body = ApiError),
-        (status = 404, description = "Unknown test or control, or unavailable in the public demo", body = ApiError),
+        (status = 404, description = "Unknown test or control, the source is not connected or was never collected, or unavailable in the public demo", body = ApiError),
         (status = 409, description = "custom_rule_retired: the test is retired; revision_changed: the test has a newer version than the one edited; custom_rule_unchanged: the definition is the current one; request_id_reused: the request ID was used for a different request", body = ApiError),
         (status = 500, description = "The test could not be changed", body = ApiError)
     )
@@ -537,8 +544,6 @@ pub async fn revise(
     .await
     .map_err(database_input)?;
     rule_event(&mut tx, &actor, "custom_rule_revised", &rule_id).await?;
-    evaluate::run(&mut tx, &actor.workspace_id, &rule_id)
-        .await
-        .map_err(database_unavailable)?;
+    judge_new_version(&mut tx, &actor.workspace_id, &rule_id).await?;
     saved(tx, actor, &rule_id).await
 }

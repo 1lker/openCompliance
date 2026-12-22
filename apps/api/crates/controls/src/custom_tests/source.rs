@@ -89,6 +89,12 @@ impl Source {
         }
     }
 
+    /// Whether the inventory shows the provider's own ID for a resource the source gave no name. For
+    /// a device it may also show the serial number, so the roster says whether it has a name.
+    pub(super) fn may_lack_name(self) -> bool {
+        matches!(self, Self::GoogleWorkspaceAccounts | Self::AwsEc2Instances)
+    }
+
     /// What the resources are called in a receipt: one of them, and several.
     pub(super) fn names(self) -> (&'static str, &'static str) {
         match self {

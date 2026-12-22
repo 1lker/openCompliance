@@ -39,3 +39,51 @@ ALTER TABLE custom_rule_results
         num_nonnulls(api_token_id, idempotency_key, request_digest)
             = CASE WHEN evaluation IS NULL THEN 3 ELSE 0 END
     );
+
+-- Retiring a custom test closes its open remediation task with a note: no later run can. The
+-- subject of such a task names the provider and the test, as in ["github", "custom.name", ...].
+ALTER TABLE remediation_tasks
+    DROP CONSTRAINT remediation_tasks_closure,
+    ADD CONSTRAINT remediation_tasks_closure CHECK (
+        (proof_check_id IS NULL AND proof_run_id IS NULL AND fix_document_id IS NULL AND closure_note IS NULL
+         AND closed_connector_disconnected_at IS NULL
+         AND fixed_by IS NULL AND fixed_at IS NULL AND verified_by IS NULL AND verified_at IS NULL)
+        OR
+        (source_kind IN ('github_scheduled_check', 'connector_check')
+         AND proof_run_id IS NOT NULL AND proof_check_id IS NOT NULL
+         AND fix_document_id IS NULL AND closure_note IS NULL AND closed_connector_disconnected_at IS NULL
+         AND fixed_by IS NULL AND fixed_at IS NULL
+         AND verified_by IS NOT NULL AND verified_at IS NOT NULL)
+        OR
+        ((source_kind IN ('review_disposition', 'external_finding', 'vendor_finding', 'data_subject_request')
+          OR (source_kind = 'connector_check'
+              AND starts_with(source_id, '["github", "github.change-approval", ')))
+         AND fix_document_id IS NOT NULL AND fix_document_version IS NOT NULL AND closure_note IS NULL
+         AND closed_connector_disconnected_at IS NULL
+         AND proof_run_id IS NULL AND proof_check_id IS NULL
+         AND fixed_by IS NOT NULL AND fixed_at IS NOT NULL
+         AND (verified_by IS NULL) = (verified_at IS NULL)
+         AND (verified_at IS NULL OR verified_at >= fixed_at))
+        OR
+        ((source_kind IN ('vendor_finding', 'control_review', 'nonconformity', 'data_subject_request')
+          OR (source_kind = 'connector_check'
+              AND (starts_with(source_id, '["github", "github.change-approval", ')
+                   OR source_id LIKE '["%", "custom.%')))
+         AND closure_note IS NOT NULL AND closed_connector_disconnected_at IS NULL
+         AND fix_document_id IS NULL AND fix_document_version IS NULL
+         AND proof_run_id IS NULL AND proof_check_id IS NULL AND fixed_by IS NULL AND fixed_at IS NULL
+         AND verified_by IS NOT NULL AND verified_at IS NOT NULL)
+        OR
+        (source_kind IN ('connector_check', 'github_scheduled_check')
+         AND closure_note IS NOT NULL AND closed_connector_disconnected_at IS NOT NULL
+         AND fix_document_id IS NULL AND fix_document_version IS NULL
+         AND proof_run_id IS NULL AND proof_check_id IS NULL AND fixed_by IS NULL AND fixed_at IS NULL
+         AND verified_by IS NOT NULL AND verified_at IS NOT NULL)
+        OR
+        (source_kind = 'connector_check'
+         AND proof_check_id IS NOT NULL AND proof_run_id IS NULL
+         AND fix_document_id IS NULL AND fix_document_version IS NULL
+         AND closure_note IS NULL AND closed_connector_disconnected_at IS NULL
+         AND fixed_by IS NULL AND fixed_at IS NULL
+         AND verified_by IS NULL AND verified_at IS NOT NULL)
+    );

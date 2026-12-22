@@ -33,7 +33,7 @@ use utoipa::{
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    checks::{CheckStatus, ResultCoverage},
+    checks::{CheckStatus, ResultCoverage, TASK_OPEN},
     control_register::{PAGE_SIZE, TEXT_MAX, TITLE_MAX},
     custom_tests::conditions::Conditions,
     errors::{conflict, database_input, database_unavailable, invalid_code, not_found},
@@ -670,7 +670,7 @@ pub struct RetireCustomRule {
     params(("ruleId" = String, Path, description = "The custom rule's identifier")),
     request_body = RetireCustomRule,
     responses(
-        (status = 200, description = "Rule retired and recorded in Activity: it accepts no result, is no longer expected and leaves the default lists; its results stay. Repeating the request ID returns the rule", body = SavedCustomRule),
+        (status = 200, description = "Rule retired and recorded in Activity: it accepts no result, is no longer expected and leaves the default lists; its results stay and the open remediation task of a test on connected data closes. Repeating the request ID returns the rule", body = SavedCustomRule),
         (status = 400, description = "Invalid request ID", body = ApiError),
         (status = 403, description = "Request origin is not allowed", body = ApiError),
         (status = 404, description = "Unknown rule, or unavailable in the public demo", body = ApiError),
@@ -730,8 +730,45 @@ pub async fn retire(
         .execute(&mut *tx)
         .await
         .map_err(database_unavailable)?;
+    close_tasks(&mut tx, &actor, &rule_id)
+        .await
+        .map_err(database_input)?;
     rule_event(&mut tx, &actor, "custom_rule_retired", &rule_id).await?;
     saved(tx, actor, &rule_id).await
+}
+
+/// Why the task of a retired test closed.
+const RETIRED_TASK_NOTE: &str = "The test was retired.";
+
+/// Closes the open remediation tasks of a test on connected data that `actor` retired: no later
+/// run can close them any more.
+async fn close_tasks(
+    connection: &mut PgConnection,
+    actor: &Member,
+    rule_id: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "WITH closed AS (
+             UPDATE remediation_tasks task
+             SET closure_note = $4, verified_by = $3, verified_at = statement_timestamp()
+             WHERE task.workspace_id = $1 AND task.source_kind = 'connector_check'
+               AND task.failure_check_id IN (
+                   SELECT result.check_id FROM custom_rule_results result
+                   WHERE result.workspace_id = $1 AND result.rule_id = $2
+                     AND result.evaluation IS NOT NULL)
+               AND {TASK_OPEN}
+             RETURNING task.workspace_id, task.id
+         )
+         INSERT INTO remediation_task_history (workspace_id, task_id, kind, actor_member_id, note)
+         SELECT workspace_id, id, 'verified', $3, $4 FROM closed"
+    )))
+    .bind(&actor.workspace_id)
+    .bind(rule_id)
+    .bind(&actor.member_id)
+    .bind(RETIRED_TASK_NOTE)
+    .execute(connection)
+    .await?;
+    Ok(())
 }
 
 /// The outcome a script reports.

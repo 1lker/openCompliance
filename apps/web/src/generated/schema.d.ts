@@ -79743,7 +79743,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Rule retired and recorded in Activity: it accepts no result, is no longer expected and leaves the default lists; its results stay. Repeating the request ID returns the rule */
+            /** @description Rule retired and recorded in Activity: it accepts no result, is no longer expected and leaves the default lists; its results stay and the open remediation task of a test on connected data closes. Repeating the request ID returns the rule */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -80144,7 +80144,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Unknown test or control, or unavailable in the public demo */
+            /** @description Unknown test or control, the source is not connected or was never collected, or unavailable in the public demo */
             404: {
                 headers: {
                     [name: string]: unknown;
