@@ -142153,7 +142153,7 @@
           "checkNotPassing": {
             "type": "integer",
             "format": "int64",
-            "description": "Fresh controls held back from evidenced by a failed, incomplete or not reported pinned\ncheck."
+            "description": "Fresh controls held back from evidenced by a failed, incomplete or not reported check,\npinned or of the control's own connector tests."
           },
           "current": {
             "type": "integer",
@@ -142166,7 +142166,7 @@
           "evidenced": {
             "type": "integer",
             "format": "int64",
-            "description": "Controls counted as evidenced: fresh, with no failed, incomplete or not reported pinned\ncheck."
+            "description": "Controls counted as evidenced: fresh, with every required evidence item current and no\nfailed, incomplete or not reported check."
           },
           "neverProvided": {
             "type": "integer",
@@ -195224,7 +195224,7 @@
           },
           "evidenced": {
             "type": "boolean",
-            "description": "Fresh (current or due soon) and no pinned check on the current revision failed, lacked\nevidence or passed for a custom rule that is not reported."
+            "description": "Fresh (current or due soon), no required evidence item missing or stale, and no check fails,\nlacks evidence or passed for a custom rule that is not reported: neither one pinned to the\ncurrent revision nor one of the control's own connector tests today."
           },
           "freshness": {
             "$ref": "#/components/schemas/Freshness",
