@@ -1,6 +1,6 @@
 /*
- * Form fields as claude.ai draws them (chosen by the product owner, 12 Dec 2026): filled and borderless, one gap between
- * fields and one between a label and its field.
+ * Form fields (product owner, 22 Dec 2026): the page's own ground inside one hairline, one gap between fields and one
+ * between a label and its field. A grey-filled field read as disabled and was louder than what stood in it.
  *
  * Every value is an Astryx token. The measurements Astryx has no token for (fill, field gap, label gap, field radius,
  * textarea radius) are defined once, below, each with the claude.ai measurement it comes from. The rules sit in Astryx's own theme layer, so they replace the shipped field
@@ -17,11 +17,10 @@
 
 @layer astryx-theme {
   :root {
-    /*
-     * Field fill: claude.ai `fill-field`, ink 5% in light and white 5% in dark, no border (create dialog and library
-     * search, measured 12 Dec 2026). Astryx's hover overlay is those same two values.
-     */
-    --oc-field-fill: var(--color-overlay-hover);
+    /* Field fill: the surface the form stands on; in dark one alpha step lighter, so an empty field is still a box. */
+    --oc-field-fill: light-dark(var(--color-background-surface), var(--oc-gray-a2));
+    /* Field edge: the border of an interactive component, as an outlined button's ring. */
+    --oc-field-edge: var(--oc-gray-a7);
     /* Between two fields of a form: claude.ai's create dialog puts 28 between field groups (`gap-lg`). */
     --oc-field-gap: var(--spacing-7);
     /* From a label to its field: claude.ai's create dialog puts 12 between them (`gap-sm`). */
@@ -43,8 +42,8 @@
   }
 
   /*
-   * Filled, no border. The border and the hover ring Astryx draws read `--color-border-emphasized`, so the field takes
-   * that token as transparent: nothing is drawn at rest, and the focus ring (primary-ink border plus halo) and the status
+   * The border and the hover ring Astryx draws read `--color-border-emphasized`, so the field takes that token as its
+   * edge; the focus ring (primary-ink border plus halo) and the status
    * borders (`--color-border-error`, `--color-border-warning`) keep their own colours.
    */
   .astryx-text-input,
@@ -56,7 +55,7 @@
   .astryx-selector[data-variant="input"],
   .astryx-multi-selector[data-variant="input"],
   .oc-files-field {
-    --color-border-emphasized: transparent;
+    --color-border-emphasized: var(--oc-field-edge);
     background-color: var(--oc-field-fill);
   }
 
@@ -116,6 +115,13 @@
     :is(.astryx-selector, .astryx-multi-selector)[data-variant="input"] > button {
       font-size: var(--font-size-lg);
     }
+  }
+
+  /* A label names its field more quietly than the section's title and the value: 13 px medium in secondary ink. */
+  .oc-form-section-fields .astryx-field-label {
+    font-size: var(--oc-text-meta-size);
+    font-weight: var(--font-weight-medium);
+    color: var(--color-text-secondary);
   }
 
   /* One gap between the fields of a form, and one from a label to its field. */
