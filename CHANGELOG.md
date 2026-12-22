@@ -7,6 +7,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- The command menu does things as well as finding them: it lists what the open record or page offers, such as a
+  status change, a new owner or a test run, and creates a risk, vendor, policy, incident or access review from any
+  page. Each action is the screen's own button, so it asks for the same permission, form and confirmation.
 - Security questionnaires: **Suggest answers** now matches a question to an earlier answer or a policy in force
   that covers the same topics in other words or another language, shows which topics they share, and says when the
   answer is in another language than the question. It leaves out an answer that does not say how often, how long,

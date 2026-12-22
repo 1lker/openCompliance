@@ -32,6 +32,7 @@ import { Actions } from "./layout/Actions";
 import { TopBarBack, TopBarTrail } from "./layout/TopBarTrail";
 import { Mark } from "./marks/Mark";
 import type { MarkRef } from "./marks/manifest";
+import { shareMenus } from "./commandActions";
 import { arrangeActions, foldIntoMenu, type ActionNode } from "./pageHeaderActions";
 import "./ui.css";
 
@@ -267,7 +268,7 @@ export function PageHeader({
   // The page's own header sits inside the main region, so it is not the app's banner landmark (axe
   // landmark-banner-is-top-level): role "none" keeps the element without a second, nested banner.
   return (
-    <VStack as="header" role="none" gap={2} className="oc-page-header">
+    <VStack as="header" role="none" gap={2} className="oc-page-header" data-record={isRecord || undefined}>
       <TopBarBack>{arrivalBack}</TopBarBack>
       <TopBarTrail>{breadcrumbs}</TopBarTrail>
       {row}
@@ -306,6 +307,7 @@ function CopyRecordLink({ label, isCopied, tooltip, onClick }: ReturnType<typeof
         tooltip={tooltip}
         icon={<Icon icon={isCopied ? "check" : "copy"} />}
         variant="ghost"
+        data-command-icon="copy"
         onClick={onClick}
       />
     </span>
@@ -370,7 +372,7 @@ export function PageHeaderActions({ children }: { children: ReactNode }) {
   const narrow = useIsNarrow();
   const menuTrigger = useRef<HTMLButtonElement | null>(null);
   // Under 640 px the buttons join the "..." they sit beside, as the header's own actions do (`arrangeActions`).
-  const shown = narrow ? foldIntoMenu(children, menuTrigger) : children;
+  const shown = narrow ? foldIntoMenu(children, menuTrigger) : shareMenus(children);
   if (!areas) return <>{shown}</>;
   return areas.actions ? createPortal(shown, areas.actions) : null;
 }

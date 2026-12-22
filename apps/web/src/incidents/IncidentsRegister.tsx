@@ -780,7 +780,7 @@ function IncidentsList({
       title={t("incidents")}
       primaryAction={canManage ? (
         <Button
-          data-create-action="true"
+          data-create-action="true" data-command-id="create-incident"
           id="record-incident"
           icon={<Icon icon="oc:add" />}
           label={isExercises ? t("recordExercise") : t("recordIncident")}

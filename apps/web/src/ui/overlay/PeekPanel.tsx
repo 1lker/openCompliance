@@ -50,6 +50,7 @@ import {
 import { useCloseOnOutsidePress } from "./useCloseOnOutsidePress";
 import { useScrollEdges } from "./useScrollEdges";
 import { WIDE_PEEK_WIDTH } from "./widths";
+import { shareMenus } from "../commandActions";
 import { translate as commonText } from "../../i18n/common";
 
 const MENU_OR_LISTBOX_SELECTOR =
@@ -354,7 +355,7 @@ export function PeekPanel({
   // Never retain live `headerEndContent` (`MoreMenu` / tooltip triggers) while closing: an open
   // depth-1 tooltip or menu inside an exiting peek stays registered in Astryx's layerStack and
   // intercepts Escape meant for a newly opened sibling modal drawer.
-  const activeHeaderEndContent = effectiveOpen ? headerEndContent : undefined;
+  const activeHeaderEndContent = effectiveOpen ? shareMenus(headerEndContent) : undefined;
   const showNav = retained.hasNavigation ?? (retained.hasPrevious || retained.hasNext);
   const stackHeaderControls = narrow && (showNav || retained.hasHeaderEndContent);
 
