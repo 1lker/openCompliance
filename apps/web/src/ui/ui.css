@@ -3273,8 +3273,13 @@ a:has(.oc-break-at-separators) {
 
 .oc-segmented-bar[data-lead] .oc-segment-legend > * {
   gap: var(--spacing-2);
-  font-size: var(--oc-text-meta-size);
-  line-height: var(--oc-text-meta-leading);
+  font-size: var(--text-body-size, 0.875rem);
+  line-height: var(--spacing-5);
+}
+
+/* On the lead bar the part nobody acts on stays in the background, so the parts that changed carry the picture. */
+.oc-segmented-bar[data-lead][data-tone="solid"] :is(.oc-segment, .oc-segment-swatch)[data-variant="neutral"] {
+  background-color: var(--oc-gray-6);
 }
 
 /* A second, lighter step of the accent, for two outcomes of the same kind (removed, then changed). */

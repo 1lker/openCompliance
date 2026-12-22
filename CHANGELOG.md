@@ -7,12 +7,20 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+<<<<<<< HEAD
 - New hires: **People**, **New hires** lists everyone who starts, each with one onboarding checklist. Policies,
   trainings, background screening and the device are read from the records you already keep, and your team can add
   its own steps with an owner and a due date counted from the start date. A step's owner sees it in My work and is
   told once when it is overdue. An auditor who samples a new hire sees that person's checklist. People who already
   worked for you when a source of people was first read are not new hires. Upgrade applies migration
   `0591_new_hires`.
+=======
+- Changing the server address of a connector asks for its token or key again: the saved one is kept only for the
+  address it was entered for.
+- A file attached to an answer in an open audit is no longer deleted when its retention period ends.
+- Offboarding no longer counts an account as removed when a later run finds it active again.
+- The answer to a data subject request and a breach notice can no longer be dated in the future.
+>>>>>>> origin/main
 - Backups work again on a server where retention or an erasure has deleted an uploaded file: the backup script no
   longer expects the deleted file. It now also checks that training materials, redacted copies and signed files are
   in the backup.

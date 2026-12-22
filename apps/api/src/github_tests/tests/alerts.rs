@@ -731,4 +731,22 @@ async fn a_refused_scanning_listing_is_read_as_github_documents_its_answer() {
         // The base settings and the other listings stay read.
         assert_eq!(facts.alerts.dependabot, Some(Ok(Vec::new())));
     }
+
+    // Passwords and generic patterns are listed only when named, and are judged with the rest.
+    let source = Synthetic::new(&EVERY);
+    let open = |number: u64, kind: &str| json!({"number": number, "created_at": "2026-09-01T08:00:00Z", "secret_type": kind});
+    source.with(|github| {
+        github.secret_open = vec![
+            open(1, "github_personal_access_token"),
+            open(2, "password"),
+            open(3, "rsa_private_key"),
+        ];
+    });
+    let (_, repository, _) = read(&source).await;
+    let listed = repository.unwrap().alerts.secret_scanning;
+    let Some(Ok(listed)) = listed else {
+        panic!("{listed:?}");
+    };
+    let numbers: Vec<u64> = listed.iter().map(|alert| alert.number).collect();
+    assert_eq!(numbers, [1, 2, 3]);
 }

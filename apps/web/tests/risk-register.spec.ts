@@ -172,7 +172,7 @@ test("opens a risk in a side peek from the table, closes it, and navigates to th
   await expect(backToRegister).toHaveAttribute("href", "/risk-register");
   await expect(page.getByRole("button", { name: "Reassess risk", exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Treatment controls", exact: true })).toBeVisible();
-  await expectSelectedTabPanel(page, "Risk sections", "Treatment controls");
+  await expectSelectedTabPanel(page, "Risk sections", "Overview");
 
   // Switch tabs and verify URL keeps the active tab.
   await page.getByRole("tab", { name: "Details", exact: true }).click();

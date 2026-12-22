@@ -354,6 +354,14 @@ async fn an_incomplete_run_proves_nothing() {
     let (status, body) = fixture.post(&path, &fixture.priya, "priya", input).await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
     assert_eq!(google_item(&body["record"])["evidence"], "confirmed");
+    // A run that finds the account active after the confirmation overrules it, until one does not.
+    fixture.run(Utc::now(), true, &[(0, "1003")]).await;
+    let record = fixture.record(departure).await;
+    assert_eq!(google_item(&record)["evidence"], "still_active", "{record}");
+    assert_eq!(google_item(&record)["removedOn"], Value::Null);
+    fixture.run(Utc::now(), true, &[(3, "1003")]).await;
+    let record = fixture.record(departure).await;
+    assert_eq!(google_item(&record)["evidence"], "observed", "{record}");
 
     // A complete run proves it for a person from an identity provider, whom it lists by the bare
     // account ID, also when they left under an earlier HR system.

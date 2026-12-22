@@ -458,6 +458,7 @@
     "everyCheckPasses": "Todas las comprobaciones se superaron",
     "checks": "Comprobaciones",
     "checked": "Comprobado",
+    "oldestResult": "Resultado más antiguo",
     "openEvidence": "Abrir Evidencias",
     "frameworkCountsLoaded": "Recuentos de marcos cargados",
     "frameworkCountsNotAvailable": "Recuentos de marcos no disponibles",
@@ -2077,5 +2078,6 @@
     "stay": "Mantener la sesión iniciada"
   },
   "showMoreRows": "Mostrar {{value}} más",
-  "stepLate": "Con retraso"
+  "stepLate": "Con retraso",
+  "rowDetails": "Detalles"
 }

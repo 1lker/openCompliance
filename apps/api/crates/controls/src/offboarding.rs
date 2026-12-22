@@ -951,7 +951,7 @@ struct HitRow {
 }
 
 /// What the connectors' complete runs on or after each end date say, per rule, target and leaver
-/// key. Match historical observations without rewriting the content-addressed checks.
+/// key. A removal counts only when no later run finds the account active. Match historical observations without rewriting the content-addressed checks.
 async fn hits(
     connection: &mut PgConnection,
     workspace: &str,
@@ -1047,7 +1047,8 @@ pub(crate) async fn today_utc(connection: &mut PgConnection) -> Result<NaiveDate
 /// What a connector found for one leaver on or after their end date.
 #[derive(Default)]
 struct Found {
-    removed: Option<(DateTime<Utc>, String)>,
+    /// The first run without an active account, per person ID the leaver has.
+    removed: Vec<(DateTime<Utc>, String)>,
     last_active: Option<DateTime<Utc>>,
 }
 
@@ -1160,13 +1161,7 @@ async fn evidence(
                 .entry((*departure, (*connector).to_owned()))
                 .or_default();
             match order {
-                3 if entry
-                    .removed
-                    .as_ref()
-                    .is_none_or(|(at, _)| hit.first_at < *at) =>
-                {
-                    entry.removed = Some((hit.first_at, hit.first_check.clone()));
-                }
+                3 => entry.removed.push((hit.first_at, hit.first_check.clone())),
                 0 | 2 => {
                     entry.last_active = entry.last_active.max(Some(hit.last_at));
                 }
@@ -1222,9 +1217,24 @@ fn build(evidence: &Evidence, departure: &DepartureRow) -> OffboardingRecord {
             row.departure_id == departure.id
                 && row.connector_key.as_deref() == Some(connector.key.as_str())
         });
-        let observed = found.and_then(|found| found.removed.clone());
+        let last_active = found.and_then(|found| found.last_active);
+        // A later run that finds the account active overrules both kinds of evidence.
+        let observed = found.and_then(|found| {
+            found
+                .removed
+                .iter()
+                .filter(|(at, _)| last_active.is_none_or(|active| active < *at))
+                .min()
+                .cloned()
+        });
         let observed_on = observed.as_ref().map(|(at, _)| at.date_naive());
-        let confirmed_on = confirmation.map(|row| row.removed_on);
+        let confirmed_on = confirmation
+            .filter(|row| {
+                last_active.is_none_or(|active| {
+                    active < row.confirmed_at && active.date_naive() <= row.removed_on
+                })
+            })
+            .map(|row| row.removed_on);
         // The earlier of what the connector proves and what a member confirmed.
         let (evidence_kind, removed_on) = match (observed_on, confirmed_on) {
             (Some(seen), Some(confirmed)) if confirmed < seen => {
@@ -1232,9 +1242,7 @@ fn build(evidence: &Evidence, departure: &DepartureRow) -> OffboardingRecord {
             }
             (Some(seen), _) => (OffboardingEvidence::Observed, Some(seen)),
             (None, Some(confirmed)) => (OffboardingEvidence::Confirmed, Some(confirmed)),
-            (None, None) if found.and_then(|found| found.last_active).is_some() => {
-                (OffboardingEvidence::StillActive, None)
-            }
+            (None, None) if last_active.is_some() => (OffboardingEvidence::StillActive, None),
             (None, None) => (OffboardingEvidence::NotVerified, None),
         };
         items.push(OffboardingItem {
@@ -1256,7 +1264,7 @@ fn build(evidence: &Evidence, departure: &DepartureRow) -> OffboardingRecord {
             removed_on,
             observed_at: observed.as_ref().map(|(at, _)| *at),
             observed_check_id: observed.map(|(_, check)| check),
-            last_active_at: found.and_then(|found| found.last_active),
+            last_active_at: last_active,
             confirmation: confirmation.map(confirmation_view),
         });
     }

@@ -657,5 +657,30 @@
   "impact5": "深刻",
   "tierScopeHint": "ランクによりレビューの頻度と必須確認項目が決まります。",
   "treatmentAndResidualRisk": "対応と残留リスク",
-  "result": "結果"
+  "result": "結果",
+  "opening": {
+    "reviewOverdue": "レビューの期限（{{date}}）を過ぎています。",
+    "reviewDueSoon": "次回レビューの期限は{{date}}です。",
+    "certificateExpired": "認証書は{{date}}に失効しました。",
+    "noAgreement": "個人データを受け取っていますが、データ処理契約が記録されていません。",
+    "reviewedContinue": "{{date}}の前回レビューで、継続が決定されました。",
+    "reviewedConditions": "{{date}}の前回レビューで、条件付きの継続が決定されました。",
+    "reviewedEnd": "{{date}}の前回レビューで、関係の終了が決定されました。",
+    "reviewed": "このベンダーの前回レビューは{{date}}です。",
+    "notReviewed": "このベンダーはまだレビューされていません。",
+    "ended": "このベンダーとの関係は{{date}}に終了しました。",
+    "endedUndated": "このベンダーとの関係は終了しました。",
+    "dataUnknown": "データの取り扱いは記録されていません。",
+    "noTier": "このベンダーにはまだランクがありません。",
+    "tierWhy": "ランクによってレビューの頻度が決まります。",
+    "findingsOverdue_one": "最近のレビューの指摘事項{{value}}件が期限を過ぎています。",
+    "findingsOverdue_other": "最近のレビューの指摘事項{{value}}件が期限を過ぎています。",
+    "findingsOpen_one": "最近のレビューの指摘事項{{value}}件が未完了です。",
+    "findingsOpen_other": "最近のレビューの指摘事項{{value}}件が未完了です。",
+    "steps": "これまでの経過",
+    "overdueFindings": "期限超過の指摘事項",
+    "openFindings": "未完了の指摘事項",
+    "closedFindings": "完了した指摘事項",
+    "late": "期限超過"
+  }
 }

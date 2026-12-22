@@ -114,14 +114,16 @@
   font-weight: inherit;
 }
 
-/* The time keeps the end of the title line at every width, level with a title's first line. */
+/* The time keeps the end of the title line at every width, level with a title's first line. Only when larger text leaves
+ * no room for the title's longest word beside it does the time move under the title. */
 .inbox-list .oc-list-row-head {
-  flex-flow: row nowrap;
+  flex-flow: row wrap;
   align-items: baseline;
 }
 
 .inbox-list .oc-list-row-head > .oc-list-row-title {
-  flex: 1 1 auto;
+  flex: 1 1 0;
+  min-inline-size: min-content;
 }
 
 .inbox-list .oc-list-row-head > .oc-list-row-status {

@@ -657,5 +657,30 @@
   "impact5": "Schwerwiegend",
   "tierScopeHint": "Die Stufe bestimmt, wie oft dieser Anbieter überprüft wird und was die Überprüfung umfassen muss.",
   "treatmentAndResidualRisk": "Behandlung und Restrisiko",
-  "result": "Ergebnis"
+  "result": "Ergebnis",
+  "opening": {
+    "reviewOverdue": "Die Überprüfung war am {{date}} fällig.",
+    "reviewDueSoon": "Die nächste Überprüfung ist am {{date}} fällig.",
+    "certificateExpired": "Das Zertifikat ist am {{date}} abgelaufen.",
+    "noAgreement": "Der Anbieter erhält personenbezogene Daten, und es ist kein Auftragsverarbeitungsvertrag erfasst.",
+    "reviewedContinue": "Die letzte Überprüfung vom {{date}} ergab: Zusammenarbeit fortsetzen.",
+    "reviewedConditions": "Die letzte Überprüfung vom {{date}} ergab: Zusammenarbeit unter Auflagen fortsetzen.",
+    "reviewedEnd": "Die letzte Überprüfung vom {{date}} ergab: Zusammenarbeit beenden.",
+    "reviewed": "Dieser Anbieter wurde zuletzt am {{date}} überprüft.",
+    "notReviewed": "Dieser Anbieter wurde noch nicht überprüft.",
+    "ended": "Die Zusammenarbeit mit diesem Anbieter endete am {{date}}.",
+    "endedUndated": "Die Zusammenarbeit mit diesem Anbieter ist beendet.",
+    "dataUnknown": "Der Verbleib Ihrer Daten ist nicht erfasst.",
+    "noTier": "Dieser Anbieter hat noch keine Stufe.",
+    "tierWhy": "Die Stufe bestimmt, wie oft er überprüft wird.",
+    "findingsOverdue_one": "{{value}} Feststellung aus den letzten Überprüfungen ist überfällig.",
+    "findingsOverdue_other": "{{value}} Feststellungen aus den letzten Überprüfungen sind überfällig.",
+    "findingsOpen_one": "{{value}} Feststellung aus den letzten Überprüfungen ist noch offen.",
+    "findingsOpen_other": "{{value}} Feststellungen aus den letzten Überprüfungen sind noch offen.",
+    "steps": "Bisheriger Verlauf",
+    "overdueFindings": "Überfällige Feststellungen",
+    "openFindings": "Offene Feststellungen",
+    "closedFindings": "Geschlossene Feststellungen",
+    "late": "War fällig"
+  }
 }
