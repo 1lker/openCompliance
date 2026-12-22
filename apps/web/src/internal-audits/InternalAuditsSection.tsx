@@ -316,6 +316,14 @@ export default function InternalAuditsSection({
     ),
   }];
 
+  const factHeaders = [
+    { key: "id", label: t("referenceColumn") },
+    { key: "auditor", label: t("auditor") },
+    ...(showFindings ? [{ key: "findings", label: t("findings") }] : []),
+    { key: "date", label: t("dateColumn") },
+    { key: "status", label: t("status") },
+  ];
+
   const hasFilters = route.status.length > 0 || Boolean(route.q.trim());
   const statusSummary = !list.loaded
     ? t("loadingInternalAudits")
@@ -332,6 +340,7 @@ export default function InternalAuditsSection({
         isLabelHidden
         placeholder={t("searchAudits")}
         type="search"
+        startIcon="search"
         value={route.q}
         onChange={(q) => onNavigate({ q, page: 1, before: null }, true)}
       />
@@ -386,6 +395,7 @@ export default function InternalAuditsSection({
                 data={list.items}
                 idKey="id"
                 columns={columns}
+                factHeaders={factHeaders}
                 isOneColumnList
                 recentlySavedRowId={recentlySavedRowId}
                 onRecentlySavedEnd={onRecentlySavedEnd}

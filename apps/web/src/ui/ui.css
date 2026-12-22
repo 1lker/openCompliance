@@ -3532,6 +3532,11 @@ a:has(.oc-break-at-separators) {
   background: var(--color-accent);
 }
 
+/* Our own clear button is the only one: WebKit ignores the library's `appearance: none` here, and its hidden button cuts the placeholder. */
+input[type="search"]::-webkit-search-cancel-button {
+  display: none;
+}
+
 .oc-register-sort {
   display: flex;
   flex-wrap: wrap;

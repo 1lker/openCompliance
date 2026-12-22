@@ -618,15 +618,16 @@ async fn a_review_is_signed_off_only_when_complete_and_then_never_changes() {
     )
     .await;
 
-    // The review waits on its reviewer alone, who is told once.
+    // The review waits on its reviewer, who is told once. Dana's own account waits on the managers.
     let review_access = |detail: &str| vec![("review_access".to_owned(), detail.to_owned())];
     assert_eq!(
         fixture.work(&fixture.dana).await,
         review_access("2 accounts left")
     );
-    for cookie in [&fixture.priya, &fixture.omar, &lena] {
-        assert!(fixture.work(cookie).await.is_empty());
+    for cookie in [&fixture.priya, &lena] {
+        assert_eq!(fixture.work(cookie).await, review_access("1 account left"));
     }
+    assert!(fixture.work(&fixture.omar).await.is_empty());
     let dana_alone = json!({ "kind": "members", "ids": ["dana"] });
     assert_eq!(
         fixture.told("access_review_assigned").await,
@@ -726,6 +727,45 @@ async fn a_review_is_signed_off_only_when_complete_and_then_never_changes() {
     for cookie in [&fixture.priya, &fixture.dana, &fixture.omar] {
         assert!(fixture.work(cookie).await.is_empty());
     }
+
+    // Overdue once finished, it is announced to her alone. The notice of the due date it passed
+    // before is taken back so that the sweep sees the review anew.
+    sqlx::query(
+        "DELETE FROM notification_events
+         WHERE workspace_id = $1 AND event_kind = 'access_review_overdue'",
+    )
+    .bind(&fixture.workspace)
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
+    super::work::sweep_overdue(&fixture.pool, Some(&fixture.workspace))
+        .await
+        .unwrap();
+    assert_eq!(
+        fixture.told("access_review_overdue").await,
+        [json!({ "kind": "members", "ids": ["lena"] })]
+    );
+    // Without her nobody may sign, and program management is asked to bring a signer in.
+    let presets_of_lena = async |presets: &[Preset]| {
+        sqlx::query(
+            "UPDATE workspace_members SET presets = $2 WHERE workspace_id = $1 AND member_id = 'lena'",
+        )
+        .bind(&fixture.workspace)
+        .bind(presets)
+        .execute(&fixture.pool)
+        .await
+        .unwrap();
+    };
+    presets_of_lena(&[Preset::Contributor]).await;
+    assert_eq!(
+        fixture.work(&fixture.priya).await,
+        [(
+            "sign_off_access_review".to_owned(),
+            "Needs another manager to sign off".to_owned()
+        )]
+    );
+    assert!(fixture.work(&fixture.dana).await.is_empty());
+    presets_of_lena(&[Preset::ComplianceManager]).await;
 
     // The reviewer never signs off their own review.
     sqlx::query(
@@ -1446,20 +1486,152 @@ async fn failed_sources_never_create_partial_reviews_and_csv_cannot_bypass_self_
     }
 }
 
+/// The reviewer of a system reads and decides its accounts and cannot sign the review off; the
+/// review's reviewer has only the systems without a reviewer of their own.
+async fn system_reviewers_decide_only_their_system(fixture: &Fixture, detail: &Value) {
+    let review = detail["review"]["id"].as_str().unwrap();
+    let path = format!("{REVIEWS}/{review}");
+    let account = account_id(detail, "lena-fischer");
+    let (status, body) = call(&fixture.app, &path, Some(&fixture.dana), None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["accounts"], json!([]));
+    assert_eq!(body["allAccounts"], false);
+    let (status, body) = fixture
+        .decide(&fixture.dana, "dana", review, &account, "keep", None)
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    let (status, body) = call(
+        &fixture.app,
+        &format!("{path}/export"),
+        Some(&fixture.dana),
+        Some(json!({ "workspaceId": fixture.workspace, "memberId": "dana" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert!(fixture.work(&fixture.dana).await.is_empty());
+    assert_eq!(fixture.work(&fixture.omar).await.len(), 1);
+    let (status, body) = fixture
+        .decide(&fixture.omar, "omar", review, &account, "keep", None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["accounts"].as_array().unwrap().len(), 5);
+
+    let presets = |presets: &'static [Preset]| {
+        sqlx::query(
+            "UPDATE workspace_members SET presets = $2 WHERE workspace_id = $1 AND member_id = 'omar'",
+        )
+        .bind(fixture.workspace.clone())
+        .bind(presets)
+        .execute(&fixture.pool)
+    };
+    presets(&[Preset::ComplianceManager]).await.unwrap();
+    let (status, body) = fixture.sign_off(&fixture.omar, "omar", review).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert_eq!(body["error"], "access_review_signer_is_reviewer");
+    presets(&[Preset::Contributor]).await.unwrap();
+}
+
+/// A due schedule starts one review, however often it is looked at; when the accounts cannot be
+/// read it starts none and tells program management once.
+async fn a_repeating_review_starts_again_with_the_same_systems_and_reviewers(
+    fixture: &Fixture,
+    state: &AppState,
+    server: tokio::task::JoinHandle<()>,
+) {
+    let connections = super::live::Connections::of(
+        crate::router::account_readers::registry,
+        &axum::http::Extensions::new(),
+    );
+    let look_twice_when_due = async || {
+        sqlx::query(
+            "UPDATE access_review_schedules
+             SET first_on = (statement_timestamp() AT TIME ZONE 'UTC')::date - 40,
+                 next_on = (statement_timestamp() AT TIME ZONE 'UTC')::date
+             WHERE workspace_id = $1",
+        )
+        .bind(&fixture.workspace)
+        .execute(&fixture.pool)
+        .await
+        .unwrap();
+        for _ in 0..2 {
+            super::schedule::start_due(state, &connections, Some(&fixture.workspace))
+                .await
+                .unwrap();
+        }
+        let (status, body) = call(&fixture.app, REVIEWS, Some(&fixture.priya), None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        body["reviews"].as_array().unwrap().clone()
+    };
+
+    let reviews = look_twice_when_due().await;
+    assert_eq!(reviews.len(), 2, "{reviews:?}");
+    for field in [
+        "systemName",
+        "sourceNote",
+        "dueOn",
+        "reviewer",
+        "systemReviewers",
+        "accountCount",
+    ] {
+        assert_eq!(reviews[0][field], reviews[1][field], "{field}");
+    }
+    assert_eq!(reviews[0]["decidedCount"], 0);
+    assert_eq!(fixture.told("access_review_assigned").await.len(), 2);
+
+    server.abort();
+    let _ = server.await;
+    assert_eq!(look_twice_when_due().await.len(), 2);
+    assert_eq!(
+        fixture.told("access_review_not_started").await,
+        [json!({ "kind": "capability", "name": "program_management" })]
+    );
+
+    let schedules = format!("{REVIEWS}/schedules");
+    let (status, body) = call(&fixture.app, &schedules, Some(&fixture.priya), None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["schedules"][0]["failedProviders"], json!(["github"]));
+    let id = body["schedules"][0]["id"].as_str().unwrap().to_owned();
+    let other = format!("{}-manager", fixture.workspace);
+    let manager = [Preset::ComplianceManager];
+    let outsider = member(
+        &fixture.pool,
+        &fixture.app,
+        &other,
+        "priya",
+        "Priya",
+        &manager,
+    )
+    .await;
+    let stop = async |cookie: &str, workspace: &str, id: &str| {
+        call(
+            &fixture.app,
+            &format!("{schedules}/{id}/stop"),
+            Some(cookie),
+            Some(json!({ "workspaceId": workspace, "memberId": "priya" })),
+        )
+        .await
+    };
+    let foreign = stop(&outsider, &other, &id).await;
+    assert_eq!(foreign.0, StatusCode::NOT_FOUND);
+    assert_eq!(foreign, stop(&outsider, &other, "999999999").await);
+    let (status, body) = stop(&fixture.priya, &fixture.workspace, &id).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["schedules"], json!([]));
+    assert_eq!(look_twice_when_due().await.len(), 2);
+}
+
 async fn connected_accounts_freeze_all_pages_and_retries_never_recollect() {
     let mut fixture = fixture().await;
     let (connection, server) =
         crate::github_tests::tests::review_connection(&fixture.workspace).await;
-    fixture.app = crate::app(
-        AppState {
-            pool: fixture.pool.clone(),
-            evidence_store: None,
-            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
-            oidc: None,
-            github: Some(std::sync::Arc::new(connection)),
-        },
-        Path::new("unused"),
-    );
+    let state = AppState {
+        pool: fixture.pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: Some(std::sync::Arc::new(connection)),
+    };
+    fixture.app = crate::app(state.clone(), Path::new("unused"));
     let path = "/api/access-reviews/sources";
     let (_, sources) = call(&fixture.app, path, Some(&fixture.priya), None).await;
     assert_eq!(sources["providers"], json!(["github"]));
@@ -1486,10 +1658,26 @@ async fn connected_accounts_freeze_all_pages_and_retries_never_recollect() {
     assert_eq!(status, StatusCode::FAILED_DEPENDENCY, "{failure}");
     assert_eq!(failure["failedSources"], json!(["okta"]));
 
-    let input = json!({"source": "connected", "providers": ["github"]});
+    let due_on: String =
+        sqlx::query_scalar("SELECT ((statement_timestamp() AT TIME ZONE 'UTC')::date + 14)::text")
+            .fetch_one(&fixture.pool)
+            .await
+            .unwrap();
+    let input = json!({
+        "source": "connected", "providers": ["github"], "systemReviewers": {"github": "omar"},
+        "repeat": "monthly", "dueOn": due_on,
+    });
     let (status, detail) = fixture.start("live", input.clone()).await;
-    server.abort();
     assert_eq!(status, StatusCode::CREATED, "{detail}");
+    system_reviewers_decide_only_their_system(&fixture, &detail).await;
+    let detail = {
+        let path = format!("{REVIEWS}/{}", detail["review"]["id"].as_str().unwrap());
+        call(&fixture.app, &path, Some(&fixture.priya), None)
+            .await
+            .1
+    };
+    a_repeating_review_starts_again_with_the_same_systems_and_reviewers(&fixture, &state, server)
+        .await;
     let rows = detail["accounts"].as_array().unwrap();
     assert_eq!(rows.len(), 5);
     assert!(

@@ -2,6 +2,9 @@ import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { TableHeaderCell, type TablePlugin } from "@astryxdesign/core/Table";
 
+/** The room between two sort buttons that follow each other, `--spacing-4`; the next one's pill reaches back into it. */
+const SORT_BUTTON_GAP_PX = 16;
+
 type Header = {
   label: string;
   direction?: "ascending" | "descending";
@@ -88,13 +91,39 @@ export function registerSortPlugin<T extends Record<string, unknown>>(
   };
 }
 
-/** Match the fact's actual position after optional columns, selection and wrapping are resolved. */
-export function alignSortHeader(container: HTMLElement) {
-  const headers = container.querySelectorAll<HTMLElement>("th[data-oc-sort-fact]");
-  const positions = Array.from(headers, (header) => {
-    const fact = container.querySelector<HTMLElement>(`tbody [data-oc-fact="${header.dataset.ocSortFact}"]`);
-    return fact?.getBoundingClientRect().left;
-  });
+/** Where a fact starts in the rows, or undefined when it starts somewhere else from row to row and so has no column. */
+function columnStart(container: HTMLElement, key: string | undefined): number | undefined {
+  const starts = Array.from(
+    container.querySelectorAll<HTMLElement>(`tbody [data-oc-fact="${key}"]`),
+    (fact) => Math.round(fact.getBoundingClientRect().left),
+  );
+  return starts.length > 0 && starts.every((start) => start === starts[0]) ? starts[0] : undefined;
+}
+
+/**
+ * Match the fact's actual position after optional columns, selection and wrapping are resolved. Where rows of two lines
+ * give a fact no column to stand over, the sort buttons follow each other from the start of the row.
+ */
+export function alignSortHeader(container: HTMLElement, inColumns: boolean) {
+  const headers = Array.from(container.querySelectorAll<HTMLElement>("th[data-oc-sort-fact]"));
+  const title = headers[0]?.previousElementSibling;
+  if (!(title instanceof HTMLElement)) return;
+  const row = [title, ...headers];
+  row.forEach((header) => { header.style.width = "auto"; });
+  // Measured at the headings' even widths, before any of them is narrowed.
+  const buttonEnd = (header: HTMLElement) =>
+    (header.querySelector<HTMLElement>(".oc-register-sort > *") ?? header).getBoundingClientRect().right;
+  const titleEnd = buttonEnd(title);
+  const widths = row.map((header) => buttonEnd(header) - header.getBoundingClientRect().left
+    + parseFloat(getComputedStyle(header).paddingInlineEnd) + SORT_BUTTON_GAP_PX);
+  const positions = headers.map((header) => inColumns
+    ? container.querySelector<HTMLElement>(`tbody [data-oc-fact="${header.dataset.ocSortFact}"]`)?.getBoundingClientRect().left
+    : columnStart(container, header.dataset.ocSortFact));
+  if (!inColumns && (positions[0] === undefined || positions[0] < titleEnd)) {
+    // The table's fixed layout gives the last heading what the others leave.
+    row.slice(0, -1).forEach((header, index) => { header.style.width = `${widths[index]}px`; });
+    return;
+  }
   const right = headers[headers.length - 1]?.getBoundingClientRect().right;
   headers.forEach((header, index) => {
     const left = positions[index];

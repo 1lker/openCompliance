@@ -83,6 +83,7 @@ const eventLabels: Record<Exclude<DeliveryEvent, keyof typeof recordLabels>, str
   get offboarding_overdue() { return t("notifications.offboardingOverdue"); },
   get access_review_assigned() { return t("notifications.accessReviewAssigned"); },
   get access_review_overdue() { return t("notifications.accessReviewOverdue"); },
+  get access_review_not_started() { return t("notifications.accessReviewNotStarted"); },
   get mention() { return t("notifications.mention"); },
   get test() { return t("notifications.testMessage"); },
 };

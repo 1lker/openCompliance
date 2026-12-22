@@ -129,6 +129,8 @@
   "pendingHint": "Record every access change and removal before sign-off.",
   "signHint": "Sign off the review to fix it as evidence.",
   "signerHint": "A program manager who is not the reviewer and decided no account signs it off.",
+  "noSigner": "No program manager in this workspace may sign it off.",
+  "addSigner": "Add a program manager",
   "notFound": "Access review not found",
   "navigation": "Access review navigation",
   "back": "Back to access reviews",
@@ -215,5 +217,31 @@
     "Participant": "Participant"
   },
   "revokedCount_one": "{{formattedCount}} revoked",
-  "revokedCount_other": "{{formattedCount}} revoked"
+  "revokedCount_other": "{{formattedCount}} revoked",
+  "repeating": "Repeating",
+  "repeat": "Repeat",
+  "repeatHint": "The next review starts by itself with the same systems and reviewers. It is due as many days after its start as this one.",
+  "systemReviewer": "Reviewer for {{system}}",
+  "sameReviewer": "Same as Reviewer",
+  "next": "Next",
+  "notStarted": "Not started",
+  "unreadable": "Could not read {{systems}}",
+  "nextReview": "Next review",
+  "noRepeating": "No repeating reviews",
+  "repeatingHint": "Choose Repeat when you start a review, and the next one starts by itself.",
+  "stopRepeating": "Stop repeating",
+  "confirmStop": "Stop repeating {{name}}?",
+  "stopEffect": "No new review starts. Reviews already started stay as they are.",
+  "stopped": "The review no longer repeats.",
+  "stopFailed": "Could not stop the review from repeating. Try again.",
+  "schedulesFailed": "Could not load repeating reviews.",
+  "loadingSchedules": "Loading repeating reviews",
+  "repeats": {
+    "once": "Does not repeat",
+    "monthly": "Every month",
+    "quarterly": "Every quarter",
+    "half_yearly": "Every half year",
+    "yearly": "Every year"
+  },
+  "reviewerNames": "Reviewer {{name}} +{{formattedCount}}"
 }
