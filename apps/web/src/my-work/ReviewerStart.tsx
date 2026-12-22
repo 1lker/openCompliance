@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
-import { accessEndFacts, EngagementPeriodText } from "../audit-engagements/EngagementList";
+import { accessEndFacts, hasAccessEnd, EngagementPeriodText } from "../audit-engagements/EngagementList";
 import { assuranceLabel, isAuditTypeStated } from "../audit-engagements/assurance";
 import { engagementHref } from "../audit-engagements/helpers";
 import { auditEngagementKeys } from "../audit-engagements/queries";
@@ -13,7 +13,7 @@ import { formatCount } from "../ui/format";
 import {
   HomeLeadAction, HomeNote, InlineFacts, ListRow, RowGoEnd, Rows, StackedBar, StartCard, StatLegend, type HomeSwatch,
 } from "../ui/layout";
-import { DueText } from "../ui/status/DueText";
+import { DateText } from "../ui/DateText";
 import { WorkGlyph } from "../ui/MyWorkLayout";
 import { workRowHref } from "./transport";
 import type { QueueRow } from "./WorkTable";
@@ -66,10 +66,10 @@ export function ReviewerStart({ access, item }: { access: WorkspaceAccess; item:
           items={[
             isAuditTypeStated(engagement.assuranceType) && assuranceLabel(engagement.assuranceType),
             <EngagementPeriodText key="period" engagement={engagement} />,
-            ...accessEndFacts(engagement),
+            ...(hasAccessEnd(engagement) ? accessEndFacts(engagement) : []),
             engagement.invitedByDisplayName
               && auditText("invitedByInvitedByDisplayName", { invitedByDisplayName: engagement.invitedByDisplayName }),
-            <DueText key="due" date={item.dueOn} state="none" />,
+            item.dueOn ? <DateText key="due" value={item.dueOn} /> : t("myWork.group.noDate"),
           ]}
         />
       )}
@@ -91,7 +91,7 @@ export function ReviewerStart({ access, item }: { access: WorkspaceAccess; item:
         <Rows aria-label={t("myWork.start.waiting")}>
           {toReview > 0 && (
             <ListRow
-              leading={<WorkGlyph kind="setup_evidence" />}
+              leading={<WorkGlyph kind="engagement" />}
               title={auditText("quantityToReview", {
                 quantity: auditText("counts.item", { count: toReview, value: inlineCount(toReview) }),
               })}
@@ -104,7 +104,7 @@ export function ReviewerStart({ access, item }: { access: WorkspaceAccess; item:
               key={request.id}
               leading={<WorkGlyph kind="evidence_request" />}
               title={request.title}
-              meta={t("myWork.start.answered")}
+              meta={<InlineFacts items={[t("myWork.start.answered")]} />}
               href={sectionHref("requests")}
               status={<RowGoEnd />}
             />

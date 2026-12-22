@@ -494,6 +494,7 @@ export function WorkRows({
         // On a phone a plain deadline can share the owner line. Never replace a separate date or a reason.
         const inlineDue = isLead ? Boolean(status) : narrow && !isIssue && !date && !hasReason(item, showOwner) && Boolean(status);
         if (inlineDue) metaFacts.push(status);
+        const leadAction = isLead && <HomeLeadAction label={leadLabel(item)} title={title} href={href} onClick={onActivate} />;
         return (
           <ListRow
             key={item.rowKey}
@@ -502,9 +503,8 @@ export function WorkRows({
             wrapMeta
             title={source ? <Mark inline kind="connector" id={source.provider}>{title}</Mark>
               : item.kind === "connector_attention" ? <Mark kind="connector" id={item.id}>{title}</Mark> : title}
-            status={isLead
-              ? <HomeLeadAction label={leadLabel(item)} title={title} href={href} onClick={onActivate} />
-              : inlineDue ? undefined : status}
+            status={leadAction ? !narrow && leadAction : inlineDue ? undefined : status}
+            body={leadAction && narrow ? leadAction : undefined}
             date={date}
             meta={metaFacts.length > 0 ? <InlineFacts items={metaFacts} /> : undefined}
             metaTitle={metaFacts.length > 0 ? metaText.join(" · ") : undefined}

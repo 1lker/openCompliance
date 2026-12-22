@@ -1837,7 +1837,8 @@
       "moreAnswers": "{{value}} weitere beantwortete Anfragen",
       "nothingWaits": "In dieser Prüfung wartet nichts auf Sie.",
       "lastTested": "Zuletzt getestet <date/>",
-      "fixOwner": "Verantwortlich für die Behebung: {{name}}"
+      "fixOwner": "Verantwortlich für die Behebung: {{name}}",
+      "reports": "Berichte"
     }
   },
   "assistants": {

@@ -1875,7 +1875,8 @@
       "moreAnswers": "{{value}} autres demandes avec réponse",
       "nothingWaits": "Rien ne vous attend dans cette mission.",
       "lastTested": "Dernier test <date/>",
-      "fixOwner": "Responsable de la correction : {{name}}"
+      "fixOwner": "Responsable de la correction : {{name}}",
+      "reports": "Rapports"
     }
   },
   "assistants": {

@@ -1837,7 +1837,8 @@
       "moreAnswers": "{{value}} yanıtlanmış talep daha",
       "nothingWaits": "Bu denetimde sizi bekleyen bir şey yok.",
       "lastTested": "Son test <date/>",
-      "fixOwner": "Düzeltme sorumlusu: {{name}}"
+      "fixOwner": "Düzeltme sorumlusu: {{name}}",
+      "reports": "Raporlar"
     }
   },
   "assistants": {

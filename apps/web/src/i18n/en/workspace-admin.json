@@ -1837,7 +1837,8 @@
       "moreAnswers": "{{value}} more answered requests",
       "nothingWaits": "Nothing is waiting for you in this engagement.",
       "lastTested": "Last tested <date/>",
-      "fixOwner": "Fix owner: {{name}}"
+      "fixOwner": "Fix owner: {{name}}",
+      "reports": "Reports"
     }
   },
   "assistants": {

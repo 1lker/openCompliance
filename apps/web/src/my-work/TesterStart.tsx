@@ -5,8 +5,8 @@ import { findingStatus } from "../external-findings/helpers";
 import { getExternalFinding } from "../external-findings/transport";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
-import { HomeLeadAction, InlineFacts, StartCard } from "../ui/layout";
-import { DueText } from "../ui/status/DueText";
+import { HomeLeadAction, InlineFacts, InlineRow, ListRow, RowGoEnd, Rows, StartCard } from "../ui/layout";
+import { WorkGlyph } from "../ui/MyWorkLayout";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import { myWorkKeys } from "./queries";
@@ -26,7 +26,8 @@ export function TesterStart({ access, item }: { access: WorkspaceAccess; item: Q
     meta: { shellBackground: true },
   });
   const finding = detail.data;
-  const tested = finding?.reports[0]?.assessedOn;
+  // The newest report: what the retest has to answer.
+  const reports = finding?.reports.slice(0, 1) ?? [];
   const fixOwner = finding?.remediationOwner?.displayName.trim();
   const href = workRowHref(item, item.group, access);
   return (
@@ -34,14 +35,15 @@ export function TesterStart({ access, item }: { access: WorkspaceAccess; item: Q
       title={item.title}
       href={href}
       facts={finding && (
-        <InlineFacts
-          items={[
-            <LifecycleText key="status" kind="finding" state={findingStatus(finding, finding.reports)} />,
-            tested && <Trans key="tested" ns="workspace-admin" i18nKey="myWork.start.lastTested" components={{ date: <DateText value={tested} /> }} />,
-            <DueText key="due" date={item.dueOn} state="none" />,
-            fixOwner && t("myWork.start.fixOwner", { name: fixOwner }),
-          ]}
-        />
+        <InlineRow>
+          <LifecycleText kind="finding" state={findingStatus(finding, finding.reports)} />
+          <InlineFacts
+            items={[
+              fixOwner && t("myWork.start.fixOwner", { name: fixOwner }),
+              item.dueOn ? <DateText key="due" value={item.dueOn} /> : t("myWork.group.noDate"),
+            ]}
+          />
+        </InlineRow>
       )}
       action={(
         <HomeLeadAction
@@ -52,6 +54,24 @@ export function TesterStart({ access, item }: { access: WorkspaceAccess; item: Q
       )}
     >
       {item.detail && <WrittenText>{item.detail}</WrittenText>}
+      {reports.length > 0 && (
+        <Rows aria-label={t("myWork.start.reports")}>
+          {reports.map((report) => (
+            <ListRow
+              key={report.id}
+              leading={<WorkGlyph kind="finding" />}
+              title={report.summary}
+              meta={(
+                <InlineFacts
+                  items={[<Trans key="tested" ns="workspace-admin" i18nKey="myWork.start.lastTested" components={{ date: <DateText value={report.assessedOn} /> }} />]}
+                />
+              )}
+              href={href}
+              status={<RowGoEnd />}
+            />
+          ))}
+        </Rows>
+      )}
     </StartCard>
   );
 }

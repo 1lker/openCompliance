@@ -1837,7 +1837,8 @@
       "moreAnswers": "Nog {{value}} beantwoorde verzoeken",
       "nothingWaits": "In deze opdracht wacht niets op u.",
       "lastTested": "Laatst getest <date/>",
-      "fixOwner": "Eigenaar van de oplossing: {{name}}"
+      "fixOwner": "Eigenaar van de oplossing: {{name}}",
+      "reports": "Rapporten"
     }
   },
   "assistants": {

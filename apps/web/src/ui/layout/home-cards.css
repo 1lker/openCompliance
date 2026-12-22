@@ -102,6 +102,7 @@
 }
 
 .oc-home-focus[data-has-summary] .oc-home-card {
+  overflow: visible;
   --oc-row-inset: var(--spacing-2);
   --oc-row-reach: 0px;
   padding: 0;
@@ -150,9 +151,9 @@
   font: inherit;
 }
 
-/* The phase in progress stands on the neutral fill the sidebar's current page has; the accent stays on the progress bar. */
+/* The phase in progress shows its half-filled mark and its open steps, with no fill: a filled row reads as selected. */
 .oc-setup-phase-heading .oc-group-band[data-current] {
-  background: var(--oc-gray-a3);
+  background: none;
   color: var(--color-text-primary);
 }
 
@@ -1024,8 +1025,17 @@
   display: inline-flex;
 }
 
+.oc-home-lead-end > a[href] {
+  color: var(--color-on-accent);
+}
+
+/* What a source's row says under its name starts at the name, past the mark. */
+.oc-home-group .oc-list-row:has(.oc-mark) .oc-list-row-meta-line {
+  padding-inline-start: calc(1.75rem + var(--spacing-3));
+}
+
 .oc-home-focus .oc-list-row-item:has(.oc-home-lead-end) {
-  padding: var(--spacing-4);
+  padding: var(--spacing-4) var(--spacing-4) var(--spacing-4) var(--oc-row-inset, var(--spacing-2));
   margin-block-end: var(--spacing-2);
   border-radius: var(--oc-radius-surface);
   background: var(--oc-surface-soft);
@@ -1062,6 +1072,11 @@
   min-inline-size: 0;
 }
 
+.oc-start-card-title > h2 :is(a, span) {
+  font: inherit;
+  letter-spacing: inherit;
+}
+
 .oc-start-card-title > h2 {
   margin: 0;
   font-size: var(--font-size-xl);
@@ -1077,9 +1092,16 @@
   gap: var(--spacing-3);
 }
 
+.oc-start-card-progress .oc-home-stacked {
+  block-size: var(--spacing-2);
+}
+
 .oc-start-card-list {
-  --oc-row-inset: var(--spacing-2);
-  --oc-row-reach: 0px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+  --oc-row-inset: 0px;
+  --oc-row-reach: var(--spacing-2);
 }
 
 @media (width < 40rem) {
@@ -1096,5 +1118,15 @@
 
   .oc-start-card-head > .oc-home-lead-end > * {
     inline-size: 100%;
+  }
+
+  .oc-start-card-progress .oc-stat-legend {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  /* Home's first row keeps its button under everything the row says. */
+  .oc-list-row-body > .oc-home-lead-end {
+    padding-block-start: var(--spacing-2);
   }
 }

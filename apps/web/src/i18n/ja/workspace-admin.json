@@ -1837,7 +1837,8 @@
       "moreAnswers": "他の回答済みリクエスト：{{value}}件",
       "nothingWaits": "この監査で対応待ちの項目はありません。",
       "lastTested": "最終テスト <date/>",
-      "fixOwner": "修正担当者：{{name}}"
+      "fixOwner": "修正担当者：{{name}}",
+      "reports": "レポート"
     }
   },
   "assistants": {

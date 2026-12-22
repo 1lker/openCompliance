@@ -1875,7 +1875,8 @@
       "moreAnswers": "Mais {{value}} solicitações respondidas",
       "nothingWaits": "Nada aguarda você nesta auditoria.",
       "lastTested": "Último teste <date/>",
-      "fixOwner": "Responsável pela correção: {{name}}"
+      "fixOwner": "Responsável pela correção: {{name}}",
+      "reports": "Relatórios"
     }
   },
   "assistants": {
