@@ -37,7 +37,7 @@ To change the name and colours inside the workspace, choose **Edit branding** be
 
 ## Answer a customer questionnaire
 
-In **Audits → Questionnaires**, choose **Suggest answers** to fill the open questions from your answer library and the policies in force. A question matches an earlier one that asks about the same topics in other words or another language. Open an answer to see the record it came from and the topics they share. Matching runs on your server and needs no AI. If a workspace administrator turned on [AI drafting](ai-drafting.md), **Draft answers with AI** writes the rest. A question that no topic covers stays open for you to answer.
+In **Audits → Questionnaires**, choose **Suggest answers** to fill the open questions from your answer library and the policies in force. A question matches an earlier one that asks about the same topics in other words or another language. Open an answer to see the record it came from and the topics they share. Matching runs on your server and needs no AI. If a workspace administrator turned on [AI drafting](ai-drafting.md), **Draft with AI** writes the rest. A question that no topic covers stays open for you to answer.
 
 Compare each question with the answer library. Check that the answer covers this product and the dates the customer asked about. Update outdated claims before marking an answer **Approved**. Add reusable answers to the library, leaving out customer-specific details.
 

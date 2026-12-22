@@ -2270,7 +2270,7 @@
     "column": "Kolom {{letter}}",
     "chooseSheet": "Kies ten minste één blad om te lezen.",
     "chooseQuestionColumn": "Kies de kolom met de vragen.",
-    "draftAll": "Antwoorden opstellen met AI",
+    "draftAll": "Opstellen met AI",
     "draftAllTitle_one": "Antwoord op {{value}} open vraag opstellen?",
     "draftAllTitle_other": "Antwoorden op {{value}} open vragen opstellen?",
     "draftAllHint": "Eerst worden passende bibliotheekantwoorden en beleidsdocumenten voorgesteld. Voor elke resterende vraag ontvangt je AI-aanbieder de vraag, verwante bibliotheekantwoorden en de volledige tekst van verwante geldende beleidsdocumenten. Concepten wachten onder ‘Te beoordelen’ tot iemand ze goedkeurt.",

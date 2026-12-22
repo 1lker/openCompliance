@@ -2318,7 +2318,7 @@
     "column": "Coluna {{letter}}",
     "chooseSheet": "Escolha pelo menos uma planilha para ler.",
     "chooseQuestionColumn": "Escolha a coluna que tem as perguntas.",
-    "draftAll": "Redigir respostas com IA",
+    "draftAll": "Redigir com IA",
     "draftAllTitle_one": "Redigir a resposta de {{value}} pergunta aberta?",
     "draftAllTitle_other": "Redigir as respostas de {{value}} perguntas abertas?",
     "draftAllTitle_many": "Redigir as respostas de {{value}} perguntas abertas?",

@@ -71,7 +71,7 @@ function emptyTab(tab: QuestionTab, open: boolean): { title: string; description
 /**
  * DESIGN.md pattern 1 (record detail) with pattern 11 (confirm): one questionnaire with the facts the person
  * answering needs (who sent it, when it is due, progress), its questions as list rows under To review, Unanswered
- * and Approved tabs, a row click to answer, Suggest answers (and Draft answers with AI, when drafting is on) over the unanswered questions, Export CSV as a header action, and Complete as the one
+ * and Approved tabs, a row click to answer, Suggest answers (and Draft with AI, when drafting is on) over the unanswered questions, Export CSV as a header action, and Complete as the one
  * primary action once every answer is approved.
  */
 export default function QuestionnaireRecord({
@@ -470,7 +470,7 @@ export default function QuestionnaireRecord({
           )}
         />
         {onUnanswered && (
-          <Actions sharePair stretchBelow="narrow">
+          <Actions sharePair>
             {suggestButton}
             {drafting.available && (
               <Button label={t("questionnaires.draftAll")} variant="secondary" isDisabled={suggesting || bulk.progress !== null}

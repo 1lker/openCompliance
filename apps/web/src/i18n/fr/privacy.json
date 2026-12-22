@@ -2318,7 +2318,7 @@
     "column": "Colonne {{letter}}",
     "chooseSheet": "Choisissez au moins une feuille à lire.",
     "chooseQuestionColumn": "Choisissez la colonne qui contient les questions.",
-    "draftAll": "Rédiger les réponses avec l’IA",
+    "draftAll": "Rédiger avec l’IA",
     "draftAllTitle_one": "Rédiger une réponse à {{value}} question ouverte ?",
     "draftAllTitle_other": "Rédiger les réponses à {{value}} questions ouvertes ?",
     "draftAllTitle_many": "Rédiger les réponses à {{value}} questions ouvertes ?",

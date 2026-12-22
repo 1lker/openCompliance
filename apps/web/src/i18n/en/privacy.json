@@ -2270,7 +2270,7 @@
     "column": "Column {{letter}}",
     "chooseSheet": "Choose at least one sheet to read.",
     "chooseQuestionColumn": "Choose the column that holds the questions.",
-    "draftAll": "Draft answers with AI",
+    "draftAll": "Draft with AI",
     "draftAllTitle_one": "Draft an answer to {{value}} open question?",
     "draftAllTitle_other": "Draft answers to {{value}} open questions?",
     "draftAllHint": "Matching library answers and policies are suggested first. For each question left, your AI provider receives the question, related library answers and the full text of related policies in force. Drafts wait under To review until someone approves them.",

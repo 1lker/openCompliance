@@ -9,7 +9,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 - Security questionnaires: **Suggest answers** now matches a question to an earlier answer or a policy in force
   that covers the same topics in other words or another language, and shows which topics they share. It runs on
-  the server and needs no AI. With [AI drafting](docs/ai-drafting.md) on, **Draft answers with AI** writes the
+  the server and needs no AI. With [AI drafting](docs/ai-drafting.md) on, **Draft with AI** writes the
   remaining open answers one after another. Every answer still waits for a person's approval.
 - Access reviews reach the reviewer: an open review is in their My work and work digest, they are told when it is
   assigned to them and when it is overdue, and a finished review asks the program managers who may sign it off.

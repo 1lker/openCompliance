@@ -2270,7 +2270,7 @@
     "column": "Spalte {{letter}}",
     "chooseSheet": "Wählen Sie mindestens ein Blatt zum Lesen.",
     "chooseQuestionColumn": "Wählen Sie die Spalte mit den Fragen.",
-    "draftAll": "Antworten mit KI entwerfen",
+    "draftAll": "Mit KI entwerfen",
     "draftAllTitle_one": "Antwort auf {{value}} offene Frage entwerfen?",
     "draftAllTitle_other": "Antworten auf {{value}} offene Fragen entwerfen?",
     "draftAllHint": "Zuerst werden passende Bibliotheksantworten und Richtlinien vorgeschlagen. Für jede übrige Frage erhält Ihr KI-Anbieter die Frage, verwandte Bibliotheksantworten und den vollständigen Text verwandter geltender Richtlinien. Entwürfe warten unter „Zu überprüfen“, bis jemand sie genehmigt.",

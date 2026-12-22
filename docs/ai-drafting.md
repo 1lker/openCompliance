@@ -35,12 +35,12 @@ Members who manage the program see the actions below once drafting is on. Other 
 |---|---|---|
 | **Policies**, new policy from a template | **Draft with AI** | The chosen template and up to 16 in-scope entries of the workspace's scope (entities, products, systems, locations, data) |
 | A security questionnaire question | **Draft answer** | The question, and up to three matching in-force policies and three matching answer-library entries |
-| The **Unanswered** tab of a security questionnaire | **Draft answers with AI** | The same, for each open question that no library answer or policy already covers |
+| The **Unanswered** tab of a security questionnaire | **Draft with AI** | The same, for each open question that no library answer or policy already covers |
 | A check that reports insufficient evidence | **Draft a follow-up request** | That check's title, description, repository, rule, result, time and the sources it read, with each source's detail text |
 
 Each draft lists its **Sources**: the records it was written from. If no record matches a question, no draft is made. An answer is written in the language of its question.
 
-**Draft answers with AI** asks for one answer at a time and shows how far it is. Keep the page open until it finishes. **Stop** or leaving the page ends the run, and the drafts already made stay.
+**Draft with AI** asks for one answer at a time and shows how far it is. Keep the page open until it finishes. **Stop** or leaving the page ends the run, and the drafts already made stay.
 
 A policy draft keeps the template's headings, requirements and bracketed placeholders such as `[Organization Name]`; you fill those in afterwards as with any template.
 

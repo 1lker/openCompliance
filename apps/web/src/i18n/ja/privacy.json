@@ -2270,7 +2270,7 @@
     "column": "{{letter}} 列",
     "chooseSheet": "読み込むシートを 1 つ以上選んでください。",
     "chooseQuestionColumn": "質問が入っている列を選んでください。",
-    "draftAll": "AI で回答の下書きを作成",
+    "draftAll": "AI で下書き",
     "draftAllTitle_one": "未回答の質問{{value}}件の下書きを作成しますか？",
     "draftAllTitle_other": "未回答の質問{{value}}件の下書きを作成しますか？",
     "draftAllHint": "まず、一致するライブラリの回答と方針を提案します。残りの質問ごとに、質問、関連するライブラリの回答、関連する有効な方針の全文が AI プロバイダーに送信されます。下書きは、承認されるまで「要レビュー」に残ります。",

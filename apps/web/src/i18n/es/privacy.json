@@ -2318,7 +2318,7 @@
     "column": "Columna {{letter}}",
     "chooseSheet": "Elija al menos una hoja para leer.",
     "chooseQuestionColumn": "Elija la columna que contiene las preguntas.",
-    "draftAll": "Redactar respuestas con IA",
+    "draftAll": "Redactar con IA",
     "draftAllTitle_one": "¿Redactar la respuesta a {{value}} pregunta abierta?",
     "draftAllTitle_other": "¿Redactar las respuestas a {{value}} preguntas abiertas?",
     "draftAllTitle_many": "¿Redactar las respuestas a {{value}} preguntas abiertas?",

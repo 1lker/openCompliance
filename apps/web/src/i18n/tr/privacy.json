@@ -2270,7 +2270,7 @@
     "column": "{{letter}} sütunu",
     "chooseSheet": "Okunacak en az bir sayfa seçin.",
     "chooseQuestionColumn": "Soruların bulunduğu sütunu seçin.",
-    "draftAll": "Yapay zekâ ile taslak oluştur",
+    "draftAll": "Yapay zekâ ile yaz",
     "draftAllTitle_one": "{{value}} yanıtsız soru için taslak oluşturulsun mu?",
     "draftAllTitle_other": "{{value}} yanıtsız soru için taslak oluşturulsun mu?",
     "draftAllHint": "Önce eşleşen kitaplık yanıtları ve politikalar önerilir. Kalan her soru için soru, ilgili kitaplık yanıtları ve yürürlükteki ilgili politikaların tam metni yapay zekâ sağlayıcınıza gönderilir. Taslaklar, biri onaylayana kadar İncelenecekler sekmesinde bekler.",
