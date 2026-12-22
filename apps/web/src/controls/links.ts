@@ -1,3 +1,4 @@
+import type { OcIconName } from "../ui/icons";
 import { translate } from "../i18n/controlsFrameworks";
 import { type Control } from "./transport";
 import { hrefForViewSearch, workspaceHref } from "../routes/paths";
@@ -5,6 +6,15 @@ import { hrefForViewSearch, workspaceHref } from "../routes/paths";
 /** Tabs on a control record page, in Pattern 1 order (DESIGN.md 1.9). */
 export const CONTROL_TABS = ["evidence", "details", "mappings", "history", "activity", "comments"] as const;
 export type ControlTab = (typeof CONTROL_TABS)[number];
+
+export const CONTROL_TAB_ICONS = {
+  evidence: "oc:evidence",
+  details: "oc:partDetails",
+  mappings: "oc:frameworks",
+  history: "oc:activityLog",
+  activity: "oc:partActivity",
+  comments: "oc:markChat",
+} as const satisfies Record<ControlTab, OcIconName>;
 
 export const CONTROL_TAB_LABELS: Record<ControlTab, string> = {
   get evidence() { return translate("evidence"); },

@@ -1,3 +1,5 @@
+import { PersonCell } from "../ui/layout/RowFacts";
+import { GroupMark, type GroupTone } from "../ui/layout/GroupMark";
 import { useTranslation } from "react-i18next";
 import { translate, formatInlineCount } from "../i18n/policiesRisksChecks";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
@@ -33,6 +35,11 @@ import { policyRecordHref } from "./policyRoute";
 import type { PolicySectionKey } from "./policySections";
 import PolicyStatus, { PolicyNextReview } from "./PolicyStatus";
 import type { Policy, PolicyReviewFilter, PolicyState } from "./transport";
+
+/** The mark each group's heading carries. */
+const SECTION_TONES: Record<PolicySectionKey, GroupTone> = {
+  needs_decision: "attention", review_overdue: "danger", drafts: "idle", in_force: "good", retired: "idle",
+};
 
 export type PolicyOwnerOption = { value: string; label: string };
 
@@ -188,7 +195,7 @@ function PolicyRow({ policy, commentCounts, hasThreadsColumn, hasRevisionColumn,
   const factsId = useId();
   const columns: RowColumn[] = [
     ...(hasRevisionColumn ? [{ key: "revision", size: "text" as const, content: inForceText(policy) }] : []),
-    { key: "owner", size: "person", content: <bdi>{personInSentence(policy.owner ?? policy.ownerMemberId)}</bdi> },
+    { key: "owner", size: "person", content: policy.owner ? <PersonCell person={policy.owner} label={personInSentence(policy.owner)} /> : <bdi>{personInSentence(policy.ownerMemberId)}</bdi> },
     {
       key: "review",
       size: "date",
@@ -338,6 +345,7 @@ export default function PolicyRegister({
               <RowSection
                 key={section.key}
                 label={section.label}
+                mark={<GroupMark tone={SECTION_TONES[section.key]} />}
                 count={section.count}
                 isOpen={section.isOpen}
                 onOpenChange={section.onOpenChange}

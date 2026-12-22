@@ -1,3 +1,4 @@
+import { initialsOf, tintOf } from "./PersonAvatar";
 import { useTranslation } from "react-i18next";
 import {
   DropdownMenu,
@@ -146,10 +147,8 @@ export function AccountMenu({
     ? ({ placement: "end", alignment: "end" } as const)
     : menuPlacements[layout];
   const [menuOpen, setMenuOpen] = useState(false);
-  const initials = trimmedName
-    ? trimmedName.split(/\s+/).filter(Boolean).map((part) => part[0]).filter((_, index, all) => index === 0 || index === all.length - 1).join("").toUpperCase()
-    : "?";
-  const avatar = <span className="oc-sb-avatar" aria-hidden="true">{initials}</span>;
+  const initials = trimmedName ? initialsOf(trimmedName) : "?";
+  const avatar = <span className="oc-sb-avatar oc-avatar" data-tint={trimmedName ? tintOf(trimmedName) : undefined} aria-hidden="true">{initials}</span>;
   // One trigger for the open sidebar and the icon column, so the row moves between them instead of being replaced.
   // As an avatar alone its name and facts are a tooltip beside it, like every icon's.
   const isIconDock = layout === "collapsed";

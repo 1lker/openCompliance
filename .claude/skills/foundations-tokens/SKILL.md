@@ -32,7 +32,7 @@ scale), "Shared components". Code: `apps/web/src/appearance.tsx` (`foundationTok
   A card uses a border, never a shadow: only floating layers cast one.
 - Status: `--color-{success,warning,error,info}` is step 9 (on-colour white, amber takes gray 12), `-muted` step 3,
   `--color-text-*` / `--color-icon-*` step 11, `--color-border-*` step 8. Chips: fill 3, text 11, no ring. Callouts: fill 2, ring 6, text 11.
-- Gray is neutral (chroma 0, Linear, 18 Dec 2026); the default accent is Indigo (`#5753c9` light, `#6562d8` dark,
+- Gray is warm (product owner, 22 Dec 2026), attention is orange; the default accent is Indigo (`#5148d8` light, `#6562d8` dark,
   white text on it), first in the picker; Green stays a choice. Accent on the primary button, focus, progress and every "on" state (current, chosen,
   applied, pressed, selected: DESIGN.md rule 17), never for a status. The current page in the sidebar and in Settings is the one
   neutral on state (gray 4 fill, primary ink). The current marker (current tab) is `--oc-current-bg` (the accent's tint) with `--oc-current-ink` (its strong ink); never a black pill, never

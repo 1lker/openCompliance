@@ -1,3 +1,4 @@
+import { PersonCell } from "../ui/layout/RowFacts";
 import { Trans, useTranslation } from "react-i18next";
 import { inlineCount, translate } from "../i18n/people";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -176,7 +177,7 @@ export default function DeviceList({
         )}
         status={<DeviceStandingMark device={device} />}
         columns={[
-          { key: "owner", size: "person", content: ownerFact(device) },
+          { key: "owner", size: "person", content: device.owner ? <PersonCell person={device.owner} label={ownerFact(device)} /> : ownerFact(device) },
           { key: "os", size: "text", content: osText(device) },
           { key: "source", size: "short", content: device.source },
           { key: "seen", size: "date", content: seenFact(device) },

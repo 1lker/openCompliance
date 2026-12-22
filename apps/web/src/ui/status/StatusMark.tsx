@@ -2,7 +2,6 @@ import { FittingStatus, type StatusSymbol } from "./FittingStatus";
 import { Badge } from "@astryxdesign/core/Badge";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Icon, type IconName } from "@astryxdesign/core/Icon";
-import { StatusDot } from "@astryxdesign/core/StatusDot";
 import { Text } from "@astryxdesign/core/Text";
 import { Children, Fragment, isValidElement, type ReactNode } from "react";
 import { translate as commonText } from "../../i18n/common";
@@ -96,9 +95,9 @@ export function formOf<T, F = typeof UNKNOWN_STATUS>(
  * read like On's check badge.
  */
 const GLYPHS = {
-  done: { icon: "check", color: "success" },
-  attention: { icon: "warning", color: "warning" },
-  failure: { icon: "error", color: "error" },
+  done: { icon: "oc:glyphDone", color: "success" },
+  attention: { icon: "oc:glyphAttention", color: "warning" },
+  failure: { icon: "oc:glyphFailure", color: "error" },
 } as const;
 
 function toneOf(props: StatusMarkProps): BadgeTone {
@@ -129,33 +128,33 @@ function badgeIconOf(props: StatusMarkProps): ReactNode {
     const size = props.appearance === "plain" ? "sm" : "xsm";
     switch (props.tone) {
       case "success":
-        return <Icon icon="check" size={size} color="success" />;
+        return <Icon icon="oc:glyphDone" size={size} color="success" />;
       case "info":
-        return <StatusDot variant="accent" label={commonText("status.inProgress")} aria-hidden />;
+        return <Icon icon="oc:glyphProgress" size="xsm" />;
       case "warning":
-        return <Icon icon="warning" size={size} />;
+        return <Icon icon="oc:glyphAttention" size={size} />;
       case "error":
-        return <Icon icon="error" size={size} />;
+        return <Icon icon="oc:glyphFailure" size={size} />;
       case "neutral":
-        return <Icon icon="oc:notRun" size={size} color="secondary" />;
+        return <Icon icon="oc:glyphIdle" size={size} color="secondary" />;
       case "gap":
-        return <Icon icon="oc:evidenceGap" size={size} />;
+        return <Icon icon="oc:glyphGap" size={size} />;
     }
   }
   switch (props.form) {
     case "on":
-      return <Icon icon="oc:statusOn" size="xsm" color="success" />;
+      return <Icon icon="oc:glyphDone" size="xsm" color="success" />;
     case "done":
-      return <Icon icon="check" size="xsm" color="success" />;
+      return <Icon icon="oc:glyphDone" size="xsm" color="success" />;
     case "progress":
       // The app theme draws the accent dot in `--color-icon-info` (appearance.tsx).
-      return <StatusDot variant="accent" label={commonText("status.inProgress")} aria-hidden />;
+      return <Icon icon="oc:glyphProgress" size="xsm" />;
     case "attention":
-      return <Icon icon="warning" size="xsm" />;
+      return <Icon icon="oc:glyphAttention" size="xsm" />;
     case "failure":
-      return <Icon icon="error" size="xsm" />;
+      return <Icon icon="oc:glyphFailure" size="xsm" />;
     case "plain":
-      return <Icon icon={props.icon ?? "oc:notRun"} size="xsm" color="secondary" />;
+      return <Icon icon={props.icon ?? "oc:glyphIdle"} size="xsm" color="secondary" />;
   }
 }
 
@@ -166,7 +165,7 @@ function markOf(props: StatusMarkProps) {
     case "plain":
       return props.icon ? <Icon icon={props.icon} size="sm" color="secondary" /> : null;
     case "progress":
-      return <StatusDot variant="accent" label={commonText("status.inProgress")} aria-hidden />;
+      return <Icon icon="oc:glyphProgress" size="sm" />;
     case "done":
     case "attention":
     case "failure":

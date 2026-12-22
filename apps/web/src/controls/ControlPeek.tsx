@@ -1,3 +1,4 @@
+import { Icon } from "@astryxdesign/core/Icon";
 import { useTranslation } from "react-i18next";
 import { formatCount } from "../ui/format";
 import { frameworkNames } from "../framework-packs/frameworkFamilies";
@@ -20,7 +21,7 @@ import { WrittenText } from "../ui/WrittenText";
 import { changesControl } from "../workspace-session/capabilities";
 import { applicabilityLabel, ControlEvidenceState, NextReview, nextReviewDate } from "./ControlFields";
 import { evidenceLabelParts } from "./evidenceType";
-import { sectionCount, CONTROL_TAB_LABELS, CONTROL_TABS, controlRecordHref, type ControlTab } from "./links";
+import { sectionCount, CONTROL_TAB_ICONS, CONTROL_TAB_LABELS, CONTROL_TABS, controlRecordHref, type ControlTab } from "./links";
 import type { Control } from "./transport";
 import type { PeekedControlState } from "./useControlRegister";
 import { PeekNotFound } from "../ui/states";
@@ -108,7 +109,7 @@ export default function ControlPeek({
   const reviewDate = control ? nextReviewDate(control) : null;
   const facts = control ? [
     (
-      <MetadataListItem key="owner" label={t("owner")}>
+      <MetadataListItem key="owner" icon={<Icon icon="oc:factOwner" size="sm" color="secondary" />} label={t("owner")}>
         <MemberPerson person={control.owner} operator={control.ownerActive} />
       </MetadataListItem>
     ),
@@ -118,12 +119,12 @@ export default function ControlPeek({
       </MetadataListItem>
     )] : []),
     ...(control.health || control.freshness ? [(
-      <MetadataListItem key="health" label={t("evidenceHealth")}>
+      <MetadataListItem key="health" icon={<Icon icon="oc:factHealth" size="sm" color="secondary" />} label={t("evidenceHealth")}>
         <PeekEvidenceHealth control={control} />
       </MetadataListItem>
     )] : []),
     ...(reviewDate && !control.retirement ? [(
-      <MetadataListItem key="next-review" label={t("nextReview")}>
+      <MetadataListItem key="next-review" icon={<Icon icon="oc:factDate" size="sm" color="secondary" />} label={t("nextReview")}>
         <NextReview control={control} showInterval />
       </MetadataListItem>
     )] : []),
@@ -207,6 +208,7 @@ export default function ControlPeek({
                 label={t("controlSections")}
                 sections={CONTROL_TABS.map((section) => ({
                   label: CONTROL_TAB_LABELS[section],
+                  icon: CONTROL_TAB_ICONS[section],
                   href: controlRecordHref(control.id, { tab: section, from, revision }),
                   count: sectionCount(control, section),
                 }))}

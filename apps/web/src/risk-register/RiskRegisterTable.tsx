@@ -71,6 +71,7 @@ function RiskRow({ risk, title, menu, columns, threads, hasLifecycle }: {
 
 export default function RiskRegisterTable({
   sortHeaders,
+  factHeaders,
   groups,
   onAddRating,
   selectAll,
@@ -94,6 +95,8 @@ export default function RiskRegisterTable({
   /** Comment counts by risk ID; a risk not listed has none. */
   commentCounts?: ReadonlyMap<string, CommentCounts>;
   sortHeaders: RegisterSort;
+  /** Every column's name, in order. */
+  factHeaders: { key: string; label: string }[];
   groups: PageGroups<Risk>;
   onAddRating?: (rating: RiskLevel, openerId: string) => void;
   selectAll?: SelectAllState;
@@ -188,6 +191,7 @@ export default function RiskRegisterTable({
       idKey="id"
       columns={columns}
       sortHeaders={sortHeaders}
+      factHeaders={factHeaders}
       isOneColumnList
       plugins={plugins}
       pagination={pagination}

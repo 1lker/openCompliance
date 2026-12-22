@@ -1,3 +1,4 @@
+import { RowTile } from "../ui/layout/RowFacts";
 import { formatCount } from "../ui/format";
 import { useTranslation } from "react-i18next";
 import { translate } from "../i18n/controlsFrameworks";
@@ -28,6 +29,7 @@ import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
+import type { OcIconName } from "../ui/icons";
 import { EvidenceItemStateText } from "../ui/status/EvidenceItemStateText";
 import { StatusMark } from "../ui/status/StatusMark";
 import { EvidenceItemFormDrawer, NotApplicableDialog } from "./EvidenceItemForm";
@@ -55,6 +57,14 @@ const failureMessages: Record<string, string> = {
  * Why a link was refused, as one sentence. A file the drawer uploaded stays there, so the message never sends the
  * member away from it: Retry links the same file, as Pin document does.
  */
+/** The mark of each kind of evidence item; its name stands on the row's second line. */
+const ITEM_TYPE_ICONS: Record<EvidenceItem["type"], OcIconName> = {
+  document: "oc:document",
+  record: "oc:tasks",
+  recurring: "oc:factDate",
+  automated: "oc:tests",
+};
+
 function linkFailureMessage(failure: unknown, afterUpload: boolean): string {
   const code = apiErrorCode(failure);
   const refusal = code === "evidence_item_retired"
@@ -272,6 +282,7 @@ function ItemRow({ item, controlInterval, busy, canChange, isRetired, linkedPoli
 
   return (
     <ListRow
+      leading={<RowTile icon={ITEM_TYPE_ICONS[item.type]} />}
       title={<Text id={captionId} as="span" dir="auto">{item.name}</Text>}
       status={isRetired ? undefined : <ItemHealthState item={item} />}
       meta={<InlineFacts items={metaParts} />}

@@ -50,7 +50,7 @@ const greenPalette = {
  * (`BrandAccent`); the workspace picker leaves it out, beside Indigo it is the same choice twice.
  */
 const indigoPalette = {
-  light: { "35": "#5753c9", "90": "#e6e7ff" },
+  light: { "35": "#5148d8", "90": "#ecebfe" },
   dark: { "20": "#202248", "25": "#262a65", "85": "#6562d8" },
 } as const;
 const accents = {
@@ -144,12 +144,12 @@ function readAppearance(): Appearance {
  *   9  solid fill                10  its hover
  *   11 low-contrast text and icons (4.5:1 on steps 1-3)          12  high-contrast text
  *
- * Steps 1-7 and 12 of the hues are Radix's grass, amber, red and blue; steps 8, 9 and 11 are deepened where Radix
- * (which measures APCA) falls under WCAG: 8 to 3:1 on steps 1-3, 9 to 4.5:1 under white text (amber keeps dark text),
+ * The hues are our own ramps (22 Dec 2026: a calmer green, an orange attention, a warm red, a plain blue); steps 8, 9
+ * and 11 hold WCAG: 8 to 3:1 on steps 1-3, 9 to 4.5:1 under white text (amber keeps dark text),
  * light 11 to 4.5:1 on its own step 3 and the neutral step 3. Neutral keeps the app's inks (Astryx Neutral 10 / 40,
  * dark 95 / 65) and surfaces (white, dark 10 and 15); its step 9 is a quiet mid grey (a neutral part of a bar), since
- * the monochrome accent's solid is primary ink. The gray is neutral, chroma 0, as Linear's (measured 18 Dec 2026); the
- * earlier cool slate was turned grey step by step at the same OKLab lightness, so every contrast ratio stayed. The dark page is step 2 and the canvas behind it step 1, so dark surfaces
+ * the monochrome accent's solid is primary ink. The gray is warm (product
+ * owner, 22 Dec 2026): a little yellow at every step, so white pages and soft surfaces read as paper. The dark page is step 2 and the canvas behind it step 1, so dark surfaces
  * still climb with elevation. `colourScaleTokens` writes every step as `--oc-<scale>-<step>` for the shared
  * stylesheets in `src/ui`; `colourRoleTokens` maps Astryx's semantic tokens onto the steps.
  */
@@ -159,8 +159,8 @@ type Step = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12;
 type StepIndex = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
 
 const grayScale: Scale = {
-  light: ["#ffffff", "#f9f9f9", "#f1f1f1", "#e9e9e9", "#e2e2e2", "#dadada", "#cfcfcf", "#868686", "#b4b4b4", "#a7a7a7", "#606060", "#1d1d1d"],
-  dark: ["#0e0e0e", "#151515", "#1e1e1e", "#252525", "#2d2d2d", "#363636", "#444444", "#797979", "#5b5b5b", "#676767", "#adadad", "#eeeeee"],
+  light: ["#ffffff", "#f9f8f6", "#f3f1ee", "#ebe9e5", "#e4e1dc", "#dbd8d2", "#cfcbc4", "#87827a", "#b5b1a9", "#a8a39b", "#625e57", "#1f1d1a"],
+  dark: ["#100f0e", "#171615", "#201f1d", "#282624", "#302e2b", "#3a3734", "#484541", "#7d7973", "#5f5b56", "#6b6762", "#b1ada6", "#f0eeea"],
 };
 
 /**
@@ -169,31 +169,31 @@ const grayScale: Scale = {
  */
 type AlphaStep = 2 | 3 | 4 | 5 | 6 | 7;
 const grayAlpha: { readonly light: Record<AlphaStep, string>; readonly dark: Record<AlphaStep, string> } = {
-  light: { 2: "#14141406", 3: "#1414140f", 4: "#14141417", 5: "#1414141f", 6: "#14141427", 7: "#14141433" },
-  dark: { 2: "#e5e5e505", 3: "#e5e5e50b", 4: "#e5e5e514", 5: "#e5e5e51d", 6: "#e5e5e529", 7: "#e5e5e539" },
+  light: { 2: "#2b201008", 3: "#2b201010", 4: "#2b201019", 5: "#2b201022", 6: "#2b20102a", 7: "#2b201038" },
+  dark: { 2: "#f5efe505", 3: "#f5efe50b", 4: "#f5efe514", 5: "#f5efe51d", 6: "#f5efe529", 7: "#f5efe539" },
 };
 
 /** The four status hues; one design language with the severity ramp (DESIGN.md 2.1). */
 const statusScales = {
   /** Success: Radix grass. */
   green: {
-    light: ["#fbfefb", "#f5fbf5", "#e9f6e9", "#daf1db", "#c9e8ca", "#b2ddb5", "#94ce9a", "#469b57", "#1e8639", "#0c7c2f", "#246e33", "#203c25"],
-    dark: ["#0e1511", "#141a15", "#1b2a1e", "#1d3a24", "#25482d", "#2d5736", "#366740", "#417c4c", "#1e8639", "#2f9245", "#71d083", "#c2f0c2"],
+    light: ["#fafdfb", "#f2faf5", "#e2f4e9", "#cfecda", "#bbe2ca", "#a0d5b5", "#7cc299", "#3f9763", "#1f8a50", "#1a7a46", "#17663b", "#143d26"],
+    dark: ["#0d1411", "#121a16", "#162b20", "#193a29", "#1f4933", "#28593f", "#346b4d", "#3e8059", "#1f8a50", "#2f9e62", "#6fd49b", "#c3f2d6"],
   },
   /** Warning: Radix amber; its solid carries dark text. */
   amber: {
-    light: ["#fefdfb", "#fefbe9", "#fff7c2", "#ffee9c", "#fbe577", "#f3d673", "#e9c162", "#ba7e00", "#ffc53d", "#ffba18", "#8f5100", "#4f3422"],
-    dark: ["#16120c", "#1d180f", "#302008", "#3f2700", "#4d3000", "#5c3d05", "#714f19", "#926727", "#ffc53d", "#ffd60a", "#ffca16", "#ffe7b3"],
+    light: ["#fffdfa", "#fff8ee", "#ffefd9", "#ffe2bb", "#ffd49c", "#f8c27c", "#eaaa57", "#b87314", "#f5a524", "#ea9a16", "#8c4a06", "#4a2c10"],
+    dark: ["#17110b", "#1e170e", "#33210d", "#432a0a", "#53350c", "#654212", "#7c531f", "#9c6b2c", "#f5a524", "#ffb63d", "#ffc266", "#ffe6c2"],
   },
   /** Error: Radix red. */
   red: {
-    light: ["#fffcfc", "#fff7f7", "#feebec", "#ffdbdc", "#ffcdce", "#fdbdbe", "#f4a9aa", "#c96f72", "#d63941", "#cb2c38", "#b8262b", "#641723"],
-    dark: ["#191111", "#201314", "#3b1219", "#500f1c", "#611623", "#72232d", "#8c333a", "#ba4a4c", "#d63941", "#e4484d", "#ff9592", "#ffd1d9"],
+    light: ["#fffcfb", "#fff6f4", "#fee9e5", "#fdd8d1", "#fbc6bc", "#f5b0a3", "#ea9383", "#c96454", "#d63f2f", "#c73627", "#ad2c1e", "#5e1a12"],
+    dark: ["#1a1110", "#211413", "#3c1713", "#511b15", "#63231b", "#762f26", "#90402f", "#bb5545", "#d63f2f", "#e5513f", "#ff9b8a", "#ffd6cd"],
   },
   /** Info: Radix blue. */
   blue: {
-    light: ["#fbfdff", "#f4faff", "#e6f4fe", "#d5efff", "#c2e5ff", "#acd8fc", "#8ec8f6", "#3c90cc", "#0073e0", "#0068d4", "#0061b1", "#113264"],
-    dark: ["#0d1520", "#111927", "#0d2847", "#003362", "#004074", "#104d87", "#205d9e", "#2a72bf", "#0073e0", "#1b80ee", "#70b8ff", "#c2e6ff"],
+    light: ["#fbfdff", "#f3f8fe", "#e5effc", "#d3e4fa", "#bed7f7", "#a3c5f1", "#7eacea", "#4a86d0", "#2b72d6", "#2365c4", "#1f56a8", "#16325f"],
+    dark: ["#0e141d", "#121a26", "#142943", "#17365b", "#1c4270", "#265186", "#34649f", "#3f78be", "#2b72d6", "#3f86ea", "#83b6ff", "#cbe1ff"],
   },
 } as const satisfies Record<string, Scale>;
 
@@ -274,8 +274,8 @@ function step(scale: "gray" | keyof typeof statusScales, n: Step | `a${AlphaStep
 /**
  * Foundations every accent shares (design-system review, 16 Dec 2026; DESIGN.md "Foundations"), measured against
  * shadcn/ui (neutral), Vercel Geist and Linear:
- * - Ink in three tiers (`colourRoleTokens`). Primary text is gray 12 (#1b1b1b, the monochrome accent, 17:1 on white;
- *   #f1f1f1 in dark), never pure #000 / #fff. Secondary text is gray 11 (#5e5e5e, 6.5:1 on white, 5.2:1 on the pressed
+ * - Ink in three tiers (`colourRoleTokens`). Primary text is gray 12 (#1f1d1a, a warm ink since 22 Dec 2026;
+ *   #f0eeea in dark), never pure #000 / #fff. Secondary text is gray 11 (#625e57, 6.4:1 on white, 4.9:1 on the pressed
  *   row fill), one clear step under primary; Neutral's 30 (9.4:1) read as a second primary. Placeholders
  *   (`--oc-placeholder-ink`, `ui.css`) stay a step lighter again.
  * - Dark surfaces climb with elevation: the canvas behind the rail is gray 1, the page, dialogs and drawers gray 2,
@@ -555,7 +555,7 @@ const measuredLocalTokens = {
   /** A soft surface (Home's figures, a record's Properties): a muted fill with no edge, so its corner is one step rounder than a card's. */
   "--oc-radius-surface": "16px",
   /** Its fill: between gray 2 (the sidebar) and gray 3 (a muted fill), so it is seen beside white and stays quieter than a chip on it. */
-  "--oc-surface-soft": "light-dark(#1414140a, #e5e5e50b)",
+  "--oc-surface-soft": "light-dark(#f7f5f2, #f5efe50b)",
   /**
    * Running text on a page read by people outside the workspace (the public Trust Center): 15 / 24. Astryx's body step
    * is 14 / 20, set for dense registers; a visitor reads sentences there, and one step more with open leading reads
@@ -665,8 +665,8 @@ const greenInkTokens = {
 
 const indigoInkTokens = {
   "--color-on-accent": ["#ffffff", "#ffffff"],
-  "--color-text-accent": ["#5450c4", "#b1a9ff"],
-  "--color-icon-accent": ["#5450c4", "#b1a9ff"],
+  "--color-text-accent": ["#4c43cb", "#b3abff"],
+  "--color-icon-accent": ["#4c43cb", "#b3abff"],
 } satisfies Record<string, [string, string]>;
 
 /**
@@ -697,7 +697,7 @@ function currentPairTokens(value: Accent): Record<string, string | [string, stri
     return { "--oc-current-bg": "var(--color-accent-muted)", "--oc-current-ink": ["#0f4a2e", "#b4e8cc"] };
   }
   if (value === "indigo") {
-    return { "--oc-current-bg": "var(--color-accent-muted)", "--oc-current-ink": ["#3f3c9a", "#c9c4ff"] };
+    return { "--oc-current-bg": "var(--color-accent-muted)", "--oc-current-ink": ["#3a339f", "#c9c4ff"] };
   }
   return { "--oc-current-bg": "var(--color-accent-muted)", "--oc-current-ink": pick(grayScale, 12) };
 }

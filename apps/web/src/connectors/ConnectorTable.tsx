@@ -1,3 +1,4 @@
+import { GroupMark, type GroupTone } from "../ui/layout/GroupMark";
 import { useTranslation } from "react-i18next";
 import { connectorCount, connectorText } from "./connectorText";
 import { Link } from "@astryxdesign/core/Link";
@@ -35,6 +36,9 @@ import type { ConnectorListRow, ConnectorRow, FileImportRow, OwnRead, SummaryTon
 export type ConnectorAction = "scope" | "rotate" | "disconnect" | "reconnect";
 
 /** One group of the list by connection state, drawn as a section that folds, its label and count as the trigger. */
+/** The mark each group's heading carries. */
+const SECTION_TONES: Record<string, GroupTone | undefined> = { attention: "attention", connected: "good", not_connected: "idle" };
+
 export type ConnectorSection = {
   id: string;
   label: string;
@@ -639,6 +643,7 @@ export default function ConnectorTable({
           <RowSection
             key={section.id}
             label={section.label}
+            mark={<GroupMark tone={SECTION_TONES[section.id] ?? "neutral"} />}
             count={section.rows.length}
             isOpen={section.isOpen}
             onOpenChange={section.onOpenChange}

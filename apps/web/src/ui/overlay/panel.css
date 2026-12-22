@@ -166,7 +166,7 @@
   margin-block-start: calc(var(--spacing-2) * -1);
 }
 
-/* ── Properties: label-over-value cells, two columns while the card has room ── */
+/* ── Properties: one row per fact, icon and label beside the value, as on a record's own page ── */
 
 .oc-panel-properties {
   container-type: inline-size;
@@ -175,37 +175,33 @@
 .oc-panel-properties .oc-facts > dl,
 .oc-panel-properties .oc-facts[data-oc-facts-labels-top="true"] > dl {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  grid-auto-flow: row dense;
-  gap: 0 var(--spacing-6);
-  margin-block-end: calc(var(--spacing-4) * -1);
+  grid-template-columns: 9.5rem minmax(0, 1fr);
+  gap: var(--spacing-3) var(--spacing-4);
 }
 
 .oc-panel-properties .oc-facts > dl > dt {
-  display: block;
-  min-block-size: 0;
-  margin: 0 0 var(--spacing-1);
+  block-size: var(--spacing-6);
+  line-height: var(--spacing-6);
+  margin: 0;
   color: var(--color-text-secondary);
 }
 
 .oc-panel-properties .oc-facts > dl > dd,
 .oc-panel-properties .oc-facts[data-oc-facts-labels-top="true"] > dl > dd:not(:last-child) {
   min-inline-size: 0;
-  margin: 0 0 var(--spacing-4);
+  margin: 0;
 }
 
-@container (inline-size >= 26rem) {
+/* A narrow panel puts each label over its value. */
+@container (inline-size < 20rem) {
   .oc-panel-properties .oc-facts > dl,
   .oc-panel-properties .oc-facts[data-oc-facts-labels-top="true"] > dl {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--spacing-1);
   }
 
-  .oc-panel-properties .oc-facts > dl > :is(dt:nth-of-type(odd), dd:nth-of-type(odd)) {
-    grid-column: 1;
-  }
-
-  .oc-panel-properties .oc-facts > dl > :is(dt:nth-of-type(even), dd:nth-of-type(even)) {
-    grid-column: 2;
+  .oc-panel-properties .oc-facts > dl > dd:not(:last-child) {
+    margin-block-end: var(--spacing-3);
   }
 }
 

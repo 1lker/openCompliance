@@ -1,0 +1,32 @@
+/* A person's tint (PersonAvatar): a soft fill with deep ink of the same hue, all at one lightness so none shouts. The hues
+ * keep clear of red and amber, which mean a result. */
+.oc-avatar {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  inline-size: 1.375rem;
+  block-size: 1.375rem;
+  border-radius: var(--radius-full);
+  background: var(--oc-gray-a4);
+  color: var(--color-text-secondary);
+  font-size: 0.5625rem;
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: 0.02em;
+  line-height: 1;
+}
+
+.oc-avatar[data-initials]::before {
+  content: attr(data-initials);
+}
+
+.oc-avatar[data-tint] { --oc-avatar-hue: 285; }
+.oc-avatar[data-tint="1"] { --oc-avatar-hue: 255; }
+.oc-avatar[data-tint="2"] { --oc-avatar-hue: 320; }
+.oc-avatar[data-tint="3"] { --oc-avatar-hue: 195; }
+.oc-avatar[data-tint="4"] { --oc-avatar-hue: 225; }
+.oc-avatar[data-tint="5"] { --oc-avatar-hue: 170; }
+
+.oc-avatar[data-tint] {
+  background-color: light-dark(oklch(0.9 0.055 var(--oc-avatar-hue)), oklch(0.36 0.07 var(--oc-avatar-hue)));
+  color: light-dark(oklch(0.38 0.1 var(--oc-avatar-hue)), oklch(0.9 0.06 var(--oc-avatar-hue)));
+}
