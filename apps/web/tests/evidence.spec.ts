@@ -150,7 +150,7 @@ test("shows real check totals and links directly to recent evidence", async ({ p
     .press("Enter");
   await expect(page).toHaveURL((url) => url.pathname === evidencePath
     && url.searchParams.get("result") === "failed");
-  const filteredChecks = page.getByRole("list", { name: "Checks", exact: true });
+  const filteredChecks = page.getByRole("region", { name: "Checks", exact: true });
   await expect(filteredChecks).toBeVisible();
   await expect(filteredChecks).toContainText(failedCheck.title);
   await expect(filteredChecks).toContainText("Service change approval");
@@ -162,7 +162,7 @@ test("shows real check totals and links directly to recent evidence", async ({ p
   await expect(page.getByRole("article")).toHaveCount(0);
   await page.getByRole("link", { name: "Back to checks", exact: true }).click();
   await expect(page).toHaveURL(/\/evidence$/);
-  await expect(page.getByRole("list", { name: "Checks", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Checks", exact: true })).toBeVisible();
 });
 
 test("reads demo evidence from the running server", async ({ page, baseURL }) => {
@@ -176,9 +176,9 @@ test("reads demo evidence from the running server", async ({ page, baseURL }) =>
   });
 
   await page.goto(evidencePath);
-  const checks = page.getByRole("list", { name: "Checks", exact: true });
+  const checks = page.getByRole("region", { name: "Checks", exact: true });
   await expect(checks.getByRole("link")).toHaveCount(3);
-  const incomplete = checks.getByRole("listitem").filter({
+  const incomplete = checks.getByRole("row").filter({
     has: page.locator('.oc-status-badge-gap', { hasText: "Insufficient evidence" }),
   });
   await incomplete.getByRole("link").click();

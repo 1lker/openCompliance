@@ -290,7 +290,6 @@
     "checksPages": "Páginas de verificações",
     "newestChecks": "Verificações mais recentes",
     "olderChecks": "Verificações anteriores",
-    "filterChecks": "Filtrar verificações",
     "searchChecks": "Buscar verificações",
     "noChecksOnThisPage": "Nenhuma verificação nesta página",
     "noChecksMatch": "Nenhuma verificação encontrada",
@@ -603,7 +602,9 @@
       "open": "Visualizar",
       "openVersion": "Visualizar a versão {{version}}",
       "close": "Fechar"
-    }
+    },
+    "source": "Origem",
+    "uploadedColumn": "Enviado"
   },
   "connectors": {
     "checked": "Verificado em",
@@ -2050,7 +2051,11 @@
     "whichTestsCount": "Quais testes contam",
     "editConnection": "Editar conexão",
     "connectionSaved": "Salvo. {{name}} lê a conta novamente.",
-    "saveConnection": "Salvar conexão"
+    "saveConnection": "Salvar conexão",
+    "issue": "Problema",
+    "neededToConnect": "Necessário para conectar",
+    "requirements": "Requisitos",
+    "issueOrSetup": "Problema ou configuração"
   },
   "providers": {
     "aws": {

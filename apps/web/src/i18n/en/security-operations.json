@@ -628,7 +628,10 @@
     "openCheck": "Open check",
     "proposeException": "Propose exception",
     "notNeeded": "Not needed by your frameworks",
-    "notCounted": "Not counted"
+    "notCounted": "Not counted",
+    "reason": "Reason",
+    "result": "Result",
+    "source": "Source"
   },
   "scope": {
     "noChecks": "No pinned checks",

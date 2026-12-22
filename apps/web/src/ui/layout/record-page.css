@@ -277,6 +277,10 @@
 .oc-record-properties {
   --oc-properties-label: 8.75rem;
 }
+/* A pane's labels are single words, so its values (a repository, a date with its time) keep one line. */
+.oc-detail-pane > .oc-record-columns > .oc-record-properties {
+  --oc-properties-label: 6rem;
+}
 .oc-record-properties .oc-facts[data-oc-facts-labels-top="true"] > dl > dd:not(:last-child) {
   margin: 0;
 }

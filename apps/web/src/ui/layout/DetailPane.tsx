@@ -1,7 +1,8 @@
-import type { ReactNode } from "react";
+import { Text } from "@astryxdesign/core/Text";
+import { useId, type ReactNode } from "react";
+import { translate as commonText } from "../../i18n/common";
 import { RecordPropertiesContext } from "./Facts";
 import "./record-page.css";
-import { translate as commonText } from "../../i18n/common";
 
 export type DetailPaneProps = {
   /** A pane that other views link to by fragment keeps a stable ID. */
@@ -13,7 +14,7 @@ export type DetailPaneProps = {
 
 /**
  * The record a split view's reading pane shows (DESIGN.md 4.1, "Record page template"): the same parts as a record
- * page in one column. Its header comes first, its facts sit in a `PaneProperties` card, and each top-level `Region`
+ * page in one column. Its header comes first, its facts stand in `PaneColumns`, and each top-level `Region`
  * is a section whose title sits on a muted band. A screen composes it and sets no spacing of its own.
  */
 export function DetailPane({ id, "aria-labelledby": labelledBy, children }: DetailPaneProps) {
@@ -55,8 +56,25 @@ export function PaneHeader({ title, status, actions, wayfinding, children }: Pan
 }
 
 /**
- * The Properties card of a `DetailPane`: the record's facts as label and value pairs in one column, a hairline
- * between them, as in a record page's Properties panel. A card whose facts are all blank is not drawn.
+ * The body of a `DetailPane`: its facts beside its sections, as on a
+ * record page, and above them where the column is narrower than 50rem.
+ */
+export function PaneColumns({ facts, children }: { facts: ReactNode; children: ReactNode }) {
+  const headingId = useId();
+  return (
+    <div className="oc-record-columns">
+      <section className="oc-record-properties" aria-labelledby={headingId}>
+        <Text as="h3" type="label" weight="medium" display="block" id={headingId}>{commonText("record.properties")}</Text>
+        <RecordPropertiesContext.Provider value="peek">{facts}</RecordPropertiesContext.Provider>
+      </section>
+      <div className="oc-record-main oc-detail-pane">{children}</div>
+    </div>
+  );
+}
+
+/**
+ * The facts of a pane that has no sections to stand beside them (an Inbox notification): label and value pairs in
+ * one column. Facts that are all blank draw nothing.
  */
 export function PaneProperties({ children }: { children: ReactNode }) {
   return (
