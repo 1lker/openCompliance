@@ -23,5 +23,6 @@
     "bytes": "{{amount}} B",
     "kiB": "{{value}} KiB",
     "miB": "{{value}} MiB"
-  }
+  },
+  "languageFailed": "Nie udało się wczytać języka: {{language}}. Załaduj stronę ponownie, aby spróbować jeszcze raz. Niezapisane zmiany zostaną utracone."
 }

@@ -2080,5 +2080,6 @@
     "bytes": "{{amount}} B",
     "kiB": "{{value}} KiB",
     "miB": "{{value}} MiB"
-  }
+  },
+  "languageFailed": "Impossibile caricare la lingua {{language}}. Ricaricare la pagina per riprovare. Le modifiche non salvate andranno perse."
 }

@@ -137,6 +137,14 @@ function catalogueLanguages(language: string): string[] {
     : [language, fallbackLanguage];
 }
 
+/**
+ * Reads the words of a language the page is not shown in. Await it before any `t(…, { lng })` that names a language
+ * other than English or the one on screen: without its words i18next answers in English and says nothing.
+ */
+export function loadLanguage(language: string): Promise<void> {
+  return loadCatalogues(language);
+}
+
 let asked = 0;
 
 /** Shows the page in `language`, at once when its words are here and else as soon as they have arrived. */
@@ -151,9 +159,19 @@ async function showLanguage(language: string): Promise<void> {
   await i18n.changeLanguage(language);
 }
 
-/** A language whose words could not be read leaves the page in the language it is in. */
+const failureListeners = new Set<(language: string) => void>();
+
+/** Calls `listener` when the page could not change to a language; returns the function that stops it. */
+export function onLanguageFailure(listener: (language: string) => void): () => void {
+  failureListeners.add(listener);
+  return () => { failureListeners.delete(listener); };
+}
+
+/** A language whose words could not be read leaves the page in the language it is in, and says so. */
 function switchLanguage(language: string) {
-  showLanguage(language).catch(() => undefined);
+  showLanguage(language).catch(() => {
+    for (const listener of failureListeners) listener(language);
+  });
 }
 
 /** Reads the words of the page's first language. `main.tsx` waits for it before it renders. */

@@ -34,3 +34,4 @@ import "./people/owner-field.css";
 import "./account-menu.css";
 import "./motion.css";
 import "./states/states.css";
+import "./start-failure.css";

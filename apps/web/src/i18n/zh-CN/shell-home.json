@@ -20,5 +20,6 @@
     "bytes": "{{amount}} B",
     "kiB": "{{value}} KiB",
     "miB": "{{value}} MiB"
-  }
+  },
+  "languageFailed": "无法加载{{language}}。请重新加载页面后重试。未保存的更改将会丢失。"
 }

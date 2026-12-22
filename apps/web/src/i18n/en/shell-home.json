@@ -2040,5 +2040,6 @@
     "bytes": "{{amount}} B",
     "kiB": "{{value}} KiB",
     "miB": "{{value}} MiB"
-  }
+  },
+  "languageFailed": "Could not load {{language}}. Reload the page to try again. Unsaved changes will be lost."
 }

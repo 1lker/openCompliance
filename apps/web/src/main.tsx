@@ -2,10 +2,11 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "./ui/styles";
 import { I18nextProvider } from "react-i18next";
-import { i18n, loadFirstLanguage } from "./i18n";
+import { i18n, loadFirstLanguage, visitorLanguage } from "./i18n";
 import { observeReadOnlyRefusals } from "./example-roles/readOnlyRefusals";
 import { isPublicTrustCenterPath } from "./routes/paths";
 import { getUnsavedChanges } from "./shared/unsavedChanges";
+import { showStartFailure } from "./startFailure";
 import { trustCenterSiteSlug } from "./trust-center/public/embedded";
 import { revealScrollbarsWhileScrolling } from "./ui/scrollbars";
 
@@ -63,9 +64,19 @@ async function loadWorkspace() {
   return (await import("./App")).default;
 }
 
+function showFailure(container: HTMLElement) {
+  showStartFailure(container, visitor ? visitorLanguage() : i18n.language);
+}
+
 async function start(container: HTMLElement) {
   const App = await (visitor ? loadVisitorPage() : loadWorkspace());
-  createRoot(container).render(
+  createRoot(container, {
+    // A failure no part of the page caught (the only screen's code did not load) makes React empty the page.
+    onUncaughtError: (error) => {
+      console.error(error);
+      queueMicrotask(() => showFailure(container));
+    },
+  }).render(
     <StrictMode>
       <I18nextProvider i18n={i18n}>
         <App />
@@ -74,4 +85,7 @@ async function start(container: HTMLElement) {
   );
 }
 
-void start(root);
+start(root).catch((error: unknown) => {
+  console.error(error);
+  showFailure(root);
+});

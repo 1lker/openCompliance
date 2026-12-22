@@ -36,6 +36,7 @@ import { isPublicPagePath } from "./routes/paths";
 import { isSettingsDialogView, workspaceSectionId } from "./settings/sections";
 import SettingsShell from "./settings/SettingsShell";
 import { useSessionLanguage } from "./settings/language";
+import { LanguageFailureNotice } from "./routes/LanguageFailureNotice";
 import { PublicPageRoot } from "./routes/PublicPageRoot";
 import { createWorkspaceRouter, useRouteSessionAccess } from "./routes/router";
 import { ViewUnavailable, WorkspaceRouteOutlet } from "./routes/WorkspaceRouteOutlet";
@@ -455,6 +456,7 @@ function WorkspaceNavigationLayer({
         {/* LayerProvider renders the toast viewport alongside the workspace shell. */}
         <InternationalizationProvider locale={i18n.language === "tr" ? "tr-TR" : "en"} messages={{ "tr-TR": turkish }}>
           <LayerProvider>
+            <LanguageFailureNotice />
             <WorkspaceApp appearanceMenu={appearanceMenu} />
           </LayerProvider>
         </InternationalizationProvider>

@@ -2,11 +2,12 @@ import { Button } from "@astryxdesign/core/Button";
 import { Switch } from "@astryxdesign/core/Switch";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../../api";
 import { useCookieDashboard, usePublishCookieBanner } from "../../cookie-banner/queries";
 import type { BannerDraft, BannerSettings } from "../../cookie-banner/transport";
+import { languageNames, loadLanguage } from "../../i18n";
 import { formatInlineCount } from "../../i18n/privacy";
 import { ApiError } from "../../shared/apiError";
 import { DateText } from "../../ui/DateText";
@@ -23,7 +24,7 @@ import OverviewFallback from "./OverviewFallback";
 
 const categories = ["preferences", "analytics", "marketing"];
 // The public cookie embed supports a separate set of visitor languages.
-const languages = ["en", "tr"];
+const languages = ["en", "tr"] as const;
 
 export default function CookieBannerScreen() {
   const { access, overview, sessionKey, verifyingNavigation } = useWorkspaceRoute();
@@ -50,12 +51,28 @@ function Cookies({ access }: { access: WorkspaceAccess }) {
     message: t("cookies.defaultMessage", { lng: language }),
   });
   const settings = draft?.settings ?? notice?.settings ?? {
-    origin: "", categories: ["analytics"], texts: [defaults(languages.includes(i18n.language) ? i18n.language : "en")],
+    origin: "", categories: ["analytics"], texts: [defaults(languages.find(language => language === i18n.language) ?? "en")],
   };
   const update = (patch: Partial<BannerSettings>) => {
     setError(undefined);
     setDraft({ version: draft?.version ?? version, settings: { ...settings, ...patch } });
   };
+  // The default texts are in the visitor's language, which may not be the one this operator reads.
+  useEffect(() => {
+    for (const language of languages) loadLanguage(language).catch(() => undefined);
+  }, []);
+  /** Adds a visitor language with its default text, on top of whatever was typed while its words loaded. */
+  function addLanguage(language: typeof languages[number]) {
+    loadLanguage(language).then(() => {
+      setError(undefined);
+      setDraft(current => {
+        const base = current?.settings ?? settings;
+        if (base.texts.some(item => item.language === language)) return current;
+        const texts = [...base.texts, defaults(language)].sort((a, b) => a.language.localeCompare(b.language));
+        return { version: current?.version ?? version, settings: { ...base, texts } };
+      });
+    }, () => toast.failed(t("shell-home:languageFailed", { language: languageNames[language] })));
+  }
   const refresh = <Button variant="secondary" label={t("cookies.refresh")} isDisabled={isFetching || busy}
     onClick={() => { setError(undefined); void refetch(); }} />;
   function publish() {
@@ -177,10 +194,9 @@ function Cookies({ access }: { access: WorkspaceAccess }) {
               return (
                 <SettingsGroup key={language} title={t(`cookies.${language}`)} asForm
                   actions={<Switch isLabelHidden label={t(`cookies.${language}`)} value={!!text} isDisabled={busy}
-                    onChange={checked => update({
-                      texts: checked ? [...settings.texts, defaults(language)].sort((a, b) => a.language.localeCompare(b.language))
-                        : settings.texts.filter(item => item !== text),
-                    })} />}>
+                    onChange={checked => checked
+                      ? addLanguage(language)
+                      : update({ texts: settings.texts.filter(item => item !== text) })} />}>
                   {text && <>
                     <TextInput label={t("cookies.title")} value={text.title} isDisabled={busy}
                       onChange={title => change({ title })} />
