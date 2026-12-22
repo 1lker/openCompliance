@@ -158,6 +158,7 @@ pub fn check_not_reported(
         "pushed.workspace_id",
         "(SELECT record.provider FROM connector_check_records record
           WHERE (record.workspace_id, record.check_id) = (pushed.workspace_id, pushed.check_id))",
+        "latest_result.at",
         at,
     );
     format!(

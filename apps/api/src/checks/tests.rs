@@ -323,7 +323,7 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
     sqlx::query(
         "WITH runs AS (
              INSERT INTO checks (workspace_id, id, title, description, repository, checked_at, status, rule)
-             SELECT $1, id, id, 'Fixture', 'fixture/api', '2026-02-01', status::check_status, 'Fixture'
+             SELECT $1, id, id, 'Fixture', 'fixture/api', now(), status::check_status, 'Fixture'
              FROM (VALUES ('run-a', 'failed'), ('run-b', 'passed')) AS data(id, status)
              RETURNING workspace_id, id
          )
@@ -357,29 +357,57 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
         assert_eq!(totals["total"], current["checks"].as_array().unwrap().len());
         assert_eq!(totals["passed"], passed);
 
-        // Once its source is disconnected a pass is no longer current; a failure stays.
+        // Once its source is disconnected, its settings are removed or it is too old, a pass is no
+        // longer current, for an auditor as for the operator; a failure stays.
         sqlx::query(
-            "INSERT INTO connector_inventory (workspace_id, provider, resources,
-                 updated_by_member_id, disconnected_by_member_id, disconnected_at)
-             VALUES ($1, 'github', '{}', 'operator', 'operator', now())",
+            "INSERT INTO review_grants (workspace_id, member_id, check_id)
+             VALUES ($1, 'ungranted', $2)",
         )
         .bind(&workspace)
+        .bind(winner)
         .execute(&pool)
         .await
         .unwrap();
-        let kept = if winner == "run-b" { 7 } else { 8 };
-        let current = get(&app, "/api/check-summaries?current=true", Some(&operator))
-            .await
-            .1;
-        let totals = get(&app, "/api/overview", Some(&operator)).await.1;
-        assert_eq!(current["checks"].as_array().unwrap().len(), kept);
-        assert_eq!(totals["total"], kept);
-        assert_eq!(totals["passed"], 2);
-        sqlx::query("DELETE FROM connector_inventory WHERE workspace_id = $1")
-            .bind(&workspace)
-            .execute(&pool)
-            .await
-            .unwrap();
+        let passes = winner == "run-b";
+        for (lose, restore) in [
+            (
+                "INSERT INTO connector_inventory (workspace_id, provider, resources,
+                     updated_by_member_id, disconnected_by_member_id, disconnected_at)
+                 VALUES ($1, 'github', '{}', 'operator', 'operator', now())",
+                "DELETE FROM connector_inventory WHERE workspace_id = $1",
+            ),
+            (
+                "INSERT INTO connector_settings_removals (workspace_id, provider, removed_by_member_id)
+                 VALUES ($1, 'github', 'operator')",
+                "DELETE FROM connector_settings_removals WHERE workspace_id = $1",
+            ),
+            (
+                "UPDATE checks SET checked_at = now() - interval '9 days'
+                 WHERE workspace_id = $1 AND id LIKE 'run-_'",
+                "UPDATE checks SET checked_at = now() WHERE workspace_id = $1 AND id LIKE 'run-_'",
+            ),
+        ] {
+            let shared = get(&app, "/api/overview", Some(&ungranted)).await.1;
+            sqlx::query(lose).bind(&workspace).execute(&pool).await.unwrap();
+            let current = get(&app, "/api/check-summaries?current=true", Some(&operator))
+                .await
+                .1;
+            let totals = get(&app, "/api/overview", Some(&operator)).await.1;
+            let reviewed = get(&app, "/api/overview", Some(&ungranted)).await.1;
+            let lost = i64::from(passes);
+            assert_eq!(current["checks"].as_array().unwrap().len() as i64, 8 - lost);
+            assert_eq!(totals["total"], 8 - lost);
+            assert_eq!(totals["passed"], 2);
+            assert_eq!(
+                reviewed["total"].as_i64().unwrap(),
+                shared["total"].as_i64().unwrap() - lost
+            );
+            sqlx::query(restore)
+                .bind(&workspace)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
     }
 
     let finding = json!({"unit":"consoleUser","failing":1,"total":2,"itemLabels":["alex"]});

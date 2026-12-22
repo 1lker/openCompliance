@@ -350,6 +350,36 @@ async fn remove_sealed(
         .map_err(errors::database_unavailable)
 }
 
+/// Records that the connector's settings are gone, once the app holds none and the server's
+/// environment does not set all it needs, so no pass read with them counts any more.
+async fn record_removal(
+    tx: &mut sqlx::PgConnection,
+    member: &Member,
+    scope: Scope<'_>,
+    connection: &'static saved_settings::Connection,
+) -> Result<(), AppError> {
+    let fields = saved_settings::current(&mut *tx, scope, connection)
+        .await
+        .map_err(errors::database_unavailable)?;
+    let removed = fields.iter().all(|field| field.source != Source::App)
+        && fields
+            .iter()
+            .any(|field| field.source == Source::Unset && !field.field.optional);
+    if removed {
+        sqlx::query(
+            "INSERT INTO connector_settings_removals (workspace_id, provider, removed_by_member_id)
+             VALUES ($1, $2, $3)",
+        )
+        .bind(&member.workspace_id)
+        .bind(connection.provider.as_str())
+        .bind(&member.member_id)
+        .execute(tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+    }
+    Ok(())
+}
+
 mod live_credentials;
 
 /// Whether a workspace can connect with its own settings once the changes are saved over them.
@@ -663,6 +693,9 @@ pub async fn save(
     )
     .await
     .map_err(errors::database_input)?;
+    if !sets_a_value {
+        record_removal(&mut tx, &member, scope, connection).await?;
+    }
     if let Some(fence) = &live {
         fence
             .confirm_identity(&mut tx, &member.workspace_id, connection.provider)

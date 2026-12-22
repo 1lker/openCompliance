@@ -191,8 +191,8 @@ export function disabledReason(entry: TestCatalogEntry): string {
  * Why a test's latest result could not decide, in the words its peek uses: the reason of the first scope that
  * recorded insufficient evidence, or nothing when the test decided.
  */
-export function undecidedReason(entry: TestCatalogEntry, reviewer = false): string | undefined {
-  if (testEntryResult(entry, reviewer) !== "insufficient_evidence") return undefined;
+export function undecidedReason(entry: TestCatalogEntry): string | undefined {
+  if (testEntryResult(entry) !== "insufficient_evidence") return undefined;
   for (const scope of entry.scopes) {
     if (scope.result !== "insufficient_evidence") continue;
     const reason = scopeReason(scope, entry.ruleId);
@@ -280,21 +280,20 @@ const RESULT_PRIORITY: readonly CheckResult[] = ["failed", "insufficient_evidenc
 /**
  * The latest result a test counts under: the worst of its scopes' latest results, or not run while its connected source
  * has recorded none. A test whose source is no longer connected keeps a recorded failure or insufficient evidence, so
- * neither hides behind Disabled, but nothing else it recorded counts: no current run proves a pass. A reviewer reads
- * the results shared with them whatever the connection. Null when the test counts under no result.
+ * neither hides behind Disabled, but nothing else it recorded counts: no current run proves a pass. Null when the test counts under no result.
  */
-export function testEntryResult(entry: TestCatalogEntry, reviewer = false): CheckResult | null {
+export function testEntryResult(entry: TestCatalogEntry): CheckResult | null {
   const disabled = entry.state === "disabled";
   if (entry.scopes.length === 0) return disabled ? null : "not_run";
   if (entry.state === "never_run") return "not_run";
   const worst = RESULT_PRIORITY.find((candidate) => entry.scopes.some((scope) => scope.result === candidate)) ?? "not_run";
-  if (disabled && !reviewer && worst !== "failed" && worst !== "insufficient_evidence") return null;
+  if (disabled && worst !== "failed" && worst !== "insufficient_evidence") return null;
   return worst;
 }
 
-/** Whether a test's source is not connected; a reviewer reads it so only when nothing of it is shared with them. */
-export function testEntryDisabled(entry: TestCatalogEntry, reviewer = false): boolean {
-  return entry.state === "disabled" && (!reviewer || entry.scopes.length === 0);
+/** Whether a test's source is not connected. */
+export function testEntryDisabled(entry: TestCatalogEntry): boolean {
+  return entry.state === "disabled";
 }
 
 /**
@@ -321,8 +320,8 @@ export function testEntryNotNeeded(entry: TestCatalogEntry, reviewer = false): b
 export function matchesTestStatus(entry: TestCatalogEntry, statuses: readonly TestStatusFilter[], reviewer = false): boolean {
   if (statuses.length === 0) return true;
   if (testEntryNotNeeded(entry, reviewer)) return false;
-  if (statuses.includes("disabled") && testEntryDisabled(entry, reviewer)) return true;
-  const result = testEntryResult(entry, reviewer);
+  if (statuses.includes("disabled") && testEntryDisabled(entry)) return true;
+  const result = testEntryResult(entry);
   return result !== null && statuses.includes(result);
 }
 
@@ -335,7 +334,7 @@ export function countResults(entries: readonly TestCatalogEntry[], reviewer = fa
   const counts: Record<CountedResult, number> = { failed: 0, insufficient_evidence: 0, passed: 0, not_run: 0 };
   for (const entry of entries) {
     if (testEntryNotNeeded(entry, reviewer)) continue;
-    const result = testEntryResult(entry, reviewer);
+    const result = testEntryResult(entry);
     if (result !== null && result !== "not_applicable") counts[result] += 1;
   }
   return counts;
@@ -354,9 +353,9 @@ export const TEST_STATUS_OPTIONS: readonly { value: TestStatusFilter; label: str
 export function NarrowEntryState({ entry, reviewer = false }: { entry: TestCatalogEntry; reviewer?: boolean }) {
   const { t } = useTranslation("security-operations");
   if (testEntryNotNeeded(entry, reviewer)) return <Text color="secondary">{t("tests.notCounted")}</Text>;
-  const result = testEntryResult(entry, reviewer);
+  const result = testEntryResult(entry);
   if (result) return <CheckResultBadge result={result} />;
-  return reviewer
+  return reviewer && entry.scopes.length === 0
     ? <Text color="secondary">{t("tests.sharedEvidence")}</Text>
     : <LifecycleText kind="test" state="disabled" />;
 }

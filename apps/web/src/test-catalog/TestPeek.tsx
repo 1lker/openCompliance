@@ -118,7 +118,7 @@ export default function TestPeek({
   }
 
   const test = loaded?.entry ?? entry;
-  const result = testEntryResult(test, reviewer);
+  const result = testEntryResult(test);
   const { current } = test;
   const why = whyItMatters(current);
   const canChange = changesTestOwner(access);
@@ -129,7 +129,7 @@ export default function TestPeek({
   const provider = providerDisplay[test.provider];
   const connects = canOpenProviderSetup(access, test.provider);
   const single = test.state === "run" && test.scopes.length === 1 ? test.scopes[0] : undefined;
-  const disabled = !reviewer && test.state === "disabled";
+  const disabled = test.state === "disabled" && (!reviewer || test.scopes.length > 0);
   const settingsHref = changesSettings(access) && loaded?.settings.length
     ? testRecordHref(test.ruleId, "settings", filters) : undefined;
   function reload() {
@@ -203,7 +203,7 @@ export default function TestPeek({
             ))}</Fragment>
           ))} />,
         }] : []),
-        disabled ? {
+        ...(disabled ? [{
           label: t("tests.connection"),
           stacked: true,
           value: (
@@ -212,9 +212,11 @@ export default function TestPeek({
                 <ActionLink isFlush href={provider.setup.href} label={setupActionLabel(test)} />
               )} />
           ),
-        } : {
+        }] : []),
+        // A reviewer keeps the results shared with them in view beside the lost connection.
+        ...(!disabled || reviewer ? [{
           label: t("tests.latestResult"),
-          status: single && <CheckResultBadge result={single.result} />,
+          status: single && result && <CheckResultBadge result={single.result} />,
           stacked: true,
           value: (
             <LatestFinding
@@ -225,7 +227,7 @@ export default function TestPeek({
               settingsHref={settingsHref}
             />
           ),
-        },
+        }] : []),
       ]} />
       {summary && (
         <PeekDetails title={t("vulnerabilities.summary")}>
