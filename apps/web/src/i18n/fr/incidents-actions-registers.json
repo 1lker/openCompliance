@@ -100,7 +100,6 @@
   "awsRegion": "Région",
   "awsResourceType": "Type de ressource",
   "awsOwnerValue": "Balise Owner : {{owner}}",
-  "awsUnowned": "Sans responsable",
   "awsOwnerTag": "Balise Owner",
   "awsTags": "Balises AWS",
   "awsResourceId": "ID de la ressource",

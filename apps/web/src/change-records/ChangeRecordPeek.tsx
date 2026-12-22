@@ -36,6 +36,7 @@ import {
   CHANGE_TYPE_LABEL_KEYS,
   effectiveChecklist,
 } from "./constants";
+import { NoOtherApprover } from "./NoOtherApprover";
 import { useChangeRecordQuery, useChangeSystemsQuery, otherChangeApproverStatus } from "./queries";
 import { changeRecordHref, type ChangeRegisterRoute } from "./route";
 import type { ChangeRecord } from "./types";
@@ -219,9 +220,9 @@ export function ChangeRecordPeek({
               </MetadataListItem>
               {awaitingOtherApprover && (
                 <MetadataListItem label={t("changes.approval")}>
-                  <Text color="secondary">
-                    {soloEmergencyClose ? t("changes.noOtherApprover") : t("changes.waitingForApprover")}
-                  </Text>
+                  {soloEmergencyClose
+                    ? <NoOtherApprover access={access} />
+                    : <Text color="secondary">{t("changes.waitingForApprover")}</Text>}
                 </MetadataListItem>
               )}
               {(record.plannedAt

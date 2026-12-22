@@ -1497,6 +1497,7 @@
     "approver": "Approbateur",
     "rejectedBy": "Rejeté par",
     "noOtherApprover": "Aucun autre approbateur dans cet espace de travail",
+    "addApprover": "Ajoutez-en un dans <members>Membres</members> pour que ce changement puisse être approuvé.",
     "waitingForApprover": "En attente d’un autre approbateur",
     "notApproved": "Non encore approuvé",
     "preApproved": "Préapprouvé",

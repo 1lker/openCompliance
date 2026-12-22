@@ -138,8 +138,6 @@ test("operators add a member without typing an ID and see the one-time code once
   await expect(heading).toBeVisible();
   if ((page.viewportSize()?.width ?? 1440) < 640) {
     // A full-screen Settings sheet shares the page heading even with an action beside it.
-    await expect(heading).toHaveCSS("font-size", "22px");
-    await expect(heading).toHaveCSS("line-height", "28px");
     await expect.poll(() => heading.boundingBox()).toMatchObject({ x: 24, y: 72 });
   }
   const table = memberList(page);

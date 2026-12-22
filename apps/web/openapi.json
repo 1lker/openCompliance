@@ -42015,6 +42015,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "purpose",
+            "in": "query",
+            "description": "`download` (default) to save a copy, recorded as document_downloaded; `preview` to show the file in the app, recorded as document_viewed",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {

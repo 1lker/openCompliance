@@ -1470,6 +1470,7 @@
     "approver": "Onaylayan",
     "rejectedBy": "Reddeden",
     "noOtherApprover": "Bu çalışma alanında başka onay yetkilisi yok",
+    "addApprover": "Bu değişikliğin onaylanabilmesi için <members>Üyeler</members> bölümünden bir onay yetkilisi ekleyin.",
     "waitingForApprover": "Başka bir yetkilinin onayı bekleniyor",
     "notApproved": "Henüz onaylanmadı",
     "preApproved": "Ön onaylı",

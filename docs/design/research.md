@@ -119,3 +119,11 @@ Polaris Badge and Stripe PropertyList (fetch budget).
 | Status families | [Linear workflows](https://linear.app/docs/configuring-workflows.md) | A status is an icon and a name, not a filled pill. |
 | `TextLink` | [W3C F73](https://www.w3.org/WAI/WCAG22/Techniques/failures/F73) | A link without an underline needs a cue that is not colour: weight (semibold) passes. |
 | `Identifier`, `Code` | [shadcn inline code](https://raw.githubusercontent.com/shadcn-ui/ui/main/apps/v4/registry/new-york-v4/examples/typography-inline-code.tsx) | A muted chip, slightly smaller than its line. |
+
+## The look (22 Dec 2026)
+
+| Part | Source | What we took |
+| --- | --- | --- |
+| Page, headings, soft surfaces | Two directions built on five real screens; the product owner chose the roomy one | No frame around the page, headings without bars, one soft surface for figures and facts, white fields, chips without rings. |
+| Review method | [MengTo/Skills](https://github.com/MengTo/Skills) (MIT): `audit-ai-design-slop`, `no-ai-design-slop`, `workflow-score-to-target` | The checks behind the `design-review` skill: earn every frame, name the problem exactly, compare at the same width. |
+| Not taken | The same collection's glass, glow, gradient, 3D and scroll-animation skills | They make dense lists harder to read. |

@@ -100,7 +100,6 @@
   "awsRegion": "Bölge",
   "awsResourceType": "Kaynak türü",
   "awsOwnerValue": "Sahip etiketi: {{owner}}",
-  "awsUnowned": "Sahipsiz",
   "awsOwnerTag": "Sahip etiketi",
   "awsTags": "AWS etiketleri",
   "awsResourceId": "Kaynak kimliği",

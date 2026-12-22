@@ -1,6 +1,3 @@
-.oc-panel:has(.oc-result-card) {
-  --peek-band-inset: var(--spacing-4);
-}
 .oc-panel:has(.oc-result-card) :is(.astryx-layout-header, .astryx-layout-footer) {
   border-block: 0;
 }
@@ -12,9 +9,10 @@
   font-size: var(--text-supporting-size);
   color: var(--color-text-secondary);
 }
-/* Shared reading rhythm for panels with section bands. */
+/* Shared reading rhythm for panels that show one result. A section's heading and its values share the panel's edge. */
 .oc-panel:has(.oc-result-card, .oc-peek-band) {
-  --oc-panel-gap: var(--spacing-5);
+  --peek-band-inset: 0px;
+  --oc-panel-gap: var(--spacing-6);
   --peek-label-width: 6.5rem;
   --peek-reading-line: 1.375rem;
   --peek-caption: 0.8125rem;
@@ -173,8 +171,6 @@
   line-height: var(--spacing-5);
   margin: 0;
   padding: 0 var(--peek-band-inset, var(--spacing-3));
-  border-radius: var(--radius-element);
-  background: var(--color-background-muted);
 }
 .oc-panel:has(.oc-result-card) .oc-peek-band > h3 {
   min-block-size: var(--spacing-9);
