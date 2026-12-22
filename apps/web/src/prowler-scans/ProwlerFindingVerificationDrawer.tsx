@@ -15,10 +15,8 @@ import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
-import { LifecycleText } from "../ui/status/LifecycleText";
 import {
   reportedVerdictLabel,
-  type ProwlerEffectiveVerdict,
   type ProwlerFindingView,
   type ProwlerReportedVerdict,
 } from "./prowlerRecordTransport";
@@ -27,6 +25,7 @@ import { useProwlerFindingVerification } from "./useProwlerScanFindings";
 import { TextLink } from "../ui/layout/TextLink";
 import { ActionLink } from "../ui/layout/ActionLink";
 import { saveBlob } from "../shared/download";
+import { renderEffectiveVerdict } from "./effectiveVerdict";
 
 export type ProwlerFindingVerificationDrawerProps = {
   access: WorkspaceAccess;
@@ -39,19 +38,6 @@ export type ProwlerFindingVerificationDrawerProps = {
   onNext?: () => void;
   hasNavigation?: boolean;
 };
-
-function renderEffectiveVerdict(verdict: ProwlerEffectiveVerdict) {
-  switch (verdict) {
-    case "passed":
-      return <CheckResultBadge result="passed" />;
-    case "failed":
-      return <CheckResultBadge result="failed" />;
-    case "insufficient_evidence":
-      return <CheckResultBadge result="insufficient_evidence" />;
-    case "excepted":
-      return <LifecycleText kind="prowler_verdict" state="excepted" />;
-  }
-}
 
 function renderReportedVerdict(verdict: ProwlerReportedVerdict) {
   switch (verdict) {

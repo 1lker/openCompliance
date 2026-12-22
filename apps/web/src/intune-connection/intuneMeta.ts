@@ -10,6 +10,7 @@ import type {
   IntunePlatform,
   IntuneRun,
 } from "./transport";
+import { timestampMs } from "../connectors/latestScope";
 
 export const DISK_ENCRYPTION_RULE_ID = "microsoft-intune.disk-encryption";
 export const ANTIMALWARE_POLICY_RULE_ID = "microsoft-intune.antimalware-policy";
@@ -144,11 +145,6 @@ export function deviceOsLabel(device: {
   if (os && version) return `${os} ${version}`;
   if (os) return os;
   return connectorText("providers.common.platformNotReported");
-}
-
-function timestampMs(value: string): number {
-  const parsed = Date.parse(value);
-  return Number.isNaN(parsed) ? Number.NEGATIVE_INFINITY : parsed;
 }
 
 function latestScope(entry: TestCatalogEntry | undefined, targetId: string | null): TestScopeState | undefined {

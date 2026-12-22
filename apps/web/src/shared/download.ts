@@ -15,3 +15,13 @@ export function saveBlob(blob: Blob, filename: string): void {
     window.setTimeout(() => URL.revokeObjectURL(url), OBJECT_URL_REVOKE_DELAY_MS);
   }
 }
+
+/** The file name a download response states in its Content-Disposition header, or `fallback`. */
+export function parseFilename(contentDisposition: string | null, fallback: string): string {
+  if (!contentDisposition) return fallback;
+  const quoted = /filename="([^"]+)"/.exec(contentDisposition);
+  if (quoted?.[1]) return quoted[1];
+  const bare = /filename=([^;\s]+)/.exec(contentDisposition);
+  if (bare?.[1]) return bare[1];
+  return fallback;
+}
