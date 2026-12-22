@@ -18,12 +18,16 @@ use crate::{
     errors, validation,
 };
 
-/// Items listed per page, as the SQL `LIMIT` type.
+/// Items listed per page, as the SQL `LIMIT` type. A page that would end inside a run of failed
+/// checks goes on to the end of that run.
 const PAGE_SIZE: i64 = open_compliance_core::limits::PAGE_SIZE as i64;
 /// Ids one request may mark as read.
 const MARK_LIMIT: usize = 100;
 /// Days an item stays in the inbox.
 const KEPT_DAYS: i32 = 180;
+
+/// The event one collection run records once for each source whose checks failed.
+const RUN_EVENT: &str = "check_failed";
 
 /// Puts `message` in a member's inbox once per `key`. Returns whether it was added.
 pub(crate) async fn record(
@@ -140,6 +144,60 @@ async fn unread(connection: &mut PgConnection, member: &Member) -> Result<i64, A
     .map_err(errors::database_unavailable)
 }
 
+/// The items a page still needs after `last` so that it does not end inside a run of failed checks.
+/// The inbox shows a run as one row with its number of failed checks, and a run cut by the page
+/// end would show too few. An item names no run, so a run is the failed checks recorded in the same
+/// minute, as the page groups them; whatever was recorded between them comes along.
+async fn rest_of_run(
+    connection: &mut PgConnection,
+    member: &Member,
+    last: &InboxItem,
+) -> Result<Vec<InboxItem>, AppError> {
+    if last.event != RUN_EVENT {
+        return Ok(Vec::new());
+    }
+    sqlx::query_as(
+        "SELECT id, category, event_kind AS event, title, link_path, created_at, read_at
+         FROM in_app_notifications
+         WHERE workspace_id = $1 AND recipient_member_id = $2 AND id < $3
+           AND id >= (SELECT min(id) FROM in_app_notifications
+                      WHERE workspace_id = $1 AND recipient_member_id = $2 AND id < $3
+                        AND event_kind = $4
+                        AND date_trunc('minute', created_at) = date_trunc('minute', $5::timestamptz))
+         ORDER BY id DESC",
+    )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(last.id)
+    .bind(RUN_EVENT)
+    .bind(last.created_at)
+    .fetch_all(connection)
+    .await
+    .map_err(errors::database_unavailable)
+}
+
+/// The cursor for the page after `last`, when the member has older items.
+async fn older_than(
+    connection: &mut PgConnection,
+    member: &Member,
+    last: Option<&InboxItem>,
+) -> Result<Option<i64>, AppError> {
+    let Some(last) = last else {
+        return Ok(None);
+    };
+    let has_older: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM in_app_notifications
+                        WHERE workspace_id = $1 AND recipient_member_id = $2 AND id < $3)",
+    )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(last.id)
+    .fetch_one(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    Ok(has_older.then_some(last.id))
+}
+
 #[utoipa::path(
     get, path = "/api/me/inbox", operation_id = "getMyInbox",
     params(("before" = Option<String>, Query, description = "Use nextBefore from the preceding page")),
@@ -178,12 +236,15 @@ pub async fn list(
     .fetch_all(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
-    let next_before = if items.len() as i64 > PAGE_SIZE {
+    let mut next_before = None;
+    if items.len() as i64 > PAGE_SIZE {
         items.truncate(PAGE_SIZE as usize);
-        items.last().map(|item| item.id)
-    } else {
-        None
-    };
+        if let Some(last) = items.last() {
+            let rest = rest_of_run(&mut tx, &member, last).await?;
+            items.extend(rest);
+        }
+        next_before = older_than(&mut tx, &member, items.last()).await?;
+    }
     for item in &mut items {
         let len = super::message::notification_path(&item.link_path).len();
         item.link_path.truncate(len);

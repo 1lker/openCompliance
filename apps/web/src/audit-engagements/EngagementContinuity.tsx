@@ -8,7 +8,7 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { reasonText } from "../test-catalog/display";
 import { DateText } from "../ui/DateText";
-import { ContentStack, DividerRows, InlineRow, PageFailure, TightStack } from "../ui/layout";
+import { ContentStack, DividerRows, InlineRow, PageFailure, TightStack, TokenList } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { Region } from "../ui/Region";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -136,18 +136,6 @@ export default function EngagementContinuity({
       description={auditT("whenGitHubCollectedEachRepositoryInScopeDuringThe")}
     >
       <ContentStack>
-        {unchecked.length > 0 && (
-          <TightStack>
-            <Text as="p" id="engagement-continuity-unchecked" type="supporting" color="secondary">{auditT("notCheckedHere")}</Text>
-            <DividerRows kind="log" aria-labelledby="engagement-continuity-unchecked">
-              {unchecked.map((provider) => (
-                <Mark key={provider} kind="connector" id={provider}>
-                  <Text color="secondary">{providerDisplay[provider].label}</Text>
-                </Mark>
-              ))}
-            </DividerRows>
-          </TightStack>
-        )}
         {load.status === "loading" && <RegionSkeleton label={auditT("loadingCollectionContinuity")} rows={3} />}
         {load.status === "error" && (
           <PageFailure
@@ -165,6 +153,19 @@ export default function EngagementContinuity({
               ))}
             </DividerRows>
           ))}
+        {unchecked.length > 0 && (
+          <TightStack>
+            <Text as="p" type="supporting" color="secondary">{auditT("notCheckedHere")}</Text>
+            {/* Every name stays in view, but side by side: one per line, they push the rest of the page out of reach. */}
+            <TokenList isSpaced aria-label={auditT("notCheckedHere")}>
+              {unchecked.map((provider) => (
+                <Mark key={provider} kind="connector" id={provider}>
+                  <Text type="supporting" color="secondary">{providerDisplay[provider].label}</Text>
+                </Mark>
+              ))}
+            </TokenList>
+          </TightStack>
+        )}
       </ContentStack>
     </Region>
   );

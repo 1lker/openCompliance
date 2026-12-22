@@ -1,17 +1,39 @@
 import { i18n } from "../i18n";
 import english from "../i18n/en/shell-home.json";
 import { formatCount } from "../ui/format";
+import { providerDisplay } from "../connectors/providerDisplay";
 import type { InboxItem } from "./transport";
 
 const t = i18n.getFixedT(null, "shell-home");
 
 // The inbox API stores a rendered digest line, not the record title separately.
 // Only unwrap the known template for that event. Preserve custom and older lines.
-function headline(key: keyof typeof english.headline, line: string) {
+function headlineSubject(key: keyof typeof english.headline, line: string) {
   const [before, after] = english.headline[key].split("{{title}}");
   if (before === undefined || after === undefined || !line.startsWith(before) || !line.endsWith(after)) return;
-  const title = line.slice(before.length, line.length - after.length);
+  return line.slice(before.length, line.length - after.length) || undefined;
+}
+
+function headline(key: keyof typeof english.headline, line: string) {
+  const title = headlineSubject(key, line);
   if (title) return t(`headline.${key}`, { title });
+}
+
+const PROVIDER_FAILED = /^(\d+) checks failed(?: in (.+))?$/;
+
+/** The connector an event is about, for its logo. The item stores no provider, only the name in its line. */
+export function inboxConnector({ event, title }: InboxItem): string | undefined {
+  const name = event === "check_failed" ? PROVIDER_FAILED.exec(title)?.[2]
+    : event === "connector_attention" ? headlineSubject("revoked", title) ?? headlineSubject("connector_attention", title)
+    : event === "collection_incomplete" ? headlineSubject("collection_incomplete", title)
+    : undefined;
+  if (!name) return;
+  return Object.entries(providerDisplay).find(([, { label }]) => label === name)?.[0];
+}
+
+/** A failed check's own name, for a list whose heading already says that its checks failed. */
+export function failedCheckName(item: InboxItem): string {
+  return headlineSubject("check_failed", item.title) ?? inboxTitle(item);
 }
 
 export function inboxTitle({ event, title, linkPath }: InboxItem): string {
@@ -24,7 +46,7 @@ export function inboxTitle({ event, title, linkPath }: InboxItem): string {
     if (revoked) return revoked;
   }
   if (event === "check_failed") {
-    const match = /^(\d+) checks failed(?: in (.+))?$/.exec(title);
+    const match = PROVIDER_FAILED.exec(title);
     if (match) {
       const count = Number(match[1]);
       return t(match[2] ? "inbox.providerFailed" : "inbox.failed", { count, value: formatCount(count), provider: match[2] });

@@ -8,7 +8,8 @@ import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-q
 import { useRouter } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { inboxTitle } from "./inboxTitle";
+import { InboxPreview } from "./InboxPreview";
+import { failedCheckName, inboxConnector, inboxTitle } from "./inboxTitle";
 import { categoryText } from "../notifications/NotificationChoices";
 import { notificationCategories, type NotificationCategory } from "../notifications/choicesTransport";
 import type { WorkspaceRouteSession } from "../routes/workspaceRouteContext";
@@ -18,12 +19,9 @@ import { useIsCompact } from "../ui/breakpoints";
 import { DateText, RelativeTime } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { formatCount } from "../ui/format";
-import {
-  ActionLink, Actions, DetailPane, EmptyState, FilterBar, InlineFacts, ListRow, Page, PageFailure,
-  PaneHeader, Rows, SplitView,
-} from "../ui/layout";
+import { InboxList, InboxReading, InboxReadingRow, InboxRow } from "../ui/InboxLayout";
+import { Actions, EmptyState, FilterBar, InlineFacts, Page, PageFailure, Rows, SplitView } from "../ui/layout";
 import { DividerRowsSkeleton } from "../ui/states/PageSkeleton";
-import { UnreadTitle } from "../ui/status/UnreadTitle";
 import { InboxScopeError, inboxKeys, markRead, readInbox, type InboxItem, type InboxPage } from "./transport";
 
 const t = i18n.getFixedT(null, "shell-home");
@@ -76,14 +74,20 @@ function runTitle(entry: InboxEntry) {
   return t("inbox.failed", { count, value: formatCount(count) });
 }
 
+/** The oldest loaded member anchors a run in the address, even when the run spans two pages. */
+function runKey(entry: InboxEntry): string {
+  return `run:${entry.items.at(-1)?.id}`;
+}
+
+function tileOf(item: InboxItem) {
+  return { event: item.event, category: item.category, connector: inboxConnector(item) };
+}
+
 type InboxProps = Pick<WorkspaceRouteSession, "search" | "onNavigateSearch"> & { access: WorkspaceAccess };
 
 export default function InboxView({ access, search: routeSearch, onNavigateSearch }: InboxProps) {
   const compact = useIsCompact();
   const params = new URLSearchParams(routeSearch);
-  const selection = compact ? null : params.get("item");
-  const selectedId = Number(selection?.match(/^(?:run:)?([1-9]\d*)$/)?.[1]);
-  const isRun = selection?.startsWith("run:");
   const { t } = useTranslation("shell-home");
   const queryClient = useQueryClient();
   const router = useRouter();
@@ -103,6 +107,8 @@ export default function InboxView({ access, search: routeSearch, onNavigateSearc
       queryClient.setQueryData(inboxKeys.unread(access), unread);
       void queryClient.invalidateQueries({ queryKey: inboxKeys.page(access, null) });
     },
+    // A large run goes in several requests, so some of its items may be read by the time one of them fails.
+    onError: () => { void queryClient.invalidateQueries({ queryKey: inboxKeys.all(access) }); },
   });
 
   const retry = () => { void inbox.refetch(); };
@@ -111,6 +117,17 @@ export default function InboxView({ access, search: routeSearch, onNavigateSearc
   const unread = inbox.data?.pages[0]?.unread ?? 0;
   const now = Date.now();
   const allEntries = groupRuns(items);
+  // With nothing chosen the pane shows the newest notification of this visit, still unread until it is opened. It
+  // stays the same one when a refresh brings a newer one, so what is being read never changes on its own.
+  const [firstShown, setFirstShown] = useState<string | null>(null);
+  const newestEntry = allEntries[0];
+  if (firstShown === null && newestEntry) {
+    setFirstShown(newestEntry.items.length > 1 ? runKey(newestEntry) : String(newestEntry.newest.id));
+  }
+  const chosen = params.get("item");
+  const selection = compact ? null : chosen ?? firstShown;
+  const selectedId = Number(selection?.match(/^(?:run:)?([1-9]\d*)$/)?.[1]);
+  const isRun = selection?.startsWith("run:");
   const selectedEntry = allEntries.find((entry) => entry.items.some((item) => item.id === selectedId));
   const selected = selectedEntry?.items.find((item) => item.id === selectedId);
   // A link to a row reached through Show older must also work on a fresh load. IDs descend across pages.
@@ -131,11 +148,15 @@ export default function InboxView({ access, search: routeSearch, onNavigateSearc
     return `?${next}`;
   }
 
-  function open(opened: InboxItem[], linkPath: string, nextSearch: string) {
+  function markOpened(opened: InboxItem[]) {
     const ids = opened.filter((item) => item.readAt === null).map((item) => item.id);
     if (ids.length > 0) read.mutate({ ids }, {
       onError: () => toast.failed(t("inbox.couldNotMarkTheNotificationAs")),
     });
+  }
+
+  function open(opened: InboxItem[], linkPath: string, nextSearch: string) {
+    markOpened(opened);
     if (compact) void router.navigate({ href: linkPath });
     else onNavigateSearch(nextSearch, { settled: true });
   }
@@ -148,50 +169,49 @@ export default function InboxView({ access, search: routeSearch, onNavigateSearc
     });
   }
 
-  function itemRow(item: InboxItem) {
-    const title = inboxTitle(item);
+  function itemRow(item: InboxItem, isNested = false) {
     const nextSearch = itemSearch(String(item.id));
     return (
-      <ListRow
+      <InboxRow
         key={item.id}
+        tile={tileOf(item)}
         href={compact ? item.linkPath : hrefForViewSearch(nextSearch)}
         isCurrent={!isRun && selected === item}
         onActivate={() => open([item], item.linkPath, nextSearch)}
-        title={<UnreadTitle title={title} isUnread={item.readAt === null} label={t("inbox.new")} />}
-        meta={categoryLabel(item.category)}
-        date={<RelativeTime value={item.createdAt} now={now} isCompact />}
+        title={isNested ? failedCheckName(item) : inboxTitle(item)}
+        isUnread={item.readAt === null}
+        unreadLabel={t("inbox.new")}
+        // The run a check is listed under names their kind once.
+        kind={isNested ? undefined : categoryLabel(item.category)}
+        time={<RelativeTime value={item.createdAt} now={now} isCompact />}
+        isNested={isNested}
       />
     );
   }
 
   function runRows(entry: InboxEntry) {
     const { newest } = entry;
-    const title = runTitle(entry);
-    // The oldest loaded member anchors the run even when it spans two pages.
-    const nextSearch = itemSearch(`run:${entry.items.at(-1)?.id}`);
-    const isUnread = entry.items.some((item) => item.readAt === null);
+    const nextSearch = itemSearch(runKey(entry));
     const isShown = shownRuns.has(entry.key);
     return [
-      <ListRow
+      <InboxRow
         key={entry.key}
+        tile={{ event: newest.event, category: newest.category }}
         href={compact ? FAILED_CHECKS_PATH : hrefForViewSearch(nextSearch)}
         isCurrent={selectedEntry === entry && (isRun || !isShown)}
         onActivate={() => open(entry.items, FAILED_CHECKS_PATH, nextSearch)}
-        title={<UnreadTitle title={title} isUnread={isUnread} label={t("inbox.new")} />}
-        meta={categoryLabel(newest.category)}
-        date={<RelativeTime value={newest.createdAt} now={now} isCompact />}
-        body={(
-          <Actions>
-            <Button
-              label={isShown ? t("inbox.hideChecks") : t("inbox.showChecks")}
-              aria-expanded={isShown}
-              variant="ghost"
-              onClick={() => toggleRun(entry.key)}
-            />
-          </Actions>
-        )}
+        title={runTitle(entry)}
+        isUnread={entry.items.some((item) => item.readAt === null)}
+        unreadLabel={t("inbox.new")}
+        kind={categoryLabel(newest.category)}
+        time={<RelativeTime value={newest.createdAt} now={now} isCompact />}
+        more={{
+          label: isShown ? t("inbox.hideChecks") : t("inbox.showChecks"),
+          isOpen: isShown,
+          onToggle: () => toggleRun(entry.key),
+        }}
       />,
-      ...(isShown ? entry.items.map(itemRow) : []),
+      ...(isShown ? entry.items.map((item) => itemRow(item, true)) : []),
     ];
   }
 
@@ -239,9 +259,9 @@ export default function InboxView({ access, search: routeSearch, onNavigateSearc
         <EmptyState variant="no-results" headingLevel={2} />
       ) : (
         // One list, newest first, as Linear's inbox: an unread row carries its dot, so no "New" heading repeats it.
-        <Rows aria-label={t("nav.inbox")}>
+        <InboxList aria-label={t("nav.inbox")}>
           {entries.flatMap((entry) => (entry.items.length > 1 ? runRows(entry) : [itemRow(entry.newest)]))}
-        </Rows>
+        </InboxList>
       )}
       {inbox.hasNextPage && (
         <Actions>
@@ -260,28 +280,36 @@ export default function InboxView({ access, search: routeSearch, onNavigateSearc
     return <Page type="overview" secondaryActions={markAll} toolbar={toolbar} notice={notice}>{list}</Page>;
   }
 
-  const detail = selected && selectedEntry && (!isRun || selectedEntry.items.length > 1) ? (
-    <DetailPane aria-labelledby="inbox-title">
-      <PaneHeader title={<Heading level={2} id="inbox-title">{isRun ? runTitle(selectedEntry) : inboxTitle(selected)}</Heading>}>
+  // A search that leaves out the notification shown on its own takes it out of the pane too.
+  const isListed = chosen !== null || (selectedEntry !== undefined && entries.includes(selectedEntry));
+  const detail = isListed && selected && selectedEntry && (!isRun || selectedEntry.items.length > 1) ? (
+    <InboxReading
+      labelledBy="inbox-title"
+      tile={isRun ? { event: selected.event, category: selected.category } : tileOf(selected)}
+      title={<Heading level={2} id="inbox-title">{isRun ? runTitle(selectedEntry) : inboxTitle(selected)}</Heading>}
+      facts={(
         <InlineFacts>
           {categoryLabel(selected.category)}
           <DateText value={isRun ? selectedEntry.newest.createdAt : selected.createdAt} withTime />
         </InlineFacts>
-      </PaneHeader>
-      <Actions isFlush>
-        <ActionLink
+      )}
+      action={(
+        <Button
+          variant="primary"
           label={isRun ? t("inbox.viewFailedChecks") : t("inbox.openRecord")}
           href={isRun ? FAILED_CHECKS_PATH : selected.linkPath}
+          onClick={() => markOpened(isRun ? selectedEntry.items : [selected])}
         />
-      </Actions>
-      {isRun && (
+      )}
+    >
+      {!isRun ? <InboxPreview access={access} item={selected} /> : (
         <Rows aria-label={categoryLabel(selected.category)}>
           {selectedEntry.items.map((item) => (
-            <ListRow key={item.id} title={inboxTitle(item)} href={item.linkPath} />
+            <InboxReadingRow key={item.id} tile={tileOf(item)} title={failedCheckName(item)} href={item.linkPath} />
           ))}
         </Rows>
       )}
-    </DetailPane>
+    </InboxReading>
   ) : needsOlder && !isError ? (
     <DividerRowsSkeleton rows={2} label={t("loading.loadingYourInbox")} />
   ) : (
