@@ -708,13 +708,13 @@ function IncidentsList({
       ...sortHeader(route.sort, changeSort, t("severity"), "severity_asc", "severity_desc"),
     }] : [],
   };
-  const factHeaders = ([
+  const factHeaders = [...([
     { key: "reference", label: t("reference") },
     ...(isExercises ? [{ key: "type" as const, label: t("exerciseProperty") }] : []),
     { key: "severity", label: t("severity") },
     { key: "owner", label: t("owner") },
     ...(hasEndFact ? [{ key: "end" as const, label: t("endProperty") }] : []),
-  ] as const).filter(({ key }) => shown(key));
+  ] as const).filter(({ key }) => shown(key)), { key: "status", label: t("status") }];
   const sortControl = (
     <SortMenu
       settings={{

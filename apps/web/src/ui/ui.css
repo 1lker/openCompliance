@@ -3387,6 +3387,9 @@ a:has(.oc-break-at-separators) {
   gap: var(--spacing-3);
 }
 
+/* The person in an entry's supporting line has that line's size. */
+.oc-timeline-entry .oc-facts-line .oc-person-text { font-size: inherit; }
+
 .oc-divider-rows > .oc-divider-row:has(> .oc-timeline-entry) {
   --oc-timeline-row-space: var(--spacing-4);
   position: relative;

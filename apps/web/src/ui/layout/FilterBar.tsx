@@ -81,17 +81,28 @@ export type FilterSelectorProps<T extends SelectorOptionType = SelectorOptionTyp
   isViewSwitch?: boolean;
 };
 
+/** Resting values that leave nothing out. A filter resting on another value (`"active"`) hides records and says so. */
+const UNFILTERED_VALUES: readonly (string | undefined)[] = ["all", "any", "everyone"];
+
 /**
  * Shared filter-bar wrapper around Astryx `Selector` that accepts a resting `defaultValue` so
  * `FilterBar`'s `"Filters (N)"` overflow badge ignores non-clearable sentinel defaults.
+ * While it leaves nothing out it reads as its own name in secondary ink, like a clearable filter's placeholder,
+ * so black words on a filter always mean that it narrows the list.
  */
 export function FilterSelector<T extends SelectorOptionType = SelectorOptionType>({
-  defaultValue: _defaultValue,
+  defaultValue,
   isScope: _isScope,
   isViewSwitch: _isViewSwitch,
   ...props
 }: FilterSelectorProps<T>) {
-  return <Selector {...(props as SelectorProps<T>)} />;
+  const isResting = props.isLabelHidden && props.value === defaultValue && UNFILTERED_VALUES.includes(defaultValue);
+  return (
+    <Selector
+      {...(props as SelectorProps<T>)}
+      {...(isResting && { renderValue: () => <Text as="span" type="inherit" color="secondary">{props.label}</Text> })}
+    />
+  );
 }
 
 function isDateRange(node: ReactNode): node is ReactElement<DateRangeFilterProps> {

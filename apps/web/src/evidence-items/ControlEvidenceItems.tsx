@@ -177,6 +177,11 @@ function ItemHealthState({ item }: { item: EvidenceItem }) {
   );
 }
 
+/** A required item with nothing behind it: the one that keeps the control from being evidenced, so it leads the list. */
+function needsRequiredEvidence(item: EvidenceItem): boolean {
+  return item.status === "active" && item.need === "required" && item.state === "missing";
+}
+
 const POLICY_ITEM_PATTERN = /\bpolic(?:y|ies)\b/i;
 
 function isNamedPolicyDocumentItem(item: EvidenceItem): boolean {
@@ -341,7 +346,8 @@ export default function ControlEvidenceItems({
     { numbered: true },
   );
   const items = useMemo(
-    () => [...(list.page?.items ?? [])].sort((left, right) => Number(BigInt(left.id) - BigInt(right.id))),
+    () => [...(list.page?.items ?? [])].sort((left, right) =>
+      Number(needsRequiredEvidence(right)) - Number(needsRequiredEvidence(left)) || Number(BigInt(left.id) - BigInt(right.id))),
     [list.page],
   );
   const changesKey = evidenceItemKeys.libraryChanges(access, controlId);
