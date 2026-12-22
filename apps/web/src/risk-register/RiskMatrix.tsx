@@ -3,10 +3,9 @@ import { formatInlineCount } from "../i18n/policiesRisksChecks";
 import { Text } from "@astryxdesign/core/Text";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { ToggleButton } from "@astryxdesign/core/ToggleButton";
-import { ContentStack, InlineRow, TightStack } from "../ui/layout";
+import { ContentStack, InlineFacts, InlineRow, RowSection, TightStack } from "../ui/layout";
 import { TileGrid } from "../ui/layout/Grids";
 import { SeverityGrid, SeverityLegend, type SeverityGridRow } from "../ui/layout/SeverityGrid";
-import { RegisterOverview, type OverviewFigure } from "../ui/layout/RegisterOverview";
 import { useIsNarrow } from "../ui/breakpoints";
 import { useState } from "react";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
@@ -121,20 +120,16 @@ export default function RiskMatrix({ risks, selected, onChange, isOpen, onOpenCh
 }) {
   const { t } = useTranslation("policies-risks-checks");
   const counts = new Map<MatrixCell, number>();
-  const levels: Record<Assessment, Record<RiskLevel, number>> = {
-    inherent: { low: 0, medium: 0, high: 0 },
-    residual: { low: 0, medium: 0, high: 0 },
-  };
+  let high = 0;
+  let hasResidual = false;
   let withoutResidual = 0;
   for (const risk of risks) {
     for (const cell of riskCells(risk)) counts.set(cell, (counts.get(cell) ?? 0) + 1);
+    if (riskRating(risk) === "high") high += 1;
     const scores = riskScoresOf(risk);
-    if (scores.likelihood && scores.impact) levels.inherent[cellLevel(scores.likelihood, scores.impact)] += 1;
-    if (scores.residualLikelihood && scores.residualImpact) {
-      levels.residual[cellLevel(scores.residualLikelihood, scores.residualImpact)] += 1;
-    } else if (scores.likelihood && scores.impact) withoutResidual += 1;
+    if (scores.residualLikelihood && scores.residualImpact) hasResidual = true;
+    else if (scores.likelihood && scores.impact) withoutResidual += 1;
   }
-  const hasResidual = Object.values(levels.residual).some((count) => count > 0);
   const isNarrow = useIsNarrow();
   const [shown, setShown] = useState<Assessment>(selected?.startsWith("residual") ? "residual" : "inherent");
   const unassessed = counts.get("unassessed") ?? 0;
@@ -143,27 +138,16 @@ export default function RiskMatrix({ risks, selected, onChange, isOpen, onOpenCh
       isPressed={selected === "unassessed"}
       onPressedChange={(pressed) => onChange(pressed ? "unassessed" : null)} />
   );
-  const figure = (assessment: Assessment, total: number, note: string | undefined): OverviewFigure => ({
-    key: assessment,
-    label: assessment === "inherent" ? t("risks.inherentRating") : t("risks.residualRating"),
-    note,
-    total,
-    segments: ([["high", "error"], ["medium", "warning"], ["low", "neutral"]] as const).map(([level, variant]) => ({
-      label: riskLevels[level], count: levels[assessment][level], variant,
-    })),
-  });
+  const facts = (
+    <InlineFacts items={[
+      high ? t("risks.highCount", { value: formatInlineCount(high) }) : null,
+      withoutResidual ? t("risks.withoutResidualCount", { value: formatInlineCount(withoutResidual) }) : null,
+      !isOpen && !selected && unassessed ? t("risks.unassessedCount", { value: formatInlineCount(unassessed) }) : null,
+    ]} />
+  );
   return (
-    <RegisterOverview
-      label={t("risks.assessment")}
-      figures={[
-        figure("inherent", risks.length, unassessed ? t("risks.unassessedCount", { value: formatInlineCount(unassessed) }) : undefined),
-        ...(hasResidual ? [figure("residual", risks.length,
-          withoutResidual ? t("risks.withoutResidualCount", { value: formatInlineCount(withoutResidual) }) : undefined)] : []),
-      ]}
-      detailLabel={t("risks.matrix")}
-      isOpen={isOpen || selected !== null}
-      onOpenChange={(open) => { onOpenChange(open); if (!open && selected) onChange(null); }}
-    >
+    <RowSection label={t("risks.matrix")} meta={facts} isOpen={isOpen || selected !== null}
+      onOpenChange={(open) => { onOpenChange(open); if (!open && selected) onChange(null); }}>
       <ContentStack>
         {isNarrow && hasResidual && (
           <InlineRow justify="between">
@@ -192,6 +176,6 @@ export default function RiskMatrix({ risks, selected, onChange, isOpen, onOpenCh
           {(!isNarrow || !hasResidual) && unassessedToggle}
         </InlineRow>
       </ContentStack>
-    </RegisterOverview>
+    </RowSection>
   );
 }

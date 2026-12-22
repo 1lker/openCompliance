@@ -1352,6 +1352,7 @@
     "matrixLabel": "Risikomatrix ({{name}}), Eintrittswahrscheinlichkeit nach Auswirkung",
     "matrixHint": "Zeilen zeigen die Eintrittswahrscheinlichkeit, Spalten die Auswirkung, jeweils von 1 bis 5.",
     "unassessedButton": "Nicht bewertet: {{value}}",
+    "highCount": "{{value}} hoch",
     "withoutResidualCount": "{{value}} ohne Restrisikoangabe",
     "unassessedCount": "{{value}} nicht bewertet",
     "matrix": "Risikomatrix",

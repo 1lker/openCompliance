@@ -32,11 +32,6 @@ verdict wording, a percentage only as an active framework's readiness and never 
   track, rounded outer ends, 2 px gaps; the acted-on part in full ink, a neutral part light gray (dark mode keeps failed
   parts solid); zero parts not drawn; legend of 8 px swatches, label, count; the total said once.
 
-## Register overview
-
-- `RegisterOverview` above a register: one or two `SegmentedBar` figures on one soft surface and one button that unfolds
-  the detail behind them. Folded at first, the choice remembered; what a bar leaves out is said in words (`note`).
-
 ## Risk matrix
 
 - `SeverityGrid` with the rows' axis in its corner and `columnAxis` (lint) over the columns; `SeverityCell` steps:

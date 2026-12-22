@@ -232,6 +232,8 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
   const pages = records.page ? cache?.data?.pages : undefined;
   const morePages = pages?.at(-1)?.hasMore;
   const [requestedMatrix, setRequestedMatrix] = useState(false);
+  // Open when the page opens, so both grids read without a click; once folded it stays folded while the list changes.
+  const [matrixOpen, setMatrixOpen] = useState(true);
   const loadMatrix = !route.riskId && Boolean(matrix || requestedMatrix || records.page?.counts);
   useEffect(() => {
     if (loadMatrix && morePages && !records.busy && cache?.status === "success") records.retryPage();
@@ -898,8 +900,7 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
         ? <Button label={t("risks.retryMatrix")} variant="secondary" onClick={records.retryPage} />
         : <RegionSkeleton label={t("risks.loadingMatrix")} rows={3} />
     : (allRisks.length || (matrix && records.page))
-      ? <RiskMatrix risks={allRisks} selected={matrix} onChange={changeMatrix} isOpen={groups.groupOpen(MATRIX_GROUP, false)}
-          onOpenChange={(open) => groups.toggle(MATRIX_GROUP, open)} />
+      ? <RiskMatrix risks={allRisks} selected={matrix} onChange={changeMatrix} isOpen={matrixOpen} onOpenChange={setMatrixOpen} />
       : null;
 
   const overlays = (
@@ -1093,9 +1094,6 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
     </Page>
   );
 }
-
-/** The matrix's place among the register's remembered open and closed parts. */
-const MATRIX_GROUP = "matrix";
 
 function ratingGroup(risk: Risk) {
   return riskRating(risk) ?? "unassessed";
