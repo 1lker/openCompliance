@@ -2517,9 +2517,11 @@ a:has(.oc-break-at-separators) {
   border-block-end-color: var(--color-border);
 }
 
-/* A disabled submit keeps the primary accent. The reason and disabled semantics remain available. */
-.oc-overlay-footer-row .astryx-button[data-variant="primary"]:is(:disabled, [aria-disabled="true"]) {
+/* A primary that cannot be pressed yet is neutral, so the one filled accent button on a screen is always ready to press. */
+.astryx-button[data-variant="primary"]:is(:disabled, [aria-disabled="true"]):not([aria-busy="true"]) {
   opacity: 1;
+  color: var(--color-text-secondary);
+  background-color: var(--oc-surface-soft);
   cursor: not-allowed;
 }
 
