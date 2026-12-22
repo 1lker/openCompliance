@@ -200,17 +200,6 @@
   }
 }
 
-/* A date and the person beside it share one middle line. */
-.oc-panel-properties .oc-facts dd .oc-facts-line:has(.oc-person) {
-  align-items: center;
-}
-
-.oc-panel-properties .oc-facts dd .oc-fact:has(.oc-person)::before {
-  inset-block: 0;
-  display: grid;
-  align-content: center;
-}
-
 /* ── Properties: one row per fact, icon and label beside the value, as on a record's own page ── */
 
 .oc-panel-properties {
