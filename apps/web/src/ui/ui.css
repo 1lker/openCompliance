@@ -1485,6 +1485,16 @@ textarea::placeholder {
   line-height: var(--text-heading-4-leading);
 }
 
+/* A narrow column leaves a short last line easily; the text shares its words out so that no word ends alone. */
+.oc-sign-in-content p {
+  text-wrap: pretty;
+}
+
+/* The line that says why the button under it waits stands clear of both the field and the button. */
+.oc-sign-in-content form .astryx-stack[data-gap="1"]:has(> .oc-actions) {
+  gap: var(--spacing-2);
+}
+
 /* Two ways to sign in stand apart by space alone. */
 .oc-sign-in-content > div > .oc-region + .oc-region {
   margin-block-start: var(--spacing-4);
