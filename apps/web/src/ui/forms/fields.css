@@ -118,6 +118,20 @@
     }
   }
 
+  /*
+   * A label outside a form section (the sign-in page, a short dialog, a switch's row) is semibold in primary ink. Astryx
+   * draws labels medium in the secondary ink, so the label takes that token as its own ink: a disabled field's label
+   * keeps Astryx's disabled ink, and what stands inside the label ("Optional") keeps the secondary one.
+   */
+  .astryx-field-label:where(:not(.oc-form-section-fields *)) {
+    --color-text-secondary: var(--color-text-primary);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  .astryx-field-label:where(:not(.oc-form-section-fields *)) > * {
+    --color-text-secondary: var(--oc-gray-11);
+  }
+
   /* A label names its field more quietly than the section's title and the value: 13 px medium in secondary ink. */
   .oc-form-section-fields .astryx-field-label {
     font-size: var(--oc-text-meta-size);
