@@ -2073,5 +2073,26 @@
     "ending": "Vous serez déconnecté à {{time}} si vous ne continuez pas à travailler.",
     "signInAgain": "Vous serez déconnecté à {{time}}. Enregistrez votre travail, puis reconnectez-vous.",
     "stay": "Rester connecté"
+  },
+  "feedback": {
+    "title": "Envoyer un commentaire",
+    "kind": "De quoi s’agit-il ?",
+    "bug": "Quelque chose ne fonctionne pas",
+    "bugHint": "Ouvre un rapport de bug public",
+    "idea": "Une idée",
+    "ideaHint": "Ouvre une discussion publique",
+    "question": "Une question",
+    "questionHint": "Ouvre une discussion publique",
+    "security": "Un problème de sécurité",
+    "securityHint": "Ouvre un signalement privé que seuls les mainteneurs peuvent lire",
+    "filled": "Rempli pour vous",
+    "page": "Page",
+    "browser": "Navigateur",
+    "language": "Langue",
+    "public": "Tout le monde peut le lire sur GitHub : n’indiquez ni données de clients, ni noms, ni secrets. Rien n’est envoyé tant que vous ne l’envoyez pas là-bas.",
+    "private": "Vous rédigez le signalement sur GitHub. Rien n’est prérempli et rien n’est envoyé tant que vous ne l’envoyez pas là-bas.",
+    "blocked": "Si GitHub ne s’ouvre pas, copiez le lien et utilisez-le sur un autre appareil ou réseau.",
+    "continue": "Continuer sur GitHub",
+    "copyFailed": "Impossible de copier le lien. Réessayez."
   }
 }

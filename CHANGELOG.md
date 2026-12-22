@@ -7,6 +7,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- **Send feedback** in the account menu opens a bug report, an idea or a question on this project's GitHub with the
+  version, page, browser and language filled in, or the private form for a security problem. The app sends nothing:
+  the member reads it and sends it from their own GitHub account. Internal members see it.
+  `OPEN_COMPLIANCE_FEEDBACK` points it at your own address, for every member, or turns it off
+  ([Send feedback](docs/self-hosting.md#send-feedback)).
 - The command menu does things as well as finding them: it lists what the open record or page offers, such as a
   status change, a new owner or a test run, and creates a risk, vendor, policy, incident or access review from any
   page. Each action is the screen's own button, so it asks for the same permission, form and confirmation.

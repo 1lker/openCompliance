@@ -2073,5 +2073,26 @@
     "ending": "Se cerrará su sesión a las {{time}} si no sigue trabajando.",
     "signInAgain": "Se cerrará su sesión a las {{time}}. Guarde su trabajo y vuelva a iniciar sesión.",
     "stay": "Mantener la sesión iniciada"
+  },
+  "feedback": {
+    "title": "Enviar comentarios",
+    "kind": "¿De qué se trata?",
+    "bug": "Algo no funciona",
+    "bugHint": "Abre un informe de error público",
+    "idea": "Una idea",
+    "ideaHint": "Abre un debate público",
+    "question": "Una pregunta",
+    "questionHint": "Abre un debate público",
+    "security": "Un problema de seguridad",
+    "securityHint": "Abre un informe privado que solo pueden leer los responsables del proyecto",
+    "filled": "Datos ya rellenados",
+    "page": "Página",
+    "browser": "Navegador",
+    "language": "Idioma",
+    "public": "Cualquiera puede leerlo en GitHub, así que no incluya datos de clientes, nombres ni secretos. No se envía nada hasta que lo envíe allí.",
+    "private": "El informe se escribe en GitHub. No se rellena nada y no se envía nada hasta que lo envíe allí.",
+    "blocked": "Si GitHub no se abre, copie el enlace y úselo en otro dispositivo o red.",
+    "continue": "Continuar en GitHub",
+    "copyFailed": "No se pudo copiar el enlace. Inténtelo de nuevo."
   }
 }

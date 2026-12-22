@@ -2073,5 +2073,26 @@
     "ending": "La sessione verrà chiusa alle {{time}} se non si continua a lavorare.",
     "signInAgain": "La sessione verrà chiusa alle {{time}}. Salvare il lavoro, poi accedere di nuovo.",
     "stay": "Rimani connesso"
+  },
+  "feedback": {
+    "title": "Invia feedback",
+    "kind": "Di cosa si tratta?",
+    "bug": "Qualcosa non funziona",
+    "bugHint": "Apre una segnalazione di bug pubblica",
+    "idea": "Un’idea",
+    "ideaHint": "Apre una discussione pubblica",
+    "question": "Una domanda",
+    "questionHint": "Apre una discussione pubblica",
+    "security": "Un problema di sicurezza",
+    "securityHint": "Apre una segnalazione privata che solo i responsabili del progetto possono leggere",
+    "filled": "Compilato automaticamente",
+    "page": "Pagina",
+    "browser": "Browser",
+    "language": "Lingua",
+    "public": "Su GitHub può leggerlo chiunque: non inserire dati di clienti, nomi o segreti. Non viene inviato nulla finché non lo invii da lì.",
+    "private": "La segnalazione si scrive su GitHub. Non viene compilato nulla e non viene inviato nulla finché non lo invii da lì.",
+    "blocked": "Se GitHub non si apre, copia il link e usalo su un altro dispositivo o un’altra rete.",
+    "continue": "Continua su GitHub",
+    "copyFailed": "Impossibile copiare il link. Riprova."
   }
 }
