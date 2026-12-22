@@ -60,10 +60,11 @@ export function TestTicketLine({ access, ruleId, failing }: {
 }
 
 /**
- * Opens a ticket from a failed test (issue #2016). Nothing shows while the last ticket is open, while the test does not
- * fail, or where the member may not open one; an administrator without a connected tracker gets the way to connect it.
+ * Opening a ticket from a failed test (issue #2016): the button, and the drawer it opens. There is no button while the
+ * last ticket is open, while the test does not fail, or where the member may not open one; an administrator without a
+ * connected tracker gets the way to connect it. A page header lays out only real buttons, so it takes the two apart.
  */
-export function OpenTicketAction({ access, ruleId, failing, custom = false }: {
+export function useOpenTicket({ access, ruleId, failing, custom = false }: {
   access: WorkspaceAccess;
   ruleId: string;
   failing: boolean;
@@ -87,17 +88,24 @@ export function OpenTicketAction({ access, ruleId, failing, custom = false }: {
       )}
     </OverlayPresence>
   );
-  if (!view?.canConnect || !failing || view.ticket?.state === "open") return drawer;
+  if (!view?.canConnect || !failing || view.ticket?.state === "open") return { drawer };
   if (!view.destination) {
-    return lacksViewCapability(access, "task-sync") ? null : (
-      <Button variant="secondary" label={t("tickets.setUp")} href={workspaceHref("task-sync", { provider: "tickets" })} />
-    );
+    return lacksViewCapability(access, "task-sync") ? { drawer } : {
+      drawer,
+      button: <Button variant="secondary" label={t("tickets.setUp")} href={workspaceHref("task-sync", { provider: "tickets" })} />,
+    };
   }
-  if (!reachesSection(access, "openTicket")) return null;
-  return (
-    <>
+  if (!reachesSection(access, "openTicket")) return { drawer };
+  return {
+    drawer,
+    button: (
       <Button variant="secondary" label={t("tickets.open")} isLoading={prepare.isPending} onClick={() => prepare.mutate()} />
-      {drawer}
-    </>
-  );
+    ),
+  };
+}
+
+/** `useOpenTicket` where a result's actions stand. */
+export function OpenTicketAction(props: { access: WorkspaceAccess; ruleId: string; failing: boolean }) {
+  const { button, drawer } = useOpenTicket(props);
+  return <>{button}{drawer}</>;
 }
