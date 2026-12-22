@@ -311,7 +311,7 @@ async fn another_workspace_reads_as_not_configured() {
             serving(
                 &state.access,
                 Method::POST,
-                "/connectors/aws/accounts/444455556666/remove",
+                "/connectors/aws/accounts/{accountId}/remove",
                 remove_account(
                     State(state.clone()),
                     Some(Extension(config)),

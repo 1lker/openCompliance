@@ -35,18 +35,22 @@ import {
 } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { type CheckResult } from "../ui/status/CheckResultBadge";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { views } from "../workspace-nav";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import { ISM_1660_POLICY_NAME, ISM_1660_RULE_ID, ISM_1660_SCOPED_POLICY } from "./ism1660Policy";
 import { awsConnectionKeys, awsRunRefetchInterval } from "./queries";
+import AccountsRegion from "./AccountsRegion";
+import AddAccountDrawer from "./AddAccountDrawer";
+import { accountName, nameList, testRow, unreadReason, unreadRegions } from "./accounts";
 import {
   loadAwsConnection,
+  removeAwsAccount,
   runAwsTests,
   scheduleAwsTests,
   verifyAwsConnection,
+  type AwsAccount,
   type AwsConnection as Connection,
   type AwsVerification,
 } from "./transport";
@@ -58,9 +62,15 @@ type Load = { kind: "loading" } | { kind: "error" } | { kind: "ready"; connectio
 
 type VerifyFailure = { title: string; description: string };
 
-/** What a refused Verify connection means, in the words Setup check uses for the same reason. */
-function verifyFailure(error: unknown): VerifyFailure {
+/**
+ * What a refused Verify connection means, in the words Setup check uses for the same reason. An added account is not in
+ * the settings Setup check reads, so its refusal names the account and what to change on its role.
+ */
+function verifyFailure(error: unknown, added: AwsAccount | null): VerifyFailure {
   const code = apiErrorCode(error);
+  if (added && code === "aws_assume_role_failed") {
+    return { title: accountName(added), description: connectorText("providers.aws.accounts.roleRefused") };
+  }
   switch (code) {
     case "aws_account_mismatch":
       return {
@@ -97,13 +107,13 @@ function pageNotice({
   disconnected,
   verifyFailed,
   verification,
-  unreadRegions,
+  accounts,
 }: {
   refreshFailure: { loadedAt: string; retry: () => void } | null;
   disconnected: boolean;
   verifyFailed: VerifyFailure | null;
   verification: AwsVerification | null;
-  unreadRegions: readonly string[];
+  accounts: readonly AwsAccount[];
 }): ReactNode {
   if (refreshFailure) {
     return (
@@ -142,13 +152,25 @@ function pageNotice({
       />
     );
   }
-  if (unreadRegions.length > 0) {
+  const unread = accounts.length > 1 ? accounts.filter((account) => unreadReason(account) !== null) : [];
+  if (unread.length > 0) {
+    return (
+      <Banner
+        status="warning"
+        role="status"
+        title={connectorText("providers.aws.accounts.unread", { count: unread.length, amount: connectorCount(unread.length) })}
+        description={connectorText("providers.aws.accounts.unreadHint", { names: nameList(unread.map(accountName)) })}
+      />
+    );
+  }
+  const regions = unreadRegions(accounts);
+  if (regions) {
     return (
       <Banner
         status="warning"
         role="status"
         title={connectorText("providers.aws.notEveryRegionCouldBeReadInThe")}
-        description={connectorText("providers.aws.notReadInTheLastRunResultsThat", { v0: unreadRegions.join(", ") })}
+        description={connectorText("providers.aws.notReadInTheLastRunResultsThat", { v0: regions })}
       />
     );
   }
@@ -228,7 +250,7 @@ function OptionalAppControlPolicyRegion({ roleName }: { roleName: string | null 
   );
 }
 
-/** The AWS account this workspace reads through a read-only role, its schedule and the latest result of each test. */
+/** The AWS accounts this workspace reads, each through its own read-only role, the schedule and the latest result of each test. */
 export default function AwsConnection({ access }: {
   access: WorkspaceAccess;
 }) {
@@ -241,6 +263,9 @@ export default function AwsConnection({ access }: {
   const [scheduleError, setScheduleError] = useState("");
   const [confirmingDisconnect, setConfirmingDisconnect] = useState(false);
   const [disconnectError, setDisconnectError] = useState("");
+  const [addingAccount, setAddingAccount] = useState(false);
+  const [removing, setRemoving] = useState<AwsAccount | null>(null);
+  const [removeError, setRemoveError] = useState("");
 
   const queryClient = useQueryClient();
   const queryKey = awsConnectionKeys.connection(access);
@@ -288,7 +313,12 @@ export default function AwsConnection({ access }: {
       },
     });
   }, [mutateRun, refresh, toast]);
-  const { mutate: mutateVerify, isPending: verifying } = useMutation({ mutationFn: () => verifyAwsConnection(access) });
+  const { mutate: mutateVerify, isPending: verifying } = useMutation({
+    mutationFn: (account: AwsAccount | null) => verifyAwsConnection(access, account?.accountId),
+  });
+  const { mutate: mutateRemoval, isPending: removingAccount } = useMutation({
+    mutationFn: (account: AwsAccount) => removeAwsAccount(access, account.accountId),
+  });
   const { mutate: mutateSchedule, isPending: scheduleBusy } = useMutation({
     mutationFn: ({ intervalHours, enabled }: { intervalHours: number; enabled: boolean }) =>
       scheduleAwsTests(access, intervalHours, enabled),
@@ -341,17 +371,21 @@ export default function AwsConnection({ access }: {
     });
   }, [mutateConnection, toast]);
 
-  function verify() {
+  /** Verifies the connection's own account, or one added account from its row. */
+  function verify(added: AwsAccount | null) {
     setVerifyFailed(null);
-    mutateVerify(undefined, {
+    mutateVerify(added, {
       onSuccess: (result) => {
         setVerification(result);
+        if (added && result.missing.length === 0) {
+          toast.done(t("providers.aws.accounts.verified", { name: accountName(added) }));
+        }
         refresh();
       },
       onError: (error) => {
         if (isAuthError(error)) return;
         setVerification(null);
-        setVerifyFailed(verifyFailure(error));
+        setVerifyFailed(verifyFailure(error, added));
         refresh();
       },
     });
@@ -367,6 +401,23 @@ export default function AwsConnection({ access }: {
       onError: (error) => {
         if (isAuthError(error)) return;
         setDisconnectError(t("providers.aws.awsCouldNotBeDisconnectedTryAgain"));
+      },
+    });
+  }
+
+  function confirmRemoval(account: AwsAccount) {
+    setRemoveError("");
+    mutateRemoval(account, {
+      onSuccess: (connection) => {
+        setConnection(connection);
+        setRemoving(null);
+        setVerification((current) => (current?.accountId === account.accountId ? null : current));
+        setVerifyFailed(null);
+        toast.done(t("providers.aws.accounts.removed"));
+      },
+      onError: (error) => {
+        if (isAuthError(error)) return;
+        setRemoveError(t("providers.aws.accounts.removeFailed"));
       },
     });
   }
@@ -415,7 +466,10 @@ export default function AwsConnection({ access }: {
     );
   }
 
-  const { disconnected, running, schedule, latestRun } = connection;
+  const { accounts, disconnected, running, schedule, latestRun } = connection;
+  const several = accounts.length > 1;
+  // Access shows the account verified last, the connection's own until then.
+  const verified = accounts.find((account) => account.accountId === verification?.accountId) ?? accounts.at(0);
   const scheduleOn = schedule?.enabled ?? false;
   const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
   const runLabel = latestRun ? t("providers.common.runAgain") : t("providers.common.runNow");
@@ -448,7 +502,9 @@ export default function AwsConnection({ access }: {
   const connectionFacts: FactItem[] = [
     {
       label: t("providers.common.account"),
-      value: connection.accountId
+      value: several
+        ? t("providers.common.accountsCount", { count: accounts.length, amount: connectorCount(accounts.length) })
+        : connection.accountId
         ? <MachineText>{connection.accountId}</MachineText>
         : t("providers.common.notAvailable"),
     },
@@ -470,16 +526,15 @@ export default function AwsConnection({ access }: {
           ? <DateText value={schedule.nextRunAt} withTime />
           : t("providers.common.notScheduled"),
     },
-    {
-      label: t("providers.aws.regions"),
-      value: regionList(connection.regions),
-    },
+    // Each account has its own Regions, which its row names.
+    ...(several ? [] : [{ label: t("providers.aws.regions"), value: regionList(connection.regions) }]),
   ];
 
   const accessFacts: FactItem[] = [
+    ...(several && verified ? [{ label: t("providers.common.account"), value: accountName(verified) }] : []),
     {
       label: t("providers.common.role"),
-      value: connection.roleName ?? t("providers.aws.theServerSOwnCredentials"),
+      value: verified?.roleName ?? t("providers.aws.theServerSOwnCredentials"),
     },
     ...(verification && verification.missing.length === 0
       ? [{
@@ -500,7 +555,7 @@ export default function AwsConnection({ access }: {
     disconnected,
     verifyFailed,
     verification,
-    unreadRegions: latestRun?.unreadRegions ?? [],
+    accounts,
   });
 
   const overlays = (
@@ -529,6 +584,30 @@ export default function AwsConnection({ access }: {
           onConfirm={confirmDisconnect}
         />
       </OverlayPresence>
+      <OverlayPresence value={addingAccount}>
+        <AddAccountDrawer
+          access={access}
+          onClose={() => setAddingAccount(false)}
+          onAdded={(next) => {
+            setConnection(next);
+            setAddingAccount(false);
+            toast.done(t("providers.aws.accounts.added"));
+          }}
+        />
+      </OverlayPresence>
+      <OverlayPresence value={removing}>
+        {(account) => (
+          <ConfirmDialog
+            onClose={() => setRemoving(null)}
+            title={t("providers.aws.accounts.removeTitle", { name: accountName(account) })}
+            description={t("providers.aws.accounts.removeHint")}
+            actionLabel={t("providers.aws.accounts.remove")}
+            isBusy={removingAccount}
+            error={removeError || undefined}
+            onConfirm={() => confirmRemoval(account)}
+          />
+        )}
+      </OverlayPresence>
     </>
   );
 
@@ -541,6 +620,22 @@ export default function AwsConnection({ access }: {
       facts={<Facts placement="page" items={connectionFacts} />}
       overlays={overlays}
     >
+      <AccountsRegion
+        accounts={accounts}
+        disconnected={disconnected}
+        busy={verifying || removingAccount}
+        onAdd={() => {
+          toast.clearFailures();
+          setAddingAccount(true);
+        }}
+        onVerify={(account) => verify(account.addedAt ? account : null)}
+        onRemove={(account) => {
+          toast.clearFailures();
+          setRemoveError("");
+          setRemoving(account);
+        }}
+      />
+
       <ConnectorTestsRegion
         isDescriptionShown
         running={running}
@@ -551,19 +646,7 @@ export default function AwsConnection({ access }: {
           checkAction="always"
           showCheckExplanation
           running={false}
-          rows={connection.tests.map(({ ruleId, title, statement, latest }) => ({
-            ruleId,
-            title,
-            summary: statement,
-            coverageReasons: latest?.coverageReasons,
-            coverage: latest?.coverage === "partial" ? "partial" as const : null,
-            result: (latest?.outcome ?? "not_run") as CheckResult,
-            checkId: latest?.checkId ?? null,
-            checkedAt: latest ? latestRun?.finishedAt ?? null : null,
-            facts: latest?.unreadRegions.length
-              ? [`${t("providers.aws.notRead")} ${latest.unreadRegions.join(", ")}`]
-              : [],
-          }))}
+          rows={connection.tests.map((test) => testRow(test, connection))}
         />
       </ConnectorTestsRegion>
 
@@ -576,7 +659,7 @@ export default function AwsConnection({ access }: {
             variant="secondary"
             isLoading={verifying}
             isDisabled={verifying || disconnected}
-            onClick={verify}
+            onClick={() => verify(null)}
           />
         )}
       >

@@ -14,18 +14,39 @@ export type AwsConnection = components["schemas"]["AwsConnection"];
 export type AwsVerification = components["schemas"]["AwsVerification"];
 export type AwsNotCheckedPermission = components["schemas"]["AwsNotCheckedPermission"];
 export type AwsTest = components["schemas"]["AwsTest"];
+export type AwsAccount = components["schemas"]["AwsAccount"];
+export type NewAwsAccount = Omit<components["schemas"]["AwsAccountRequest"], "workspaceId" | "memberId">;
 
 export const AWS_PATH = "/api/connectors/aws";
 
 const outcomes = new Set(["passed", "failed", "insufficient_evidence", "not_applicable"]);
 const healthStates = new Set(["not_configured", "configured", "verified", "degraded", "revoked"]);
 
+const runFailures = new Set(["assume_role_failed", "account_mismatch", "regions_unreadable"]);
+
+function isCheck(value: unknown): boolean {
+  return value === null || (isRecord(value) && typeof value.checkId === "string"
+    && typeof value.outcome === "string" && outcomes.has(value.outcome) && isStringArray(value.unreadRegions));
+}
+
 function isTest(value: unknown): value is AwsTest {
-  if (!isRecord(value) || typeof value.ruleId !== "string" || typeof value.title !== "string"
-    || typeof value.statement !== "string") return false;
-  const latest = value.latest;
-  return latest === null || (isRecord(latest) && typeof latest.checkId === "string"
-    && typeof latest.outcome === "string" && outcomes.has(latest.outcome) && isStringArray(latest.unreadRegions));
+  return isRecord(value) && typeof value.ruleId === "string" && typeof value.title === "string"
+    && typeof value.statement === "string" && isCheck(value.latest)
+    && (value.result === null || (typeof value.result === "string" && outcomes.has(value.result)))
+    && Array.isArray(value.accounts)
+    && value.accounts.every((account) => isRecord(account) && isNonBlankString(account.accountId) && isCheck(account.check));
+}
+
+function isRun(value: unknown): boolean {
+  return value === null || (isRecord(value) && isTimestamp(value.finishedAt) && typeof value.complete === "boolean"
+    && isStringArray(value.unreadRegions)
+    && (value.failure === null || (typeof value.failure === "string" && runFailures.has(value.failure))));
+}
+
+function isAccount(value: unknown): value is AwsAccount {
+  return isRecord(value) && isNonBlankString(value.accountId) && isNullableString(value.name)
+    && isNullableString(value.roleName) && isStringArray(value.regions) && isNullableTimestamp(value.addedAt)
+    && isRun(value.latestRun);
 }
 
 function decodeConnection(payload: Record<string, unknown>): AwsConnection {
@@ -37,8 +58,8 @@ function decodeConnection(payload: Record<string, unknown>): AwsConnection {
     || !isNullableString(payload.roleName)
     || (schedule !== null && !(isRecord(schedule) && typeof schedule.intervalHours === "number"
       && typeof schedule.enabled === "boolean" && isNullableTimestamp(schedule.nextRunAt)))
-    || (latestRun !== null && !(isRecord(latestRun) && isTimestamp(latestRun.finishedAt)
-      && typeof latestRun.complete === "boolean" && isStringArray(latestRun.unreadRegions)))
+    || !isRun(latestRun)
+    || !Array.isArray(payload.accounts) || !payload.accounts.every(isAccount)
     || !Array.isArray(payload.tests) || !payload.tests.every(isTest)) {
     throw new Error("Invalid AWS connection");
   }
@@ -79,8 +100,25 @@ export async function loadAwsConnection(access: WorkspaceAccess, signal: AbortSi
   return decodeConnection(await requestControlPayload(AWS_PATH, access, { signal }) as Record<string, unknown>);
 }
 
-export async function verifyAwsConnection(access: WorkspaceAccess): Promise<AwsVerification> {
-  return decodeVerification(await post(access, `${AWS_PATH}/verify`, {}) as Record<string, unknown>);
+/** Verifies one connected account, the connection's own when none is named. */
+export async function verifyAwsConnection(access: WorkspaceAccess, accountId?: string): Promise<AwsVerification> {
+  return decodeVerification(await post(access, `${AWS_PATH}/verify`, { accountId }) as Record<string, unknown>);
+}
+
+/** Connects one more account; the server opens its role before it saves it. */
+export async function addAwsAccount(
+  access: WorkspaceAccess,
+  account: NewAwsAccount,
+  signal: AbortSignal,
+): Promise<AwsConnection> {
+  return decodeConnection(await post(access, `${AWS_PATH}/accounts`, account, signal) as Record<string, unknown>);
+}
+
+/** Stops reading an added account. */
+export async function removeAwsAccount(access: WorkspaceAccess, accountId: string): Promise<AwsConnection> {
+  return decodeConnection(await post(
+    access, `${AWS_PATH}/accounts/${encodeURIComponent(accountId)}/remove`, {},
+  ) as Record<string, unknown>);
 }
 
 /** Starts a run; the connection it answers shows the run in progress. */

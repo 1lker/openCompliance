@@ -295,20 +295,20 @@ For each account to add:
 
 1. Create the read-only role in that account as in [Create the role](#create-the-role). The trusted principal is the identity Open Compliance runs as, the same one the first role trusts: the IAM user of the saved access key, or the server's own role.
 2. Let that identity call `sts:AssumeRole` on the new role.
-3. An administrator connects the account with a name, the role ARN, the external ID and, if only some Regions count, the Regions. The account ID comes from the role ARN. An account is saved only when its role can be assumed.
+3. On the AWS page, under **Accounts**, choose **Add account** and enter a name, the role ARN, the external ID and, if only some Regions count, the Regions. The account ID comes from the role ARN. An account is saved only when its role can be assumed.
 
 Open Compliance stores no new credential for an added account. The external ID is not a secret; it is still never shown again, exported or logged, and it is deleted with the account.
 
 How results stay honest across accounts:
 
 - One run reads every account at the same time, within the same 180-second lease, and records each test once per account. The check names its account, for example **Production (AWS account 222233334444)**.
-- A test passes only when it passed in every connected account, or did not apply there. One failing account fails it. An account that could not be read, or has not been read yet, makes it insufficient evidence and is shown by name.
+- A test passes only when it passed in every connected account, or did not apply there. One failing account fails it. An account that could not be read, or has not been read yet, makes it insufficient evidence and is shown by name. The AWS page lists every account with the state of its last read.
 - The connection is **Connected** only when every account was read in full. One account that refuses its role makes the connection need attention; it never hides behind the others.
 - A custom test on AWS data judges the resources of every account together. It is insufficient evidence while one account was not read whole, and names that account.
 - An access review of AWS lists the IAM users of every account, and does not start when one account cannot be read.
 - An added account is read at the next poll, even while the schedule is off.
 
-Removing an account stops reading it. Its recorded evidence and history stay, its last results no longer count, its systems in **Assets** read **Not seen**, and an open task on one of its results can be closed without proof. The connection's own account is changed only in the AWS settings.
+**Remove account** in an account's row menu stops reading it. Its recorded evidence and history stay, its last results no longer count, its systems in **Assets** read **Not seen**, and an open task on one of its results can be closed without proof. The connection's own account is changed only in the AWS settings.
 
 [Test settings](#per-workspace-test-settings) and the password standard apply to every account of the workspace. A setting that names something in one account, such as `s3_backup_buckets`, is looked for in each of them. The [Prowler import](../connector-setup.md#import-a-prowler-report) still takes the reports of one account. Listing the accounts of an AWS Organization is not supported yet.
 
