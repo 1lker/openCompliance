@@ -2076,5 +2076,6 @@
     "stay": "Mantener la sesión iniciada"
   },
   "showMoreRows": "Mostrar {{value}} más",
-  "stepLate": "Con retraso"
+  "stepLate": "Con retraso",
+  "rowDetails": "Detalles"
 }

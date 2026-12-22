@@ -2036,5 +2036,6 @@
     "stay": "Stay signed in"
   },
   "showMoreRows": "Show {{value}} more",
-  "stepLate": "Late"
+  "stepLate": "Late",
+  "rowDetails": "Details"
 }

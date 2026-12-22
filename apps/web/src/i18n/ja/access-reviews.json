@@ -297,5 +297,13 @@
   "noMember": "一致するワークスペースメンバーなし",
   "decidedByPerson": "判定者: {{person}}",
   "highAccess": "高い権限",
-  "usualAccessHint": "注意点、高い権限、不足している情報はありません。Google Workspaceは特権管理者のみを報告するため、他の管理者ロールは表示されません。"
+  "usualAccessHint": "注意点、高い権限、不足している情報はありません。Google Workspaceは特権管理者のみを報告するため、他の管理者ロールは表示されません。",
+  "gapMfa_one": "{{systems}}はアカウントのMFA利用状況を報告していません。",
+  "gapMfa_other": "{{systems}}はアカウントのMFA利用状況を報告していません。",
+  "gapActivity_one": "{{systems}}はアカウントの最終利用日時を報告していません。",
+  "gapActivity_other": "{{systems}}はアカウントの最終利用日時を報告していません。",
+  "gapRole_one": "{{systems}}はアカウントのロールを報告していません。",
+  "gapRole_other": "{{systems}}はアカウントのロールを報告していません。",
+  "gapReach_one": "{{systems}}はロールやグループでできることを報告していません。",
+  "gapReach_other": "{{systems}}はロールやグループでできることを報告していません。"
 }

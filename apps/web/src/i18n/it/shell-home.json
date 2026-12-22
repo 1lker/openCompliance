@@ -2076,5 +2076,6 @@
     "stay": "Rimani connesso"
   },
   "showMoreRows": "Mostra altri {{value}}",
-  "stepLate": "In ritardo"
+  "stepLate": "In ritardo",
+  "rowDetails": "Dettagli"
 }

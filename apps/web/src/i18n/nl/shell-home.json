@@ -2036,5 +2036,6 @@
     "stay": "Ingelogd blijven"
   },
   "showMoreRows": "Nog {{value}} tonen",
-  "stepLate": "Te laat"
+  "stepLate": "Te laat",
+  "rowDetails": "Details"
 }
