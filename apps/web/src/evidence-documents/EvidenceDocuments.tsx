@@ -30,6 +30,7 @@ import {
   RegisterTable,
   RowSummary,
 } from "../ui/layout";
+import { PersonCell } from "../ui/layout/RowFacts";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { ServerCapabilityNotSetUp } from "../server-setup/ServerCapabilityNotSetUp";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
@@ -95,6 +96,7 @@ function DocumentList({ documents, selectedId, searchQuery, classification, page
       width: proportional(1, { minWidth: 0 }),
       renderCell: (document) => (
         <RowSummary wrapFacts
+          statusSize="none"
           title={(
             <DocumentTitleLink document={document} selectedId={selectedId} searchQuery={searchQuery} classification={classification}
               page={page} />
@@ -110,19 +112,27 @@ function DocumentList({ documents, selectedId, searchQuery, classification, page
           )}
           date={<DateText value={document.currentVersion.uploadedAt} />}
           columns={[
-            { key: "owner", size: "person", content: <bdi>{personInSentence(document.owner ?? document.ownerMemberId)}</bdi> },
+            { key: "owner", size: "person", content: <PersonCell person={document.owner ?? document.ownerMemberId} label={personInSentence(document.owner ?? document.ownerMemberId)} /> },
             { key: "classification", size: "short", content: classificationLabels[document.classification] },
-            { key: "file", size: "time", content: currentFile(document.currentVersion) },
-            { key: "uploaded", size: "date", content: <DateText value={document.currentVersion.uploadedAt} /> },
+            { key: "file", size: "detail", content: currentFile(document.currentVersion) },
+            { key: "uploaded", size: "person", content: <DateText value={document.currentVersion.uploadedAt} /> },
           ]}
         />
       ),
     },
   ];
 
+  const factHeaders = [
+    { key: "owner", label: t("evidence.owner") },
+    { key: "classification", label: t("evidence.classification") },
+    { key: "file", label: t("evidence.file") },
+    { key: "uploaded", label: t("evidence.uploadedColumn") },
+  ];
+
   return (
     <RegisterTable
       kind="records"
+      factHeaders={factHeaders}
       aria-label={t("evidence.documents")}
       data={documents}
       idKey="id"

@@ -43,6 +43,7 @@
 
 .oc-group-mark[data-tone="danger"] { color: var(--color-error); }
 .oc-group-mark[data-tone="attention"] { color: var(--color-warning); }
+.oc-group-mark[data-tone="gap"] { color: var(--oc-blue-11); }
 .oc-group-mark[data-tone="good"] { color: var(--color-success); }
 
 /* A row's kind, or the part of a record it opens, as an icon on a soft tile (WorkGlyph, RecordSections). */

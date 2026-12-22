@@ -1711,6 +1711,11 @@ textarea::placeholder {
   min-inline-size: 0;
 }
 
+/* Items with their own logo: more room between items than between a logo and its name. */
+.oc-token-list-spaced {
+  column-gap: var(--spacing-4);
+}
+
 .oc-inline-row-nowrap {
   flex-wrap: nowrap;
 }

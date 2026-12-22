@@ -42,7 +42,7 @@ import { Identifier } from "../ui/Identifier";
 import { truncateMiddle } from "../ui/truncate";
 import {
   Actions, ContentStack, DetailPane, DividerRows, Facts, InlineFacts, ListRow, MachineText, Notice, PageFailure,
-  PaneHeader, PaneProperties, RecordPages, Region, Rows, TimelineEntry,
+  PaneHeader, PaneColumns, RecordPages, Region, Rows, TimelineEntry,
 } from "../ui/layout";
 import { InfoDialog } from "../ui/overlay/Dialogs";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
@@ -553,8 +553,8 @@ export function CheckDetail({
           />
         )}
 
-        <PaneProperties>
-          <Facts>
+        <PaneColumns facts={(
+          <Facts placement="page">
           <CheckSourceFacts check={check} access={access} omitHealth={fixesSource} omitGaps={sourceGap !== null} />
           <MetadataListItem label={t("evidence.checked")}><DateText value={check.checkedAt} withTime /></MetadataListItem>
           {notDemo && effectiveRetentionDueAt && (
@@ -563,7 +563,8 @@ export function CheckDetail({
             </MetadataListItem>
           )}
           </Facts>
-        </PaneProperties>
+        )}
+        >
 
         {showConnectorRemediation && access && onAccessChange && (
           <ConnectorRemediation
@@ -704,6 +705,7 @@ export function CheckDetail({
             onAccessChange={onAccessChange}
           />
         )}
+        </PaneColumns>
       </DetailPane>
 
       <InfoDialog

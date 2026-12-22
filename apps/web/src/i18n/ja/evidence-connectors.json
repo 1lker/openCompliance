@@ -280,7 +280,6 @@
     "checksPages": "チェック一覧のページ",
     "newestChecks": "最新のチェック",
     "olderChecks": "以前のチェック",
-    "filterChecks": "チェックを絞り込み",
     "searchChecks": "チェックを検索",
     "noChecksOnThisPage": "このページにチェックはありません",
     "noChecksMatch": "一致するチェックはありません",
@@ -592,7 +591,9 @@
       "open": "プレビュー",
       "openVersion": "バージョン {{version}} をプレビュー",
       "close": "閉じる"
-    }
+    },
+    "source": "ソース",
+    "uploadedColumn": "アップロード日"
   },
   "connectors": {
     "checked": "チェック済み",
@@ -2013,7 +2014,11 @@
     "whichTestsCount": "カウントするテスト",
     "editConnection": "接続を編集",
     "connectionSaved": "保存しました。{{name}} がアカウントを再度読み取ります。",
-    "saveConnection": "接続を保存"
+    "saveConnection": "接続を保存",
+    "issue": "問題",
+    "neededToConnect": "接続に必要なもの",
+    "requirements": "要件",
+    "issueOrSetup": "問題または設定"
   },
   "providers": {
     "aws": {

@@ -7,7 +7,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { nonconformityHref } from "../internal-audits/route";
 import { formatDateTime } from "../ui/format";
-import { Actions, ContentStack, ListRow, PageFailure, ProseMeasure, Rows, TightStack } from "../ui/layout";
+import { Actions, ContentStack, InlineRow, ListRow, PageFailure, ProseMeasure, Rows, TightStack } from "../ui/layout";
 import { Person, personName, UnknownPerson, type PersonRecord, type PersonSecondary } from "../ui/Person";
 import { Region } from "../ui/Region";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -107,8 +107,12 @@ export function EngagementFeedbackSection({
               return (
                 <ListRow
                   key={entry.id}
-                  title={<FeedbackKindText kind={entry.kind} disposition={entry.disposition} />}
-                  status={turnState ? <FollowUpTurnStateText state={turnState} /> : undefined}
+                  title={(
+                    <InlineRow>
+                      <FeedbackKindText kind={entry.kind} disposition={entry.disposition} />
+                      {turnState && <FollowUpTurnStateText state={turnState} />}
+                    </InlineRow>
+                  )}
                   onActivate={targetThreadId ? () => onOpenFollowUp(targetThreadId) : undefined}
                   activateHint={targetThreadId ? auditT("viewThreadForSelectionLabel", { selectionLabel }) : undefined}
                   menu={(
@@ -130,6 +134,7 @@ export function EngagementFeedbackSection({
                       ]}
                     />
                   )}
+                  wrapMeta
                   metaTitle={metaTitle}
                   body={hasBody ? (
                     <ProseMeasure>

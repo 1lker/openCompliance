@@ -628,7 +628,10 @@
     "versionLabel": "Version",
     "openConnector": "Konnektor öffnen",
     "notNeeded": "Von Ihren Frameworks nicht benötigt",
-    "notCounted": "Zählt nicht"
+    "notCounted": "Zählt nicht",
+    "reason": "Grund",
+    "result": "Ergebnis",
+    "source": "Quelle"
   },
   "scope": {
     "noChecks": "Keine festgeschriebenen Prüfungen",

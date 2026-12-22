@@ -741,7 +741,7 @@ export default function EngagementRequests({ access, engagement, controls, locke
   return (
     <Region
       title={auditT("requests")}
-      isTitleHidden
+      isDescriptionShown
       headingId="engagement-requests-heading"
       level={2}
       description={operator
@@ -788,7 +788,7 @@ export default function EngagementRequests({ access, engagement, controls, locke
               {shown.map((request) => (
                 <ListRow
                   key={request.id}
-                  title={<><Text color="secondary" hasTabularNumbers>{requestLabel(request)}</Text> <bdi>{request.title}</bdi></>}
+                  title={<><bdi>{request.title}</bdi> <Text type="supporting" color="secondary" hasTabularNumbers>{requestLabel(request)}</Text></>}
                   // Under the Open filter a plain `Open` chip repeats the filter the operator sees (DESIGN.md 2.6 rule 1, product
                   // owner's choice, 17 Dec 2026); every other state there, and every state under All, keeps its chip.
                   status={operator && filter === "open" && request.state === "open" ? undefined : <AuditRequestStateText state={request.state} />}
@@ -796,7 +796,7 @@ export default function EngagementRequests({ access, engagement, controls, locke
                     <InlineFacts items={[
                       request.auditorDueOn ? <NeededBy date={request.auditorDueOn} state={request.dueState} size="supporting" /> : undefined,
                       operator && isActive(request)
-                        ? (request.owner ? <PersonNameText name={personName(request.owner)} /> : auditT("noOwner"))
+                        ? (request.owner ? <Person person={request.owner} inline /> : auditT("noOwner"))
                         : undefined,
                       request.controlTitle ?? undefined,
                       request.sampleLabel ?? undefined,

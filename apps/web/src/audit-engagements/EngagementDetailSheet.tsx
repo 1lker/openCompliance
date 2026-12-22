@@ -15,7 +15,6 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { useAnnounce } from "@astryxdesign/core/hooks";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
-import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -1180,7 +1179,7 @@ export function EngagementDetailSheet({
 
   const facts = (
     <Facts placement="page">
-      <MetadataListItem label={auditT("auditType")}>
+      <MetadataListItem label={auditT("auditType")} icon={<Icon icon="oc:audits" size="sm" color="secondary" />}>
         {isAuditTypeStated(engagement.assuranceType)
           ? <Text>{assuranceLabel(engagement.assuranceType)}</Text>
           : operator && !locked
@@ -1195,21 +1194,21 @@ export function EngagementDetailSheet({
             : <Text color="secondary">{auditT("notSet")}</Text>}
       </MetadataListItem>
       {engagement.asOfOn ? (
-        <MetadataListItem label={auditT("asOfUTC")}>
+        <MetadataListItem label={auditT("asOfUTC")} icon={<Icon icon="oc:factDate" size="sm" color="secondary" />}>
           <DateText value={engagement.asOfOn} />
         </MetadataListItem>
       ) : (
-        <MetadataListItem label={auditT("periodUTC")}>
+        <MetadataListItem label={auditT("periodUTC")} icon={<Icon icon="oc:factDate" size="sm" color="secondary" />}>
           <Text hasTabularNumbers>
             <DateText value={engagement.periodFrom} /> – <DateText value={dayBefore(engagement.periodUntil)} />
           </Text>
         </MetadataListItem>
       )}
-      <MetadataListItem label={auditT("access")}>
+      <MetadataListItem label={auditT("access")} icon={<Icon icon="oc:locked" size="sm" color="secondary" />}>
         <Text hasTabularNumbers><AccessWindowText engagement={engagement} /></Text>
       </MetadataListItem>
       {engagement.frameworkPack && (
-        <MetadataListItem label={auditT("framework")}>
+        <MetadataListItem label={auditT("framework")} icon={<Icon icon="oc:frameworks" size="sm" color="secondary" />}>
           <TightStack>
             <Mark kind="framework" id={engagement.frameworkPack.framework} inline>
               <Text>{auditT("valueEditionEdition", { value: frameworkName(engagement.frameworkPack), edition: engagement.frameworkPack.edition })}</Text>
@@ -1224,7 +1223,7 @@ export function EngagementDetailSheet({
         </MetadataListItem>
       )}
       {engagement.auditorFirm && (
-        <MetadataListItem label={auditT("auditorFirm")}>
+        <MetadataListItem label={auditT("auditorFirm")} icon={<Icon icon="oc:workspace" size="sm" color="secondary" />}>
           <Text>{engagement.auditorFirm}</Text>
         </MetadataListItem>
       )}
@@ -2053,7 +2052,7 @@ export function EngagementDetailSheet({
             title={auditT("selectedEvidenceSelectedEvidenceCount", { selectedEvidenceCount: inlineCount(selectedEvidenceCount) })}
             headingId="selected-evidence-heading"
             level={2}
-            isTitleHidden={!hasReviewSummary || Boolean(addEvidence)}
+            isTitleHidden={!hasReviewSummary && !addEvidence}
             isFocusTarget
             actions={addEvidence}
           >
@@ -2119,12 +2118,7 @@ export function EngagementDetailSheet({
                       : [];
                     const firstOpenFollowUp = itemOpenFollowUps[0];
                     const supportingItems = [
-                      itemDisposition ? (
-                        <DispositionText
-                          key="disposition"
-                          disposition={itemDisposition.disposition}
-                        />
-                      ) : false,
+                      selected ? auditT("selected") : false,
                       firstOpenFollowUp ? (
                         <TextLink
                           key="follow-up"
@@ -2169,52 +2163,36 @@ export function EngagementDetailSheet({
                       : isWithdrawn && selection.withdrawnReason
                         ? auditT("reasonWithdrawnReason", { withdrawnReason: selection.withdrawnReason })
                         : null;
-                    const hasDetails = supportingItems.length > 0 || bodyLine !== null;
                     return (
-                      <ListItem
+                      <ListRow
                         key={key}
-                        label={hideReviewerOpen ? (
-                          <Text>{label}</Text>
-                        ) : (
-                          <Link
-                            href={engagementHref({ ...register, engagementId: engagement.id, section: "evidence", item: selection })}
-                            aria-current={selected ? "true" : undefined}
-                            onClick={(event) => {
-                              if (!isPlainLinkClick(event)) return;
-                              event.preventDefault();
-                              inspectPinnedSelection(selection);
+                        title={label}
+                        isCurrent={selected}
+                        href={hideReviewerOpen
+                          ? undefined
+                          : engagementHref({ ...register, engagementId: engagement.id, section: "evidence", item: selection })}
+                        onActivate={hideReviewerOpen ? undefined : () => inspectPinnedSelection(selection)}
+                        status={itemDisposition ? <DispositionText disposition={itemDisposition.disposition} /> : undefined}
+                        wrapMeta
+                        meta={supportingItems.length > 0 ? <InlineFacts items={supportingItems} /> : undefined}
+                        body={bodyLine ? <Text color="secondary">{bodyLine}</Text> : undefined}
+                        keepsMenuSlot={canManageProgram && !locked}
+                        menu={showWithdrawMenu ? (
+                          <MoreMenu
+                            ref={(el) => {
+                              if (el) selectionMenuRefs.current.set(key, el);
+                              else selectionMenuRefs.current.delete(key);
                             }}
-                          >
-                            {label}
-                          </Link>
-                        )}
-                        description={hasDetails ? (
-                          <TightStack>
-                            {supportingItems.length > 0 && <InlineFacts items={supportingItems} />}
-                            {bodyLine && <Text color="secondary">{bodyLine}</Text>}
-                          </TightStack>
-                        ) : undefined}
-                        endContent={(selected || showWithdrawMenu) ? (
-                          <InlineRow>
-                            {selected && <Text type="supporting" color="secondary">{auditT("selected")}</Text>}
-                            {showWithdrawMenu && (
-                              <MoreMenu
-                                ref={(el) => {
-                                  if (el) selectionMenuRefs.current.set(key, el);
-                                  else selectionMenuRefs.current.delete(key);
-                                }}
-                                label={auditT("moreActionsForLabel", { label })}
-                                alignment="end"
-                                items={[
-                                  {
-                                    label: auditT("withdrawAccess2"),
-                                    variant: "destructive",
-                                    onClick: () => openWithdrawSelection(selection),
-                                  },
-                                ]}
-                              />
-                            )}
-                          </InlineRow>
+                            label={auditT("moreActionsForLabel", { label })}
+                            alignment="end"
+                            items={[
+                              {
+                                label: auditT("withdrawAccess2"),
+                                variant: "destructive",
+                                onClick: () => openWithdrawSelection(selection),
+                              },
+                            ]}
+                          />
                         ) : undefined}
                       />
                     );

@@ -29,7 +29,7 @@ import type {
   SelectedNonconformity,
 } from "../internal-audits/types";
 import { DateText } from "../ui/DateText";
-import { ContentStack, DividerRows, InlineFacts, InlineRow, ProseMeasure, Rows, TightStack } from "../ui/layout";
+import { ContentStack, DividerRows, InlineFacts, InlineRow, ProseMeasure, Rows, RowSummary, TightStack } from "../ui/layout";
 import { personName } from "../ui/personName";
 import { Region } from "../ui/Region";
 import { WrittenText } from "../ui/WrittenText";
@@ -59,12 +59,10 @@ function PinnedAudit({
   return (
     <ContentStack>
       <TightStack>
-        <InlineRow>
-          <Link href={internalAuditHref(audit.id, { revision: audit.revision, engagementId })}>
-            {audit.title}
-          </Link>
-          <AuditStatusText status={audit.status} />
-        </InlineRow>
+        <RowSummary
+          title={<Link href={internalAuditHref(audit.id, { revision: audit.revision, engagementId })} color="inherit" weight="semibold">{audit.title}</Link>}
+          status={<AuditStatusText status={audit.status} />}
+        />
         <InlineFacts
           items={[
             auditT("revisionRevision", { revision: inlineCount(audit.revision) }),
@@ -127,12 +125,10 @@ function PinnedReview({
   return (
     <ContentStack>
       <TightStack>
-        <InlineRow>
-          <Link href={managementReviewHref(review.id, { revision: review.revision, engagementId })}>
-            {review.title}
-          </Link>
-          <ReviewStatusText status={review.status} />
-        </InlineRow>
+        <RowSummary
+          title={<Link href={managementReviewHref(review.id, { revision: review.revision, engagementId })} color="inherit" weight="semibold">{review.title}</Link>}
+          status={<ReviewStatusText status={review.status} />}
+        />
         <InlineFacts
           items={[
             auditT("revisionRevision", { revision: inlineCount(review.revision) }),
@@ -201,12 +197,10 @@ function PinnedNonconformity({
   return (
     <ContentStack>
       <TightStack>
-        <InlineRow>
-          <Link href={nonconformityHref(nc.id, { revision: nc.revision, engagementId })}>
-            {nc.title}
-          </Link>
-          <NonconformityStatusText status={nc.status} />
-        </InlineRow>
+        <RowSummary
+          title={<Link href={nonconformityHref(nc.id, { revision: nc.revision, engagementId })} color="inherit" weight="semibold">{nc.title}</Link>}
+          status={<NonconformityStatusText status={nc.status} />}
+        />
         <InlineFacts
           items={[
             auditT("revisionRevision", { revision: inlineCount(nc.revision) }),

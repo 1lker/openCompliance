@@ -11,7 +11,7 @@ import {
 } from "../connectors/providerDisplay";
 import { reconnectsOnOwnScreen, type Connector, type ConnectorProvider } from "../connectors/transport";
 import type { ConnectorRow } from "../connectors/useConnectorRows";
-import { CatalogueCard, EmptyState, InlineRow, Region, TileGrid } from "../ui/layout";
+import { CatalogueCard, EmptyState, FilterBar, InlineRow, Region, TileGrid } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 
 // The inventory names the selected scope (often just "Account"). Describe the evidence within it.
@@ -92,8 +92,10 @@ export function ConnectorCatalogue(props: Props) {
 
   return (
     <Region title={t("connectors.availableConnectors")} actions={(
-      <TextInput label={t("connectors.searchConnectors")} isLabelHidden placeholder={t("connectors.searchConnectors")} startIcon="search"
-        hasClear value={query} onChange={(value) => onFilter(value, category)} />
+      <FilterBar label={t("connectors.searchConnectors")}>
+        <TextInput label={t("connectors.searchConnectors")} isLabelHidden placeholder={t("connectors.searchConnectors")} startIcon="search"
+          hasClear value={query} onChange={(value) => onFilter(value, category)} />
+      </FilterBar>
     )}>
       <InlineRow role="group" aria-label={t("connectors.connectorCategories")}>
         {CONNECTOR_CATEGORY_ORDER.map((key) => (

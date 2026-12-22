@@ -3,10 +3,12 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { Link } from "@astryxdesign/core/Link";
 import { Selector } from "@astryxdesign/core/Selector";
+import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useCallback, useEffect, useRef, useState, type MutableRefObject, type Ref } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import {
   isCheckStatus,
   isConnectorProvider,
@@ -24,10 +26,12 @@ import { Identifier } from "../ui/Identifier";
 import { isSharedByAll } from "../ui/listDisplay";
 import { identifierEnding } from "../ui/truncate";
 import { Mark } from "../ui/marks/Mark";
-import { Actions, ContentStack, FilterBar, InlineFacts, InlineRow, ListRow, NarrowFilters, Rows, RowSection, RowSections } from "../ui/layout";
+import { Actions, ContentStack, FilterBar, InlineFacts, InlineRow, NarrowFilters, RegisterTable, RowSection, RowSections, RowSummary } from "../ui/layout";
+import { GroupMark, type GroupTone } from "../ui/layout/GroupMark";
 import type { PageGroups } from "../ui/layout/GroupedRegister";
+import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { useIsNarrow } from "../ui/breakpoints";
-import { CHECK_RESULT_FORMS, CheckResultBadge, CheckResultText } from "../ui/status/CheckResultBadge";
+import { CHECK_RESULT_FORMS, CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { clearReturnFocus, pendingReturnFocus } from "./returnFocus";
 import {
   EMPTY_EVIDENCE_FILTERS,
@@ -69,47 +73,35 @@ function providersWithMultipleAccounts(checks: CheckSummary[]) {
     .map(([provider]) => provider));
 }
 
-/** What the check search shares with the filters on the tabs row: the typed search and how to stop its pending commit. */
-export type CheckSearchBridge = { draft: () => string; cancel: () => void };
+/** A check's title after its source's logo; a script's own check has none. */
+function CheckTitle({ check, children }: { check: CheckSummary; children: ReactNode }) {
+  return check.provider
+    ? <Mark kind="connector" id={check.provider} label={providerDisplay[check.provider].label}>{children}</Mark>
+    : children;
+}
 
-export function CheckTable({
-  checks,
-  groups,
-  resultCounts,
-  cursor,
-  selectedId,
-  filters = EMPTY_EVIDENCE_FILTERS,
-  newestHref,
-  olderHref,
-  selectedLinkRef,
-  detailShown,
-  searchBridge,
-  onSelect,
-  onFiltersChange,
-}: {
-  checks: CheckSummary[];
-  groups: PageGroups<CheckSummary>;
-  resultCounts?: CheckPage["resultCounts"];
+/** The mark each result group's heading carries, the one its rows' chips have. */
+const RESULT_TONES: Record<CheckStatus, GroupTone> = {
+  failed: "danger",
+  insufficient_evidence: "gap",
+  passed: "good",
+  not_applicable: "idle",
+};
+
+export type CheckSearch = ReturnType<typeof useCheckSearch>;
+
+/**
+ * The Checks search, typed in the tabs row and read by the list: the draft waits a moment before it reaches the URL,
+ * and Back, a filter or an opened check settles it first.
+ */
+export function useCheckSearch({ cursor, filters, active, onFiltersChange }: {
   cursor: CheckCursor | null;
-  selectedId: string;
-  /** The active URL filters for the Checks list. */
-  filters?: EvidenceFilters;
-  /** The first page, shown only while a later page is open. */
-  newestHref?: string;
-  /** The page after this one, shown only while one exists. */
-  olderHref?: string;
-  selectedLinkRef: Ref<HTMLAnchorElement>;
-  /** True while the open check's pane (`#check-detail`) is on the page, so a row may name it as what it controls. */
-  detailShown: boolean;
-  /** Filled with this list's search, so `CheckFilters` keeps a typed search when it changes a filter. */
-  searchBridge?: MutableRefObject<CheckSearchBridge | null>;
-  onSelect: (check: CheckSummary) => void;
+  filters: EvidenceFilters;
+  /** False while a check's own page replaces the list. */
+  active: boolean;
   onFiltersChange?: (filters: EvidenceFilters, options?: { replace?: boolean }) => void;
 }) {
-  const { t } = useTranslation("evidence-connectors");
   const pageSearch = evidencePageSearch(cursor, filters);
-  const hasFilters = hasActiveEvidenceFilters(filters);
-
   const [searchDraft, setSearchDraft] = useState(filters.q);
   const lastCommittedQRef = useRef(filters.q.trim());
   const debounceTimerRef = useRef<number | null>(null);
@@ -119,37 +111,6 @@ export function CheckTable({
   filtersRef.current = filters;
   const onFiltersChangeRef = useRef(onFiltersChange);
   onFiltersChangeRef.current = onFiltersChange;
-  const selectedElRef = useRef<HTMLAnchorElement | null>(null);
-  const attachSelectedRef = useCallback((node: HTMLAnchorElement | null) => {
-    selectedElRef.current = node;
-    if (typeof selectedLinkRef === "function") {
-      selectedLinkRef(node);
-    } else if (selectedLinkRef && "current" in selectedLinkRef) {
-      (selectedLinkRef as { current: HTMLAnchorElement | null }).current = node;
-    }
-  }, [selectedLinkRef]);
-
-  useEffect(() => {
-    if (!selectedId) return;
-    const node = selectedElRef.current;
-    if (!node) return;
-    let container: HTMLElement | null = node.parentElement;
-    while (container && container !== document.documentElement) {
-      const style = window.getComputedStyle(container);
-      if ((style.overflowY === "auto" || style.overflowY === "scroll") && container.scrollHeight > container.clientHeight) {
-        break;
-      }
-      container = container.parentElement;
-    }
-    if (!container || container === document.documentElement) return;
-    const rowRect = node.getBoundingClientRect();
-    const paneRect = container.getBoundingClientRect();
-    if (rowRect.top < paneRect.top) {
-      container.scrollTop -= paneRect.top - rowRect.top;
-    } else if (rowRect.bottom > paneRect.bottom) {
-      container.scrollTop += rowRect.bottom - paneRect.bottom;
-    }
-  }, [selectedId]);
 
   const cancelPendingSearch = useCallback(() => {
     if (debounceTimerRef.current !== null) {
@@ -158,19 +119,11 @@ export function CheckTable({
     }
   }, []);
 
-  useEffect(() => () => {
-    cancelPendingSearch();
-  }, [cancelPendingSearch]);
-
-  const searchDraftRef = useRef(searchDraft);
-  searchDraftRef.current = searchDraft;
+  // A search still being typed must not land once the list has given way to a check's own page.
   useEffect(() => {
-    if (!searchBridge) return;
-    searchBridge.current = { draft: () => searchDraftRef.current, cancel: cancelPendingSearch };
-    return () => {
-      searchBridge.current = null;
-    };
-  }, [searchBridge, cancelPendingSearch]);
+    if (!active) return;
+    return cancelPendingSearch;
+  }, [active, cancelPendingSearch]);
 
   useEffect(() => {
     const onPopState = () => {
@@ -228,7 +181,20 @@ export function CheckTable({
     }, SEARCH_DEBOUNCE_MS);
   }, [cancelPendingSearch, commitSearch]);
 
-  function handleClearFilters() {
+  /** Commits the typed search at once, on Enter. */
+  function submit() {
+    cancelPendingSearch();
+    commitSearch(searchDraft);
+  }
+
+  /** Puts the committed search back in the field when a row opens before the typed one was sent. */
+  function discardPending() {
+    if (debounceTimerRef.current === null) return;
+    cancelPendingSearch();
+    setSearchDraft(filters.q);
+  }
+
+  function clearAll() {
     cancelPendingSearch();
     lastCommittedQRef.current = "";
     setSearchDraft("");
@@ -238,6 +204,77 @@ export function CheckTable({
     onFiltersChange?.(EMPTY_EVIDENCE_FILTERS);
   }
 
+  return { draft: searchDraft, onChange: handleSearchChange, submit, cancel: cancelPendingSearch, discardPending, clearAll };
+}
+
+export function CheckTable({
+  checks,
+  groups,
+  resultCounts,
+  cursor,
+  selectedId,
+  filters = EMPTY_EVIDENCE_FILTERS,
+  newestHref,
+  olderHref,
+  selectedLinkRef,
+  detailShown,
+  onSelect,
+  onClearFilters,
+}: {
+  checks: CheckSummary[];
+  groups: PageGroups<CheckSummary>;
+  resultCounts?: CheckPage["resultCounts"];
+  cursor: CheckCursor | null;
+  selectedId: string;
+  /** The active URL filters for the Checks list. */
+  filters?: EvidenceFilters;
+  /** The first page, shown only while a later page is open. */
+  newestHref?: string;
+  /** The page after this one, shown only while one exists. */
+  olderHref?: string;
+  selectedLinkRef: Ref<HTMLAnchorElement>;
+  /** True while the open check's pane (`#check-detail`) is on the page, so a row may name it as what it controls. */
+  detailShown: boolean;
+  onSelect: (check: CheckSummary) => void;
+  /** Clears the search and every filter; absent where the list cannot be filtered. */
+  onClearFilters?: () => void;
+}) {
+  const { t } = useTranslation("evidence-connectors");
+  const pageSearch = evidencePageSearch(cursor, filters);
+  const hasFilters = hasActiveEvidenceFilters(filters);
+
+  const selectedElRef = useRef<HTMLAnchorElement | null>(null);
+  const attachSelectedRef = useCallback((node: HTMLAnchorElement | null) => {
+    selectedElRef.current = node;
+    if (typeof selectedLinkRef === "function") {
+      selectedLinkRef(node);
+    } else if (selectedLinkRef && "current" in selectedLinkRef) {
+      (selectedLinkRef as { current: HTMLAnchorElement | null }).current = node;
+    }
+  }, [selectedLinkRef]);
+
+  useEffect(() => {
+    if (!selectedId) return;
+    const node = selectedElRef.current;
+    if (!node) return;
+    let container: HTMLElement | null = node.parentElement;
+    while (container && container !== document.documentElement) {
+      const style = window.getComputedStyle(container);
+      if ((style.overflowY === "auto" || style.overflowY === "scroll") && container.scrollHeight > container.clientHeight) {
+        break;
+      }
+      container = container.parentElement;
+    }
+    if (!container || container === document.documentElement) return;
+    const rowRect = node.getBoundingClientRect();
+    const paneRect = container.getBoundingClientRect();
+    if (rowRect.top < paneRect.top) {
+      container.scrollTop -= paneRect.top - rowRect.top;
+    } else if (rowRect.bottom > paneRect.bottom) {
+      container.scrollTop += rowRect.bottom - paneRect.bottom;
+    }
+  }, [selectedId]);
+
   const returnFocusId = pendingReturnFocus();
 
   function focusReturnRow(node: HTMLAnchorElement | null) {
@@ -246,7 +283,11 @@ export function CheckTable({
     node.focus();
   }
 
+  const narrow = useIsNarrow();
   const multipleAccounts = providersWithMultipleAccounts(checks);
+
+  // Every group keeps one status width, so the columns line up under the names that stand over the first group.
+  const hasLongStatus = checks.some((check) => check.status === "insufficient_evidence");
 
   function renderRow(check: CheckSummary) {
     const selected = check.id === selectedId;
@@ -260,41 +301,62 @@ export function CheckTable({
     const label = check.selfReported
       ? t("evidence.rowTitle", { title: check.title, subject, source: t("evidence.selfReported") })
       : showSubject ? t("evidence.rowTitleSimple", { title: check.title, subject }) : check.title;
+    // The source's own name stands where one account makes the subject the same on every row; a wide list says it in words.
+    const subjectFact = accountId
+      ? <Identifier key="subject" value={accountId} label={t("evidence.subject")} isShort />
+      : showSubject ? <bdi key="subject">{subject}</bdi> : undefined;
+    const selfReported = check.selfReported ? t("evidence.selfReported") : undefined;
+    const result = <CheckResultBadge key="result" result={check.status} size="supporting" />;
+    const checked = <DateText key="checked" value={check.checkedAt} />;
+    const provider = check.provider ? providerDisplay[check.provider].label : undefined;
     return (
-      <ListRow
-        key={check.id}
-        // One line, as in Linear: the source's logo leads the title; what was checked, when, and the result end the
-        // line. Below 640 px the row's end slot drops under the title by itself, and the badge can wrap in full.
-        title={check.provider ? <Mark kind="connector" id={check.provider} label={providerDisplay[check.provider].label}>{check.title}</Mark> : check.title}
-        status={(
-          <InlineRow>
-            <InlineFacts
-              items={[
-                accountId
-                  ? <Identifier key="subject" value={accountId} label={t("evidence.subject")} isShort />
-                  : showSubject && <bdi key="subject">{subject}</bdi>,
-                // A self-reported check says so in place of its date, which the open check shows.
-                check.selfReported ? t("evidence.selfReported") : <DateText key="checked" value={check.checkedAt} />,
-              ]}
-            />
-            <CheckResultBadge result={check.status} size="supporting" />
-          </InlineRow>
+      <RowSummary
+        title={(
+          <CheckTitle check={check}>
+            <Link
+              ref={selected ? attachSelectedRef : check.id === returnFocusId ? focusReturnRow : undefined}
+              href={hrefForViewSearch(openCheckSearch(pageSearch, check))}
+              color="inherit"
+              label={label}
+              aria-current={selected ? "true" : undefined}
+              aria-controls={detailShown ? "check-detail" : undefined}
+              onClick={(event) => {
+                if (!isPlainLinkClick(event)) return;
+                event.preventDefault();
+                event.currentTarget.focus();
+                onSelect(check);
+              }}
+            >
+              {check.title}
+            </Link>
+          </CheckTitle>
         )}
-        href={hrefForViewSearch(openCheckSearch(pageSearch, check))}
-        activateLabel={label}
-        isCurrent={selected}
-        triggerRef={selected ? attachSelectedRef : check.id === returnFocusId ? focusReturnRow : undefined}
-        controls={detailShown ? "check-detail" : undefined}
-        onActivate={() => {
-          if (debounceTimerRef.current !== null) {
-            cancelPendingSearch();
-            setSearchDraft(filters.q);
-          }
-          onSelect(check);
-        }}
+        status={narrow ? undefined : result}
+        statusSize={hasLongStatus ? "long" : undefined}
+        factsUnderTitle
+        // A phone keeps the result, source and date on one line under the title.
+        meta={<InlineFacts items={narrow ? [result, subjectFact ?? provider, selfReported, checked] : [subjectFact ?? provider, selfReported]} />}
+        date={narrow ? undefined : checked}
+        columns={[
+          { key: "source", size: "detail", content: <InlineFacts items={[subjectFact ?? provider, selfReported]} /> },
+          { key: "checked", size: "person", content: checked },
+        ]}
       />
     );
   }
+
+  const columns: TableColumn<CheckSummary>[] = [{
+    key: "check",
+    header: t("evidence.check"),
+    width: proportional(1, { minWidth: 0 }),
+    renderCell: renderRow,
+  }];
+  const factHeaders = [
+    { key: "source", label: t("evidence.source") },
+    { key: "checked", label: t("evidence.checked") },
+    { key: "status", label: t("evidence.result") },
+  ];
+  const firstOpen = groups.sections.find((section) => section.open);
 
   const footer = (
     <InlineRow justify="between">
@@ -312,28 +374,6 @@ export function CheckTable({
 
   return (
     <ContentStack as="section" id="checks-heading" tabIndex={-1} aria-label={t("evidence.checks")}>
-      {onFiltersChange && (
-        <FilterBar label={t("evidence.filterChecks")}>
-          <TextInput
-            label={t("evidence.searchChecks")}
-            isLabelHidden
-            type="search"
-            enterKeyHint="search"
-            startIcon="search"
-            placeholder={t("evidence.searchChecks")}
-            hasClear
-            value={searchDraft}
-            onChange={handleSearchChange}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") {
-                event.preventDefault();
-                cancelPendingSearch();
-                commitSearch(searchDraft);
-              }
-            }}
-          />
-        </FilterBar>
-      )}
       {checks.length === 0 ? (
         <EmptyState
           isCompact
@@ -344,11 +384,11 @@ export function CheckTable({
             : t("evidence.tryAnotherSearchOrClearTheActive")}
           actions={newestHref ? (
             <Button label={t("evidence.newestChecks")} href={newestHref} variant="secondary" />
-          ) : onFiltersChange && hasFilters ? (
+          ) : onClearFilters && hasFilters ? (
             <Button
               label={t("evidence.clearFilters")}
               variant="secondary"
-              onClick={handleClearFilters}
+              onClick={onClearFilters}
             />
           ) : undefined}
         />
@@ -360,12 +400,22 @@ export function CheckTable({
               return (
                 <RowSection
                   key={key}
-                  label={<CheckResultText result={result} />}
+                  label={CHECK_RESULT_FORMS[result].label}
+                  mark={<GroupMark tone={RESULT_TONES[result]} />}
                   count={resultCounts?.[result]}
                   isOpen={open}
                   onOpenChange={(isOpen) => groups.toggle(key, isOpen)}
                 >
-                  <Rows aria-label={CHECK_RESULT_FORMS[result].label}>{rows.map(renderRow)}</Rows>
+                  <RegisterTable
+                    kind="records"
+                    aria-label={CHECK_RESULT_FORMS[result].label}
+                    data={rows}
+                    idKey="id"
+                    columns={columns}
+                    isOneColumnList
+                    // The column names stand once, over the first open group.
+                    factHeaders={key === firstOpen?.key ? factHeaders : undefined}
+                  />
                 </RowSection>
               );
             })}
@@ -378,20 +428,20 @@ export function CheckTable({
 }
 
 /**
- * The Checks list's quiet filters, on the right of the Evidence tabs row: result, connector, and Clear filters while
- * any is active. Changing one keeps what is typed in the list's search.
+ * The Checks list's search and quiet filters, on the right of the Evidence tabs row: result, connector, runs, and
+ * Clear filters while any is active. Changing one keeps what is typed in the search.
  */
 export function CheckFilters({
   cursor,
   filters,
   checksCount,
-  searchBridge,
+  search,
   onFiltersChange,
 }: {
   cursor: CheckCursor | null;
   filters: EvidenceFilters;
   checksCount: number;
-  searchBridge: MutableRefObject<CheckSearchBridge | null>;
+  search: CheckSearch;
   onFiltersChange: (filters: EvidenceFilters) => void;
 }) {
   const { t } = useTranslation("evidence-connectors");
@@ -404,10 +454,8 @@ export function CheckFilters({
   }
 
   function commitDiscreteFilter(patch: Partial<Pick<EvidenceFilters, "result" | "provider" | "latest">>) {
-    const bridge = searchBridge.current;
-    bridge?.cancel();
-    const draft = bridge ? bridge.draft() : filters.q;
-    commit({ ...filters, ...patch, q: draft.replace(/\0/g, "").trim() });
+    search.cancel();
+    commit({ ...filters, ...patch, q: search.draft.replace(/\0/g, "").trim() });
   }
 
   const narrow = useIsNarrow();
@@ -445,7 +493,23 @@ export function CheckFilters({
   );
 
   return (
-    <FilterBar label={t("evidence.filterChecksByResultAndConnector")}>
+    <FilterBar label={t("evidence.filterChecksByResultAndConnector")} wrapBeforeFolding>
+      <TextInput
+        label={t("evidence.searchChecks")}
+        isLabelHidden
+        type="search"
+        enterKeyHint="search"
+        startIcon="search"
+        placeholder={t("evidence.searchChecks")}
+        hasClear
+        value={search.draft}
+        onChange={search.onChange}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter") return;
+          event.preventDefault();
+          search.submit();
+        }}
+      />
       {narrow ? (
         // Below 40rem the facets sit behind one "Filters" button, as the controls register's do.
         <NarrowFilters activeCount={(filters.result ? 1 : 0) + (filters.provider ? 1 : 0) + (filters.latest ? 1 : 0)}>{facets}</NarrowFilters>
@@ -455,10 +519,7 @@ export function CheckFilters({
           label={t("evidence.clearFilters")}
           variant="ghost"
           icon={<Icon icon="close" />}
-          onClick={() => {
-            searchBridge.current?.cancel();
-            commit(EMPTY_EVIDENCE_FILTERS);
-          }}
+          onClick={search.clearAll}
         />
       )}
     </FilterBar>

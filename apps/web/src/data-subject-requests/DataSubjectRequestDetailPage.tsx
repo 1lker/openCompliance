@@ -1,5 +1,6 @@
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
+import { Icon } from "@astryxdesign/core/Icon";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -399,23 +400,23 @@ export function DataSubjectRequestDetailPage({
       ) : undefined}
       facts={(
         <Facts placement="page" aria-label={t("dsr.summaryFacts")}>
-          <MetadataListItem label={t("dsr.status")}>
+          <MetadataListItem label={t("dsr.status")} icon={<Icon icon="oc:active" size="sm" color="secondary" />}>
             <DsrQueueStateText state={request.queueState} clockPaused={request.clockPaused} />
           </MetadataListItem>
-          <MetadataListItem label={t("dsr.requestType")}>
+          <MetadataListItem label={t("dsr.requestType")} icon={<Icon icon="oc:tasks" size="sm" color="secondary" />}>
             <Text>{formatRightTypes(request.requestTypes)}</Text>
           </MetadataListItem>
-          <MetadataListItem label={t("dsr.statutoryDeadline")}>
+          <MetadataListItem label={t("dsr.statutoryDeadline")} icon={<Icon icon="oc:factDate" size="sm" color="secondary" />}>
             <DsrDeadlineText request={request} />
           </MetadataListItem>
-          <MetadataListItem label={t("dsr.identityVerification")}>
+          <MetadataListItem label={t("dsr.identityVerification")} icon={<Icon icon="oc:markDirectory" size="sm" color="secondary" />}>
             <DsrVerificationText
               status={request.identityVerificationStatus}
               closed={closed}
               detail={request.identityVerifiedOn ? <DateText value={request.identityVerifiedOn} /> : undefined}
             />
           </MetadataListItem>
-          <MetadataListItem label={t("dsr.owner")}>
+          <MetadataListItem label={t("dsr.owner")} icon={<Icon icon="oc:factOwner" size="sm" color="secondary" />}>
             <OwnerField
               access={access}
               owner={request.owner}

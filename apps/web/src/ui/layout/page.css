@@ -92,9 +92,10 @@
 
 /*
  * The search: the same box, a soft fill and no edge, its leading search icon. Astryx draws a field's edge in
- * `--color-border-emphasized`, so it is transparent here.
+ * `--color-border-control`, so it is transparent here.
  */
 .oc-filter-bar div:has(> input:is([type="search"], [type="text"], [enterkeyhint="search"])) {
+  --color-border-control: transparent;
   --color-border-emphasized: transparent;
   border-radius: var(--radius-full);
   background-color: var(--oc-surface-soft);
@@ -195,6 +196,12 @@
   .oc-filter-bar-controls > :has(input:is([type="search"], [enterkeyhint="search"]):not(.oc-filter-bar-controls [popover] *)),
   .oc-filter-bar-controls > :has(input:is([type="search"], [enterkeyhint="search"]):not(.oc-filter-bar-controls [popover] *)) input {
     inline-size: calc(var(--spacing-12) * 4 + var(--spacing-8));
+  }
+
+  /* A row under its tabs that still cannot hold every control takes the rest from the search, so no control runs over
+   * the count beside it. */
+  .oc-view-tabs[data-end-wrapped="true"] .oc-filter-bar[data-overflow-managed="true"] .oc-filter-bar-controls > :has(> * input:is([type="search"], [enterkeyhint="search"]):not([popover] *)) {
+    flex: 0 1 auto;
   }
 
   /*
@@ -1843,8 +1850,14 @@ ol.oc-rows {
 }
 
 /* Match the medium mark track and the gap before its title on stacked rows. */
-.oc-list-row-summary[data-stacked-detail]:has(.oc-mark[data-size="md"]) > :not(.oc-list-row-head) {
+.oc-list-row-summary:is([data-stacked-detail], [data-facts-under-title]):has(.oc-mark[data-size="md"]) > :not(.oc-list-row-head) {
   padding-inline-start: calc(var(--spacing-5) + var(--spacing-2));
+}
+
+@media (width < 40rem) {
+  .oc-list-row-summary[data-facts-under-title]:has(.oc-mark[data-size="md"]) > .oc-list-row-head > .oc-list-row-status {
+    padding-inline-start: calc(var(--spacing-5) + var(--spacing-2));
+  }
 }
 
 /* Give the test and its reason three and two shares of the space left by the facts. */
@@ -1863,6 +1876,22 @@ ol.oc-rows {
 .oc-list-row-column:is([data-size="reason"], [data-size="content"]) > * {
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+/* A phrase of any length (an issue, an account's address) in one fixed place: it wraps there and is never cut. */
+.oc-list-row-column[data-size="detail"] {
+  --oc-row-column-size: 12rem;
+}
+
+.oc-list-row-column[data-size="detail"] > *,
+.oc-list-row-column[data-size="detail"] :is(.oc-facts-line, .oc-fact, .oc-status-mark, .oc-status-mark *) {
+  inline-size: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.oc-list-row-column[data-size="detail"] .oc-facts-line {
+  flex-wrap: wrap;
 }
 
 .oc-list-row-column[data-size="short"] {
@@ -1913,33 +1942,6 @@ ol.oc-rows {
 /* The longest chip a register shows, `Required evidence missing`, on one line. */
 .oc-list-row-head[data-oc-row-columns][data-oc-status-size="long"] > .oc-list-row-status {
   inline-size: 13rem;
-}
-
-/* Keep the connector's run time and cause together. The target takes the remaining space. */
-.oc-list-row-columns:has(> [data-oc-fact="reads"]) > [data-oc-fact="state"] {
-  --oc-run-icon-slot: calc(var(--spacing-4) + var(--spacing-1-5));
-  flex-basis: calc(var(--oc-row-column-size) + var(--oc-run-icon-slot));
-}
-
-.oc-list-row-columns:has(> [data-oc-fact="reads"]) > [data-oc-fact="state"]:not(:has(.oc-fact:first-child .oc-status-mark)) {
-  padding-inline-start: var(--oc-run-icon-slot);
-}
-
-.oc-list-row-head:has([data-oc-fact="reads"]) > .oc-list-row-title {
-  flex-grow: 0;
-}
-
-.oc-list-row-head:has([data-oc-fact="reads"]) > .oc-list-row-status {
-  inline-size: max-content;
-}
-
-.oc-list-row-columns > .oc-list-row-column[data-oc-fact="reads"] {
-  flex: 1 1 0;
-}
-
-.oc-list-row-column[data-oc-fact="reads"] .oc-facts-line {
-  inline-size: auto;
-  flex-wrap: wrap;
 }
 
 .oc-list-row-lead,
@@ -2625,7 +2627,7 @@ button.oc-list-row-trigger {
 .oc-register-fact-label {
   color: var(--color-text-secondary);
   font-size: var(--oc-text-meta-size);
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--font-weight-normal);
   line-height: var(--spacing-5);
   white-space: normal;
   overflow-wrap: break-word;
@@ -2788,4 +2790,14 @@ button.oc-list-row-trigger {
 .oc-list-row-summary[data-inline-status] .oc-fact:first-child > .oc-status-text > .oc-status-mark {
   position: absolute;
   inset-inline-start: 0;
+}
+
+/*
+ * A short row's words start at the top of its press target, where every row's words start. Astryx centres them there
+ * from 0.7.25 on.
+ */
+@layer astryx-theme {
+  .astryx-item > :is(a, button) {
+    justify-content: flex-start;
+  }
 }
