@@ -57,6 +57,19 @@ const CELL_PADDING: Record<RegisterTableKind, string> = {
 /** How long a stacked register's box must stay the same size before it tries its columns again. */
 const RESIZE_SETTLE_MS = 120;
 
+/** The visible name beside a header row's lone select-all checkbox; the checkbox itself carries the accessible name. */
+function SelectAllLabel() {
+  return (
+    <span
+      className="oc-select-all-label"
+      aria-hidden="true"
+      onClick={(event) => event.currentTarget.closest("tr")?.querySelector<HTMLInputElement>('input[type="checkbox"]')?.click()}
+    >
+      {translate("selectAll")}
+    </span>
+  );
+}
+
 /**
  * The one header cell of a stacked list keeps naming its column for screen readers but takes no height: the cell drops
  * its block padding and borders, and its name moves into an Astryx `VisuallyHidden` (the clip pattern screen readers,
@@ -924,15 +937,20 @@ export function RegisterTable<T extends Record<string, unknown>>({
     }
     if (sorting) nextPlugins.ocSort = registerSortPlugin(sorting, showsRowColumns, SELECTION_COLUMN_KEY);
     if (hidesHeaderLabel) {
-      // A one-column list's header row holds only the select-all checkbox (its own accessible name says what it
-      // does, Linear style, no visible "Select all"). Its column name stays for screen readers.
+      // A one-column list's header row holds only the select-all checkbox, so "Select all" stands beside it as in
+      // `SelectAllRow`. Its column name stays for screen readers.
       nextPlugins.ocHideHeaderLabel = {
         rowModel: "flat",
-        transformHeaderCell: (props, column) => (column.key === SELECTION_COLUMN_KEY
+        transformHeaderCell: (props, column, _columnIndex, cols) => (column.key === SELECTION_COLUMN_KEY
           ? props
           : {
             ...props,
-            content: <VisuallyHidden>{props.content}</VisuallyHidden>,
+            content: (
+              <>
+                <VisuallyHidden>{props.content}</VisuallyHidden>
+                {column.key === cols.find(({ key }) => key !== SELECTION_COLUMN_KEY)?.key && <SelectAllLabel />}
+              </>
+            ),
           }),
       };
     }
