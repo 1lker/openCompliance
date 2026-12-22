@@ -21,7 +21,7 @@ import {
   isStringArray,
   isTimestamp,
 } from "../shared/decoders";
-import { withRequestTimeout } from "../shared/timeouts";
+import { FILE_PREVIEW_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 
 export type DocumentVersion = Omit<components["schemas"]["DocumentVersion"], "retentionDueAt" | "tombstonedAt"> & {
   retentionDueAt?: string | null;
@@ -234,6 +234,23 @@ export async function loadDocument(id: string, before: string | null, signal: Ab
 
 export function downloadHref(documentId: string, version: number): string {
   return `/api/documents/${encodeURIComponent(documentId)}/versions/${version}/download`;
+}
+
+/**
+ * Reads a version's stored bytes for its in-app preview. It is the same read as the download, so the server checks the
+ * same access and records it in Activity the same way; the bytes stay in memory and are never saved to a file.
+ */
+export async function readDocumentVersionBytes(
+  documentId: string,
+  version: number,
+  signal: AbortSignal,
+): Promise<ArrayBuffer> {
+  const response = await fetch(downloadHref(documentId, version), {
+    cache: "no-store",
+    signal: withRequestTimeout(signal, FILE_PREVIEW_TIMEOUT_MS),
+  });
+  if (!response.ok) throw await readApiError(response);
+  return await response.arrayBuffer();
 }
 
 export function redactionDownloadHref(documentId: string, version: number, redactionId: string): string {

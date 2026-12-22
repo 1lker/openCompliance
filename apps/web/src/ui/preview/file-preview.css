@@ -1,0 +1,374 @@
+/* File preview (FilePreview.tsx): the uploaded file itself, as pages, a sheet, a picture or plain text. */
+
+.oc-file-preview-stack {
+  display: grid;
+  gap: var(--spacing-2);
+  min-inline-size: 0;
+}
+
+/* The file's name over its facts; a long generated name breaks anywhere rather than widening the panel. */
+.oc-file-preview-identity {
+  display: grid;
+  gap: var(--spacing-0-5);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+/* A blank page of the preview's frame while the file loads. */
+.oc-file-preview-pending {
+  inline-size: 100%;
+  aspect-ratio: 1 / 1.1;
+  max-block-size: 22rem;
+  border-radius: var(--radius-element);
+  background: var(--color-background-muted);
+}
+
+/*
+ * The stage a summary shows the file on: a tinted frame of fixed greatest height, so a tall page or a long sheet never
+ * pushes the record's versions and details out of reach. What does not fit fades out at the bottom, and the whole
+ * stage opens the full screen on click.
+ */
+.oc-file-preview-stage {
+  position: relative;
+  max-block-size: 22rem;
+  overflow: hidden;
+  padding: var(--spacing-3);
+  border-radius: var(--radius-element);
+  background: var(--color-background-muted);
+}
+
+.oc-file-preview-stage[data-clipped] .oc-file-preview-stage-content {
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 4rem), transparent);
+}
+
+.oc-file-preview-stage[data-clipped] {
+  padding-block-end: 0;
+}
+
+.oc-file-preview-stage-content {
+  min-inline-size: 0;
+}
+
+/* The page sits on the stage like paper on a desk: a little narrower than the panel, centred. */
+.oc-file-preview-stage .oc-file-preview-pages {
+  padding-inline: var(--spacing-2);
+}
+
+.oc-file-preview-stage .oc-file-preview-page canvas,
+.oc-file-preview-stage .oc-file-preview-media img {
+  background: var(--color-background-surface);
+  box-shadow: var(--shadow-low);
+}
+
+.oc-file-preview-stage-open {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  cursor: zoom-in;
+}
+
+.oc-file-preview-stage-open:hover {
+  background: var(--color-overlay-hover);
+}
+
+/* The open button in the stage's bottom corner: shown on hover and keyboard focus, always on a touch screen. */
+.oc-file-preview-stage-action {
+  position: absolute;
+  inset-block-end: var(--spacing-3);
+  inset-inline-end: var(--spacing-3);
+  z-index: 1;
+  opacity: 0;
+  transition: opacity var(--duration-fast) ease-out;
+}
+
+.oc-file-preview-stage:hover .oc-file-preview-stage-action,
+.oc-file-preview-stage-action:focus-within {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .oc-file-preview-stage-action {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .oc-file-preview-stage-action {
+    transition: none;
+  }
+}
+
+/* PDF pages: each page is a sheet of paper on the panel, as wide as the column, one under the other. */
+.oc-file-preview-pages {
+  display: grid;
+  gap: var(--spacing-4);
+  justify-items: center;
+  min-inline-size: 0;
+}
+
+.oc-file-preview-pages[data-extent="full"] {
+  gap: var(--spacing-6);
+}
+
+.oc-file-preview-page {
+  display: grid;
+  gap: var(--spacing-2);
+  justify-items: center;
+  inline-size: 100%;
+  margin: 0;
+}
+
+.oc-file-preview-page canvas {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+  aspect-ratio: 1 / var(--oc-page-ratio, 1.4142);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-inner);
+  background: var(--color-background-muted);
+}
+
+/* Pictures keep their own proportions and never grow past the column. */
+.oc-file-preview-media {
+  display: grid;
+  justify-items: center;
+}
+
+.oc-file-preview-media img {
+  display: block;
+  max-inline-size: 100%;
+  block-size: auto;
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-inner);
+}
+
+.oc-file-preview-media[data-extent="summary"] img {
+  max-block-size: 20rem;
+}
+
+/* Text files read as written: monospaced, wrapped, the file's own line breaks kept. */
+.oc-file-preview-text {
+  margin: 0;
+  padding: var(--spacing-3);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-element);
+  background: var(--color-background-surface);
+  color: var(--color-text-primary);
+  font-family: var(--font-family-code);
+  font-size: var(--text-supporting-size);
+  line-height: var(--text-supporting-leading);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* A sheet scrolls sideways inside its frame when it is wider than the column; the page keeps its one scroll. */
+.oc-file-preview-sheet {
+  max-inline-size: 100%;
+  overflow-x: auto;
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-element);
+  background: var(--color-background-surface);
+}
+
+.oc-file-preview-sheet table {
+  /* As wide as its content: a long cell widens its column and the frame scrolls, instead of breaking every word. */
+  inline-size: max-content;
+  min-inline-size: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-supporting-size);
+  line-height: var(--text-supporting-leading);
+  color: var(--color-text-primary);
+}
+
+.oc-file-preview-sheet th,
+.oc-file-preview-sheet td {
+  padding: var(--spacing-1) var(--spacing-2);
+  border: var(--border-width) solid var(--color-border);
+  text-align: start;
+  vertical-align: top;
+  max-inline-size: 22rem;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+.oc-file-preview-sheet tr:first-child > * {
+  border-block-start: 0;
+}
+
+.oc-file-preview-sheet tr > :first-child {
+  border-inline-start: 0;
+}
+
+.oc-file-preview-sheet tr > :last-child {
+  border-inline-end: 0;
+}
+
+.oc-file-preview-sheet tbody tr:last-child > * {
+  border-block-end: 0;
+}
+
+/* Column letters and row numbers, as the spreadsheet shows them, so a reader can name the cell they mean. */
+.oc-file-preview-sheet thead th,
+.oc-file-preview-sheet tbody th {
+  background: var(--color-background-muted);
+  color: var(--color-text-secondary);
+  font-weight: var(--font-weight-normal);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.oc-file-preview-sheet thead td {
+  background: var(--color-background-muted);
+}
+
+.oc-file-preview-sheet td {
+  min-inline-size: 3rem;
+}
+
+/* The row numbers' column is as narrow as its numbers. */
+.oc-file-preview-sheet thead td,
+.oc-file-preview-sheet tbody th {
+  inline-size: 1%;
+}
+
+.oc-file-preview-sheet td[data-kind="number"],
+.oc-file-preview-sheet td[data-kind="date"] {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.oc-file-preview-sheet[data-document-table="true"] td {
+  min-inline-size: 6rem;
+}
+
+.oc-file-preview-sheet-picker {
+  max-inline-size: 20rem;
+}
+
+/* Word and PowerPoint text: a plain reading column. */
+.oc-file-preview-document,
+.oc-file-preview-slides {
+  display: grid;
+  gap: var(--spacing-3);
+  margin: 0;
+  padding: var(--spacing-4);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-element);
+  background: var(--color-background-surface);
+  color: var(--color-text-primary);
+  min-inline-size: 0;
+}
+
+.oc-file-preview-document[data-extent="full"] {
+  padding: var(--spacing-6);
+}
+
+.oc-file-preview-slides {
+  list-style: none;
+  gap: var(--spacing-5);
+}
+
+.oc-file-preview-slide {
+  display: grid;
+  gap: var(--spacing-2);
+}
+
+.oc-file-preview-slide + .oc-file-preview-slide {
+  padding-block-start: var(--spacing-5);
+  border-block-start: var(--border-width) solid var(--color-border);
+}
+
+.oc-file-preview-heading,
+.oc-file-preview-paragraph {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.oc-file-preview-paragraph {
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-leading);
+}
+
+.oc-file-preview-paragraph[data-list-item="true"] {
+  position: relative;
+  padding-inline-start: var(--spacing-5);
+}
+
+.oc-file-preview-paragraph[data-list-item="true"]::before {
+  content: "\2022";
+  position: absolute;
+  inset-inline-start: var(--spacing-1-5);
+  color: var(--color-text-secondary);
+}
+
+.oc-file-preview-heading {
+  font-weight: var(--font-weight-semibold);
+}
+
+.oc-file-preview-heading[data-level="1"] {
+  font-size: var(--text-heading-2-size);
+  line-height: var(--text-heading-2-leading);
+}
+
+.oc-file-preview-heading[data-level="2"] {
+  font-size: var(--text-large-size);
+  line-height: var(--text-large-leading);
+}
+
+.oc-file-preview-heading[data-level="3"] {
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-leading);
+}
+
+/* The full-screen preview reads like a document viewer: one centred column, wide enough for a page or a sheet. */
+.oc-file-preview-full {
+  inline-size: min(100%, 60rem);
+  margin-inline: auto;
+}
+
+/* Zoom in the full-screen preview: the content grows past the column and scrolls sideways inside this frame. */
+.oc-file-preview-zoom-bar {
+  /* Stays in reach while the reader scrolls a long document. */
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  background: var(--color-background-surface);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--spacing-1);
+}
+
+.oc-file-preview-zoom-bar > :not(button) {
+  min-inline-size: 3rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.oc-file-preview-zoom {
+  overflow-x: auto;
+  border-radius: var(--radius-inner);
+}
+
+.oc-file-preview-zoom:focus-visible,
+.oc-file-preview-sheet:focus-visible,
+.oc-file-preview-text:focus-visible {
+  outline: var(--focus-outline-width) var(--focus-outline-style) var(--focus-outline-color);
+  outline-offset: var(--focus-outline-width);
+}
+
+.oc-file-preview-zoom-content {
+  inline-size: calc(100% * var(--oc-preview-zoom, 1));
+  margin-inline: auto;
+}
+
+.oc-file-preview-zoom-content .oc-file-preview-media img {
+  inline-size: 100%;
+  max-inline-size: none;
+}

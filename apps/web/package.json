@@ -32,8 +32,10 @@
     "@tiptap/pm": "3.35.2",
     "@tiptap/react": "3.35.2",
     "@tiptap/starter-kit": "3.35.2",
+    "fflate": "0.8.4",
     "i18next": "27.2.13",
     "lucide-react": "1.88.0",
+    "pdfjs-dist": "6.5.438",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-i18next": "18.0.3"

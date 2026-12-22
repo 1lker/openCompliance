@@ -477,5 +477,41 @@
       "not_met": "Niet voldaan",
       "unknown": "Onbekend"
     }
+  },
+  "preview": {
+    "loading": "Bestand laden",
+    "downloadToOpen": "Download het bestand om het op je apparaat te openen.",
+    "unsupported": "Dit bestandstype kan hier niet worden getoond",
+    "couldNotRead": "Dit bestand kon niet worden gelezen voor een voorbeeld",
+    "passwordProtected": "Deze pdf is beveiligd met een wachtwoord",
+    "pageFailed": "Pagina {{page}} kon niet worden getoond",
+    "pageOf": "Pagina {{page}} van {{total}}",
+    "linesOf": "{{shown}} van {{total}} regels getoond",
+    "shownOf": "{{rows}} van {{totalRows}} rijen en {{columns}} van {{totalColumns}} kolommen getoond",
+    "sheetCut": "Het bestand heeft meer dan {{rows}} rijen of {{columns}} kolommen. Download het voor de rest.",
+    "emptySheet": "Dit blad is leeg",
+    "sheet": "Blad {{name}}",
+    "sheetPicker": "Blad",
+    "sheetOf": "Blad {{name}}, 1 van {{total}}",
+    "noText": "Geen tekst",
+    "textOnlyWord": "Alleen tekst. Kop- en voetteksten, voetnoten, opmerkingen, opmaak en afbeeldingen staan in het gedownloade bestand.",
+    "textOnlySlides": "Alleen tekst. Notities van de spreker, opmaak en afbeeldingen staan in het gedownloade bestand.",
+    "startOnly": "Alleen het begin van dit bestand wordt getoond. Download het om de rest te lezen.",
+    "tooLarge": "Dit bestand is te groot voor een voorbeeld. Download het om het te openen.",
+    "slideOf": "Dia {{slide}} van {{total}}",
+    "slidesCut": "De eerste {{shown}} van {{total}} dia's worden getoond. Download het bestand voor de rest.",
+    "zoom": "Zoom",
+    "zoomIn": "Inzoomen",
+    "zoomOut": "Uitzoomen",
+    "zoomedContent": "Bestand op de gekozen zoom",
+    "type": {
+      "pdf": "PDF",
+      "image": "Afbeelding",
+      "text": "Tekst",
+      "csv": "CSV",
+      "xlsx": "Excel-werkmap",
+      "docx": "Word-document",
+      "pptx": "PowerPoint"
+    }
   }
 }

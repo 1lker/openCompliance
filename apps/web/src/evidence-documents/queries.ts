@@ -9,3 +9,12 @@ export const evidenceDocumentKeys = {
   list: (access: WorkspaceAccess, filters: DocumentFilters) =>
     [...evidenceDocumentKeys.lists(access), filters.search, filters.classification ?? ""] as const,
 };
+
+/**
+ * Query keys of a document version's stored bytes, read for its preview. A version never changes once stored, so the
+ * bytes stay fresh for as long as the session holds them; the panel and the full-screen preview share one read.
+ */
+export const documentPreviewKeys = {
+  version: (access: WorkspaceAccess, documentId: string, version: number) =>
+    ["evidence-document-preview", ...sessionScopeKey(access), documentId, version] as const,
+};

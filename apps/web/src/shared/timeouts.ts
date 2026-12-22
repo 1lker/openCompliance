@@ -8,6 +8,11 @@ export const REQUEST_TIMEOUT_MS = 10_000;
 export const EXTENDED_REQUEST_TIMEOUT_MS = 15_000;
 /** Longest a Google Directory export download may take before the client gives up on it. */
 export const EXPORT_TIMEOUT_MS = 20_000;
+/**
+ * Longest reading an uploaded file's bytes for its in-app preview may take: a file can be as large as the upload limit,
+ * so it gets longer than an export.
+ */
+export const FILE_PREVIEW_TIMEOUT_MS = 60_000;
 /** Longest a connector verification or settings test run may take before the client gives up on it. */
 export const VERIFICATION_TIMEOUT_MS = 35_000;
 /** Allow for source lookup and transport around the provider's 180-second deadline. */

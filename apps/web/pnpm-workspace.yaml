@@ -5,3 +5,7 @@ allowBuilds:
 
 overrides:
   "css-what@^8.0.0": "^8.1.0"
+
+# PDF.js lists a native canvas for running in Node.js; the app only runs PDF.js in the browser, so it is never installed.
+ignoredOptionalDependencies:
+  - "@napi-rs/canvas"

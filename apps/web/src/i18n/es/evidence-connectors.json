@@ -592,7 +592,18 @@
     "partDidNotPass": "No superado",
     "observationsDidNotPass_one": "{{observations}}: no superado.",
     "observationsDidNotPass_other": "{{observations}}: no superados.",
-    "observationsDidNotPass_many": "{{observations}}: no superados."
+    "observationsDidNotPass_many": "{{observations}}: no superados.",
+    "preview": {
+      "title": "Vista previa",
+      "loading": "Cargando {{fileName}}",
+      "couldNotLoad": "No se pudo cargar el archivo",
+      "tryAgainOrDownload": "Inténtalo de nuevo o descarga el archivo.",
+      "fullScreen": "Pantalla completa",
+      "fullScreenOf": "Abrir {{fileName}} en pantalla completa",
+      "open": "Vista previa",
+      "openVersion": "Vista previa de la versión {{version}}",
+      "close": "Cerrar"
+    }
   },
   "connectors": {
     "checked": "Comprobado el",

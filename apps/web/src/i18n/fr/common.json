@@ -478,5 +478,41 @@
       "not_met": "Non satisfaite",
       "unknown": "Inconnu"
     }
+  },
+  "preview": {
+    "loading": "Chargement du fichier",
+    "downloadToOpen": "Téléchargez le fichier pour l'ouvrir sur votre appareil.",
+    "unsupported": "Ce type de fichier ne peut pas être affiché ici",
+    "couldNotRead": "Ce fichier n'a pas pu être lu pour l'aperçu",
+    "passwordProtected": "Ce PDF est protégé par un mot de passe",
+    "pageFailed": "La page {{page}} n'a pas pu être affichée",
+    "pageOf": "Page {{page}} sur {{total}}",
+    "linesOf": "{{shown}} lignes affichées sur {{total}}",
+    "shownOf": "{{rows}} lignes sur {{totalRows}} et {{columns}} colonnes sur {{totalColumns}} affichées",
+    "sheetCut": "Le fichier compte plus de {{rows}} lignes ou {{columns}} colonnes. Téléchargez-le pour le reste.",
+    "emptySheet": "Cette feuille est vide",
+    "sheet": "Feuille {{name}}",
+    "sheetPicker": "Feuille",
+    "sheetOf": "Feuille {{name}}, 1 sur {{total}}",
+    "noText": "Aucun texte",
+    "textOnlyWord": "Texte seul. En-têtes, pieds de page, notes de bas de page, commentaires, mise en page et images sont dans le fichier téléchargé.",
+    "textOnlySlides": "Texte seul. Notes du présentateur, mise en page et images sont dans le fichier téléchargé.",
+    "startOnly": "Seul le début de ce fichier est affiché. Téléchargez-le pour lire la suite.",
+    "tooLarge": "Ce fichier est trop volumineux pour l’aperçu. Téléchargez-le pour l’ouvrir.",
+    "slideOf": "Diapositive {{slide}} sur {{total}}",
+    "slidesCut": "Les {{shown}} premières diapositives sur {{total}} sont affichées. Téléchargez le fichier pour la suite.",
+    "zoom": "Zoom",
+    "zoomIn": "Zoom avant",
+    "zoomOut": "Zoom arrière",
+    "zoomedContent": "Fichier au zoom choisi",
+    "type": {
+      "pdf": "PDF",
+      "image": "Image",
+      "text": "Texte",
+      "csv": "CSV",
+      "xlsx": "Classeur Excel",
+      "docx": "Document Word",
+      "pptx": "PowerPoint"
+    }
   }
 }

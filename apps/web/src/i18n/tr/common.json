@@ -477,5 +477,41 @@
       "not_met": "Karşılanmadı",
       "unknown": "Bilinmiyor"
     }
+  },
+  "preview": {
+    "loading": "Dosya yükleniyor",
+    "downloadToOpen": "Cihazınızda açmak için dosyayı indirin.",
+    "unsupported": "Bu dosya türü burada gösterilemiyor",
+    "couldNotRead": "Bu dosya önizleme için okunamadı",
+    "passwordProtected": "Bu PDF parolayla korunuyor",
+    "pageFailed": "{{page}}. sayfa gösterilemedi",
+    "pageOf": "Sayfa {{page}} / {{total}}",
+    "linesOf": "{{total}} satırın {{shown}} tanesi gösteriliyor",
+    "shownOf": "{{totalRows}} satırın {{rows}} tanesi ve {{totalColumns}} sütunun {{columns}} tanesi gösteriliyor",
+    "sheetCut": "Dosyada {{rows}} satırdan ya da {{columns}} sütundan fazlası var. Gerisi için dosyayı indirin.",
+    "emptySheet": "Bu sayfa boş",
+    "sheet": "{{name}} sayfası",
+    "sheetPicker": "Sayfa",
+    "sheetOf": "{{name}} sayfası, 1 / {{total}}",
+    "noText": "Metin yok",
+    "textOnlyWord": "Yalnızca metin. Üst ve alt bilgiler, dipnotlar, yorumlar, düzen ve görseller indirilen dosyada.",
+    "textOnlySlides": "Yalnızca metin. Konuşmacı notları, düzen ve görseller indirilen dosyada.",
+    "startOnly": "Bu dosyanın yalnızca başı gösteriliyor. Kalanı için dosyayı indirin.",
+    "tooLarge": "Bu dosya burada önizlenemeyecek kadar büyük. Açmak için indirin.",
+    "slideOf": "Slayt {{slide}} / {{total}}",
+    "slidesCut": "{{total}} slayttan ilk {{shown}} tanesi gösteriliyor. Kalanı için dosyayı indirin.",
+    "zoom": "Yakınlaştırma",
+    "zoomIn": "Yakınlaştır",
+    "zoomOut": "Uzaklaştır",
+    "zoomedContent": "Seçilen yakınlıkta dosya",
+    "type": {
+      "pdf": "PDF",
+      "image": "Görsel",
+      "text": "Metin",
+      "csv": "CSV",
+      "xlsx": "Excel çalışma kitabı",
+      "docx": "Word belgesi",
+      "pptx": "PowerPoint"
+    }
   }
 }

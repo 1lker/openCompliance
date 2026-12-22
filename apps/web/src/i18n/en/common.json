@@ -477,5 +477,41 @@
       "not_met": "Not met",
       "unknown": "Not known"
     }
+  },
+  "preview": {
+    "loading": "Loading the file",
+    "downloadToOpen": "Download the file to open it on your device.",
+    "unsupported": "This file type can't be shown here",
+    "couldNotRead": "This file couldn't be read for a preview",
+    "passwordProtected": "This PDF is protected by a password",
+    "pageFailed": "Page {{page}} couldn't be shown",
+    "pageOf": "Page {{page}} of {{total}}",
+    "linesOf": "Showing {{shown}} of {{total}} lines",
+    "shownOf": "Showing {{rows}} of {{totalRows}} rows and {{columns}} of {{totalColumns}} columns",
+    "sheetCut": "The file has more than {{rows}} rows or {{columns}} columns. Download it for the rest.",
+    "emptySheet": "This sheet is empty",
+    "sheet": "Sheet {{name}}",
+    "sheetPicker": "Sheet",
+    "sheetOf": "Sheet {{name}}, 1 of {{total}}",
+    "noText": "No text",
+    "textOnlyWord": "Text only. Headers, footers, footnotes, comments, layout and images are in the downloaded file.",
+    "textOnlySlides": "Text only. Speaker notes, layout and images are in the downloaded file.",
+    "startOnly": "Only the start of this file is shown. Download it to read the rest.",
+    "tooLarge": "This file is too large to preview here. Download it to open it.",
+    "slideOf": "Slide {{slide}} of {{total}}",
+    "slidesCut": "Showing the first {{shown}} of {{total}} slides. Download the file for the rest.",
+    "zoom": "Zoom",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "zoomedContent": "File at the chosen zoom",
+    "type": {
+      "pdf": "PDF",
+      "image": "Image",
+      "text": "Text",
+      "csv": "CSV",
+      "xlsx": "Excel workbook",
+      "docx": "Word document",
+      "pptx": "PowerPoint"
+    }
   }
 }

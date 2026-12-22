@@ -581,7 +581,18 @@
     "partPassed": "Bestanden",
     "partDidNotPass": "Nicht bestanden",
     "observationsDidNotPass_one": "{{observations}} nicht bestanden.",
-    "observationsDidNotPass_other": "{{observations}} nicht bestanden."
+    "observationsDidNotPass_other": "{{observations}} nicht bestanden.",
+    "preview": {
+      "title": "Vorschau",
+      "loading": "{{fileName}} wird geladen",
+      "couldNotLoad": "Die Datei konnte nicht geladen werden",
+      "tryAgainOrDownload": "Versuchen Sie es erneut oder laden Sie die Datei herunter.",
+      "fullScreen": "Vollbild",
+      "fullScreenOf": "{{fileName}} im Vollbild öffnen",
+      "open": "Vorschau",
+      "openVersion": "Vorschau von Version {{version}}",
+      "close": "Schließen"
+    }
   },
   "connectors": {
     "checked": "Geprüft",

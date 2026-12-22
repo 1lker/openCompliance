@@ -115,6 +115,19 @@ One component, `PeekPanel` (`apps/web/src/ui/overlay/PeekPanel.tsx`), for every 
 
 A standard peek groups content in section cards on a tinted background (`ui/overlay/panel.css`): the facts (`Facts placement="peek"`) draw the `Properties` card, label over value in two columns (one in a narrow panel), and every titled `PeekBlock` draws its own card with a heading row, so a peek reads as a small record page (its Properties card and titled sections, as the record page template has a Properties panel and sections). Never put a `Section` or `Card` inside one of these cards: one border weight, no shadow on a card, no card in a card.
 
+#### File preview
+
+A record that holds an uploaded file shows the file itself, not only its name, so the reader can see which file it is and whether it says what it should before relying on it (`FilePreview` in `apps/web/src/ui/preview`).
+
+- In the peek, a `Preview` band comes right after the Properties card. It names the file first: the file name on its own line (a long generated name wraps), with its type (`PDF`, `Excel workbook`, …) and version under it; size and upload time stay on the version row. Under it the newest stored version sits on a tinted stage of at most 22rem: the top of the first page of a PDF, the first rows of a sheet, the first lines of a text file, the first paragraphs of a Word file, the first slides of a presentation. What does not fit fades out at the bottom, so the versions and details below stay in reach.
+- `Full screen` (secondary, with its icon) sits in the stage's bottom corner. It shows while the pointer is over the file or the button has keyboard focus, and always on a touch screen, which has no hover. A click anywhere on the stage opens the same full screen; that target is pointer-only, so keyboard users have one tab stop for it, the button.
+- Each version row names the file, then its type (`PDF`, `Excel workbook`; `File` for a type the app does not preview), version and size, with `Preview` and `Download` under the name, so a long file name keeps the row's width.
+- The panel reads the file only once the reader has stayed on a record for 400 ms, so stepping through the list with the arrow keys does not download every file on the way.
+- Every version row keeps `Download` and gets `Preview` before it, which opens that version full screen. Below 640 px the two share one row as a pair of equal buttons.
+- The full-screen preview is `InfoDialog size="fullscreen"`: the file name as the title, the record's title and the same file facts under it, the file in one centred column of up to 60rem, and `Download` and `Close` in the footer. PDF pages and pictures have zoom (50 to 300%), whose bar stays at the top while the reader scrolls; only the PDF pages near the visible area are drawn, so a 300-page file holds a few pages in memory; a sheet has a sheet picker and keeps its column letters and row numbers.
+- The file is read as data and drawn as canvas, picture or plain text. It never becomes markup or a frame of the app's origin, and no script, macro or link in it runs. Word and PowerPoint show their text only and say so.
+- A file type the app cannot show, a damaged file, a password-protected PDF and an Office file too large to read in the page each get an info `Notice` that says what happened and to download the file. A failed read is `PageFailure kind="load"` with `Retry`.
+
 ### 1.4 URL and Back
 
 Record pages stay path segments and view state stays in search params, as UX-FOUNDATION §2 decided. This adds the peek.

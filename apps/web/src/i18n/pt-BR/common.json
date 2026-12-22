@@ -478,5 +478,41 @@
       "not_met": "Não atendido",
       "unknown": "Desconhecido"
     }
+  },
+  "preview": {
+    "loading": "Carregando o arquivo",
+    "downloadToOpen": "Baixe o arquivo para abri-lo no seu dispositivo.",
+    "unsupported": "Este tipo de arquivo não pode ser exibido aqui",
+    "couldNotRead": "Não foi possível ler este arquivo para a prévia",
+    "passwordProtected": "Este PDF é protegido por senha",
+    "pageFailed": "Não foi possível exibir a página {{page}}",
+    "pageOf": "Página {{page}} de {{total}}",
+    "linesOf": "Exibindo {{shown}} de {{total}} linhas",
+    "shownOf": "Exibindo {{rows}} de {{totalRows}} linhas e {{columns}} de {{totalColumns}} colunas",
+    "sheetCut": "O arquivo tem mais de {{rows}} linhas ou {{columns}} colunas. Baixe-o para ver o restante.",
+    "emptySheet": "Esta planilha está vazia",
+    "sheet": "Planilha {{name}}",
+    "sheetPicker": "Planilha",
+    "sheetOf": "Planilha {{name}}, 1 de {{total}}",
+    "noText": "Sem texto",
+    "textOnlyWord": "Somente texto. Cabeçalhos, rodapés, notas de rodapé, comentários, layout e imagens estão no arquivo baixado.",
+    "textOnlySlides": "Somente texto. Anotações do apresentador, layout e imagens estão no arquivo baixado.",
+    "startOnly": "Só o início deste arquivo é mostrado. Baixe-o para ler o restante.",
+    "tooLarge": "Este arquivo é grande demais para a pré-visualização. Baixe-o para abri-lo.",
+    "slideOf": "Slide {{slide}} de {{total}}",
+    "slidesCut": "Mostrando os primeiros {{shown}} de {{total}} slides. Baixe o arquivo para ver o restante.",
+    "zoom": "Zoom",
+    "zoomIn": "Aumentar zoom",
+    "zoomOut": "Diminuir zoom",
+    "zoomedContent": "Arquivo no zoom escolhido",
+    "type": {
+      "pdf": "PDF",
+      "image": "Imagem",
+      "text": "Texto",
+      "csv": "CSV",
+      "xlsx": "Pasta de trabalho do Excel",
+      "docx": "Documento do Word",
+      "pptx": "PowerPoint"
+    }
   }
 }

@@ -477,5 +477,41 @@
       "not_met": "Nicht erfüllt",
       "unknown": "Unbekannt"
     }
+  },
+  "preview": {
+    "loading": "Datei wird geladen",
+    "downloadToOpen": "Laden Sie die Datei herunter, um sie auf Ihrem Gerät zu öffnen.",
+    "unsupported": "Dieser Dateityp kann hier nicht angezeigt werden",
+    "couldNotRead": "Diese Datei konnte für die Vorschau nicht gelesen werden",
+    "passwordProtected": "Dieses PDF ist durch ein Passwort geschützt",
+    "pageFailed": "Seite {{page}} konnte nicht angezeigt werden",
+    "pageOf": "Seite {{page}} von {{total}}",
+    "linesOf": "{{shown}} von {{total}} Zeilen angezeigt",
+    "shownOf": "{{rows}} von {{totalRows}} Zeilen und {{columns}} von {{totalColumns}} Spalten angezeigt",
+    "sheetCut": "Die Datei hat mehr als {{rows}} Zeilen oder {{columns}} Spalten. Laden Sie sie für den Rest herunter.",
+    "emptySheet": "Dieses Blatt ist leer",
+    "sheet": "Blatt {{name}}",
+    "sheetPicker": "Blatt",
+    "sheetOf": "Blatt {{name}}, 1 von {{total}}",
+    "noText": "Kein Text",
+    "textOnlyWord": "Nur Text. Kopf- und Fußzeilen, Fußnoten, Kommentare, Layout und Bilder sind in der heruntergeladenen Datei.",
+    "textOnlySlides": "Nur Text. Sprechernotizen, Layout und Bilder sind in der heruntergeladenen Datei.",
+    "startOnly": "Nur der Anfang dieser Datei wird angezeigt. Laden Sie sie herunter, um den Rest zu lesen.",
+    "tooLarge": "Diese Datei ist zu groß für die Vorschau. Laden Sie sie herunter, um sie zu öffnen.",
+    "slideOf": "Folie {{slide}} von {{total}}",
+    "slidesCut": "Die ersten {{shown}} von {{total}} Folien werden angezeigt. Laden Sie die Datei für den Rest herunter.",
+    "zoom": "Zoom",
+    "zoomIn": "Vergrößern",
+    "zoomOut": "Verkleinern",
+    "zoomedContent": "Datei in der gewählten Vergrößerung",
+    "type": {
+      "pdf": "PDF",
+      "image": "Bild",
+      "text": "Text",
+      "csv": "CSV",
+      "xlsx": "Excel-Arbeitsmappe",
+      "docx": "Word-Dokument",
+      "pptx": "PowerPoint"
+    }
   }
 }

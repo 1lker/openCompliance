@@ -581,7 +581,18 @@
     "partPassed": "Geslaagd",
     "partDidNotPass": "Niet geslaagd",
     "observationsDidNotPass_one": "{{observations}}: niet geslaagd.",
-    "observationsDidNotPass_other": "{{observations}}: niet geslaagd."
+    "observationsDidNotPass_other": "{{observations}}: niet geslaagd.",
+    "preview": {
+      "title": "Voorbeeld",
+      "loading": "{{fileName}} laden",
+      "couldNotLoad": "Het bestand kon niet worden geladen",
+      "tryAgainOrDownload": "Probeer het opnieuw of download het bestand.",
+      "fullScreen": "Volledig scherm",
+      "fullScreenOf": "{{fileName}} op volledig scherm openen",
+      "open": "Bekijken",
+      "openVersion": "Versie {{version}} bekijken",
+      "close": "Sluiten"
+    }
   },
   "connectors": {
     "checked": "Gecontroleerd",

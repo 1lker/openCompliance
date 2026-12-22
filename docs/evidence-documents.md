@@ -25,6 +25,8 @@ Operators of the workspace upload, read, and download documents. Reviewers, test
 
 Downloads are always served as attachments with `X-Content-Type-Options: nosniff` and a sandboxing `Content-Security-Policy`, so a browser never renders or runs a stored file inline.
 
+The document panel and its full-screen view preview a stored file inside the app (PDF, PNG, JPEG, TXT, CSV, xlsx, docx, pptx). The preview reads the same download route, so each read is checked and recorded like a download, and draws the file itself: PDF pages on a canvas through PDF.js (scripts inside PDFs never run), pictures from a `blob:` address, and spreadsheet, Word and PowerPoint content as plain text. A stored file never becomes a page or a frame of the app's origin. The panel reads the file once the reader has stayed on a document for 400 ms, and that read appears in Activity as `document_downloaded` until previews get their own entry.
+
 ## Training material files
 
 A program manager can upload a training's material instead of linking to it (**People > Trainings**). It uses the same private evidence directory and size limit (`OPEN_COMPLIANCE_DOCUMENT_MAX_BYTES`), and its own fixed list of types: PDF, PowerPoint (`.pptx`), Word (`.docx`), MP4 video, PNG and JPEG. Office files pass the same package validation as evidence documents. `OPEN_COMPLIANCE_DOCUMENT_CONTENT_TYPES` does not change the training list. Longer videos stay hosted elsewhere and are added as a video address. Each person a training is assigned to downloads the file from My work; program managers download it from the training. A stored file is kept when its training moves to other material, and backups include it.
