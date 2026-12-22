@@ -10,6 +10,8 @@ const repoRoot = new URL("../../../", import.meta.url);
 const workspace = "approval-example";
 const repository = "1lker/opencompliance";
 const exampleSource = "Bundled example snapshot";
+/** The example's GitHub change approvals. The unfiltered first page holds only the newest failed checks of every source. */
+const changeApprovals = `/evidence?${new URLSearchParams({ q: "Change approval #" })}`;
 
 test.use({ trace: "off", screenshot: "off", video: "off" });
 test.skip(!project || !origin, "Run the isolated Docker approval example to exercise this spec.");
@@ -30,7 +32,7 @@ function operatorCode(member: string): string {
 }
 
 test("reads the bundled approval outcomes and exact evidence", async ({ page }, info) => {
-  await page.goto("/?view=evidence");
+  await page.goto(changeApprovals);
   await expect(page.getByRole("heading", { name: "Sign in to view evidence" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Checks", exact: true })).toHaveCount(0);
   await expect(page.getByText(repository, { exact: true })).toHaveCount(0);
@@ -61,7 +63,6 @@ test("reads the bundled approval outcomes and exact evidence", async ({ page }, 
     },
   ];
 
-  // The example workspace holds other connectors' checks too; these are its GitHub change approvals.
   await expect(table.getByRole("link", { name: /^Change approval #/ })).toHaveCount(scenarios.length);
   for (const [index, { number, outcome, headSha, reviewedSha, dismissals }] of scenarios.entries()) {
     const title = `Change approval #${number}`;
@@ -96,7 +97,7 @@ test("reads the bundled approval outcomes and exact evidence", async ({ page }, 
       await observations.getByRole("listitem").count(),
     );
     // Back to the list for the next check; the last check's record stays open for the download below.
-    if (index < scenarios.length - 1) await page.goto("/?view=evidence");
+    if (index < scenarios.length - 1) await page.goto(changeApprovals);
   }
 
   await page.getByRole("button", { name: "More check actions", exact: true }).click();

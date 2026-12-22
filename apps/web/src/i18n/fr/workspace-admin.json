@@ -133,6 +133,7 @@
     "roster": "Liste de démonstration (aperçu)",
     "codes": "Codes d’accès",
     "identity": "Identité de l’espace de travail",
+    "signInAndAccess": "Connexion et accès",
     "signIn": "Méthode de connexion",
     "invalidSite": "Saisissez une adresse commençant par https://, par exemple https://example.com.",
     "siteFailed": "Impossible d’enregistrer le site Web. Réessayez.",

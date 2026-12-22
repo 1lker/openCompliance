@@ -9,6 +9,7 @@ import { myWorkKeys } from "../my-work/queries";
 import { isExampleReadOnlyError } from "../shared/apiError";
 import { useActionToast } from "../ui/feedback";
 import { SettingRow, SettingRows, SettingsGroup } from "../ui/layout";
+import { Mark } from "../ui/marks/Mark";
 import { InlineTextSkeleton } from "../ui/states/PageSkeleton";
 import {
   saveConnectorTestSelection,
@@ -84,7 +85,7 @@ export function TestSelectionSettings({ access }: { access: WorkspaceAccess }) {
           <SettingRow
             key={provider}
             keepValueWhole
-            label={providerDisplay[provider].label}
+            label={<Mark kind="connector" id={provider}>{providerDisplay[provider].label}</Mark>}
             value={(
               <Selector
                 label={providerDisplay[provider].label}
