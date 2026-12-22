@@ -234,7 +234,7 @@
     "hint": "Apresentação da sua organização e aparência da Central de Confiança pública.",
     "heading": "Cabeçalho público",
     "design": "Layout",
-    "designHint": "Todos os layouts mostram as mesmas seções. Só mudam o lugar dos links e a moldura das seções.",
+    "designHint": "Todos os layouts mostram as mesmas seções na mesma ordem. Só mudam a disposição e a aparência.",
     "accent": "Cor de destaque",
     "colour": "Os botões, links e contornos de foco da página pública usam esta cor.",
     "icon": "Favicon",
@@ -415,6 +415,8 @@
   "retry": "Tentar novamente",
   "visibility": {
     "title": "Visibilidade",
+    "sectionsTitle": "Seções da página",
+    "intakeTitle": "O que os visitantes podem enviar",
     "public": "Central de Confiança pública",
     "hidden": "Mesmo com a página oculta, os links privados funcionam até expirar ou serem revogados.",
     "index": "Indexação em buscadores",

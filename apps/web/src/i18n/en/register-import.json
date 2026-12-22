@@ -1,0 +1,115 @@
+{
+  "title": {
+    "risks": "Import risks",
+    "vendors": "Import vendors",
+    "assets": "Import systems"
+  },
+  "add": {
+    "risks_one": "Add {{number}} risk",
+    "risks_other": "Add {{number}} risks",
+    "vendors_one": "Add {{number}} vendor",
+    "vendors_other": "Add {{number}} vendors",
+    "assets_one": "Add {{number}} system",
+    "assets_other": "Add {{number}} systems"
+  },
+  "done": {
+    "risks_one": "{{number}} risk added",
+    "risks_other": "{{number}} risks added",
+    "vendors_one": "{{number}} vendor added",
+    "vendors_other": "{{number}} vendors added",
+    "assets_one": "{{number}} system added",
+    "assets_other": "{{number}} systems added"
+  },
+  "addFailed": {
+    "risks": "The risks could not be added. Try again; nothing is added twice.",
+    "vendors": "The vendors could not be added. Try again; nothing is added twice.",
+    "assets": "The systems could not be added. Try again; nothing is added twice."
+  },
+  "file": {
+    "missing": "Choose a CSV file.",
+    "unreadable": "This file is not a CSV file in UTF-8. In a spreadsheet, save it as “CSV UTF-8” and choose it again.",
+    "tooLarge": "Choose a file of at most {{limit}} MB.",
+    "empty": "The file has no rows under its header.",
+    "unclosed_quote": "The quoted text that starts on line {{line}} has no closing quote.",
+    "malformed_quote": "Text follows a closing quote on line {{line}}. Write a quote inside quoted text twice.",
+    "repeated_column": "Two columns are read as the same one. Remove or rename “{{columns}}”.",
+    "too_many_rows": "The file has more than {{limit}} rows. Split it into smaller files.",
+    "missing_columns_one": "The file has no {{columns}} column. The first line must name the columns.",
+    "missing_columns_other": "The file has no columns for {{columns}}. The first line must name the columns.",
+    "refusedSize": "This file is too large to import. Split it into smaller files."
+  },
+  "issue": {
+    "required": "{{column}} is empty.",
+    "too_long": "{{column}} is longer than {{limit}} characters.",
+    "too_many": "{{column}} has more than {{limit}} values.",
+    "not_allowed": "{{column}} cannot be “{{value}}”. Use {{allowed}}.",
+    "invalid_characters": "{{column}} holds characters that cannot be saved.",
+    "invalid_date": "{{column}} is not a date: “{{value}}”. Write it as 2026-12-31.",
+    "invalid_link": "{{column}} is not a link that starts with https://: “{{value}}”.",
+    "unknown": "{{column}} names “{{value}}”, which does not exist.",
+    "ambiguous": "{{column}} names “{{value}}”, which could be more than one entry.",
+    "needs_other": "{{column}} also needs {{other}}.",
+    "repeated_in_file": "Line {{line}} has the same name.",
+    "extra_cells": "This row has more cells than the header. Put text that holds a separator in quotes.",
+    "owner_unknown": "“{{value}}” is not a team member, so {{owner}} will be the owner.",
+    "owner_unknown_none": "“{{value}}” is not a team member, so it will have no owner.",
+    "owner_ambiguous": "More than one team member is called “{{value}}”, so {{owner}} will be the owner.",
+    "owner_ambiguous_none": "More than one team member is called “{{value}}”, so it will have no owner."
+  },
+  "cell": {
+    "date": "A date such as 2026-12-31",
+    "link": "A link that starts with https://",
+    "list": "Several, separated by commas",
+    "owner": "A team member’s name or email address",
+    "scope": "The name of a program scope entry"
+  },
+  "example": {
+    "riskTitle": "Example: leaked password",
+    "riskStatement": "A leaked password lets someone into customer data.",
+    "riskPlan": "Require multi-factor authentication for every account.",
+    "vendorName": "Example Hosting",
+    "vendorService": "Hosts the production application",
+    "vendorCountry": "Germany",
+    "assetName": "Example: billing database",
+    "assetDescription": "Holds invoices and payment records."
+  },
+  "unused_one": "This column of the file is not imported: {{columns}}.",
+  "unused_other": "These columns of the file are not imported: {{columns}}.",
+  "check": "Check file",
+  "addNone": "Add rows",
+  "nothingNew": "The file has no new row to add.",
+  "checkFailed": "The file could not be checked. Try again.",
+  "fileTitle": "File",
+  "fileLabel": "CSV file",
+  "filePlaceholder": "Choose or drop a CSV file",
+  "template": "Download template",
+  "columns": "Columns in the file",
+  "required": "Required",
+  "optional": "Optional",
+  "gapsTitle": "For rows without a value",
+  "owner": "Default owner",
+  "ownerMissing": "Choose who owns the records whose row names no owner.",
+  "reviewOn": "Next review",
+  "reviewMissing": "Choose when the systems are reviewed next.",
+  "toCorrect": "Rows to correct",
+  "toCorrectHelp": "These rows are left out. Correct them in the file and import it again: rows added before are not added twice.",
+  "toAdd": "New",
+  "vendorsHelp": "Each vendor starts as Proposed and still needs approval.",
+  "existing": "Already on the register",
+  "existingHelp": "These records stay as they are.",
+  "unnamed": "No name",
+  "line": "Line {{line}}",
+  "nowCalled": "Now called {{name}}",
+  "showAll": "Show all {{number}}",
+  "changed": "The register changed after the file was checked.",
+  "changedHelp": "Nothing was added. Look at the rows again before you add them.",
+  "open": "Import from CSV",
+  "more": {
+    "vendors": "More vendor register actions",
+    "assets": "More asset inventory actions"
+  },
+  "step": {
+    "file": "Step 1 of 2 · File",
+    "review": "Step 2 of 2 · Review {{name}}"
+  }
+}

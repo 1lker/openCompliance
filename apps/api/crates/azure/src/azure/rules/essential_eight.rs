@@ -1137,15 +1137,6 @@ impl EssentialEightSettings {
         self
     }
 
-    pub fn with_no_machine_config_packages(mut self) -> Self {
-        self.machine_config = self.machine_config.with_for(
-            PARAMETERS[1].parameters,
-            REQUIRED_MACHINE_CONFIG_PACKAGES.key,
-            SettingValue::Names { names: Vec::new() },
-        );
-        self
-    }
-
     pub fn with_vm_os_support_date_overrides(mut self, overrides: &[&str]) -> Self {
         self.vm_os = self.vm_os.with_for(
             PARAMETERS[2].parameters,
@@ -1246,15 +1237,6 @@ impl EssentialEightSettings {
             SettingValue::Names {
                 names: tiers.iter().map(|tier| (*tier).to_owned()).collect(),
             },
-        );
-        self
-    }
-
-    pub fn with_no_backup_required_redundancy(mut self) -> Self {
-        self.backup_resilience = self.backup_resilience.with_for(
-            PARAMETERS[6].parameters,
-            BACKUP_REQUIRED_REDUNDANCY.key,
-            SettingValue::Names { names: Vec::new() },
         );
         self
     }

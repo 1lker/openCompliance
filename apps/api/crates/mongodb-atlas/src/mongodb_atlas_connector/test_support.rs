@@ -260,14 +260,6 @@ pub fn paged_without_count(results: Vec<Value>) -> Value {
     })
 }
 
-pub fn paged_with_next(results: Vec<Value>, total_count: usize, next_href: &str) -> Value {
-    json!({
-        "results": results,
-        "links": [{ "rel": "next", "href": next_href }],
-        "totalCount": total_count,
-    })
-}
-
 /// Claims a due schedule row via `store::claim_due` for DB-backed router/schedule tests.
 pub async fn claim_due(pool: &PgPool, workspace: &str) -> Result<Option<i64>, sqlx::Error> {
     Ok(super::store::claim_due(pool, Some(workspace))
@@ -336,14 +328,6 @@ impl FakeMongodbAtlas {
         self.inner.lock().unwrap().token_status = status;
     }
 
-    pub fn set_token_page(&self, page: Option<Page>) {
-        self.inner.lock().unwrap().token_page = page;
-    }
-
-    pub fn set_token_delay(&self, delay: Option<StdDuration>) {
-        self.inner.lock().unwrap().token_delay = delay;
-    }
-
     /// Installs a deterministic one-shot pause gate on `path`. Returns `(entered, release)`:
     /// await `entered.notified()` to know the HTTP handler is inside the request, then call
     /// `release.notify_one()` to let the response finish.
@@ -386,16 +370,6 @@ impl FakeMongodbAtlas {
             .get(path)
             .cloned()
             .unwrap_or_default()
-    }
-
-    pub fn all_paths_called(&self) -> Vec<String> {
-        self.inner
-            .lock()
-            .unwrap()
-            .path_hits
-            .keys()
-            .cloned()
-            .collect()
     }
 
     fn load_northwind_compliant(&self) {

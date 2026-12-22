@@ -4,6 +4,7 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { aYearFromToday } from "../shared/reviewDates";
 import { ASSET_DESCRIPTION_MAX } from "../shared/limits";
 import { DateField, toDateValue } from "../ui/DateField";
 import { useActionToast } from "../ui/feedback";
@@ -15,14 +16,6 @@ import { useAssetCacheSync } from "./queries";
 import { recordSystem, tagProblem, type AssetDetail } from "./transport";
 
 const NAME_MAX = 300;
-
-
-/** A year from today, as a UTC day: when a new system is reviewed first unless the member picks another day. */
-function aYearFromToday(): string {
-  const day = new Date();
-  day.setUTCFullYear(day.getUTCFullYear() + 1);
-  return day.toISOString().slice(0, 10);
-}
 
 type Fields = {
   name: string;

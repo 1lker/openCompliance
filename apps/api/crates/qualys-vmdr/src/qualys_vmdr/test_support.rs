@@ -48,8 +48,6 @@ pub const HOST_PAGE2_ID: &str = "100105";
 pub const UV_CRIT_OVERDUE: &str = "9000001";
 pub const UV_HIGH_OVERDUE: &str = "9000002";
 pub const UV_CRIT_RECENT: &str = "9000003";
-pub const UV_CRIT_IGNORED: &str = "9000004";
-pub const UV_HIGH_DISABLED: &str = "9000005";
 pub const UV_LOW_CLEAN: &str = "9000006";
 pub const UV_FIXED_CRIT: &str = "9000007";
 
@@ -154,26 +152,6 @@ pub fn simple_return_xml(code: &str, text: &str) -> String {
     <DATETIME>2026-12-10T12:00:00Z</DATETIME>
     <CODE>{code}</CODE>
     <TEXT>{text}</TEXT>
-  </RESPONSE>
-</SIMPLE_RETURN>"#
-    )
-}
-
-pub fn simple_return_with_item_xml(code: &str, text: &str, key: &str, value: &str) -> String {
-    format!(
-        r#"<?xml version="1.0" encoding="UTF-8" ?>
-<!DOCTYPE SIMPLE_RETURN SYSTEM "https://qualysapi.qualys.com/api/2.0/simple_return.dtd">
-<SIMPLE_RETURN>
-  <RESPONSE>
-    <DATETIME>2026-12-10T12:00:00Z</DATETIME>
-    <CODE>{code}</CODE>
-    <TEXT>{text}</TEXT>
-    <ITEM_LIST>
-      <ITEM>
-        <KEY>{key}</KEY>
-        <VALUE>{value}</VALUE>
-      </ITEM>
-    </ITEM_LIST>
   </RESPONSE>
 </SIMPLE_RETURN>"#
     )
@@ -405,12 +383,6 @@ impl FakeQualysVmdr {
         let fake = Self { inner, origin };
         fake.scanned_and_clean();
         fake
-    }
-
-    pub fn set_expected_credentials(&self, username: &str, password: &str) {
-        let mut inner = self.inner.lock().unwrap();
-        inner.expected_username = username.to_owned();
-        inner.expected_password = password.to_owned();
     }
 
     pub fn clear_routes(&self) {
@@ -679,64 +651,6 @@ impl FakeQualysVmdr {
         self.set_detections(vec![Page::xml(detection_list_xml(&det_hosts, None))]);
     }
 
-    /// Scenario 5: Upstream `IS_IGNORED=1` and `IS_DISABLED=1` without Open Compliance approval
-    /// (must still fail SLA while recording upstream flags).
-    pub fn upstream_ignored_and_disabled(&self) {
-        self.clear_routes();
-        let now = Utc::now();
-        let hosts = vec![host_xml(&HostSpec {
-            id: HOST_WEB_ID,
-            ip: "10.10.1.11",
-            dns: Some("prod-web-01.corp.example"),
-            netbios: None,
-            os: Some("Ubuntu Linux 24.04"),
-            tracking_method: "QAGENT",
-            last_vm_scanned: Some(now - ChronoDuration::hours(2)),
-            last_vm_auth_scanned: None,
-        })];
-        let dets = vec![
-            detection_xml(&DetectionSpec {
-                unique_vuln_id: Some(UV_CRIT_IGNORED),
-                qid: "380400",
-                detection_type: "Confirmed",
-                severity: 5,
-                qds: Some(94),
-                status: "Active",
-                first_found: Some(now - ChronoDuration::days(60)),
-                last_found: Some(now - ChronoDuration::hours(2)),
-                last_fixed: None,
-                port: Some(443),
-                protocol: Some("tcp"),
-                is_ignored: true,
-                is_disabled: false,
-            }),
-            detection_xml(&DetectionSpec {
-                unique_vuln_id: Some(UV_HIGH_DISABLED),
-                qid: "380401",
-                detection_type: "Confirmed",
-                severity: 4,
-                qds: Some(75),
-                status: "Active",
-                first_found: Some(now - ChronoDuration::days(50)),
-                last_found: Some(now - ChronoDuration::hours(2)),
-                last_fixed: None,
-                port: Some(22),
-                protocol: Some("tcp"),
-                is_ignored: false,
-                is_disabled: true,
-            }),
-        ];
-        let det_hosts = vec![detection_host_xml(
-            HOST_WEB_ID,
-            "10.10.1.11",
-            Some("prod-web-01.corp.example"),
-            Some(now - ChronoDuration::hours(2)),
-            &dets,
-        )];
-        self.set_hosts(vec![Page::xml(host_list_xml(&hosts, None))]);
-        self.set_detections(vec![Page::xml(detection_list_xml(&det_hosts, None))]);
-    }
-
     /// Scenario 6: Qualys `Auditor` role refusal via XML `<CODE>1901</CODE>`.
     pub fn auditor_role_xml_1901(&self) {
         self.clear_routes();
@@ -746,13 +660,6 @@ impl FakeQualysVmdr {
         );
         self.set_hosts(vec![Page::xml(err_xml.clone())]);
         self.set_detections(vec![Page::xml(err_xml)]);
-    }
-
-    /// Scenario 7: HTTP 403 Forbidden.
-    pub fn auditor_role_http_403(&self) {
-        self.clear_routes();
-        self.set_hosts(vec![Page::status(StatusCode::FORBIDDEN)]);
-        self.set_detections(vec![Page::status(StatusCode::FORBIDDEN)]);
     }
 
     /// Scenario 8: HTTP 401 Unauthorized.
@@ -770,50 +677,6 @@ impl FakeQualysVmdr {
         ]);
         self.set_detections(vec![
             Page::status(StatusCode::TOO_MANY_REQUESTS).header("retry-after", "0"),
-        ]);
-    }
-
-    /// Scenario 9b: Documented Qualys VM API v2 HTTP 409 Conflict rate limit (`CODE 1965` +
-    /// `X-RateLimit-ToWait-Sec`).
-    pub fn rate_limited_409_conflict(&self, wait_seconds: u64) {
-        self.clear_routes();
-        let wait_text = wait_seconds.to_string();
-        let body = simple_return_with_item_xml(
-            "1965",
-            "This API cannot be run again until the rate limit window resets.",
-            "SECONDS_TO_WAIT",
-            &wait_text,
-        );
-        self.set_hosts(vec![
-            Page::raw(StatusCode::CONFLICT, body.clone().into_bytes())
-                .header("X-RateLimit-Remaining", "0")
-                .header("X-RateLimit-ToWait-Sec", &wait_text),
-        ]);
-        self.set_detections(vec![
-            Page::raw(StatusCode::CONFLICT, body.into_bytes())
-                .header("X-RateLimit-Remaining", "0")
-                .header("X-RateLimit-ToWait-Sec", &wait_text),
-        ]);
-    }
-
-    /// Scenario 9c: Documented Qualys VM API v2 HTTP 409 Conflict concurrency limit (`CODE 1960`).
-    pub fn rate_limited_409_concurrency_1960(&self) {
-        self.clear_routes();
-        let body = simple_return_with_item_xml(
-            "1960",
-            "This API cannot be run again until 2 currently running API instances have finished.",
-            "CALLS_TO_FINISH",
-            "2",
-        );
-        self.set_hosts(vec![
-            Page::raw(StatusCode::CONFLICT, body.clone().into_bytes())
-                .header("X-Concurrency-Limit-Limit", "2")
-                .header("X-Concurrency-Limit-Running", "2"),
-        ]);
-        self.set_detections(vec![
-            Page::raw(StatusCode::CONFLICT, body.into_bytes())
-                .header("X-Concurrency-Limit-Limit", "2")
-                .header("X-Concurrency-Limit-Running", "2"),
         ]);
     }
 
@@ -946,14 +809,6 @@ impl FakeQualysVmdr {
 <HOST_LIST_OUTPUT><RESPONSE><HOST_LIST/></RESPONSE></HOST_LIST_OUTPUT>"#;
         self.set_hosts(vec![Page::xml(xxe)]);
         self.set_detections(vec![Page::xml(xxe)]);
-    }
-
-    /// Scenario 13: Malformed/truncated XML payload (must fail closed).
-    pub fn malformed_xml_payload(&self) {
-        self.clear_routes();
-        let bad = "<HOST_LIST_OUTPUT><RESPONSE><HOST_LIST><HOST><ID>1</HOST></RESPONSE>";
-        self.set_hosts(vec![Page::xml(bad)]);
-        self.set_detections(vec![Page::xml(bad)]);
     }
 }
 
