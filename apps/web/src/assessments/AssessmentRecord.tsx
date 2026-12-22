@@ -16,6 +16,7 @@ import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { vendorHref } from "../vendors/route";
 import { mechanisms } from "./AssessmentForm";
+import { ASSESSMENT_RESULT_ID } from "./AssessmentOutcome";
 import { type Kind, type Version, type Fields, canManage, useOptions, useSelection } from "./queries";
 
 export function ReviewDate({ fields }: { fields: Fields }) {
@@ -93,11 +94,6 @@ export function AssessmentRecord({ access, kind, row }: { access: WorkspaceAcces
     );
   return (
     <>
-      <Region title={t("assessment.review")}>
-        <AssessmentFacts row={row} />
-        {row.legacy && <Text color="secondary">{t("assessment.legacy")}</Text>}
-        {row.superseded && <Text color="secondary">{t("assessment.previous")}</Text>}
-      </Region>
       <Region title={t("assessment.scope")}>
         <WrittenText>{f.description}</WrittenText>
         {canManage(access) &&
@@ -194,7 +190,7 @@ export function AssessmentRecord({ access, kind, row }: { access: WorkspaceAcces
           </Region>
         </>
       )}
-      <Region title={t("assessment.result")}>
+      <Region title={t("assessment.result")} headingId={ASSESSMENT_RESULT_ID} isFocusTarget>
         <Facts placement="page">
           {fact("outcome", f.outcome ? t(`assessment.${f.outcome}`) : t("processing.missing"))}
           {fact("conclusion")}

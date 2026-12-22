@@ -258,7 +258,7 @@ const skeletonKind: Record<WorkspaceView, SkeletonLayout> = {
   "cookie-banner": { kind: "settings", rows: 5 },
   "dpias": { kind: "register", recordSummary: true },
   "transfer-assessments": { kind: "register", recordSummary: true },
-  "processing-activities": { kind: "register", recordSummary: true },
+  "processing-activities": { kind: "register", recordSummary: true, recordOutcome: true },
   "data-subject-requests": { kind: "register" },
   vulnerabilities: { kind: "register", toolbar: "filters" },
   "trust-center": { kind: "register", rows: 4, toolbar: "none" },
