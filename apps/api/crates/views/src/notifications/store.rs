@@ -186,6 +186,9 @@ pub(crate) async fn enqueue(
     connection: &mut PgConnection,
     delivery: NewDelivery<'_>,
 ) -> Result<Option<i64>, sqlx::Error> {
+    // Only an email is read by its recipient alone.
+    let shared = (delivery.channel != EMAIL).then(|| delivery.message.shared());
+    let message = shared.as_ref().unwrap_or(delivery.message);
     sqlx::query_scalar(
         "INSERT INTO notification_deliveries
              (workspace_id, event, channel, recipient_member_id, destination_id,
@@ -199,14 +202,14 @@ pub(crate) async fn enqueue(
          RETURNING id",
     )
     .bind(delivery.workspace)
-    .bind(delivery.message.event())
+    .bind(message.event())
     .bind(delivery.channel)
     .bind(delivery.recipient)
     .bind(delivery.destination_id)
     .bind(delivery.destination_name_snapshot)
     .bind(delivery.retried_from_delivery_id)
     .bind(&delivery.dedupe_key)
-    .bind(DbJson(delivery.message))
+    .bind(DbJson(message))
     .bind(delivery.suppressed.map(Failure::as_str))
     .bind(delivery.choice.map(|(choice, _)| choice.as_str()))
     .bind(delivery.choice.map(|(_, source)| source.as_str()))

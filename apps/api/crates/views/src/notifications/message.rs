@@ -84,12 +84,26 @@ pub(super) fn policy_link_email(
 }
 
 /// One line of a digest: a title and its due date. Nothing else from the record is kept.
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DigestLine {
     title: String,
     due_on: NaiveDate,
     overdue: bool,
+    /// Whether the title is a leaver's name.
+    #[serde(skip)]
+    leaver: bool,
+}
+
+/// How a message about an overdue leaver starts; the leaver's name follows.
+pub(crate) const OFFBOARDING_OVERDUE: &str = "Offboarding is overdue";
+
+/// The text without the name of an overdue leaver.
+fn without_leaver(text: &str) -> &str {
+    match text.strip_prefix(OFFBOARDING_OVERDUE) {
+        Some(name) if name.starts_with(" for ") => OFFBOARDING_OVERDUE,
+        _ => text,
+    }
 }
 
 /// One update a member chose to get in their digest: what happened, and where to see it.
@@ -105,7 +119,7 @@ fn is_zero(value: &i64) -> bool {
 }
 
 /// What a delivery says. Stored with the delivery so a retry sends the same message.
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(tag = "event", rename_all = "snake_case")]
 pub enum Message {
     #[serde(rename_all = "camelCase")]
@@ -195,12 +209,31 @@ impl Message {
                     title: item.title,
                     due_on: item.due_on,
                     overdue: item.overdue,
+                    leaver: item.leaver,
                 })
                 .collect(),
             more: work.more,
             updates,
             more_updates,
         })
+    }
+
+    /// Leaves out the names of leavers, for a channel that people other than the recipient read.
+    pub(crate) fn shared(&self) -> Self {
+        let mut message = self.clone();
+        match &mut message {
+            Self::Update { headline, .. } => *headline = without_leaver(headline).to_owned(),
+            Self::WorkDigest { lines, updates, .. } => {
+                for line in lines.iter_mut().filter(|line| line.leaver) {
+                    line.title = OFFBOARDING_OVERDUE.to_owned();
+                }
+                for update in updates {
+                    update.text = without_leaver(&update.text).to_owned();
+                }
+            }
+            _ => {}
+        }
+        message
     }
 
     /// The line a digest lists for this message when the member chose to get it there.

@@ -37,6 +37,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   and what follows on it goes to the program managers. A sampled request goes by its number ("Sample 7") in
   every message that leaves the app and for AI assistants, because its title often names a person.
   Upgrade applies migration `0585_audit_request_notices`.
+- Slack, Microsoft Teams and webhook messages about an overdue leaver no longer name the leaver: they say
+  "Offboarding is overdue" and link to the record. The email to the person responsible still has the name.
 - Notices about assignments and approvals now arrive. A member is told when an evidence request or a task is given
   to them, when a policy, a change, a risk acceptance, a check exception or a decision on a vulnerability waits for
   them, and when what they submitted was decided. Items one person hands over in one step arrive as a single

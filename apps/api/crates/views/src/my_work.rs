@@ -951,6 +951,8 @@ pub struct DueItem {
     pub title: String,
     pub due_on: NaiveDate,
     pub overdue: bool,
+    /// Whether the title is a leaver's name.
+    pub leaver: bool,
 }
 
 /// The first page of a member's overdue and due soon work, and how many items did not fit.
@@ -978,6 +980,7 @@ impl DueWork {
                     title: item.title,
                     due_on: item.due_on?,
                     overdue,
+                    leaver: item.kind == WorkKind::OffboardingOverdue,
                 })
             }));
         }
