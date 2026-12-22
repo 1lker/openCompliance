@@ -196,7 +196,7 @@ pub fn item_state(
 
 /// Like [`item_state`], but falls back to `control_interval` when a periodic item has no interval
 /// of its own set yet.
-pub(crate) fn item_state_with_fallback(
+pub fn item_state_with_fallback(
     definition: &EvidenceItemDefinition,
     control_interval: Option<EvidenceInterval>,
     status: EvidenceItemStatus,
@@ -233,7 +233,7 @@ pub(crate) fn item_state_with_fallback(
     (state, Some(due_on))
 }
 
-pub(crate) fn parse_interval(value: &str) -> Option<EvidenceInterval> {
+pub fn parse_interval(value: &str) -> Option<EvidenceInterval> {
     match value {
         "monthly" => Some(EvidenceInterval::Monthly),
         "quarterly" => Some(EvidenceInterval::Quarterly),
@@ -422,6 +422,21 @@ pub fn current_control_revision_join_sql(item_alias: &str, before: Option<&str>)
     )
 }
 
+/// SQL: a join yielding `control_interval.value`, the collection interval of the control of evidence
+/// item `i`, for a periodic item that sets none of its own. Follows
+/// [`current_control_revision_join_sql`], whose revision it reads.
+pub const CONTROL_INTERVAL_JOIN: &str = "LEFT JOIN LATERAL (
+             SELECT CASE
+                        WHEN ctrl_rev.definition IS NOT NULL THEN ctrl_rev.definition->>'evidenceInterval'
+                        ELSE ctrl.evidence_interval::text
+                    END AS value
+             FROM program_controls ctrl
+             LEFT JOIN program_control_revisions ctrl_rev
+               ON (ctrl_rev.workspace_id, ctrl_rev.control_id, ctrl_rev.revision)
+                = (ctrl.workspace_id, ctrl.id, current_rev.revision)
+             WHERE (ctrl.workspace_id, ctrl.id) = (i.workspace_id, i.control_id)
+         ) control_interval ON TRUE";
+
 /// SQL predicate: the pinned check row `link_alias` (`control_evidence_links`) covers evidence
 /// item `item_alias` (`control_evidence_items`) whose current definition is `definition_expr` on
 /// the control's current revision `control_revision_expr`.
@@ -558,6 +573,44 @@ pub fn latest_covering_evidence_on_sql(
     )
 }
 
+/// SQL predicate: a required active item of the control is missing or stale today, judged as
+/// [`item_state_with_fallback`] judges it. `interval` is the control's own collection interval.
+pub(super) fn required_item_lacking_sql(
+    workspace: &str,
+    control: &str,
+    revision: &str,
+    interval: &str,
+) -> String {
+    let latest_on = latest_covering_evidence_on_sql("i", "item_latest.definition", revision, None);
+    let months: String = [
+        EvidenceInterval::Monthly,
+        EvidenceInterval::Quarterly,
+        EvidenceInterval::HalfYearly,
+        EvidenceInterval::Yearly,
+    ]
+    .into_iter()
+    .map(|interval| format!(" WHEN '{}' THEN {}", interval.as_str(), interval.months()))
+    .collect();
+    format!(
+        "EXISTS (
+            SELECT 1 FROM control_evidence_items i
+            CROSS JOIN LATERAL (
+                SELECT r.definition, r.status FROM control_evidence_item_revisions r
+                WHERE (r.workspace_id, r.item_id) = (i.workspace_id, i.id)
+                ORDER BY r.revision DESC LIMIT 1
+            ) item_latest
+            CROSS JOIN LATERAL (SELECT {latest_on} AS latest_on) covered
+            WHERE (i.workspace_id, i.control_id) = ({workspace}, {control})
+              AND item_latest.status = 'active' AND item_latest.definition->>'need' = 'required'
+              AND (covered.latest_on IS NULL
+                   OR (item_latest.definition->>'cadence' = 'periodic'
+                       AND (covered.latest_on + make_interval(months =>
+                               CASE COALESCE(item_latest.definition->>'interval', {interval}){months} END
+                           ))::date < {TODAY_UTC}))
+        )"
+    )
+}
+
 /// SQL: items of the control `$2` in workspace `$1` with their current revision, newest
 /// linked document and newest covering check. Alias `i` is the item.
 fn item_query(filter: &str) -> String {
@@ -596,17 +649,7 @@ fn item_select(columns: &str, filter: &str) -> String {
                 {TODAY_UTC} AS today{columns}
          FROM control_evidence_items i
          {current_rev}
-         LEFT JOIN LATERAL (
-             SELECT CASE
-                        WHEN ctrl_rev.definition IS NOT NULL THEN ctrl_rev.definition->>'evidenceInterval'
-                        ELSE ctrl.evidence_interval::text
-                    END AS value
-             FROM program_controls ctrl
-             LEFT JOIN program_control_revisions ctrl_rev
-               ON (ctrl_rev.workspace_id, ctrl_rev.control_id, ctrl_rev.revision)
-                = (ctrl.workspace_id, ctrl.id, current_rev.revision)
-             WHERE (ctrl.workspace_id, ctrl.id) = (i.workspace_id, i.control_id)
-         ) control_interval ON TRUE
+         {CONTROL_INTERVAL_JOIN}
          CROSS JOIN LATERAL (
              SELECT r.revision, r.definition, r.status, r.not_applicable_reason,
                     r.revised_by_member_id, r.revised_at
