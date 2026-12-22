@@ -225,7 +225,7 @@ function TestsBySource({ trends, by, onBy }: { trends: Trends; by: TrendsBreakdo
           ]}
           rows={shown.map(({ key, name, mark, href, tests }) => {
             const compared = ends(tests);
-            const label = href ? <Link href={href}><bdi>{name}</bdi></Link> : <bdi>{name}</bdi>;
+            const label = href ? <Link href={href} color="inherit"><bdi>{name}</bdi></Link> : <bdi>{name}</bdi>;
             return {
               key,
               cells: [

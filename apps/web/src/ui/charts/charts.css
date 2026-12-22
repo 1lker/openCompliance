@@ -26,8 +26,8 @@
 }
 
 /*
- * The results' fills keep the hues of the check badges. Passed is one step quieter than its badge's solid, the
- * lightest green that stands out 3:1 from the soft surface in both themes.
+ * The results' fills keep the hues of the check badges. Passed is the quiet green of `SegmentedBar`, so what failed
+ * leads; its count stands in words above the chart and in the table.
  */
 :is(.oc-chart-part, .oc-chart-swatch)[data-result="failed"] {
   background-color: var(--color-error);
@@ -38,7 +38,7 @@
 }
 
 :is(.oc-chart-part, .oc-chart-swatch)[data-result="passed"] {
-  background-color: var(--oc-green-8);
+  background-color: var(--oc-green-5);
 }
 
 :is(.oc-chart-part, .oc-chart-swatch)[data-result="noResult"] {
