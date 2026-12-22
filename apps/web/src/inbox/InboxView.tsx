@@ -103,6 +103,8 @@ export default function InboxView({ access, search: routeSearch, onNavigateSearc
       queryClient.setQueryData(inboxKeys.unread(access), unread);
       void queryClient.invalidateQueries({ queryKey: inboxKeys.page(access, null) });
     },
+    // A large run goes in several requests, so some of its items may be read by the time one of them fails.
+    onError: () => { void queryClient.invalidateQueries({ queryKey: inboxKeys.all(access) }); },
   });
 
   const retry = () => { void inbox.refetch(); };
