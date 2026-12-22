@@ -208,8 +208,10 @@
   "scopeReturn": {
     "action": "Reincluir no escopo",
     "day": "Primeiro dia de volta ao escopo (UTC)",
+    "dateHint": "Escolha {{date}} ou uma data posterior para iniciar um novo período.",
     "dateError": "Escolha {{date}} ou uma data posterior.",
     "reason": "Motivo",
+    "reasonHint": "Explique por que este item voltou ao escopo.",
     "reasonError": "Informe um motivo.",
     "length": "Use até {{limit}} caracteres.",
     "saved": "Novo período salvo para {{name}}.",

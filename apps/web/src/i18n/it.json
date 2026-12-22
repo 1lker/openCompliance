@@ -146,8 +146,10 @@
   "scopeReturn": {
     "action": "Reincludi nell’ambito",
     "day": "Primo giorno di rientro nell’ambito (UTC)",
+    "dateHint": "Scelga il {{date}} o una data successiva per iniziare un nuovo periodo.",
     "dateError": "Scegliere una data a partire da {{date}}.",
     "reason": "Motivo",
+    "reasonHint": "Spiegare il motivo della reinclusione di questa voce nell’ambito.",
     "reasonError": "Inserire un motivo.",
     "length": "Usare al massimo {{limit}} caratteri.",
     "saved": "Nuovo periodo salvato per {{name}}.",
