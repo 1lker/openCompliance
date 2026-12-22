@@ -2071,6 +2071,7 @@
     "listed_other": "{{value}} kayıt, toplanma <date/>",
     "noSources": "Test edilecek bağlı kaynak yok",
     "noSourcesHint": "Depo, hesap, bulut kaynağı veya cihaz listeleyen bir kaynak bağlayın.",
+    "connection": "Bağlantı",
     "sourceDisconnected": "Bu testin kaynağı bağlı değil",
     "sourceDisconnectedHint": "Testi düzenlemek için kaynağı bağlayın ve bir kez veri toplamasını bekleyin.",
     "openConnectors": "Bağlantıları aç",

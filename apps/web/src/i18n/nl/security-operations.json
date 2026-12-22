@@ -555,6 +555,7 @@
     "secretScanningOff": "Scans op geheimen staan uit",
     "incompleteCoverage": "Onvolledige dekking",
     "disconnected": "{{provider}} is niet verbonden",
+    "disconnectedSince": "Sinds <date/>",
     "sharedEvidence": "Gedeeld bewijs",
     "openSettings": "Testinstellingen openen",
     "openCheck": "Controle openen",

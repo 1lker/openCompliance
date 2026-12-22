@@ -2157,6 +2157,7 @@
     "listed_other": "{{value}} itens, coletados <date/>",
     "noSources": "Nenhuma fonte conectada para testar",
     "noSourcesHint": "Conecte uma fonte que liste repositórios, contas, recursos de nuvem ou dispositivos.",
+    "connection": "Conexão",
     "sourceDisconnected": "A fonte deste teste não está conectada",
     "sourceDisconnectedHint": "Conecte-a e aguarde uma coleta para editar o teste.",
     "openConnectors": "Abrir conectores",

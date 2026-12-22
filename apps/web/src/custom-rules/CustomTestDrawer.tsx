@@ -280,7 +280,7 @@ export default function CustomTestDrawer({ access, rule, controls: linked = [], 
       ) : !ready ? (
         <FormSection>
           <EmptyState variant="first-use" hint={rule ? t("customTests.sourceDisconnectedHint") : t("customTests.noSourcesHint")}
-            action={<ActionLink href={workspaceHref("connectors")} label={t("customTests.openConnectors")} />}>
+            action={<ActionLink isFlush href={workspaceHref("connectors")} label={t("customTests.openConnectors")} />}>
             {rule ? t("customTests.sourceDisconnected") : t("customTests.noSources")}
           </EmptyState>
         </FormSection>

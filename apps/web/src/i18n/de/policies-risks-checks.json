@@ -2071,6 +2071,7 @@
     "listed_other": "{{value}} Einträge, erfasst <date/>",
     "noSources": "Keine verbundene Quelle zum Testen",
     "noSourcesHint": "Verbinden Sie eine Quelle, die Repositorys, Konten, Cloud-Ressourcen oder Geräte auflistet.",
+    "connection": "Verbindung",
     "sourceDisconnected": "Die Quelle dieses Tests ist nicht verbunden",
     "sourceDisconnectedHint": "Verbinden Sie sie und warten Sie eine Erfassung ab, um den Test zu bearbeiten.",
     "openConnectors": "Konnektoren öffnen",

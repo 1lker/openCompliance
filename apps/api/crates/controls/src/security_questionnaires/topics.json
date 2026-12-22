@@ -1,5 +1,5 @@
 {
-  "$comment": "The topics a security questionnaire asks about, with the words that name each one in every language the app or the public Trust Center is shown in (apps/web/src/languages.json and visitor-languages.json). Two questions match when they have more topics in common than not (topics.rs). Case, accents and word order are ignored. A term names its topic when every word of it is in the same sentence. `*` stands for any letters at that end of a word: `encrypt*` also reads encrypted and encryption. A word in a script without capitals (Chinese, Japanese, Korean) may sit anywhere in the sentence. `insteadOf` lists the broader topics this one replaces. A term is read in every language, so avoid a short word that means something else in another one. Each topic is named for the reader in questionnaires.topic of apps/web/src/i18n/*/privacy.json, and `pnpm --dir apps/web i18n:missing` fails when a topic has no words or no name in a language. The ID is stored with each suggestion: never reuse one for another topic. `asks` lists what a question wants to know about its topic (how often, how long, how many, who): `question` holds the words that ask for it and `answer` the words that tell it, so an answer that does not tell what was asked is not suggested. `^` before a word means the first word of the sentence, because who also joins two sentences.",
+  "$comment": "The topics a security questionnaire asks about, with the words that name each one in every language the app or the public Trust Center is shown in (apps/web/src/languages.json and visitor-languages.json). Two questions match when they have more topics in common than not (topics.rs). Case, accents and word order are ignored. A term names its topic when every word of it is in the same sentence. `*` stands for any letters at that end of a word: `encrypt*` also reads encrypted and encryption. A word in a script without capitals (Chinese, Japanese, Korean) may sit anywhere in the sentence. `insteadOf` lists the broader topics this one replaces. A term is read in every language, so avoid a short word that means something else in another one. Each topic is named for the reader in questionnaires.topic of apps/web/src/i18n/*/privacy.json, and `pnpm --dir apps/web i18n:missing` fails when a topic has no words or no name in a language. The ID is stored with each suggestion: never reuse one for another topic. `asks` lists what a question wants to know about its topic (how often, how long, how many, how many characters, who): `question` holds the words that ask for it and `answer` the words that tell it, so an answer that does not tell what was asked is not suggested. A topic may have an `answer` list too: words that name it in a library answer but not in a question, such as kept for 12 months for retention. `^` before a word means the first word of the sentence, because who also joins two sentences.",
   "topics": {
     "backup": {
       "terms": {
@@ -53,6 +53,22 @@
         "tr": ["kadar sakl*", "saklama sure*", "kadar tutul*", "sakl* sure*"],
         "uk": ["термін* зберіган*", "довго зберіга*"],
         "zh-CN": ["保留", "保存 多久", "保存期限"]
+      },
+      "answer": {
+        "de": ["aufbewahrt tage*", "aufbewahrt woche*", "aufbewahrt monat*", "aufbewahrt jahr*", "gespeichert tage*", "gespeichert woche*", "gespeichert monat*", "gespeichert jahr*"],
+        "en": ["retain* day*", "retain* week*", "retain* month*", "retain* year*", "kept day*", "kept week*", "kept month*", "kept year*", "keep day*", "keep week*", "keep month*", "keep year*", "stored day*", "stored week*", "stored month*", "stored year*", "held day*", "held week*", "held month*", "held year*"],
+        "es": ["conserva* dia*", "conserva* semana*", "conserva* mes*", "conserva* ano*", "guarda* dia*", "guarda* semana*", "guarda* mes*", "guarda* ano*", "almacena* dia*", "almacena* semana*", "almacena* mes*", "almacena* ano*"],
+        "fr": ["conserv* jour*", "conserv* semaine*", "conserv* mois", "conserv* an*", "garde* jour*", "garde* semaine*", "garde* mois", "garde* an*"],
+        "id": ["disimpan hari", "disimpan minggu", "disimpan bulan", "disimpan tahun", "menyimpan hari", "menyimpan minggu", "menyimpan bulan", "menyimpan tahun"],
+        "it": ["conserva* giorn*", "conserva* settiman*", "conserva* mes*", "conserva* ann*", "mantenut* giorn*", "mantenut* settiman*", "mantenut* mes*", "mantenut* ann*"],
+        "ja": ["保存 日間", "保存 週間", "保存 か月", "保存 ヶ月", "保存 年間", "保管 日間", "保管 週間", "保管 か月", "保管 ヶ月", "保管 年間", "保持 日間", "保持 週間", "保持 か月", "保持 ヶ月", "保持 年間"],
+        "ko": ["보관 일간", "보관 개월", "보관 년간", "보존 일간", "보존 개월", "보존 년간"],
+        "nl": ["bewaard dag*", "bewaard week", "bewaard weken", "bewaard maand*", "bewaard jaar", "bewaren dag*", "bewaren week", "bewaren weken", "bewaren maand*", "bewaren jaar"],
+        "pl": ["przechowu* dni", "przechowu* tygodni*", "przechowu* miesiec*", "przechowu* lat*", "przechowyw* dni", "przechowyw* tygodni*", "przechowyw* miesiec*", "przechowyw* lat*"],
+        "pt-BR": ["guardad* dia*", "guardad* semana*", "guardad* mes*", "guardad* ano*", "armazenad* dia*", "armazenad* semana*", "armazenad* mes*", "armazenad* ano*", "mantid* dia*", "mantid* semana*", "mantid* mes*", "mantid* ano*"],
+        "tr": ["sakla* gun*", "sakla* hafta*", "sakla* ay", "sakla* yil*", "tutul* gun*", "tutul* hafta*", "tutul* ay", "tutul* yil*"],
+        "uk": ["зберіга* дні*", "зберіга* тижн*", "зберіга* місяц*", "зберіга* рок*"],
+        "zh-CN": ["保存 天", "保存 个月", "保存 年", "保留 天", "保留 个月", "保留 年"]
       }
     },
     "deletion": {
@@ -763,7 +779,7 @@
         "es": ["registros auditoria", "registro* eventos", "registros seguridad", "logs", "siem", "monitorizacion", "eventos seguridad", "bitacora*"],
         "fr": ["journaux", "journalis*", "logs", "siem", "surveillance securite", "evenements securite"],
         "id": ["log audit", "log aktivitas", "log keamanan", "pencatatan", "siem", "pemantauan keamanan", "jejak audit"],
-        "it": ["log audit", "log accesso", "logs", "registri audit", "registrazione eventi", "siem", "monitoraggio sicurezza", "eventi sicurezza"],
+        "it": ["log audit", "conserva* log", "log accesso", "logs", "registri audit", "registrazione eventi", "siem", "monitoraggio sicurezza", "eventi sicurezza"],
         "ja": ["ログ", "siem", "監視 セキュリティ"],
         "ko": ["로그 기록", "로그 보관", "로그를", "감사 로그", "로그 모니터링", "siem", "보안 모니터링"],
         "nl": ["logboek*", "logs", "logging", "gelogd", "siem", "beveiligingsmonitoring", "beveiligingsgebeurtenis*"],
@@ -1323,6 +1339,41 @@
     }
   },
   "asks": {
+    "length": {
+      "insteadOf": ["time", "count"],
+      "question": {
+        "de": ["wie lang passwort*", "wie lang kennwort*", "wie viele zeichen"],
+        "en": ["how long must password* be", "how long should password* be", "how long passphrase* be", "how many characters"],
+        "es": ["cuantos caracteres"],
+        "fr": ["combien de caracteres"],
+        "id": ["berapa karakter", "berapa panjang"],
+        "it": ["quanti caratteri"],
+        "ja": ["何文字"],
+        "ko": ["몇 자", "몇 글자"],
+        "nl": ["hoe lang moet wachtwoord* zijn", "hoe lang moeten wachtwoord* zijn", "hoeveel tekens"],
+        "pl": ["ile znakow"],
+        "pt-BR": ["quantos caracteres"],
+        "tr": ["kac karakter*", "kac hane*"],
+        "uk": ["скільки символів"],
+        "zh-CN": ["多少字符", "多少位", "几位"]
+      },
+      "answer": {
+        "de": ["zeichen"],
+        "en": ["character*"],
+        "es": ["caracter*"],
+        "fr": ["caractere*"],
+        "id": ["karakter"],
+        "it": ["caratter*"],
+        "ja": ["文字"],
+        "ko": ["글자", "자 이상", "자리"],
+        "nl": ["tekens"],
+        "pl": ["znak*"],
+        "pt-BR": ["caracter*"],
+        "tr": ["karakter*", "hane*"],
+        "uk": ["символ*"],
+        "zh-CN": ["字符", "位"]
+      }
+    },
     "frequency": {
       "question": {
         "de": ["wie oft", "wie haufig", "in welch* abstand*", "welch* haufigkeit", "welch* turnus"],

@@ -26,6 +26,20 @@ use crate::{
     test_catalog::{CatalogRule, DirectMappings, LibraryRule, RuleVersion, find},
 };
 
+/// Since when a member has had `provider` disconnected; `None` while it is connected and when it
+/// never was.
+pub(crate) async fn disconnected_at(
+    connection: &mut PgConnection,
+    workspace: &str,
+    provider: Provider,
+) -> Result<Option<DateTime<Utc>>, sqlx::Error> {
+    sqlx::query_scalar("SELECT connector_disconnected_at($1, $2)")
+        .bind(workspace)
+        .bind(provider.as_str())
+        .fetch_one(connection)
+        .await
+}
+
 /// Whose results a catalog read may include.
 #[derive(Clone, Copy, Debug)]
 pub struct Viewer<'a> {
@@ -518,6 +532,10 @@ pub struct RuleDetail {
     /// Controls adopted from a starter entry that names this rule whose current revision no
     /// longer names it, so adopting the entry again is not possible.
     detached_controls: Vec<DetachedControl>,
+    /// Since when the rule's source is disconnected, so that its runs are from before then; absent
+    /// while it is connected or when it never was, and for a reviewer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    source_disconnected_at: Option<DateTime<Utc>>,
     /// The settings the rule judges with, each with where its value comes from. Empty for a rule
     /// without settings, and for a reviewer, who reads the values recorded on each result.
     pub(crate) settings: Vec<crate::test_settings_routes::SettingView>,
@@ -1309,6 +1327,11 @@ pub async fn rule(
             detached_controls,
         )
     };
+    let source_disconnected_at = if viewer.reviewer.is_some() {
+        None
+    } else {
+        disconnected_at(connection, viewer.workspace, catalog_rule.provider()).await?
+    };
     let mut entry = entry(catalog_rule, direct, sources, scopes);
     entry.needed = unfollowed_rules(connection, viewer.workspace, &[catalog_rule])
         .await?
@@ -1321,6 +1344,7 @@ pub async fn rule(
         intended_controls,
         starter_controls,
         detached_controls,
+        source_disconnected_at,
         settings: Vec::new(),
         access: None,
     })
