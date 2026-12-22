@@ -1,7 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
 import { useTranslation } from "react-i18next";
 import { Megaphone } from "lucide-react";
-import { EmptyState, PublicPanel, PublicSection } from "../../ui/layout";
+import { EmptyState, PublicSection } from "../../ui/layout";
 import { PUBLIC_SECTIONS } from "./sections";
 import { UpdateTimeline } from "../UpdateTimeline";
 import type { TrustCenterUpdate } from "../types";
@@ -28,7 +28,7 @@ export function PublicUpdatesSection({
       {updates.length === 0 ? (
         <EmptyState placement="region" variant="first-use">{t("updates.empty")}</EmptyState>
       ) : (
-        <PublicPanel><UpdateTimeline updates={updates} label={t("updates.title")} /></PublicPanel>
+        <UpdateTimeline updates={updates} label={t("updates.title")} />
       )}
     </PublicSection>
   );

@@ -234,7 +234,7 @@
     "hint": "Presentazione dell’organizzazione e aspetto del Trust Center pubblico.",
     "heading": "Intestazione pubblica",
     "design": "Layout",
-    "designHint": "Ogni layout mostra le stesse sezioni. Cambiano solo la posizione dei link e la cornice delle sezioni.",
+    "designHint": "Ogni layout mostra le stesse sezioni nello stesso ordine. Cambiano solo la disposizione e l’aspetto.",
     "accent": "Colore principale",
     "colour": "Colore di pulsanti, link e indicatori di focus sulla pagina pubblica.",
     "icon": "Favicon",
@@ -415,6 +415,8 @@
   "retry": "Riprova",
   "visibility": {
     "title": "Visibilità",
+    "sectionsTitle": "Sezioni della pagina",
+    "intakeTitle": "Cosa possono inviare i visitatori",
     "public": "Trust Center pubblico",
     "hidden": "Se nascosto, i link privati restano validi fino alla scadenza o alla revoca.",
     "index": "Indicizzazione nei motori di ricerca",

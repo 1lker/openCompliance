@@ -35443,8 +35443,8 @@ export interface components {
             superseded?: boolean;
         };
         /**
-         * @description How the public page is laid out. Every design shows the same sections; only where the links to
-         *     them stand and how the sections are framed differ.
+         * @description How the public page is laid out. Every design shows the same sections in the same
+         *     order; only the layout and the look differ.
          * @enum {string}
          */
         PageDesign: "classic" | "sidebar" | "grid";

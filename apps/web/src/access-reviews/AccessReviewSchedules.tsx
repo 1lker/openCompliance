@@ -17,6 +17,7 @@ import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { StatusMark } from "../ui/status/StatusMark";
 import { reviewers, ReviewersCell } from "./AccessReviewList";
 import { accessReviewKeys, accessReviewSchedulesQuery } from "./queries";
+import { ReviewSystems } from "./ReviewSystems";
 import { systemLabel } from "./systems";
 import { stopAccessReviewSchedule, type AccessReviewSchedule } from "./transport";
 
@@ -72,7 +73,7 @@ export default function AccessReviewSchedules({ access, onAccessChange }: {
           date={<>{failed ? t("due") : t("next")} {date}</>}
           columns={[
             { key: "interval", size: "text", content: interval },
-            { key: "systems", size: "reason", content: systems },
+            { key: "systems", size: "reason", content: <ReviewSystems source={schedule.source} providers={schedule.providers} /> },
             { key: "reviewer", size: "person", content: <ReviewersCell review={schedule} /> },
             { key: "date", size: "date", content: date },
           ]}

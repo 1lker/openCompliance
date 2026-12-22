@@ -24,6 +24,8 @@ import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNav
 import { accessReviewKeys, rememberAccessReview } from "./queries";
 import { accessReviewsHref, accessReviewsSearch, type AccessReviewRoute, type AccessReviewTab } from "./route";
 import AccessReviewSchedules from "./AccessReviewSchedules";
+import { ReviewSystems, reviewProviders } from "./ReviewSystems";
+import { systemLabel } from "./systems";
 import StartAccessReviewDrawer from "./StartAccessReviewDrawer";
 import { listAccessReviews, type AccessReview } from "./transport";
 
@@ -68,7 +70,9 @@ function progress(review: AccessReview): string {
 
 /** `progress` under a column that names what is counted. */
 function progressFigure(review: AccessReview): string {
-  if (review.status === "completed") return formatCount(review.revokedCount);
+  if (review.status === "completed") {
+    return translate("decidedCount", { decided: formatCount(review.revokedCount), total: formatCount(review.accountCount) });
+  }
   return review.openChangeCount
     ? progress(review)
     : translate("decidedCount", { decided: formatCount(review.decidedCount), total: formatCount(review.accountCount) });
@@ -144,10 +148,11 @@ export default function AccessReviewList({
           </Link>
         )}
         status={<ReviewStatus review={review} />}
-        meta={<InlineFacts items={[reviewers(review), progress(review)]} />}
+        meta={<InlineFacts items={[reviewProviders(review).map(systemLabel).join(", "), reviewers(review), progress(review)]} />}
         metaTitle={[...new Set([review.reviewer, ...review.systemReviewers.map((item) => item.reviewer)].map((person) => personFact(person)))].join(", ")}
         date={<>{t(review.status === "completed" ? "signed" : "due")} <ReviewDate review={review} /></>}
         columns={[
+          { key: "systems", size: "reason", content: <ReviewSystems source={review.source} providers={reviewProviders(review)} note={review.sourceNote} /> },
           { key: "reviewer", size: "person", content: <ReviewersCell review={review} /> },
           { key: "progress", size: "text", content: progressFigure(review) },
           { key: "date", size: "date", content: <ReviewDate review={review} /> },
@@ -156,6 +161,7 @@ export default function AccessReviewList({
     ),
   }];
   const factHeaders = [
+    { key: "systems", label: t("source") },
     { key: "reviewer", label: t("reviewer") },
     { key: "progress", label: t(status === "completed" ? "revoked" : "decided") },
     { key: "date", label: t(status === "completed" ? "signed" : "due") },

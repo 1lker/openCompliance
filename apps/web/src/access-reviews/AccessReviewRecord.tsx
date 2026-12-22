@@ -5,8 +5,6 @@ import { TabCount } from "../ui/layout/TabCount";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Icon } from "@astryxdesign/core/Icon";
-import { IconButton } from "@astryxdesign/core/IconButton";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -23,13 +21,10 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { LateFact } from "../ui/layout/RowFacts";
 import { ActionLink } from "../ui/layout/ActionLink";
-import { FactAction } from "../ui/layout/FactAction";
-import { TextLink } from "../ui/layout/TextLink";
-import { controlRecordHref } from "../controls/links";
 import { MANAGE_ACCESS_REVIEWS_REQUIRES, meets } from "../workspace-session/capabilities";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
-import { ContentStack, Facts, InlineFacts, InlineRow, Page, PageFailure, RegisterTable, RowSummary, TightStack, ViewTabs } from "../ui/layout";
+import { ContentStack, Facts, InlineFacts, Page, PageFailure, RegisterTable, RowSummary, ViewTabs } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person, personFact } from "../ui/Person";
@@ -38,6 +33,8 @@ import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { ReviewStatus } from "./AccessReviewList";
 import { AddEvidenceDrawer } from "./AddEvidenceDrawer";
 import { DecideAccountDialog, RecordCompletionDialog } from "./AccountDialogs";
+import { accountLabel, memberRole } from "./accountText";
+import { FinishedReview, FinishedReviewFacts } from "./FinishedReview";
 import { accessReviewKeys, accessReviewQuery, rememberAccessReview } from "./queries";
 import { accessReviewsHref, type AccessReviewRoute } from "./route";
 import { StatusMark } from "../ui/status/StatusMark";
@@ -55,24 +52,6 @@ function inTab(account: AccessReviewAccount, tab: AccountTab): boolean {
   if (tab === "changed") return account.state === "changed";
   if (tab === "kept") return account.state === "kept";
   return account.state === "removal_open" || account.state === "removed";
-}
-
-/**
- * How the review names an account: a workspace member by their name (never their member ID), an account from
- * a pasted list by its login, with the name the list gave it.
- */
-function accountLabel(review: AccessReviewDetail["review"], account: AccessReviewAccount): string {
-  if (review.source === "workspace_members") return account.displayName ?? translate("unnamed");
-  return account.displayName ? translate("namedAccount", { name: account.displayName, account: account.account }) : account.account;
-}
-
-// Workspace snapshots store preset labels followed by an optional, free-form custom role.
-function memberRole(role: string): string {
-  const marker = ", custom: ";
-  const index = role.indexOf(marker);
-  const presets = index < 0 ? role : role.slice(0, index);
-  const roles = presets.split(", ").map((name) => translate(`roles.${name}`, { defaultValue: name })).join(", ");
-  return index < 0 ? roles : translate("customRole", { roles, name: role.slice(index + marker.length) });
 }
 
 function AccountStatus({ account }: { account: AccessReviewAccount }) {
@@ -199,11 +178,11 @@ export default function AccessReviewRecord({
       );
     }
     return (
-      <PageSkeleton kind="record" label={t("loading")} breadcrumbs={crumbs(t("review"))} />
+      <PageSkeleton kind="record" hasOutcome={route.status === "completed"} label={t("loading")} breadcrumbs={crumbs(t("review"))} />
     );
   }
 
-  const { review, accounts, evidence } = detail;
+  const { review, accounts } = detail;
   const open = review.status === "in_review";
   const ready = review.decidedCount === review.accountCount && review.openRemovalCount === 0 && review.openChangeCount === 0;
   const canAddEvidence = !open && meets(access, MANAGE_ACCESS_REVIEWS_REQUIRES);
@@ -215,9 +194,7 @@ export default function AccessReviewRecord({
     changed: accounts.filter((account) => inTab(account, "changed")).length,
     kept: accounts.filter((account) => inTab(account, "kept")).length,
   };
-  // An open review opens on the accounts still to decide; a signed-off one has none, so it opens on what was revoked.
-  const tab: AccountTab = (open || chosenTab !== "to_decide" ? chosenTab : null)
-    ?? (open ? "to_decide" : counts.revoked > 0 ? "revoked" : counts.changed > 0 ? "changed" : "kept");
+  const tab = chosenTab ?? "to_decide";
   const shown = accounts.filter((account) => inTab(account, tab));
 
   const saved = (next: AccessReviewDetail) => {
@@ -314,7 +291,7 @@ export default function AccessReviewRecord({
           meta={<InlineFacts items={[
             account.provider && systemLabel(account.provider),
             ...accountFacts(displayAccount, byName),
-            open && account.provider && !account.isMember && account.decision === "keep" && t("needsConfirmation"),
+            account.provider && !account.isMember && account.decision === "keep" && t("needsConfirmation"),
             account.email && account.email !== account.account && <bdi>{account.email}</bdi>,
             account.groups?.length ? <bdi>{account.groups.join(", ")}</bdi> : null,
             account.provider && (account.mfa == null ? t("unknownMfa") : account.mfa ? t("enabledMfa") : t("disabledMfa")),
@@ -348,7 +325,7 @@ export default function AccessReviewRecord({
         <Button label={t("export")} variant="secondary" isDisabled tooltip={exportNotice} />
       ) : undefined}
       primaryAction={!open && detail.allAccounts ? (
-        <Button label={t("export")} variant="primary" isDisabled={exporting} onClick={() => void exportEvidence()} />
+        <Button label={t("export")} variant="secondary" isDisabled={exporting} onClick={() => void exportEvidence()} />
       ) : open && detail.canSignOff ? (
         <Button
           label={t("sign")}
@@ -361,7 +338,8 @@ export default function AccessReviewRecord({
       notice={query.isRefetchError ? (
         <PageFailure kind="refresh" title={t("refreshFailed")} onRetry={() => void query.refetch()} />
       ) : undefined}
-      facts={(
+      plainFacts={!open}
+      facts={!open ? <FinishedReviewFacts detail={detail} onAddEvidence={canAddEvidence ? () => setOpened({ kind: "evidence" }) : undefined} /> : (
         <Facts placement="page">
           <MetadataListItem label={t("reviewer")}><Person person={review.reviewer} inline /></MetadataListItem>
           {review.systemReviewers.map(({ provider, reviewer }) => (
@@ -391,30 +369,7 @@ export default function AccessReviewRecord({
               <DateText value={fetched} withTime />
             </MetadataListItem>)}
           {review.openChangeCount > 0 && <MetadataListItem label={t("pendingChanges")}>{formatCount(review.openChangeCount)}</MetadataListItem>}
-          {open && <MetadataListItem label={t("decided")}>{t("decidedCount", { decided: formatCount(review.decidedCount), total: formatCount(review.accountCount) })}</MetadataListItem>}
-          {review.signedOffBy && review.signedOffAt && (
-            <MetadataListItem label={t("signed")}>
-              <Person person={review.signedOffBy} secondary={<DateText value={review.signedOffAt} />} inline />
-            </MetadataListItem>
-          )}
-          {canAddEvidence && (
-            <MetadataListItem label={t("evidenceFor")}>
-              {evidence?.controls.length ? (
-                <InlineRow justify="between" wrap="nowrap">
-                  <TightStack>
-                    {evidence.controls.map((control) => (
-                      <TextLink key={control.id} href={controlRecordHref(control.id)}><bdi>{control.title}</bdi></TextLink>
-                    ))}
-                  </TightStack>
-                  <IconButton variant="ghost" icon={<Icon icon="oc:add" />} tooltip={t("evidenceAddControl")}
-                    label={t("evidenceAddControl")} onClick={() => setOpened({ kind: "evidence" })} />
-                </InlineRow>
-              ) : (
-                <FactAction variant="ghost" icon={<Icon icon="oc:add" />} label={t("evidenceAddControl")}
-                  onClick={() => setOpened({ kind: "evidence" })} />
-              )}
-            </MetadataListItem>
-          )}
+          <MetadataListItem label={t("decided")}>{t("decidedCount", { decided: formatCount(review.decidedCount), total: formatCount(review.accountCount) })}</MetadataListItem>
         </Facts>
       )}
       overlays={(
@@ -471,11 +426,11 @@ export default function AccessReviewRecord({
         </>
       )}
     >
-      <ContentStack>
+      {!open ? <FinishedReview detail={detail} /> : <ContentStack>
         <ViewTabs
           label={t("accounts")}
           tabs={[
-            ...(open ? [{ id: "to_decide", label: t("toDecide"), endContent: <TabCount value={counts.to_decide} />, href: accessReviewsHref(route) }] : []),
+            { id: "to_decide", label: t("toDecide"), endContent: <TabCount value={counts.to_decide} />, href: accessReviewsHref(route) },
             { id: "changed", label: t("changes"), endContent: <TabCount value={counts.changed} />, href: accessReviewsHref(route) },
             { id: "revoked", label: t("revoked"), endContent: <TabCount value={counts.revoked} />, href: accessReviewsHref(route) },
             { id: "kept", label: t("kept"), endContent: <TabCount value={counts.kept} />, href: accessReviewsHref(route) },
@@ -508,7 +463,7 @@ export default function AccessReviewRecord({
             isOneColumnList
           />
         )}
-      </ContentStack>
+      </ContentStack>}
     </Page>
   );
 }

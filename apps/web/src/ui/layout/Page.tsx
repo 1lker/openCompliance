@@ -300,6 +300,12 @@ export type PageProps = Partial<PageHeaderProps> & {
    * content under the tab row, so the tab row never moves when the reader changes tab.
    */
   factsOnTab?: boolean;
+  /**
+   * A record whose `OutcomePanel` leads: the facts stand beside it as one plain narrow column, each label over its
+   * value, with no surface and no heading of their own, and stay in view while the content scrolls. In a narrow column
+   * they follow the content, because the panel already says who and when.
+   */
+  plainFacts?: boolean;
   /** Page-level `Banner` rendered above `facts` and regions without drawing a divider beneath itself. */
   notice?: ReactNode;
   /** Drawers and dialogs owned by the screen, rendered outside the region divider stack. */
@@ -391,6 +397,7 @@ function WorkspacePage({
   compactOnPhone = type === "connection",
   phoneActions,
   factsOnTab = false,
+  plainFacts = false,
   notice,
   overlays,
   hideHeader = false,
@@ -671,7 +678,7 @@ function WorkspacePage({
       ? "oc-page-content-after-header"
       : undefined;
 
-  const propertiesLast = narrow && compactOnPhone;
+  const propertiesLast = plainFacts || (narrow && compactOnPhone);
   const properties = asideFacts ? (
     <aside key="properties" className={propertiesPlacement === "strip" ? "oc-properties-strip" : "oc-record-properties"} aria-labelledby={propertiesHeadingId}>
       <Text as="h2" type="label" weight="medium" display="block" id={propertiesHeadingId}>{t("shell.properties")}</Text>
@@ -699,7 +706,7 @@ function WorkspacePage({
         <VStack gap={6} className="oc-page-regions">
           {recordIntro}
           {useRecordColumns ? (
-            <div className="oc-record-columns" data-properties={propertiesPlacement}>
+            <div className="oc-record-columns" data-properties={plainFacts ? "plain" : propertiesPlacement}>
               {!propertiesLast && properties}
               <div className="oc-record-main">
                 {tabPanel ? <TabPanel id={tabPanel.id} aria-labelledby={tabPanel.labelledBy}>{children}</TabPanel> : children}
