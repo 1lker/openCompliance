@@ -7,6 +7,7 @@ import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useRef } from "react";
+import { useIsNarrow } from "../ui/breakpoints";
 import { EmptyState, InlineFacts, PageFailure, RegisterTable, RowSummary } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -102,8 +103,10 @@ function rowTitleOf(item: ListedRow): string {
  * A missing row's one main action, always visible after its title: start from the template made for it when one
  * ships, otherwise link or create the policy, or add its control.
  */
-function rowAction(item: ListedRow, templateId: string | undefined, { actionLabel, canAct, onAct, onAddStarter, onUseTemplate }: {
+function rowAction(item: ListedRow, templateId: string | undefined, { actionLabel, isNarrow, canAct, onAct, onAddStarter, onUseTemplate }: {
   actionLabel: string;
+  /** On a phone the action stands on its own line under the facts, so it keeps its outline to read as a button. */
+  isNarrow: boolean;
   canAct: boolean;
   onAct: (row: RequiredPolicy) => void;
   onAddStarter: (entryId: string, opener: HTMLButtonElement) => void;
@@ -118,7 +121,7 @@ function rowAction(item: ListedRow, templateId: string | undefined, { actionLabe
     <Button
       label={label}
       aria-label={translate("policies.actionLabel", { action: label, title: rowTitleOf(item) })}
-      variant="ghost"
+      variant={isNarrow ? "secondary" : "ghost"}
       isDisabled={!canAct}
       onClick={(event) => {
         if (item.kind === "not_adopted") onAddStarter(item.policy.starterEntryId, event.currentTarget);
@@ -182,6 +185,7 @@ export default function RequiredPolicies({ state, actionLabel, canAct, createdFr
   onRetry: () => void;
 }) {
   const { t } = useTranslation("policies-risks-checks");
+  const isNarrow = useIsNarrow();
   const listed: ListedRow[] = state.status === "ready" ? [
     ...state.rows.map((row): ListedRow => ({
       id: row.controlId === createdFromRow?.controlId ? `entry:${createdFromRow.entryId}` : `control:${row.controlId}`, kind: "adopted", row,
@@ -250,7 +254,7 @@ export default function RequiredPolicies({ state, actionLabel, canAct, createdFr
           wrapFacts
           keepsActionSlot
           meta={meta(item)}
-          action={rowAction(item, templateId, { actionLabel, canAct, onAct, onAddStarter, onUseTemplate })}
+          action={rowAction(item, templateId, { actionLabel, isNarrow, canAct, onAct, onAddStarter, onUseTemplate })}
           menu={menuOf(item, templateId)}
           keepsMenuSlot={hasMenus}
         />
