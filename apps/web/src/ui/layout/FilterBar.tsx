@@ -600,6 +600,7 @@ export function FilterBar({ label, extraFilters, committedSearch, count, endCont
 
   const canManageOverflow = !wrapFacets && !narrow && !insideFilterBar && (filterItems.length > 0 || sortItems.length > 0);
   const [isNarrowPane, setIsNarrowPane] = useState(false);
+  const [isStacked, setIsStacked] = useState(false);
   const [visibleFilterCount, setVisibleFilterCount] = useState<number>(filterItems.length);
   const [filtersOpen, setFiltersOpen] = useState(false);
 
@@ -686,6 +687,7 @@ export function FilterBar({ label, extraFilters, committedSearch, count, endCont
     // one line there instead of laying every control out as it does in a pane that is always narrow.
     const isBesidePeek = document.documentElement.dataset.ocPeekFold === "true" && !bar.closest("dialog");
     if (paneWidth < NARROW_PANE_THRESHOLD_PX && !isBesidePeek) {
+      setIsStacked(false);
       tabsRowEnd?.style.removeProperty("--oc-view-tabs-end-min");
       setIsNarrowPane(true);
       setVisibleFilterCount(filterItems.length);
@@ -774,6 +776,8 @@ export function FilterBar({ label, extraFilters, committedSearch, count, endCont
     }
 
     setVisibleFilterCount((previous) => (previous === nextVisible ? previous : nextVisible));
+    // Larger text can make the controls that never fold wider than the row: they then take a second line.
+    setIsStacked(totalWidthFor(nextVisible, nextVisible < filterCount) > availableWidth);
   }, [canManageOverflow, filterItems.length, filterActiveCounts, overflowWidthTier, wrapBeforeFolding]);
 
   useLayoutEffect(() => {
@@ -836,6 +840,7 @@ export function FilterBar({ label, extraFilters, committedSearch, count, endCont
         data-fold-facets={foldFacets ? "true" : undefined}
         data-narrow-row={narrow && !insideFilterBar ? "true" : undefined}
         data-applied-line={applied.length > 0 ? "true" : undefined}
+        data-stacked={isStacked && manageOverflow ? "true" : undefined}
       >
         <div ref={controlsRef} className="oc-filter-bar-controls">
           {leadingItems.map((item, index) => (
