@@ -118,7 +118,7 @@ export function DueText({
     const lateness = asOf ? formatLateness(date, asOf) : null;
     return (
       <StatusMark
-        form="attention"
+        form="failure"
         label={t("overdueText")}
         detail={[<>{t("dueText")} {dateNode}</>, lateness]}
         size={size}

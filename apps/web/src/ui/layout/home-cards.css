@@ -216,8 +216,13 @@
 }
 
 .oc-home-group-trigger .oc-group-band {
-  grid-template-columns: var(--spacing-4) minmax(0, auto) auto;
+  grid-template-columns: auto minmax(0, auto) auto;
   justify-content: start;
+}
+
+/* The chevron, then the group's mark, side by side with no gap, so the label starts where the rows' titles do. */
+.oc-home-group-trigger .oc-group-band > :first-child {
+  grid-auto-flow: column;
 }
 
 .oc-home-group-trigger {
@@ -608,8 +613,9 @@
   --oc-home-fill: color-mix(in srgb, var(--color-success) 62%, var(--color-background-surface));
 }
 
+/* The part that waits is counted like the others, so it keeps 3:1 against the page: the mid grey, never the empty track. */
 :is(.oc-home-swatch, .oc-home-stacked-part)[data-swatch="neutral"] {
-  --oc-home-fill: var(--color-background-gray);
+  --oc-home-fill: light-dark(var(--oc-gray-8), var(--oc-gray-10));
 }
 
 .oc-home-swatch {
