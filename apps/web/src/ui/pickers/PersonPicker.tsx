@@ -21,6 +21,7 @@ import { distinctContactEmail } from "../../people/personRecord";
 import { sameMemberScope } from "../../shared/access";
 import { withRequestTimeout } from "../../shared/timeouts";
 import type { PersonRecord } from "../Person";
+import { PersonAvatar } from "../PersonAvatar";
 import { MoreMatches } from "./MoreMatches";
 import { Notice } from "../states/Notice";
 
@@ -461,7 +462,7 @@ export function PersonPicker(props: PersonPickerProps) {
         isOptional={isOptional}
         isDisabled={isDisabled}
         width={width === undefined ? undefined : "100%"}
-        startIcon="search"
+        startIcon={selected ? <PersonAvatar name={selectedName ?? undefined} /> : "search"}
         emptySearchText={loadError ? failure : t("assignment.noMatch", { role: roleNoun })}
         status={fieldStatus}
         menu={{
@@ -500,7 +501,7 @@ export function PersonPicker(props: PersonPickerProps) {
               item={item}
               icon={item.id === props.currentOwnerId
                 ? <span className="oc-current-owner"><Icon icon="check" size="sm" color="inherit" /></span>
-                : undefined}
+                : <PersonAvatar name={item.label} />}
               isDisabled={Boolean(reason)}
               className="oc-person-picker-option"
               description={[reason, item.auxiliaryData?.detail].filter(Boolean).join(" · ") || undefined}

@@ -193,12 +193,12 @@
 
   /*
    * Focus on a field (shadcn/ui's Input and Select): a 1 px border in the ring colour and a 3 px halo of it at 22 %
-   * outside the field, in place of Astryx's accent border and its inset band. The ring is the primary ink (about 17:1
-   * on white, as strong as main's outline), and its mirror on the dark surface, whatever accent the reader picked. A
-   * field with a status keeps its status border and takes the halo. Buttons and links keep the 2 px focus outline.
+   * outside the field, in place of Astryx's accent border and its inset band. The ring is the accent, as the chosen
+   * option, the current tab and the primary button are, so one colour says "here" across a form. A field with a
+   * status keeps its status border and takes the halo. Buttons and links keep the 2 px focus outline.
    */
   :root {
-    --oc-focus-ring: var(--color-text-primary);
+    --oc-focus-ring: var(--color-accent);
   }
 
   :is(
@@ -269,7 +269,7 @@
 
 /* Centre the touch target on the label without increasing the label-to-field gap. */
 @media (width < 40rem), (pointer: coarse) {
-  :is(.oc-inline-field-tip, [data-compact-picker]) .astryx-field-label + button {
+  :is(.oc-inline-field-tip, [data-compact-picker], .oc-form-section-fields) .astryx-field-label + button {
     margin-block: calc((var(--spacing-5) - var(--spacing-11)) / 2);
   }
 }
@@ -311,4 +311,83 @@
 
 .oc-date-pair .oc-fixed-date > .oc-actions {
   margin-block-start: var(--spacing-2);
+}
+
+/*
+ * Choices. An option is a whole row the reader can press, not a loose circle and a word: one hairline box per option
+ * with its text and description inside, the chosen one in the accent's current pair. The indicator is 18 px, so it does
+ * not outweigh the text beside it; the row is the target. A horizontal list keeps its options side by side.
+ */
+.astryx-radio-list {
+  --oc-choice-edge: var(--oc-field-edge);
+}
+
+.astryx-radio-list[data-orientation="vertical"] {
+  gap: var(--spacing-2);
+}
+
+/* Two options are one either-or: side by side where both fit. */
+.astryx-radio-list[data-orientation="vertical"]:has(> .astryx-radio-list-item:nth-child(2):last-child) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+}
+
+.astryx-radio-list > .astryx-radio-list-item {
+  box-sizing: border-box;
+  min-block-size: var(--oc-field-height);
+  padding: var(--spacing-2) var(--spacing-3);
+  border: 1px solid var(--oc-choice-edge);
+  border-radius: var(--oc-field-radius);
+  transition: background-color var(--duration-fast) var(--ease-standard), border-color var(--duration-fast) var(--ease-standard);
+}
+
+.astryx-radio-list > .astryx-radio-list-item[data-selected] {
+  border-color: var(--color-accent);
+  background-color: var(--oc-current-bg);
+}
+
+:is(.astryx-radio-indicator, .astryx-checkbox-indicator)[data-size="md"] {
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+}
+
+.astryx-radio-indicator-dot[data-size="md"] {
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+}
+
+/* A checkbox's own words are what the reader agrees to, so they take the value's ink, not a field label's. */
+.oc-form-section-fields .astryx-checkbox-label.astryx-field-label {
+  font-size: var(--text-body-size);
+  font-weight: var(--font-weight-normal);
+  color: var(--color-text-primary);
+}
+
+/* The chosen person: their initials and name as plain text in the field, as in a list row, not a grey chip. */
+.astryx-typeahead:has(> .oc-avatar) .astryx-token {
+  padding-inline: var(--spacing-1) 0;
+  background-color: transparent;
+  font-size: var(--text-body-size);
+}
+
+/*
+ * A select's list is as wide as its field, and at most a readable line: an option's description wraps under its name
+ * instead of stretching the list across the page. It opens under its field, or over it where there is no room below,
+ * and never on top of it, so the reader still sees which field they are answering; Astryx lays the chosen option over
+ * the field with an inline margin, which only `!important` can replace.
+ */
+[popover]:has(> .astryx-selector-popup) {
+  margin-block: var(--spacing-1) !important;
+  max-inline-size: min(28rem, calc(100vw - 2 * var(--spacing-4)));
+}
+
+/* Room for four described options before the list scrolls (Astryx stops at 300 px). */
+.astryx-selector-popup > div:has(> .astryx-selector-option-row) {
+  max-block-size: min(24rem, 42dvh);
+}
+
+.astryx-selector-popup .astryx-selector-option :is(span, div) {
+  overflow: visible;
+  white-space: normal;
+  -webkit-line-clamp: none;
 }
