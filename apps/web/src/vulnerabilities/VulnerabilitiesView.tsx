@@ -657,6 +657,7 @@ export default function VulnerabilitiesView({
       { key: "deadline", ...sortHeader(currentSort, changeSort, t("deadlineProperty"), "due_asc", "due_desc") },
     ].filter(({ key }) => shownProperty(key)),
   };
+  const statusHeader = { key: "status", label: t("vulnerabilities.status") };
   const factHeaders = [
     { key: "owner", label: t("vulnerabilities.owner") },
     { key: "severity", label: t("vulnerabilities.severity") },
@@ -687,7 +688,7 @@ export default function VulnerabilitiesView({
             idKey="id"
             columns={columnsFor(section.key === "past_due" ? undefined : section.key)}
             sortHeaders={isFirstOpen ? sortHeaders : undefined}
-            factHeaders={isFirstOpen ? factHeaders : undefined}
+            factHeaders={!isFirstOpen ? undefined : section.key === "past_due" ? [...factHeaders, statusHeader] : factHeaders}
             isOneColumnList
             plugins={tablePlugins}
             hasSelectAll={false}
@@ -1034,7 +1035,7 @@ export default function VulnerabilitiesView({
               idKey="id"
               columns={columns}
               sortHeaders={sortHeaders}
-              factHeaders={factHeaders}
+              factHeaders={[...factHeaders, statusHeader]}
               isOneColumnList
               plugins={tablePlugins}
               recentlySavedRowId={recentlySavedRowId}

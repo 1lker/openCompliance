@@ -1,6 +1,6 @@
 import { PermissionLabel } from "../ui/layout/ConnectorHelp";
 import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
-import { connectorCount, connectorText, severityName } from "../connectors/connectorText";
+import { connectorCount, connectorText, daysText, severityName } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -75,11 +75,6 @@ const SEVERITY_ORDER: Record<string, number> = {
   low: 3,
   info: 4,
 };
-
-function daysText(days: number | null): string {
-  if (days === null) return connectorText("providers.common.notSet");
-  return connectorText("providers.common.days2", { count: days, amount: connectorCount(days) });
-}
 
 function severityLabel(severity: string): string {
   const lower = severity.trim().toLowerCase();

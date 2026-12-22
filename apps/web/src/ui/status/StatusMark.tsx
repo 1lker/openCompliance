@@ -51,7 +51,14 @@ type StatusMarkProps = (
     icon?: MarkIcon;
   }
   | { form: Exclude<StatusForm, "plain" | "badge">; label: ReactNode; detail?: StatusDetail }
-  | { form: "badge"; tone: BadgeTone; label: string; detail?: StatusDetail }
+  | {
+    form: "badge";
+    tone: BadgeTone;
+    label: string;
+    detail?: StatusDetail;
+    /** The label names a level (a risk's rating) and not a state: rising bars take the place of the tone's glyph. */
+    level?: "low" | "medium" | "high";
+  }
 ) & {
   /** Only unambiguous states may use a symbol in a constrained phone layout. */
   symbol?: StatusSymbol;
@@ -68,6 +75,8 @@ export const UNKNOWN_STATUS: { readonly label: string; readonly form: "plain" } 
   get label() { return commonText("status.unknown"); },
   form: "plain",
 };
+
+const LEVEL_GLYPHS = { low: "oc:glyphLevelLow", medium: "oc:glyphLevelMedium", high: "oc:glyphLevelHigh" } as const;
 
 const PLAIN_NON_STATE_KEYS = ["unknown", "notSet", "unknownMember", "formerMember"] as const;
 
@@ -126,6 +135,7 @@ function toneOf(props: StatusMarkProps): BadgeTone {
 function badgeIconOf(props: StatusMarkProps): ReactNode {
   if (props.form === "badge") {
     const size = props.appearance === "plain" ? "sm" : "xsm";
+    if (props.level) return <Icon icon={LEVEL_GLYPHS[props.level]} size={size} />;
     switch (props.tone) {
       case "success":
         return <Icon icon="oc:glyphDone" size={size} color="success" />;

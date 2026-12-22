@@ -4,7 +4,6 @@ import type { components } from "../generated/schema";
 import { isInterval } from "../github-schedule/ScheduleDrawer";
 import {
   isNonNegativeSafeInteger,
-  isNullableBoolean,
   isNullableString,
   isNullableTimestamp,
   isPositiveSafeInteger,
@@ -12,6 +11,7 @@ import {
   isStringArray,
   isTimestamp,
 } from "../shared/decoders";
+import { isConnectorScope, postConnectorAction } from "../connector-screen/requests";
 
 export type Knowbe4Connection = components["schemas"]["Knowbe4Connection"];
 export type Knowbe4Run = components["schemas"]["Knowbe4Run"];
@@ -72,12 +72,7 @@ function isOutcome(value: unknown): value is Knowbe4Run["outcome"] {
   return typeof value === "string" && outcomes.has(value);
 }
 
-function isScope(value: unknown): value is Knowbe4Scope {
-  return isRecord(value)
-    && typeof value.scope === "string"
-    && typeof value.purpose === "string"
-    && isNullableBoolean(value.granted);
-}
+const isScope = isConnectorScope<Knowbe4Scope>;
 
 function isSchedule(value: unknown): value is Knowbe4Schedule | null {
   return value === null || (
@@ -188,14 +183,6 @@ function decodeConnection(payload: unknown): Knowbe4Connection {
   return payload as unknown as Knowbe4Connection;
 }
 
-function post(access: WorkspaceAccess, path: string, body: object) {
-  return requestControlPayload(path, access, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, ...body }),
-  });
-}
-
 export async function loadKnowBe4Connection(
   access: WorkspaceAccess,
   signal: AbortSignal,
@@ -205,7 +192,7 @@ export async function loadKnowBe4Connection(
 
 /** Starts a manual run; the connection it returns reflects the active run lease. */
 export async function runKnowBe4Check(access: WorkspaceAccess): Promise<Knowbe4Connection> {
-  return decodeConnection(await post(access, `${KNOWBE4_PATH}/runs`, {}));
+  return decodeConnection(await postConnectorAction(access, `${KNOWBE4_PATH}/runs`, {}));
 }
 
 /** Saves the workspace's recurring schedule: on at 1 to 168 hours, or off. */
@@ -214,5 +201,5 @@ export async function scheduleKnowBe4Check(
   intervalHours: number,
   enabled: boolean,
 ): Promise<Knowbe4Connection> {
-  return decodeConnection(await post(access, `${KNOWBE4_PATH}/schedule`, { intervalHours, enabled }));
+  return decodeConnection(await postConnectorAction(access, `${KNOWBE4_PATH}/schedule`, { intervalHours, enabled }));
 }

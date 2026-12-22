@@ -2180,6 +2180,8 @@
     "approvedProgress": "{{approved}} réponses approuvées sur {{total}}",
     "completedAt": "Terminée le <date/>",
     "dueOn": "Échéance le <date/>",
+    "receivedDate": "Réception",
+    "completedDate": "Achèvement",
     "receivedAt": "Reçue le <date/>",
     "noCompleted": "Pas encore de questionnaires remplis",
     "noOpen": "Pas de questionnaire ouvert",

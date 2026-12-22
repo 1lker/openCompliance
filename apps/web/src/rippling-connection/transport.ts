@@ -10,6 +10,7 @@ import {
   isStringArray,
   isTimestamp,
 } from "../shared/decoders";
+import { postConnectorAction } from "../connector-screen/requests";
 
 export type RipplingConnection = components["schemas"]["RipplingConnection"];
 export type RipplingRun = components["schemas"]["RipplingRun"];
@@ -105,14 +106,6 @@ function decodeJoinersAndLeavers(payload: unknown): RipplingJoinersAndLeavers {
   return payload as unknown as RipplingJoinersAndLeavers;
 }
 
-function post(access: WorkspaceAccess, path: string, body: object) {
-  return requestControlPayload(path, access, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, ...body }),
-  });
-}
-
 export async function loadRipplingConnection(access: WorkspaceAccess, signal: AbortSignal): Promise<RipplingConnection> {
   return decodeConnection(await requestControlPayload(RIPPLING_PATH, access, { signal }));
 }
@@ -130,10 +123,10 @@ export async function loadRipplingJoinersAndLeavers(
 
 /** Starts a run; the connection it answers shows the run in progress. */
 export async function runRipplingCheck(access: WorkspaceAccess): Promise<RipplingConnection> {
-  return decodeConnection(await post(access, `${RIPPLING_PATH}/runs`, {}));
+  return decodeConnection(await postConnectorAction(access, `${RIPPLING_PATH}/runs`, {}));
 }
 
 /** Saves the workspace's schedule: on at an interval of 1 to 168 hours, or off. */
 export async function scheduleRipplingCheck(access: WorkspaceAccess, intervalHours: number, enabled: boolean): Promise<RipplingConnection> {
-  return decodeConnection(await post(access, `${RIPPLING_PATH}/schedule`, { intervalHours, enabled }));
+  return decodeConnection(await postConnectorAction(access, `${RIPPLING_PATH}/schedule`, { intervalHours, enabled }));
 }

@@ -2,8 +2,6 @@ import { useTranslation } from "react-i18next";
 import { formatInlineCount } from "../i18n/policiesRisksChecks";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Link } from "@astryxdesign/core/Link";
-import { ListItem } from "@astryxdesign/core/List";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
@@ -18,10 +16,9 @@ import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { EmptyState, InlineFact, InlineFacts, PageFailure, RecordPages, Region, Rows } from "../ui/layout";
+import { EmptyState, InlineFact, InlineFacts, ListRow, PageFailure, RecordPages, Region, Rows } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { lacksViewCapability, MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
 import { adjustRiskTreatmentControlCount, riskRegisterKeys } from "./queries";
@@ -216,21 +213,13 @@ export default function TreatmentControls({
         {active.length > 0 ? (
           <Rows aria-label={t("risks.linkedControls")}>
             {active.map((link) => (
-              <ListItem
+              <ListRow
                 key={link.id}
-                label={canOpenControls ? (
-                  <Link
-                    href={controlHref(link.controlId, link.controlRevision)}
-                    onClick={onPeekControl ? (event) => {
-                      if (!isPlainLinkClick(event)) return;
-                      event.preventDefault();
-                      onPeekControl(link.controlId, link.controlRevision);
-                    } : undefined}
-                  >
-                    {link.controlTitle}
-                  </Link>
-                ) : link.controlTitle}
-                description={(
+                wrapMeta
+                title={link.controlTitle}
+                href={canOpenControls ? controlHref(link.controlId, link.controlRevision) : undefined}
+                onActivate={canOpenControls && onPeekControl ? () => onPeekControl(link.controlId, link.controlRevision) : undefined}
+                meta={(
                   <InlineFacts>
                     <InlineFact>{t("risks.controlRevision", { revision: formatInlineCount(link.controlRevision) })}</InlineFact>
                     <InlineFact>{t("risks.linkedRevision", { revision: formatInlineCount(link.riskRevision) })}</InlineFact>
@@ -240,7 +229,7 @@ export default function TreatmentControls({
                     </InlineFact>
                   </InlineFacts>
                 )}
-                endContent={canManage ? (
+                menu={canManage ? (
                   <MoreMenu
                     label={t("risks.moreItemActions", { title: link.controlTitle })}
                     isDisabled={busy || formOpen}
@@ -277,21 +266,13 @@ export default function TreatmentControls({
           <Region title={t("risks.earlierLinks")} level={3} meta={countOnPage(ended.length)}>
             <Rows aria-label={t("risks.unlinkedControls")}>
               {ended.map((link) => (
-                <ListItem
+                <ListRow
                   key={link.id}
-                  label={canOpenControls ? (
-                    <Link
-                      href={controlHref(link.controlId, link.controlRevision)}
-                      onClick={onPeekControl ? (event) => {
-                        if (!isPlainLinkClick(event)) return;
-                        event.preventDefault();
-                        onPeekControl(link.controlId, link.controlRevision);
-                      } : undefined}
-                    >
-                      {link.controlTitle}
-                    </Link>
-                  ) : link.controlTitle}
-                  description={(
+                  wrapMeta
+                  title={link.controlTitle}
+                  href={canOpenControls ? controlHref(link.controlId, link.controlRevision) : undefined}
+                  onActivate={canOpenControls && onPeekControl ? () => onPeekControl(link.controlId, link.controlRevision) : undefined}
+                  meta={(
                     <InlineFacts>
                       <InlineFact>
                         {t("risks.linkedBy", { person: personInSentence(link.linkedBy ?? link.linkedByMemberId) })}{" "}
