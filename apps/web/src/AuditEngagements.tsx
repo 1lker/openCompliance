@@ -1,4 +1,5 @@
 import { translate, inlineCount } from "./i18n/auditEngagements";
+import { translate as filterText } from "./i18n/controlsFrameworks";
 import { useTranslation } from "react-i18next";
 import { reachesSection } from "./workspace-session/capabilities";
 import { AuditProgramme } from "./audit-engagements/AuditProgramme";
@@ -10,6 +11,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useOwnPageHeader } from "./routes/workspaceRouteContext";
+import { useIsNarrow } from "./ui/breakpoints";
 import { useActionToast } from "./ui/feedback";
 import { useDebouncedSearch } from "./ui/forms/useDebouncedSearch";
 import { ContentStack, FilterBar, FilterSelector, Page, PageFailure, ViewTabs } from "./ui/layout";
@@ -95,6 +97,7 @@ export default function AuditEngagements({
   const canPlan = reachesSection(access, "manageGovernance");
   const programme = canPlan && !requestedEngagementId && new URLSearchParams(search).get("list") === "programme";
   const toast = useActionToast();
+  const narrow = useIsNarrow();
   const [creating, setCreating] = useState(false);
   const [hasSeenEngagements, setHasSeenEngagements] = useState(false);
   const [detailRefreshNonce, setDetailRefreshNonce] = useState(0);
@@ -462,7 +465,7 @@ export default function AuditEngagements({
       <TextInput
         label={auditT("searchEngagements")}
         isLabelHidden
-        placeholder={auditT("searchPlaceholder")}
+        placeholder={narrow ? filterText("filterSearch") : auditT("searchPlaceholder")}
         type="search"
         enterKeyHint="search"
         startIcon="search"

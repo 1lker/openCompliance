@@ -279,7 +279,7 @@ export default function InternalAuditsView({
         onClick={() => setDrawer({ kind: "create-nc", seed: null })}
       />
     ) : (
-      <Button label={auditT("planInternalAudit")} variant="primary" onClick={() => setDrawer({ kind: "plan-audit" })} />
+      <Button data-create-action="true" label={auditT("planInternalAudit")} variant="primary" onClick={() => setDrawer({ kind: "plan-audit" })} />
     )
   ) : undefined;
 

@@ -45,6 +45,7 @@ import { ApiError, apiErrorCode, isAuthError } from "../shared/apiError";
 import { REGISTER_PAGE_SIZE, SEARCH_DEBOUNCE_MS } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
+import { translate as filterText } from "../i18n/controlsFrameworks";
 import { useIsAutoHeightViewport, useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
@@ -298,7 +299,7 @@ function Filters({
         type="search"
         enterKeyHint="search"
         startIcon="search"
-        placeholder={t("evidence.searchRequests")}
+        placeholder={narrow ? filterText("filterSearch") : t("evidence.searchRequests")}
         hasClear
         value={searchDraft}
         onChange={onSearchChange}

@@ -161,8 +161,10 @@ function CommandRow({ item }: { item: CommandItem }) {
   return (
     <HStack gap={3} vAlign="center" className="oc-command-row" data-current={aux?.current || undefined}>
       {aux?.icon !== undefined && <Icon icon={aux.icon} size="sm" color="secondary" />}
-      <Text as="span" type="label" className="oc-command-label">{item.label}</Text>
-      {aux?.hint && <Text as="span" type="supporting" color="secondary">{aux.hint}</Text>}
+      <HStack as="span" gap={3} vAlign="center" className="oc-command-text">
+        <Text as="span" type="label" className="oc-command-label">{item.label}</Text>
+        {aux?.hint && <Text as="span" type="supporting" color="secondary">{aux.hint}</Text>}
+      </HStack>
       {shortcut && <kbd className="oc-command-shortcut oc-sb-kbd">{shortcut}</kbd>}
     </HStack>
   );

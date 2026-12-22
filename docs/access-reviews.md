@@ -14,7 +14,11 @@ In **Program → Access reviews**, choose **Start review**. Name the review and 
 
 Assign a reviewer and set the due date in UTC. Nobody decides on their own account. The reviewer checks each account against current responsibilities and chooses **Keep access** or **Revoke access**. For a revocation, arrange removal in the source system and record when it happened. Check a fresh export to confirm removal.
 
-An open review is in the reviewer's **My work** with the number of accounts left, and in their work digest as it comes due and after its due date. They are also told when a review is assigned to them and once when it is overdue. When the reviewer can finish no more accounts (only their own is left, or they left the workspace), the review moves to the program managers' work, and once every account is finished, to those who may sign it off.
+When a review covers more than one connected system, each system can have a reviewer of its own. They read and decide only that system's accounts. The review's reviewer has the rest. None of them can sign it off.
+
+To repeat a review of connected systems or workspace members, choose an interval under **Repeat**. The next review starts on that day of the month (UTC) with the same systems and reviewers, and is due as many days after its start as the first. A pasted or uploaded list cannot repeat, because the next review would show the old accounts. If the accounts of a system cannot be read, no review starts. **Repeating** shows which system failed, program managers are told once, and the server tries again every hour. **Repeating** is also where a program manager stops a review from repeating.
+
+An open review is in the reviewer's **My work** with the number of accounts left, and in their work digest as it comes due and after its due date. They are also told when a review is assigned to them and once when it is overdue. When the reviewer can finish no more accounts (only their own is left, or they left the workspace), the review moves to the program managers' work, and once every account is finished, to those who may sign it off. When nobody may, because every program manager reviewed or decided in it, all of them see that another manager is needed.
 
 Someone other than the reviewer signs the review off. After sign-off, choose **Export evidence** to download the accounts and decisions.
 

@@ -6,12 +6,13 @@ import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { ActionLink } from "../ui/layout/ActionLink";
+import { Selector } from "@astryxdesign/core/Selector";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { firstProblem } from "../controls/formProblems";
 import { ControlScopeError, isControlDate } from "../controls/transport";
@@ -35,9 +36,12 @@ import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import { accessReviewKeys } from "./queries";
 import { systems, systemLabel } from "./systems";
-import { availableSystems, parsePastedAccounts, startAccessReview, type AccessReviewDetail, type AccessReviewSource } from "./transport";
+import { availableSystems, INTERVALS, parsePastedAccounts, startAccessReview, type AccessReviewDetail, type AccessReviewSource, type EvidenceInterval } from "./transport";
 
 type Field = "system" | "accounts" | "sourceNote" | "reviewer" | "dueOn";
+
+/** The Repeat option of a review that is started once. */
+const ONCE = "once";
 
 /**
  * DESIGN.md pattern 2 (create form) and pattern 9 (member picker): starts a dated access review. The
@@ -100,7 +104,12 @@ export default function StartAccessReviewDrawer({
   const [sourceNote, setSourceNote] = useState("");
   const [reviewer, setReviewer] = useState("");
   const [returned, setReturned] = useState<ReadonlySet<string>>(() => new Set());
+  /** The reviewer of each system that has one of its own, by provider. */
+  const [systemReviewers, setSystemReviewers] = useState<Readonly<Record<string, string>>>({});
   const [dueOn, setDueOn] = useState<ISODateString>();
+  const [repeat, setRepeat] = useState<EvidenceInterval | typeof ONCE>(ONCE);
+  // Only a list the server reads itself can be read again for the next review.
+  const repeatable = source === "connected" || source === "workspace_members";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [problems, setProblems] = useState<Partial<Record<Field, string>>>({});
@@ -115,6 +124,11 @@ export default function StartAccessReviewDrawer({
     onAuthFailure(failure);
     onClose();
   }
+
+  /** Each picker reports the members it was offered; the form accepts a member any of them returned. */
+  const remember = useCallback((ids: ReadonlySet<string>) => {
+    setReturned((known) => [...ids].every((id) => known.has(id)) ? known : new Set([...known, ...ids]));
+  }, []);
 
   function selectSource(value: string) {
     if (value === "connected" || value === "workspace_members" || value === "csv" || value === "pasted_list") {
@@ -150,6 +164,8 @@ export default function StartAccessReviewDrawer({
       if (!isValidText(note, TEXT_MAX) || note.includes("\n")) next.sourceNote = t("sourceRequired");
     }
     if (!returned.has(reviewer)) next.reviewer = t("reviewerRequired");
+    const assigned = Object.entries(systemReviewers).filter(([id, member]) => source === "connected" && selected.length > 1 && selected.includes(id) && member);
+    if (!next.reviewer && assigned.some(([, member]) => !returned.has(member))) next.reviewer = t("reviewerRequired");
     if (!isControlDate(dueOn)) next.dueOn = t("dueRequired");
     setProblems(next);
     if (Object.keys(next).length || !dueOn) return;
@@ -164,6 +180,8 @@ export default function StartAccessReviewDrawer({
     async function start() {
       const input = {
         systemName: system, source, reviewerMemberId: reviewer, dueOn: due,
+        ...(assigned.length > 0 && { systemReviewers: Object.fromEntries(assigned) }),
+        ...(repeatable && repeat !== ONCE && { repeat }),
         ...(source === "pasted_list" && { sourceNote: note, accounts: parsed.accounts }),
         ...(source === "connected" && { providers: selected }),
         ...(source === "csv" && file && { sourceNote: file.name, csv: await file.text() }),
@@ -233,11 +251,11 @@ export default function StartAccessReviewDrawer({
           variant="secondary" isDisabled={busy} onClick={() => submit(remaining)} />
       ) : undefined}
       isSubmitting={busy}
-      isDirty={Boolean(systemName || pasted || sourceNote || reviewer || dueOn || source !== "connected" || providers.length || file)}
+      isDirty={Boolean(systemName || pasted || sourceNote || reviewer || dueOn || repeat !== ONCE || source !== "connected" || providers.length || file)}
       error={serverError.shown}
       onFormChange={serverError.edited}
     >
-      <FormSection title={t("scope")}>
+      <FormSection title={t("reviewSection")}>
       <TextInput
         label={t("reviewName")}
         placeholder={t("nameExample")}
@@ -246,6 +264,33 @@ export default function StartAccessReviewDrawer({
         status={status("system")}
         isDisabled={busy}
       />
+      <FieldPair>
+      <PersonPicker
+        access={access}
+        role="operator"
+        label={t("reviewer")}
+        labelTooltip={t("noSelf")}
+        value={reviewer}
+        onChange={setReviewer}
+        onReturnedIdsChange={remember}
+        onAuthFailure={(failure) => refuse(failure)}
+        status={status("reviewer")}
+        isDisabled={busy}
+      />
+      <DateField label={t("dueDate")} value={dueOn} onChange={setDueOn} status={status("dueOn")} isDisabled={busy} />
+      </FieldPair>
+      {repeatable && (
+        <Selector
+          label={t("repeat")}
+          labelTooltip={t("repeatHint")}
+          value={repeat}
+          options={[{ value: ONCE, label: t("repeats.once") }, ...INTERVALS.map((value) => ({ value, label: t(`repeats.${value}`) }))]}
+          onChange={(value) => setRepeat(INTERVALS.find((interval) => interval === value) ?? ONCE)}
+          isDisabled={busy}
+        />
+      )}
+      </FormSection>
+      <FormSection title={t("scope")}>
       <SegmentedControl
         label={t("accountSource")} layout="fill" isDisabled={busy}
         value={source === "pasted_list" ? "csv" : source} onChange={selectSource}
@@ -369,23 +414,25 @@ export default function StartAccessReviewDrawer({
           />
         </>
       )}
-      </FormSection>
-      <FormSection title={t("reviewSection")}>
-      <FieldPair>
-      <PersonPicker
-        access={access}
-        role="operator"
-        label={t("reviewer")}
-        labelTooltip={t("noSelf")}
-        value={reviewer}
-        onChange={setReviewer}
-        onReturnedIdsChange={setReturned}
-        onAuthFailure={(failure) => refuse(failure)}
-        status={status("reviewer")}
-        isDisabled={busy}
-      />
-      <DateField label={t("dueDate")} value={dueOn} onChange={setDueOn} status={status("dueOn")} isDisabled={busy} />
-      </FieldPair>
+      {source === "connected" && providers.length > 1 && (
+        <FieldPair>
+          {providers.map((id) => (
+            <PersonPicker
+              key={id}
+              access={access}
+              role="operator"
+              label={t("systemReviewer", { system: systemLabel(id) })}
+              placeholder={t("sameReviewer")}
+              isOptional
+              value={systemReviewers[id] ?? ""}
+              onChange={(member) => setSystemReviewers((current) => ({ ...current, [id]: member }))}
+              onReturnedIdsChange={remember}
+              onAuthFailure={(failure) => refuse(failure)}
+              isDisabled={busy}
+            />
+          ))}
+        </FieldPair>
+      )}
       </FormSection>
     </FormDrawer>
   );

@@ -1817,6 +1817,7 @@
     "accessReviewLeft_one": "Noch {{value}} Konto",
     "accessReviewLeft_other": "Noch {{value}} Konten",
     "accessReviewReady": "Bereit zum Abzeichnen",
+    "accessReviewNoSigner": "Weiterer Programmmanager zum Abzeichnen nötig",
     "overdueAcknowledgements": "{{value}} überfällig"
   },
   "assistants": {

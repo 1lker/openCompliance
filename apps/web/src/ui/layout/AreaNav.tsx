@@ -148,6 +148,7 @@ export function AreaNav({
       ref={navRef}
       aria-label={label}
       className="oc-area-nav"
+      data-folded={hasMenu || undefined}
     >
       <ul className="oc-area-nav-list">
         {items.map((item) => {
