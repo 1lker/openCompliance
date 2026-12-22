@@ -1710,7 +1710,8 @@
       "training": "Formation",
       "mention": "Mention",
       "ad_hoc_task": "Tâche",
-      "offboarding_overdue": "Procédure de départ en retard"
+      "offboarding_overdue": "Procédure de départ en retard",
+      "access_review": "Revue des accès"
     },
     "scope": {
       "mine": "Mon travail",
@@ -1849,6 +1850,10 @@
     "overdueOffboardingItems_one": "{{value}} en retard",
     "overdueOffboardingItems_other": "{{value}} en retard",
     "overdueOffboardingItems_many": "{{value}} en retard",
+    "accessReviewLeft_one": "{{value}} compte restant",
+    "accessReviewLeft_other": "{{value}} comptes restants",
+    "accessReviewLeft_many": "{{value}} comptes restants",
+    "accessReviewReady": "Prête à valider",
     "overdueAcknowledgements": "{{value}} en retard"
   },
   "assistants": {

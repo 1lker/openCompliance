@@ -7,6 +7,8 @@ use utoipa::ToSchema;
 use crate::my_work::sources::governance::{
     EFFECTIVE_INTERNAL_AUDIT_DUE, EFFECTIVE_MANAGEMENT_REVIEW_DUE,
 };
+use open_compliance_audit::access_reviews;
+
 use crate::{
     ApiError, AppError, AppState,
     access::Member,
@@ -40,6 +42,7 @@ enum AttentionRecordKind {
     EvidenceRequest,
     ManagementReview,
     InternalAudit,
+    AccessReview,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -147,6 +150,8 @@ struct AttentionGroups {
     overdue_management_reviews: AttentionGroup,
     /// Overdue planned or in-progress internal audits, or the workspace's overdue internal audit cadence when no open audit exists.
     overdue_internal_audits: AttentionGroup,
+    /// Access reviews past their due date in UTC that are not signed off.
+    overdue_access_reviews: AttentionGroup,
 }
 
 #[derive(FromRow)]
@@ -616,6 +621,24 @@ pub async fn list(
         ),
         "due_on, id COLLATE \"C\"",
     );
+    let overdue_access_reviews = group(
+        &format!(
+            "(SELECT {}, due_on, id FROM (
+                  SELECT review.id,review.system_name AS title,review.reviewer_member_id AS owner_member_id,
+                         {active} AS owner_active,review.due_on
+                  FROM access_reviews review
+                  WHERE review.workspace_id=$1 AND review.signed_off_at IS NULL AND {overdue}
+              ) reviews) source",
+            row(
+                "access_review",
+                "'id',id::text,'label',title,'ownerMemberId',owner_member_id,'ownerActive',owner_active,
+                 'since',due_on"
+            ),
+            active = access_reviews::work::reviewer_active(),
+            overdue = date_overdue("review.due_on"),
+        ),
+        "due_on, id",
+    );
     let current_controls = current_control_definitions();
     let control_owner_may_own = CONTROL_OWNERS.member_sql("member");
     let organization_rules = github_inventory::organization_rule_ids();
@@ -656,7 +679,8 @@ pub async fn list(
              'vendorCertificatesExpiring',{vendor_certificates_expiring},
              'vendorCertificatesExpired',{vendor_certificates_expired},
              'overdueManagementReviews',{overdue_management_reviews},
-             'overdueInternalAudits',{overdue_internal_audits}
+             'overdueInternalAudits',{overdue_internal_audits},
+             'overdueAccessReviews',{overdue_access_reviews}
          ) AS groups",
         vendor_attention = vendors::attention::items("$3"),
         review_due_on = review_due_on("$1", "snapshot.id", "snapshot.definition"),

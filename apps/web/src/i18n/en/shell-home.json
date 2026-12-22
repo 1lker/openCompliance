@@ -523,6 +523,8 @@
     "scheduledCollectionIncomplete": "Scheduled collection incomplete",
     "policyAcknowledgementReminder": "Policy acknowledgement reminder",
     "offboardingOverdue": "Offboarding overdue",
+    "accessReviewAssigned": "Access review assigned",
+    "accessReviewOverdue": "Access review overdue",
     "connectorNeedsAttention": "Connector needs attention",
     "auditorFollowUp": "Auditor follow-up",
     "replyToAFollowUp": "Reply to a follow-up",
@@ -1901,6 +1903,8 @@
     "approval_decided": "A decision was recorded on {{title}}",
     "policy_acknowledgement_reminder": "Please acknowledge {{title}}",
     "offboarding_overdue": "Offboarding is overdue for {{title}}",
+    "access_review_assigned": "You were asked to review access to {{title}}",
+    "access_review_overdue": "The access review of {{title}} is overdue",
     "work_digest": "Your work digest: {{title}}"
   },
   "mention": {

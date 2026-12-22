@@ -788,7 +788,9 @@
       "hintMicrosoft": "Microsoft disattiva per impostazione predefinita l’accesso con password per SMTP dalla fine di dicembre 2026; un amministratore deve consentire SMTP AUTH per questa casella.",
       "hintSes": "Usa le credenziali SMTP della console SES, non le chiavi di accesso AWS."
     },
-    "offboardingOverdue": "Uscita in ritardo"
+    "offboardingOverdue": "Uscita in ritardo",
+    "accessReviewAssigned": "Riesame degli accessi assegnato",
+    "accessReviewOverdue": "Riesame degli accessi in ritardo"
   },
   "inbox": {
     "selectNotification": "Selezionare una notifica per leggerla qui.",
@@ -1937,7 +1939,9 @@
     "approval_decided": "Decisione registrata su {{title}}",
     "policy_acknowledgement_reminder": "Confermare la presa visione di {{title}}",
     "work_digest": "Riepilogo del lavoro: {{title}}",
-    "offboarding_overdue": "La procedura di uscita di {{title}} è in ritardo"
+    "offboarding_overdue": "La procedura di uscita di {{title}} è in ritardo",
+    "access_review_assigned": "Le è stato chiesto di riesaminare gli accessi di {{title}}",
+    "access_review_overdue": "Il riesame degli accessi di {{title}} è in ritardo"
   },
   "mention": {
     "control": "{{author}} L’ha menzionata in un commento sul controllo {{title}}.",

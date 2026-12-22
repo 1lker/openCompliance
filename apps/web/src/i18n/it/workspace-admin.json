@@ -1710,7 +1710,8 @@
       "training": "Formazione",
       "mention": "Menzione",
       "ad_hoc_task": "Attività",
-      "offboarding_overdue": "Uscita in ritardo"
+      "offboarding_overdue": "Uscita in ritardo",
+      "access_review": "Riesame degli accessi"
     },
     "scope": {
       "mine": "Personale",
@@ -1849,6 +1850,10 @@
     "overdueOffboardingItems_one": "In ritardo: {{value}}",
     "overdueOffboardingItems_other": "In ritardo: {{value}}",
     "overdueOffboardingItems_many": "In ritardo: {{value}}",
+    "accessReviewLeft_one": "{{value}} account rimasto",
+    "accessReviewLeft_other": "{{value}} account rimasti",
+    "accessReviewLeft_many": "{{value}} account rimasti",
+    "accessReviewReady": "Pronto per la convalida",
     "overdueAcknowledgements": "{{value}} in ritardo"
   },
   "assistants": {

@@ -7,6 +7,7 @@
 //! on it.
 
 mod live;
+pub mod work;
 use axum::response::{IntoResponse, Response};
 use open_compliance_connectors::connector_inventory::accounts;
 use std::collections::BTreeSet;
@@ -1035,6 +1036,17 @@ pub async fn start(
             freeze_pasted_list(&mut tx, &member.workspace_id, id, valid.accounts).await?
         }
     }
+
+    work::announce(
+        &mut tx,
+        &member.workspace_id,
+        id,
+        &valid.system_name,
+        &valid.reviewer_member_id,
+        &member.member_id,
+    )
+    .await
+    .map_err(errors::database_unavailable)?;
 
     let detail = read_detail(&mut tx, &member, id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;

@@ -1677,7 +1677,8 @@
       "training": "Schulung",
       "mention": "Erwähnung",
       "ad_hoc_task": "Aufgabe",
-      "offboarding_overdue": "Überfälliges Offboarding"
+      "offboarding_overdue": "Überfälliges Offboarding",
+      "access_review": "Zugriffsüberprüfung"
     },
     "scope": {
       "mine": "Meine",
@@ -1812,6 +1813,9 @@
     },
     "overdueOffboardingItems_one": "{{value}} überfällig",
     "overdueOffboardingItems_other": "{{value}} überfällig",
+    "accessReviewLeft_one": "Noch {{value}} Konto",
+    "accessReviewLeft_other": "Noch {{value}} Konten",
+    "accessReviewReady": "Bereit zum Abzeichnen",
     "overdueAcknowledgements": "{{value}} überfällig"
   },
   "assistants": {

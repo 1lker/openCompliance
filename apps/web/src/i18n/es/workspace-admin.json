@@ -1710,7 +1710,8 @@
       "training": "Formación",
       "mention": "Mención",
       "ad_hoc_task": "Tarea",
-      "offboarding_overdue": "Baja vencida"
+      "offboarding_overdue": "Baja vencida",
+      "access_review": "Revisión de accesos"
     },
     "scope": {
       "mine": "Lo mío",
@@ -1849,6 +1850,10 @@
     "overdueOffboardingItems_one": "{{value}} vencidos",
     "overdueOffboardingItems_other": "{{value}} vencidos",
     "overdueOffboardingItems_many": "{{value}} vencidos",
+    "accessReviewLeft_one": "Queda {{value}} cuenta",
+    "accessReviewLeft_other": "Quedan {{value}} cuentas",
+    "accessReviewLeft_many": "Quedan {{value}} cuentas",
+    "accessReviewReady": "Lista para el visto bueno",
     "overdueAcknowledgements": "{{value}} vencidos"
   },
   "assistants": {

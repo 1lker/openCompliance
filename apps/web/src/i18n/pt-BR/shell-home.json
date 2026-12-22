@@ -788,7 +788,9 @@
       "hintMicrosoft": "A Microsoft desativa por padrão o login com senha para SMTP a partir do fim de dezembro de 2026; um administrador precisa permitir SMTP AUTH para esta caixa de correio.",
       "hintSes": "Use as credenciais SMTP do console do SES, não suas chaves de acesso da AWS."
     },
-    "offboardingOverdue": "Desligamento atrasado"
+    "offboardingOverdue": "Desligamento atrasado",
+    "accessReviewAssigned": "Análise de acesso atribuída",
+    "accessReviewOverdue": "Análise de acesso atrasada"
   },
   "inbox": {
     "selectNotification": "Selecione uma notificação para lê-la aqui.",
@@ -1937,7 +1939,9 @@
     "approval_decided": "Uma decisão foi registrada em {{title}}",
     "policy_acknowledgement_reminder": "Confirme ciência de {{title}}",
     "work_digest": "Resumo do seu trabalho: {{title}}",
-    "offboarding_overdue": "O desligamento de {{title}} está atrasado"
+    "offboarding_overdue": "O desligamento de {{title}} está atrasado",
+    "access_review_assigned": "Você foi designado para analisar o acesso a {{title}}",
+    "access_review_overdue": "A análise de acesso de {{title}} está atrasada"
   },
   "mention": {
     "control": "{{author}} mencionou você em um comentário sobre o controle {{title}}.",

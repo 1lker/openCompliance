@@ -788,7 +788,9 @@
     "within_many": "D’ici {{value}} jours",
     "shown_many": "{{value}} messages affichés · plus récents d’abord",
     "messages_many": "{{value}} messages · plus récents d’abord",
-    "offboardingOverdue": "Procédure de départ en retard"
+    "offboardingOverdue": "Procédure de départ en retard",
+    "accessReviewAssigned": "Revue des accès attribuée",
+    "accessReviewOverdue": "Revue des accès en retard"
   },
   "inbox": {
     "selectNotification": "Sélectionnez une notification pour la lire ici.",
@@ -1937,7 +1939,9 @@
     "approval_decided": "Une décision a été enregistrée sur {{title}}",
     "policy_acknowledgement_reminder": "Veuillez confirmer la lecture de {{title}}",
     "work_digest": "Votre récapitulatif de travail : {{title}}",
-    "offboarding_overdue": "La procédure de départ de {{title}} est en retard"
+    "offboarding_overdue": "La procédure de départ de {{title}} est en retard",
+    "access_review_assigned": "Vous devez passer en revue les accès de {{title}}",
+    "access_review_overdue": "La revue des accès de {{title}} est en retard"
   },
   "mention": {
     "control": "{{author}} vous a mentionné dans un commentaire sur la mesure {{title}}.",
