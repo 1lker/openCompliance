@@ -52,7 +52,6 @@ import type {
   DsrListFilters,
   DsrPeriodExport,
   DsrRequesterDetails,
-  DsrRequesterResponse,
   DsrRetentionBlocker,
   DsrRetentionRunResponse,
   DsrRightType,
@@ -75,9 +74,6 @@ import type {
 } from "./types";
 import { STALE_TIME } from "../shared/queryTiming";
 
-/** Exact `x-required-capability` strings matching the OpenAPI contract. */
-export const DSR_READ_REQUIRES =
-  "privacy:workspace | program_management:workspace | workspace_administration:workspace | contribution:own_controls | reviewer";
 export const DSR_MANAGE_REQUIRES = "privacy:workspace";
 
 /** Whether the signed-in session may log, edit, or read restricted requester details. */
@@ -700,17 +696,6 @@ function decodeDetailResponse(value: unknown): DataSubjectRequestDetailResponse 
   };
 }
 
-function decodeRequesterResponse(value: unknown): DsrRequesterResponse {
-  const row = requireRecord(value, "DSR requester response");
-  return {
-    access: decodeWorkspaceAccess(row.access),
-    dsrId: requireString(row.dsrId, "dsrId"),
-    requesterRef: requireString(row.requesterRef, "requesterRef"),
-    anonymisedAt: optionalString(row.anonymisedAt, "anonymisedAt"),
-    requesterDetails: decodeRequesterDetails(row.requesterDetails),
-  };
-}
-
 function decodeRetentionRunResponse(value: unknown): DsrRetentionRunResponse {
   const row = requireRecord(value, "DSR retention run response");
   if (!Array.isArray(row.anonymisedIds)) throw new Error("Invalid anonymisedIds");
@@ -888,18 +873,6 @@ export async function readDataSubjectRequestEventPage(
   }
   if (before === null) throw new Error("The audit timeline has no such page");
   return listDataSubjectRequestEvents(id, before, signal);
-}
-
-export function getDataSubjectRequestRequester(
-  id: string,
-  signal: AbortSignal,
-): Promise<DsrRequesterResponse> {
-  return requestJson(
-    `/api/data-subject-requests/${encodeURIComponent(id)}/requester`,
-    decodeRequesterResponse,
-    { method: "GET" },
-    signal,
-  );
 }
 
 export function createDataSubjectRequest(

@@ -129,6 +129,8 @@
   "pendingHint": "Onaylamadan önce tüm erişim değişikliklerini ve kaldırma işlemlerini kaydedin.",
   "signHint": "İncelemeyi kanıt olarak kesinleştirmek için onaylayın.",
   "signerHint": "İncelemeyi, inceleyen kişi olmayan ve hiçbir hesap için karar vermemiş bir program yöneticisi onaylar.",
+  "noSigner": "Bu çalışma alanında incelemeyi onaylayabilecek program yöneticisi yok.",
+  "addSigner": "Program yöneticisi ekle",
   "notFound": "Erişim incelemesi bulunamadı",
   "navigation": "Erişim incelemesi gezintisi",
   "back": "Erişim incelemelerine dön",
@@ -215,5 +217,31 @@
     "Participant": "Katılımcı"
   },
   "revokedCount_one": "{{formattedCount}} erişim iptal edildi",
-  "revokedCount_other": "{{formattedCount}} erişim iptal edildi"
+  "revokedCount_other": "{{formattedCount}} erişim iptal edildi",
+  "repeating": "Tekrarlanan",
+  "repeat": "Tekrar",
+  "repeatHint": "Sonraki inceleme aynı sistemler ve inceleyenlerle kendiliğinden başlar. Başladıktan sonra, bu incelemeyle aynı gün sayısı kadar süresi olur.",
+  "systemReviewer": "{{system}} inceleyeni",
+  "sameReviewer": "İnceleyen ile aynı",
+  "next": "Sonraki",
+  "notStarted": "Başlamadı",
+  "unreadable": "{{systems}} okunamadı",
+  "nextReview": "Sonraki inceleme",
+  "noRepeating": "Tekrarlanan inceleme yok",
+  "repeatingHint": "İnceleme başlatırken Tekrar alanını seçin, sonraki kendiliğinden başlar.",
+  "stopRepeating": "Tekrarı durdur",
+  "confirmStop": "{{name}} tekrarı durdurulsun mu?",
+  "stopEffect": "Yeni inceleme başlamaz. Başlamış incelemeler olduğu gibi kalır.",
+  "stopped": "İnceleme artık tekrarlanmıyor.",
+  "stopFailed": "Tekrar durdurulamadı. Yeniden deneyin.",
+  "schedulesFailed": "Tekrarlanan incelemeler yüklenemedi.",
+  "loadingSchedules": "Tekrarlanan incelemeler yükleniyor",
+  "repeats": {
+    "once": "Tekrarlanmaz",
+    "monthly": "Her ay",
+    "quarterly": "Üç ayda bir",
+    "half_yearly": "Altı ayda bir",
+    "yearly": "Her yıl"
+  },
+  "reviewerNames": "İnceleyen {{name}} +{{formattedCount}}"
 }

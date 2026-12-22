@@ -1,7 +1,6 @@
 import { translate } from "../i18n/securityOperations";
 import { ApiError } from "../shared/apiError";
 import type {
-  EligibleFailureCandidate,
   EligibleProofCandidate,
   RemediationCheckRef,
   RemediationTask,
@@ -114,44 +113,6 @@ export function selectEligibleProofCandidates(
           windowUntil: run.windowUntil,
           ruleVersion: run.ruleVersion,
           sourceScope: run.sourceScope,
-          title: check.title,
-          repository: check.repository,
-        });
-      }
-    }
-  }
-
-  return [...candidates.values()].sort(
-    (left, right) => Date.parse(right.observedAt) - Date.parse(left.observedAt),
-  );
-}
-
-export function selectAssignableFailures(
-  runs: readonly ScheduleRun[],
-  tasks: readonly RemediationTask[],
-  checks: readonly RemediationCheckRef[],
-): EligibleFailureCandidate[] {
-  const verifiedChecks = new Set(
-    tasks.filter((task) => task.proof != null).map((task) => task.failureCheckId),
-  );
-  const checksById = new Map(checks.map((entry) => [entry.id, entry]));
-  const candidates = new Map<string, EligibleFailureCandidate>();
-
-  for (const run of runs) {
-    if (run.result !== "failed") continue;
-    for (const check of linkedChecks(run, checksById)) {
-      const checkId = check.id;
-      if (verifiedChecks.has(checkId) || check.status !== "failed") continue;
-      const key = `${run.id}:${checkId}`;
-      if (!candidates.has(key)) {
-        candidates.set(key, {
-          runId: run.id,
-          checkId,
-          observedAt: run.observedAt,
-          dueAt: run.dueAt,
-          windowFrom: run.windowFrom,
-          windowUntil: run.windowUntil,
-          ruleVersion: run.ruleVersion,
           title: check.title,
           repository: check.repository,
         });

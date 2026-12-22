@@ -1,16 +1,18 @@
 //! Dated access reviews freeze each account and its source at campaign start.
-//! Reviewers decide assigned accounts. Program managers can cover for another reviewer.
+//! Reviewers decide assigned accounts. A connected system can have a reviewer of its own, who reads
+//! and decides only that system's accounts. Program managers can cover for another reviewer.
 //! Nobody decides on their own account or records its removal. Sign-off requires an
 //! independent manager and a removal record for every revocation.
 //! A workspace members review also freezes the service accounts whose credential still works; the
 //! member who created one and the member responsible for it count as its owners, so neither decides
 //! on it.
 
-mod live;
+pub mod live;
+pub mod schedule;
 pub mod work;
 use axum::response::{IntoResponse, Response};
 use open_compliance_connectors::connector_inventory::accounts;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use axum::{
     Json,
@@ -29,7 +31,7 @@ use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member, Role},
     capabilities::{Capability, Preset, Reach},
-    control_register::PAGE_SIZE,
+    control_register::{PAGE_SIZE, evidence_schedule::EvidenceInterval},
     errors,
     limits::{EMAIL_MAX, TEXT_MAX, TITLE_MAX},
     people::{self, NamesPeople, PersonRef, person_sql},
@@ -113,12 +115,40 @@ pub struct AccessReview {
     pub open_change_count: i64,
     /// Still in review after its due date (UTC).
     pub overdue: bool,
+    /// The systems whose accounts another member reviews instead of `reviewer`.
+    #[sqlx(json)]
+    pub system_reviewers: Vec<AccessReviewSystemReviewer>,
+    /// The schedule that starts the next review like this one; null when it does not repeat.
+    #[sqlx(json(nullable))]
+    #[schema(required = true)]
+    pub repeat: Option<AccessReviewRepeat>,
+}
+
+/// The reviewer of one connected system of a review.
+#[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
+pub struct AccessReviewSystemReviewer {
+    pub provider: String,
+    pub reviewer: PersonRef,
+}
+
+/// How a review repeats.
+#[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AccessReviewRepeat {
+    pub interval: EvidenceInterval,
+    /// The day the next review starts (UTC).
+    pub next_on: NaiveDate,
 }
 
 impl NamesPeople for AccessReview {
     fn people(&mut self) -> Vec<&mut PersonRef> {
         let mut people = vec![&mut self.reviewer, &mut self.started_by];
         people.extend(self.signed_off_by.iter_mut());
+        people.extend(
+            self.system_reviewers
+                .iter_mut()
+                .map(|system| &mut system.reviewer),
+        );
         people
     }
 }
@@ -242,12 +272,17 @@ pub struct AccessReviewPage {
 pub struct AccessReviewDetail {
     pub access: Member,
     pub review: AccessReview,
+    /// Every account for program management, otherwise the accounts the viewer reviews.
     pub accounts: Vec<AccessReviewAccount>,
+    /// Whether `accounts` is the review's whole list, which exporting it needs.
+    pub all_accounts: bool,
     /// Whether the viewer may decide accounts (other than their own) and record removals.
     pub can_decide: bool,
     /// Whether the viewer may sign the review off once it is ready: a program manager who is not
-    /// the reviewer and decided none of its accounts.
+    /// a reviewer of it and decided none of its accounts.
     pub can_sign_off: bool,
+    /// Whether the open review has nobody in the workspace who may sign it off.
+    pub lacks_signer: bool,
 }
 
 #[derive(Deserialize)]
@@ -290,6 +325,15 @@ pub struct StartAccessReview {
     pub providers: Option<Vec<String>>,
     pub csv: Option<String>,
     pub reviewer_member_id: String,
+    /// The connected systems another member reviews, by provider. The rest are the reviewer's.
+    #[serde(default)]
+    #[schema(required = false)]
+    pub system_reviewers: BTreeMap<String, String>,
+    /// Starts the same review again at this interval; only for connected systems and workspace
+    /// members, whose accounts the server reads itself.
+    #[serde(default)]
+    #[schema(required = false)]
+    pub repeat: Option<EvidenceInterval>,
     pub due_on: NaiveDate,
 }
 
@@ -348,6 +392,24 @@ pub struct SignOffAccessReview {
     pub member_id: String,
 }
 
+/// SQL: whether the member reviews `review`, whole or one of its systems. A null member reads every
+/// review.
+macro_rules! reviewed_by {
+    ($member:literal) => {
+        concat!(
+            "(",
+            $member,
+            "::text IS NULL OR review.reviewer_member_id = ",
+            $member,
+            " OR EXISTS (SELECT 1 FROM access_review_accounts mine
+                         WHERE (mine.workspace_id, mine.review_id) = (review.workspace_id, review.id)
+                           AND mine.reviewer_member_id = ",
+            $member,
+            "))"
+        )
+    };
+}
+
 const REVIEW_SELECT: &str = concat!(
     "SELECT review.id::text AS id,
             review.system_name,
@@ -369,7 +431,19 @@ const REVIEW_SELECT: &str = concat!(
             counts.open_removals AS open_removal_count,
             counts.open_changes AS open_change_count,
             (review.signed_off_at IS NULL
-             AND review.due_on < (statement_timestamp() AT TIME ZONE 'UTC')::date) AS overdue
+             AND review.due_on < (statement_timestamp() AT TIME ZONE 'UTC')::date) AS overdue,
+            COALESCE((SELECT jsonb_agg(jsonb_build_object('provider', assigned.provider, 'reviewer', ",
+    person_sql!("review.workspace_id", "assigned.reviewer_member_id"),
+    ") ORDER BY assigned.provider)
+                      FROM (SELECT DISTINCT account.provider, account.reviewer_member_id
+                            FROM access_review_accounts account
+                            WHERE (account.workspace_id, account.review_id) = (review.workspace_id, review.id)
+                              AND account.reviewer_member_id IS NOT NULL) assigned),
+                     '[]'::jsonb) AS system_reviewers,
+            (SELECT jsonb_build_object('interval', schedule.repeat_interval, 'nextOn', schedule.next_on)
+             FROM access_review_schedules schedule
+             WHERE (schedule.workspace_id, schedule.id) = (review.workspace_id, review.schedule_id)
+               AND schedule.ended_at IS NULL) AS repeat
      FROM access_reviews review
      CROSS JOIN LATERAL (
          SELECT count(*) AS accounts,
@@ -381,9 +455,12 @@ const REVIEW_SELECT: &str = concat!(
                                    AND account.changed_on IS NULL) AS open_changes
          FROM access_review_accounts account
          WHERE (account.workspace_id, account.review_id) = (review.workspace_id, review.id)
+           AND ($2::text IS NULL
+                OR COALESCE(account.reviewer_member_id, review.reviewer_member_id) = $2)
      ) counts
      WHERE review.workspace_id = $1
-       AND ($2::text IS NULL OR review.reviewer_member_id = $2)"
+       AND ",
+    reviewed_by!("$2")
 );
 
 const ACCOUNT_SELECT: &str = concat!(
@@ -438,7 +515,11 @@ const ACCOUNT_SELECT: &str = concat!(
                 'scopes', to_jsonb(account.service_scopes),
                 'grants', account.service_grants) END AS service_account
      FROM access_review_accounts account
+     JOIN access_reviews review
+       ON (review.workspace_id, review.id) = (account.workspace_id, account.review_id)
      WHERE account.workspace_id = $1 AND account.review_id = $2
+       AND ($4::text IS NULL
+            OR COALESCE(account.reviewer_member_id, review.reviewer_member_id) = $4)
      ORDER BY account.id"
 );
 
@@ -447,7 +528,7 @@ fn manages_program(member: &Member) -> bool {
     member.reach(Capability::ProgramManagement) == Some(Reach::Workspace)
 }
 
-/// The member's own ID when they read only the reviews assigned to them.
+/// The member's own ID when they read only the reviews and accounts assigned to them.
 fn reviewer_scope(member: &Member) -> Option<&str> {
     (!manages_program(member)).then_some(member.member_id.as_str())
 }
@@ -490,6 +571,9 @@ struct ValidStart {
     source_note: Option<String>,
     accounts: Vec<(String, Option<String>, Option<String>)>,
     reviewer_member_id: String,
+    /// Without the systems that name the review's own reviewer.
+    system_reviewers: BTreeMap<String, String>,
+    repeat: Option<EvidenceInterval>,
     due_on: NaiveDate,
 }
 
@@ -502,12 +586,33 @@ fn optional_line(value: Option<&str>, maximum: usize) -> Result<Option<String>, 
     }
 }
 
+impl ValidStart {
+    /// Every member who reviews a part of it, once.
+    fn reviewers(&self) -> Vec<String> {
+        std::iter::once(&self.reviewer_member_id)
+            .chain(self.system_reviewers.values())
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .cloned()
+            .collect()
+    }
+}
+
 impl StartAccessReview {
     fn validate(self, member: &Member) -> Result<ValidStart, AppError> {
         bound_to_session(&self.workspace_id, &self.member_id, member)?;
         if !valid_id(&self.request_id) || !valid_id(&self.reviewer_member_id) {
             return Err(errors::invalid());
         }
+        if self.repeat.is_some()
+            && !matches!(
+                self.source,
+                AccessReviewSource::Connected | AccessReviewSource::WorkspaceMembers
+            )
+        {
+            return Err(errors::invalid());
+        }
+        let mut system_reviewers = self.system_reviewers;
         let system_name = validation::single_line_text(&self.system_name, TITLE_MAX)
             .ok_or_else(errors::invalid)?;
         let mut providers = self.providers.unwrap_or_default();
@@ -516,6 +621,13 @@ impl StartAccessReview {
         {
             return Err(errors::invalid());
         }
+        if system_reviewers
+            .iter()
+            .any(|(provider, reviewer)| !providers.contains(provider) || !valid_id(reviewer))
+        {
+            return Err(errors::invalid());
+        }
+        system_reviewers.retain(|_, reviewer| *reviewer != self.reviewer_member_id);
         let (source_note, accounts) = match self.source {
             AccessReviewSource::Connected => {
                 providers.sort();
@@ -590,6 +702,8 @@ impl StartAccessReview {
             source_note,
             accounts,
             reviewer_member_id: self.reviewer_member_id,
+            system_reviewers,
+            repeat: self.repeat,
             due_on: self.due_on,
         })
     }
@@ -616,13 +730,32 @@ async fn read_detail(
         .bind(&member.workspace_id)
         .bind(id)
         .bind(&member.member_id)
+        .bind(reviewer_scope(member))
         .fetch_all(&mut *connection)
         .await
         .map_err(errors::database_unavailable)?;
+    let all_accounts = manages_program(member)
+        || sqlx::query_scalar(
+            "SELECT count(*) = $3 FROM access_review_accounts WHERE workspace_id = $1 AND review_id = $2",
+        )
+        .bind(&member.workspace_id)
+        .bind(id)
+        .bind(accounts.len() as i64)
+        .fetch_one(&mut *connection)
+        .await
+        .map_err(errors::database_unavailable)?;
+    let open = review.signed_off_at.is_none();
+    let lacks_signer = open
+        && work::read_lacks_signer(&mut *connection, &member.workspace_id, id)
+            .await
+            .map_err(errors::database_unavailable)?;
     people::as_seen_by(member.role, [&mut review]);
     people::as_seen_by(member.role, &mut accounts);
-    let open = review.signed_off_at.is_none();
-    let is_reviewer = review.reviewer.id == member.member_id;
+    let is_reviewer = review.reviewer.id == member.member_id
+        || review
+            .system_reviewers
+            .iter()
+            .any(|system| system.reviewer.id == member.member_id);
     let decided_any = accounts.iter().any(|account| {
         account
             .decided_by
@@ -632,30 +765,35 @@ async fn read_detail(
     Ok(AccessReviewDetail {
         can_decide: open && (manages_program(member) || is_reviewer),
         can_sign_off: open && manages_program(member) && !is_reviewer && !decided_any,
+        lacks_signer,
         access: member.clone(),
         review,
         accounts,
+        all_accounts,
     })
 }
 
 /// Holds the review row until the transaction ends, so decisions, removals and the sign-off run one
 /// after another. Answers not found outside the member's scope and refuses a signed-off review.
-/// Returns the reviewer's member ID.
+/// Returns whether the member is one of its reviewers.
 async fn lock_open_review(
     connection: &mut PgConnection,
     member: &Member,
     id: i64,
-) -> Result<String, AppError> {
-    let (reviewer, signed_off) = sqlx::query_as::<_, (String, bool)>(
-        "SELECT reviewer_member_id, signed_off_at IS NOT NULL
-         FROM access_reviews
-         WHERE workspace_id = $1 AND id = $2
-           AND ($3::text IS NULL OR reviewer_member_id = $3)
-         FOR UPDATE",
-    )
+) -> Result<bool, AppError> {
+    let (is_reviewer, signed_off) = sqlx::query_as::<_, (bool, bool)>(concat!(
+        "SELECT ",
+        reviewed_by!("$4"),
+        ", review.signed_off_at IS NOT NULL
+         FROM access_reviews review
+         WHERE review.workspace_id = $1 AND review.id = $2 AND ",
+        reviewed_by!("$3"),
+        " FOR UPDATE OF review"
+    ))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(reviewer_scope(member))
+    .bind(&member.member_id)
     .fetch_optional(&mut *connection)
     .await
     .map_err(errors::database_unavailable)?
@@ -663,7 +801,7 @@ async fn lock_open_review(
     if signed_off {
         return Err(errors::conflict(ErrorCode::AccessReviewCompleted));
     }
-    Ok(reviewer)
+    Ok(is_reviewer)
 }
 
 #[derive(FromRow)]
@@ -683,16 +821,22 @@ async fn lock_account(
     account: i64,
 ) -> Result<LockedAccount, AppError> {
     sqlx::query_as::<_, LockedAccount>(
-        "SELECT (member_id IS NOT DISTINCT FROM $4 OR $4 = ANY(linked_members)) AS own,
-                decision, removed_on, removal_reference, changed_on, change_reference
-         FROM access_review_accounts
-         WHERE workspace_id = $1 AND review_id = $2 AND id = $3
-         FOR UPDATE",
+        "SELECT (account.member_id IS NOT DISTINCT FROM $4 OR $4 = ANY(account.linked_members)) AS own,
+                account.decision, account.removed_on, account.removal_reference,
+                account.changed_on, account.change_reference
+         FROM access_review_accounts account
+         JOIN access_reviews review
+           ON (review.workspace_id, review.id) = (account.workspace_id, account.review_id)
+         WHERE account.workspace_id = $1 AND account.review_id = $2 AND account.id = $3
+           AND ($5::text IS NULL
+                OR COALESCE(account.reviewer_member_id, review.reviewer_member_id) = $5)
+         FOR UPDATE OF account",
     )
     .bind(&member.workspace_id)
     .bind(review)
     .bind(account)
     .bind(&member.member_id)
+    .bind(reviewer_scope(member))
     .fetch_optional(&mut *connection)
     .await
     .map_err(errors::database_unavailable)?
@@ -873,11 +1017,21 @@ async fn replay_start(
             Option<String>,
             NaiveDate,
             String,
+            sqlx::types::Json<BTreeMap<String, String>>,
+            Option<String>,
         ),
     >(
-        "SELECT id, system_name, source, source_note, due_on, reviewer_member_id
-         FROM access_reviews
-         WHERE workspace_id = $1 AND started_by_member_id = $2 AND request_id = $3",
+        "SELECT review.id, review.system_name, review.source, review.source_note, review.due_on,
+                review.reviewer_member_id,
+                COALESCE((SELECT jsonb_object_agg(account.provider, account.reviewer_member_id)
+                          FROM access_review_accounts account
+                          WHERE (account.workspace_id, account.review_id) = (review.workspace_id, review.id)
+                            AND account.reviewer_member_id IS NOT NULL), '{}'::jsonb),
+                schedule.repeat_interval
+         FROM access_reviews review
+         LEFT JOIN access_review_schedules schedule
+           ON (schedule.workspace_id, schedule.id) = (review.workspace_id, review.schedule_id)
+         WHERE review.workspace_id = $1 AND review.started_by_member_id = $2 AND review.request_id = $3",
     )
     .bind(&member.workspace_id)
     .bind(&member.member_id)
@@ -885,16 +1039,25 @@ async fn replay_start(
     .fetch_optional(&mut *db)
     .await
     .map_err(errors::database_unavailable)?;
-    if let Some((id, system_name, source, source_note, due_on, reviewer)) = earlier {
-        if (system_name, source, source_note, due_on, reviewer)
-            != (
-                valid.system_name.clone(),
-                valid.source,
-                valid.source_note.clone(),
-                valid.due_on,
-                valid.reviewer_member_id.clone(),
-            )
-        {
+    if let Some((id, system_name, source, source_note, due_on, reviewer, systems, repeat)) = earlier
+    {
+        if (
+            system_name,
+            source,
+            source_note,
+            due_on,
+            reviewer,
+            systems.0,
+            repeat.as_deref(),
+        ) != (
+            valid.system_name.clone(),
+            valid.source,
+            valid.source_note.clone(),
+            valid.due_on,
+            valid.reviewer_member_id.clone(),
+            valid.system_reviewers.clone(),
+            valid.repeat.map(EvidenceInterval::as_str),
+        ) {
             return Err(errors::conflict(ErrorCode::RequestIdReused));
         }
         // A workspace members review froze whoever was a member then; a pasted list is the body's.
@@ -931,7 +1094,7 @@ async fn replay_start(
         (status = 200, description = "The review this requestId already started", body = AccessReviewDetail),
         (status = 424, description = "No review started. failedSources lists the systems to retry or omit.", body = AccessReviewCollectionFailure),
         (status = 201, description = "Review started with its list of accounts frozen now", body = AccessReviewDetail),
-        (status = 400, description = "Invalid review, a pasted list with no accounts or a repeated account, or a reviewer who is not an internal member (access_review_reviewer_not_eligible)", body = ApiError),
+        (status = 400, description = "Invalid review, a pasted list with no accounts or a repeated account, a repeat of a list that cannot be read again, or a reviewer who is not an internal member (access_review_reviewer_not_eligible)", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Program management or matching session required", body = ApiError),
         (status = 404, description = "Workspace unavailable in this scope", body = ApiError),
@@ -987,70 +1150,122 @@ pub async fn start(
         snapshots = reads;
     }
 
+    require_eligible_reviewers(&mut tx, &member.workspace_id, &valid).await?;
+    let schedule = match valid.repeat {
+        Some(interval) => Some(
+            schedule::create(
+                &mut tx,
+                &member.workspace_id,
+                &member.member_id,
+                &valid,
+                interval,
+            )
+            .await?,
+        ),
+        None => None,
+    };
+    let id = open_review(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+        valid,
+        snapshots,
+        schedule,
+        work::Started::ByMember,
+    )
+    .await?;
+
+    let detail = read_detail(&mut tx, &member, id).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok((StatusCode::CREATED, Json(detail)).into_response())
+}
+
+/// Every reviewer the review names is an internal member of the workspace.
+async fn require_eligible_reviewers(
+    connection: &mut PgConnection,
+    workspace: &str,
+    valid: &ValidStart,
+) -> Result<(), AppError> {
+    let reviewers = valid.reviewers();
     let eligible: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-        "SELECT EXISTS (SELECT 1 FROM workspace_members member
-                        WHERE member.workspace_id = $1 AND member.member_id = $2 AND {})",
+        "SELECT count(*) = cardinality($2::text[]) FROM workspace_members member
+         WHERE member.workspace_id = $1 AND member.member_id = ANY($2) AND {}",
         ANY_INTERNAL_MEMBER.member_sql("member")
     )))
-    .bind(&member.workspace_id)
-    .bind(&valid.reviewer_member_id)
-    .fetch_one(&mut *tx)
+    .bind(workspace)
+    .bind(&reviewers)
+    .fetch_one(connection)
     .await
     .map_err(errors::database_unavailable)?;
-    if !eligible {
-        return Err(errors::invalid_code(
+    if eligible {
+        Ok(())
+    } else {
+        Err(errors::invalid_code(
             ErrorCode::AccessReviewReviewerNotEligible,
-        ));
+        ))
     }
+}
 
+/// Stores a review with its accounts frozen now and tells its reviewers.
+async fn open_review(
+    tx: &mut PgConnection,
+    workspace: &str,
+    started_by: &str,
+    valid: ValidStart,
+    snapshots: Vec<live::Snapshot>,
+    schedule: Option<i64>,
+    started: work::Started,
+) -> Result<i64, AppError> {
     let id: i64 = sqlx::query_scalar(
         "INSERT INTO access_reviews (
              workspace_id, request_id, system_name, source, source_note, due_on,
-             reviewer_member_id, started_by_member_id
+             reviewer_member_id, started_by_member_id, schedule_id
          )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
          RETURNING id",
     )
-    .bind(&member.workspace_id)
+    .bind(workspace)
     .bind(&valid.request_id)
     .bind(&valid.system_name)
     .bind(valid.source)
     .bind(&valid.source_note)
     .bind(valid.due_on)
     .bind(&valid.reviewer_member_id)
-    .bind(&member.member_id)
+    .bind(started_by)
+    .bind(schedule)
     .fetch_one(&mut *tx)
     .await
     .map_err(errors::database_input)?;
 
+    let reviewers = valid.reviewers();
     match valid.source {
         AccessReviewSource::WorkspaceMembers => {
-            freeze_workspace_members(&mut tx, &member.workspace_id, id).await?
+            freeze_workspace_members(&mut *tx, workspace, id).await?
         }
         AccessReviewSource::Connected => {
             for snapshot in snapshots {
-                snapshot.freeze(&mut tx, &member.workspace_id, id).await?;
+                snapshot
+                    .freeze(&mut *tx, workspace, id, &valid.system_reviewers)
+                    .await?;
             }
         }
         AccessReviewSource::PastedList | AccessReviewSource::Csv => {
-            freeze_pasted_list(&mut tx, &member.workspace_id, id, valid.accounts).await?
+            freeze_pasted_list(&mut *tx, workspace, id, valid.accounts).await?
         }
     }
 
     work::announce(
-        &mut tx,
-        &member.workspace_id,
+        &mut *tx,
+        workspace,
         id,
         &valid.system_name,
-        &valid.reviewer_member_id,
-        &member.member_id,
+        reviewers,
+        started_by,
+        started,
     )
     .await
     .map_err(errors::database_unavailable)?;
-
-    let detail = read_detail(&mut tx, &member, id).await?;
-    tx.commit().await.map_err(errors::database_unavailable)?;
-    Ok((StatusCode::CREATED, Json(detail)).into_response())
+    Ok(id)
 }
 
 /// Freezes every member of the workspace as the review's accounts, with the name and role each
@@ -1440,7 +1655,7 @@ async fn complete_action(
         (status = 200, description = "Review signed off and locked", body = AccessReviewDetail),
         (status = 400, description = "Invalid request", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
-        (status = 403, description = "Program management required, the signer is the review's reviewer (access_review_signer_is_reviewer) or decided one of its accounts (access_review_signer_decided), or the session does not match", body = ApiError),
+        (status = 403, description = "Program management required, the signer is a reviewer of it (access_review_signer_is_reviewer) or decided one of its accounts (access_review_signer_decided), or the session does not match", body = ApiError),
         (status = 404, description = "Access review unavailable in this scope", body = ApiError),
         (status = 409, description = "Already signed off (access_review_completed), or an account is undecided or a removal is not recorded (access_review_not_ready)", body = ApiError),
         (status = 500, description = "Sign-off could not be stored", body = ApiError)
@@ -1456,8 +1671,7 @@ pub async fn sign_off(
     let Json(input) = payload.map_err(|_| errors::invalid())?;
     let id = validation::positive_id(&id)?;
     bound_to_session(&input.workspace_id, &input.member_id, &member)?;
-    let reviewer = lock_open_review(&mut tx, &member, id).await?;
-    if reviewer == member.member_id {
+    if lock_open_review(&mut tx, &member, id).await? {
         return Err(errors::forbidden(ErrorCode::AccessReviewSignerIsReviewer));
     }
     let decided_any: bool = sqlx::query_scalar(
@@ -1519,6 +1733,7 @@ pub async fn sign_off(
     request_body = ExportAccessReview,
     responses(
         (status = 200, description = "Signed review and its decisions", body = AccessReviewDetail),
+        (status = 403, description = "The viewer reviews only a part of it", body = ApiError),
         (status = 404, description = "Review unavailable", body = ApiError),
         (status = 409, description = "The review is not signed off", body = ApiError)
     )
@@ -1534,6 +1749,9 @@ pub async fn export(
     bound_to_session(&input.workspace_id, &input.member_id, &member)?;
     let id = validation::positive_id(&id)?;
     let detail = read_detail(&mut tx, &member, id).await?;
+    if !detail.all_accounts {
+        return Err(errors::forbidden(ErrorCode::RoleNotAllowed));
+    }
     if detail.review.signed_off_at.is_none() {
         return Err(errors::conflict(ErrorCode::AccessReviewNotReady));
     }

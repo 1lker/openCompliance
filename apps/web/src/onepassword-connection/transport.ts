@@ -28,7 +28,6 @@ export type OnepasswordMfaAssessment = components["schemas"]["OnepasswordMfaAsse
 export type OnepasswordUserEventMetadata = components["schemas"]["OnepasswordUserEventMetadata"];
 export type OnepasswordFailure = components["schemas"]["OnepasswordFailure"];
 export type OnepasswordVaultState = components["schemas"]["OnepasswordVaultState"];
-export type OnepasswordPersonStanding = components["schemas"]["OnepasswordPersonStanding"];
 
 export const ONEPASSWORD_PATH = "/api/connectors/onepassword";
 export const ONEPASSWORD_RULE_ID = "onepassword-enrolment-and-leavers";

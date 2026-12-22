@@ -69,7 +69,12 @@ export function useActivitySession(): ActivitySessionState {
  * presses of a header button; the screen opens its form (or runs its action) on each new count.
  */
 export type ShellActions = {
-  memberAddRequest: number;
+  /**
+   * An add member press the screen has not handled yet. It waits for the screen, so a press
+   * before the screen has mounted still opens the dialog, and the screen clears it once handled.
+   */
+  memberAddRequested: boolean;
+  onMemberAddHandled: () => void;
   apiTokenCreateRequest: number;
   /** The API tokens screen says whether its create action can open: the header button waits for it. */
   onApiTokenCreateReady: (ready: boolean) => void;

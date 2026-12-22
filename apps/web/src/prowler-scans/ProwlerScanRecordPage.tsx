@@ -429,5 +429,3 @@ export function ProwlerScanRecordPage({
     </Page>
   );
 }
-
-export default ProwlerScanRecordPage;

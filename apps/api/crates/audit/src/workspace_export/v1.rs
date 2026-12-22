@@ -1,4 +1,4 @@
-//! Snapshot boundary at migration 0576. Every identifier is explicit.
+//! Snapshot boundary at migration 0581. Every identifier is explicit.
 //! A schema change requires review even when the whole table is excluded.
 use super::{Class::*, Field::*, Owner::*, Reason::*, Table};
 
@@ -47,13 +47,19 @@ pub(super) const TABLES: &[Table] = &[
             change_recorded_by_member_id, change_recorded_at, provider, fetched_at, email, mfa,
             last_activity, service_account_id, service_created_by_member_id,
             service_responsible_member_id, service_responsible_active, service_created_at,
-            service_rotated_at],
+            service_rotated_at, reviewer_member_id],
         Export(Project) => [linked_members, groups, service_scopes, service_grants],
+    ),
+    table!(access_review_schedules, Export(Workspace),
+        Export(Portable) => [workspace_id, id, system_name, source, reviewer_member_id,
+            repeat_interval, due_days, first_on, next_on, created_by_member_id, created_at,
+            failed_at, ended_by_member_id, ended_at],
+        Export(Project) => [providers, system_reviewers, failed_providers],
     ),
     table!(access_reviews, Export(Workspace),
         Export(Portable) => [workspace_id, id, request_id, system_name, source, source_note, as_of,
             due_on, reviewer_member_id, started_by_member_id, signed_off_by_member_id,
-            signed_off_at],
+            signed_off_at, schedule_id],
     ),
     table!(ad_hoc_tasks, Export(Workspace),
         Export(Portable) => [workspace_id, id, title, details, owner_member_id, due_on, repeat,
@@ -2199,8 +2205,8 @@ pub(super) const TABLES: &[Table] = &[
     ),
     table!(security_questionnaire_questions, Export(Workspace),
         Export(Portable) => [workspace_id, questionnaire_id, position, section, question, answer,
-            state, source, source_answer_id, source_policy_id, source_policy_revision, revision,
-            updated_by_member_id, updated_at],
+            state, source, source_answer_id, source_policy_id, source_policy_revision,
+            matched_topics, draft_sources, revision, updated_by_member_id, updated_at],
     ),
     table!(security_questionnaires, Export(Workspace),
         Export(Portable) => [workspace_id, id, request_id, title, requester, due_on,

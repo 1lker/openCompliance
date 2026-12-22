@@ -1,4 +1,0 @@
-Larkfen Dispatch (synthetic) — notice revision 2
-Signup displays the contact notice before the email field. Invitations now
-name the inviting dispatcher and show how to decline before joining.
-Revision 1 covered signup only. Both entry points checked on mobile and desktop.

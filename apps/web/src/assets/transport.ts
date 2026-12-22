@@ -11,7 +11,6 @@ export type AssetKind = components["schemas"]["AssetKind"];
 export type AssetState = components["schemas"]["AssetState"];
 export type AssetCounts = components["schemas"]["AssetCounts"];
 export type AssetEvent = components["schemas"]["AssetEvent"];
-export type AssetSync = components["schemas"]["AssetSync"];
 export type AssetList = components["schemas"]["AssetList"];
 export type AssetDetail = components["schemas"]["AssetDetail"];
 export type AssetAttention = "unowned" | "unscoped" | "review_due";

@@ -305,7 +305,7 @@ function validateAll(
  * Form drawer for creating a processing activity or saving a new revision (DESIGN.md 1.6).
  * Preserves input on 409 stale-revision conflicts and confirms before discarding unsaved edits.
  */
-export function ProcessingActivityFormDrawer({
+function ProcessingActivityFormDrawer({
   access,
   isOpen = true,
   activity,

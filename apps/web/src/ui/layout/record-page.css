@@ -304,17 +304,24 @@
  * German, the label wraps inside the button and the button grows, never an ellipsis.
  */
 .oc-record-properties .oc-facts > dl > dd .astryx-button:has(.oc-fact-action-label) {
+  --oc-fact-action-size: var(--size-element-md);
+  /* What the touch size leaves around one line of text. */
+  --oc-fact-action-pad: calc((var(--oc-fact-action-size) - var(--spacing-6)) / 2);
   block-size: auto;
-  min-block-size: var(--size-element-md);
-  max-inline-size: 100%;
-  padding-block: var(--spacing-1-5);
+  min-block-size: var(--oc-fact-action-size);
+  /* The padding hangs outside the value column, so the action starts where the other values do and its line meets its name. */
+  max-inline-size: calc(100% + 2 * var(--spacing-3));
+  margin-inline: calc(-1 * var(--spacing-3));
+  padding-block: var(--oc-fact-action-pad);
+  margin-block: calc(-1 * var(--oc-fact-action-pad));
+  justify-content: flex-start;
   white-space: normal;
   text-align: start;
 }
 /* The rule above outranks the one touch-target rule (ui.css), so it restates the touch height where that rule applies. */
 @media (width < 40rem), (pointer: coarse) {
   .oc-record-properties .oc-facts > dl > dd .astryx-button:has(.oc-fact-action-label) {
-    min-block-size: var(--spacing-11);
+    --oc-fact-action-size: var(--spacing-11);
   }
 }
 .oc-fact-action-label {

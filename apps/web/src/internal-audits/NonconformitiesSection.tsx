@@ -33,6 +33,7 @@ import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { OwnerField } from "../ui/people/OwnerField";
 import { PersonFact } from "../ui/Person";
 import { personName } from "../ui/personName";
+import { personInSentence } from "../program-scope/ScopeRecords";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { PeekSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
@@ -48,6 +49,7 @@ import {
 import { useNonconformityOwnerSave } from "./ownerSave";
 import { governanceKeys, nonconformityDetailQuery, useGovernancePagedList } from "./queries";
 import { governanceHref, type GovernanceRoute } from "./route";
+import { PersonCell } from "../ui/layout/RowFacts";
 import { correctiveDueFact, SeverityFact } from "./rowFacts";
 import { NonconformityStatusText } from "./StatusBadges";
 import { listNonconformities } from "./transport";
@@ -353,13 +355,18 @@ export default function NonconformitiesSection({
         date={correctiveDueFact(nc)}
         columns={[
           { key: "id", size: "reference", content: t("nc", { id: nc.id }) },
-          { key: "severity", size: "short", content: <SeverityFact severity={nc.severity} /> },
-          { key: "owner", size: "person", content: ownerFact(nc) },
+          { key: "severity", size: "short", content: <SeverityFact severity={nc.severity} inColumn /> },
+          { key: "owner", size: "person", content: nc.owner ? <PersonCell person={nc.owner} label={personInSentence(nc.owner)} /> : ownerFact(nc) },
           { key: "due", size: "date", content: correctiveDueFact(nc) },
         ]}
       />
     ),
   }];
+
+  const factHeaders = useMemo(() => [
+    { key: "id", label: t("reference") }, { key: "severity", label: t("severity") },
+    { key: "owner", label: t("owner") }, { key: "due", label: t("dueDate") }, { key: "status", label: t("status") },
+  ], [t]);
 
   const hasFilters = route.status.length > 0 || route.source.length > 0 || Boolean(route.q.trim());
   const statusSummary = !list.loaded
@@ -377,6 +384,7 @@ export default function NonconformitiesSection({
         isLabelHidden
         placeholder={t("searchCorrectiveActions")}
         type="search"
+        startIcon="search"
         value={route.q}
         onChange={(q) => onNavigate({ q, page: 1, before: null }, true)}
       />
@@ -440,6 +448,7 @@ export default function NonconformitiesSection({
                 data={list.items}
                 idKey="id"
                 columns={columns}
+                factHeaders={factHeaders}
                 isOneColumnList
                 recentlySavedRowId={recentlySavedRowId}
                 onRecentlySavedEnd={onRecentlySavedEnd}

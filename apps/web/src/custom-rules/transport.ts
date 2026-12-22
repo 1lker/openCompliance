@@ -23,7 +23,6 @@ export type CustomCatalogPage = components["schemas"]["CustomCatalogPage"];
 export type CustomResultCounts = components["schemas"]["CustomResultCounts"];
 export type CustomRuleResult = components["schemas"]["CustomRuleResult"];
 export type CustomRuleDetail = components["schemas"]["CustomRuleDetail"];
-export type CustomResultCoverage = components["schemas"]["CustomResultCoverage"];
 type CreateCustomRuleBody = components["schemas"]["CreateCustomRule"];
 export type NewCustomRule = Omit<CreateCustomRuleBody, "requestId">;
 type ReviseCustomRuleBody = components["schemas"]["ReviseCustomRule"];

@@ -129,6 +129,8 @@
   "pendingHint": "Leg vóór het aftekenen elke wijziging en verwijdering van toegang vast.",
   "signHint": "Teken de beoordeling af om deze als bewijs vast te leggen.",
   "signerHint": "Een programmamanager die geen beoordelaar is en over geen enkel account heeft beslist, tekent af.",
+  "noSigner": "Geen programmamanager in deze werkruimte mag de beoordeling aftekenen.",
+  "addSigner": "Programmamanager toevoegen",
   "notFound": "Toegangsbeoordeling niet gevonden",
   "navigation": "Navigatie toegangsbeoordeling",
   "back": "Terug naar toegangsbeoordelingen",
@@ -215,5 +217,31 @@
     "Participant": "Deelnemer"
   },
   "revokedCount_one": "{{formattedCount}} ingetrokken",
-  "revokedCount_other": "{{formattedCount}} ingetrokken"
+  "revokedCount_other": "{{formattedCount}} ingetrokken",
+  "repeating": "Terugkerend",
+  "repeat": "Herhaling",
+  "repeatHint": "De volgende beoordeling start vanzelf met dezelfde systemen en beoordelaars. De termijn na de start is even lang als bij deze.",
+  "systemReviewer": "Beoordelaar voor {{system}}",
+  "sameReviewer": "Zelfde beoordelaar",
+  "next": "Volgende",
+  "notStarted": "Niet gestart",
+  "unreadable": "{{systems}} niet leesbaar",
+  "nextReview": "Volgende beoordeling",
+  "noRepeating": "Geen terugkerende beoordelingen",
+  "repeatingHint": "Kies een herhaling als je een beoordeling start, dan start de volgende vanzelf.",
+  "stopRepeating": "Herhaling stoppen",
+  "confirmStop": "Herhaling van {{name}} stoppen?",
+  "stopEffect": "Er start geen nieuwe beoordeling. Al gestarte beoordelingen blijven ongewijzigd.",
+  "stopped": "De beoordeling herhaalt zich niet meer.",
+  "stopFailed": "De herhaling kon niet worden gestopt. Probeer het opnieuw.",
+  "schedulesFailed": "Terugkerende beoordelingen konden niet worden geladen.",
+  "loadingSchedules": "Terugkerende beoordelingen laden",
+  "repeats": {
+    "once": "Geen",
+    "monthly": "Elke maand",
+    "quarterly": "Elk kwartaal",
+    "half_yearly": "Elk halfjaar",
+    "yearly": "Elk jaar"
+  },
+  "reviewerNames": "Beoordelaar {{name}} +{{formattedCount}}"
 }

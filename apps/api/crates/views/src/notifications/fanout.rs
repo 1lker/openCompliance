@@ -328,6 +328,9 @@ fn message_for(
             K::OffboardingOverdue => format!("Offboarding is overdue for {title}"),
             K::AccessReviewAssigned => format!("Access review assigned to you: {title}"),
             K::AccessReviewOverdue => format!("Access review overdue: {title}"),
+            K::AccessReviewNotStarted => {
+                format!("Scheduled access review did not start: {title}")
+            }
             K::WorkDigest => format!("Your work digest: {title}"),
         };
         (headline, first.link_path.clone(), Vec::new(), 0)

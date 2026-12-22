@@ -260,10 +260,6 @@ export function art19StatusLabel(status: DsrArt19Status): string {
   return ART19_STATUS_LABELS[status] ?? status;
 }
 
-export function systemExecutionLabel(status: DsrSystemExecutionStatus): string {
-  return SYSTEM_EXECUTION_LABELS[status] ?? status;
-}
-
 export function isDsrClosed(request: Pick<DataSubjectRequestSummary, "closedAt" | "outcome">): boolean {
   return request.closedAt !== null || request.outcome !== null;
 }

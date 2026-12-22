@@ -76,7 +76,7 @@ import {
   VULNERABILITY_TIMELINESS_FILTERS,
 } from "./labels";
 import { useVulnerabilityOwnerSave } from "./ownerSave";
-import { isSectionedRegister, useVulnerabilitySections, type VulnerabilitySection } from "./sections";
+import { isSectionedRegister, useVulnerabilitySections, type VulnerabilitySection, type VulnerabilitySectionKey } from "./sections";
 import {
   buildVulnerabilityRegisterSearch,
   defaultVulnerabilitySort,
@@ -115,6 +115,7 @@ import { VulnerabilityImportDrawer } from "./VulnerabilityImportDrawer";
 import { VulnerabilityPeek } from "./VulnerabilityPeek";
 import { VulnerabilityPolicyDrawer } from "./VulnerabilityPolicyDrawer";
 import { PageUnavailable } from "../routes/ViewUnavailable";
+import { GroupMark, type GroupTone } from "../ui/layout/GroupMark";
 import { TextLink } from "../ui/layout/TextLink";
 
 function statusOptions() {
@@ -132,6 +133,11 @@ function sourceOptions() {
 function timelinessOptions() {
   return VULNERABILITY_TIMELINESS_FILTERS.map((value) => ({ value, label: timelinessLabels[value] }));
 }
+
+/** The state of each group, as the mark before its name. */
+const SECTION_TONES: Record<VulnerabilitySectionKey, GroupTone> = {
+  past_due: "danger", open: "neutral", fixed: "good", accepted: "idle", false_positive: "idle",
+};
 
 const VULNERABILITY_NOUN = {
   get one() { return translate("vulnerabilities.noun", { count: 1 }); },
@@ -667,6 +673,7 @@ export default function VulnerabilitiesView({
       <RowSection
         key={section.key}
         label={section.label}
+        mark={<GroupMark tone={SECTION_TONES[section.key]} />}
         count={section.count ?? undefined}
         isOpen={openSections.some((open) => open.key === section.key)}
         onOpenChange={(isOpen) => toggleGroup(section.key, isOpen)}

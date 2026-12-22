@@ -594,5 +594,3 @@ export function ProwlerScansPage({
     </PageHostProvider>
   );
 }
-
-export default ProwlerScansPage;

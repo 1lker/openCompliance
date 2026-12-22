@@ -282,5 +282,3 @@ export function EvidenceRemediationWorkflow({
     </ContentStack>
   );
 }
-
-export default EvidenceRemediationWorkflow;

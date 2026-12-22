@@ -6,7 +6,6 @@ import { isRecord } from "../shared/decoders";
 
 export type StarterLibrary = components["schemas"]["StarterLibrary"];
 export type OfferedEntry = components["schemas"]["OfferedEntry"];
-export type LibraryPack = components["schemas"]["LibraryPack"];
 export type Adoption = components["schemas"]["Adoption"];
 export type ControlListProblem = components["schemas"]["PackProblem"];
 export type ControlListFormat = "csv" | "json";

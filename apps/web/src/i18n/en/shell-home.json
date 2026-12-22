@@ -774,7 +774,8 @@
       "hintGoogle": "Use your full address as the user name and an app password (needs 2-Step Verification).",
       "hintMicrosoft": "Microsoft turns off password sign-in for SMTP by default from the end of December 2026; an administrator has to allow SMTP AUTH for this mailbox.",
       "hintSes": "Use the SMTP credentials from the SES console, not your AWS access keys."
-    }
+    },
+    "accessReviewNotStarted": "Scheduled access review not started"
   },
   "inbox": {
     "selectNotification": "Select a notification to read it here.",
@@ -1909,7 +1910,8 @@
     "offboarding_overdue": "Offboarding is overdue for {{title}}",
     "access_review_assigned": "Access review assigned to you: {{title}}",
     "access_review_overdue": "Access review overdue: {{title}}",
-    "work_digest": "Your work digest: {{title}}"
+    "work_digest": "Your work digest: {{title}}",
+    "access_review_not_started": "Scheduled access review did not start: {{title}}"
   },
   "mention": {
     "control": "{{author}} mentioned you in a comment on the control {{title}}.",
