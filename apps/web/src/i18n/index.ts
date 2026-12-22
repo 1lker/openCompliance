@@ -1,33 +1,34 @@
-import { createInstance, type Resource, type ResourceKey } from "i18next";
+import { createInstance, type ResourceKey } from "i18next";
 import type en from "./en.json";
 import languageNames from "../languages.json";
 import visitorOnlyNames from "../visitor-languages.json";
 import type { ProtectedView } from "../workspace-session/types";
+import { PUBLIC_NAMESPACES, ROOT_NAMESPACE } from "./publicNamespaces";
 
 export { languageNames };
 export type Language = keyof typeof languageNames;
 export type Preference = Language | "auto";
 export const fallbackLanguage: Language = "en";
 
-const roots = import.meta.glob<ResourceKey>("./*.json", { eager: true, import: "default" });
-// Keep the English fallback exhaustive as new protected routes are added.
-export const english = roots["./en.json"] as typeof en satisfies { headings: Record<ProtectedView, string> };
+type WithEveryHeading<Words extends { headings: Record<ProtectedView, string> }> = Words;
+/** The English root catalogue. The type check fails here when a protected view has no heading in it. */
+export type EnglishWords = WithEveryHeading<typeof en>;
+
+type Catalogue = () => Promise<ResourceKey>;
+
+/**
+ * Each language's catalogues are their own files, read when a page first needs that language (`showLanguage`), so a
+ * reader downloads the one language they read and not all of them. The build packs them in two files per language: the
+ * words the public Trust Center shows, and the rest (`PUBLIC_NAMESPACES` in `publicNamespaces.ts`).
+ */
+const roots = import.meta.glob<ResourceKey>("./*.json", { import: "default" });
+const catalogues = import.meta.glob<ResourceKey>("./*/*.json", { import: "default" });
 
 export function isLanguage(value: string): value is Language {
   return Object.hasOwn(languageNames, value) && Object.hasOwn(roots, `./${value}.json`);
 }
 
 export const languages = Object.keys(languageNames).filter(isLanguage);
-const resources: Resource = {};
-for (const language of languages) {
-  resources[language] = { translation: roots[`./${language}.json`]! };
-}
-const catalogues = import.meta.glob<ResourceKey>("./*/*.json", { eager: true, import: "default" });
-for (const [path, catalogue] of Object.entries(catalogues)) {
-  const [, locale, namespace] = path.slice(0, -".json".length).split("/");
-  const bundles = locale && resources[locale];
-  if (bundles && namespace && namespace !== "translation") bundles[namespace] = catalogue;
-}
 
 /**
  * The languages a visitor of a public page (the Trust Center) can read it in: every language of the app, then the ones
@@ -36,14 +37,6 @@ for (const [path, catalogue] of Object.entries(catalogues)) {
  */
 export const visitorLanguageNames: Readonly<Record<string, string>> = { ...languageNames, ...visitorOnlyNames };
 const visitorOnly = Object.keys(visitorOnlyNames).filter((code) => !Object.hasOwn(languageNames, code));
-for (const language of visitorOnly) {
-  const bundles: Record<string, ResourceKey> = {};
-  for (const [path, catalogue] of Object.entries(catalogues)) {
-    const [, locale, namespace] = path.slice(0, -".json".length).split("/");
-    if (locale === language && namespace) bundles[namespace] = catalogue;
-  }
-  resources[language] = bundles;
-}
 export const visitorLanguages: readonly string[] = [...languages, ...visitorOnly];
 
 export function isVisitorLanguage(value: string): boolean {
@@ -93,7 +86,7 @@ function firstPaintLanguage(): Language {
 export const i18n = createInstance();
 i18n.on("languageChanged", (locale) => { if (typeof document !== "undefined") document.documentElement.lang = locale; });
 void i18n.init({
-  resources,
+  resources: {},
   lng: firstPaintLanguage(),
   supportedLngs: visitorLanguages,
   fallbackLng: fallbackLanguage,
@@ -101,12 +94,80 @@ void i18n.init({
   interpolation: { escapeValue: false },
 });
 
+/** Which words a page needs: every catalogue, or only those the public Trust Center shows. */
+export type Words = "all" | "public";
+let words: Words = "all";
+
+const loading = new Map<string, Promise<void>>();
+const loaded = new Set<string>();
+
+async function readCatalogues(language: string, scope: Words) {
+  const files: [string, Catalogue][] = [];
+  const root = roots[`./${language}.json`];
+  if (root) files.push([ROOT_NAMESPACE, root]);
+  for (const [path, read] of Object.entries(catalogues)) {
+    const [, locale, namespace] = path.slice(0, -".json".length).split("/");
+    if (locale === language && namespace && namespace !== ROOT_NAMESPACE) files.push([namespace, read]);
+  }
+  const wanted = scope === "all" ? files : files.filter(([namespace]) => PUBLIC_NAMESPACES.has(namespace));
+  const read = await Promise.all(wanted.map(async ([namespace, file]) => [namespace, await file()] as const));
+  for (const [namespace, catalogue] of read) i18n.addResourceBundle(language, namespace, catalogue);
+}
+
+function loadCatalogues(language: string): Promise<void> {
+  const key = `${words}:${language}`;
+  let read = loading.get(key);
+  if (!read) {
+    read = readCatalogues(language, words).then(() => { loaded.add(key); });
+    // A failed read is tried again the next time the language is asked for.
+    read.catch(() => loading.delete(key));
+    loading.set(key, read);
+  }
+  return read;
+}
+
+/**
+ * The languages `language` is shown from. The build checks that every language of the app has every message, so on a
+ * public page only the visitor-only languages, which are partly translated, need English beside them. The workspace
+ * also compares the server's English messages with the English catalogue, so it always holds English.
+ */
+function catalogueLanguages(language: string): string[] {
+  return language === fallbackLanguage || (words === "public" && isLanguage(language))
+    ? [language]
+    : [language, fallbackLanguage];
+}
+
+let asked = 0;
+
+/** Shows the page in `language`, at once when its words are here and else as soon as they have arrived. */
+async function showLanguage(language: string): Promise<void> {
+  const turn = ++asked;
+  const needed = catalogueLanguages(language);
+  if (!needed.every((code) => loaded.has(`${words}:${code}`))) {
+    await Promise.all(needed.map(loadCatalogues));
+    // Another language was asked for meanwhile: the last choice wins, not the last file to arrive.
+    if (turn !== asked) return;
+  }
+  await i18n.changeLanguage(language);
+}
+
+/** A language whose words could not be read leaves the page in the language it is in. */
+function switchLanguage(language: string) {
+  showLanguage(language).catch(() => undefined);
+}
+
+/** Reads the words of the page's first language. `main.tsx` waits for it before it renders. */
+export function loadFirstLanguage(scope: Words): Promise<void> {
+  words = scope;
+  return showLanguage(scope === "public" ? visitorLanguage() : firstPaintLanguage());
+}
+
 let autoFallback: string | undefined = fallbackLanguage;
 
 export function applyLanguage(preference: string, workspaceDefault: string) {
   autoFallback = preference === "auto" ? workspaceDefault : undefined;
   const language = resolveLanguage(preference, workspaceDefault);
-  void i18n.changeLanguage(language);
+  switchLanguage(language);
   try {
     localStorage.setItem(key, language);
   } catch {
@@ -136,7 +197,7 @@ export function visitorLanguage(): string {
 export function applyVisitorLanguage(language: string, remember = false) {
   if (!isVisitorLanguage(language)) return;
   autoFallback = undefined;
-  void i18n.changeLanguage(language);
+  switchLanguage(language);
   if (!remember) return;
   try {
     localStorage.setItem(visitorKey, language);

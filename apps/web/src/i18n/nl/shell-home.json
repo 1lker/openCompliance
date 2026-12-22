@@ -2035,5 +2035,10 @@
     "stay": "Ingelogd blijven"
   },
   "showMoreRows": "Nog {{value}} tonen",
-  "stepLate": "Te laat"
+  "stepLate": "Te laat",
+  "fileSize": {
+    "bytes": "{{amount}} B",
+    "kiB": "{{value}} KiB",
+    "miB": "{{value}} MiB"
+  }
 }

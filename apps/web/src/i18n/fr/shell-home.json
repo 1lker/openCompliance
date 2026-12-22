@@ -2075,5 +2075,10 @@
     "stay": "Rester connecté"
   },
   "showMoreRows": "Afficher {{value}} de plus",
-  "stepLate": "En retard"
+  "stepLate": "En retard",
+  "fileSize": {
+    "bytes": "{{amount}} o",
+    "kiB": "{{value}} Kio",
+    "miB": "{{value}} Mio"
+  }
 }

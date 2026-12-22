@@ -9,6 +9,7 @@ import {
   isNonNegativeSafeInteger,
   isNullableString,
   isPositiveSafeInteger,
+  isProgramRecordId,
   isRecord,
   isTimestamp,
   isTrimmedText,
@@ -16,6 +17,8 @@ import {
   trimProgramText,
 } from "../shared/decoders";
 import { REGISTER_PAGE_SIZE, SCOPE_DESCRIPTION_MAX, SCOPE_NAME_MAX, TEXT_MAX } from "../shared/limits";
+
+export { isProgramRecordId };
 
 type Entries = paths["/api/program/scope"];
 type Assignments = paths["/api/controls/{id}/scope-links"];
@@ -74,10 +77,6 @@ export function isScopeKind(value: unknown): value is ScopeRegisterEntry["kind"]
 function record(value: unknown): Record<string, unknown> {
   if (!isRecord(value)) throw new ControlScopeError();
   return value;
-}
-
-export function isProgramRecordId(value: unknown): value is string {
-  return typeof value === "string" && /^[1-9][0-9]{0,18}$/.test(value) && BigInt(value) <= 9223372036854775807n;
 }
 
 export function normalizeScopeDefinition(kind: unknown, name: string, description: string): ScopeDefinition | undefined {

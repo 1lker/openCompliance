@@ -7,7 +7,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { FileText, Lock } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { formatBytes } from "../../evidence-documents/transport";
+import { formatBytes } from "../../shared/fileSize";
 import { DateText } from "../../ui/DateText";
 import { fieldStatus, type FieldProblem } from "../../ui/feedback";
 import {

@@ -11,6 +11,7 @@ import { ControlScopeError, isControlDate } from "../controls/transport";
 import { ApiError, apiErrorCode } from "../shared/apiError";
 import { isValidText, trimProgramText } from "../shared/decoders";
 import { TITLE_MAX } from "../shared/limits";
+import { base64Of } from "../shared/base64";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
@@ -18,7 +19,7 @@ import { useActionToast, useServerError } from "../ui/feedback";
 import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
-  base64Of, createQuestionnaire, previewQuestionnaire, type QuestionnaireDetail, type SheetChoice, type SheetPreview,
+  createQuestionnaire, previewQuestionnaire, type QuestionnaireDetail, type SheetChoice, type SheetPreview,
 } from "./transport";
 
 type Field = "title" | "requester" | "file" | "dueOn";

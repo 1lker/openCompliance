@@ -17,7 +17,7 @@ import {
   viewSearchForLocation,
 } from "../routes/paths";
 import { embeddedHref, embeddedParent } from "../routes/embedded";
-import { isScreenRouteLoaded } from "../routes/router";
+import { isScreenRouteLoaded } from "../routes/loadedRoutes";
 import {
   captureCurrentScroll,
   clearScheduledScrollRestore,

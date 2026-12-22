@@ -18,5 +18,10 @@
     "min": "{{value}} хв тому",
     "h": "{{value}} год тому",
     "d": "{{value}} дн. тому"
+  },
+  "fileSize": {
+    "bytes": "{{amount}} Б",
+    "kiB": "{{value}} КіБ",
+    "miB": "{{value}} МіБ"
   }
 }

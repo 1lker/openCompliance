@@ -15,5 +15,10 @@
     "min": "{{value}} 分钟前",
     "h": "{{value}} 小时前",
     "d": "{{value}} 天前"
+  },
+  "fileSize": {
+    "bytes": "{{amount}} B",
+    "kiB": "{{value}} KiB",
+    "miB": "{{value}} MiB"
   }
 }

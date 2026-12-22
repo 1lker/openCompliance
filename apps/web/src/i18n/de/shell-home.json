@@ -2035,5 +2035,10 @@
     "stay": "Angemeldet bleiben"
   },
   "showMoreRows": "{{value}} weitere anzeigen",
-  "stepLate": "Verspätet"
+  "stepLate": "Verspätet",
+  "fileSize": {
+    "bytes": "{{amount}} B",
+    "kiB": "{{value}} KiB",
+    "miB": "{{value}} MiB"
+  }
 }
