@@ -120,3 +120,7 @@
 @media (width < 40rem) {
   .oc-list-row-item:has(> .oc-list-row-leading > :is(.oc-section-tile, .oc-kind-tile)) { align-items: flex-start; }
 }
+
+/* A linked fact in a column has the weight of the facts beside it: the title stays the strongest text of the row. */
+.oc-list-row-column .oc-facts-line .oc-text-link,
+.oc-list-row-column .oc-facts-line .oc-text-link > .astryx-text { font-weight: inherit; }
