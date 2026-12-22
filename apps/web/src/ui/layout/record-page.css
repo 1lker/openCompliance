@@ -356,7 +356,9 @@
   grid-template-columns: minmax(0, 1fr);
 }
 .oc-record-columns[data-properties="plain"] > .oc-record-properties .oc-facts > dl > dt {
-  padding-block: 0;
+  padding-block: 0 var(--spacing-1);
+  font-size: var(--text-body-size, 0.875rem);
+  line-height: var(--spacing-5);
 }
 .oc-record-columns[data-properties="plain"] > .oc-record-properties .oc-facts > dl > dd {
   padding-block: 0 var(--spacing-5);

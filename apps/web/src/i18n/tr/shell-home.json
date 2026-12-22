@@ -2035,5 +2035,6 @@
     "stay": "Oturumu açık tut"
   },
   "showMoreRows": "{{value}} tane daha göster",
-  "stepLate": "Gecikti"
+  "stepLate": "Gecikti",
+  "rowDetails": "Ayrıntılar"
 }

@@ -2035,5 +2035,6 @@
     "stay": "サインインしたままにする"
   },
   "showMoreRows": "さらに{{value}}件を表示",
-  "stepLate": "遅延"
+  "stepLate": "遅延",
+  "rowDetails": "詳細"
 }
