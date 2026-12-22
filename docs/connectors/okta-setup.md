@@ -108,11 +108,15 @@ Every run records five more checks with the same four scopes. Each reads its own
 | Okta sessions end on time (`okta.session-limits`) | Every global session rule that lets a user in ends an idle session and any session within the limits. No limit fails. | 60 idle minutes and 24 hours in all (NIST SP 800-63B-4, AAL2). |
 | Multi-factor authentication required for every Okta user (`okta.users-mfa-required`) | Every global session rule that lets a user in requires multi-factor authentication or, on Identity Engine, every rule of the app sign-in policies in use requires two factors. | None. |
 | No unused Okta accounts (`okta.inactive-accounts`) | Every account that can sign in has signed in to Okta within the set number of days. An account that never signed in counts from its activation. | 45 days (CIS Controls v8, Safeguard 5.3). |
-| Number of Okta super administrators (`okta.super-admin-count`) | The number of people who hold the super administrator role, directly or through a group, is within the range. | No default, because Okta publishes no number. The check is insufficient evidence until you set a range. |
+| Number of Okta super administrators (`okta.super-admin-count`) | The number of people who hold the super administrator role, directly or through a group, is within the range. An account that cannot sign in yet counts towards the most allowed, not towards the fewest. | No default, because Okta publishes no number. The check is insufficient evidence until you set a range. |
 
 How they read policies:
 
-- Okta takes policies, and the rules in each, by priority, and the first rule whose conditions hold decides. A rule with no condition, in a policy for the **Everyone** group, therefore hides every rule after it, and the checks leave those hidden rules out. A condition this release does not know never hides a rule.
+- Okta takes policies, and the rules in each, by priority, and the first rule whose conditions hold decides. A rule with no condition, in a policy for the **Everyone** group, therefore hides every rule after it, and the checks leave those hidden rules out. A condition this release does not know, or a policy or rule whose status or priority Okta did not state, never hides another.
+- Okta always ends with a default that covers everyone. When the answers hold no such policy and rule, or an app sign-in policy in use lists none, the check cannot pass.
+- For accounts from Active Directory or LDAP the directory sets the password length, whatever the Okta policy says. In an org with a password policy for such accounts the password check is therefore insufficient evidence at best; keep the directory's own policy as evidence. The common password check and the lockout are still judged.
+- "Requires multi-factor authentication" in a global session rule may mean once per device or once in a set time. The check does not judge how often Okta asks.
+- Okta's help does not list the session lifetime among the settings you can change in the default rule. Add a rule above it that applies to every user.
 - An app sign-in policy with no active app is left out. Which factors each user has enrolled is not part of the second factor check, and neither are the sign-on rules of single apps on Classic Engine.
 - A rule or policy that does not state a value the check needs, and an app sign-in rule that uses another verification method than Okta's assurance settings, is never read as a pass.
 

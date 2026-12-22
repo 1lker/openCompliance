@@ -26,7 +26,7 @@ use crate::{
         CheckResult, Collection, CollectionRun, Coverage, FailingResource, Observation, Outcome,
         Provider, RuleIdentity, Target,
         catalog::CatalogRule,
-        portable::{Judge, Judged},
+        portable::{self, Judge, Judged},
     },
     test_settings::{self, Parameter, RuleParameterInput, RuleParameters, Settings},
 };
@@ -140,11 +140,11 @@ impl RuleSettings {
 /// What one run read for these checks. Each part is whole, or the reason it is not.
 pub struct Readings {
     pub users: Result<Vec<accounts::User>, SourceError>,
-    pub passwords: Result<Vec<policies::ShownPassword>, SourceError>,
-    pub sessions: Result<Vec<policies::SessionRule>, SourceError>,
-    /// The rules of the app sign-in policies, read only on Identity Engine and only when a
-    /// session rule admits a user with one factor.
-    pub apps: Option<Result<Vec<policies::AppRule>, SourceError>>,
+    pub passwords: Result<policies::Passwords, SourceError>,
+    pub sessions: Result<policies::Sessions, SourceError>,
+    /// The rules of the app sign-in policies, read only on Identity Engine and only when the
+    /// session rules do not hold everyone to a second factor.
+    pub apps: Option<Result<policies::Apps, SourceError>>,
     pub engine: Option<Engine>,
 }
 
@@ -198,6 +198,7 @@ pub struct Run<'a> {
 }
 
 /// What one check established, before it is recorded.
+#[derive(Clone)]
 pub(super) struct Verdict {
     pub coverage: Coverage,
     pub outcome: Outcome,
@@ -256,6 +257,41 @@ impl Run<'_> {
         .with_judged(verdict.judged)
         .with_failing_resources(verdict.failing)
         .with_blocking_settings(verdict.blocking)
+    }
+
+    /// [`Self::record`] with one fact for each item after the verdict's own, the most important
+    /// first. Items the export has no room for are counted instead of listed, and so many failing
+    /// resources that they alone fill it are left out, which no exception can then cover.
+    pub(super) fn record_items(
+        &self,
+        rule: RuleIdentity,
+        settings: &Settings,
+        verdict: Verdict,
+        items: &[Observation],
+    ) -> CheckResult {
+        let build = |kept: usize, failing: Option<&Vec<FailingResource>>| {
+            let mut verdict = Verdict {
+                failing: failing.cloned(),
+                ..verdict.clone()
+            };
+            verdict.facts.extend(items.iter().take(kept).cloned());
+            if kept < items.len() {
+                verdict.facts.push(self.fact(
+                    "not-listed",
+                    "Not listed",
+                    format!(
+                        "{} more are left out so the record fits in one export.",
+                        items.len() - kept
+                    ),
+                ));
+            }
+            self.record(rule, settings, verdict)
+        };
+        let failing = verdict
+            .failing
+            .as_ref()
+            .filter(|_| portable::fits(self.workspace, &build(0, verdict.failing.as_ref())));
+        portable::fit_check(self.workspace, items.len(), |kept| build(kept, failing))
     }
 
     /// A check whose source was not read in full: insufficient evidence that says why.

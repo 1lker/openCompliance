@@ -3,10 +3,11 @@
 //! Okta takes policies by priority, and the rules inside each by priority: the first rule whose
 //! conditions all hold decides, and a policy none of whose rules match gives way to the next. So
 //! a rule with no condition, in a policy for the Everyone group, hides every rule after it. Only
-//! rules a user can still reach are judged; a condition this release does not know never hides
-//! anything, so an unread condition cannot turn into a pass.
+//! rules a user can still reach are judged. A condition this release does not know, and an item
+//! whose priority or status Okta did not state, never hides anything. Okta always closes with a
+//! default for everyone, so a listing without one is not whole and cannot pass.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -24,7 +25,7 @@ use crate::{
     connector_contract::{
         CheckResult, Coverage, CoverageReason, FailingResource, Outcome, RuleIdentity,
         catalog::{CatalogRule, RuleVersion},
-        portable::{self, Judged},
+        portable::Judged,
     },
     test_settings::{
         self, Bounds, Control, Fixed, Kind, Parameter, ParameterInput, RuleParameterInput,
@@ -42,6 +43,7 @@ pub const PASSWORD_TYPE: &str = "PASSWORD";
 pub const SESSION_TYPE: &str = "OKTA_SIGN_ON";
 /// The policy type of app sign-in policies, which only Identity Engine has.
 const APP_TYPE: &str = "ACCESS_POLICY";
+const ACTIVE: &str = "ACTIVE";
 const INACTIVE: &str = "INACTIVE";
 const DENY: &str = "DENY";
 const ALLOW: &str = "ALLOW";
@@ -50,6 +52,10 @@ const ONE_FACTOR: &str = "1FA";
 const TWO_FACTORS: &str = "2FA";
 /// The authentication provider of a password policy that covers every provider.
 const ANY_PROVIDER: &str = "ANY";
+/// The provider of accounts Okta itself keeps, the only ones whose password length it enforces.
+const OKTA_PROVIDER: &str = "OKTA";
+/// The provider recorded for a password policy that does not state one.
+const UNKNOWN_PROVIDER: &str = "UNKNOWN";
 const MINUTES_PER_HOUR: u64 = 60;
 
 const POLICY_SCOPES: [&str; 2] = [POLICIES_SCOPE, GROUPS_SCOPE];
@@ -67,7 +73,7 @@ pub const USERS_MFA: RuleIdentity = RuleIdentity {
 
 pub const USERS_MFA_CATALOG: CatalogRule = CatalogRule {
     rule: USERS_MFA,
-    resource_scope: "The global session policies of one Okta org and, on Identity Engine, the app sign-in policies that have an app. On Classic Engine only the Okta sign-on policies are read, not the sign-on rules of single apps. Whether each user has enrolled a factor is not part of this test.",
+    resource_scope: "The global session policies of one Okta org and, on Identity Engine, the app sign-in policies that have an app. On Classic Engine only the Okta sign-on policies are read, not the sign-on rules of single apps. Whether each user has enrolled a factor is not part of this test, and neither is how often Okta asks: a session rule that requires multi-factor authentication may ask only once per device.",
     how_to_fix: "In the Okta Admin Console open Security > Global Session Policy and set every rule that allows access to require multi-factor authentication, the default rule included. On Identity Engine you can instead open Security > Authentication Policies and set every rule of each policy in use to require two factors. When evidence is insufficient, grant the service app okta.policies.read and okta.groups.read and run the check again.",
     versions: &[RuleVersion {
         version: USERS_MFA.version,
@@ -77,7 +83,7 @@ pub const USERS_MFA_CATALOG: CatalogRule = CatalogRule {
         checks: "Reads the active global session policies and their rules in the order Okta applies them, leaving out rules no user can reach because an earlier rule already covers everyone. When one of them lets a user in with a single factor on Identity Engine, it also reads the app sign-in policies that have an app.",
         passes_when: "Every global session rule that allows access requires multi-factor authentication, or every rule of the app sign-in policies in use that allows access requires two factors.",
         fails_when: "A global session rule allows access without multi-factor authentication and, on Identity Engine, a rule of an app sign-in policy in use allows access with one factor. On Classic Engine the session rule alone fails the test.",
-        insufficient_when: "A policy, rule, app or group listing could not be read in full, a scope was not granted, the org did not say which engine it runs when that decides the result, or a rule uses a verification method this release cannot judge.",
+        insufficient_when: "A policy, rule, app or group listing could not be read in full, a scope was not granted, the org did not say which engine it runs when that decides the result, a rule uses a verification method this release cannot judge, or no rule that covers everyone was found where Okta always has one.",
     }],
 };
 
@@ -94,8 +100,8 @@ pub const PASSWORD: RuleIdentity = RuleIdentity {
 
 pub const PASSWORD_CATALOG: CatalogRule = CatalogRule {
     rule: PASSWORD,
-    resource_scope: "Every active password policy of one Okta org that can apply to a user, for each authentication provider.",
-    how_to_fix: "In the Okta Admin Console open Security > Authenticators > Password (Security > Authentication > Password on Classic Engine). In each policy named here raise the minimum length, turn on the common password check and set the lockout. Raise the minimum length in this test's Settings to 15 when a password is the only factor. When evidence is insufficient, grant the service app okta.policies.read and okta.groups.read and run the check again.",
+    resource_scope: "Every active password policy of one Okta org that can apply to a user, for each authentication provider. For accounts from Active Directory or LDAP the directory sets the password length, whatever the Okta policy says, so this test cannot decide it.",
+    how_to_fix: "In the Okta Admin Console open Security > Authenticators > Password (Security > Authentication > Password on Classic Engine). In each policy named here raise the minimum length, turn on the common password check and set the lockout. Raise the minimum length in this test's Settings to 15 when a password is the only factor. For accounts from Active Directory or LDAP, keep the directory's own password policy as evidence of the length. When evidence is insufficient, grant the service app okta.policies.read and okta.groups.read and run the check again.",
     versions: &[RuleVersion {
         version: PASSWORD.version,
         why_it_matters: Some(
@@ -104,7 +110,7 @@ pub const PASSWORD_CATALOG: CatalogRule = CatalogRule {
         checks: "Reads the active password policies in the order Okta applies them, leaving out a policy no user can reach because an earlier one already covers everyone, and compares the minimum length, the common password check and the lockout of each with this test's settings. The record also shows the character, history and expiry settings, which do not decide the result.",
         passes_when: "Every password policy in use asks for at least the minimum length, refuses common passwords and locks the account after at most the set number of failed attempts.",
         fails_when: "A password policy in use allows a shorter password, does not refuse common passwords, or locks the account later than the set number of failed attempts or never.",
-        insufficient_when: "The policy, rule or group listing could not be read in full, a scope was not granted, no password policy is in use, or a policy does not state one of these settings.",
+        insufficient_when: "The policy, rule or group listing could not be read in full, a scope was not granted, no password policy that covers every Okta account was found, a policy does not state one of these settings, or a policy is for accounts from Active Directory or LDAP, whose password length the directory sets.",
     }],
 };
 
@@ -122,7 +128,7 @@ pub const SESSION: RuleIdentity = RuleIdentity {
 pub const SESSION_CATALOG: CatalogRule = CatalogRule {
     rule: SESSION,
     resource_scope: "Every global session policy rule (Okta sign-on policy rule on Classic Engine) of one Okta org that can apply to a user. Sessions inside the connected apps are not covered.",
-    how_to_fix: "In the Okta Admin Console open Security > Global Session Policy and, in each rule named here, set the maximum idle time and the maximum session lifetime, the default rule included. Set the limits your policy asks for in this test's Settings. When evidence is insufficient, grant the service app okta.policies.read and okta.groups.read and run the check again.",
+    how_to_fix: "In the Okta Admin Console open Security > Global Session Policy and, in each rule named here, set the maximum idle time and the maximum session lifetime. Okta's help does not list the session lifetime among the settings you can change in the default rule, so for that rule add one above it that applies to every user. Set the limits your policy asks for in this test's Settings. When evidence is insufficient, grant the service app okta.policies.read and okta.groups.read and run the check again.",
     versions: &[RuleVersion {
         version: SESSION.version,
         why_it_matters: Some(
@@ -131,7 +137,7 @@ pub const SESSION_CATALOG: CatalogRule = CatalogRule {
         checks: "Reads the active global session policies and their rules in the order Okta applies them, leaving out rules no user can reach because an earlier rule already covers everyone, and compares the idle time and the session lifetime of each rule that allows access with this test's settings.",
         passes_when: "Every global session rule that allows access ends an idle session and any session within the set limits.",
         fails_when: "A global session rule that allows access has a longer idle time or session lifetime than the set limit, or has no limit.",
-        insufficient_when: "The policy, rule or group listing could not be read in full, a scope was not granted, no rule allows access, or a rule does not state its limits.",
+        insufficient_when: "The policy, rule or group listing could not be read in full, a scope was not granted, no rule allows access, a rule does not state its limits, or no rule that covers everyone was found.",
     }],
 };
 
@@ -276,8 +282,8 @@ struct Raw {
 }
 
 impl Raw {
-    /// Active, by priority. A status Okta did not state counts as active, so nothing in force is
-    /// left out by mistake.
+    /// Everything but the inactive, by priority. An item whose status Okta did not state stays, so
+    /// nothing in force is left out by mistake.
     fn in_force(mut listed: Vec<Self>) -> Result<Vec<Self>, SourceError> {
         let mut seen = BTreeSet::new();
         for item in &listed {
@@ -286,8 +292,15 @@ impl Raw {
             }
         }
         listed.retain(|item| item.status.as_deref() != Some(INACTIVE));
-        listed.sort_by_key(|item| (item.priority.unwrap_or(i64::MAX), item.id.clone()));
+        listed.sort_by_key(|item| (item.rank().unwrap_or(i64::MAX), item.id.clone()));
         Ok(listed)
+    }
+
+    /// Where Okta takes it, when Okta says that it is active and gives its priority. An item
+    /// without a rank is judged, but hides nothing and is hidden by nothing.
+    fn rank(&self) -> Option<i64> {
+        self.priority
+            .filter(|_| self.status.as_deref() == Some(ACTIVE))
     }
 
     /// Whether every condition holds for every user, wherever and however they sign in.
@@ -371,20 +384,26 @@ fn neutral(key: &str, value: &Value, everyone: &str) -> bool {
     }
 }
 
-/// The rules up to and including the first that holds for everyone; no later rule applies.
-fn until_unconditional(rules: Vec<Raw>, everyone: &str) -> (Vec<Raw>, bool) {
-    match rules.iter().position(|rule| rule.unconditional(everyone)) {
-        Some(last) => (rules.into_iter().take(last + 1).collect(), true),
-        None => (rules, false),
-    }
+/// Whether an earlier item, which decides for everyone, keeps every user from this one.
+fn hidden(rank: Option<i64>, decided: Option<i64>) -> bool {
+    matches!((rank, decided), (Some(rank), Some(decided)) if rank > decided)
 }
 
-/// One password policy a user can fall under.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// The rules a user can reach, and whether one of them holds for everyone.
+fn reachable(mut rules: Vec<Raw>, everyone: &str) -> (Vec<Raw>, bool) {
+    let decided = rules
+        .iter()
+        .filter(|rule| rule.unconditional(everyone))
+        .filter_map(Raw::rank)
+        .min();
+    rules.retain(|rule| !hidden(rule.rank(), decided));
+    (rules, decided.is_some())
+}
+
+/// What one password policy asks for, as far as the check judges it.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PasswordPolicy {
-    id: String,
-    name: String,
+pub struct PasswordSettings {
     /// Where the accounts under it come from, such as `OKTA` or `ACTIVE_DIRECTORY`.
     provider: String,
     min_length: Option<u64>,
@@ -393,27 +412,48 @@ pub struct PasswordPolicy {
     max_attempts: Option<u64>,
 }
 
-/// A password policy with the settings the record shows but does not judge.
-pub type ShownPassword = (PasswordPolicy, String);
-
-/// One global session policy rule a user can reach.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct SessionRule {
+/// One password policy a user can fall under.
+pub struct PasswordPolicy {
     id: String,
     name: String,
-    policy: String,
-    /// Whether it lets a user in. Anything but a stated refusal does.
-    allows: bool,
-    requires_factor: Option<bool>,
+    settings: PasswordSettings,
+    /// The settings the record shows but does not judge.
+    shown: String,
+}
+
+/// The password policies in use.
+pub struct Passwords {
+    policies: Vec<PasswordPolicy>,
+    /// Whether a policy for everyone was found for Okta's own accounts and each other provider.
+    closed: bool,
+}
+
+/// How long a session of one rule lasts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionLimits {
     idle_minutes: Option<u64>,
     /// Zero means the session has no limit.
     lifetime_minutes: Option<u64>,
 }
 
-/// One rule of an app sign-in policy in use that does not refuse access or ask for two factors.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+/// One global session policy rule that lets a user in. Anything but a stated refusal does.
+pub struct SessionRule {
+    id: String,
+    name: String,
+    policy: String,
+    requires_factor: Option<bool>,
+    limits: SessionLimits,
+}
+
+/// The global session rules a user can reach.
+pub struct Sessions {
+    rules: Vec<SessionRule>,
+    /// Whether a rule that decides for everyone was found.
+    closed: bool,
+}
+
+/// One rule of an app sign-in policy in use that lets a user in.
 pub struct AppRule {
     id: String,
     name: String,
@@ -421,8 +461,15 @@ pub struct AppRule {
     factors: Factors,
 }
 
+/// The rules of the app sign-in policies in use.
+pub struct Apps {
+    rules: Vec<AppRule>,
+    /// The policies in use without a rule that decides for everyone, by name.
+    open: Vec<String>,
+}
+
 /// How many factors an app sign-in rule that allows access asks for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum Factors {
     One,
@@ -514,9 +561,12 @@ impl Okta {
             self.password_policies(&everyone, token, deadline),
             self.session_rules(&everyone, token, deadline),
         );
-        let asks = |rule: &SessionRule| !rule.allows || rule.requires_factor == Some(true);
+        let settled = |sessions: &Sessions| {
+            let asks = |rule: &SessionRule| rule.requires_factor == Some(true);
+            sessions.closed && sessions.rules.iter().all(asks)
+        };
         let apps = match &sessions {
-            Ok(rules) if engine == Some(Engine::IdentityEngine) && !rules.iter().all(asks) => {
+            Ok(sessions) if engine == Some(Engine::IdentityEngine) && !settled(sessions) => {
                 Some(self.app_rules(&everyone, token, deadline).await)
             }
             _ => None,
@@ -535,10 +585,10 @@ impl Okta {
         everyone: &str,
         token: &AccessToken,
         deadline: Instant,
-    ) -> Result<Vec<ShownPassword>, SourceError> {
+    ) -> Result<Passwords, SourceError> {
         let mut found = Vec::new();
-        // The providers whose every account already falls under an earlier policy.
-        let mut settled = BTreeSet::new();
+        // The rank of the policy that decides for every account of a provider.
+        let mut decided = BTreeMap::new();
         for policy in self.policies(PASSWORD_TYPE, token, deadline).await? {
             let condition = policy
                 .conditions
@@ -546,33 +596,51 @@ impl Okta {
                 .map_or(&Value::Null, |conditions| &conditions["authProvider"]);
             let provider = condition["provider"]
                 .as_str()
-                .unwrap_or("UNKNOWN")
+                .unwrap_or(UNKNOWN_PROVIDER)
                 .to_owned();
-            if settled.contains(&provider) || settled.contains(ANY_PROVIDER) {
+            let rank = policy.rank();
+            if [provider.as_str(), ANY_PROVIDER]
+                .iter()
+                .any(|provider| hidden(rank, decided.get(*provider).copied()))
+            {
                 continue;
             }
             let rules = self.policy_rules(&policy, token, deadline).await?;
-            // A policy for single directories leaves the provider's other directories to a later one.
-            if policy.covers_everyone(everyone)
-                && empty(&condition["include"])
-                && rules.iter().any(|rule| rule.unconditional(everyone))
-            {
-                settled.insert(provider.clone());
+            // Okta applies a policy only through one of its rules.
+            if rules.is_empty() {
+                continue;
             }
-            let shown = shown_password_settings(&policy);
-            found.push((
-                PasswordPolicy {
+            let (_, closed) = reachable(rules, everyone);
+            // A policy for single directories leaves the provider's other directories to a later one.
+            if let Some(rank) = rank
+                && closed
+                && provider != UNKNOWN_PROVIDER
+                && policy.covers_everyone(everyone)
+                && empty(&condition["include"])
+            {
+                decided.entry(provider.clone()).or_insert(rank);
+            }
+            found.push(PasswordPolicy {
+                settings: PasswordSettings {
+                    provider,
                     min_length: policy.number("/password/complexity/minLength"),
                     refuses_common: policy.flag("/password/complexity/dictionary/common/exclude"),
                     max_attempts: policy.number("/password/lockout/maxAttempts"),
-                    id: policy.id,
-                    name: policy.name,
-                    provider,
                 },
-                shown,
-            ));
+                shown: shown_password_settings(&policy),
+                id: policy.id,
+                name: policy.name,
+            });
         }
-        Ok(found)
+        let closed = decided.contains_key(ANY_PROVIDER)
+            || (decided.contains_key(OKTA_PROVIDER)
+                && found
+                    .iter()
+                    .all(|policy| decided.contains_key(&policy.settings.provider)));
+        Ok(Passwords {
+            policies: found,
+            closed,
+        })
     }
 
     async fn session_rules(
@@ -580,25 +648,40 @@ impl Okta {
         everyone: &str,
         token: &AccessToken,
         deadline: Instant,
-    ) -> Result<Vec<SessionRule>, SourceError> {
+    ) -> Result<Sessions, SourceError> {
         let mut found = Vec::new();
+        let mut decided = None;
         for policy in self.policies(SESSION_TYPE, token, deadline).await? {
+            let rank = policy.rank();
+            if hidden(rank, decided) {
+                continue;
+            }
             let rules = self.policy_rules(&policy, token, deadline).await?;
-            let (rules, closed) = until_unconditional(rules, everyone);
-            found.extend(rules.into_iter().map(|rule| SessionRule {
-                allows: rule.text("/signon/access").as_deref() != Some(DENY),
-                requires_factor: rule.flag("/signon/requireFactor"),
-                idle_minutes: rule.number("/signon/session/maxSessionIdleMinutes"),
-                lifetime_minutes: rule.number("/signon/session/maxSessionLifetimeMinutes"),
-                id: rule.id,
-                name: rule.name,
-                policy: policy.name.clone(),
-            }));
+            let (rules, closed) = reachable(rules, everyone);
+            found.extend(
+                rules
+                    .into_iter()
+                    .filter(|rule| rule.text("/signon/access").as_deref() != Some(DENY))
+                    .map(|rule| SessionRule {
+                        requires_factor: rule.flag("/signon/requireFactor"),
+                        limits: SessionLimits {
+                            idle_minutes: rule.number("/signon/session/maxSessionIdleMinutes"),
+                            lifetime_minutes: rule
+                                .number("/signon/session/maxSessionLifetimeMinutes"),
+                        },
+                        id: rule.id,
+                        name: rule.name,
+                        policy: policy.name.clone(),
+                    }),
+            );
             if closed && policy.covers_everyone(everyone) {
-                break;
+                decided = decided.or(rank);
             }
         }
-        Ok(found)
+        Ok(Sessions {
+            rules: found,
+            closed: decided.is_some(),
+        })
     }
 
     /// The allowing rules of the app sign-in policies that have an active app.
@@ -607,11 +690,14 @@ impl Okta {
         everyone: &str,
         token: &AccessToken,
         deadline: Instant,
-    ) -> Result<Vec<AppRule>, SourceError> {
-        let mut found = Vec::new();
+    ) -> Result<Apps, SourceError> {
+        let mut found = Apps {
+            rules: Vec::new(),
+            open: Vec::new(),
+        };
         for policy in self.policies(APP_TYPE, token, deadline).await? {
             let rules = self.policy_rules(&policy, token, deadline).await?;
-            let (rules, _) = until_unconditional(rules, everyone);
+            let (rules, closed) = reachable(rules, everyone);
             let rules: Vec<AppRule> = rules
                 .into_iter()
                 .filter(|rule| rule.text("/appSignOn/access").as_deref() != Some(DENY))
@@ -622,9 +708,9 @@ impl Okta {
                     policy: policy.name.clone(),
                 })
                 .collect();
-            // A policy no active app uses lets nobody in, so it is asked about only when a rule
-            // of it could decide the result.
-            if rules.iter().any(|rule| rule.factors != Factors::Two) {
+            // A policy no active app uses lets nobody in, so it is asked about only when it could
+            // decide the result.
+            if !closed || rules.iter().any(|rule| rule.factors != Factors::Two) {
                 let apps: Vec<RawApp> = self
                     .list(
                         &format!("/api/v1/policies/{}/app", checked(&policy.id)?),
@@ -641,7 +727,10 @@ impl Okta {
                     continue;
                 }
             }
-            found.extend(rules);
+            if !closed {
+                found.open.push(named(&policy.name, ""));
+            }
+            found.rules.extend(rules);
         }
         Ok(found)
     }
@@ -696,10 +785,10 @@ fn shown_password_settings(policy: &Raw) -> String {
     )
 }
 
-/// Fails when anything fails, passes when everything passes and there is something to judge.
-/// `None` stands for an item that could not be decided.
-fn overall(items: impl IntoIterator<Item = Option<bool>>) -> Outcome {
-    let (mut judged, mut undecided) = (false, false);
+/// Fails when anything fails, passes when everything passes, there is something to judge and
+/// nothing is missing (`closed`). `None` stands for an item that could not be decided.
+fn overall(closed: bool, items: impl IntoIterator<Item = Option<bool>>) -> Outcome {
+    let (mut judged, mut undecided) = (false, !closed);
     for item in items {
         judged = true;
         match item {
@@ -715,29 +804,50 @@ fn overall(items: impl IntoIterator<Item = Option<bool>>) -> Outcome {
     }
 }
 
-/// Complete, unless the answers Okta gave could not decide the check.
-fn coverage_of(outcome: Outcome, observed_any: bool) -> Coverage {
-    if outcome == Outcome::InsufficientEvidence {
-        Coverage::interrupted(observed_any, CoverageReason::SourceUnavailable)
+/// Whether an item with several settings meets them: one that falls short decides it.
+fn meets(parts: &[Option<bool>]) -> Option<bool> {
+    if parts.contains(&Some(false)) {
+        Some(false)
     } else {
-        Coverage::complete()
+        parts.iter().all(Option::is_some).then_some(true)
     }
 }
 
-/// Every failed item, or `None` when an undecided one stands beside them: accepting the known
+/// Complete, unless Okta's answers left something undecided. A pass needs nothing more.
+fn coverage_of(outcome: Outcome, whole: bool, observed_any: bool) -> Coverage {
+    if outcome == Outcome::Passed || (outcome == Outcome::Failed && whole) {
+        Coverage::complete()
+    } else {
+        Coverage::interrupted(observed_any, CoverageReason::SourceUnavailable)
+    }
+}
+
+/// Every failed item, or `None` when something undecided stands beside them: accepting the known
 /// failures would hide it.
-fn failing<'a, T: 'a>(
-    items: &'a [T],
+fn failing<T>(
+    whole: bool,
+    items: &[T],
     judge: impl Fn(&T) -> Option<bool>,
     resource: impl Fn(&T) -> FailingResource,
 ) -> Option<Vec<FailingResource>> {
-    let mut resources = Vec::new();
-    for item in items {
-        if !judge(item)? {
-            resources.push(resource(item));
-        }
-    }
-    Some(resources)
+    whole.then(|| {
+        items
+            .iter()
+            .filter(|item| judge(item) == Some(false))
+            .map(resource)
+            .collect()
+    })
+}
+
+/// Failed items first, then the undecided, then the rest: the record lists as many as fit.
+fn worst_first<T>(items: &[T], judge: impl Fn(&T) -> Option<bool>) -> Vec<&T> {
+    let mut sorted: Vec<&T> = items.iter().collect();
+    sorted.sort_by_key(|item| match judge(item) {
+        Some(false) => 0,
+        None => 1,
+        Some(true) => 2,
+    });
+    sorted
 }
 
 /// A name a person recognises, held to the length a failing resource may have.
@@ -751,118 +861,6 @@ fn named(policy: &str, rule: &str) -> String {
     name.chars().take(MAX_NAME_CHARS).collect()
 }
 
-// ---- Password policies
-
-fn password_ok(policy: &PasswordPolicy, min_length: u64, max_attempts: u64) -> Option<bool> {
-    let parts = [
-        policy.min_length.map(|length| length >= min_length),
-        policy.refuses_common,
-        policy
-            .max_attempts
-            .map(|attempts| attempts != 0 && attempts <= max_attempts),
-    ];
-    if parts.contains(&Some(false)) {
-        Some(false)
-    } else {
-        parts.iter().all(Option::is_some).then_some(true)
-    }
-}
-
-fn password_limits(settings: &Settings) -> Option<(u64, u64)> {
-    Some((
-        settings.count(MIN_LENGTH.key)?.into(),
-        settings.count(MAX_ATTEMPTS.key)?.into(),
-    ))
-}
-
-fn evaluate_password(policies: Option<&[PasswordPolicy]>, settings: &Settings) -> Outcome {
-    let (Some(policies), Some((length, attempts))) = (policies, password_limits(settings)) else {
-        return Outcome::InsufficientEvidence;
-    };
-    overall(
-        policies
-            .iter()
-            .map(|policy| password_ok(policy, length, attempts)),
-    )
-}
-
-pub(super) fn judge_password(judged: &Judged<'_>) -> Option<Outcome> {
-    let policies: Option<Vec<PasswordPolicy>> = recorded(judged, PASSWORD_PARAMETERS.parameters)?;
-    Some(evaluate_password(policies.as_deref(), &judged.settings))
-}
-
-fn password_detail(policy: &PasswordPolicy, shown: &str) -> String {
-    let length = policy.min_length.map_or_else(
-        || "does not state a minimum length".to_owned(),
-        |length| format!("asks for at least {length} characters"),
-    );
-    let common = match policy.refuses_common {
-        Some(true) => "refuses common passwords",
-        Some(false) => "does not refuse common passwords",
-        None => "does not state whether it refuses common passwords",
-    };
-    let lockout = match policy.max_attempts {
-        None => "does not state a lockout".to_owned(),
-        Some(0) => "never locks an account".to_owned(),
-        Some(attempts) => format!("locks the account after {attempts} failed attempts"),
-    };
-    format!(
-        "For {} accounts: {length}, {common} and {lockout}. It also {shown}.",
-        policy.provider
-    )
-}
-
-pub(super) fn password_result(
-    run: &Run<'_>,
-    readings: &Readings,
-    settings: &Settings,
-) -> CheckResult {
-    let listed = match &readings.passwords {
-        Ok(listed) => listed,
-        Err(error) => {
-            return run.unread(PASSWORD, settings, *error, "Password policies");
-        }
-    };
-    let policies: Vec<PasswordPolicy> = listed.iter().map(|(policy, _)| policy.clone()).collect();
-    let outcome = evaluate_password(Some(&policies), settings);
-    let (length, attempts) = password_limits(settings).unwrap_or_default();
-    let judge = |policy: &PasswordPolicy| password_ok(policy, length, attempts);
-    let meeting = policies
-        .iter()
-        .filter(|policy| judge(policy) == Some(true))
-        .count();
-    let summary = format!(
-        "{meeting} of {} password policies in use ask for at least {length} characters, refuse common passwords and lock the account after at most {attempts} failed attempts.",
-        policies.len()
-    );
-    let mut facts = vec![run.fact("summary", "Password policies", summary.clone())];
-    facts.extend(listed.iter().map(|(policy, shown)| {
-        run.fact(
-            format!("policy-{}", policy.id),
-            state_label("Password policy", judge(policy), &policy.name),
-            password_detail(policy, shown),
-        )
-    }));
-    run.record(
-        PASSWORD,
-        settings,
-        Verdict {
-            coverage: coverage_of(outcome, !policies.is_empty()),
-            outcome,
-            facts,
-            description: format!("Okta {}: {summary}", run.org),
-            judged: json(&policies),
-            failing: failing(&policies, judge, |policy| {
-                FailingResource::new(
-                    format!("okta-policy/{}", policy.id),
-                    named(&policy.name, ""),
-                )
-            }),
-            blocking: Vec::new(),
-        },
-    )
-}
-
 /// The label of one policy or rule, saying where it stands before its details do.
 fn state_label(kind: &str, meets: Option<bool>, name: &str) -> String {
     let state = match meets {
@@ -873,18 +871,185 @@ fn state_label(kind: &str, meets: Option<bool>, name: &str) -> String {
     format!("{kind}{state}: {}", named(name, ""))
 }
 
+/// What a summary adds when the default that Okta always has was not among the answers.
+const NOT_CLOSED: &str =
+    " Okta did not list a policy and rule that cover everyone, so others may apply.";
+
+// ---- Password policies
+
+/// What the password check judges: every different combination of settings in use.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct PasswordInputs {
+    closed: bool,
+    policies: BTreeSet<PasswordSettings>,
+}
+
+impl PasswordSettings {
+    fn parts(&self, (min_length, max_attempts): (u64, u64)) -> [Option<bool>; 3] {
+        let long = self.min_length.map(|length| length >= min_length);
+        [
+            match self.provider.as_str() {
+                OKTA_PROVIDER => long,
+                // It covers Okta's own accounts too, so a short minimum fails for those.
+                ANY_PROVIDER => long.filter(|long| !long),
+                // The directory sets the length, whatever Okta's policy says.
+                _ => None,
+            },
+            self.refuses_common,
+            self.max_attempts
+                .map(|attempts| attempts != 0 && attempts <= max_attempts),
+        ]
+    }
+
+    fn detail(&self, shown: &str) -> String {
+        let mut length = self.min_length.map_or_else(
+            || "does not state a minimum length".to_owned(),
+            |length| format!("asks for at least {length} characters"),
+        );
+        if self.provider != OKTA_PROVIDER {
+            length.push_str(" (for accounts from a directory, the directory decides the length)");
+        }
+        let common = match self.refuses_common {
+            Some(true) => "refuses common passwords",
+            Some(false) => "does not refuse common passwords",
+            None => "does not state whether it refuses common passwords",
+        };
+        let lockout = match self.max_attempts {
+            None => "does not state a lockout".to_owned(),
+            Some(0) => "never locks an account".to_owned(),
+            Some(attempts) => format!("locks the account after {attempts} failed attempts"),
+        };
+        format!(
+            "For {} accounts: {length}, {common} and {lockout}. It also {shown}.",
+            self.provider
+        )
+    }
+}
+
+impl PasswordInputs {
+    fn evaluate(&self, settings: &Settings) -> Outcome {
+        password_limits(settings).map_or(Outcome::InsufficientEvidence, |limits| {
+            overall(
+                self.closed,
+                self.policies
+                    .iter()
+                    .map(|policy| meets(&policy.parts(limits))),
+            )
+        })
+    }
+}
+
+/// The minimum length and the most failed attempts.
+fn password_limits(settings: &Settings) -> Option<(u64, u64)> {
+    Some((
+        settings.count(MIN_LENGTH.key)?.into(),
+        settings.count(MAX_ATTEMPTS.key)?.into(),
+    ))
+}
+
+pub(super) fn judge_password(judged: &Judged<'_>) -> Option<Outcome> {
+    let inputs: Option<PasswordInputs> = recorded(judged, PASSWORD_PARAMETERS.parameters)?;
+    Some(inputs.map_or(Outcome::InsufficientEvidence, |inputs| {
+        inputs.evaluate(&judged.settings)
+    }))
+}
+
+pub(super) fn password_result(
+    run: &Run<'_>,
+    readings: &Readings,
+    settings: &Settings,
+) -> CheckResult {
+    let Passwords { policies, closed } = match &readings.passwords {
+        Ok(passwords) => passwords,
+        Err(error) => {
+            return run.unread(PASSWORD, settings, *error, "Password policies");
+        }
+    };
+    let inputs = PasswordInputs {
+        closed: *closed,
+        policies: policies
+            .iter()
+            .map(|policy| policy.settings.clone())
+            .collect(),
+    };
+    let outcome = inputs.evaluate(settings);
+    let limits = password_limits(settings).unwrap_or_default();
+    let parts = |policy: &PasswordPolicy| policy.settings.parts(limits);
+    let judge = |policy: &PasswordPolicy| meets(&parts(policy));
+    let whole = *closed && policies.iter().flat_map(parts).all(|part| part.is_some());
+    let meeting = policies
+        .iter()
+        .filter(|policy| judge(policy) == Some(true))
+        .count();
+    let (length, attempts) = limits;
+    let mut summary = format!(
+        "{meeting} of {} password policies in use ask for at least {length} characters, refuse common passwords and lock the account after at most {attempts} failed attempts.",
+        policies.len()
+    );
+    if !closed {
+        summary.push_str(NOT_CLOSED);
+    }
+    let items: Vec<_> = worst_first(policies, judge)
+        .into_iter()
+        .map(|policy| {
+            run.fact(
+                format!("policy-{}", policy.id),
+                state_label("Password policy", judge(policy), &policy.name),
+                policy.settings.detail(&policy.shown),
+            )
+        })
+        .collect();
+    run.record_items(
+        PASSWORD,
+        settings,
+        Verdict {
+            coverage: coverage_of(outcome, whole, !policies.is_empty()),
+            outcome,
+            facts: vec![run.fact("summary", "Password policies", summary.clone())],
+            description: format!("Okta {}: {summary}", run.org),
+            judged: json(&inputs),
+            failing: failing(whole, policies, judge, |policy| {
+                FailingResource::new(
+                    format!("okta-policy/{}", policy.id),
+                    named(&policy.name, ""),
+                )
+            }),
+            blocking: Vec::new(),
+        },
+        &items,
+    )
+}
+
 // ---- Session limits
 
-fn session_ok(rule: &SessionRule, idle: u64, lifetime: u64) -> Option<bool> {
-    let within = |value: Option<u64>, limit: u64| value.map(|value| value != 0 && value <= limit);
-    let parts = [
-        within(rule.idle_minutes, idle),
-        within(rule.lifetime_minutes, lifetime),
-    ];
-    if parts.contains(&Some(false)) {
-        Some(false)
-    } else {
-        parts.iter().all(Option::is_some).then_some(true)
+/// What the session check judges: every different pair of limits of the rules that let a user in.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct SessionInputs {
+    closed: bool,
+    limits: BTreeSet<SessionLimits>,
+}
+
+impl SessionLimits {
+    fn parts(self, (idle, lifetime): (u64, u64)) -> [Option<bool>; 2] {
+        let within =
+            |value: Option<u64>, limit: u64| value.map(|value| value != 0 && value <= limit);
+        [
+            within(self.idle_minutes, idle),
+            within(self.lifetime_minutes, lifetime),
+        ]
+    }
+}
+
+impl SessionInputs {
+    fn evaluate(&self, settings: &Settings) -> Outcome {
+        session_limits(settings).map_or(Outcome::InsufficientEvidence, |limits| {
+            overall(
+                self.closed,
+                self.limits.iter().map(|rule| meets(&rule.parts(limits))),
+            )
+        })
     }
 }
 
@@ -897,21 +1062,11 @@ fn session_limits(settings: &Settings) -> Option<(u64, u64)> {
     ))
 }
 
-fn evaluate_session(rules: Option<&[SessionRule]>, settings: &Settings) -> Outcome {
-    let (Some(rules), Some((idle, lifetime))) = (rules, session_limits(settings)) else {
-        return Outcome::InsufficientEvidence;
-    };
-    overall(
-        rules
-            .iter()
-            .filter(|rule| rule.allows)
-            .map(|rule| session_ok(rule, idle, lifetime)),
-    )
-}
-
 pub(super) fn judge_session(judged: &Judged<'_>) -> Option<Outcome> {
-    let rules: Option<Vec<SessionRule>> = recorded(judged, SESSION_PARAMETERS.parameters)?;
-    Some(evaluate_session(rules.as_deref(), &judged.settings))
+    let inputs: Option<SessionInputs> = recorded(judged, SESSION_PARAMETERS.parameters)?;
+    Some(inputs.map_or(Outcome::InsufficientEvidence, |inputs| {
+        inputs.evaluate(&judged.settings)
+    }))
 }
 
 fn minutes(value: Option<u64>) -> String {
@@ -932,53 +1087,65 @@ pub(super) fn session_result(
     readings: &Readings,
     settings: &Settings,
 ) -> CheckResult {
-    let rules = match &readings.sessions {
-        Ok(rules) => rules,
+    let Sessions { rules, closed } = match &readings.sessions {
+        Ok(sessions) => sessions,
         Err(error) => {
             return run.unread(SESSION, settings, *error, "Global session policies");
         }
     };
-    let outcome = evaluate_session(Some(rules), settings);
-    let (idle, lifetime) = session_limits(settings).unwrap_or_default();
-    let allowing: Vec<SessionRule> = rules.iter().filter(|rule| rule.allows).cloned().collect();
-    let judge = |rule: &SessionRule| session_ok(rule, idle, lifetime);
-    let meeting = allowing
+    let inputs = SessionInputs {
+        closed: *closed,
+        limits: rules.iter().map(|rule| rule.limits).collect(),
+    };
+    let outcome = inputs.evaluate(settings);
+    let limits = session_limits(settings).unwrap_or_default();
+    let parts = |rule: &SessionRule| rule.limits.parts(limits);
+    let judge = |rule: &SessionRule| meets(&parts(rule));
+    let whole = *closed && rules.iter().flat_map(parts).all(|part| part.is_some());
+    let meeting = rules
         .iter()
         .filter(|rule| judge(rule) == Some(true))
         .count();
-    let summary = format!(
+    let (idle, lifetime) = limits;
+    let mut summary = format!(
         "{meeting} of {} global session rules that let a user in end an idle session within {idle} minutes and any session within {} hours.",
-        allowing.len(),
+        rules.len(),
         lifetime / MINUTES_PER_HOUR
     );
-    let mut facts = vec![run.fact("summary", "Session limits", summary.clone())];
-    facts.extend(allowing.iter().map(|rule| {
-        run.fact(
-            format!("rule-{}", rule.id),
-            state_label(
-                "Session rule",
-                judge(rule),
-                &named(&rule.policy, &rule.name),
-            ),
-            format!(
-                "The idle time {} and the session lifetime {}.",
-                minutes(rule.idle_minutes),
-                minutes(rule.lifetime_minutes)
-            ),
-        )
-    }));
-    run.record(
+    if !closed {
+        summary.push_str(NOT_CLOSED);
+    }
+    let items: Vec<_> = worst_first(rules, judge)
+        .into_iter()
+        .map(|rule| {
+            run.fact(
+                format!("rule-{}", rule.id),
+                state_label(
+                    "Session rule",
+                    judge(rule),
+                    &named(&rule.policy, &rule.name),
+                ),
+                format!(
+                    "The idle time {} and the session lifetime {}.",
+                    minutes(rule.limits.idle_minutes),
+                    minutes(rule.limits.lifetime_minutes)
+                ),
+            )
+        })
+        .collect();
+    run.record_items(
         SESSION,
         settings,
         Verdict {
-            coverage: coverage_of(outcome, !rules.is_empty()),
+            coverage: coverage_of(outcome, whole, !rules.is_empty()),
             outcome,
-            facts,
+            facts: vec![run.fact("summary", "Session limits", summary.clone())],
             description: format!("Okta {}: {summary}", run.org),
-            judged: json(rules),
-            failing: failing(&allowing, judge, session_resource),
+            judged: json(&inputs),
+            failing: failing(whole, rules, judge, session_resource),
             blocking: Vec::new(),
         },
+        &items,
     )
 }
 
@@ -991,55 +1158,74 @@ fn session_resource(rule: &SessionRule) -> FailingResource {
 
 // ---- Multi-factor for every user
 
-/// What the multi-factor check judges.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// What the multi-factor check judges: every different answer among the rules that let a user in.
+#[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct UsersMfa {
     engine: Option<Engine>,
-    sessions: Vec<SessionRule>,
+    sessions_closed: bool,
+    /// Whether the session rules require a second factor; null for a rule that does not say.
+    sessions: BTreeSet<Option<bool>>,
     /// Null when the app sign-in rules were not read.
-    apps: Option<Vec<AppRule>>,
+    apps: Option<AppInputs>,
 }
 
-impl AppRule {
-    fn asks_two(&self) -> Option<bool> {
-        match self.factors {
-            Factors::Two => Some(true),
-            Factors::One => Some(false),
-            Factors::Unknown => None,
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct AppInputs {
+    closed: bool,
+    factors: BTreeSet<Factors>,
+}
+
+impl Factors {
+    fn asks_two(self) -> Option<bool> {
+        match self {
+            Self::Two => Some(true),
+            Self::One => Some(false),
+            Self::Unknown => None,
         }
     }
 }
 
+impl AppInputs {
+    fn asked(&self) -> impl Iterator<Item = Option<bool>> {
+        self.factors.iter().map(|factors| factors.asks_two())
+    }
+}
+
 impl UsersMfa {
-    /// Whether the global session rules alone hold every user to a second factor.
-    fn session(&self) -> Outcome {
-        overall(
-            self.sessions
-                .iter()
-                .filter(|rule| rule.allows)
-                .map(|rule| rule.requires_factor),
-        )
-    }
-
-    fn apps(&self) -> Outcome {
-        overall(self.apps.iter().flatten().map(AppRule::asks_two))
-    }
-
     fn evaluate(&self) -> Outcome {
-        match (self.session(), self.engine) {
+        // Whether the global session rules alone hold every user to a second factor.
+        let session = overall(self.sessions_closed, self.sessions.iter().copied());
+        let apps = self
+            .apps
+            .as_ref()
+            .map_or(Outcome::InsufficientEvidence, |apps| {
+                overall(apps.closed, apps.asked())
+            });
+        match (session, self.engine) {
             (Outcome::Passed, _) => Outcome::Passed,
             // Classic Engine asks for the second factor in its sign-on policy only.
             (session, Some(Engine::Classic)) => session,
             // Without one session rule that lets a user in, what was read is not the org's policy.
-            _ if !self.sessions.iter().any(|rule| rule.allows) => Outcome::InsufficientEvidence,
-            (session, Some(Engine::IdentityEngine)) => match (session, self.apps()) {
+            _ if self.sessions.is_empty() => Outcome::InsufficientEvidence,
+            (session, Some(Engine::IdentityEngine)) => match (session, apps) {
                 (_, Outcome::Passed) => Outcome::Passed,
                 (Outcome::Failed, Outcome::Failed) => Outcome::Failed,
                 _ => Outcome::InsufficientEvidence,
             },
             (_, None) => Outcome::InsufficientEvidence,
         }
+    }
+
+    /// Whether nothing among the rules read is missing or undecided.
+    fn whole(&self) -> bool {
+        self.sessions_closed
+            && !self.sessions.contains(&None)
+            && self
+                .apps
+                .as_ref()
+                .is_none_or(|apps| apps.closed && apps.asked().all(|asks| asks.is_some()))
     }
 }
 
@@ -1051,112 +1237,109 @@ pub(super) fn judge_users_mfa(judged: &Judged<'_>) -> Option<Outcome> {
 pub(super) fn users_mfa_result(run: &Run<'_>, readings: &Readings) -> CheckResult {
     let settings = Settings::defaults(&[]);
     let what = "Sign-in policies";
-    let sessions = match &readings.sessions {
-        Ok(rules) => rules.clone(),
+    let Sessions { rules, closed } = match &readings.sessions {
+        Ok(sessions) => sessions,
         Err(error) => return run.unread(USERS_MFA, &settings, *error, what),
     };
     let apps = match &readings.apps {
         Some(Err(error)) => return run.unread(USERS_MFA, &settings, *error, what),
-        Some(Ok(rules)) => Some(rules.clone()),
+        Some(Ok(apps)) => Some(apps),
         None => None,
     };
     let inputs = UsersMfa {
         engine: readings.engine,
-        sessions,
-        apps,
+        sessions_closed: *closed,
+        sessions: rules.iter().map(|rule| rule.requires_factor).collect(),
+        apps: apps.map(|apps| AppInputs {
+            closed: apps.open.is_empty(),
+            factors: apps.rules.iter().map(|rule| rule.factors).collect(),
+        }),
     };
     let outcome = inputs.evaluate();
-    let allowing: Vec<SessionRule> = inputs
-        .sessions
-        .iter()
-        .filter(|rule| rule.allows)
-        .cloned()
-        .collect();
-    let asking = allowing
-        .iter()
-        .filter(|rule| rule.requires_factor == Some(true))
-        .count();
+    let whole = inputs.whole();
+    let asks = |rule: &SessionRule| rule.requires_factor;
+    let asks_two = |rule: &AppRule| rule.factors.asks_two();
     let mut summary = format!(
-        "{asking} of {} global session rules that let a user in require multi-factor authentication.",
-        allowing.len()
+        "{} of {} global session rules that let a user in require multi-factor authentication.",
+        rules.iter().filter(|rule| asks(rule) == Some(true)).count(),
+        rules.len()
     );
-    let two = |rules: &[AppRule]| {
-        rules
-            .iter()
-            .filter(|rule| rule.asks_two() == Some(true))
-            .count()
-    };
-    if let Some(rules) = &inputs.apps {
+    if !closed {
+        summary.push_str(NOT_CLOSED);
+    }
+    if let Some(Apps { rules, open }) = apps {
         summary.push_str(&format!(
             " {} of {} rules of the app sign-in policies in use require two factors.",
-            two(rules),
+            rules
+                .iter()
+                .filter(|rule| asks_two(rule) == Some(true))
+                .count(),
             rules.len()
         ));
+        if !open.is_empty() {
+            summary.push_str(&format!(
+                " For {} of these policies Okta did not list a rule that covers everyone.",
+                open.len()
+            ));
+        }
     } else if inputs.engine.is_none() && outcome == Outcome::InsufficientEvidence {
         summary.push_str(" The org did not say which engine it runs, so whether app sign-in policies ask for the second factor is not known.");
     }
-    let mut facts = vec![run.fact("summary", "Second factor for every user", summary.clone())];
-    facts.extend(allowing.iter().map(|rule| {
-        run.fact(
-            format!("rule-{}", rule.id),
-            format!("Session rule: {}", named(&rule.policy, &rule.name)),
-            match rule.requires_factor {
-                Some(true) => "Requires multi-factor authentication.",
-                Some(false) => "Lets a user in without multi-factor authentication.",
-                None => "Does not state whether it requires multi-factor authentication.",
-            },
-        )
-    }));
-    let weak: Vec<&AppRule> = inputs
-        .apps
-        .iter()
-        .flatten()
-        .filter(|rule| rule.factors != Factors::Two)
-        .collect();
-    let failing = match &inputs.apps {
-        Some(rules) => failing(rules, AppRule::asks_two, |rule| {
-            FailingResource::new(
-                format!("okta-policy-rule/{}", rule.id),
-                named(&rule.policy, &rule.name),
+    let mut items: Vec<_> = worst_first(rules, asks)
+        .into_iter()
+        .map(|rule| {
+            run.fact(
+                format!("rule-{}", rule.id),
+                format!("Session rule: {}", named(&rule.policy, &rule.name)),
+                match rule.requires_factor {
+                    Some(true) => "Requires multi-factor authentication.",
+                    Some(false) => "Lets a user in without multi-factor authentication.",
+                    None => "Does not state whether it requires multi-factor authentication.",
+                },
             )
-        }),
-        None => failing(&allowing, |rule| rule.requires_factor, session_resource),
-    };
-    let judged = json(&inputs);
-    portable::fit_check(run.workspace, weak.len(), |kept| {
-        let mut facts = facts.clone();
-        facts.extend(weak.iter().take(kept).map(|rule| {
+        })
+        .collect();
+    if let Some(Apps { rules, open }) = apps {
+        items.extend(open.iter().enumerate().map(|(index, policy)| {
+            run.fact(
+                format!("open-policy-{index}"),
+                format!("App sign-in policy not decided: {policy}"),
+                "Okta did not list a rule that covers everyone.",
+            )
+        }));
+        items.extend(worst_first(rules, asks_two).into_iter().map(|rule| {
             run.fact(
                 format!("app-rule-{}", rule.id),
                 format!("App sign-in rule: {}", named(&rule.policy, &rule.name)),
                 match rule.factors {
                     Factors::One => "Lets a user into its apps with one factor.",
-                    _ => "Uses a verification method this check does not judge.",
+                    Factors::Two => "Requires two factors.",
+                    Factors::Unknown => "Uses a verification method this check does not judge.",
                 },
             )
         }));
-        if kept < weak.len() {
-            facts.push(run.fact(
-                "not-listed",
-                "Not listed",
-                format!(
-                    "{} more app sign-in rules are left out so the record fits in one export.",
-                    weak.len() - kept
-                ),
-            ));
-        }
-        run.record(
-            USERS_MFA,
-            &settings,
-            Verdict {
-                coverage: coverage_of(outcome, !inputs.sessions.is_empty()),
-                outcome,
-                facts,
-                description: format!("Okta {}: {summary}", run.org),
-                judged: judged.clone(),
-                failing: failing.clone(),
-                blocking: Vec::new(),
-            },
-        )
-    })
+    }
+    let failing = match apps {
+        Some(apps) => failing(whole, &apps.rules, asks_two, |rule| {
+            FailingResource::new(
+                format!("okta-policy-rule/{}", rule.id),
+                named(&rule.policy, &rule.name),
+            )
+        }),
+        None => failing(whole, rules, asks, session_resource),
+    };
+    run.record_items(
+        USERS_MFA,
+        &settings,
+        Verdict {
+            coverage: coverage_of(outcome, whole, !rules.is_empty()),
+            outcome,
+            facts: vec![run.fact("summary", "Second factor for every user", summary.clone())],
+            description: format!("Okta {}: {summary}", run.org),
+            judged: json(&inputs),
+            failing,
+            blocking: Vec::new(),
+        },
+        &items,
+    )
 }

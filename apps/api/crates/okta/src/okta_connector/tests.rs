@@ -202,6 +202,7 @@ const PASSWORD_RULES: &str = "/api/v1/policies/pwddefault/rules";
 const SESSIONS: &str = "/api/v1/policies?type=OKTA_SIGN_ON";
 const SESSION_RULES: &str = "/api/v1/policies/sesdefault/rules";
 const DASHBOARD_RULES: &str = "/api/v1/policies/rstdashboard1/rules";
+const CONSOLE_RULES: &str = "/api/v1/policies/rstconsole1/rules";
 const USERS: &str = "/api/v1/users";
 
 fn session_rule(id: &str, priority: u8, factor: bool, conditions: &Value) -> Value {
@@ -240,7 +241,9 @@ async fn sound_org() -> FakeOkta {
     fake.set(PASSWORDS, Page::ok(password_policy(12, true, 10)));
     fake.set(
         PASSWORD_RULES,
-        Page::ok(json!([{"id": "pwdrule", "name": "Default Rule"}])),
+        Page::ok(json!([
+            {"id": "pwdrule", "name": "Default Rule", "status": "ACTIVE", "priority": 1}
+        ])),
     );
     fake.set(
         SESSIONS,
@@ -278,7 +281,7 @@ async fn org_checks_fail_on_weak_policies_and_never_pass_on_unread_ones(key: &st
     let session = posture::policies::SESSION.id;
     let inactive = posture::accounts::INACTIVE.id;
     let super_admins = posture::accounts::SUPER_ADMINS.id;
-    let cases: [(&str, Change, Expected<'_>); 17] = [
+    let cases: [(&str, Change, Expected<'_>); 27] = [
         ("sound", |_| {}, &[]),
         (
             "no policy scope",
@@ -428,6 +431,134 @@ async fn org_checks_fail_on_weak_policies_and_never_pass_on_unread_ones(key: &st
             },
             &[(super_admins, Failed, "")],
         ),
+        (
+            "the only super administrator cannot sign in yet",
+            |fake| {
+                fake.set(
+                    &format!("/api/v1/users/{PRIYA}"),
+                    Page::ok(json!({"id": PRIYA, "status": "PROVISIONED"})),
+                );
+            },
+            &[(super_admins, Failed, "")],
+        ),
+        (
+            "a directory sets the length of its accounts' passwords",
+            |fake| {
+                let mut policies = password_policy(12, true, 10);
+                let mut directory = policies[0].clone();
+                directory["id"] = json!("pwddirectory");
+                directory["conditions"]["authProvider"]["provider"] = json!("ACTIVE_DIRECTORY");
+                policies.as_array_mut().unwrap().push(directory);
+                fake.set(PASSWORDS, Page::ok(policies));
+                fake.set(
+                    "/api/v1/policies/pwddirectory/rules",
+                    Page::ok(json!([{"id": "pwdrule2", "status": "ACTIVE", "priority": 1}])),
+                );
+            },
+            &[(password, Unread, "")],
+        ),
+        (
+            "no password policy for everyone",
+            |fake| {
+                let mut policies = password_policy(12, true, 10);
+                policies[0]["conditions"]["people"]["groups"]["include"] = json!([CONTRACTORS]);
+                fake.set(PASSWORDS, Page::ok(policies));
+            },
+            &[(password, Unread, "")],
+        ),
+        (
+            "a password policy without a priority hides no weak one",
+            |fake| {
+                let mut policies = password_policy(12, true, 10);
+                policies[0]["priority"] = Value::Null;
+                let mut weak = password_policy(4, true, 10)[0].take();
+                weak["id"] = json!("pwdweak");
+                weak["priority"] = json!(2);
+                policies.as_array_mut().unwrap().push(weak);
+                fake.set(PASSWORDS, Page::ok(policies));
+                fake.set(
+                    "/api/v1/policies/pwdweak/rules",
+                    Page::ok(json!([{"id": "pwdrule2", "status": "ACTIVE", "priority": 1}])),
+                );
+            },
+            &[(password, Failed, "okta-policy/pwdweak")],
+        ),
+        (
+            "a password policy without rules is never applied",
+            |fake| fake.set(PASSWORD_RULES, Page::ok(json!([]))),
+            &[(password, Unread, "")],
+        ),
+        (
+            "a rule without a status hides no weak one",
+            |fake| {
+                fake.classic();
+                let mut unstated = session_rule("sesrule", 1, true, &Value::Null);
+                unstated["status"] = Value::Null;
+                let rest = session_rule("rest", 2, false, &Value::Null);
+                fake.set(SESSION_RULES, Page::ok(json!([unstated, rest])));
+            },
+            &[(mfa, Failed, "okta-policy-rule/rest")],
+        ),
+        (
+            "no session rule for everyone",
+            |fake| {
+                fake.classic();
+                let office = json!({"network": {"connection": "ZONE", "include": ["nzo1"]}});
+                fake.set(
+                    SESSION_RULES,
+                    Page::ok(json!([session_rule("office", 1, true, &office)])),
+                );
+            },
+            &[(mfa, Unread, ""), (session, Unread, "")],
+        ),
+        (
+            "a failure beside a session rule that says nothing names no resource",
+            |fake| {
+                let mut unstated =
+                    session_rule("some", 1, true, &json!({"moonPhase": {"full": true}}));
+                unstated["actions"]["signon"]["session"] = Value::Null;
+                let mut rest = session_rule("rest", 2, true, &Value::Null);
+                rest["actions"]["signon"]["session"]["maxSessionIdleMinutes"] = json!(600);
+                fake.set(SESSION_RULES, Page::ok(json!([unstated, rest])));
+            },
+            &[(session, Failed, "")],
+        ),
+        (
+            "one factor for the session, an app policy that lists no rule",
+            |fake| {
+                fake.set(CONSOLE_RULES, Page::ok(app_rule("2FA")));
+                fake.set(DASHBOARD_RULES, Page::ok(json!([])));
+                fake.set(
+                    SESSION_RULES,
+                    Page::ok(json!([session_rule("rest", 1, false, &Value::Null)])),
+                );
+            },
+            &[(mfa, Unread, "")],
+        ),
+        (
+            "more app rules than one export can list",
+            |fake| {
+                let rules: Vec<Value> = (1..=900)
+                    .map(|priority| {
+                        let mut rule = app_rule("2FA")[0].take();
+                        rule["id"] = json!(format!("rul{priority}"));
+                        rule["name"] = json!(format!("Rule {priority} of a large organization"));
+                        rule["priority"] = json!(priority);
+                        if priority < 900 {
+                            rule["conditions"] =
+                                json!({"people": {"groups": {"include": [CONTRACTORS]}}});
+                        }
+                        rule
+                    })
+                    .collect();
+                fake.set(CONSOLE_RULES, Page::ok(json!(rules)));
+                fake.set(
+                    SESSION_RULES,
+                    Page::ok(json!([session_rule("rest", 1, false, &Value::Null)])),
+                );
+            },
+            &[],
+        ),
     ];
     let mut settings = RunSettings::defaults();
     settings.posture.super_admins = settings.posture.super_admins.with(
@@ -448,6 +579,13 @@ async fn org_checks_fail_on_weak_policies_and_never_pass_on_unread_ones(key: &st
                 .find(|(id, ..)| *id == rule)
                 .map_or((Passed, ""), |(_, outcome, resource)| (*outcome, *resource));
             assert_eq!(check.outcome(), outcome, "{label}: {rule}");
+            assert_eq!(
+                check.collection().coverage.state() == CoverageState::Complete,
+                outcome == Passed
+                    || !resource.is_empty()
+                    || (rule, outcome) == (super_admins, Failed),
+                "{label}: {rule}"
+            );
             let named: Vec<&str> = check
                 .failing_resources()
                 .iter()

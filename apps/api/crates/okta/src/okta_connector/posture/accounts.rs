@@ -59,7 +59,7 @@ pub const SUPER_ADMINS: RuleIdentity = RuleIdentity {
     check_prefix: "okta-super-admin-count",
     record_addressed: true,
     title: "Number of Okta super administrators",
-    statement: "The number of people who hold the Okta super administrator role, directly or through a group, must stay within the range set for this test.",
+    statement: "The number of people who hold the Okta super administrator role, directly or through a group, must stay within the range set for this test, and enough of them must be able to sign in.",
 };
 
 pub const SUPER_ADMINS_CATALOG: CatalogRule = CatalogRule {
@@ -71,10 +71,10 @@ pub const SUPER_ADMINS_CATALOG: CatalogRule = CatalogRule {
         why_it_matters: Some(
             "A super administrator can change every sign-in rule. Too many raise the risk, and only one can lock you out.",
         ),
-        checks: "Reads who holds the super administrator role, directly or through a group, and the status of each account, and compares the count with the range set for this test.",
+        checks: "Reads who holds the super administrator role, directly or through a group, and the status of each account, and compares the count with the range set for this test. An account that cannot sign in yet counts towards the most allowed, not towards the fewest.",
         passes_when: "The roles and accounts were read in full and the number of super administrators is within the range.",
-        fails_when: "More super administrators than allowed were found, or everything was read and there are fewer than the range asks for.",
-        insufficient_when: "No range is set, the role assignments could not be read in full, a scope was not granted, or the account of a super administrator could not be read.",
+        fails_when: "More super administrators than allowed were found, or everything was read and fewer of them can sign in than the range asks for.",
+        insufficient_when: "No range is set, the role assignments could not be read in full, a scope was not granted, or the account of a super administrator could not be read or has a status this check does not know.",
     }],
 };
 
@@ -375,6 +375,10 @@ const SUPER_ADMIN: &str = "SUPER_ADMIN";
 struct Holders {
     /// Super administrators whose account is not suspended or deactivated.
     counted: usize,
+    /// Those of them whose account can sign in.
+    able: usize,
+    /// Those of them whose account has a status this release does not know.
+    undecided: usize,
     /// Super administrators whose account could not be read.
     unread: usize,
 }
@@ -384,8 +388,10 @@ impl Holders {
         match settings.range(SUPER_ADMIN_RANGE.key) {
             Some((_, max)) if self.counted > max.into() => Outcome::Failed,
             Some((min, _)) if self.unread == 0 => {
-                if self.counted >= min.into() {
+                if self.able >= min.into() {
                     Outcome::Passed
+                } else if self.able + self.undecided >= min.into() {
+                    Outcome::InsufficientEvidence
                 } else {
                     Outcome::Failed
                 }
@@ -448,8 +454,16 @@ pub(super) fn super_admins_result(
             None => unread.push(administrator),
         }
     }
+    let with = |able: Option<bool>| {
+        counted
+            .iter()
+            .filter(|(_, account)| can_sign_in(&account.status) == able)
+            .count()
+    };
     let holders = Holders {
         counted: counted.len(),
+        able: with(Some(true)),
+        undecided: with(None),
         unread: unread.len(),
     };
     let outcome = holders.evaluate(settings);
@@ -461,7 +475,13 @@ pub(super) fn super_admins_result(
         ),
         None => format!("{} super administrators found.", holders.counted),
     };
+    if holders.able < holders.counted {
+        summary.push_str(&format!(" {} of them can sign in.", holders.able));
+    }
     let mut coverage = Coverage::complete();
+    if holders.undecided > 0 && outcome != Outcome::Passed {
+        coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+    }
     if holders.unread > 0 {
         summary.push_str(&format!(
             " The accounts of {} more could not be read.",
@@ -490,7 +510,14 @@ pub(super) fn super_admins_result(
             run.fact(
                 format!("account-{}", account.user_id),
                 shown_login(account.login.as_deref(), &account.user_id),
-                held_through(administrator),
+                match can_sign_in(&account.status) {
+                    Some(true) => held_through(administrator).to_owned(),
+                    _ => format!(
+                        "{} The account's status is {}, so it does not count towards the fewest allowed.",
+                        held_through(administrator),
+                        account.status
+                    ),
+                },
             )
         }));
         if kept < counted.len() {
