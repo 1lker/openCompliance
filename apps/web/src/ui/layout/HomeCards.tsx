@@ -3,15 +3,14 @@ import { formatCount } from "../format";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Link } from "@astryxdesign/core/Link";
+import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { Mark } from "../marks/Mark";
-import { PageSlot } from "./PageSlot";
-import { GroupBand, ListRow, type ListRowProps } from "./Rows";
+import { ListRow, type ListRowProps } from "./Rows";
 import { useId, useRef, type ReactNode } from "react";
-import type { OcIconName } from "../icons";
-import { GroupMark } from "./GroupMark";
+import { isPlainLinkClick } from "../plainLinkClick";
 import "../ui.css";
 import "./home-cards.css";
 
@@ -31,7 +30,6 @@ export type HomeTone = "danger" | "attention" | "neutral";
 export function HomeCard({
   title,
   headingId,
-  jumpLabel,
   level = 2,
   meta,
   actions,
@@ -40,8 +38,6 @@ export function HomeCard({
 }: {
   title: string;
   headingId?: string;
-  /** Offer keyboard and phone users a shortcut to a card below the work queue. */
-  jumpLabel?: string;
   level?: 2 | 3;
   meta?: ReactNode;
   actions?: ReactNode;
@@ -50,24 +46,8 @@ export function HomeCard({
 }) {
   const generatedId = useId();
   const id = headingId ?? generatedId;
-  const card = useRef<HTMLElement>(null);
   return (
-    <section className="oc-home-card" aria-labelledby={id} ref={card} tabIndex={jumpLabel ? -1 : undefined}>
-      {jumpLabel && (
-        <PageSlot name="status">
-          <span className="oc-home-card-jump">
-            <Button
-              variant="primary"
-              label={jumpLabel}
-              endContent={<Icon icon="arrowDown" color="inherit" />}
-              onClick={() => {
-                card.current?.focus({ preventScroll: true });
-                card.current?.scrollIntoView({ block: "start" });
-              }}
-            />
-          </span>
-        </PageSlot>
-      )}
+    <section className="oc-home-card" aria-labelledby={id}>
       <div className="oc-home-card-head">
         <span className="oc-home-card-title">
           <Text as={level === 2 ? "h2" : "h3"} id={id} type="label" weight="semibold" display="block">{title}</Text>
@@ -81,56 +61,13 @@ export function HomeCard({
   );
 }
 
-/**
- * One group of work that folds: its label and count are the trigger (a heading holding a button, so the group is
- * named in the outline and its state is announced). Its header is a filled band with no line (Linear's group header,
- * as every folding group: `RowSection`): the chevron, the mark in the group's tone, the label and its count in quiet ink. `action` sits beside the trigger.
- */
-export function HomeGroup({
-  label,
-  count,
-  tone = "neutral",
-  isOpen,
-  onOpenChange,
-  action,
-  children,
-}: {
-  label: string;
-  count?: number;
-  tone?: HomeTone;
-  isOpen: boolean;
-  onOpenChange: (open: boolean) => void;
-  action?: ReactNode;
-  children?: ReactNode;
-}) {
-  const bodyId = useId();
-  const headId = useId();
-  return (
-    <div role="group" className="oc-home-group" data-tone={tone} data-open={isOpen ? "true" : "false"} aria-labelledby={headId}>
-      <h3 className="oc-home-group-head" id={headId}>
-        <button type="button" className="oc-home-group-trigger" aria-expanded={isOpen} aria-controls={bodyId} onClick={() => onOpenChange(!isOpen)}>
-          <GroupBand
-            leading={<><Icon icon={isOpen ? "chevronDown" : "chevronRight"} size="sm" color="secondary" /><GroupMark tone={tone} /></>}
-            label={label}
-            count={count !== undefined ? formatCount(count) : undefined}
-          />
-        </button>
-        {isOpen && action}
-      </h3>
-      <div id={bodyId} className="oc-home-group-body" hidden={!isOpen}>
-        {isOpen && children}
-      </div>
-    </div>
-  );
-}
-
 /** Quiet text that may sit in a card's body: a fact under the figure, a note. */
 export function HomeNote({ children }: { children?: ReactNode }) {
   return <Text type="supporting" color="secondary" display="block" hasTabularNumbers>{children}</Text>;
 }
 
 /** The fill a count's swatch and chart part take: the result palette of the check badges. */
-export type HomeSwatch = "failed" | "insufficient" | "passed" | "neutral";
+export type HomeSwatch = "failed" | "insufficient" | "passed" | "neutral" | "rest";
 
 export type HomeStat = {
   key: string;
@@ -165,20 +102,6 @@ export function StatLines({ items, label }: { items: readonly HomeStat[]; label:
         );
       })}
     </ul>
-  );
-}
-
-/** The parts of a `StackedBar` in words, each with its swatch, name and count. */
-export function HomeLegend({ parts }: { parts: readonly { key: string; label: string; count: number; swatch: HomeSwatch }[] }) {
-  return (
-    <span className="oc-home-legend">
-      {parts.map((part) => (
-        <span key={part.key} className="oc-home-legend-item">
-          <span className="oc-home-swatch" data-swatch={part.swatch} aria-hidden="true" />
-          {part.label} <strong>{formatCount(part.count)}</strong>
-        </span>
-      ))}
-    </span>
   );
 }
 
@@ -233,55 +156,6 @@ export function StatLegend({ items, label }: { items: readonly { key: string; la
   );
 }
 
-/**
- * A process in steps as one horizontal track: a short bar per step (filled when done, accented for one under way,
- * in the danger fill for a late one) with the step's name under it. On a phone, and always with more
- * than four steps, only the current step's name shows, with "2 of 4" beside it. `note` is one quiet line under the
- * track: what comes next.
- */
-export function PhaseTrack({ steps, current, label, states, note }: {
-  steps: readonly string[];
-  /** The step named under the track. Without `states`, the steps before it are done and the ones after it are next. */
-  current: number;
-  label: string;
-  /** Each step's own state, for a plan whose phases overlap: more than one can be under way, and any can be late. */
-  states?: readonly ("done" | "current" | "late" | "next")[];
-  note?: ReactNode;
-}) {
-  const { t } = useTranslation("shell-home");
-  return (
-    <div className="oc-home-phases" data-compact={steps.length > 4 ? "true" : undefined}>
-      <ol className="oc-home-phase-track" aria-label={label}>
-        {steps.map((step, index) => {
-          const own = states?.[index] ?? (index < current ? "done" : index === current ? "current" : "next");
-          const state = own === "late" ? "current" : own;
-          return (
-            <li
-              key={step}
-              className="oc-home-phase"
-              data-state={state}
-              data-late={own === "late" ? "true" : undefined}
-              aria-current={index === current ? "step" : undefined}
-            >
-              <span className="oc-home-phase-bar" aria-hidden />
-              <span className="oc-home-phase-name">
-                {step}
-                {state === "done" && <VisuallyHidden>{t("home.finished")}</VisuallyHidden>}
-              </span>
-            </li>
-          );
-        })}
-      </ol>
-      {current < steps.length && (
-        <span className="oc-home-phase-now" aria-hidden>
-          {t("home.phase", { step: steps[current], current: formatCount(current + 1), total: formatCount(steps.length) })}
-        </span>
-      )}
-      {note && <span className="oc-home-phase-note">{note}</span>}
-    </div>
-  );
-}
-
 /** A framework's (or another share's) line: its name and the figure at the end, a bar, then the count it stands for. */
 export function MeterLine({ name, figure, bar, detail, inlineCount }: {
   name: ReactNode;
@@ -325,64 +199,231 @@ export function UrgencyText({ tone = "neutral", children }: { tone?: HomeTone; c
   return <span className="oc-urgency" data-tone={tone}>{children}</span>;
 }
 
-/** What a summary tile's figure says: `danger` for late or failed work, plain otherwise. */
-export type HomeSummaryTone = "danger" | "neutral";
-
 /**
- * Home's summary band: the few figures that say how the program stands, side by side in one frame with a hairline
- * between them (two by two on a phone). Each tile is a count with its noun, never a score.
+ * The end of the row Home says to start with: its action as the page's one primary button. The row that holds it stands
+ * on the soft surface (`home-cards.css`), in its place at the top of its own group, so nothing is listed twice.
  */
-export function HomeSummary({ label, children }: { label: string; children?: ReactNode }) {
-  return <section className="oc-home-summary" aria-label={label}>{children}</section>;
+export function HomeLeadAction({ label, title, isPrimary = true, href, onClick }: {
+  label: string;
+  /** The record the button acts on, for its accessible name ("Upload evidence: Access review Q4"). */
+  title: string;
+  /** Off where another row of the page already carries the primary action. */
+  isPrimary?: boolean;
+  href: string;
+  /** Opens the record in place on a plain click; a modified click follows `href`. */
+  onClick?: () => void;
+}) {
+  return (
+    <span className="oc-home-lead-end">
+      <Button
+        variant={isPrimary ? "primary" : "secondary"}
+        label={`${label}: ${title}`}
+        href={href}
+        onClick={onClick && ((event) => {
+          if (!isPlainLinkClick(event)) return;
+          event.preventDefault();
+          onClick();
+        })}
+      >
+        {label}
+      </Button>
+    </span>
+  );
 }
 
 /**
- * One figure of the summary band: a quiet label, the figure with its unit, then a few quiet lines (`details`) and
- * a small chart (`chart`). With `href` the whole tile is the link to the records counted.
+ * What an outside role's My work opens with (DESIGN.md pattern 6): the one record they were invited for. Its title is
+ * the link, `facts` say what it is and until when, `action` is the page's one primary button, `children` the
+ * rows of what waits for them, and `progress` under those how far they are. `headline` (`HomeHeadline`) opens the page above it.
  */
-export function HomeSummaryTile({ label, icon, value, unit, featured, tone = "neutral", details, chart, action, href, linkLabel }: {
-  label: string;
-  /** What the figure counts, as an icon on a tile beside the label. */
-  icon?: OcIconName;
-  value?: ReactNode;
-  unit?: ReactNode;
-  /** Give a wide timeline its own row when the summary is narrow. */
-  featured?: boolean;
-  tone?: HomeSummaryTone;
-  /** One line each; absent lines (`false`, `null`) are left out. */
-  details?: readonly ReactNode[];
-  chart?: ReactNode;
-  /** One quiet link under the tile's own link (`Open Evidence`), for a second place to go. */
-  action?: ReactNode;
-  href?: string;
-  /** The link's whole name for a screen reader ("Overdue: 5 items"). */
-  linkLabel?: string;
+export function StartCard({ headline, title, href, facts, action, progress, children }: {
+  headline?: ReactNode;
+  title: string;
+  href: string;
+  facts?: ReactNode;
+  action: ReactNode;
+  progress?: ReactNode;
+  children?: ReactNode;
 }) {
-  const lines = (details ?? []).filter((line) => line !== false && line !== null && line !== undefined);
-  const body = (
-    <span className="oc-home-summary-tile-body">
-      <span className="oc-home-summary-label">
-        {icon && <span className="oc-kind-tile" data-tint={tone === "danger" ? undefined : "violet"} data-tone={tone} aria-hidden="true"><Icon icon={icon} size="sm" color="inherit" /></span>}
-        {label}
-      </span>
-      {value !== undefined && (
-        <span className="oc-home-figure" data-tone={tone}>
-          <span className="oc-home-figure-value">{value}</span>
-          {unit && <>{" "}<span className="oc-home-figure-unit">{unit}</span></>}
-        </span>
-      )}
-      {lines.length > 0 && (
-        <span className="oc-home-summary-detail">
-          {lines.map((line, index) => <span key={index}>{line}</span>)}
-        </span>
-      )}
-      {chart && <span className="oc-home-summary-chart">{chart}</span>}
+  const id = useId();
+  const card = (
+    <section className="oc-start-card" aria-labelledby={id}>
+      <div className="oc-start-card-head">
+        <div className="oc-start-card-title">
+          <h2 id={id}><Link href={href} color="inherit">{title}</Link></h2>
+          {facts}
+        </div>
+        {action}
+      </div>
+      {children && <div className="oc-start-card-list">{children}</div>}
+      {progress && <div className="oc-start-card-progress">{progress}</div>}
+    </section>
+  );
+  return headline ? <div className="oc-start">{headline}{card}</div> : card;
+}
+
+/**
+ * What Home opens with in place of a title: the state of the work in one sentence at display size, the late or due work
+ * first (`lead`), the audit's next date after it in quiet ink (`rest`). It says counts and dates, never a verdict. The
+ * page's title stays for a screen reader. Without a `lead` it holds the line's place while the counts load.
+ */
+export function HomeHeadline({ lead, rest }: { lead?: string; rest?: string }) {
+  if (!lead) return <div className="oc-home-headline" aria-hidden="true"><Skeleton width="min(80%, 24rem)" height="1.625rem" radius={2} /></div>;
+  return (
+    <p className="oc-home-headline">
+      {lead}{rest && <>{" "}<span className="oc-home-headline-rest">{rest}</span></>}
+    </p>
+  );
+}
+
+export type HomeTab = { key: string; label: string; count?: ReactNode; tone?: HomeTone };
+
+/**
+ * The work as one list behind pill tabs, each a kind of work with its count, so every kind is in sight and one is read
+ * at a time. The first row of the list is the page's lead (`HomeLeadAction`). `footer` is the link to the rest.
+ */
+export function HomeTabs({ label, tabs, current, onSelect, footer, children }: {
+  label: string;
+  tabs: readonly HomeTab[];
+  current: string;
+  onSelect: (key: string) => void;
+  footer?: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="oc-home-tabs">
+      <div className="oc-home-tab-row" role="group" aria-label={label}>
+        {tabs.map((tab) => (
+          <button
+            key={tab.key}
+            type="button"
+            className="oc-home-tab"
+            aria-pressed={tab.key === current}
+            data-tone={tab.tone}
+            onClick={() => onSelect(tab.key)}
+          >
+            {tab.label}
+            {tab.count !== undefined && <>{" "}<span className="oc-home-tab-count">{tab.count}</span></>}
+          </button>
+        ))}
+      </div>
+      <div className="oc-home-group">{children}</div>
+      {footer && <div className="oc-home-tab-foot">{footer}</div>}
+    </div>
+  );
+}
+
+export type PhaseStep = { key: string; name: string; state: "done" | "current" | "late" | "next"; note?: ReactNode };
+
+/**
+ * A process in time as a vertical list: a mark per phase on one line (checked when done, ringed when under way, in the
+ * danger ink when late, hollow when it is to come), its name and its date. The state is said in words for a screen reader.
+ */
+export function PhaseList({ steps, label }: { steps: readonly PhaseStep[]; label: string }) {
+  const { t } = useTranslation("shell-home");
+  return (
+    <ol className="oc-phase-list" aria-label={label}>
+      {steps.map((step) => (
+        <li key={step.key} className="oc-phase" data-state={step.state} aria-current={step.state === "current" ? "step" : undefined}>
+          <span className="oc-phase-mark" aria-hidden="true">
+            {step.state === "done" && <Icon icon="check" size="xsm" color="inherit" />}
+          </span>
+          <span className="oc-phase-text">
+            <span className="oc-phase-name">{step.name}{step.state === "done" && <VisuallyHidden>{t("home.finished")}</VisuallyHidden>}</span>
+            {step.note && <span className="oc-phase-note">{step.note}</span>}
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** One quiet line at the foot of the audit panel: a count that is a link to what it counts, and what is urgent in it. */
+export function HomePanelLink({ href, urgent, children }: { href?: string; urgent?: ReactNode; children: ReactNode }) {
+  const line = (
+    <span className="oc-home-panel-line">
+      <span className="oc-home-panel-line-text">{children}</span>
+      {urgent && <UrgencyText tone="danger">{urgent}</UrgencyText>}
+      {href && <Icon icon="chevronRight" size="sm" color="secondary" />}
     </span>
   );
+  return href ? <Link href={href} color="inherit">{line}</Link> : line;
+}
+
+/**
+ * The audit the program works towards, beside the work: its name, its phases with their dates (`PhaseList`) and the
+ * lines that wait on someone (`HomePanelLink`). The time left is in the page's opening sentence, and is not repeated.
+ */
+export function HomeAuditPanel({ label, title, href, children, links }: {
+  label: string;
+  title: string;
+  href?: string;
+  children?: ReactNode;
+  links?: ReactNode;
+}) {
+  const id = useId();
   return (
-    <div className="oc-home-summary-tile" data-featured={featured || undefined}>
-      {href ? <Link href={href} color="inherit" label={linkLabel}>{body}</Link> : body}
-      {action && <span className="oc-home-summary-action">{action}</span>}
+    <section className="oc-home-audit" aria-labelledby={id}>
+      <div className="oc-home-audit-head">
+        <h2 id={id}>{label}</h2>
+        <span className="oc-home-audit-title">{href ? <Link href={href} color="inherit">{title}</Link> : title}</span>
+      </div>
+      {children}
+      {links && <div className="oc-home-audit-links">{links}</div>}
+    </section>
+  );
+}
+
+/** One number with its noun, a link to what it counts when `href` is given; `swatch` is its part of the bar under it. */
+export function HomeFigure({ value, unit, tone = "neutral", href, swatch }: {
+  value: ReactNode;
+  unit?: ReactNode;
+  tone?: "danger" | "neutral";
+  href?: string;
+  swatch?: HomeSwatch;
+}) {
+  const figure = (
+    <span className="oc-home-figure" data-tone={tone}>
+      {swatch && <span className="oc-home-swatch" data-swatch={swatch} aria-hidden />}
+      <span className="oc-home-figure-value">{value}</span>
+      {unit && <>{" "}<span className="oc-home-figure-unit">{unit}</span></>}
+    </span>
+  );
+  return href ? <Link href={href} color="inherit">{figure}</Link> : figure;
+}
+
+/**
+ * The operator's Home (DESIGN.md pattern 4), in the order of the decisions made there: what is late (`headline`), what
+ * to do now (`main`) with the audit it is for beside it from 1024 px (`aside`), then how the program stands as quiet
+ * columns (`program`), with the setup checklist as the tall last column (`setup`) and the record under the others
+ * (`activity`). Source order is the reading order at every width.
+ */
+export function HomeBoard({ headline, main, aside, program, programLabel, setup, activity }: {
+  headline?: ReactNode;
+  main?: ReactNode;
+  aside?: ReactNode;
+  program?: ReactNode;
+  /** The program region's heading, read and not drawn: its columns have titles of their own. */
+  programLabel: string;
+  setup?: ReactNode;
+  activity?: ReactNode;
+}) {
+  const id = useId();
+  return (
+    <div className="oc-home-board">
+      {headline}
+      <div className="oc-home-now">
+        <div className="oc-home-now-main">{main}</div>
+        {aside && <div className="oc-home-now-aside">{aside}</div>}
+      </div>
+      <div className="oc-home-below">
+        <section className="oc-home-program" aria-labelledby={id}>
+          <VisuallyHidden as="h2" id={id}>{programLabel}</VisuallyHidden>
+          {program}
+        </section>
+        {setup && <div className="oc-home-setup">{setup}</div>}
+        {activity && <div className="oc-home-activity">{activity}</div>}
+      </div>
     </div>
   );
 }
@@ -419,36 +460,23 @@ export function HomePanel({ isFlush = false, children }: { isFlush?: boolean; ch
 }
 
 /**
- * Home in focus. The summary band at full width, then from 1024 px two columns: the work, one card, wide at the
- * start, and beside it a rail of the program's cards (the coverage region with the frameworks and people, then
- * `setup`: the setup checklist and the recent record). `activity` puts a part under the work instead. Below 1024 px
- * one column: the band, the work, the coverage region, then the rest.
- *
- * Source order is the reading order at every width, so Tab goes down the band, the work and then the rail.
+ * Two columns from 1024 px for a member with their own work and their own progress (the participant's My work, the public
+ * demo's Home): the work, wide at the start, and beside it the coverage region. Below 1024 px one column in that order.
  * The coverage region's heading (`coverageLabel`) is read, not drawn.
  */
-export function HomeFocus({ summary, main, coverage, coverageLabel, setup, activity }: {
-  /** The summary band, at full width above the two columns. */
-  summary?: ReactNode;
+export function HomeFocus({ main, coverage, coverageLabel }: {
   main?: ReactNode;
   coverage?: ReactNode;
   coverageLabel: string;
-  setup?: ReactNode;
-  activity?: ReactNode;
 }) {
   const id = useId();
   return (
-    <div className="oc-home-focus" data-has-main={main ? "true" : undefined} data-has-summary={summary ? "true" : undefined}>
-      {summary && <div className="oc-home-focus-summary">{summary}</div>}
+    <div className="oc-home-focus" data-has-main={main ? "true" : undefined}>
       {main && <div className="oc-home-focus-main">{main}</div>}
-      <div className="oc-home-focus-rail">
-        <section className="oc-home-focus-coverage" aria-labelledby={id}>
-          <VisuallyHidden as="h2" id={id}>{coverageLabel}</VisuallyHidden>
-          {coverage}
-        </section>
-        {setup && <div className="oc-home-focus-setup">{setup}</div>}
-      </div>
-      {activity && <div className="oc-home-focus-activity">{activity}</div>}
+      <section className="oc-home-focus-coverage" aria-labelledby={id}>
+        <VisuallyHidden as="h2" id={id}>{coverageLabel}</VisuallyHidden>
+        {coverage}
+      </section>
     </div>
   );
 }

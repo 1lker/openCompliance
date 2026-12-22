@@ -311,7 +311,7 @@ export default function EvidenceRetentionPage({
     value, label: t(`retention.classes.${value}`),
   }));
   const toolbar = route.tab === "rules" ? (
-    rulesFilterCount ? <FilterBar count={rulesFilterCount} /> : overviewQuery.isPending ? <CountToolbarSkeleton /> : undefined
+    overviewQuery.isPending ? <CountToolbarSkeleton /> : undefined
   ) : route.tab === "preview" ? (
     <FilterBar label={t("retention.page.filterPreview")} count={previewFilterCount}>
       <FilterSelector
@@ -437,6 +437,7 @@ export default function EvidenceRetentionPage({
             <PageSkeleton kind="register" label={t("retention.page.loading")} rows={4} />
           ) : overview ? (
             <RetentionRulesTab
+              countText={rulesFilterCount}
               access={access}
               overview={overview}
               isFetching={overviewQuery.isFetching}
