@@ -3,13 +3,13 @@ import { requestControlPayload } from "../controls/transport";
 import type { components } from "../generated/schema";
 import {
   isNonNegativeSafeInteger,
-  isNullableBoolean,
   isNullableString,
   isNullableTimestamp,
   isRecord,
   isStringArray,
   isTimestamp,
 } from "../shared/decoders";
+import { isConnectorSchedule, isConnectorScope, postConnectorAction } from "../connector-screen/requests";
 
 export type JiraConnection = components["schemas"]["JiraConnection"];
 export type JiraRun = NonNullable<JiraConnection["latestRun"]>;
@@ -61,22 +61,9 @@ function isOutcome(value: unknown): value is JiraRun["outcome"] {
   return typeof value === "string" && outcomes.has(value);
 }
 
-function isScope(value: unknown): value is JiraScope {
-  return isRecord(value)
-    && typeof value.scope === "string"
-    && typeof value.purpose === "string"
-    && isNullableBoolean(value.granted);
-}
+const isScope = isConnectorScope<JiraScope>;
 
-function isSchedule(value: unknown): value is JiraSchedule | null {
-  return value === null || (
-    isRecord(value)
-    && typeof value.enabled === "boolean"
-    && typeof value.intervalHours === "number"
-    && Number.isSafeInteger(value.intervalHours)
-    && value.intervalHours > 0
-  );
-}
+const isSchedule = isConnectorSchedule<JiraSchedule>;
 
 function isParameters(value: unknown): value is JiraParameters {
   return isRecord(value)
@@ -227,14 +214,6 @@ function decodeConnection(payload: unknown): JiraConnection {
   };
 }
 
-function post(access: WorkspaceAccess, path: string, body: object) {
-  return requestControlPayload(path, access, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, ...body }),
-  });
-}
-
 export async function loadJiraConnection(
   access: WorkspaceAccess,
   signal: AbortSignal,
@@ -244,7 +223,7 @@ export async function loadJiraConnection(
 
 /** Starts a manual run; the connection it returns reflects the active run lease. */
 export async function runJiraCheck(access: WorkspaceAccess): Promise<JiraConnection> {
-  return decodeConnection(await post(access, `${JIRA_PATH}/runs`, {}));
+  return decodeConnection(await postConnectorAction(access, `${JIRA_PATH}/runs`, {}));
 }
 
 /** Saves the workspace's recurring schedule: on at 1 to 168 hours, or off. */
@@ -253,5 +232,5 @@ export async function scheduleJiraCheck(
   intervalHours: number,
   enabled: boolean,
 ): Promise<JiraConnection> {
-  return decodeConnection(await post(access, `${JIRA_PATH}/schedule`, { intervalHours, enabled }));
+  return decodeConnection(await postConnectorAction(access, `${JIRA_PATH}/schedule`, { intervalHours, enabled }));
 }

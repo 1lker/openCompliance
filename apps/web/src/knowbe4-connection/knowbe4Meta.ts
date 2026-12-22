@@ -78,11 +78,6 @@ export function knowBe4RegionLabel(baseUrl: string | null, regionLabel: string |
   return connectorText("providers.common.notAvailable");
 }
 
-export function formatDays(days: number | null): string {
-  if (days === null) return connectorText("providers.common.notSet");
-  return connectorText("providers.common.days2", { count: days, amount: connectorCount(days) });
-}
-
 export function formatExcludedEmails(emails: readonly string[] | null): string {
   if (emails === null) return connectorText("providers.common.notSet");
   if (emails.length === 0) return connectorText("providers.common.none");

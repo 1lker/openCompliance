@@ -103,11 +103,6 @@ export function parameterLabel(researchName: string): string {
   return PARAMETER_LABELS[researchName] ?? researchName;
 }
 
-export function formatSyncWindow(days: number | null): string {
-  if (days === null) return connectorText("providers.common.notSet");
-  return connectorText("providers.common.days2", { count: days, amount: connectorCount(days) });
-}
-
 export function formatPlatforms(platforms: readonly IntunePlatform[] | null): string {
   if (platforms === null) return connectorText("providers.common.notSet");
   if (platforms.length === 0) return connectorText("providers.common.none");

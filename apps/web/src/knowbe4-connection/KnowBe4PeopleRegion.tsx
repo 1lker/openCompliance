@@ -1,4 +1,4 @@
-import { connectorCount, connectorText } from "../connectors/connectorText";
+import { connectorCount, connectorText, daysText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -10,7 +10,6 @@ import { DateText } from "../ui/DateText";
 import { Facts, InlineFacts, MachineText, Region, RegisterTable, TightStack } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import {
-  formatDays,
   formatExcludedEmails,
   notEvaluatedReason,
 } from "./knowbe4Meta";
@@ -289,8 +288,8 @@ export default function KnowBe4PeopleRegion({
       }
     >
       <Facts placement="page" aria-label={t("providers.knowbe4.trainingCompletionSettings")}>
-        <MetadataListItem label={t("providers.knowbe4.trainingWindow")}>{formatDays(parameters.trainingWindowDays)}</MetadataListItem>
-        <MetadataListItem label={t("providers.knowbe4.onboardingGrace")}>{formatDays(parameters.onboardingGraceDays)}</MetadataListItem>
+        <MetadataListItem label={t("providers.knowbe4.trainingWindow")}>{daysText(parameters.trainingWindowDays)}</MetadataListItem>
+        <MetadataListItem label={t("providers.knowbe4.onboardingGrace")}>{daysText(parameters.onboardingGraceDays)}</MetadataListItem>
         <MetadataListItem label={t("providers.knowbe4.excludedWorkEmails")}>
           <BreakAtSeparators value={formatExcludedEmails(parameters.excludedEmails)} />
         </MetadataListItem>
