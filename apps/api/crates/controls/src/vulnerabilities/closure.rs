@@ -31,7 +31,7 @@ use crate::{
     errors::{self, conflict, forbidden, invalid, invalid_code, not_found},
     notices::{self, Approvers, Change},
     notification_events::NotificationEventKind,
-    route_guard::{APPROVE, Admits, MANAGE_PROGRAM},
+    route_guard::{APPROVE_IN_PROGRAM, Admits, MANAGE_PROGRAM},
     valid_id,
     validation::positive_id,
 };
@@ -52,7 +52,7 @@ async fn title(
 fn change<'a>(member: &'a Member, id: &'a str, title: &'a str, link: &'a str) -> Change<'a> {
     Change {
         workspace: &member.workspace_id,
-        actor: &member.member_id,
+        actor: Some(&member.member_id),
         kind: "vulnerability",
         id,
         title,
@@ -500,7 +500,7 @@ pub async fn propose_acceptance(
             &member,
             id,
             &format!("acceptance:{proposal}"),
-            APPROVE,
+            APPROVE_IN_PROGRAM,
         )
         .await?;
         StatusCode::CREATED

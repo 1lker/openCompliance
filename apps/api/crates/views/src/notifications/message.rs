@@ -667,8 +667,8 @@ impl Message {
     /// Microsoft Teams Workflows (Power Automate) Adaptive Card v1.4 envelope. Never emits the
     /// retired legacy Office 365 Connector `MessageCard` format.
     pub fn teams(&self, origin: &str, workspace: &str) -> Vec<u8> {
-        let title = sanitize_single_line(&self.title());
-        let summary = sanitize_single_line(&self.summary());
+        let title = escape_card_markdown(&sanitize_single_line(&self.title()));
+        let summary = escape_card_markdown(&sanitize_single_line(&self.summary()));
         let link = self.link(origin);
         json!({
             "type": "message",
@@ -756,6 +756,18 @@ fn escape_slack_mrkdwn(value: &str) -> String {
             '>' => escaped.push_str("&gt;"),
             _ => escaped.push(ch),
         }
+    }
+    escaped
+}
+
+/// An Adaptive Card text block renders Markdown, so a record's title could otherwise draw a link.
+fn escape_card_markdown(value: &str) -> String {
+    let mut escaped = String::with_capacity(value.len());
+    for ch in value.chars() {
+        if matches!(ch, '\\' | '[' | ']' | '*' | '_' | '`') {
+            escaped.push('\\');
+        }
+        escaped.push(ch);
     }
     escaped
 }

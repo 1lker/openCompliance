@@ -136,7 +136,15 @@ pub async fn record(
         ControlActivity::EvidenceRequestReassigned,
     )
     .await?;
-    tell_assignee(&mut tx, &member, control_id, request_id).await?;
+    tell_assignee(
+        &mut tx,
+        &member.workspace_id,
+        Some(&member.member_id),
+        control_id,
+        request_id,
+    )
+    .await
+    .map_err(errors::database_unavailable)?;
     let request = by_id(&mut tx, &member, control_id, request_id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((

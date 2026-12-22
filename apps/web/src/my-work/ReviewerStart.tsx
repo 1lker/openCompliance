@@ -20,6 +20,13 @@ import type { QueueRow } from "./WorkTable";
 /** How many answered requests the card names before one line for the rest. */
 const ANSWERED_LIMIT = 3;
 
+/** What an answered request sampled, from the second line the API writes: "Answer to review · <name> · <audit>". */
+function sampledName(request: WorkItem, engagement: string): string | null {
+  const facts = (request.detail ?? "").split(" · ").slice(1).join(" · ");
+  const audit = ` · ${engagement}`;
+  return facts.endsWith(audit) ? facts.slice(0, -audit.length) : null;
+}
+
 /**
  * The engagement an auditor's My work opens with (DESIGN.md pattern 6): which audit it is and until when they have
  * access, how far their review is, and what waits for them, each line a link to where it is done. The queue's row is
@@ -109,7 +116,7 @@ export function ReviewerStart({ access, item, answers, isAlone }: {
               key={request.id}
               leading={<WorkGlyph kind="evidence_request" />}
               title={request.title}
-              meta={<InlineFacts items={[t("myWork.start.answered")]} />}
+              meta={<InlineFacts items={[sampledName(request, item.title), t("myWork.start.answered")].filter(Boolean)} />}
               href={workItemHref(request, access)}
               status={<RowGoEnd />}
             />

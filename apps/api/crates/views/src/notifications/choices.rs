@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
-use crate::{access::Member, capabilities::Capability, notification_events::NotificationCategory};
+use crate::{access::{Member, Role}, capabilities::Capability, notification_events::NotificationCategory};
 
 /// How events of one kind reach a member.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
@@ -115,7 +115,13 @@ pub fn eligible(category: NotificationCategory, member: &Member) -> bool {
     match category {
         C::Assignments => !member.is_reviewer(),
         C::DueReminders | C::WorkDigest => true,
-        C::Approvals => holds(Capability::Approval) || holds(Capability::ProgramManagement),
+        // The decision on submitted evidence reaches whoever submitted it, participants too.
+        C::Approvals => {
+            member.role == Role::Participant
+                || holds(Capability::Contribution)
+                || holds(Capability::Approval)
+                || holds(Capability::ProgramManagement)
+        }
         C::AuditorFollowUps => member.is_reviewer() || holds(Capability::ProgramManagement),
         C::FailedChecks | C::ConnectorHealth => {
             holds(Capability::ProgramManagement) || holds(Capability::WorkspaceAdministration)
@@ -448,7 +454,7 @@ pub async fn save_workspace_default(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{access::Role, capabilities::Preset};
+    use crate::capabilities::Preset;
     use NotificationCategory as C;
 
     #[test]
@@ -465,7 +471,7 @@ mod tests {
             .into_iter()
             .filter(|category| eligible(*category, &Member::new("w", "m", Role::Participant, &[])))
             .collect();
-        assert_eq!(participant, [C::Assignments, C::DueReminders]);
+        assert_eq!(participant, [C::Assignments, C::Approvals, C::DueReminders]);
         let contributor: Vec<_> = CHOOSABLE
             .into_iter()
             .filter(|category| {
@@ -475,7 +481,7 @@ mod tests {
                 )
             })
             .collect();
-        assert_eq!(contributor, [C::Assignments, C::DueReminders]);
+        assert_eq!(contributor, [C::Assignments, C::Approvals, C::DueReminders]);
         let manager: Vec<_> = CHOOSABLE
             .into_iter()
             .filter(|category| {

@@ -660,7 +660,15 @@ pub(crate) async fn assign_evidence_request_owner(
         None,
     )
     .await?;
-    tell_assignee(connection, member, control_id, request_id).await?;
+    tell_assignee(
+        connection,
+        &member.workspace_id,
+        Some(&member.member_id),
+        control_id,
+        request_id,
+    )
+    .await
+    .map_err(errors::database_unavailable)?;
     Ok(None)
 }
 

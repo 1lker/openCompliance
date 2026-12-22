@@ -35,7 +35,7 @@ fn policy_change<'a>(
 ) -> Change<'a> {
     Change {
         workspace: &member.workspace_id,
-        actor: &member.member_id,
+        actor: Some(&member.member_id),
         kind: "policy",
         id: &revision.policy_id,
         title: &revision.title,

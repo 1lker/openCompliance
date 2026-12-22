@@ -331,7 +331,7 @@ fn acceptance_link(risk: &ProgramRisk) -> String {
 fn acceptance_change<'a>(member: &'a Member, risk: &'a ProgramRisk, link: &'a str) -> Change<'a> {
     Change {
         workspace: &member.workspace_id,
-        actor: &member.member_id,
+        actor: Some(&member.member_id),
         kind: "risk",
         id: &risk.id,
         title: &risk.title,

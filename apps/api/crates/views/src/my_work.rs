@@ -859,6 +859,7 @@ pub(crate) fn queue_sql_for(
                          ELSE {dated_state} END AS state
              FROM items
              WHERE $20::text IS NULL OR strpos(lower(title), lower($20)) > 0
+                OR (kind='audit_request' AND strpos(lower(detail), lower($20)) > 0)
          ), collapsed AS (
              SELECT classified.*,1::bigint AS count FROM classified
              WHERE kind <> ALL (ARRAY[{grouped}]::text[])

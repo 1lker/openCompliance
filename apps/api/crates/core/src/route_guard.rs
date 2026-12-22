@@ -292,6 +292,14 @@ pub const READ_TESTS: Admits = Admits {
     ]),
     external: &[Role::Reviewer],
 };
+/// Approval of a record only program management reads: changes and vulnerabilities.
+pub const APPROVE_IN_PROGRAM: Admits = Admits {
+    internal: Internal::HoldingAll(&[
+        (Capability::Approval, Reach::Workspace),
+        (Capability::ProgramManagement, Reach::Workspace),
+    ]),
+    external: &[],
+};
 /// An administrator whose contribution reaches at least their own controls: choosing controls for
 /// an upload token, which never grants more than its creator can upload in the browser.
 pub const ADMINISTER_AND_OWN_CONTROLS: Admits = Admits {

@@ -297,17 +297,25 @@ pub(super) async fn insert_request(
         ControlActivity::EvidenceRequested,
     )
     .await?;
-    tell_assignee(connection, member, id, id_created).await?;
+    tell_assignee(
+        connection,
+        &member.workspace_id,
+        Some(&member.member_id),
+        id,
+        id_created,
+    )
+    .await
+    .map_err(errors::database_unavailable)?;
     Ok(id_created)
 }
 
 /// The evidence request `request` of the control `control`, by the control's title as it was asked.
 async fn notice_title(
     connection: &mut PgConnection,
-    member: &Member,
+    workspace: &str,
     control: i64,
     request: i64,
-) -> Result<String, AppError> {
+) -> Result<String, sqlx::Error> {
     sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT pinned.control_title FROM (
              SELECT {} FROM control_evidence_requests request {PINNED_REQUEST_JOINS}
@@ -315,41 +323,42 @@ async fn notice_title(
          ) pinned",
         pinned_request_fields()
     )))
-    .bind(&member.workspace_id)
+    .bind(workspace)
     .bind(control)
     .bind(request)
     .fetch_one(connection)
     .await
-    .map_err(errors::database_unavailable)
 }
 
+/// My work opens the request for everyone who may be asked for evidence; Controls does not.
 fn notice_link(control: i64, request: i64) -> String {
-    format!("/controls?control={control}&request={request}")
+    format!("/my-work?peek=evidence_request%3A{request}%3A{control}")
 }
 
-/// Tells the member the request is now assigned to, unless they assigned it themselves.
+/// Tells the member the request is now assigned to, unless they assigned it themselves. `actor` is
+/// nobody when the schedule opened the request.
 pub async fn tell_assignee(
     connection: &mut PgConnection,
-    member: &Member,
+    workspace: &str,
+    actor: Option<&str>,
     control: i64,
     request: i64,
-) -> Result<(), AppError> {
-    let title = notice_title(connection, member, control, request).await?;
+) -> Result<(), sqlx::Error> {
+    let title = notice_title(connection, workspace, control, request).await?;
     let assignee: String = sqlx::query_scalar(
         "SELECT assignee_member_id FROM control_evidence_requests
          WHERE (workspace_id,control_id,id)=($1,$2,$3)",
     )
-    .bind(&member.workspace_id)
+    .bind(workspace)
     .bind(control)
     .bind(request)
     .fetch_one(&mut *connection)
-    .await
-    .map_err(errors::database_unavailable)?;
+    .await?;
     notices::assigned(
         connection,
         Change {
-            workspace: &member.workspace_id,
-            actor: &member.member_id,
+            workspace,
+            actor,
             kind: "evidence_request",
             id: &request.to_string(),
             title: &title,
@@ -358,7 +367,6 @@ pub async fn tell_assignee(
         &assignee,
     )
     .await
-    .map_err(errors::database_unavailable)
 }
 
 /// Tells the member who submitted attempt `attempt` that their evidence was reviewed.
@@ -370,12 +378,14 @@ pub(super) async fn tell_submitter(
     attempt: i32,
     submitter: &str,
 ) -> Result<(), AppError> {
-    let title = notice_title(connection, member, control, request).await?;
+    let title = notice_title(connection, &member.workspace_id, control, request)
+        .await
+        .map_err(errors::database_unavailable)?;
     notices::decided(
         connection,
         Change {
             workspace: &member.workspace_id,
-            actor: &member.member_id,
+            actor: Some(&member.member_id),
             kind: "evidence_request",
             id: &request.to_string(),
             title: &title,

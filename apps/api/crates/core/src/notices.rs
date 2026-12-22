@@ -2,6 +2,7 @@
 //! what they proposed. Each function adds one event to the notification outbox in the caller's
 //! transaction, so a change that rolls back tells nobody. The member who acts is never told.
 
+use sha2::{Digest, Sha256};
 use sqlx::PgConnection;
 
 use crate::{
@@ -17,7 +18,8 @@ use crate::{
 #[derive(Clone, Copy)]
 pub struct Change<'a> {
     pub workspace: &'a str,
-    pub actor: &'a str,
+    /// Nobody when the server made the change on a schedule.
+    pub actor: Option<&'a str>,
     /// The record's kind and ID, which tell its notices apart from those of other records.
     pub kind: &'a str,
     pub id: &'a str,
@@ -32,30 +34,35 @@ impl Change<'_> {
         occurrence: &str,
         members: Vec<String>,
     ) -> NewNotificationEvent {
-        NewNotificationEvent::new(
+        let event = NewNotificationEvent::new(
             self.workspace,
             kind,
             format!("{}:{}:{occurrence}", self.kind, self.id),
             NotificationTarget::new(self.kind, self.id, self.title, self.link),
             RecipientScope::members(members),
-        )
-        .with_actor(self.actor)
+        );
+        match self.actor {
+            Some(actor) => event.with_actor(actor),
+            None => event,
+        }
     }
 }
 
 /// The record got `owner` as its owner. Everything one transaction assigns to a member reaches them
-/// as one notice.
+/// as one notice, and so does everything the schedule opens for them on one day.
 pub async fn assigned(
     connection: &mut PgConnection,
     change: Change<'_>,
     owner: &str,
 ) -> Result<(), sqlx::Error> {
-    if change.workspace == DEMO_WORKSPACE || owner == change.actor {
+    if change.workspace == DEMO_WORKSPACE || change.actor == Some(owner) {
         return Ok(());
     }
     let moment: i64 = sqlx::query_scalar(
-        "SELECT (extract(epoch FROM transaction_timestamp()) * 1000000)::bigint",
+        "SELECT (extract(epoch FROM CASE WHEN $1 THEN transaction_timestamp()
+                 ELSE date_trunc('day', transaction_timestamp()) END) * 1000000)::bigint",
     )
+    .bind(change.actor.is_some())
     .fetch_one(&mut *connection)
     .await?;
     let event = change
@@ -78,6 +85,8 @@ pub enum Approvers {
 
 /// A decision on the record is asked for. `involved` may not decide on it and is not asked. When that
 /// leaves nobody, a single person runs the workspace and nobody is told. `occurrence` is the submission.
+/// What one member asks of the same approvers in quick succession, as a pipeline does, reaches them as
+/// one notice.
 pub async fn approval_asked(
     connection: &mut PgConnection,
     change: Change<'_>,
@@ -89,7 +98,7 @@ pub async fn approval_asked(
     if change.workspace == DEMO_WORKSPACE {
         return Ok(());
     }
-    let approvers = match approvers {
+    let mut approvers = match approvers {
         Approvers::Named(named) => named,
         Approvers::All(admits) => {
             sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
@@ -103,10 +112,22 @@ pub async fn approval_asked(
             .await?
         }
     };
-    if approvers.iter().all(|approver| approver == change.actor) {
+    if approvers
+        .iter()
+        .all(|approver| change.actor == Some(approver.as_str()))
+    {
         return Ok(());
     }
-    let event = change.event(kind, &format!("asked:{occurrence}"), approvers);
+    approvers.sort_unstable();
+    let asked_of = Sha256::digest(approvers.join("\n"));
+    let batch = format!(
+        "asked:{}:{}:{asked_of:x}",
+        change.kind,
+        change.actor.unwrap_or_default()
+    );
+    let event = change
+        .event(kind, &format!("asked:{occurrence}"), approvers)
+        .with_batch_key(batch);
     emit_in_connection(connection, event).await?;
     Ok(())
 }
@@ -118,7 +139,7 @@ pub async fn decided(
     occurrence: &str,
     proposer: &str,
 ) -> Result<(), sqlx::Error> {
-    if change.workspace == DEMO_WORKSPACE || proposer == change.actor {
+    if change.workspace == DEMO_WORKSPACE || change.actor == Some(proposer) {
         return Ok(());
     }
     let event = change.event(

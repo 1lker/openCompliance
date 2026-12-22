@@ -71,7 +71,7 @@ fn exception_change<'a>(
 ) -> Change<'a> {
     Change {
         workspace: &member.workspace_id,
-        actor: &member.member_id,
+        actor: Some(&member.member_id),
         kind: "check_exception",
         id: exception,
         title,

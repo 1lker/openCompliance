@@ -1155,7 +1155,15 @@ pub async fn reassign(
             ControlActivity::EvidenceRequestReassigned,
         )
         .await?;
-        tell_assignee(&mut tx, &member, control_id, request_id).await?;
+        tell_assignee(
+            &mut tx,
+            &member.workspace_id,
+            Some(&member.member_id),
+            control_id,
+            request_id,
+        )
+        .await
+        .map_err(errors::database_unavailable)?;
         result.updated.push(key(control_id, request_id));
     }
     rest(&mut result, &keys, remaining);

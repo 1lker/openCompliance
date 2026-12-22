@@ -230,6 +230,8 @@ pub async fn record(
     eligible?;
     let revision = request.control_revision;
     let attempt = submission.attempt;
+    let asked_again = matches!(&input.review, ReviewInput::FollowUpRequested { follow_up, .. }
+        if follow_up.assignee_member_id == submission.submitted_by_member_id);
     let (decision, reason, follow_up_request_id) = match input.review {
         ReviewInput::Accepted { reason } => (ReviewDecision::Accepted, reason, None),
         ReviewInput::Returned { reason } => (ReviewDecision::Returned, reason, None),
@@ -278,15 +280,18 @@ pub async fn record(
         ControlActivity::EvidenceSubmissionReviewed,
     )
     .await?;
-    tell_submitter(
-        &mut tx,
-        &member,
-        control_id,
-        request_id,
-        attempt,
-        &submission.submitted_by_member_id,
-    )
-    .await?;
+    // A follow-up to the same person already tells them, about the same control.
+    if !asked_again {
+        tell_submitter(
+            &mut tx,
+            &member,
+            control_id,
+            request_id,
+            attempt,
+            &submission.submitted_by_member_id,
+        )
+        .await?;
+    }
     let request = by_id(&mut tx, &member, control_id, request_id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((

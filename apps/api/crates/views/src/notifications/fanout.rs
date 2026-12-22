@@ -320,6 +320,23 @@ fn message_for(
             names,
             count.saturating_sub(BATCH_ITEMS_LISTED) as i64,
         )
+    } else if matches!(kind, K::ApprovalRequested | K::PolicyApprovalRequested) && count > 1 {
+        let names = events
+            .iter()
+            .take(BATCH_ITEMS_LISTED)
+            .map(|event| event.target_title.trim().to_owned())
+            .collect();
+        let list = match first.target_kind.as_str() {
+            "change_record" => "/changes",
+            "vulnerability" => "/vulnerabilities",
+            _ => "/my-work",
+        };
+        (
+            format!("Your approval is asked for {count} items"),
+            list.to_owned(),
+            names,
+            count.saturating_sub(BATCH_ITEMS_LISTED) as i64,
+        )
     } else {
         let headline = match kind {
             K::CheckFailed => format!("A check failed: {title}"),

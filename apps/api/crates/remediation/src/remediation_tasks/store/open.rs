@@ -362,7 +362,7 @@ pub(crate) async fn tell_owner(
         tx,
         Change {
             workspace,
-            actor,
+            actor: Some(actor),
             kind: "remediation_task",
             id: &task.id,
             title: &task.title,

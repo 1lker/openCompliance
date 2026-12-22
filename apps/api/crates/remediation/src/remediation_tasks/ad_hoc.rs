@@ -303,7 +303,7 @@ async fn tell_owner(
         connection,
         Change {
             workspace: &member.workspace_id,
-            actor: &member.member_id,
+            actor: Some(&member.member_id),
             kind: "ad_hoc_task",
             id: &id.to_string(),
             title: &fields.title,
