@@ -42,6 +42,12 @@ function overlappingSettingsText(overlappingSettings?: readonly string[]): strin
   });
 }
 
+/** What a pass rests on that its source does not report: a value entered in the workspace, which nothing checks. */
+export function enteredSettingsText(enteredSettings?: readonly string[]): string | undefined {
+  if (!enteredSettings?.length) return undefined;
+  return translate("tests.enteredSettings", { settings: new Intl.ListFormat(i18n.language).format(enteredSettings) });
+}
+
 /**
  * The words of the link to a test's source: "Connect" while the source is not connected, so the link names the step the
  * Connection fact and the empty Runs tab ask for, and the source's own "Open" label once it is.
@@ -118,8 +124,9 @@ export function featureOffReason(ruleId: string): string | undefined {
   return key ? translate(key) : undefined;
 }
 
-/** Why one recorded run could not decide, shared between the test peek and the test record runs table. */
-export function runInsufficientReason(run: TestRun, ruleId?: string): string | undefined {
+/** Why one recorded run could not decide, or the unchecked value its pass rests on, shared between the test peek and the test record runs table. */
+export function runReason(run: TestRun, ruleId?: string): string | undefined {
+  if (run.result === "passed") return enteredSettingsText(run.enteredSettings);
   if (run.result !== "insufficient_evidence") return undefined;
   if (run.coverageReasons.length > 0) {
     return reasonText(run.coverageReasons, run.unsetSettings, run.overlappingSettings);
@@ -148,7 +155,7 @@ export function ScopeResult({ scope, showTarget, ruleKnown = true, ruleId, resul
   ruleKnown?: boolean;
   ruleId?: string;
 }) {
-  const reason = scopeReason(scope, ruleId);
+  const reason = scopeReason(scope, ruleId) ?? enteredSettingsText(scope.enteredSettings);
   if (resultInHeading && !showTarget && !reason && (!ruleKnown || scope.versionKnown)) return null;
   return (
     <TightStack>
@@ -189,10 +196,14 @@ export function disabledReason(entry: TestCatalogEntry): string {
 
 /**
  * Why a test's latest result could not decide, in the words its peek uses: the reason of the first scope that
- * recorded insufficient evidence, or nothing when the test decided.
+ * recorded insufficient evidence. For a pass, the unchecked value it rests on. Nothing otherwise.
  */
-export function undecidedReason(entry: TestCatalogEntry, reviewer = false): string | undefined {
-  if (testEntryResult(entry, reviewer) !== "insufficient_evidence") return undefined;
+export function resultReason(entry: TestCatalogEntry, reviewer = false): string | undefined {
+  const result = testEntryResult(entry, reviewer);
+  if (result === "passed") {
+    return enteredSettingsText([...new Set(entry.scopes.flatMap((scope) => scope.enteredSettings ?? []))]);
+  }
+  if (result !== "insufficient_evidence") return undefined;
   for (const scope of entry.scopes) {
     if (scope.result !== "insufficient_evidence") continue;
     const reason = scopeReason(scope, entry.ruleId);

@@ -32,6 +32,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   whether every user (not only administrators) is asked for a second factor, accounts nobody has signed in with
   for 45 days, and the number of super administrators. They need no new Okta scope. The limits are settings with
   published defaults, except the number of super administrators, which you set before that check gives a result.
+  When accounts come from Active Directory or LDAP, enter the shortest password your directory allows, because
+  Okta does not enforce the length for them. A pass that rests on it says that it was entered and not checked.
   A policy, account or role the connector could not read in full is insufficient evidence, never a pass.
 - Access reviews reach the reviewer: an open review is in their My work and work digest, they are told when it is
   assigned to them and when it is overdue, and a finished review asks the program managers who may sign it off.

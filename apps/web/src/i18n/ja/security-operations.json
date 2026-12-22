@@ -543,6 +543,7 @@
     "licence": "プロバイダーの有料プランまたはアドオンが必要です",
     "unconfirmedRoster": "名簿の差異が未判定です",
     "missingSetting": "テストの設定漏れ",
+    "enteredSettings": "{{settings}}：このワークスペースで入力された値で、Open Complianceは確認していません",
     "overlappingSettings": "テスト設定の重複",
     "connectHr": "人事システムを接続",
     "noPeopleRoster": "人事システムの従業員名簿がありません",

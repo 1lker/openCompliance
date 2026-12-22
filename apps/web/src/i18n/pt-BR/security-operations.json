@@ -543,6 +543,7 @@
     "licence": "Exige um plano ou complemento pago do provedor",
     "unconfirmedRoster": "Há uma divergência na lista de pessoal aguardando decisão",
     "missingSetting": "Falta definir uma configuração de teste",
+    "enteredSettings": "{{settings}}: valor inserido neste espaço de trabalho, não verificado pelo Open Compliance",
     "overlappingSettings": "Configurações de teste sobrepostas",
     "connectHr": "Conectar um sistema de RH",
     "noPeopleRoster": "Sem lista de pessoas de um sistema de RH",
