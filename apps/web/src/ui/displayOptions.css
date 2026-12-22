@@ -39,4 +39,5 @@
 .oc-display-options button[aria-pressed="true"] {
   color: var(--oc-current-ink);
   background-color: var(--oc-current-bg);
+  box-shadow: none;
 }

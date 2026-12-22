@@ -1,9 +1,15 @@
 import { i18n } from "../../i18n";
+import { Inbox, Lock, SearchX, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 const t = i18n.getFixedT(null, "shell-home");
 
 /** The words a search or filter that matched nothing shows when the caller names no record. */
+
+/** The sign over the words on a page: nothing here yet, nothing matched, or not yours to see. */
+const SIGNS: Record<EmptyStateProps["variant"], LucideIcon> = {
+  "first-use": Inbox, "no-results": SearchX, "no-permission": Lock,
+};
 
 type EmptyStateBase = {
   /**
@@ -69,9 +75,11 @@ export function EmptyState(props: EmptyStateProps) {
       ? props.children ?? t("states.ask", { admin: props.grantedBy ?? t("states.anAdministratorOfThisWorkspace") })
       : props.children;
   const hint = props.variant === "first-use" ? props.hint : undefined;
+  const Sign = SIGNS[variant];
   const hasAction = action !== undefined && action !== null && action !== false;
   return (
     <div className="oc-empty-state" data-placement={placement} data-oc-empty-state={variant}>
+      <div className="oc-empty-state-sign" aria-hidden="true"><Sign size={20} strokeWidth={1.75} /></div>
       <div className="oc-empty-state-text" role="status">
         <div className="oc-empty-state-title" role="heading" aria-level={headingLevel}>
           {line}
