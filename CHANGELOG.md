@@ -7,6 +7,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- Backups work again on a server where retention or an erasure has deleted an uploaded file: the backup script no
+  longer expects the deleted file. It now also checks that training materials, redacted copies and signed files are
+  in the backup.
 - Import from CSV on Risks, Vendors and Assets: each register has a template and reads files of up to 1,000 rows.
   Before anything is saved, a review names each problem by its line and shows which records are already there.
   An import only adds records: one with the same name stays as it is, so the same file can be imported again.
