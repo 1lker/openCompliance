@@ -2,10 +2,11 @@ import { translate, inlineCount } from "../i18n/auditEngagements";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { frameworkName } from "../framework-packs/frameworkFamilies";
+import { Icon } from "@astryxdesign/core/Icon";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { useCallback, useEffect, useState, type MouseEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type MouseEvent } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { readinessWords } from "../framework-packs/Readiness";
@@ -16,7 +17,9 @@ import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError"
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { clearToasts } from "../ui/feedback";
-import { Facts, InlineFacts, ListRow, PageFailure, Rows, TightStack } from "../ui/layout";
+import { Facts, InlineFacts, ListRow, PageFailure, RowGoEnd, Rows, TightStack } from "../ui/layout";
+import { RowTile } from "../ui/layout/RowFacts";
+import type { OcIconName } from "../ui/icons";
 import { Mark } from "../ui/marks/Mark";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
@@ -200,35 +203,35 @@ export function EngagementPeek({
     ? (!hasGovernancePinned || evidenceCount > 0 || (access.role === "operator" && !locked))
     : false;
 
-  const sections: readonly { label: string; count: ReactNode; section: EngagementSectionId }[] = detail ? [
-    ...(hasEvidenceSection ? [{ label: auditT("selectedEvidence"), count: inlineCount(evidenceCount), section: "evidence" as const }] : []),
-    { label: auditT("auditTeam"), count: <InlineFacts items={teamFacts(detail.engagement)} />, section: "team" as const },
-    ...(detail.policies?.length ? [{ label: auditT("policies"), count: inlineCount(detail.policies.length), section: "governance" as const }] : []),
+  const sections: readonly { label: string; icon: OcIconName; count: string; section: EngagementSectionId }[] = detail ? [
+    ...(hasEvidenceSection ? [{ label: auditT("selectedEvidence"), icon: "oc:evidence" as const, count: inlineCount(evidenceCount), section: "evidence" as const }] : []),
+    { label: auditT("auditTeam"), icon: "oc:members" as const, count: teamFacts(detail.engagement).join(" · "), section: "team" as const },
+    ...(detail.policies?.length ? [{ label: auditT("policies"), icon: "oc:policies" as const, count: inlineCount(detail.policies.length), section: "governance" as const }] : []),
     ...(detail.policyRosters?.length
-      ? [{ label: auditT("policyRosters"), count: inlineCount(detail.policyRosters.length), section: "governance" as const }]
+      ? [{ label: auditT("policyRosters"), icon: "oc:members" as const, count: inlineCount(detail.policyRosters.length), section: "governance" as const }]
       : []),
-    ...(detail.risks?.length ? [{ label: auditT("risks"), count: inlineCount(detail.risks.length), section: "governance" as const }] : []),
-    ...(detail.iso27001Soa ? [{ label: auditT("iso27001SoA"), count: "1", section: "governance" as const }] : []),
+    ...(detail.risks?.length ? [{ label: auditT("risks"), icon: "oc:risks" as const, count: inlineCount(detail.risks.length), section: "governance" as const }] : []),
+    ...(detail.iso27001Soa ? [{ label: auditT("iso27001SoA"), icon: "oc:applicability" as const, count: "1", section: "governance" as const }] : []),
     ...(detail.riskSnapshots?.length
-      ? [{ label: auditT("riskSnapshots"), count: inlineCount(detail.riskSnapshots.length), section: "governance" as const }]
+      ? [{ label: auditT("riskSnapshots"), icon: "oc:risks" as const, count: inlineCount(detail.riskSnapshots.length), section: "governance" as const }]
       : []),
     ...(detail.governanceRecords?.length
-      ? [{ label: auditT("registerRecords"), count: inlineCount(detail.governanceRecords.length), section: "records" as const }]
+      ? [{ label: auditT("registerRecords"), icon: "oc:document" as const, count: inlineCount(detail.governanceRecords.length), section: "records" as const }]
       : []),
     ...(detail.internalAudits?.length
-      ? [{ label: auditT("internalAudits"), count: inlineCount(detail.internalAudits.length), section: "records" as const }]
+      ? [{ label: auditT("internalAudits"), icon: "oc:audits" as const, count: inlineCount(detail.internalAudits.length), section: "records" as const }]
       : []),
     ...(detail.managementReviews?.length
-      ? [{ label: auditT("managementReviews"), count: inlineCount(detail.managementReviews.length), section: "records" as const }]
+      ? [{ label: auditT("managementReviews"), icon: "oc:inReview" as const, count: inlineCount(detail.managementReviews.length), section: "records" as const }]
       : []),
     ...(detail.nonconformities?.length
-      ? [{ label: auditT("correctiveActions"), count: inlineCount(detail.nonconformities.length), section: "records" as const }]
+      ? [{ label: auditT("correctiveActions"), icon: "oc:tasks" as const, count: inlineCount(detail.nonconformities.length), section: "records" as const }]
       : []),
     ...(detail.engagement.scopeEntries?.length
-      ? [{ label: auditT("programScope"), count: inlineCount(detail.engagement.scopeEntries.length), section: "governance" as const }]
+      ? [{ label: auditT("programScope"), icon: "oc:programScope" as const, count: inlineCount(detail.engagement.scopeEntries.length), section: "governance" as const }]
       : []),
-    ...(detail.applicabilityStatement ? [{ label: auditT("applicabilityStatement"), count: "1", section: "governance" as const }] : []),
-    ...(detail.githubWindowSample ? [{ label: auditT("githubCollectionWindow"), count: "1", section: "governance" as const }] : []),
+    ...(detail.applicabilityStatement ? [{ label: auditT("applicabilityStatement"), icon: "oc:applicability" as const, count: "1", section: "governance" as const }] : []),
+    ...(detail.githubWindowSample ? [{ label: auditT("githubCollectionWindow"), icon: "oc:periodCovered" as const, count: "1", section: "governance" as const }] : []),
   ] : [];
   const reviewSummaryTotal = detail?.reviewSummary
     ? detail.reviewSummary.accepted
@@ -281,7 +284,7 @@ export function EngagementPeek({
             {engagement && (
               <PeekBlock>
                 <Facts placement="peek">
-                  <MetadataListItem label={auditT("auditType")}>
+                  <MetadataListItem label={auditT("auditType")} icon={<Icon icon="oc:audits" size="sm" color="secondary" />}>
                     {isAuditTypeStated(engagement.assuranceType)
                       ? <Text>{assuranceLabel(engagement.assuranceType)}</Text>
                       : access.role === "operator" && !engagement.revokedAt && engagement.state !== "completed"
@@ -291,26 +294,26 @@ export function EngagementPeek({
                         : <Text color="secondary">{auditT("notSet")}</Text>}
                   </MetadataListItem>
                   {engagement.asOfOn ? (
-                    <MetadataListItem label={auditT("asOfUTC")}>
+                    <MetadataListItem label={auditT("asOfUTC")} icon={<Icon icon="oc:factDate" size="sm" color="secondary" />}>
                       <DateText value={engagement.asOfOn} />
                     </MetadataListItem>
                   ) : (
-                    <MetadataListItem label={auditT("periodUTC")}>
+                    <MetadataListItem label={auditT("periodUTC")} icon={<Icon icon="oc:factDate" size="sm" color="secondary" />}>
                       <Text hasTabularNumbers>
                         <DateText value={engagement.periodFrom} /> – <DateText value={dayBefore(engagement.periodUntil)} />
                       </Text>
                     </MetadataListItem>
                   )}
-                  <MetadataListItem label={auditT("access")}>
+                  <MetadataListItem label={auditT("access")} icon={<Icon icon="oc:locked" size="sm" color="secondary" />}>
                     <Text hasTabularNumbers><AccessWindowText engagement={engagement} /></Text>
                   </MetadataListItem>
                   {access.role === "operator" && (
-                    <MetadataListItem label={auditT("auditTeam")}>
+                    <MetadataListItem label={auditT("auditTeam")} icon={<Icon icon="oc:members" size="sm" color="secondary" />}>
                       <InlineFacts tone="body" items={teamFacts(engagement)} />
                     </MetadataListItem>
                   )}
                   {engagement.frameworkPack ? (
-                    <MetadataListItem label={auditT("framework")}>
+                    <MetadataListItem label={auditT("framework")} icon={<Icon icon="oc:frameworks" size="sm" color="secondary" />}>
                       <TightStack>
                         <Mark kind="framework" id={engagement.frameworkPack.framework} inline>
                           <Text>{auditT("valueEditionEdition", { value: frameworkName(engagement.frameworkPack), edition: engagement.frameworkPack.edition })}</Text>
@@ -324,7 +327,7 @@ export function EngagementPeek({
                       </TightStack>
                     </MetadataListItem>
                   ) : engagement.auditorFirm ? (
-                    <MetadataListItem label={auditT("auditorFirm")}>
+                    <MetadataListItem label={auditT("auditorFirm")} icon={<Icon icon="oc:workspace" size="sm" color="secondary" />}>
                       <Text>{engagement.auditorFirm}</Text>
                     </MetadataListItem>
                   ) : null}
@@ -363,12 +366,11 @@ export function EngagementPeek({
                     {sections.map((section) => (
                       <ListRow
                         key={section.label}
+                        leading={<RowTile icon={section.icon} />}
                         title={section.label}
                         href={engagementHref({ ...register, engagementId: peekId, section: section.section })}
                         onActivate={() => onOpenFullRecord(section.section)}
-                        status={typeof section.count === "string"
-                          ? <Text type="supporting" color="secondary" hasTabularNumbers>{section.count}</Text>
-                          : section.count}
+                        status={<RowGoEnd count={section.count} />}
                       />
                     ))}
                   </Rows>

@@ -136,18 +136,6 @@ export default function EngagementContinuity({
       description={auditT("whenGitHubCollectedEachRepositoryInScopeDuringThe")}
     >
       <ContentStack>
-        {unchecked.length > 0 && (
-          <TightStack>
-            <Text as="p" id="engagement-continuity-unchecked" type="supporting" color="secondary">{auditT("notCheckedHere")}</Text>
-            <DividerRows kind="log" aria-labelledby="engagement-continuity-unchecked">
-              {unchecked.map((provider) => (
-                <Mark key={provider} kind="connector" id={provider}>
-                  <Text color="secondary">{providerDisplay[provider].label}</Text>
-                </Mark>
-              ))}
-            </DividerRows>
-          </TightStack>
-        )}
         {load.status === "loading" && <RegionSkeleton label={auditT("loadingCollectionContinuity")} rows={3} />}
         {load.status === "error" && (
           <PageFailure
@@ -165,6 +153,19 @@ export default function EngagementContinuity({
               ))}
             </DividerRows>
           ))}
+        {unchecked.length > 0 && (
+          <TightStack>
+            <Text as="p" id="engagement-continuity-unchecked" type="supporting" color="secondary">{auditT("notCheckedHere")}</Text>
+            {/* Every name stays in view, but side by side: one per line, they push the rest of the page out of reach. */}
+            <InlineRow role="group" aria-labelledby="engagement-continuity-unchecked">
+              {unchecked.map((provider) => (
+                <Mark key={provider} kind="connector" id={provider}>
+                  <Text type="supporting" color="secondary">{providerDisplay[provider].label}</Text>
+                </Mark>
+              ))}
+            </InlineRow>
+          </TightStack>
+        )}
       </ContentStack>
     </Region>
   );

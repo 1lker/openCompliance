@@ -71,7 +71,7 @@ export function EngagementTeamSection({
       title={auditT("auditTeam")}
       headingId="audit-team-heading"
       level={2}
-      isTitleHidden={!hasContentAbove || Boolean(inviteAction)}
+      isTitleHidden={!hasContentAbove && !inviteAction}
       actions={inviteAction}
     >
       {ordered.length === 0 ? (

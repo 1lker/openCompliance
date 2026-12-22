@@ -29,7 +29,7 @@ import type {
   SelectedNonconformity,
 } from "../internal-audits/types";
 import { DateText } from "../ui/DateText";
-import { ContentStack, DividerRows, InlineFacts, InlineRow, ProseMeasure, Rows, TightStack } from "../ui/layout";
+import { ContentStack, DividerRows, InlineFacts, InlineRow, ProseMeasure, Rows, RowSummary, TightStack } from "../ui/layout";
 import { personName } from "../ui/personName";
 import { Region } from "../ui/Region";
 import { WrittenText } from "../ui/WrittenText";
@@ -58,23 +58,22 @@ function PinnedAudit({
   const auditorLabel = audit.auditor ? personName(audit.auditor) : (audit.auditorName || translate("unknownMember"));
   return (
     <ContentStack>
-      <TightStack>
-        <InlineRow>
-          <Link href={internalAuditHref(audit.id, { revision: audit.revision, engagementId })}>
-            {audit.title}
-          </Link>
-          <AuditStatusText status={audit.status} />
-        </InlineRow>
-        <InlineFacts
-          items={[
-            auditT("revisionRevision", { revision: inlineCount(audit.revision) }),
-            auditT("auditorAuditorLabel", { auditorLabel }),
-            audit.auditDate
-              ? <>{auditT("held")} <DateText value={audit.auditDate} /></>
-              : <>{auditT("planned")} <DateText value={audit.plannedDate} /></>,
-          ]}
-        />
-      </TightStack>
+      <RowSummary
+        title={<Link href={internalAuditHref(audit.id, { revision: audit.revision, engagementId })} color="inherit" weight="semibold">{audit.title}</Link>}
+        status={<AuditStatusText status={audit.status} />}
+        wrapFacts
+        meta={(
+          <InlineFacts
+            items={[
+              auditT("revisionRevision", { revision: inlineCount(audit.revision) }),
+              auditT("auditorAuditorLabel", { auditorLabel }),
+              audit.auditDate
+                ? <>{auditT("held")} <DateText value={audit.auditDate} /></>
+                : <>{auditT("planned")} <DateText value={audit.plannedDate} /></>,
+            ]}
+          />
+        )}
+      />
       {audit.scope && <PinnedText label={auditT("scope")}>{audit.scope}</PinnedText>}
       {audit.criteria && <PinnedText label={auditT("criteria")}>{audit.criteria}</PinnedText>}
       {audit.independenceNote && <PinnedText label={auditT("independenceNote")}>{audit.independenceNote}</PinnedText>}
@@ -126,21 +125,20 @@ function PinnedReview({
   const { t: auditT } = useTranslation("audit-engagements");
   return (
     <ContentStack>
-      <TightStack>
-        <InlineRow>
-          <Link href={managementReviewHref(review.id, { revision: review.revision, engagementId })}>
-            {review.title}
-          </Link>
-          <ReviewStatusText status={review.status} />
-        </InlineRow>
-        <InlineFacts
-          items={[
-            auditT("revisionRevision", { revision: inlineCount(review.revision) }),
-            <>{auditT("held")} <DateText value={review.reviewDate} /></>,
-            auditT("valueOfValueNextInputsCovered", { value: review.addressedCount + review.notApplicableCount, valueNext: inlineCount(MANAGEMENT_REVIEW_INPUTS.length) }),
-          ]}
-        />
-      </TightStack>
+      <RowSummary
+        title={<Link href={managementReviewHref(review.id, { revision: review.revision, engagementId })} color="inherit" weight="semibold">{review.title}</Link>}
+        status={<ReviewStatusText status={review.status} />}
+        wrapFacts
+        meta={(
+          <InlineFacts
+            items={[
+              auditT("revisionRevision", { revision: inlineCount(review.revision) }),
+              <>{auditT("held")} <DateText value={review.reviewDate} /></>,
+              auditT("valueOfValueNextInputsCovered", { value: review.addressedCount + review.notApplicableCount, valueNext: inlineCount(MANAGEMENT_REVIEW_INPUTS.length) }),
+            ]}
+          />
+        )}
+      />
       {review.summary && <PinnedText label={auditT("summary")}>{review.summary}</PinnedText>}
       {review.decisions.length > 0 && (
         <ProseMeasure>
@@ -200,21 +198,20 @@ function PinnedNonconformity({
   const { t: auditT } = useTranslation("audit-engagements");
   return (
     <ContentStack>
-      <TightStack>
-        <InlineRow>
-          <Link href={nonconformityHref(nc.id, { revision: nc.revision, engagementId })}>
-            {nc.title}
-          </Link>
-          <NonconformityStatusText status={nc.status} />
-        </InlineRow>
-        <InlineFacts
-          items={[
-            auditT("revisionRevision", { revision: inlineCount(nc.revision) }),
-            SEVERITY_LABELS[nc.severity],
-            auditT("ownerValue", { value: nc.owner ? personName(nc.owner) : translate("unknownMember") }),
-          ]}
-        />
-      </TightStack>
+      <RowSummary
+        title={<Link href={nonconformityHref(nc.id, { revision: nc.revision, engagementId })} color="inherit" weight="semibold">{nc.title}</Link>}
+        status={<NonconformityStatusText status={nc.status} />}
+        wrapFacts
+        meta={(
+          <InlineFacts
+            items={[
+              auditT("revisionRevision", { revision: inlineCount(nc.revision) }),
+              SEVERITY_LABELS[nc.severity],
+              auditT("ownerValue", { value: nc.owner ? personName(nc.owner) : translate("unknownMember") }),
+            ]}
+          />
+        )}
+      />
       {nc.description && <PinnedText label={auditT("description")}>{nc.description}</PinnedText>}
       {nc.rootCause && <PinnedText label={auditT("rootCause")}>{nc.rootCause}</PinnedText>}
       {nc.correctiveAction && <PinnedText label={auditT("correctiveAction")}>{nc.correctiveAction}</PinnedText>}
