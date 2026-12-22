@@ -1,5 +1,7 @@
+import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { DateText } from "../DateText";
+import { GroupMark } from "./GroupMark";
 import "./outcome-panel.css";
 
 /**
@@ -54,11 +56,21 @@ function TargetText({ className, target, children }: { className: string; target
 }
 
 /**
- * What the answer leaves open, in the attention ink under the bar, so a good-looking result never hides it. Pressing it
- * goes to the records it counts. Leave it out when nothing is open.
+ * What the answer leaves open, in the attention ink under the bar, so a good-looking result never hides it. Each count
+ * stands alone and goes to the records it counts. Nothing is drawn when nothing is open.
  */
-export function OutcomeAttention({ target, children }: { target?: OutcomeTarget; children: ReactNode }) {
-  return <div className="oc-outcome-attention"><TargetText className="oc-outcome-attention-text" target={target}>{children}</TargetText></div>;
+export function OutcomeAttention({ items }: { items: readonly { key: string; label: string; target?: OutcomeTarget }[] }) {
+  if (items.length === 0) return null;
+  return (
+    <div className="oc-outcome-attention">
+      {items.map(({ key, label, target }) => (
+        <TargetText key={key} className="oc-outcome-attention-text" target={target}>
+          <GroupMark tone="attention" />
+          <span>{label}{target && <ChevronRight className="oc-outcome-attention-go" aria-hidden="true" />}</span>
+        </TargetText>
+      ))}
+    </div>
+  );
 }
 
 /**
@@ -67,7 +79,7 @@ export function OutcomeAttention({ target, children }: { target?: OutcomeTarget;
  */
 export function OutcomeSteps({ label, steps, action }: { label: string; steps: readonly OutcomeStep[]; action?: ReactNode }) {
   const list = (
-    <ol className="oc-outcome-steps" aria-label={label}>
+    <ol className="oc-outcome-steps" role="list" aria-label={label}>
       {steps.map((step) => (
         <li key={step.key} data-state={step.state} aria-current={step.state === "now" ? "step" : undefined}>
           <TargetText className="oc-outcome-step-label" target={step.target}>{step.label}</TargetText>

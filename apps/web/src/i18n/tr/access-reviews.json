@@ -290,5 +290,6 @@
   "openNoReason_one": "{{formattedCount}} hesap için gerekçe kaydedilmemiş",
   "openNoReason_other": "{{formattedCount}} hesap için gerekçe kaydedilmemiş",
   "nothingChanged": "Hiçbir erişim kaldırılmadı veya değiştirilmedi.",
-  "noneKept": "Olduğu gibi korunan hesap yok."
+  "noneKept": "Olduğu gibi korunan hesap yok.",
+  "recordedByPerson": "Kaydeden: {{person}}"
 }

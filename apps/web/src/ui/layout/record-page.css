@@ -382,20 +382,20 @@
  * by row in their own order. An odd last fact takes the whole row.
  */
 @container (44rem <= width < 50rem) {
-  .oc-record-columns > .oc-record-properties .oc-facts > dl,
-  .oc-record-columns > .oc-record-properties .oc-facts[data-oc-facts-labels-top="true"] > dl {
+  .oc-record-columns:not([data-properties="plain"]) > .oc-record-properties .oc-facts > dl,
+  .oc-record-columns:not([data-properties="plain"]) > .oc-record-properties .oc-facts[data-oc-facts-labels-top="true"] > dl {
     grid-template-columns: var(--oc-properties-label) minmax(0, 1fr) calc(var(--oc-properties-label) + var(--spacing-6)) minmax(0, 1fr);
   }
-  .oc-record-columns > .oc-record-properties .oc-facts > dl > dt:nth-of-type(even) {
+  .oc-record-columns:not([data-properties="plain"]) > .oc-record-properties .oc-facts > dl > dt:nth-of-type(even) {
     padding-inline-start: var(--spacing-6);
   }
-  .oc-record-columns > .oc-record-properties .oc-facts > dl > :is(dt, dd):nth-of-type(2) {
+  .oc-record-columns:not([data-properties="plain"]) > .oc-record-properties .oc-facts > dl > :is(dt, dd):nth-of-type(2) {
     padding-block-start: 0;
   }
-  .oc-record-columns > .oc-record-properties .oc-facts > dl > dd:last-of-type:nth-of-type(odd) {
+  .oc-record-columns:not([data-properties="plain"]) > .oc-record-properties .oc-facts > dl > dd:last-of-type:nth-of-type(odd) {
     grid-column: 2 / -1;
   }
-  .oc-record-columns > .oc-record-properties .oc-facts > dl > :is(dt, dd):nth-last-of-type(2):nth-of-type(odd) {
+  .oc-record-columns:not([data-properties="plain"]) > .oc-record-properties .oc-facts > dl > :is(dt, dd):nth-last-of-type(2):nth-of-type(odd) {
     padding-block-end: 0;
   }
 }

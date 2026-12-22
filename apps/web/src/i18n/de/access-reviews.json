@@ -290,5 +290,6 @@
   "openNoReason_one": "{{formattedCount}} ohne erfasste Begründung",
   "openNoReason_other": "{{formattedCount}} ohne erfasste Begründung",
   "nothingChanged": "Kein Zugriff wurde entzogen oder geändert.",
-  "noneKept": "Kein Konto wurde unverändert behalten."
+  "noneKept": "Kein Konto wurde unverändert behalten.",
+  "recordedByPerson": "Erfasst von {{person}}"
 }

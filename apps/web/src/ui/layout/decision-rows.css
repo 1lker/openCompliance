@@ -1,4 +1,11 @@
-/* Records grouped by the attention a decision on them needs (DecisionRows). */
+/*
+ * Records grouped by the attention a decision on them needs (DecisionRows). The rows follow the room the group has, not
+ * the window: a sidebar and a facts column leave much less of it.
+ */
+.oc-decision-group {
+  container: oc-decision-group / inline-size;
+}
+
 .oc-decision-group > ul {
   margin: 0;
   padding: 0;
@@ -115,6 +122,12 @@
   line-height: var(--text-supporting-leading);
 }
 
+.oc-decision-note > strong {
+  color: var(--color-text-primary);
+  font-size: var(--text-body-size, 0.875rem);
+  font-weight: var(--font-weight-medium);
+}
+
 .oc-decision-flag {
   color: var(--oc-amber-11);
   font-weight: var(--font-weight-medium);
@@ -128,7 +141,7 @@
   color: var(--color-text-secondary);
 }
 
-@media (width < 64rem) {
+@container oc-decision-group (width < 52rem) {
   .oc-decision-row:has(> .oc-decision-facts) {
     grid-template-columns: 1.75rem minmax(0, 1fr) minmax(0, 1fr);
     row-gap: var(--spacing-1);
@@ -168,7 +181,7 @@
   }
 }
 
-@media (width < 40rem) {
+@container oc-decision-group (width < 34rem) {
   .oc-decision-row,
   .oc-decision-row:has(> .oc-decision-facts),
   .oc-decision-row:has(> .oc-decision-end) {

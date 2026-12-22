@@ -107,12 +107,15 @@
 }
 
 .oc-outcome-attention {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-1) var(--spacing-5);
   margin-block-start: var(--spacing-4);
 }
 
 .oc-outcome-attention-text {
   display: inline-flex;
-  align-items: baseline;
+  align-items: start;
   gap: var(--spacing-2);
   color: var(--oc-amber-11);
   font-size: var(--oc-text-meta-size);
@@ -120,13 +123,18 @@
   line-height: var(--spacing-5);
 }
 
-.oc-outcome-attention-text::before {
-  content: "";
-  flex: none;
-  inline-size: var(--spacing-2);
-  block-size: var(--spacing-2);
-  border-radius: 2px;
-  background-color: currentcolor;
+.oc-outcome-attention-text > .oc-group-mark {
+  display: flex;
+  align-items: center;
+  block-size: 1lh;
+}
+
+.oc-outcome-attention-go {
+  display: inline-block;
+  inline-size: 1em;
+  block-size: 1em;
+  margin-inline-start: var(--spacing-1);
+  vertical-align: -0.125em;
 }
 
 .oc-outcome-attention-text:is(a, button),

@@ -306,5 +306,6 @@
   "openNoReason_other": "{{formattedCount}} sans motif enregistré",
   "openNoReason_many": "{{formattedCount}} sans motif enregistré",
   "nothingChanged": "Aucun accès n’a été retiré ni modifié.",
-  "noneKept": "Aucun compte n’a été maintenu tel quel."
+  "noneKept": "Aucun compte n’a été maintenu tel quel.",
+  "recordedByPerson": "Enregistré par {{person}}"
 }

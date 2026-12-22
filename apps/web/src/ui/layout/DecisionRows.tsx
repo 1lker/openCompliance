@@ -1,6 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { KeyRound } from "lucide-react";
-import { Children, useId, useState, type ReactNode } from "react";
+import { Children, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { DescriptionTip } from "../DescriptionTip";
 import { formatCount } from "../format";
@@ -28,6 +28,16 @@ export function DecisionGroup({ id, title, count, hint, action, preview, empty, 
   const headingId = useId();
   const [showsAll, setShowsAll] = useState(false);
   const rows = Children.toArray(children);
+  // "Show more" goes away once pressed, so the first row it brought takes the focus it held.
+  const list = useRef<HTMLUListElement>(null);
+  useLayoutEffect(() => {
+    if (!showsAll || preview === undefined) return;
+    const row = list.current?.children[preview];
+    if (!(row instanceof HTMLElement)) return;
+    row.tabIndex = -1;
+    row.focus();
+    // Only the press moves focus: a later change of the list leaves it where the reader put it.
+  }, [showsAll]);
   const isCut = preview !== undefined && !showsAll && rows.length > preview + 1;
   return (
     <section className="oc-decision-group" id={id} tabIndex={id ? -1 : undefined} aria-labelledby={headingId}>
@@ -39,7 +49,7 @@ export function DecisionGroup({ id, title, count, hint, action, preview, empty, 
       </div>
       {rows.length === 0 && empty
         ? <p className="oc-decision-empty">{empty}</p>
-        : <ul>{isCut ? rows.slice(0, preview) : rows}</ul>}
+        : <ul ref={list} role="list">{isCut ? rows.slice(0, preview) : rows}</ul>}
       {isCut && (
         <div className="oc-decision-more">
           <Button variant="ghost" size="sm" label={t("showMoreRows", { value: formatCount(rows.length - preview) })} onClick={() => setShowsAll(true)} />

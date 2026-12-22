@@ -16,7 +16,7 @@ import { systemLabel } from "./systems";
 import type { AccessReviewAccount, AccessReviewDetail } from "./transport";
 
 /** Sections the panel's steps go to. */
-const SECTION = { changed: "review-changed", kept: "review-kept", about: "review-about" } as const;
+const SECTION = { changed: "review-changed", high: "review-kept-high", flagged: "review-kept-flagged", kept: "review-kept", about: "review-about" } as const;
 /** Rows shown before the rest is one press away; accounts with nothing to look at need fewer. */
 const PREVIEW = 8;
 const PLAIN_PREVIEW = 4;
@@ -60,8 +60,9 @@ function AccountRow({ account, detail }: { account: AccessReviewAccount; detail:
       )}
       note={isDone ? (
         <>
-          <strong>{account.state === "removed" ? t("removed") : t("changed")} <DateText value={(account.removedOn ?? account.changedOn)!} /></strong>
-          <InlineFacts items={[reference && <bdi>{reference}</bdi>, recorder && personFact(recorder)]} />
+          <strong>{account.state === "removed" ? t("removed") : t("changed")}</strong>
+          <InlineFacts items={[<DateText value={(account.removedOn ?? account.changedOn)!} />, reference && <bdi>{reference}</bdi>]} />
+          {recorder && <DecisionLines lines={[t("recordedByPerson", { person: personFact(recorder) })]} />}
         </>
       ) : account.decidedAt && (
         <>
@@ -105,7 +106,7 @@ export function FinishedReviewFacts({ detail }: { detail: AccessReviewDetail }) 
       {systems.length > 0 && (
         <MetadataListItem label={t("systems")}>
           <TightStack>
-            {systems.map((id) => <Mark key={id} kind="connector" id={id} inline>{systemName(id)}</Mark>)}
+            {systems.map((id) => <Mark key={id} kind="connector" id={id} inline>{systemLabel(id)}</Mark>)}
           </TightStack>
         </MetadataListItem>
       )}
@@ -125,25 +126,31 @@ export function FinishedReview({ detail }: { detail: AccessReviewDetail }) {
   const kept = accounts.filter((account) => account.state === "kept");
   const keptWith = (attention: string) => kept.filter((account) => accountRisk(account, review.asOf).attention === attention);
   const keptGroups = [
-    { key: "high", title: t("keptHigh"), hint: t("highAccessHint"), rows: keptWith("high"), preview: PREVIEW },
-    { key: "first", title: t("keptFlagged"), rows: keptWith("first"), preview: PREVIEW },
-    { key: "unknown", title: t("keptUnknown"), rows: keptWith("unknown"), preview: PREVIEW },
-    { key: "plain", title: t("keptPlain"), rows: keptWith("plain"), preview: PLAIN_PREVIEW },
-    { key: "listed", title: t("kept"), rows: keptWith("listed"), preview: PREVIEW },
+    { key: "high", id: SECTION.high, title: t("keptHigh"), hint: t("highAccessHint"), rows: keptWith("high"), preview: PREVIEW },
+    { key: "first", id: SECTION.flagged, title: t("keptFlagged"), rows: keptWith("first"), preview: PREVIEW },
+    { key: "unknown", id: `${SECTION.kept}-unknown`, title: t("keptUnknown"), rows: keptWith("unknown"), preview: PREVIEW },
+    { key: "plain", id: `${SECTION.kept}-plain`, title: t("keptPlain"), rows: keptWith("plain"), preview: PLAIN_PREVIEW },
+    { key: "listed", id: `${SECTION.kept}-listed`, title: t("kept"), rows: keptWith("listed"), preview: PREVIEW },
   ].filter((group) => group.rows.length > 0);
   const flagged = keptWith("first");
   const withoutReason = [...flagged, ...keptWith("high")].filter((account) => !account.reason);
   const open = [
-    flagged.length > 0 && t("openFlagged", { count: flagged.length, formattedCount: formatCount(flagged.length) }),
-    withoutReason.length > 0 && t("openNoReason", { count: withoutReason.length, formattedCount: formatCount(withoutReason.length) }),
-  ].filter((part): part is string => Boolean(part));
+    ...(flagged.length > 0 ? [{
+      key: "flagged", target: { sectionId: SECTION.flagged },
+      label: t("openFlagged", { count: flagged.length, formattedCount: formatCount(flagged.length) }),
+    }] : []),
+    ...(withoutReason.length > 0 ? [{
+      key: "reason", target: { sectionId: withoutReason.some((account) => !flagged.includes(account)) ? SECTION.high : SECTION.flagged },
+      label: t("openNoReason", { count: withoutReason.length, formattedCount: formatCount(withoutReason.length) }),
+    }] : []),
+  ];
   const decided = latest(accounts.map((account) => account.decidedAt));
   const applied = [...removed, ...changed];
   const steps: OutcomeStep[] = [
     { key: "list", label: t("stepList"), state: "done", date: review.asOf, target: { sectionId: SECTION.about } },
     ...(accounts.length > 0 ? [{
       key: "decided", label: t("stepDecided"), state: "done" as const, date: decided,
-      target: { sectionId: keptGroups.length > 0 ? SECTION.kept : SECTION.changed },
+      target: { sectionId: keptGroups[0]?.id ?? SECTION.changed },
     }] : []),
     ...(applied.length > 0 ? [{
       key: "applied", label: t("stepApplied"), state: "done" as const, target: { sectionId: SECTION.changed },
@@ -164,15 +171,15 @@ export function FinishedReview({ detail }: { detail: AccessReviewDetail }) {
             { label: t("kept"), count: kept.length, variant: "neutral" as const },
           ]} />
         )}
-        {open.length > 0 && <OutcomeAttention target={{ sectionId: SECTION.kept }}>{open.join(", ")}</OutcomeAttention>}
+        <OutcomeAttention items={open} />
         <OutcomeSteps label={t("steps")} steps={steps} />
       </OutcomePanel>
       <OutcomeBody>
         <DecisionGroup id={SECTION.changed} title={t("whatChanged")} count={applied.length} preview={PREVIEW} empty={t("nothingChanged")}>
           {applied.map((account) => <AccountRow key={account.id} account={account} detail={detail} />)}
         </DecisionGroup>
-        {keptGroups.map((group, index) => (
-          <DecisionGroup key={group.key} id={index === 0 ? SECTION.kept : undefined} title={group.title} count={group.rows.length}
+        {keptGroups.map((group) => (
+          <DecisionGroup key={group.key} id={group.id} title={group.title} count={group.rows.length}
             hint={group.hint} preview={group.preview}>
             {group.rows.map((account) => <AccountRow key={account.id} account={account} detail={detail} />)}
           </DecisionGroup>

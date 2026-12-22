@@ -290,5 +290,6 @@
   "openNoReason_one": "{{formattedCount}} zonder vastgelegde reden",
   "openNoReason_other": "{{formattedCount}} zonder vastgelegde reden",
   "nothingChanged": "Er is geen toegang ingetrokken of gewijzigd.",
-  "noneKept": "Geen account is ongewijzigd behouden."
+  "noneKept": "Geen account is ongewijzigd behouden.",
+  "recordedByPerson": "Vastgelegd door {{person}}"
 }

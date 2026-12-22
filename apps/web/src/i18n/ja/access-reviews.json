@@ -290,5 +290,6 @@
   "openNoReason_one": "理由の記録なし{{formattedCount}}件",
   "openNoReason_other": "理由の記録なし{{formattedCount}}件",
   "nothingChanged": "解除または変更されたアクセス権はありません。",
-  "noneKept": "変更なしで維持されたアカウントはありません。"
+  "noneKept": "変更なしで維持されたアカウントはありません。",
+  "recordedByPerson": "記録者: {{person}}"
 }
