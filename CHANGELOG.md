@@ -12,6 +12,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   every conclusion that is management's to make, and cannot be approved while a mark is left, when records changed since
   the text was written, or before its period is over. Download it as Word or PDF, and keep the signed file as an evidence
   document that retention does not delete. Upgrade applies migration `0586_soc2_documents`.
+- Changing the server address of a connector asks for its token or key again: the saved one is kept only for the
+  address it was entered for.
+- A file attached to an answer in an open audit is no longer deleted when its retention period ends.
+- Offboarding no longer counts an account as removed when a later run finds it active again.
+- The answer to a data subject request and a breach notice can no longer be dated in the future.
 - Backups work again on a server where retention or an erasure has deleted an uploaded file: the backup script no
   longer expects the deleted file. It now also checks that training materials, redacted copies and signed files are
   in the backup.

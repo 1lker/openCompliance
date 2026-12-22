@@ -33129,7 +33129,7 @@
             }
           },
           "400": {
-            "description": "A value is empty, too long or not one line, or the request is malformed",
+            "description": "A value is empty, too long or not one line, the server address changed without its secret, or the request is malformed",
             "content": {
               "application/json": {
                 "schema": {
@@ -40967,7 +40967,7 @@
             }
           },
           "400": {
-            "description": "Invalid response date or missing refusal reason",
+            "description": "Response date before the receipt or after today, or missing refusal reason",
             "content": {
               "application/json": {
                 "schema": {
@@ -137372,6 +137372,7 @@
           "connector_repository_not_selected",
           "connector_scope_changed",
           "connector_scope_set_by_repository_selection",
+          "connector_secret_required",
           "connector_setting_set_by_environment",
           "connector_unavailable",
           "control_already_linked",

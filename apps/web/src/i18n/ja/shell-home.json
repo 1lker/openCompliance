@@ -457,6 +457,7 @@
     "everyCheckPasses": "すべてのチェックに合格",
     "checks": "チェック",
     "checked": "チェック済み",
+    "oldestResult": "最も古い結果",
     "openEvidence": "証拠を開く",
     "frameworkCountsLoaded": "フレームワークの件数を読み込みました",
     "frameworkCountsNotAvailable": "フレームワークの件数を取得できません",
@@ -2037,5 +2038,6 @@
     "stay": "サインインしたままにする"
   },
   "showMoreRows": "さらに{{value}}件を表示",
-  "stepLate": "遅延"
+  "stepLate": "遅延",
+  "rowDetails": "詳細"
 }

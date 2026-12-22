@@ -2120,7 +2120,7 @@ pub async fn update_workflow(
             return Err(invalid());
         }
         validate_date(notified_on)?;
-        if notified_on < locked.received_on {
+        if notified_on < locked.received_on || notified_on > today_utc(connection).await? {
             return Err(invalid());
         }
     }
@@ -2552,7 +2552,9 @@ pub async fn record_response(
     if has_open_tasks {
         return Err(conflict(ErrorCode::DsrOpenRemediationTasks));
     }
-    if params.responded_on < locked.received_on {
+    // An answer given on a later day would close the request, on time, before anyone answered it.
+    let today = today_utc(connection).await?;
+    if params.responded_on < locked.received_on || params.responded_on > today {
         return Err(invalid_code(ErrorCode::InvalidResponseDate));
     }
     if params.outcome == DsrOutcome::Refused && params.refusal_reason.is_none() {
@@ -2574,12 +2576,11 @@ pub async fn record_response(
             return Err(invalid());
         }
         validate_date(notified_on)?;
-        if notified_on < locked.received_on {
+        if notified_on < locked.received_on || notified_on > today {
             return Err(invalid());
         }
     }
     let paused = completed_pause_days(connection, &member.workspace_id, dsr_id).await?;
-    let today = today_utc(connection).await?;
     let (effective_due_on, _) = compute_effective_due_on(
         locked.initial_due_on,
         locked.extended_due_on,

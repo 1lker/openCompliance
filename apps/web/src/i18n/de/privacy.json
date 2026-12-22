@@ -1263,6 +1263,7 @@
     "invalidMonths": "Die Frist kann um 1 oder 2 Kalendermonate verlängert werden.",
     "alreadyExtended": "Für diese Anfrage ist bereits eine Verlängerung erfasst.",
     "responseBeforeReceipt": "Das Antwortdatum darf nicht vor dem Eingangsdatum liegen.",
+    "dateAfterToday": "Das Datum darf nicht nach dem heutigen Tag liegen (UTC).",
     "resumeFirst": "Setzen Sie zuerst den für die Identitätsprüfung ausgesetzten Fristlauf fort.",
     "alreadyClosed": "Diese Anfrage ist bereits geschlossen.",
     "onlyClosed": "Nur geschlossene Anfragen können anonymisiert werden.",

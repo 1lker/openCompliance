@@ -460,6 +460,7 @@
     "everyCheckPasses": "Todas as verificações passaram",
     "checks": "Verificações",
     "checked": "Verificado",
+    "oldestResult": "Resultado mais antigo",
     "openEvidence": "Abrir Evidências",
     "frameworkCountsLoaded": "Contagens dos referenciais carregadas",
     "frameworkCountsNotAvailable": "Contagens dos referenciais indisponíveis",
@@ -2077,5 +2078,6 @@
     "stay": "Continuar conectado"
   },
   "showMoreRows": "Mostrar mais {{value}}",
-  "stepLate": "Atrasada"
+  "stepLate": "Atrasada",
+  "rowDetails": "Detalhes"
 }
