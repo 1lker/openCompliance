@@ -1,4 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
+import { Text } from "@astryxdesign/core/Text";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -10,7 +11,7 @@ import { DateField, toDateValue } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { FieldPair, FormSection } from "../ui/forms/FormSection";
-import { PageFailure, PhasePlan, type PlanPhase } from "../ui/layout";
+import { PageFailure, PhasePlan, TightStack, type PlanPhase } from "../ui/layout";
 import type { OutcomeStep } from "../ui/layout/OutcomePanel";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { Region } from "../ui/Region";
@@ -236,8 +237,8 @@ export function useEngagementPlan(access: WorkspaceAccess, engagement: AuditEnga
 const STEP_STATES = { done: "done", in_progress: "now", late: "late", upcoming: "todo", no_requests: "todo" } as const;
 
 /**
- * The plan as the steps of the record's outcome panel: each phase with the day that matters to it, its first while it
- * is ahead and its last otherwise, and what it waits for. `targetOf` says where the work of a phase is.
+ * The plan as the steps of the record's outcome panel: each phase with its first and last day, its status in the same
+ * form as in the whole plan, and what it waits for. `targetOf` says where the work of a phase is.
  */
 export function planOutcomeSteps(
   plan: EngagementPhases,
@@ -245,20 +246,18 @@ export function planOutcomeSteps(
   targetOf: (kind: PhaseKind) => OutcomeStep["target"],
 ): OutcomeStep[] {
   return plan.phases.map((phase) => {
-    const days = Math.abs(phaseDays(phase, plan.today));
     const waits = plan.open ? phaseNote(phase, Boolean(engagement.releasedAt)) : undefined;
     return {
       key: phase.kind,
       label: phaseName(phase.kind, engagement.assuranceType),
       state: STEP_STATES[phase.status],
-      date: phase.status === "upcoming" ? phase.startsOn : phase.endsOn,
-      note: !plan.open ? (phase.status === "done" ? undefined : translate("plan.notDone"))
-        : phase.status === "late" ? translate("plan.late", { count: days, value: inlineCount(days) })
-          : phase.status === "no_requests" ? translate("plan.noRequests")
-            : phase.status === "upcoming" ? (days === 0 ? translate("plan.startsToday") : translate("plan.startsIn", { count: days, value: inlineCount(days) }))
-              : phase.status === "in_progress"
-                ? waits ?? (days === 0 ? translate("plan.endsToday") : translate("plan.left", { count: days, value: inlineCount(days) }))
-                : undefined,
+      note: (
+        <TightStack>
+          <Text type="supporting" color="secondary"><PhaseRange phase={phase} /></Text>
+          <PhaseStatusText state={phase.status} days={phaseDays(phase, plan.today)} isRunning={plan.open} />
+          {waits && <Text type="supporting" color="secondary">{waits}</Text>}
+        </TightStack>
+      ),
       target: targetOf(phase.kind),
     };
   });
