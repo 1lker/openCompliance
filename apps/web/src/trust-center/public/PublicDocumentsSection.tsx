@@ -1,11 +1,10 @@
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
-import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { formatBytes } from "../../evidence-documents/transport";
 import { DateText } from "../../ui/DateText";
 import { FileText, Files, Lock } from "lucide-react";
-import { EmptyState, InlineFact, InlineFacts, ItemLines, PublicDocumentRow, PublicPanel, PublicRows, PublicSection } from "../../ui/layout";
+import { EmptyState, InlineFact, InlineFacts, ItemLines, PublicDocumentRow, PublicDownload, PublicRows, PublicSection } from "../../ui/layout";
 import { PUBLIC_SECTIONS } from "./sections";
 import { WrittenText } from "../../ui/WrittenText";
 import type { PublicTrustCenterDocument } from "./types";
@@ -39,16 +38,18 @@ export function PublicDocumentsSection({
       {documents.length === 0 ? (
         <EmptyState placement="region" variant="first-use" hint={t("visitor.hint")}>{t("visitor.empty")}</EmptyState>
       ) : (
-        <PublicPanel>
           <PublicRows aria-label={t("documents.title")}>
           {documents.map((doc) => (
             <PublicDocumentRow
               key={doc.id}
               icon={doc.access === "on_request" ? <Lock size={18} /> : <FileText size={18} />}
               action={doc.downloadPath ? (
-                <Link href={doc.downloadPath} download={doc.fileName} aria-label={t("downloadTitle", { title: doc.title })}>
-                  {t("download")}
-                </Link>
+                <PublicDownload
+                  href={doc.downloadPath}
+                  fileName={doc.fileName}
+                  label={t("download")}
+                  aria-label={t("downloadTitle", { title: doc.title })}
+                />
               ) : (
                 <Button
                   label={t("visitor.ask")}
@@ -73,7 +74,6 @@ export function PublicDocumentsSection({
             </PublicDocumentRow>
           ))}
           </PublicRows>
-        </PublicPanel>
       )}
     </PublicSection>
   );

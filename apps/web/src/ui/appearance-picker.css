@@ -150,7 +150,7 @@
 .oc-design-thumb {
   flex-direction: column;
   border: var(--border-width) solid var(--color-border);
-  background: var(--color-background-body, var(--color-background-surface));
+  background: var(--color-background-surface);
 }
 
 .oc-design-thumb-bar {
@@ -159,8 +159,6 @@
   align-items: center;
   justify-content: space-between;
   padding: var(--spacing-1) var(--spacing-1-5);
-  border-block-end: var(--border-width) solid var(--color-border);
-  background: var(--color-background-surface);
 }
 
 .oc-design-thumb-bar i {
@@ -209,9 +207,8 @@
   flex-direction: column;
   gap: var(--spacing-0-5);
   min-block-size: 0;
-  border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-inner);
-  background: var(--color-background-surface);
+  background: var(--oc-gray-a3);
 }
 
 .oc-design-thumb-body {
@@ -232,13 +229,15 @@
   margin-block-end: var(--spacing-0-5);
 }
 
-/* Sidebar: a tinted introduction, then the list of sections beside them. */
+/* Sidebar: the introduction on a tinted panel, then the list of sections beside them. */
 .oc-design-thumb-band {
   display: flex;
   flex: none;
   flex-direction: column;
   gap: var(--spacing-0-5);
+  margin-inline: var(--spacing-1);
   padding: var(--spacing-1-5);
+  border-radius: var(--radius-inner);
   background: color-mix(in srgb, var(--oc-thumb-accent) 12%, transparent);
 }
 

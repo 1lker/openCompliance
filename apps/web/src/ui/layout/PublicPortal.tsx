@@ -1,16 +1,17 @@
+import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ProductGlyph } from "./BrandMark";
 import { Page } from "./Page";
-import { PORTAL_MAIN_ID, PublicBrand, SkipToContent } from "./StandalonePage";
+import { PORTAL_MAIN_ID, PublicBrand, SkipToContent, usePageScrolled } from "./StandalonePage";
 import "../ui.css";
 import "./public-portal.css";
 
 /**
  * How a public Trust Center is laid out. The organisation picks one; all three show the same sections.
  * - `classic`: one reading column under a top bar that links to the sections.
- * - `sidebar`: the sections beside a list of them that stays in view, under a tinted intro.
+ * - `sidebar`: the sections beside a list of them that stays in view, under an introduction on a tinted panel.
  * - `grid`: every section a card on a grid, the introduction beside the frameworks.
  */
 export const PUBLIC_DESIGNS = ["classic", "sidebar", "grid"] as const;
@@ -89,6 +90,7 @@ function SectionNav({ nav, label, current, withCounts }: {
  */
 export function PublicPortalFrame({
   design,
+  isAccented = false,
   logo,
   name,
   tagline,
@@ -105,6 +107,8 @@ export function PublicPortalFrame({
   children,
 }: {
   design: PublicDesign;
+  /** The organisation chose an accent, so the sidebar design's introduction stands on a tint of it. */
+  isAccented?: boolean;
   /** The organisation's logo and its name; it takes the product name's place in the top bar. */
   logo?: { src: string; name: string };
   /** The organisation's name, shown in the top bar while it has no logo. */
@@ -132,6 +136,7 @@ export function PublicPortalFrame({
 }) {
   const { t } = useTranslation("trust-visitor");
   const current = useCurrentSection(nav);
+  const scrolled = usePageScrolled();
   const hasNav = nav !== undefined && nav.length > 0;
   const intro = (
     <div className="oc-portal-lede">
@@ -146,7 +151,7 @@ export function PublicPortalFrame({
   return (
     <Page type="portal" design={design}>
       <SkipToContent targetId={PORTAL_MAIN_ID} label={t("nav.skipToContent")} />
-      <header role="banner" className="oc-portal-bar">
+      <header role="banner" className="oc-portal-bar" data-scrolled={scrolled || undefined}>
         <div className="oc-portal-bar-inner">
           <PublicBrand logo={logo} name={name} tagline={tagline} />
           {hasNav && design !== "sidebar" && <SectionNav nav={nav} label={navLabel} current={current} withCounts={false} />}
@@ -158,7 +163,7 @@ export function PublicPortalFrame({
       </header>
       <main role="main" className="oc-portal-main" id={PORTAL_MAIN_ID} tabIndex={-1}>
         {design !== "grid" && (
-          <div className="oc-portal-hero">
+          <div className="oc-portal-hero" data-accented={isAccented || undefined}>
             <div className="oc-portal-column">{intro}</div>
           </div>
         )}
@@ -228,11 +233,6 @@ export function PublicMetaItem({ icon, children }: { icon: ReactNode; children: 
   );
 }
 
-/** A section's content in one hairline frame on the surface: a list of rows, a timeline. */
-export function PublicPanel({ children }: { children?: ReactNode }) {
-  return <div className="oc-portal-panel">{children}</div>;
-}
-
 /** The framework tiles: as many to a row as fit, one to a row on a phone. */
 export function PublicTileGrid({ "aria-label": ariaLabel, children }: { "aria-label": string; children?: ReactNode }) {
   return <ul className="oc-portal-tiles" aria-label={ariaLabel}>{children}</ul>;
@@ -269,7 +269,7 @@ export function PublicCardGrid({ "aria-label": ariaLabel, children }: { "aria-la
 
 /**
  * One statement the organisation makes about itself: an icon tile, an optional small label saying what it is about,
- * a title and a few lines under it. A card in the classic design, a row in the sidebar design, a list item in the grid.
+ * a title and a few lines under it. Beside its group's name in the classic design, a row in the sidebar design, a list item in the grid.
  */
 export function PublicCard({ icon, label, title, children }: {
   icon: ReactNode;
@@ -304,7 +304,7 @@ export function PublicCardGroup({ title, children }: { title?: ReactNode; childr
   );
 }
 
-/** The rows of a document list: a list with a hairline between rows, inside a `PublicPanel`. */
+/** The rows of a document list: a list, its rows told apart by the space between them. */
 export function PublicRows({ "aria-label": ariaLabel, children }: { "aria-label": string; children?: ReactNode }) {
   return <ul className="oc-portal-rows" aria-label={ariaLabel}>{children}</ul>;
 }
@@ -323,7 +323,33 @@ export function PublicDocumentRow({ icon, children, action }: { icon: ReactNode;
   );
 }
 
-/** The subprocessors: short rows, two or three to a line where there is room, inside a `PublicPanel`. */
+/**
+ * Saves one published file under its own name. It is the row's one action, so it is drawn as the button `Request` is on
+ * the rows beside it.
+ */
+export function PublicDownload({ href, fileName, label, "aria-label": ariaLabel }: {
+  href: string;
+  /** Left out, the file keeps the name the server gives it. */
+  fileName?: string;
+  label: string;
+  "aria-label"?: string;
+}) {
+  // Astryx's Button types only a button's attributes; with an `href` it renders an anchor and passes `download` to it.
+  const file: object = { download: fileName ?? true };
+  return <Button variant="secondary" label={label} aria-label={ariaLabel} href={href} {...file} />;
+}
+
+/** Terms to accept before the documents open: the text on the soft surface, then the fields that sign it at a form's width. */
+export function PublicAgreement({ text, children }: { text: ReactNode; children: ReactNode }) {
+  return (
+    <>
+      <div className="oc-portal-terms">{text}</div>
+      <div className="oc-portal-sign">{children}</div>
+    </>
+  );
+}
+
+/** The subprocessors: short rows, two or three to a line where there is room. */
 export function PublicVendorList({ "aria-label": ariaLabel, children }: { "aria-label": string; children?: ReactNode }) {
   return <ul className="oc-portal-vendors" aria-label={ariaLabel}>{children}</ul>;
 }

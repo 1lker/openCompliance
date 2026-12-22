@@ -27,6 +27,9 @@ import { useVisitorLanguage, VisitorLanguageMenu } from "./VisitorLanguageMenu";
 import { VisitorRequestForm, type VisitorRequest } from "./VisitorRequestForm";
 
 
+/** The title the server gives a Trust Center whose organisation has not named it. */
+const DEFAULT_TITLE = "Trust Center";
+
 /** Anonymous public Trust Center page presenting published documents and optional subprocessor list. */
 export function PublicTrustCenterPage({
   state,
@@ -86,6 +89,8 @@ export function PublicTrustCenterPage({
 
   const { data } = state;
   const summary = data.summary?.trim() || null;
+  // Until the organisation names itself its title is the page's own name, which the bar then says once.
+  const namesThePage = [DEFAULT_TITLE, t("trustCenter")].includes(data.title.trim());
   const showsUpdates = data.updates.length > 0 || data.emailEnabled;
   const showsSubprocessors = data.subprocessorsEnabled && data.subprocessors.length > 0;
   const nav: PublicNavItem[] = [
@@ -100,9 +105,10 @@ export function PublicTrustCenterPage({
   return (
     <PublicPortalShell
       design={data.design}
+      isAccented={data.brandAccent !== null}
       logo={data.logoUrl ? { src: data.logoUrl, name: data.title } : undefined}
       name={data.title}
-      tagline={t("trustCenter")}
+      tagline={namesThePage ? undefined : t("trustCenter")}
       nav={nav.length > 1 ? nav : undefined}
       navLabel={t("nav.label")}
       languageMenu={languageMenu}
