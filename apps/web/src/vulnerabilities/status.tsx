@@ -12,14 +12,12 @@ import {
   severityLabels,
   severityScaleLabels,
   statusLabels,
-  timelinessLabels,
 } from "./labels";
 import type {
   FalsePositiveProposalState,
   Vulnerability,
   VulnerabilityAcceptanceState,
   VulnerabilityStatus,
-  VulnerabilityTimeliness,
 } from "./types";
 
 const STATUS_FORMS: Record<VulnerabilityStatus, Exclude<StatusForm, "badge">> = {
@@ -37,37 +35,6 @@ export function VulnerabilityStatusText({ status }: { status: VulnerabilityStatu
   return form === "plain"
     ? <StatusMark form="plain" label={statusLabels[status]} />
     : <StatusMark form={form} label={statusLabels[status]} />;
-}
-
-/**
- * Timeliness / SLA outcome kept strictly distinct between On time, Late, and Open past due
- * (IAN-121: "States on time, late and open past due are separate and late stays late.").
- */
-export function VulnerabilityTimelinessText({
-  timeliness,
-  everClosedLate = false,
-}: {
-  timeliness: VulnerabilityTimeliness;
-  everClosedLate?: boolean;
-}) {
-  const { t } = useTranslation("security-operations");
-  const detail = everClosedLate && timeliness !== "late" ? t("vulnerabilities.previouslyClosedLate") : undefined;
-  switch (timeliness) {
-    case "within_deadline":
-      return <StatusMark form="plain" label={timelinessLabels.within_deadline} detail={detail} />;
-    case "due_soon":
-      return <StatusMark form="plain" label={timelinessLabels.due_soon} detail={detail} />;
-    case "open_past_due":
-      return <StatusMark form="attention" label={timelinessLabels.open_past_due} detail={detail} />;
-    case "on_time":
-      return <StatusMark form="done" label={timelinessLabels.on_time} detail={detail} />;
-    case "late":
-      return <StatusMark form="attention" label={timelinessLabels.late} />;
-    case "accepted":
-      return <StatusMark form="plain" label={timelinessLabels.accepted} detail={detail} />;
-    case "false_positive":
-      return <StatusMark form="plain" label={timelinessLabels.false_positive} detail={detail} />;
-  }
 }
 
 /**

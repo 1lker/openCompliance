@@ -14,7 +14,6 @@ export type RemediationCheckRef = Pick<
 >;
 export type RemediationTask = components["schemas"]["Task"];
 export type RemediationHistoryEntry = components["schemas"]["HistoryEntry"];
-export type RemediationHistoryKind = components["schemas"]["HistoryKind"];
 export type VerifiedProof = components["schemas"]["VerifiedProof"];
 export type AssignRemediationRequest = components["schemas"]["AssignRequest"];
 export type VerifyRemediationRequest = components["schemas"]["VerifyRequest"];
@@ -24,18 +23,6 @@ export type ScheduleSummary = components["schemas"]["ScheduleResponse"];
 
 export type RemediationDisplayStatus = "unassigned" | "open" | "verified";
 export type RunsFetchErrorKind = "timeout" | "error" | null;
-
-export interface EligibleFailureCandidate {
-  runId: string;
-  checkId: string;
-  observedAt: string;
-  dueAt: string;
-  windowFrom: string;
-  windowUntil: string;
-  ruleVersion: string;
-  title?: string;
-  repository?: string;
-}
 
 export interface EligibleProofCandidate {
   runId: string;
@@ -113,10 +100,3 @@ export type CheckLoadState =
   | { kind: "denied" }
   | { kind: "error"; timedOut: boolean }
   | CheckRemediationReadyState;
-
-export type OverviewLoadState =
-  | { kind: "loading" }
-  | { kind: "unavailable" }
-  | { kind: "denied" }
-  | { kind: "error"; timedOut: boolean }
-  | { kind: "ready"; page: RemediationPage; older: boolean };

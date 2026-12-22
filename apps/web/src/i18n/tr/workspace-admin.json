@@ -1818,6 +1818,7 @@
     "accessReviewLeft_one": "{{value}} hesap kaldı",
     "accessReviewLeft_other": "{{value}} hesap kaldı",
     "accessReviewReady": "Onaya hazır",
+    "accessReviewNoSigner": "Onay için başka bir yönetici gerekiyor",
     "overdueAcknowledgements": "{{value}} gecikmiş teyit",
     "auditRequestsUnassigned_one": "{{value}} istek atanmayı bekliyor",
     "auditRequestsUnassigned_other": "{{value}} istek atanmayı bekliyor",

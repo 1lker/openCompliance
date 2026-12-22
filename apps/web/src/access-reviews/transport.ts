@@ -13,6 +13,8 @@ export type AccessReviewSource = components["schemas"]["AccessReviewSource"];
 export type AccessDecision = components["schemas"]["AccessDecision"];
 export type AccessReviewAccountState = components["schemas"]["AccessReviewAccountState"];
 export type PastedAccount = components["schemas"]["PastedAccount"];
+export type AccessReviewSchedule = components["schemas"]["AccessReviewSchedule"];
+export type EvidenceInterval = components["schemas"]["EvidenceInterval"];
 type StartBody = components["schemas"]["StartAccessReview"];
 type DecisionBody = components["schemas"]["RecordAccessDecision"];
 type RemovalBody = components["schemas"]["RecordAccessRemoval"];
@@ -21,8 +23,11 @@ export type AccessReviewPage = { items: AccessReview[]; nextBefore: string | nul
 export type AccessReviewDetail = {
   review: AccessReview;
   accounts: AccessReviewAccount[];
+  /** Whether `accounts` is the whole list, not only the part the viewer reviews. */
+  allAccounts: boolean;
   canDecide: boolean;
   canSignOff: boolean;
+  lacksSigner: boolean;
 };
 export type NewAccessReview = Omit<StartBody, "workspaceId" | "memberId" | "requestId">;
 
@@ -31,6 +36,8 @@ const STATUSES = ["in_review", "completed"] as const satisfies readonly AccessRe
 const SOURCES = ["workspace_members", "pasted_list", "csv", "connected"] as const satisfies readonly AccessReviewSource[];
 const DECISIONS = ["keep", "change", "revoke"] as const satisfies readonly AccessDecision[];
 const ACCOUNT_STATES = ["to_decide", "kept", "changed", "removal_open", "removed"] as const satisfies readonly AccessReviewAccountState[];
+
+export const INTERVALS = ["monthly", "quarterly", "half_yearly", "yearly"] as const satisfies readonly EvidenceInterval[];
 
 function isId(value: unknown): value is string {
   return typeof value === "string" && /^[1-9][0-9]{0,18}$/.test(value);
@@ -48,6 +55,14 @@ function isOptionalPerson(value: unknown): boolean {
   return value === undefined || value === null || isPerson(value);
 }
 
+function isSystemReviewers(value: unknown): value is AccessReview["systemReviewers"] {
+  return Array.isArray(value) && value.every((item) => isRecord(item) && isNonBlankString(item.provider) && isPerson(item.reviewer));
+}
+
+function isRepeat(value: unknown): value is NonNullable<AccessReview["repeat"]> {
+  return isRecord(value) && isOneOf(INTERVALS, value.interval) && isControlDate(value.nextOn);
+}
+
 function isAccessReview(value: unknown): value is AccessReview {
   return isRecord(value) && isId(value.id) && isNonBlankString(value.systemName)
     && isOneOf(SOURCES, value.source) && isOptional(value.sourceNote, isNonBlankString)
@@ -61,7 +76,8 @@ function isAccessReview(value: unknown): value is AccessReview {
     && isNonNegativeSafeInteger(value.openChangeCount) && value.openChangeCount <= value.decidedCount
     && isNonNegativeSafeInteger(value.revokedCount) && isNonNegativeSafeInteger(value.openRemovalCount)
     && value.decidedCount <= value.accountCount && value.revokedCount <= value.decidedCount
-    && value.openRemovalCount <= value.revokedCount && typeof value.overdue === "boolean";
+    && value.openRemovalCount <= value.revokedCount && typeof value.overdue === "boolean"
+    && isSystemReviewers(value.systemReviewers) && isOptional(value.repeat, isRepeat);
 }
 
 const GRANT_KINDS = ["control", "request", "rule"] as const;
@@ -103,12 +119,12 @@ function isAccessReviewAccount(value: unknown): value is AccessReviewAccount {
 }
 
 function decodeDetail(payload: Record<string, unknown>): AccessReviewDetail {
-  const { review, accounts, canDecide, canSignOff } = payload;
+  const { review, accounts, allAccounts, canDecide, canSignOff, lacksSigner } = payload;
   if (!isAccessReview(review) || !Array.isArray(accounts) || !accounts.every(isAccessReviewAccount)
-    || typeof canDecide !== "boolean" || typeof canSignOff !== "boolean") {
+    || typeof allAccounts !== "boolean" || typeof canDecide !== "boolean" || typeof canSignOff !== "boolean" || typeof lacksSigner !== "boolean") {
     throw new Error("Invalid access review");
   }
-  return { review, accounts, canDecide, canSignOff };
+  return { review, accounts, allAccounts, canDecide, canSignOff, lacksSigner };
 }
 
 type System = components["schemas"]["AccountSource"];
@@ -183,6 +199,37 @@ export function exportAccessReview(access: WorkspaceAccess, reviewId: string, si
 
 export function signOffAccessReview(access: WorkspaceAccess, reviewId: string, confirmedKeepIds: string[], signal: AbortSignal): Promise<AccessReviewDetail> {
   return post(access, `${reviewsPath}/${encodeURIComponent(reviewId)}/sign-off`, { confirmedKeepIds }, signal);
+}
+
+const schedulesPath = `${reviewsPath}/schedules`;
+
+function isSchedule(value: unknown): value is AccessReviewSchedule {
+  return isRecord(value) && isId(value.id) && isNonBlankString(value.systemName)
+    && isOneOf(["workspace_members", "connected"], value.source)
+    && Array.isArray(value.providers) && value.providers.every(isNonBlankString)
+    && isPerson(value.reviewer) && isSystemReviewers(value.systemReviewers)
+    && isOneOf(INTERVALS, value.interval) && isControlDate(value.nextOn) && isNonNegativeSafeInteger(value.dueDays)
+    && Array.isArray(value.failedProviders) && value.failedProviders.every(isNonBlankString);
+}
+
+function decodeSchedules({ schedules }: Record<string, unknown>): AccessReviewSchedule[] {
+  if (!Array.isArray(schedules) || !schedules.every(isSchedule)) throw new Error("Invalid access review schedules");
+  return schedules;
+}
+
+/** The access reviews that repeat, the next to start first. */
+export async function listAccessReviewSchedules(access: WorkspaceAccess, signal: AbortSignal): Promise<AccessReviewSchedule[]> {
+  return decodeSchedules(await requestControlPayload(schedulesPath, access, { signal }));
+}
+
+/** Stops a review from repeating and answers with the ones that still do. */
+export async function stopAccessReviewSchedule(access: WorkspaceAccess, id: string, signal: AbortSignal): Promise<AccessReviewSchedule[]> {
+  return decodeSchedules(await requestControlPayload(`${schedulesPath}/${encodeURIComponent(id)}/stop`, access, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId }),
+    signal,
+  }));
 }
 
 /**

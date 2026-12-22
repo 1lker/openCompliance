@@ -13,11 +13,6 @@ export function connectorTables(page: Page): Locator {
   return page.getByRole("table", { name: /^(Connectors|Needs attention|Finish connecting|Connected|Not connected)$/ });
 }
 
-/** The list's connector rows, without the header row of each table. */
-export function connectorRows(page: Page): Locator {
-  return connectorTables(page).getByRole("row").filter({ has: page.getByRole("cell") });
-}
-
 /** The button that opens and folds one group of the Connectors list, named by the group and its count. */
 export function connectorGroup(page: Page, group: ConnectorGroup): Locator {
   return page.getByRole("button", { name: new RegExp(`^${group} \\d+$`) });

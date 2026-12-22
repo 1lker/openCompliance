@@ -1,5 +1,5 @@
 import { workspaceHref } from "../routes/paths";
-import type { MigrationCounts, MigrationFindingCategory, SourcePlatform } from "./transport";
+import type { MigrationCounts, SourcePlatform } from "./transport";
 
 export type MigrationLimitSettings = {
   documentStorageAvailable: boolean;
@@ -91,15 +91,6 @@ export const entityTypeKeys: Readonly<Record<string, string>> = {
   "tprm.entity": "migrations.labels.entity.third_party_entity",
   "tprm.entityassessment": "migrations.labels.entity.third_party_assessment",
   "tprm.solution": "migrations.labels.entity.third_party_solution",
-};
-
-export const categoryKeys: Readonly<Record<MigrationFindingCategory, string>> = {
-  missing_link: "migrations.labels.category.missing_link",
-  unsupported_field: "migrations.labels.category.unsupported_field",
-  unsupported_entity: "migrations.labels.category.unsupported_entity",
-  outside_period: "migrations.labels.category.outside_period",
-  validation_rejected: "migrations.labels.category.validation_rejected",
-  no_inferred_pass: "migrations.labels.category.no_inferred_pass",
 };
 
 export const FRAMEWORK_SLUGS: ReadonlyArray<[RegExp, string]> = [

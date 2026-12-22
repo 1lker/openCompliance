@@ -147,10 +147,6 @@ export function isActivityRecordType(value: string): value is ActivityRecordType
   return recordTypeMap.has(value);
 }
 
-export function activityRecordTypeLabel(value: ActivityRecordType): string {
-  return translate(`activityRecords.${value}.label`);
-}
-
 export function activityRecordTypeSingular(value: ActivityRecordType): string {
   return translate(`activityRecords.${value}.singular`);
 }

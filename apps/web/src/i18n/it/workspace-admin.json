@@ -1856,6 +1856,7 @@
     "accessReviewLeft_other": "{{value}} account rimasti",
     "accessReviewLeft_many": "{{value}} account rimasti",
     "accessReviewReady": "Pronto per la convalida",
+    "accessReviewNoSigner": "Serve un altro responsabile per la convalida",
     "overdueAcknowledgements": "{{value}} in ritardo",
     "auditRequestsUnassigned_one": "{{value}} richiesta da assegnare",
     "auditRequestsUnassigned_other": "{{value}} richieste da assegnare",

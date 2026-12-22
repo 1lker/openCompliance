@@ -217,6 +217,7 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
         placeholder={t("searchByName")}
         type="search"
         enterKeyHint="search"
+        startIcon="search"
         value={searchBox.draft}
         onChange={searchBox.onChange}
         onKeyDown={searchBox.onKeyDown}

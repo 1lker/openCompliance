@@ -643,5 +643,3 @@ export function ChangeRecordFormDrawer({
     </FormDrawer>
   );
 }
-
-export default ChangeRecordFormDrawer;

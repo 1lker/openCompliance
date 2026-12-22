@@ -21,7 +21,7 @@ export async function readAvailability(signal: AbortSignal) {
   return isRecord(value) && value.enabled === true;
 }
 
-function isSource(value: unknown): value is Source {
+export function isDraftingSource(value: unknown): value is Source {
   return isRecord(value) && typeof value.kind === "string" && typeof value.id === "string"
     && typeof value.title === "string" && (value.revision == null || Number.isSafeInteger(value.revision));
 }
@@ -34,7 +34,7 @@ export async function requestDraft(access: WorkspaceAccess, input: DraftInput, s
     body: JSON.stringify(input),
     signal: withRequestTimeout(signal, DRAFTING_TIMEOUT_MS),
   });
-  if (typeof text !== "string" || !text.trim() || !Array.isArray(sources) || !sources.length || !sources.every(isSource)) {
+  if (typeof text !== "string" || !text.trim() || !Array.isArray(sources) || !sources.length || !sources.every(isDraftingSource)) {
     throw new Error("Invalid drafting response");
   }
   return { text, sources };

@@ -328,6 +328,9 @@ fn message_for(
             K::OffboardingOverdue => format!("Offboarding is overdue for {title}"),
             K::AccessReviewAssigned => format!("Access review assigned to you: {title}"),
             K::AccessReviewOverdue => format!("Access review overdue: {title}"),
+            K::AccessReviewNotStarted => {
+                format!("Scheduled access review did not start: {title}")
+            }
             K::AuditRequestAsked => format!("An auditor requested {title}"),
             K::AuditRequestsAdded => format!("An auditor added requests to the audit {title}"),
             K::AuditRequestAnswered => format!("Your audit request {title} was answered"),

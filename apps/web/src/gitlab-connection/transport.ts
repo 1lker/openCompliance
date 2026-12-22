@@ -29,7 +29,6 @@ export type GitlabRunSummary = Schemas["GitlabRunSummary"];
 export type GitlabRecordedCheck = Schemas["GitlabRecordedCheck"];
 export type GitlabTokenExpiryWarning = Schemas["GitlabTokenExpiryWarning"];
 export type GitlabConnectRequest = Schemas["GitlabConnectRequest"];
-export type GitlabScheduleRequest = Schemas["GitlabScheduleRequest"];
 export type GitlabDecideProjectRequest = Schemas["GitlabDecideProjectRequest"];
 export type GitlabProjectDecisionResponse = Schemas["GitlabProjectDecisionResponse"];
 export type GitlabRetrospectiveApprovalRequest = Schemas["GitlabRetrospectiveApprovalRequest"];

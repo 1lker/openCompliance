@@ -101,13 +101,15 @@ function nextMenuTarget(members: readonly MemberRow[], memberId: string): FocusT
 export default function MembersView({
   access,
   search = "",
-  addRequest,
+  addRequested,
+  onAddHandled,
   onNavigateSearch,
   onAccessChange,
 }: {
   access: WorkspaceAccess;
   search?: string;
-  addRequest: number;
+  addRequested: boolean;
+  onAddHandled: () => void;
   onNavigateSearch?: (search: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
@@ -140,7 +142,6 @@ export default function MembersView({
   activeSearchRef.current = activeSearch;
   const onNavigateSearchRef = useRef(onNavigateSearch);
   onNavigateSearchRef.current = onNavigateSearch;
-  const seenRequest = useRef(addRequest);
   const closeFocusCleanupRef = useRef<(() => void) | null>(null);
   const debounceTimerRef = useRef<number | null>(null);
   const members = vm.directory?.members;
@@ -233,12 +234,12 @@ export default function MembersView({
   }
 
   useEffect(() => {
-    if (addRequest === seenRequest.current) return;
-    seenRequest.current = addRequest;
+    if (!addRequested) return;
+    onAddHandled();
     toast.clearFailures();
     setAddErrorKey("");
     setAdding(true);
-  }, [addRequest]);
+  }, [addRequested, onAddHandled]);
 
   useEffect(() => () => {
     closeFocusCleanupRef.current?.();

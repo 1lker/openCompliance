@@ -632,5 +632,3 @@ function ChangeCsvImportDrawerContent({
     </FormDrawer>
   );
 }
-
-export default ChangeCsvImportDrawer;

@@ -4,7 +4,7 @@ import { identitySetupSteps } from "./identity";
 import type { SetupSteps } from "./types";
 import { workToolsSetupSteps } from "./work-tools";
 
-export type { SetupStep, SetupSteps } from "./types";
+export type { SetupSteps } from "./types";
 
 /**
  * The steps each connector's provider asks for before its Connect form can be filled in: what to create, which

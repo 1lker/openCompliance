@@ -34,7 +34,7 @@ function InlineCopy({
   const copyLabel = t("inlineCopy.action", { label });
   const { copy, isCopied } = useClipboard({ announce: announce ?? t("inlineCopy.announcement", { label }) });
   return (
-    <HStack as="span" gap={1} vAlign="center" className={className}>
+    <HStack as="span" gap={1} vAlign="center" className={className ? `oc-copy-line ${className}` : "oc-copy-line"}>
       {children}
       <IconButton
         label={copyLabel}

@@ -773,6 +773,7 @@
       "hintMicrosoft": "Microsoft, Aralık 2026 sonundan itibaren SMTP için parolayla girişi varsayılan olarak kapatıyor; bir yöneticinin bu posta kutusu için SMTP AUTH'u açması gerekir.",
       "hintSes": "AWS erişim anahtarlarınızı değil, SES konsolundaki SMTP kimlik bilgilerini kullanın."
     },
+    "accessReviewNotStarted": "Planlanan erişim incelemesi başlamadı",
     "auditRequestAsked": "Denetim isteği",
     "auditRequestsAdded": "Denetim istekleri eklendi",
     "auditRequestAnswered": "Denetim isteği yanıtlandı",
@@ -1913,6 +1914,7 @@
     "access_review_assigned": "Erişim incelemesi size atandı: {{title}}",
     "access_review_overdue": "Erişim incelemesi gecikti: {{title}}",
     "work_digest": "İş özetiniz: {{title}}",
+    "access_review_not_started": "Planlanan erişim incelemesi başlamadı: {{title}}",
     "audit_request_asked": "Denetçi bir istekte bulundu: {{title}}",
     "audit_requests_added": "Denetçi bu denetime istek ekledi: {{title}}",
     "audit_request_answered": "Denetim isteğiniz yanıtlandı: {{title}}",

@@ -1856,6 +1856,7 @@
     "accessReviewLeft_other": "{{value}} comptes restants",
     "accessReviewLeft_many": "{{value}} comptes restants",
     "accessReviewReady": "Prête à valider",
+    "accessReviewNoSigner": "Un autre responsable doit valider",
     "overdueAcknowledgements": "{{value}} en retard",
     "auditRequestsUnassigned_one": "{{value}} demande à attribuer",
     "auditRequestsUnassigned_other": "{{value}} demandes à attribuer",

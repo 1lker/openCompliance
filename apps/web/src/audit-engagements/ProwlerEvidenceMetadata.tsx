@@ -5,7 +5,6 @@ import { Text } from "@astryxdesign/core/Text";
 import type { Check } from "../api";
 import {
   parsePinnedProwlerCheck,
-  type ParsedPinnedProwlerCheck,
   type ProwlerEvidence,
 } from "../controls/prowlerEvidenceTransport";
 import { MemberPerson } from "../people/useMemberPeople";
@@ -19,7 +18,7 @@ import { PeriodAnswerText } from "./EngagementStates";
 import type { RecordPeriod } from "./types";
 import { TextLink } from "../ui/layout/TextLink";
 
-export { parsePinnedProwlerCheck, type ParsedPinnedProwlerCheck };
+export { parsePinnedProwlerCheck };
 
 export function PinnedProwlerCheckMetadata({
   check,

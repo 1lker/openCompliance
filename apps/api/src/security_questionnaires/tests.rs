@@ -147,18 +147,75 @@ async fn another_workspaces_questionnaire_reads_exactly_like_no_questionnaire() 
         assert_eq!((status, body), (missing_status, missing_body));
     }
     let session = json!({"workspaceId": ours, "memberId": "op"});
-    let path = format!("/api/security-questionnaires/{id}/suggestions");
-    let (status, body, _) = raw(&app, Method::POST, &path, &op, Some(session.clone())).await;
-    let (missing_status, missing_body, _) = raw(
+    let mut draft = session.clone();
+    draft["revision"] = json!(1);
+    for (path, payload) in [("suggestions", &session), ("questions/1/draft", &draft)] {
+        let of = |id: &str| format!("/api/security-questionnaires/{id}/{path}");
+        let (status, body, _) = raw(&app, Method::POST, &of(id), &op, Some(payload.clone())).await;
+        let (missing_status, missing_body, _) = raw(
+            &app,
+            Method::POST,
+            &of(&missing),
+            &op,
+            Some(payload.clone()),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!((status, body), (missing_status, missing_body));
+    }
+
+    // A question is matched by meaning, across languages, and only against its own workspace.
+    let mut entry = json!({"workspaceId": ours, "memberId": "op", "requestId": "a"});
+    entry["question"] = json!("Müşteri verilerini yedekliyor musunuz?");
+    entry["answer"] = json!("Evet, her gün.");
+    let (status, saved) = call(
         &app,
         Method::POST,
-        &path.replace(id, &missing),
+        "/api/questionnaire-answers",
         &op,
-        Some(session),
+        Some(entry),
     )
     .await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
-    assert_eq!((status, body), (missing_status, missing_body));
+    assert_eq!(status, StatusCode::CREATED, "{saved}");
+    let mut upload = json!({"workspaceId": ours, "memberId": "op", "requestId": "q"});
+    upload["title"] = json!("Review");
+    upload["requester"] = json!("Contoso");
+    upload["file"] = json!(file(
+        "Is customer data backed up?\nAre backups encrypted?\nWho makes the backups?\n"
+    ));
+    let (status, mine) = call(
+        &app,
+        Method::POST,
+        "/api/security-questionnaires",
+        &op,
+        Some(upload),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{mine}");
+    let mine = mine["questionnaire"]["id"].as_str().unwrap();
+    for (cookie, workspace, id, filled) in [(&op, &ours, mine, 1), (&other, &theirs, id, 0)] {
+        let (status, suggested) = call(
+            &app,
+            Method::POST,
+            &format!("/api/security-questionnaires/{id}/suggestions"),
+            cookie,
+            Some(json!({"workspaceId": workspace, "memberId": "op"})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{suggested}");
+        assert_eq!(suggested["filled"], filled, "{suggested}");
+        if filled == 1 {
+            let question = &suggested["questions"][0];
+            assert_eq!(question["state"], "suggested");
+            assert_eq!(question["sourceAnswerId"], saved["answer"]["id"]);
+            assert_eq!(question["matchedTopics"], json!(["backup"]));
+            // The person sees that the answer is not in the customer's language.
+            assert_eq!(question["answerLanguage"], "tr");
+            assert_eq!(suggested["questions"][1]["state"], "open");
+            // The same topic, but the answer does not say who.
+            assert_eq!(suggested["questions"][2]["state"], "open");
+        }
+    }
 }
 
 #[tokio::test]

@@ -773,6 +773,7 @@
       "hintMicrosoft": "Microsoft turns off password sign-in for SMTP by default from the end of December 2026; an administrator has to allow SMTP AUTH for this mailbox.",
       "hintSes": "Use the SMTP credentials from the SES console, not your AWS access keys."
     },
+    "accessReviewNotStarted": "Scheduled access review not started",
     "auditRequestAsked": "Audit request",
     "auditRequestsAdded": "Audit requests added",
     "auditRequestAnswered": "Audit request answered",
@@ -1913,6 +1914,7 @@
     "access_review_assigned": "Access review assigned to you: {{title}}",
     "access_review_overdue": "Access review overdue: {{title}}",
     "work_digest": "Your work digest: {{title}}",
+    "access_review_not_started": "Scheduled access review did not start: {{title}}",
     "audit_request_asked": "An auditor requested {{title}}",
     "audit_requests_added": "An auditor added requests to the audit {{title}}",
     "audit_request_answered": "Your audit request {{title}} was answered",

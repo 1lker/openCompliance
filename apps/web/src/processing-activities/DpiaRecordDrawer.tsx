@@ -165,7 +165,7 @@ function validateRecord(
  * Form drawer for recording a GDPR Art. 35 Data Protection Impact Assessment record
  * once screening marks a DPIA as required.
  */
-export function DpiaRecordDrawer({
+function DpiaRecordDrawer({
   access,
   isOpen = true,
   activity,
