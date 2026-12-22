@@ -51,20 +51,20 @@ pub enum BrandAccent {
     Amber,
 }
 
-/// How the public page is laid out. Every design shows the same sections; only where the links to
-/// them stand and how the sections are framed differ.
+/// How the public page is laid out. Every design shows the same sections in the same
+/// order; only the layout and the look differ.
 #[derive(
     Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema, sqlx::Type,
 )]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "text", rename_all = "snake_case")]
 pub enum PageDesign {
-    /// One reading column under a top bar that links to the sections.
+    /// A letter: a centred introduction, the frameworks as seals, each other section beside its title.
     #[default]
     Classic,
-    /// A tinted introduction, then the sections beside a list of them that stays in view.
+    /// A handbook: the organisation and the list of sections on a panel that stays in view beside the text.
     Sidebar,
-    /// Every section a card on a grid, the introduction beside the frameworks.
+    /// A dashboard: every section a card, the introduction filled with the accent beside the frameworks.
     Grid,
 }
 

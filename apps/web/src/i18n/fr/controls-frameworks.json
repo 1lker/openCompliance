@@ -1666,6 +1666,7 @@
   "refusedOnSubmit": "Refus à l’envoi",
   "connected": "Connecté",
   "notConnected": "Non connecté",
+  "notWorking": "Ne fonctionne pas",
   "notCheckedYet": "Pas encore vérifié",
   "pendingReview": "En attente d’examen",
   "followUpRequested": "Suivi demandé",

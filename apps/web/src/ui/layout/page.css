@@ -1411,6 +1411,7 @@ ol.oc-rows {
  * hairline between rows. Below 40rem the value moves under the text.
  */
 .oc-setting-rows {
+  container-type: inline-size;
   margin: 0;
   padding: 0;
   border: var(--border-width) solid var(--color-border);
@@ -1444,9 +1445,10 @@ ol.oc-rows {
   border-block-start: var(--border-width) solid var(--color-border);
 }
 
+/* The name keeps room for a short word, so larger text never breaks it letter by letter. */
 .oc-setting-row-text {
   flex: 1 1 auto;
-  min-inline-size: 0;
+  min-inline-size: 4rem;
 }
 
 .oc-setting-row-value {
@@ -1475,15 +1477,25 @@ ol.oc-rows {
   }
 }
 
+/* Larger text in a narrow list (the Settings dialog on a tablet) needs the same stack. */
+@container (width < 20rem) {
+  .oc-setting-row,
+  .oc-setting-row:not([data-described]) {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--spacing-2);
+  }
+
+  .oc-setting-row-value {
+    text-align: start;
+  }
+}
+
 /*
  * Paired setting controls: in a `controls="paired"` list the value cell keeps its width, so every row's switch and
  * menu start at the same x. Below 44rem of list width the pair stacks in one 16rem column; below 40rem of viewport,
  * where the value moves under the text, it fills the row.
  */
-.oc-setting-rows[data-controls="paired"] {
-  container-type: inline-size;
-}
-
 .oc-setting-rows[data-controls="paired"] .oc-setting-row-value {
   flex: 0 0 auto;
 }

@@ -1428,10 +1428,6 @@ impl EssentialEightSettings {
         self
     }
 
-    pub fn with_no_app_control_policy_assignment_ids(self) -> Self {
-        self.with_app_control_policy_assignment_ids(&[])
-    }
-
     pub fn with_vm_os_support_date_overrides(mut self, overrides: &[&str]) -> Self {
         self.vm_os_version_and_eol = self.vm_os_version_and_eol.with_for(
             PARAMETERS[2].parameters,
@@ -1522,10 +1518,6 @@ impl EssentialEightSettings {
         self
     }
 
-    pub fn with_no_allowed_backup_vault_locations(self) -> Self {
-        self.with_allowed_backup_vault_locations(&[])
-    }
-
     pub fn with_app_control_log_window_hours(mut self, hours: u32) -> Self {
         self.cloud_logging_app_control = self.cloud_logging_app_control.with_for(
             PARAMETERS[7].parameters,
@@ -1546,10 +1538,6 @@ impl EssentialEightSettings {
             },
         );
         self
-    }
-
-    pub fn with_no_backup_buckets(self) -> Self {
-        self.with_backup_buckets(&[])
     }
 
     pub fn with_bucket_min_backup_retention_days(mut self, days: u16) -> Self {

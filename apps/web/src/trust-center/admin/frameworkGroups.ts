@@ -6,6 +6,8 @@ export type TrustFrameworkGroup = {
   key: string;
   name: string;
   packIds: string[];
+  /** The framework whose mark stands before the name; a family takes its first part's. */
+  mark: string;
   /** The active parts by name, in the family's order; empty for a framework that is one pack. */
   parts: string[];
   status: FrameworkStatus | null;
@@ -27,6 +29,7 @@ export function groupTrustFrameworks(frameworks: readonly TrustCenterFramework[]
         key,
         name: found ? found.family.name : framework.name,
         packIds: [framework.packId],
+        mark: framework.framework,
         parts: found ? [found.part.label] : [],
         status: framework.status,
         certificateId: framework.certificateId,

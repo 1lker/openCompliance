@@ -1736,7 +1736,8 @@
         "deel.roster-complete@1",
         "aws-identity-center-leavers-deactivated@1",
         "snowflake.leavers-disabled@1",
-        "personio.roster-complete@1"
+        "personio.roster-complete@1",
+        "okta.inactive-accounts@1"
       ],
       "mappings": [
         {
@@ -2381,7 +2382,9 @@
         "mongodb-atlas-org-users-allowed-domains@1",
         "notion.members-allowed-domains@1",
         "mongodb-atlas-inactive-users-and-stale-invites@1",
-        "mongodb-atlas-service-account-secret-hygiene@1"
+        "mongodb-atlas-service-account-secret-hygiene@1",
+        "okta.inactive-accounts@1",
+        "okta.super-admin-count@1"
       ],
       "mappings": [
         {
@@ -2575,7 +2578,8 @@
         "mongodb-atlas-service-account-secret-hygiene@1",
         "ado-collection-admins-approved@1",
         "bitbucket-workspace-admins-approved@1",
-        "aws-identity-center-privileged-access-approved@1"
+        "aws-identity-center-privileged-access-approved@1",
+        "okta.super-admin-count@1"
       ],
       "mappings": [
         {
@@ -2888,7 +2892,7 @@
         "google-workspace.all-users-2sv@2",
         "google-workspace.2sv-enforced-policy@2",
         "aws-iam-console-users-mfa@1",
-        "github.secret-alerts-resolved@1",
+        "github.secret-alerts-resolved@2",
         "jumpcloud.users-mfa-configured@2",
         "supabase-auth-mfa-enabled@2",
         "supabase-auth-leaked-passwords@1",
@@ -2925,7 +2929,10 @@
         "snowflake.users-mfa-or-sso@1",
         "tailscale.device-key-expiry-enabled@1",
         "auth0.mfa-required@1",
-        "doppler.service-account-tokens@1"
+        "doppler.service-account-tokens@1",
+        "okta.users-mfa-required@1",
+        "okta.password-policy@1",
+        "okta.session-limits@1"
       ],
       "mappings": [
         {
@@ -4594,7 +4601,7 @@
         "github.dependabot-high-within-sla@1",
         "github.dependabot-medium-low-within-sla@1",
         "github.code-scanning-critical-high-within-sla@1",
-        "github.secret-alerts-resolved@1",
+        "github.secret-alerts-resolved@2",
         "google-cloud.vm-os-vulnerability-remediation-sla@1",
         "google-cloud.vulnerability-scanning-cadence@1",
         "google-cloud.scc-vulnerability-sla@1",
@@ -12419,7 +12426,7 @@
       "reviewInterval": "quarterly",
       "connectorTests": [
         "github.secret-scanning-enabled@1",
-        "github.secret-alerts-resolved@1",
+        "github.secret-alerts-resolved@2",
         "ado-advsec-secret-alerts-resolved@1",
         "digitalocean-app-platform-secrets-encrypted@1",
         "digitalocean-secrets-manager-rotation-hygiene@1",

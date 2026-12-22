@@ -45,6 +45,7 @@ import {
   TightStack,
   TimelineEntry,
 } from "../ui/layout";
+import { OutcomeBody, OutcomeSection } from "../ui/layout/OutcomePanel";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { Pager } from "../ui/states";
@@ -84,6 +85,7 @@ import {
   type SingleFactAction,
 } from "./forms";
 import { ExerciseTab } from "./IncidentExercise";
+import { INCIDENT_TIMELINE_ID, IncidentOpenPoints, IncidentOutcome } from "./IncidentOutcome";
 import { IncidentLinkedPeek, type LinkedRecordTarget } from "./IncidentLinkedPeek";
 import {
   useIncidentActivityPage,
@@ -93,6 +95,7 @@ import {
 } from "./queries";
 import {
   buildIncidentDetailSearch,
+  incidentDetailHref,
   incidentsBreadcrumbHref,
   parseIncidentDetailRoute,
   type IncidentTab,
@@ -1129,26 +1132,19 @@ export default function IncidentDetailPage({
     <Facts
       placement="page"
       items={[
-        {
-          icon: "oc:factOwner",
-          label: t("owner"),
-          value: <Person person={incident.owner} operator={incident.ownerActive ? undefined : false} />,
-        },
-        { icon: "oc:factSeverity", label: t("severity"), value: <IncidentSeverityText severity={incident.severity} settings={settings} /> },
-        { icon: "oc:factDate", label: t("detected"), value: <DateText value={incident.detectedAt} withTime /> },
+        { label: t("owner"), value: <Person person={incident.owner} operator={incident.ownerActive ? undefined : false} /> },
+        { label: t("severity"), value: <IncidentSeverityText severity={incident.severity} settings={settings} /> },
+        { label: t("detected"), value: <DateText value={incident.detectedAt} withTime /> },
+        { label: t("reporter"), value: <Person person={incident.reporter} emptyLabel={t("notSet")} /> },
         ...(hasBreach
+          ? [{ label: t("label72HourDeadline"), value: <BreachClockText breach={incident.breachAssessment ?? incident.breach} /> }]
+          : []),
+        ...(incident.affectedSystems.length > 0
           ? [{
-            icon: "oc:queued" as const,
-            label: t("label72HourDeadline"),
-            value: <BreachClockText breach={incident.breachAssessment ?? incident.breach} />,
+            label: t("affectedSystems"),
+            value: <Text>{t("systemCount", { count: incident.affectedSystems.length, length: formatCount(incident.affectedSystems.length) })}</Text>,
           }]
-          : incident.affectedSystems.length > 0
-            ? [{
-              icon: "oc:factSystems" as const,
-              label: t("affectedSystems"),
-              value: <Text>{t("systemCount", { count: incident.affectedSystems.length, length: formatCount(incident.affectedSystems.length) })}</Text>,
-            }]
-            : []),
+          : []),
       ]}
     />
   );
@@ -1310,17 +1306,37 @@ export default function IncidentDetailPage({
       notice={notice}
       tabs={tabs}
       facts={facts}
+      plainFacts
       overlays={overlays}
     >
       {activeTab === "timeline" && (
         <TabPanel id="incident-panel-timeline" aria-label={t("timeline")}>
-          <TimelineTab
-            access={access}
+          <IncidentOutcome
             incident={incident}
+            asOf={detail.data?.asOf ?? incident.updatedAt}
             canManage={canManage}
-            onAddEntry={() => openDrawer("timeline")}
-            onAccessChange={onAccessChange}
+            onContain={() => openSingleFact("state", "contained")}
+            onResolve={() => openSingleFact("state", "resolved")}
+            onClose={() => openDrawer("close")}
+            onSelectTab={selectTab}
           />
+          <OutcomeBody>
+            <IncidentOpenPoints
+              incident={incident}
+              canManage={canManage}
+              hrefOf={(tab) => incidentDetailHref(incidentId, { tab, from: route.from })}
+              onSelectTab={selectTab}
+            />
+            <OutcomeSection id={INCIDENT_TIMELINE_ID} title={t("timeline")}>
+              <TimelineTab
+                access={access}
+                incident={incident}
+                canManage={canManage}
+                onAddEntry={() => openDrawer("timeline")}
+                onAccessChange={onAccessChange}
+              />
+            </OutcomeSection>
+          </OutcomeBody>
         </TabPanel>
       )}
 

@@ -7,7 +7,6 @@ import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Selector } from "@astryxdesign/core/Selector";
-import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -18,7 +17,6 @@ import { controlHref } from "../controls/links";
 import { ControlScopeError, isControlDate, listControlRevisions, type Control } from "../controls/transport";
 import { controlRegisterKeys } from "../controls/useControlRegister";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
-import { MemberPerson } from "../people/useMemberPeople";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import type { ScopePage } from "../program-scope/transport";
 import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
@@ -33,14 +31,13 @@ import {
   EmptyState,
   InlineFact,
   InlineFacts,
-  ItemLines,
+  ListRow,
   PageFailure,
   RecordPages,
   Region,
-  RegisterTable,
   Rows,
-  TightStack,
 } from "../ui/layout";
+import { PersonCell } from "../ui/layout/RowFacts";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
@@ -356,7 +353,11 @@ export default function TreatmentItemsSection({
   const cancelMutation = useCancelRiskTreatmentItem(access, risk.id);
 
   const items = list.page?.items;
-  const activeItems = useMemo(() => (items ?? []).filter((item) => !item.cancelledAt), [items]);
+  // What still waits leads the page; the finished items follow, each part in the server's order.
+  const activeItems = useMemo(() => {
+    const active = (items ?? []).filter((item) => !item.cancelledAt);
+    return [...active.filter((item) => item.status !== "completed"), ...active.filter((item) => item.status === "completed")];
+  }, [items]);
   const cancelledItems = useMemo(() => (items ?? []).filter((item) => Boolean(item.cancelledAt)), [items]);
   const isPaged = list.pageNumber > 1 || list.hasNext;
   // A page holds active and cancelled items together: with more than one page, the risk says how many are active.
@@ -525,8 +526,11 @@ export default function TreatmentItemsSection({
     }
   }
 
+  const ownerWords = (item: RiskTreatmentItem) =>
+    t("risks.itemOwner", { person: personInSentence(item.owner ?? item.ownerMemberId, item.ownerActive) });
+
   function renderControlLink(item: RiskTreatmentItem) {
-    if (!item.controlId) return <Text color="secondary">{t("risks.none")}</Text>;
+    if (!item.controlId) return null;
     const title = item.controlTitle ?? t("risks.control");
     if (!canOpenControls) return <Text>{title}</Text>;
     return (
@@ -563,115 +567,6 @@ export default function TreatmentItemsSection({
       />
     );
   }
-
-  const columns: TableColumn<RiskTreatmentItem>[] = [
-    {
-      key: "title",
-      header: t("risks.action"),
-      width: proportional(2.5, { minWidth: 160 }),
-      renderCell: (item) => (
-        <TightStack>
-          <Text>{item.title}</Text>
-          {item.description && <Text color="secondary">{item.description}</Text>}
-        </TightStack>
-      ),
-    },
-    {
-      key: "owner",
-      header: t("risks.owner"),
-      width: proportional(1.3, { minWidth: 112 }),
-      renderCell: (item) => <MemberPerson person={item.owner} operator={item.ownerActive} inline />,
-    },
-    {
-      key: "dueOn",
-      header: t("risks.dueDate"),
-      width: pixel(168),
-      renderCell: (item) => (
-        <DueText
-          date={item.dueOn}
-          state={item.status === "completed" ? "none" : item.overdue ? "overdue" : "due_soon"}
-        />
-      ),
-    },
-    {
-      key: "status",
-      header: t("risks.status"),
-      width: pixel(112),
-      renderCell: (item) => <LifecycleText kind="treatment_item" state={item.status} />,
-    },
-    {
-      key: "control",
-      header: t("risks.linkedControl"),
-      width: proportional(1.8, { minWidth: 148 }),
-      renderCell: renderControlLink,
-    },
-    ...(canManage ? [{
-      key: "actions",
-      header: "",
-      width: pixel(48),
-      align: "end" as const,
-      renderCell: renderItemMenu,
-    }] : []),
-  ];
-
-  const narrowColumns: TableColumn<RiskTreatmentItem>[] = [
-    {
-      key: "title",
-      header: t("risks.action"),
-      width: proportional(1, { minWidth: 0 }),
-      renderCell: (item) => (
-        <ItemLines
-          lead={item.title}
-          supporting={(
-            <InlineFacts>
-              <InlineFact>
-                <MemberPerson person={item.owner} operator={item.ownerActive} inline size="supporting" />
-              </InlineFact>
-              <InlineFact>
-                <DueText
-                  date={item.dueOn}
-                  state={item.status === "completed" ? "none" : item.overdue ? "overdue" : "due_soon"}
-                  size="supporting"
-                />
-              </InlineFact>
-              <InlineFact>
-                <LifecycleText kind="treatment_item" state={item.status} size="supporting" />
-              </InlineFact>
-            </InlineFacts>
-          )}
-          body={item.description || item.controlId ? (
-            <Text color="secondary">
-              {item.description}
-              {item.description && item.controlId ? " · " : null}
-              {item.controlId && (
-                canOpenControls ? (
-                  <Link
-                    href={controlHref(item.controlId)}
-                    onClick={onPeekControl ? (event) => {
-                      if (!isPlainLinkClick(event)) return;
-                      event.preventDefault();
-                      onPeekControl(item.controlId!);
-                    } : undefined}
-                  >
-                    {item.controlTitle ?? t("risks.control")}
-                  </Link>
-                ) : (
-                  item.controlTitle ?? t("risks.control")
-                )
-              )}
-            </Text>
-          ) : undefined}
-        />
-      ),
-    },
-    ...(canManage ? [{
-      key: "actions",
-      header: "",
-      width: pixel(48),
-      align: "end" as const,
-      renderCell: renderItemMenu,
-    }] : []),
-  ];
 
   const addAction = canManage ? (
     <Button
@@ -725,14 +620,37 @@ export default function TreatmentItemsSection({
           </EmptyState>
         )
       ) : (
-        <RegisterTable<RiskTreatmentItem>
-          kind="records"
-          aria-labelledby="risk-treatment-items-heading"
-          data={activeItems}
-          idKey="id"
-          columns={columns}
-          narrowColumns={narrowColumns}
-        />
+        <Rows aria-labelledby="risk-treatment-items-heading">
+          {activeItems.map((item) => (
+            <ListRow
+              key={item.id}
+              wrapMeta
+              title={item.title}
+              onActivate={canManage && !busy ? () => openEdit(item) : undefined}
+              activateHint={t("risks.editItem")}
+              status={<LifecycleText kind="treatment_item" state={item.status} />}
+              meta={(
+                <InlineFacts>
+                  <InlineFact>
+                    <DueText
+                      date={item.dueOn}
+                      state={item.status === "completed" ? "none" : item.overdue ? "overdue" : "due_soon"}
+                      size="supporting"
+                    />
+                  </InlineFact>
+                  <InlineFact>
+                    {item.owner
+                      ? <PersonCell person={item.owner} label={ownerWords(item)} />
+                      : ownerWords(item)}
+                  </InlineFact>
+                  {item.controlId && <InlineFact>{renderControlLink(item)}</InlineFact>}
+                </InlineFacts>
+              )}
+              body={item.description ? <Text color="secondary">{item.description}</Text> : undefined}
+              menu={canManage ? renderItemMenu(item) : undefined}
+            />
+          ))}
+        </Rows>
       )}
       {cancelledItems.length > 0 && (
         <Region title={t("risks.cancelledItems")} level={3} meta={countOnPage(cancelledItems.length)}>
@@ -744,7 +662,7 @@ export default function TreatmentItemsSection({
                 description={(
                   <InlineFacts>
                     <InlineFact>
-                      {t("risks.itemOwner", { person: personInSentence(item.owner ?? item.ownerMemberId, item.ownerActive) })}
+                      {ownerWords(item)}
                     </InlineFact>
                     <InlineFact>
                       {t("risks.cancelledBy", { person: personInSentence(item.cancelledBy ?? item.cancelledByMemberId ?? "") })}{" "}

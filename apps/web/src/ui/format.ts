@@ -235,3 +235,17 @@ const LATEST_DATE = "9999-12-31";
 export function isOpenEnded(date: string): boolean {
   return date === LATEST_DATE;
 }
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+/** A length reads in hours up to two days, then in whole days. */
+const HOURS_UNTIL = 2 * DAY;
+
+/** The time between two instants in the largest unit that says something, `5 days`; nothing when they are not in order. */
+export function formatDuration(from: string, to: string): string | undefined {
+  const length = Date.parse(to) - Date.parse(from);
+  if (!(length >= 0)) return undefined;
+  const [unit, size] = length < HOUR ? ["minute", MINUTE] as const : length < HOURS_UNTIL ? ["hour", HOUR] as const : ["day", DAY] as const;
+  return new Intl.NumberFormat(i18n.language, { style: "unit", unit, unitDisplay: "long" }).format(Math.floor(length / size));
+}

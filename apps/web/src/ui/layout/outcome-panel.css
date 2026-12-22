@@ -1,0 +1,266 @@
+/* A record's answer first (OutcomePanel): sentence, bar and steps on one soft surface. */
+.oc-outcome-panel {
+  padding: 1.75rem 1.875rem;
+  border-radius: 1.25rem;
+  background-color: var(--oc-surface-soft);
+}
+
+.oc-outcome-sentence {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: 1.5rem;
+  line-height: 2rem;
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: -0.022em;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+
+/* The second half starts its own line whenever it does not fit beside the first. */
+.oc-outcome-sentence > span {
+  display: inline-block;
+  color: var(--color-text-secondary);
+}
+
+.oc-outcome-panel > .oc-segmented-bar {
+  margin-block-start: 1.375rem;
+}
+
+.oc-outcome-panel[data-slim] {
+  padding-block: var(--spacing-6);
+}
+
+.oc-outcome-panel[data-slim] > .oc-outcome-sentence {
+  font-size: 1.375rem;
+  line-height: 1.875rem;
+}
+
+.oc-outcome-steps {
+  --oc-step-dot: 0.8125rem;
+  display: grid;
+  /* As many steps on a line as stay readable; the rest take a second line. */
+  grid-template-columns: repeat(auto-fit, minmax(7.25rem, 1fr));
+  gap: var(--spacing-5);
+  margin: 1.875rem 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--color-text-secondary);
+  font-size: var(--oc-text-meta-size);
+  line-height: var(--spacing-5);
+}
+
+.oc-outcome-steps > li {
+  position: relative;
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  padding-block-start: var(--spacing-6);
+  overflow-wrap: anywhere;
+}
+
+/* The dot and the line to the next one. */
+.oc-outcome-steps > li::before {
+  content: "";
+  position: absolute;
+  inset-block-start: 0;
+  inline-size: var(--oc-step-dot);
+  block-size: var(--oc-step-dot);
+  border-radius: var(--radius-full);
+  background-color: var(--color-text-primary);
+}
+
+.oc-outcome-steps > li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  inset-block-start: calc(var(--oc-step-dot) / 2 - 0.75px);
+  inset-inline: var(--spacing-5) calc(-1 * var(--spacing-3));
+  block-size: 1.5px;
+  background-color: var(--oc-gray-6);
+}
+
+.oc-outcome-steps > li[data-state="now"]::before {
+  background-color: transparent;
+  box-shadow: inset 0 0 0 4px var(--color-accent);
+}
+
+.oc-outcome-steps > li[data-state="todo"]::before {
+  background-color: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--oc-gray-8);
+}
+
+.oc-outcome-steps > li[data-state="late"]::before {
+  background-color: transparent;
+  box-shadow: inset 0 0 0 4px var(--color-error);
+}
+
+.oc-outcome-steps > li[data-state="late"] > .oc-outcome-step-note {
+  color: var(--color-text-error);
+}
+
+.oc-outcome-steps-action {
+  margin-block-start: var(--spacing-4);
+}
+
+.oc-outcome-step-label {
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-medium);
+}
+
+.oc-outcome-attention {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-1) var(--spacing-5);
+  margin-block-start: var(--spacing-4);
+}
+
+.oc-outcome-attention-text {
+  display: inline-flex;
+  align-items: start;
+  gap: var(--spacing-2);
+  color: var(--oc-amber-11);
+  font-size: var(--oc-text-meta-size);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--spacing-5);
+}
+
+.oc-outcome-attention-text > .oc-group-mark {
+  display: flex;
+  align-items: center;
+  block-size: 1lh;
+}
+
+.oc-outcome-attention-go {
+  display: inline-block;
+  inline-size: 1em;
+  block-size: 1em;
+  margin-inline-start: var(--spacing-1);
+  vertical-align: -0.125em;
+}
+
+.oc-outcome-attention-text:is(a, button),
+.oc-outcome-step-label:is(a, button) {
+  margin: calc(-1 * var(--spacing-1)) calc(-1 * var(--spacing-2));
+  padding: var(--spacing-1) var(--spacing-2);
+  border: 0;
+  border-radius: var(--oc-radius-control);
+  background: none;
+  font: inherit;
+  font-weight: var(--font-weight-medium);
+  text-align: start;
+  cursor: pointer;
+}
+
+.oc-outcome-attention-text:is(a, button):hover,
+.oc-outcome-step-label:is(a, button):hover {
+  background-color: var(--color-overlay-hover);
+}
+
+.oc-outcome-attention-text:is(a, button):focus-visible,
+.oc-outcome-step-label:is(a, button):focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.oc-outcome-section:focus,
+.oc-decision-group:focus {
+  outline: none;
+}
+
+/* On a phone the page scrolls under its fixed top bar. */
+@media (width < 40rem) {
+  .oc-outcome-section,
+  .oc-decision-group {
+    scroll-margin-block-start: calc(var(--oc-inset-header-size) + var(--spacing-4));
+  }
+}
+
+.oc-outcome-section > h2 {
+  margin: 0 0 var(--spacing-3);
+  color: var(--color-text-primary);
+  font-size: 1.0625rem;
+  line-height: 1.5rem;
+  font-weight: var(--font-weight-semibold);
+}
+
+@media (width < 40rem) {
+  .oc-outcome-panel,
+  .oc-outcome-panel[data-slim] {
+    padding: 1.375rem var(--spacing-5) var(--spacing-5);
+  }
+
+  .oc-outcome-panel > .oc-outcome-sentence {
+    font-size: 1.3125rem;
+    line-height: 1.75rem;
+  }
+
+  .oc-outcome-steps {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    margin-block-start: var(--spacing-5);
+  }
+
+  .oc-outcome-steps > li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: var(--spacing-3);
+    align-items: center;
+    padding: 0 0 0 1.625rem;
+  }
+
+  .oc-outcome-steps > li > :not(.oc-outcome-step-label, .oc-outcome-step-date) {
+    grid-column: 1 / -1;
+  }
+
+  .oc-outcome-steps > li > .oc-outcome-step-note {
+    margin-block-start: calc(-1 * var(--spacing-2));
+  }
+
+  .oc-outcome-attention-text:is(a, button) {
+    min-block-size: 2.75rem;
+    margin-block: calc(-1 * var(--spacing-3));
+    padding-block: var(--spacing-3);
+  }
+
+  .oc-outcome-steps > li:last-child {
+    padding-block-end: 0;
+  }
+
+  .oc-outcome-steps > li::before {
+    inset-block-start: calc((2.75rem - var(--oc-step-dot)) / 2);
+  }
+
+  .oc-outcome-steps > li:not(:last-child)::after {
+    inset-block: calc((2.75rem + var(--oc-step-dot)) / 2 + var(--spacing-1)) calc(-1 * var(--spacing-2));
+    inset-inline: calc(var(--oc-step-dot) / 2 - 0.75px) auto;
+    inline-size: 1.5px;
+    block-size: auto;
+  }
+
+  .oc-outcome-step-label {
+    display: flex;
+    align-items: center;
+    min-block-size: 2.75rem;
+  }
+
+  .oc-outcome-steps > li > .oc-outcome-step-label {
+    margin-block: 0;
+    padding-block: 0;
+  }
+}
+
+/* The parts under the panel, each as far from the next as the panel is from the first. */
+.oc-outcome-body {
+  display: grid;
+  gap: var(--spacing-10);
+  padding-block-start: var(--spacing-6);
+}
+
+.oc-outcome-body > .oc-decision-group {
+  margin-block-start: 0;
+}
+
+@media (width < 40rem) {
+  .oc-outcome-body {
+    gap: var(--spacing-8);
+    padding-block-start: var(--spacing-4);
+  }
+}

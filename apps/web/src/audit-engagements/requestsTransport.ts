@@ -23,6 +23,13 @@ export type AuditRequestThread = components["schemas"]["AuditRequestThread"];
 export type AuditRequestDetail = components["schemas"]["AuditRequestDetail"];
 export type EngagementAuditRequests = components["schemas"]["EngagementAuditRequests"];
 
+const WAITING_ON_ORGANIZATION = new Set<AuditRequestState>(["open", "in_review", "returned"]);
+
+/** The audit team still waits for the organization's answer. */
+export function isWaitingOnOrganization({ state }: Pick<AuditRequest, "state">): boolean {
+  return WAITING_ON_ORGANIZATION.has(state);
+}
+
 const STATES: ReadonlySet<unknown> = new Set<AuditRequestState>([
   "open", "in_review", "submitted", "returned", "accepted", "withdrawn",
 ]);

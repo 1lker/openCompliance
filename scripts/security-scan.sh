@@ -1067,7 +1067,7 @@ run_area6() {
       cargo +nightly --offline fuzz build --fuzz-dir "$fuzz_work" --codegen-units 16
   ) > "$dir/logs/build.log" 2>&1
 
-  local targets=(prowler_json uploaded_evidence csv_redaction csv_change_records_public migration_archives)
+  local targets=(prowler_json uploaded_evidence csv_redaction csv_change_records_public migration_archives register_csv)
   FUZZ_PIDS=()
   local t bin
   for t in "${targets[@]}"; do

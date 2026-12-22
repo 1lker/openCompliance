@@ -80,6 +80,8 @@ define_openapi! {
         open_compliance_views::asset_routes::list,
         open_compliance_views::asset_routes::read,
         open_compliance_views::asset_routes::record,
+        open_compliance_views::asset_routes::import::preview,
+        open_compliance_views::asset_routes::import::apply,
         open_compliance_views::asset_routes::update,
         open_compliance_views::asset_routes::retire,
         connector_inventory_routes::list,

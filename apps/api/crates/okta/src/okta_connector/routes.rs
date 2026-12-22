@@ -38,7 +38,7 @@ pub use crate::admin_roster::Change;
 pub const SCOPE_PURPOSES: [(&str, &str); 4] = [
     (
         rules::USERS_SCOPE,
-        "Each administrator's status, enrolled factors, authenticator enrollments and groups.",
+        "Every account's status and last sign-in, and each administrator's enrolled factors, authenticator enrollments and groups.",
     ),
     (
         rules::ROLES_SCOPE,
@@ -46,11 +46,11 @@ pub const SCOPE_PURPOSES: [(&str, &str); 4] = [
     ),
     (
         rules::GROUPS_SCOPE,
-        "Every group and its members, to find roles held through a group.",
+        "Every group and its members, to find roles held through a group and policies that cover everyone.",
     ),
     (
         rules::POLICIES_SCOPE,
-        "The Okta Admin Console authentication policy and its rules.",
+        "The password, session and app sign-in policies and their rules, the Admin Console policy included.",
     ),
 ];
 

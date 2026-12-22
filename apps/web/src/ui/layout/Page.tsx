@@ -18,7 +18,7 @@ import "./record-page.css";
 import { PhoneRegisterTabs } from "./ViewTabs";
 import { HeaderShortcuts } from "./HeaderShortcuts";
 import { ArrivalBackLink } from "./ArrivalBackLink";
-import { RecordPropertiesContext } from "./Facts";
+import { FactShareContext, RecordPropertiesContext } from "./Facts";
 import { InsidePageContext, useIsInsidePage, useShellPageContext } from "./PageContext";
 import { usePageHostContext } from "./PageHostContext";
 import { PageSlotsContext, type PageSlotName, type PageSlotsValue } from "./PageSlot";
@@ -300,6 +300,17 @@ export type PageProps = Partial<PageHeaderProps> & {
    * content under the tab row, so the tab row never moves when the reader changes tab.
    */
   factsOnTab?: boolean;
+  /**
+   * A record whose `OutcomePanel` leads: the facts stand beside it as one plain narrow column, each label over its
+   * value, with no surface and no heading of their own, and stay in view while the content scrolls. In a narrow column
+   * they follow the content, because the panel already says who and when.
+   */
+  plainFacts?: boolean;
+  /**
+   * The labels of at most two `plainFacts` a phone shows under the title, because the panel's sentence does not say
+   * them (who owns the record, when it is due). They leave the list after the content there; wider pages ignore this.
+   */
+  leadFacts?: readonly string[];
   /** Page-level `Banner` rendered above `facts` and regions without drawing a divider beneath itself. */
   notice?: ReactNode;
   /** Drawers and dialogs owned by the screen, rendered outside the region divider stack. */
@@ -391,6 +402,8 @@ function WorkspacePage({
   compactOnPhone = type === "connection",
   phoneActions,
   factsOnTab = false,
+  plainFacts = false,
+  leadFacts,
   notice,
   overlays,
   hideHeader = false,
@@ -602,6 +615,8 @@ function WorkspacePage({
     isScrolled && !isConnector ? "oc-layout-header-scrolled" : undefined,
   ].filter(Boolean).join(" ");
 
+  const phoneLeadFacts = narrow && plainFacts && !embedded && facts ? leadFacts : undefined;
+
   const headerRef = useRef<HTMLDivElement>(null);
   const mobileRegister = narrow && isAutoHeight && effectiveType === "register" && type === "register"
     && trailTarget !== undefined && !resolvedArrivalBack && !resolvedMark && !status && !slotClaims.status
@@ -646,6 +661,7 @@ function WorkspacePage({
           titleSize={narrow ? "page" : activeHost?.titleSize}
           areaRefs={areaRefs}
         />))}
+        {phoneLeadFacts && <FactShareContext.Provider value={{ share: "lead", labels: phoneLeadFacts }}>{facts}</FactShareContext.Provider>}
         {resolvedAreaTabs && resolvedTabs ? (
           <VStack gap={2}>
             <div ref={setAreaTabsContainer} className="oc-page-tabs">{resolvedAreaTabs}</div>
@@ -671,11 +687,13 @@ function WorkspacePage({
       ? "oc-page-content-after-header"
       : undefined;
 
-  const propertiesLast = narrow && compactOnPhone;
+  const propertiesLast = plainFacts || (narrow && compactOnPhone);
   const properties = asideFacts ? (
     <aside key="properties" className={propertiesPlacement === "strip" ? "oc-properties-strip" : "oc-record-properties"} aria-labelledby={propertiesHeadingId}>
       <Text as="h2" type="label" weight="medium" display="block" id={propertiesHeadingId}>{t("shell.properties")}</Text>
-      <RecordPropertiesContext.Provider value={propertiesPlacement}>{asideFacts}</RecordPropertiesContext.Provider>
+      <FactShareContext.Provider value={phoneLeadFacts && { share: "rest", labels: phoneLeadFacts }}>
+        <RecordPropertiesContext.Provider value={propertiesPlacement}>{asideFacts}</RecordPropertiesContext.Provider>
+      </FactShareContext.Provider>
     </aside>
   ) : null;
 
@@ -699,7 +717,7 @@ function WorkspacePage({
         <VStack gap={6} className="oc-page-regions">
           {recordIntro}
           {useRecordColumns ? (
-            <div className="oc-record-columns" data-properties={propertiesPlacement}>
+            <div className="oc-record-columns" data-properties={plainFacts ? "plain" : propertiesPlacement}>
               {!propertiesLast && properties}
               <div className="oc-record-main">
                 {tabPanel ? <TabPanel id={tabPanel.id} aria-labelledby={tabPanel.labelledBy}>{children}</TabPanel> : children}

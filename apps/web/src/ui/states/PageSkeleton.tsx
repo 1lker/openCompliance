@@ -16,6 +16,7 @@ import { usePageHostContext } from "../layout/PageHostContext";
 import { PageSlot } from "../layout/PageSlot";
 import { TopBarTrail, useIsTrailInTopBar } from "../layout/TopBarTrail";
 import { WayfindingBreadcrumbs } from "../layout/WayfindingBreadcrumbs";
+import "../layout/outcome-panel.css";
 import "../ui.css";
 
 /**
@@ -252,6 +253,22 @@ function RegionCardSkeleton({ rows, titleWidth = "9rem" }: { rows: number; title
         <div className="oc-region-title-row"><Line width={titleWidth} /></div>
       </div>
       <SkeletonRows count={rows} />
+    </VStack>
+  );
+}
+
+/** Companion skeleton for a record that opens with its `OutcomePanel`: the panel's sentence and bar, then the first rows. */
+function OutcomeSkeletonBody() {
+  return (
+    <VStack gap={10}>
+      <div className="oc-outcome-panel" aria-hidden="true">
+        <VStack gap={5}>
+          <Line width="min(80%, 34rem)" />
+          <Line width="min(60%, 26rem)" />
+          <Bar width="100%" height={3} />
+        </VStack>
+      </div>
+      <RegionCardSkeleton rows={5} />
     </VStack>
   );
 }
@@ -836,6 +853,8 @@ export function PageSkeleton({
   hideHeader = false,
   headerActions,
   hasProperties = true,
+  hasOutcome = false,
+  hasTabs = !hasOutcome,
   recordBody = "regions",
   isTitleShort = false,
   breadcrumbs,
@@ -867,6 +886,10 @@ export function PageSkeleton({
   headerActions?: readonly HeaderActionSkeleton[];
   /** Whether the record has the Properties panel beside its content. */
   hasProperties?: boolean;
+  /** Whether the record opens with its `OutcomePanel`, with plain facts beside it. */
+  hasOutcome?: boolean;
+  /** Whether the record has tabs; one that opens with its `OutcomePanel` has none unless it says so. */
+  hasTabs?: boolean;
   /** A record's content: sections, or the count tiles of a record that opens on its overview (ISO 27001). */
   recordBody?: "regions" | "tiles";
   /** The record's name fits one line even on a phone (a framework's), so the title bar keeps one line there too. */
@@ -902,7 +925,7 @@ export function PageSkeleton({
       ) : kind === "connection" ? (
         <ConnectionPageSkeletonBody />
       ) : kind === "record" ? (
-        recordBody === "tiles" ? <OverviewSkeletonBody tiles={tiles} /> : <RecordSkeletonBody />
+        recordBody === "tiles" ? <OverviewSkeletonBody tiles={tiles} /> : hasOutcome ? <OutcomeSkeletonBody /> : <RecordSkeletonBody />
       ) : kind === "form" ? (
         <FormSkeletonBody />
       ) : kind === "settings" ? (
@@ -941,7 +964,8 @@ export function PageSkeleton({
             </span>
           ) : undefined,
         }}
-        tabs={hideHeader ? undefined : <RecordTabsSkeleton />}
+        plainFacts={hasOutcome}
+        tabs={hideHeader || !hasTabs ? undefined : <RecordTabsSkeleton />}
         facts={hasProperties ? <PropertiesSkeleton /> : undefined}
         overlays={overlays}
       >
