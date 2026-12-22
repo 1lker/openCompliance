@@ -174,14 +174,14 @@ function queue(page: Page) {
   return page.getByRole("region", { name: "Needs attention", exact: true });
 }
 
-/** The queue's work rows that show, one list item each, in every section's list. A folded section's rows do not show. */
+/** The queue's work rows that show, one list item each: those of the chosen tab. */
 function queueRows(page: Page) {
   return queue(page).getByRole("list", { name: "Needs attention", exact: true }).getByRole("listitem");
 }
 
-/** The queue's section triggers in order, each its label and count ("Overdue 1"). */
-function sectionTriggers(page: Page) {
-  return queue(page).locator("button[aria-expanded]");
+/** The queue's tabs in order, each its label and count ("Overdue 1"). */
+function sectionTabs(page: Page) {
+  return queue(page).locator("button[aria-pressed]");
 }
 
 /** The queue's list rows in order, by the title link each shows. */
@@ -189,7 +189,7 @@ async function listRowTitles(rows: Locator) {
   return rows.evaluateAll((elements) => elements.map((row) => row.querySelector<HTMLElement>("a[href]")?.innerText.trim() ?? ""));
 }
 
-test("lists a failed check in the queue first on Home, with Coverage next", async ({ page }) => {
+test("names every kind of open work on Home, the late work first, with Coverage next", async ({ page }) => {
   await routeWorkspace(page, operator);
   await page.goto("/");
 
@@ -197,11 +197,12 @@ test("lists a failed check in the queue first on Home, with Coverage next", asyn
   const headings = page.getByRole("main").getByRole("heading", { level: 2 });
   await expect(headings.nth(0)).toHaveText("Needs attention");
   await expect(headings.nth(1)).toHaveText("Coverage");
-  // The failed check keeps an open section of its own, so it shows without opening anything; later work is folded.
-  await expect(sectionTriggers(page)).toHaveText(["Overdue 1", "Failed checks 1", "Later 1"]);
-  expect(await sectionTriggers(page).evaluateAll((buttons) => buttons.map((button) => button.getAttribute("aria-expanded"))))
-    .toEqual(["true", "true", "false"]);
-  expect(await listRowTitles(queueRows(page))).toEqual([requestPrompt, checks[0]!.title]);
+  // The failed check keeps a tab of its own, so its count shows without opening anything; the late work is chosen.
+  await expect(sectionTabs(page)).toHaveText(["Overdue 1", "Failed checks 1", "Later 1"]);
+  expect(await sectionTabs(page).evaluateAll((buttons) => buttons.map((button) => button.getAttribute("aria-pressed"))))
+    .toEqual(["true", "false", "false"]);
+  expect(await listRowTitles(queueRows(page))).toEqual([requestPrompt]);
+  await queue(page).getByRole("button", { name: "Failed checks 1", exact: true }).click();
   const row = queueRows(page).filter({ hasText: checks[0]!.title });
   await expect(row.getByRole("link", { name: checks[0]!.title, exact: true })).toHaveAttribute("href", `/evidence?check=${checks[0]!.id}`);
 

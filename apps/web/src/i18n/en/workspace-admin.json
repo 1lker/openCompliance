@@ -1685,7 +1685,8 @@
       "mention": "Mention",
       "ad_hoc_task": "Task",
       "offboarding_overdue": "Overdue offboarding",
-      "access_review": "Access review"
+      "access_review": "Access review",
+      "audit_request": "Audit request"
     },
     "scope": {
       "mine": "Mine",
@@ -1713,7 +1714,19 @@
       "upload_evidence": "Upload evidence",
       "record_report": "Record original report",
       "record_retest": "Record retest",
-      "assign_remediation": "Assign remediation"
+      "assign_remediation": "Assign remediation",
+      "review_control": "Review control",
+      "open_check": "Open check",
+      "review_audit": "Continue review",
+      "record_vendor_review": "Review vendor",
+      "review_policy": "Review policy",
+      "assign_owner": "Assign owner",
+      "open_connection": "Check connection",
+      "verify_fix": "Verify fix",
+      "open_corrective_action": "Open corrective action",
+      "respond": "Respond",
+      "send_reminders": "Send reminders",
+      "review_access": "Review access"
     },
     "scheduled": {
       "management_review": "Scheduled management review",
@@ -1824,7 +1837,28 @@
     "accessReviewLeft_other": "{{value}} accounts left",
     "accessReviewReady": "Ready to sign off",
     "accessReviewNoSigner": "Needs another manager to sign off",
-    "overdueAcknowledgements": "{{value}} overdue"
+    "overdueAcknowledgements": "{{value}} overdue",
+    "auditRequestsUnassigned_one": "{{value}} request to assign",
+    "auditRequestsUnassigned_other": "{{value}} requests to assign",
+    "auditRequestReturned": "Returned · {{engagement}}",
+    "auditRequestReadyToSend": "Ready to send · {{engagement}}",
+    "auditRequestToReview": "Answer to review · {{engagement}}",
+    "start": {
+      "openAudit": "Open engagement",
+      "waiting": "Waiting for you",
+      "answered": "Answered, for you to accept or return",
+      "moreAnswers": "{{value}} more answered requests",
+      "nothingWaits": "Nothing is waiting for you in this engagement.",
+      "lastTested": "Last tested <date/>",
+      "fixOwner": "Fix owner: {{name}}",
+      "reports": "Reports",
+      "things_one": "{{value}} thing is waiting for you.",
+      "things_other": "{{value}} things are waiting for you.",
+      "retest": "1 finding is waiting for your retest.",
+      "report": "1 finding is waiting for your report.",
+      "latestReport": "Latest report",
+      "scope": "Scope: {{text}}"
+    }
   },
   "assistants": {
     "permission": {

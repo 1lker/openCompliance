@@ -1412,7 +1412,6 @@
     "matrixLabel": "Matrice des risques {{name}}, vraisemblance et impact",
     "matrixHint": "Les lignes indiquent la vraisemblance et les colonnes l’impact, de 1 à 5.",
     "unassessedButton": "Non évalués : {{value}}",
-    "highCount": "{{value}} élevés",
     "withoutResidualCount": "{{value}} sans évaluation du risque résiduel",
     "unassessedCount": "{{value}} non évalués",
     "matrix": "Matrice des risques",

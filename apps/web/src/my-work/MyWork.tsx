@@ -48,6 +48,9 @@ import BulkAssignOwnerDialog from "./BulkAssignOwnerDialog";
 import BulkDueDateDialog from "./BulkDueDateDialog";
 import { availableKindOptions, groupTitle, MyWorkFilterBar } from "./MyWorkFilters";
 import { ParticipantPolicy } from "./ParticipantPolicy";
+import { TesterStart } from "./TesterStart";
+import { ReviewerStart } from "./ReviewerStart";
+import { startViews } from "./startWork";
 import { ParticipantProgress, useParticipantProgress } from "./ParticipantProgress";
 import { myWorkKeys } from "./queries";
 import {
@@ -309,6 +312,9 @@ function groupSelectionValue(rows: readonly QueueRow[], selectedKeys: ReadonlySe
 }
 
 function WorkGroupSection({
+  isStart,
+  startAnswers,
+  isAlone,
   leadingPolicies,
   groupKey,
   scope,
@@ -328,6 +334,12 @@ function WorkGroupSection({
   isOpen,
   onOpenChange,
 }: {
+  /** The outside roles' leading group: its first engagement or finding opens as the start card, not as a row. */
+  isStart: boolean;
+  /** The answers sent to the auditor in the start card's engagement, which the card lists. */
+  startAnswers: WorkItem[];
+  /** That one item is all the page has, so its card opens the page with a sentence. */
+  isAlone: boolean;
   leadingPolicies?: Assignment[];
   groupKey: WorkGroupKey;
   scope: WorkScope;
@@ -408,7 +420,12 @@ function WorkGroupSection({
   const policyCard = first && assignment
     ? <ParticipantPolicy access={access} item={first} assignment={assignment} asOf={asOf} />
     : null;
-  if (policyCard && rows.length === 1) return policyCard;
+  const startCard = !first || !isStart || showPagination || view.isRestoring ? null
+    : first.kind === "engagement" ? <ReviewerStart access={access} item={first} answers={startAnswers} isAlone={isAlone} />
+    : first.kind === "finding" ? <TesterStart access={access} item={first} isAlone={isAlone} />
+    : null;
+  const leadCard = policyCard ?? startCard;
+  if (leadCard && rows.length === 1) return leadCard;
 
   const body = (
     <>
@@ -424,7 +441,7 @@ function WorkGroupSection({
         </EmptyState>
       ) : (
         <WorkRows
-          rows={policyCard ? rows.slice(1) : rows}
+          rows={leadCard ? rows.slice(1) : rows}
           headingId={headingId}
           asOf={asOf}
           access={access}
@@ -455,12 +472,12 @@ function WorkGroupSection({
       </>
     );
   }
-  return (
+  const group = (
     <WorkGroup
       title={title}
       headingId={headingId}
       tone={groupKey === "overdue" ? "danger" : groupKey === "dueToday" ? "attention" : "neutral"}
-      count={countLabel}
+      count={startCard ? formatCount(groupRecords(view.group) - 1) : countLabel}
       meta={withinDays}
       selection={selectAll}
       isOpen={isOpen || rows.some((row) => workItemPeekKey(row) === activePeekKey)}
@@ -469,6 +486,7 @@ function WorkGroupSection({
       {body}
     </WorkGroup>
   );
+  return startCard ? <>{startCard}{group}</> : group;
 }
 
 export default function MyWork({
@@ -642,6 +660,8 @@ export default function MyWork({
     navigateSearch(workPeekSearch(activeSearch, null), { unwindPeek: true, settled: true });
   }, [activeSearch, navigateSearch]);
 
+  const hasFilters = Boolean(q) || selectedKinds.length > 0 || selectedUrgencies.length > 0;
+  const opensWithStart = (access.role === "reviewer" || access.role === "tester") && !hasFilters;
   const nonEmptyGroupKeys = useMemo(
     () => (data ? workGroupKeys.filter((key) => data.groups[key].total > 0) : []),
     [data],
@@ -652,14 +672,14 @@ export default function MyWork({
       : nonEmptyGroupKeys),
     [nonEmptyGroupKeys, selectedUrgencies],
   );
-  const visibleViews = useMemo(() => {
+  const { views: visibleViews, answers: startAnswers } = useMemo(() => {
     const entries: Array<{ key: WorkGroupKey; view: GroupPageView }> = [];
     for (const key of visibleGroupKeys) {
       const view = groupView(key);
       if (view) entries.push({ key, view });
     }
-    return entries;
-  }, [visibleGroupKeys, groupView]);
+    return opensWithStart ? startViews(entries) : { views: entries, answers: [] };
+  }, [visibleGroupKeys, groupView, opensWithStart]);
 
   const allVisibleRows = useMemo(
     () => visibleViews.flatMap(({ key, view }) => queueRows(view.group.items, key)),
@@ -866,8 +886,6 @@ export default function MyWork({
     });
   }
 
-  const hasFilters = Boolean(q) || selectedKinds.length > 0 || selectedUrgencies.length > 0;
-
   if (!data && !hasLoaded && status === "loading") {
     return <WorkspacePending view="my-work" />;
   }
@@ -883,12 +901,13 @@ export default function MyWork({
     );
   }
 
-  const total = data ? workRecordTotal(data.groups) : 0;
+  // The answers on an auditor's start card are part of that card, not items of their own.
+  const total = data ? workRecordTotal(data.groups) - startAnswers.length : 0;
   const showOwner = activeScope !== "mine";
   const presentKinds = allVisibleRows.map((row) => row.kind);
   const asked = data?.asked ?? (activeScope === "mine" ? (lastSessionAsked.current?.asked ?? []) : []);
   const kindOptions = availableKindOptions(activeScope, asked, presentKinds, selectedKinds);
-  const showFilterBar = showsProgress
+  const showFilterBar = showsProgress || access.role === "reviewer" || access.role === "tester"
     ? total > 1 || hasFilters
     : canManageTeam || total > 0 || hasFilters || (!data && kindOptions.length > 1);
   const nextStep = activeScope === "mine" ? emptyNextSteps[access.role] : undefined;
@@ -1105,6 +1124,9 @@ export default function MyWork({
     <WorkGroupSection
       key={key}
       groupKey={key}
+      isStart={opensWithStart && key === visibleViews[0]?.key}
+      startAnswers={startAnswers}
+      isAlone={total === 1}
       leadingPolicies={showsProgress && !hasFilters && key === visibleGroupKeys[0] ? progress.policy?.pending : undefined}
       scope={activeScope}
       view={view}

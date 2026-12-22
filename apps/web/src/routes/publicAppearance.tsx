@@ -1,6 +1,6 @@
 import { createContext, useContext, useLayoutEffect, useMemo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { PublicThemeMenu, setPublicRouteActive, usePublicTheme } from "../appearance";
+import { PRODUCT_ACCENT, PublicThemeMenu, setPublicAccent, setPublicRouteActive, usePublicTheme } from "../appearance";
 
 const PublicAppearanceContext = createContext<ReactNode>(null);
 
@@ -37,4 +37,15 @@ export function PublicAppearanceProvider({ menu: _menu, children }: { menu: Reac
 /** The calm Theme menu provided for standalone public routes such as the Trust Center. */
 export function usePublicAppearanceMenu(): ReactNode {
   return useContext(PublicAppearanceContext);
+}
+
+/**
+ * Gives a public page that speaks for the product, not for an organisation (sign-up, turning off emails), the accent
+ * the sign-in page has.
+ */
+export function useProductAccent() {
+  useLayoutEffect(() => {
+    setPublicAccent(PRODUCT_ACCENT);
+    return () => setPublicAccent(null);
+  }, []);
 }

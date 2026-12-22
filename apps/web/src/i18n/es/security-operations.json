@@ -566,7 +566,7 @@
     "noDefault": "Sin valor predeterminado. La fuente publicada no indica ningún valor para este ajuste",
     "byOperatorOrigin": "Definido por el operador",
     "defaultValue": "Predeterminado ({{source}}, {{version}})",
-    "ran": "Ejecutada el <date/>",
+    "ran": "Ejecutada <date/>",
     "filtered_one": "{{shown}} de {{total}} prueba",
     "filtered_many": "{{shown}} de {{total}} pruebas",
     "filtered_other": "{{shown}} de {{total}} pruebas",

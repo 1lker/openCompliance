@@ -1718,7 +1718,8 @@
       "mention": "Mention",
       "ad_hoc_task": "Tâche",
       "offboarding_overdue": "Procédure de départ en retard",
-      "access_review": "Revue des accès"
+      "access_review": "Revue des accès",
+      "audit_request": "Demande d’audit"
     },
     "scope": {
       "mine": "Mon travail",
@@ -1746,7 +1747,19 @@
       "upload_evidence": "Importer une preuve",
       "record_report": "Enregistrer le rapport initial",
       "record_retest": "Enregistrer le nouveau test",
-      "assign_remediation": "Attribuer la remédiation"
+      "assign_remediation": "Attribuer la remédiation",
+      "review_control": "Examiner la mesure",
+      "open_check": "Ouvrir la vérification",
+      "review_audit": "Continuer la revue",
+      "record_vendor_review": "Examiner le fournisseur",
+      "review_policy": "Examiner la politique",
+      "assign_owner": "Attribuer un responsable",
+      "open_connection": "Vérifier la connexion",
+      "verify_fix": "Vérifier la correction",
+      "open_corrective_action": "Ouvrir l’action corrective",
+      "respond": "Répondre",
+      "send_reminders": "Envoyer des rappels",
+      "review_access": "Examiner les accès"
     },
     "scheduled": {
       "management_review": "Revue de direction planifiée",
@@ -1862,7 +1875,30 @@
     "accessReviewLeft_many": "{{value}} comptes restants",
     "accessReviewReady": "Prête à valider",
     "accessReviewNoSigner": "Un autre responsable doit valider",
-    "overdueAcknowledgements": "{{value}} en retard"
+    "overdueAcknowledgements": "{{value}} en retard",
+    "auditRequestsUnassigned_one": "{{value}} demande à attribuer",
+    "auditRequestsUnassigned_other": "{{value}} demandes à attribuer",
+    "auditRequestsUnassigned_many": "{{value}} demandes à attribuer",
+    "auditRequestReturned": "Renvoyée · {{engagement}}",
+    "auditRequestReadyToSend": "Prête à envoyer · {{engagement}}",
+    "auditRequestToReview": "Réponse à examiner · {{engagement}}",
+    "start": {
+      "openAudit": "Ouvrir la mission",
+      "waiting": "En attente de votre part",
+      "answered": "Réponse reçue, à accepter ou à renvoyer",
+      "moreAnswers": "{{value}} autres demandes avec réponse",
+      "nothingWaits": "Rien ne vous attend dans cette mission.",
+      "lastTested": "Dernier test <date/>",
+      "fixOwner": "Responsable de la correction : {{name}}",
+      "reports": "Rapports",
+      "things_one": "{{value}} élément vous attend.",
+      "things_other": "{{value}} éléments vous attendent.",
+      "things_many": "{{value}} éléments vous attendent.",
+      "retest": "1 constat attend votre nouveau test.",
+      "report": "1 constat attend votre rapport.",
+      "latestReport": "Dernier rapport",
+      "scope": "Périmètre : {{text}}"
+    }
   },
   "assistants": {
     "permission": {
