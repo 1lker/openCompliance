@@ -927,20 +927,6 @@ impl TenableVmClient {
     }
 
     #[cfg(any(test, feature = "test-support"))]
-    pub fn with_asset_chunk_size(mut self, chunk_size: usize) -> Self {
-        assert!((100..=10_000).contains(&chunk_size));
-        self.asset_chunk_size = chunk_size;
-        self
-    }
-
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn with_vuln_num_assets(mut self, num_assets: usize) -> Self {
-        assert!((50..=5_000).contains(&num_assets));
-        self.vuln_num_assets = num_assets;
-        self
-    }
-
-    #[cfg(any(test, feature = "test-support"))]
     pub fn with_max_pages(mut self, max_pages: usize) -> Self {
         assert!(max_pages > 0);
         self.max_pages = max_pages;

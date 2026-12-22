@@ -308,6 +308,7 @@ define_error_codes! {
     IdentityLinked => "identity_linked",
     IdentitySignInFailed => "identity_sign_in_failed",
     IdentityVerificationRequired => "identity_verification_required",
+    ImportPreviewChanged => "import_preview_changed",
     ImportTooLarge => "import_too_large",
     InScopeFromAfterRetirement => "in_scope_from_after_retirement",
     InScopeFromBeforeRetirement => "in_scope_from_before_retirement",

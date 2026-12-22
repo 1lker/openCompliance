@@ -266,10 +266,6 @@ impl FakeDatadog {
         Self { inner, origin }
     }
 
-    pub fn set_validate_pages(&self, pages: Vec<Page>) {
-        self.inner.lock().unwrap().validate_pages = pages;
-    }
-
     pub fn refuse_api_key(&self) {
         self.inner.lock().unwrap().refuse_api_key = true;
     }
@@ -335,94 +331,6 @@ impl FakeDatadog {
                 ),
                 monitor(102, "Host CPU alert", "metric alert", Some(3), json!({}))
             ]))],
-        );
-    }
-
-    /// Serves an organization whose `main` index has 15-day retention (below a 90-day setting).
-    pub fn serve_short_retention(&self) {
-        self.serve_passing();
-        self.set(
-            INDEXES_PATH,
-            vec![Page::ok(json!({
-                "indexes": [
-                    log_index("main", Some(15), None, "*")
-                ]
-            }))],
-        );
-    }
-
-    /// Serves an organization whose Standard tier is 15 days but Flex Logs total retention is 360
-    /// days (meets a 90-day setting).
-    pub fn serve_flex_logs_retention(&self) {
-        self.serve_passing();
-        self.set(
-            INDEXES_PATH,
-            vec![Page::ok(json!({
-                "indexes": [
-                    log_index("main", Some(15), Some(360), "*")
-                ]
-            }))],
-        );
-    }
-
-    /// Serves an organization with zero configured log archives.
-    pub fn serve_no_archives(&self) {
-        self.serve_passing();
-        self.set(ARCHIVES_PATH, vec![Page::ok(json!({ "data": [] }))]);
-    }
-
-    /// Serves an organization where every configured archive is in `FAILING` state.
-    pub fn serve_failing_archives(&self) {
-        self.serve_passing();
-        self.set(
-            ARCHIVES_PATH,
-            vec![Page::ok(json!({
-                "data": [
-                    log_archive("arch-fail-1", "Broken S3 Archive", "*", "FAILING")
-                ]
-            }))],
-        );
-    }
-
-    /// Serves an organization with zero enabled Cloud SIEM rules and zero active log monitors.
-    pub fn serve_zero_detection_rules(&self) {
-        self.serve_passing();
-        self.set(
-            SECURITY_RULES_FIRST_PAGE,
-            vec![Page::ok(security_rules_page(
-                vec![security_rule(
-                    "rule-disabled",
-                    "Disabled rule",
-                    false,
-                    false,
-                    "log_detection",
-                    "medium",
-                )],
-                Some(1),
-                Some(1),
-            ))],
-        );
-        self.set(
-            MONITORS_FIRST_PAGE,
-            vec![Page::ok(json!([monitor(
-                201,
-                "Host CPU alert",
-                "metric alert",
-                Some(3),
-                json!({})
-            )]))],
-        );
-    }
-
-    /// Serves 404 on Cloud SIEM security monitoring rules while all other endpoints succeed.
-    pub fn serve_cloud_siem_unlicensed(&self) {
-        self.serve_passing();
-        self.set(
-            SECURITY_RULES_FIRST_PAGE,
-            vec![Page::json_status(
-                StatusCode::NOT_FOUND,
-                json!({ "errors": ["Security Monitoring is not enabled"] }),
-            )],
         );
     }
 

@@ -245,14 +245,6 @@ impl FakeRender {
         std::mem::take(&mut self.inner.lock().unwrap().sent_keys)
     }
 
-    pub fn revoke_workspace(&self) {
-        self.inner.lock().unwrap().workspace_revoked = true;
-    }
-
-    pub fn revoke_org_audit(&self) {
-        self.inner.lock().unwrap().org_audit_revoked = true;
-    }
-
     pub fn hits(&self, key: &str) -> usize {
         self.inner
             .lock()

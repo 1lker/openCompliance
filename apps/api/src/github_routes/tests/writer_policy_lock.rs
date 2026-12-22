@@ -55,6 +55,13 @@ fn register_body(workspace: &str, member: &str) -> Value {
     })
 }
 
+fn import_body(workspace: &str, member: &str) -> Value {
+    json!({
+        "file": {"workspaceId": workspace, "memberId": member, "csv": "name\nLedger\n"},
+        "requestId": "import-lock", "previewDigest": "",
+    })
+}
+
 fn start_review(workspace: &str, member: &str) -> Value {
     json!({"workspaceId": workspace, "memberId": member, "requestId": "review-lock",
            "systemName": "GitHub", "reviewerMemberId": member, "dueOn": "2027-03-01",
@@ -65,7 +72,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 264] {
+fn writers() -> [Writer; 267] {
     [
         Writer {
             name: "queue workspace recovery export",
@@ -1447,6 +1454,27 @@ fn writers() -> [Writer; 264] {
             path: "/api/custom-rules/backups.restore-tested/retire",
             body: |_, _| json!({"requestId": "rule-retire-1"}),
             event: Some("custom_rule_retired"),
+        },
+        Writer {
+            name: "import risks",
+            method: Method::POST,
+            path: "/api/program/risks/import/apply",
+            body: import_body,
+            event: None,
+        },
+        Writer {
+            name: "import vendors",
+            method: Method::POST,
+            path: "/api/vendors/import/apply",
+            body: import_body,
+            event: None,
+        },
+        Writer {
+            name: "import assets",
+            method: Method::POST,
+            path: "/api/assets/import/apply",
+            body: import_body,
+            event: None,
         },
         Writer {
             name: "record an asset",

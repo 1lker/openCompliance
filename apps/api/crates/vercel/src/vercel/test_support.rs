@@ -169,53 +169,6 @@ pub fn hr_roster_removed_leaver() -> Recorded {
     }
 }
 
-/// Complete HR roster where a leaver (Ben) is STILL an active member on the Vercel team past grace.
-pub fn hr_roster_active_leaver() -> Recorded {
-    let now = Utc::now();
-    let ended = (now - Duration::days(10)).date_naive();
-    Recorded {
-        provider: Provider::Rippling,
-        roster: Roster {
-            as_of: now - Duration::hours(1),
-            complete: true,
-            people: vec![
-                Person {
-                    id: "wkr-ana".to_owned(),
-                    status: Status::Active,
-                    source_status: "ACTIVE".to_owned(),
-                    start_date: Some("2023-01-10".parse().unwrap()),
-                    end_date: None,
-                    work_email: Some("ana@northwind.example".to_owned()),
-                    manager_id: None,
-                    department: Some("Engineering".to_owned()),
-                    title: Some("CTO".to_owned()),
-                    sources: Vec::new(),
-                    country: None,
-                    candidate_id: None,
-                    screening: None,
-                },
-                Person {
-                    id: "wkr-ben".to_owned(),
-                    status: Status::Leaver,
-                    source_status: "TERMINATED".to_owned(),
-                    start_date: Some("2023-06-01".parse().unwrap()),
-                    end_date: Some(ended),
-                    work_email: Some("ben@northwind.example".to_owned()),
-                    manager_id: Some("wkr-ana".to_owned()),
-                    department: Some("Engineering".to_owned()),
-                    title: Some("Staff Engineer".to_owned()),
-                    sources: Vec::new(),
-                    country: None,
-                    candidate_id: None,
-                    screening: None,
-                },
-            ],
-            sources: Vec::new(),
-            conflicts: Vec::new(),
-        },
-    }
-}
-
 pub fn team_json(plan: &str, saml: Option<Value>) -> Value {
     json!({
         "id": TEAM_ID,
@@ -533,15 +486,6 @@ impl FakeVercel {
         self.set(
             &format!("/v2/teams/{TEAM_ID}"),
             vec![Page::ok(team_json("pro", None))],
-        );
-    }
-
-    /// Switches the team to Hobby (team RBAC, leavers, SAML and Audit Log Drain become
-    /// `OutOfLicence`).
-    pub fn hobby_plan(&self) {
-        self.set(
-            &format!("/v2/teams/{TEAM_ID}"),
-            vec![Page::ok(team_json("hobby", None))],
         );
     }
 }

@@ -17,7 +17,7 @@ use tower::ServiceExt;
 use crate::{
     AppState,
     access::{self, AccessPolicy, Role},
-    control_register::tests::{ORIGIN, call, sign_in},
+    control_register::tests::{ORIGIN, call, import_csv, outcomes, sign_in},
 };
 
 const ASSETS: &str = "/api/assets";
@@ -330,4 +330,31 @@ async fn members_decide_owner_scope_and_review_and_only_program_roles_read_asset
     let (status, hidden) = call(&app, &format!("{ASSETS}/{id}"), Some(&foreign), None).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(hidden, missing);
+
+    // An imported file adds the systems that are missing, names what is wrong with a row by its
+    // line, and leaves what is recorded, retired or listed by a connector as it is.
+    let file = json!({"workspaceId": workspace, "memberId": "priya", "defaultReviewDueOn": "2027-06-01",
+        "csv": "name,owner,scope,tags,next_review_on\n\
+            Ledger,omar,checkout,\"Production, internal\",\n\
+            payroll  SPREADSHEET,,,,\n\
+            northwind/web,,,,\n\
+            Badge printer,rae,Nowhere,,31/12/2026\n\
+            ledger,,,,\n"});
+    let preview = import_csv(&app, &format!("{ASSETS}/import"), &operator, &file, 1).await;
+    assert_eq!(
+        outcomes(&preview),
+        ["new", "existing", "existing", "problem", "problem"]
+    );
+    assert_eq!(preview["rows"][1]["existing"]["id"], system);
+    let wrong = &preview["rows"][3];
+    assert_eq!(wrong["line"], 5);
+    assert_eq!(wrong["problems"][0]["code"], "unknown");
+    assert_eq!(wrong["problems"][1]["code"], "invalid_date");
+    assert_eq!(preview["rows"][4]["problems"][0]["line"], 2);
+    let (_, ledger) = call(&app, &format!("{ASSETS}?q=ledger"), Some(&operator), None).await;
+    assert_eq!(names(&ledger), vec!["Ledger"]);
+    assert_eq!(ledger["assets"][0]["owner"]["id"], "omar");
+    assert_eq!(ledger["assets"][0]["scopeEntry"]["name"], "Checkout");
+    let (_, kept) = call(&app, &format!("{ASSETS}/{system}"), Some(&operator), None).await;
+    assert_eq!(kept, scoped);
 }

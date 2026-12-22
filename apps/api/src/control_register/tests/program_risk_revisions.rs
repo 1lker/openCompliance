@@ -281,6 +281,38 @@ async fn risk_reassessments_preserve_scoped_history_and_replay_original_revision
     let (_, other) = call(&app, &day, Some(&foreign), None).await;
     assert_eq!(other["ratings"], json!([]));
     assert_eq!(call(&app, &day, Some(&reviewer), None).await, wrong_role);
+
+    // An imported file adds new risks only. The risk above is found again by the title it had
+    // before, and keeps its revisions.
+    let (_, before) = call(&app, &path, Some(&recorder), None).await;
+    let renamed = before["revisions"][0]["title"].as_str().unwrap();
+    let file = json!({"workspaceId":workspace,"memberId":"recorder","defaultOwnerMemberId":"old-owner",
+        "csv": format!("Title;Description;Owner;Likelihood;Impact;Treatment;Treatment plan\n\
+            Lost laptop;\"A laptop;\nwith data is lost.\";recorder;Medium;4;Mitigate;Encrypt disks.\n\
+            delayed settlement;Other words.;;;;;\n\
+            {renamed};Other words.;;;;;\n\
+            Key person;One person knows payroll.;reviewer;-1;;accept;\n\
+            Late filing;A filing is late.;reviewer;;;;\n")});
+    let preview = import_csv(&app, &format!("{RISKS}/import"), &recorder, &file, 2).await;
+    assert_eq!(
+        outcomes(&preview),
+        ["new", "existing", "existing", "problem", "new"]
+    );
+    let wrong = &preview["rows"][3];
+    assert_eq!(wrong["line"], 6);
+    assert_eq!(wrong["problems"][0]["code"], "not_allowed");
+    assert_eq!(wrong["problems"][1]["code"], "needs_other");
+    // A reviewer cannot own a risk, so the default owner does.
+    assert_eq!(preview["rows"][4]["owner"]["id"], "old-owner");
+    assert_eq!(preview["rows"][4]["notes"][0]["code"], "owner_unknown");
+    assert_eq!(call(&app, &path, Some(&recorder), None).await.1, before);
+    let (_, found) = call(&app, &format!("{RISKS}?q=laptop"), Some(&recorder), None).await;
+    let laptop = &found["risks"][0];
+    assert_eq!(laptop["riskStatement"], "A laptop;\nwith data is lost.");
+    assert_eq!(laptop["ownerMemberId"], "recorder");
+    assert_eq!(laptop["likelihoodScore"], 3);
+    assert_eq!(laptop["impactScore"], 4);
+    assert_eq!(laptop["treatment"]["strategy"], "mitigate");
 }
 
 #[tokio::test]
