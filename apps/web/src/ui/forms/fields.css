@@ -372,10 +372,18 @@
 
 /*
  * A select's list is as wide as its field, and at most a readable line: an option's description wraps under its name
- * instead of stretching the list across the page.
+ * instead of stretching the list across the page. It opens under its field, or over it where there is no room below,
+ * and never on top of it, so the reader still sees which field they are answering; Astryx lays the chosen option over
+ * the field with an inline margin, which only `!important` can replace.
  */
 [popover]:has(> .astryx-selector-popup) {
+  margin-block: var(--spacing-1) !important;
   max-inline-size: min(28rem, calc(100vw - 2 * var(--spacing-4)));
+}
+
+/* Room for four described options before the list scrolls (Astryx stops at 300 px). */
+.astryx-selector-popup > div:has(> .astryx-selector-option-row) {
+  max-block-size: min(24rem, 42dvh);
 }
 
 .astryx-selector-popup .astryx-selector-option :is(span, div) {
