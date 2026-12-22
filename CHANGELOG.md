@@ -7,6 +7,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- Two people editing the same policy draft no longer overwrite each other without notice: the second save is
+  refused, says that the policy changed and keeps the typed text. An entry of the Statement of Applicability closes
+  after it is saved, and the name and description of a program scope entry can be changed again.
 - Backups work again on a server where retention or an erasure has deleted an uploaded file: the backup script no
   longer expects the deleted file. It now also checks that training materials, redacted copies and signed files are
   in the backup.

@@ -170413,7 +170413,7 @@
       },
       "PageDesign": {
         "type": "string",
-        "description": "How the public page is laid out. Every design shows the same sections; only where the links to\nthem stand and how the sections are framed differ.",
+        "description": "How the public page is laid out. Every design shows the same sections in the same\norder; only the layout and the look differ.",
         "enum": [
           "classic",
           "sidebar",
@@ -191861,6 +191861,17 @@
           "requestId": {
             "type": "string"
           },
+          "startedFrom": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StartedFrom",
+                "description": "The draft text the editor started from. An in-place save keeps the revision number, so only this text\nshows that someone else saved the draft in between; the save is then refused with `revision_changed`."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "title": {
             "type": "string",
             "maxLength": 160
@@ -202038,6 +202049,25 @@
             "$ref": "#/components/schemas/VendorRevisionBinding"
           }
         ]
+      },
+      "StartedFrom": {
+        "type": "object",
+        "description": "Title and content of a draft as its editor read them.",
+        "required": [
+          "title",
+          "content"
+        ],
+        "properties": {
+          "content": {
+            "type": "string",
+            "maxLength": 16000
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 160
+          }
+        },
+        "additionalProperties": false
       },
       "StarterLibrary": {
         "type": "object",
