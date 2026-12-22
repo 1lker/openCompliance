@@ -703,13 +703,6 @@ impl QualysClient {
     }
 
     #[cfg(any(test, feature = "test-support"))]
-    pub fn with_truncation_limit(mut self, limit: usize) -> Self {
-        assert!(limit > 0);
-        self.truncation_limit = limit;
-        self
-    }
-
-    #[cfg(any(test, feature = "test-support"))]
     pub fn with_max_pages(mut self, max_pages: usize) -> Self {
         assert!(max_pages > 0);
         self.max_pages = max_pages;

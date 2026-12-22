@@ -1,6 +1,6 @@
 import { PermissionLabel } from "../ui/layout/ConnectorHelp";
 import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
-import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
+import { ConnectorTestsTable, type ConnectorTestRow } from "../connectors/ConnectorTestsTable";
 import { DifferenceGroups } from "../connectors/DifferenceGroups";
 import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
@@ -24,6 +24,7 @@ import { TimedExcludeDrawer } from "../connectors/TimedExcludeDrawer";
 import { setConnected } from "../connectors/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { ApiError, isAuthError } from "../shared/apiError";
+import type { TestCatalogEntry } from "../test-catalog/transport";
 import { RosterIdentity } from "../ui/layout/RosterIdentity";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
@@ -44,7 +45,7 @@ import { type Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { views } from "../workspace-nav";
-import { oktaConnectionKeys, oktaRunRefetchInterval } from "./queries";
+import { oktaConnectionKeys, oktaRunRefetchInterval, oktaTestsQuery } from "./queries";
 import {
   decideOktaRoster,
   loadOktaConnection,
@@ -236,7 +237,20 @@ function partCounts(part: { satisfied: number; total: number }) {
   return { satisfied: connectorCount(part.satisfied), total: connectorCount(part.total) };
 }
 
-function OktaTestsTable({ run, running }: { run: OktaRun | null; running: boolean }) {
+/** The latest recorded result of a test on this org, from the test catalog. */
+function catalogRow({ ruleId, title, scopes }: TestCatalogEntry, org: string | null): ConnectorTestRow {
+  const [scope] = scopes.filter(({ targetId }) => targetId === org)
+    .sort((a, b) => Date.parse(b.checkedAt) - Date.parse(a.checkedAt));
+  if (!scope) return { ruleId, title, result: "not_run", checkedAt: null, checkId: null };
+  return { ...scope, ruleId, title, coverage: COVERAGE_KINDS[scope.coverage] };
+}
+
+function OktaTestsTable({ run, running, org, entries }: {
+  run: OktaRun | null;
+  running: boolean;
+  org: string | null;
+  entries: readonly TestCatalogEntry[];
+}) {
   const { t } = useTranslation("evidence-connectors");
   const assessment = run?.receipt.assessment;
   return (
@@ -252,7 +266,8 @@ function OktaTestsTable({ run, running }: { run: OktaRun | null; running: boolea
           reason !== "unconfirmed_roster" || assessment.differences.length === 0),
         checkedAt: run?.finishedAt ?? null,
         checkId: run?.checkId ?? null,
-      }]}
+      }, ...entries.filter(({ provider, ruleId }) => provider === "okta" && ruleId !== ADMIN_MFA_RULE_ID)
+        .map((entry) => catalogRow(entry, org))]}
     />
   );
 }
@@ -337,15 +352,17 @@ function AccountsTable({ accounts, differences, roster, busy, onDecide }: {
 
 /**
  * The one notice the page shows, the most pressing first: a refresh that failed and left the
- * last result on screen, a disconnected connection, a run that read nothing, a scope Okta did
- * not grant.
+ * last result on screen, tests that could not be loaded, a disconnected connection, a run that
+ * read nothing, a scope Okta did not grant.
  */
-function PageNotice({ connection, failure, missing, refreshFailure }: {
+function PageNotice({ connection, failure, missing, refreshFailure, retryTests }: {
   connection: Connection;
   failure: { title: string; description: string } | null;
   missing: readonly string[];
   /** When the result on screen was loaded, and the way to read it again. */
   refreshFailure: { loadedAt: string; retry: () => void } | null;
+  /** Set when the other tests' results could not be loaded. */
+  retryTests: (() => void) | null;
 }) {
   const { t } = useTranslation("evidence-connectors");
   if (refreshFailure) {
@@ -356,6 +373,12 @@ function PageNotice({ connection, failure, missing, refreshFailure }: {
         description={<>{t("providers.okta.showingResultsLoadedAt")} <DateText value={refreshFailure.loadedAt} withTime />.</>}
         onRetry={refreshFailure.retry}
       />
+    );
+  }
+  if (retryTests) {
+    return (
+      <PageFailure kind="load" title={t("providers.common.theTestsCatalogCouldNotBeLoaded")}
+        description={t("providers.common.tryAgain")} onRetry={retryTests} />
     );
   }
   if (connection.disconnected) {
@@ -394,6 +417,7 @@ export default function OktaConnection({ access }: {
     queryFn: ({ signal }) => loadOktaConnection(access, signal),
     refetchInterval: (current) => oktaRunRefetchInterval(current.state.data),
   });
+  const tests = useQuery(oktaTestsQuery(access, query.data));
   const credentials = useCredentialChange(access, "okta", Boolean(query.data?.configured && !query.data.disconnected));
   const load: Load = query.data
     ? { kind: "ready", connection: query.data }
@@ -576,7 +600,8 @@ export default function OktaConnection({ access }: {
 
   const notice = (
     <PageNotice connection={connection} failure={failure} missing={missing}
-      refreshFailure={query.isRefetchError ? { loadedAt: new Date(query.dataUpdatedAt).toISOString(), retry: refresh } : null} />
+      refreshFailure={query.isRefetchError ? { loadedAt: new Date(query.dataUpdatedAt).toISOString(), retry: refresh } : null}
+      retryTests={tests.isError && !tests.isFetching ? () => void tests.refetch() : null} />
   );
 
   const facts = (
@@ -670,7 +695,7 @@ export default function OktaConnection({ access }: {
               ? t("providers.okta.noResultYetTheFirstScheduledRunRecords3")
               : t("providers.okta.noResultYetRunNowOrEnableThe4")
           : t("providers.okta.theLatestResultForTheOrgOpenThe")}>
-        <OktaTestsTable run={run} running={running} />
+        <OktaTestsTable run={run} running={running} org={connection.org} entries={tests.data?.entries ?? []} />
       </ConnectorTestsRegion>
 
       {assessment && (

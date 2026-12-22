@@ -1,0 +1,123 @@
+{
+  "title": {
+    "risks": "Importa rischi",
+    "vendors": "Importa fornitori",
+    "assets": "Importa sistemi"
+  },
+  "add": {
+    "risks_one": "Aggiungi {{number}} rischio",
+    "risks_other": "Aggiungi {{number}} rischi",
+    "risks_many": "Aggiungi {{number}} rischi",
+    "vendors_one": "Aggiungi {{number}} fornitore",
+    "vendors_other": "Aggiungi {{number}} fornitori",
+    "vendors_many": "Aggiungi {{number}} fornitori",
+    "assets_one": "Aggiungi {{number}} sistema",
+    "assets_other": "Aggiungi {{number}} sistemi",
+    "assets_many": "Aggiungi {{number}} sistemi"
+  },
+  "done": {
+    "risks_one": "{{number}} rischio aggiunto",
+    "risks_other": "{{number}} rischi aggiunti",
+    "risks_many": "{{number}} rischi aggiunti",
+    "vendors_one": "{{number}} fornitore aggiunto",
+    "vendors_other": "{{number}} fornitori aggiunti",
+    "vendors_many": "{{number}} fornitori aggiunti",
+    "assets_one": "{{number}} sistema aggiunto",
+    "assets_other": "{{number}} sistemi aggiunti",
+    "assets_many": "{{number}} sistemi aggiunti"
+  },
+  "addFailed": {
+    "risks": "Impossibile aggiungere i rischi. Riprova; nulla viene aggiunto due volte.",
+    "vendors": "Impossibile aggiungere i fornitori. Riprova; nulla viene aggiunto due volte.",
+    "assets": "Impossibile aggiungere i sistemi. Riprova; nulla viene aggiunto due volte."
+  },
+  "file": {
+    "missing": "Scegli un file CSV.",
+    "unreadable": "Questo file non è un CSV in UTF-8. Salvalo come “CSV UTF-8” nel foglio di calcolo e sceglilo di nuovo.",
+    "tooLarge": "Scegli un file di massimo {{limit}} MB.",
+    "empty": "Il file non contiene righe sotto l’intestazione.",
+    "unclosed_quote": "Il testo tra virgolette che inizia alla riga {{line}} non ha le virgolette di chiusura.",
+    "malformed_quote": "Alla riga {{line}} c’è del testo dopo le virgolette di chiusura. Raddoppia le virgolette all’interno del testo.",
+    "repeated_column": "Due colonne vengono lette come la stessa. Rimuovi o rinomina “{{columns}}”.",
+    "too_many_rows": "Il file ha più di {{limit}} righe. Dividilo in file più piccoli.",
+    "missing_columns_one": "Nel file manca la colonna {{columns}}. La prima riga deve indicare le colonne.",
+    "missing_columns_other": "Nel file mancano le colonne {{columns}}. La prima riga deve indicare le colonne.",
+    "missing_columns_many": "Nel file mancano le colonne {{columns}}. La prima riga deve indicare le colonne.",
+    "refusedSize": "Questo file è troppo grande per essere importato. Dividilo in file più piccoli."
+  },
+  "issue": {
+    "required": "{{column}} è vuoto.",
+    "too_long": "{{column}} supera {{limit}} caratteri.",
+    "too_many": "{{column}} ha più di {{limit}} valori.",
+    "not_allowed": "{{column}} non può essere “{{value}}”. Usa {{allowed}}.",
+    "invalid_characters": "{{column}} contiene caratteri che non si possono salvare.",
+    "invalid_date": "{{column}} non è una data: “{{value}}”. Scrivila come 2026-12-31.",
+    "invalid_link": "{{column}} non è un link che inizia con https://: “{{value}}”.",
+    "unknown": "{{column}} indica “{{value}}”, che non esiste.",
+    "ambiguous": "{{column}} indica “{{value}}”, che corrisponde a più voci.",
+    "needs_other": "{{column}} richiede anche {{other}}.",
+    "repeated_in_file": "La riga {{line}} ha lo stesso nome.",
+    "extra_cells": "Questa riga ha più celle dell’intestazione. Metti tra virgolette il testo che contiene un separatore.",
+    "owner_unknown": "“{{value}}” non fa parte del team; il responsabile sarà {{owner}}.",
+    "owner_unknown_none": "“{{value}}” non fa parte del team; il record non avrà un responsabile.",
+    "owner_ambiguous": "Più membri del team si chiamano “{{value}}”; il responsabile sarà {{owner}}.",
+    "owner_ambiguous_none": "Più membri del team si chiamano “{{value}}”; il record non avrà un responsabile."
+  },
+  "cell": {
+    "date": "Una data come 2026-12-31",
+    "link": "Un link che inizia con https://",
+    "list": "Più valori separati da virgole",
+    "owner": "Il nome o l’indirizzo e-mail di un membro del team",
+    "scope": "Il nome di una voce dell’ambito del programma"
+  },
+  "example": {
+    "riskTitle": "Esempio: password trapelata",
+    "riskStatement": "Una password trapelata permette a qualcuno di accedere ai dati dei clienti.",
+    "riskPlan": "Richiedere l’autenticazione a più fattori per ogni account.",
+    "vendorName": "Hosting di esempio",
+    "vendorService": "Ospita l’applicazione di produzione",
+    "vendorCountry": "Germania",
+    "assetName": "Esempio: database di fatturazione",
+    "assetDescription": "Contiene fatture e registrazioni dei pagamenti."
+  },
+  "unused_one": "Questa colonna del file non viene importata: {{columns}}.",
+  "unused_other": "Queste colonne del file non vengono importate: {{columns}}.",
+  "unused_many": "Queste colonne del file non vengono importate: {{columns}}.",
+  "check": "Controlla file",
+  "addNone": "Aggiungi righe",
+  "nothingNew": "Il file non contiene nuove righe.",
+  "checkFailed": "Impossibile controllare il file. Riprova.",
+  "fileTitle": "File",
+  "fileLabel": "File CSV",
+  "filePlaceholder": "Scegli o trascina un file CSV",
+  "template": "Scarica modello",
+  "columns": "Colonne del file",
+  "required": "Obbligatoria",
+  "optional": "Facoltativa",
+  "gapsTitle": "Per le righe senza valore",
+  "owner": "Responsabile predefinito",
+  "ownerMissing": "Scegli il responsabile dei record la cui riga non ne indica uno.",
+  "reviewOn": "Prossimo riesame",
+  "reviewMissing": "Scegli quando riesaminare i sistemi.",
+  "toCorrect": "Righe da correggere",
+  "toCorrectHelp": "Queste righe vengono escluse. Correggile nel file e importalo di nuovo: le righe già aggiunte non vengono aggiunte due volte.",
+  "toAdd": "Nuovi",
+  "vendorsHelp": "Ogni fornitore parte come Proposto e deve ancora essere approvato.",
+  "existing": "Già nel registro",
+  "existingHelp": "Questi record restano invariati.",
+  "unnamed": "Senza nome",
+  "line": "Riga {{line}}",
+  "nowCalled": "Ora si chiama {{name}}",
+  "showAll": "Mostra tutti ({{number}})",
+  "changed": "Il registro è cambiato dopo il controllo del file.",
+  "changedHelp": "Non è stato aggiunto nulla. Rivedi le righe prima di aggiungerle.",
+  "open": "Importa da CSV",
+  "more": {
+    "vendors": "Altre azioni sul registro dei fornitori",
+    "assets": "Altre azioni sull’inventario delle risorse"
+  },
+  "step": {
+    "file": "Passaggio 1 di 2 · File",
+    "review": "Passaggio 2 di 2 · Riesamina {{name}}"
+  }
+}

@@ -231,7 +231,7 @@
     "hint": "Hoe het openbare Trust Center je organisatie presenteert en eruitziet.",
     "heading": "Openbare kop",
     "design": "Ontwerp",
-    "designHint": "Elk ontwerp toont dezelfde secties. Alleen de plaats van de links en het kader van de secties verschillen.",
+    "designHint": "Elk ontwerp toont dezelfde secties in dezelfde volgorde. Alleen de indeling en het uiterlijk verschillen.",
     "accent": "Accentkleur",
     "colour": "Knoppen, links en focusranden op de openbare pagina krijgen deze kleur.",
     "icon": "Favicon",
@@ -408,6 +408,8 @@
   "retry": "Opnieuw proberen",
   "visibility": {
     "title": "Zichtbaarheid",
+    "sectionsTitle": "Onderdelen op de pagina",
+    "intakeTitle": "Wat bezoekers kunnen sturen",
     "public": "Openbaar Trust Center",
     "hidden": "Als je het Trust Center verbergt, blijven privélinks werken tot ze verlopen of worden ingetrokken.",
     "index": "Indexering door zoekmachines",

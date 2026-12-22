@@ -374,6 +374,17 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   margin-inline-start: auto;
 }
 
+/* On a wide page the actions stay beside the title while it keeps 12rem, enough for one long word of a title. With larger
+ * text they move under it, before the title breaks inside a word. */
+.oc-page-header-row[data-wide] > .oc-header-title-slot {
+  flex-basis: 12rem;
+}
+
+.oc-page-header-row[data-wide] > .oc-header-actions {
+  max-inline-size: 100%;
+  margin-inline-start: auto;
+}
+
 /* Compact phone headers give the title and status a full line. Translated actions can
  * wrap below them, with the height of the group set by its buttons. */
 .oc-page-header-row[data-compact-actions] > .oc-header-title-slot {
@@ -3244,6 +3255,35 @@ a:has(.oc-break-at-separators) {
   color: var(--color-text-primary);
   font-weight: var(--font-weight-medium);
   font-variant-numeric: tabular-nums;
+}
+
+/* The page's lead bar: taller, its parts rounded, its legend one step larger. */
+.oc-segmented-bar[data-lead] {
+  gap: var(--spacing-3);
+}
+
+.oc-segmented-bar[data-lead] .oc-segment {
+  block-size: var(--spacing-3);
+  border-radius: var(--spacing-1);
+}
+
+.oc-segmented-bar[data-lead] .oc-segment-legend {
+  column-gap: var(--spacing-6);
+}
+
+.oc-segmented-bar[data-lead] .oc-segment-legend > * {
+  gap: var(--spacing-2);
+  font-size: var(--oc-text-meta-size);
+  line-height: var(--oc-text-meta-leading);
+}
+
+/* A second, lighter step of the accent, for two outcomes of the same kind (removed, then changed). */
+.oc-segment[data-variant="accent-soft"],
+.oc-segment-swatch[data-variant="accent-soft"] {
+  background-color: light-dark(
+    color-mix(in oklab, var(--color-accent) 45%, var(--color-background-surface)),
+    color-mix(in oklab, var(--color-accent) 65%, var(--color-background-surface))
+  );
 }
 
 /*

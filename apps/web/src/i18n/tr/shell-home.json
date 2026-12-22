@@ -692,7 +692,7 @@
     "managed": "Sunucu yöneticiniz tarafından ayarlanır.",
     "connected": "Bağlı",
     "disconnected": "Bağlı değil",
-    "attention": "İlgilenilmesi gerekiyor",
+    "attention": "Dikkat gerekiyor",
     "emailPurpose": "e-posta",
     "httpStatus": "HTTP {{code}}",
     "original": "Mesaj {{id}}",
@@ -2033,5 +2033,7 @@
     "ending": "Çalışmaya devam etmezseniz oturumunuz {{time}} itibarıyla kapanacak.",
     "signInAgain": "Oturumunuz {{time}} itibarıyla kapanacak. Çalışmanızı kaydedip yeniden giriş yapın.",
     "stay": "Oturumu açık tut"
-  }
+  },
+  "showMoreRows": "{{value}} tane daha göster",
+  "stepLate": "Gecikti"
 }

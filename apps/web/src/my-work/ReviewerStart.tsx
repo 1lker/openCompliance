@@ -5,7 +5,6 @@ import { accessEndFacts, hasAccessEnd, EngagementPeriodText } from "../audit-eng
 import { assuranceLabel, isAuditTypeStated } from "../audit-engagements/assurance";
 import { engagementHref } from "../audit-engagements/helpers";
 import { auditEngagementKeys } from "../audit-engagements/queries";
-import { listRequests } from "../audit-engagements/requestsTransport";
 import { getAuditEngagement } from "../audit-engagements/transport";
 import { inlineCount, translate as auditText } from "../i18n/auditEngagements";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -15,7 +14,7 @@ import {
 } from "../ui/layout";
 import { DateText } from "../ui/DateText";
 import { WorkGlyph } from "../ui/MyWorkLayout";
-import { workRowHref } from "./transport";
+import { workItemHref, workRowHref, type WorkItem } from "./transport";
 import type { QueueRow } from "./WorkTable";
 
 /** How many answered requests the card names before one line for the rest. */
@@ -26,21 +25,21 @@ const ANSWERED_LIMIT = 3;
  * access, how far their review is, and what waits for them, each line a link to where it is done. The queue's row is
  * enough to draw the card; when it is all there is (`isAlone`), the page opens with what waits in one sentence; the facts join once the engagement is read, and a failed read leaves them out.
  */
-export function ReviewerStart({ access, item, isAlone }: { access: WorkspaceAccess; item: QueueRow; isAlone: boolean }) {
+export function ReviewerStart({ access, item, answers, isAlone }: {
+  access: WorkspaceAccess;
+  item: QueueRow;
+  /** The queue's answered requests of this engagement, which wait for the auditor's decision. */
+  answers: WorkItem[];
+  isAlone: boolean;
+}) {
   const { t } = useTranslation("workspace-admin");
   const detail = useQuery({
     queryKey: [...auditEngagementKeys.all(access), item.id, "start"],
     queryFn: ({ signal }) => getAuditEngagement(item.id, withRequestTimeout(signal)),
     meta: { shellBackground: true },
   });
-  const requests = useQuery({
-    queryKey: auditEngagementKeys.requests(access, item.id),
-    queryFn: ({ signal }) => listRequests(item.id, withRequestTimeout(signal)),
-    meta: { shellBackground: true },
-  });
   const engagement = detail.data?.engagement;
   const summary = detail.data?.reviewSummary;
-  const answered = requests.data?.requests.filter((request) => request.state === "submitted") ?? [];
   const followUps = engagement?.answeredFollowUps ?? 0;
   const toReview = summary?.waitingForReview ?? 0;
   const parts: { key: string; label: string; count: number; swatch: HomeSwatch }[] = summary ? [
@@ -54,16 +53,16 @@ export function ReviewerStart({ access, item, isAlone }: { access: WorkspaceAcce
   const recordHref = workRowHref(item, item.group, access);
   // The button goes to the first kind of work that waits; with nothing waiting it opens the engagement.
   const nextHref = toReview > 0 ? sectionHref("evidence")
-    : answered.length > 0 ? sectionHref("requests")
+    : answers.length > 0 ? sectionHref("requests")
     : followUps > 0 ? sectionHref("feedback") : null;
-  const isRead = detail.isSuccess && requests.isSuccess;
-  const waiting = toReview + answered.length + followUps;
+  const isRead = detail.isSuccess;
+  const waiting = toReview + answers.length + followUps;
   const headline = waiting > 0
     ? t("myWork.start.things", { count: waiting, value: formatCount(waiting) })
     : t("myWork.start.nothingWaits");
   return (
     <StartCard
-      headline={isAlone && !detail.isError && !requests.isError && <HomeHeadline lead={isRead ? headline : undefined} />}
+      headline={isAlone && !detail.isError && <HomeHeadline lead={isRead ? headline : undefined} />}
       title={item.title}
       href={recordHref}
       facts={engagement && (
@@ -105,20 +104,20 @@ export function ReviewerStart({ access, item, isAlone }: { access: WorkspaceAcce
               status={<RowGoEnd />}
             />
           )}
-          {answered.slice(0, ANSWERED_LIMIT).map((request) => (
+          {answers.slice(0, ANSWERED_LIMIT).map((request) => (
             <ListRow
               key={request.id}
               leading={<WorkGlyph kind="evidence_request" />}
               title={request.title}
               meta={<InlineFacts items={[t("myWork.start.answered")]} />}
-              href={sectionHref("requests")}
+              href={workItemHref(request, access)}
               status={<RowGoEnd />}
             />
           ))}
-          {answered.length > ANSWERED_LIMIT && (
+          {answers.length > ANSWERED_LIMIT && (
             <ListRow
               leading={<WorkGlyph kind="evidence_request" />}
-              title={t("myWork.start.moreAnswers", { value: formatCount(answered.length - ANSWERED_LIMIT) })}
+              title={t("myWork.start.moreAnswers", { value: formatCount(answers.length - ANSWERED_LIMIT) })}
               href={sectionHref("requests")}
               status={<RowGoEnd />}
             />

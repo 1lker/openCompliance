@@ -174,10 +174,6 @@ impl FakeAdo {
         self.origin.join("/metadata/identity/oauth2/token").unwrap()
     }
 
-    pub fn expect_authorization(&self, value: &str) {
-        self.inner.lock().unwrap().expected_auth = Some(value.to_owned());
-    }
-
     pub fn set_token_status(&self, status: Option<StatusCode>) {
         self.inner.lock().unwrap().token_status = status;
     }
@@ -190,30 +186,12 @@ impl FakeAdo {
             .insert(path.to_owned(), response);
     }
 
-    pub fn set_exact(&self, path_and_query: &str, response: ScriptedResponse) {
-        self.inner
-            .lock()
-            .unwrap()
-            .sticky_exact
-            .insert(path_and_query.to_owned(), response);
-    }
-
     pub fn enqueue_path(&self, path: &str, response: ScriptedResponse) {
         self.inner
             .lock()
             .unwrap()
             .queued_path
             .entry(path.to_owned())
-            .or_default()
-            .push_back(response);
-    }
-
-    pub fn enqueue_exact(&self, path_and_query: &str, response: ScriptedResponse) {
-        self.inner
-            .lock()
-            .unwrap()
-            .queued_exact
-            .entry(path_and_query.to_owned())
             .or_default()
             .push_back(response);
     }

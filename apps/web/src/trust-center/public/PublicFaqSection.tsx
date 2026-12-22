@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { Text } from "@astryxdesign/core/Text";
 import { CircleHelp } from "lucide-react";
-import { DividerRows, ProseMeasure, PublicPanel, PublicSection } from "../../ui/layout";
+import { DividerRows, ProseMeasure, PublicSection } from "../../ui/layout";
 import { PUBLIC_SECTIONS } from "./sections";
 import { WrittenText } from "../../ui/WrittenText";
 import type { TrustCenterFaq } from "./types";
@@ -15,7 +15,6 @@ export function PublicFaqSection({ faqs }: { faqs: readonly TrustCenterFaq[] }) 
   const { t } = useTranslation("trust-center");
   return (
     <PublicSection id={PUBLIC_SECTIONS.questions} title={t("faq.title")} icon={<CircleHelp size={18} />}>
-      <PublicPanel>
       <DividerRows as="ul" aria-label={t("faq.title")}>
         {faqs.map((faq, index) => (
           <Collapsible
@@ -29,7 +28,6 @@ export function PublicFaqSection({ faqs }: { faqs: readonly TrustCenterFaq[] }) 
           </Collapsible>
         ))}
       </DividerRows>
-      </PublicPanel>
     </PublicSection>
   );
 }

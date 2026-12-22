@@ -2073,5 +2073,7 @@
     "ending": "Você sairá às {{time}} se não continuar trabalhando.",
     "signInAgain": "Você sairá às {{time}}. Salve seu trabalho e entre novamente.",
     "stay": "Continuar conectado"
-  }
+  },
+  "showMoreRows": "Mostrar mais {{value}}",
+  "stepLate": "Atrasada"
 }

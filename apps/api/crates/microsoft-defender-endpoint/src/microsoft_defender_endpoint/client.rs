@@ -454,19 +454,6 @@ impl DefenderClient {
         self
     }
 
-    /// Overrides per-page byte and page-count caps for `SoftwareVulnerabilitiesByMachine` exports
-    /// in synthetic HTTP tests.
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn with_vulnerabilities_export_limits(
-        mut self,
-        max_page_bytes: usize,
-        max_pages: u32,
-    ) -> Self {
-        self.vulnerabilities_export_max_page_bytes = max_page_bytes;
-        self.vulnerabilities_export_max_pages = max_pages;
-        self
-    }
-
     /// Acquires a fresh bearer token scoped to `https://api.securitycenter.microsoft.com/.default`.
     pub async fn token(
         &self,

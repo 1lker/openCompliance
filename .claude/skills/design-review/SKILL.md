@@ -20,7 +20,7 @@ catch, and how to report it. A review changes no code unless you were asked to f
 
 ## 2. What the rules do not catch
 
-Run the `design-rules` checklist first. Then ask:
+Check the screen against the guide in DESIGN.md first. Then ask:
 
 **Order and emphasis**
 - Is the first thing you notice the thing the reader came for? Squint: what stays dark?
@@ -78,13 +78,16 @@ you did not see.
 
 ## 5. Judging your own work
 
-The maker is a poor judge. For a new screen or a redesign, give the captures, the reader and task from step 1 and this
-file to a reviewer who did not build it. Leave out your reasons and your own opinion of the result, and ask for the
-failures first. Fix, capture again with the same page, state and width, and have the failed points looked at again.
+The maker is a poor judge. For a new screen or a redesign, ask a reviewer who did not build it. Give them only pictures: the
+captures, the same kind of screen from products known for their interface (Claude, ChatGPT, Linear), and the reader and
+task from step 1. Do not give them the rules, your reasons or which picture is ours. Ask which screen they would rather
+work in, what makes the others weaker, and what fails first. A screen that follows every rule and still loses is not
+finished: fix it, or say plainly in the pull request where it is still behind. Use only pictures you may show, and name a
+comparison you could not make. Fix, capture again with the same page, state and width, and have the failed points looked at again.
 
 ---
 
 Method adapted from the `audit-ai-design-slop`, `no-ai-design-slop` and `workflow-score-to-target` skills in
 [MengTo/Skills](https://github.com/MengTo/Skills) (MIT, © 2026 Meng To), rewritten for this product. Their "remove first"
 default is left out on purpose. The visual effect skills there (glass, glow, gradients, layered shadows, scroll and entrance
-animation, AI orbs) conflict with DESIGN.md "The look", component rule 15 and "Motion": do not apply them in `apps/web`.
+animation, AI orbs) conflict with DESIGN.md "Colour" and the reference's "Motion": do not apply them in `apps/web`.

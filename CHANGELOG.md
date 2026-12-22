@@ -7,6 +7,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- Backups work again on a server where retention or an erasure has deleted an uploaded file: the backup script no
+  longer expects the deleted file. It now also checks that training materials, redacted copies and signed files are
+  in the backup.
+- Import from CSV on Risks, Vendors and Assets: each register has a template and reads files of up to 1,000 rows.
+  Before anything is saved, a review names each problem by its line and shows which records are already there.
+  An import only adds records: one with the same name stays as it is, so the same file can be imported again.
 - The command menu does things as well as finding them: it lists what the open record or page offers, such as a
   status change, a new owner or a test run, and creates a risk, vendor, policy, incident or access review from any
   page. Each action is the screen's own button, so it asks for the same permission, form and confirmation.
@@ -22,6 +28,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   how many or who when the question asks it. It runs on the server and needs no AI. With
   [AI drafting](docs/ai-drafting.md) on, **Draft with AI** writes the remaining open answers one after another.
   Every answer still waits for a person's approval.
+- Okta connector: five more checks on every run. They cover the password policies, how long a session lasts,
+  whether every user (not only administrators) is asked for a second factor, accounts nobody has signed in with
+  for 45 days, and the number of super administrators. They need no new Okta scope. The limits are settings with
+  published defaults, except the number of super administrators, which you set before that check gives a result.
+  A policy, account or role the connector could not read in full is insufficient evidence, never a pass.
 - Access reviews reach the reviewer: an open review is in their My work and work digest, they are told when it is
   assigned to them and when it is overdue, and a finished review asks the program managers who may sign it off.
   Upgrade applies migration `0579_access_review_notices`.
