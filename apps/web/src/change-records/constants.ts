@@ -146,10 +146,6 @@ export const CHANGE_CHECKLIST_KEYS: readonly string[] = [
   "changes.checklistStep6",
 ];
 
-export function emptyChecklist(): boolean[] {
-  return CHANGE_CHECKLIST_KEYS.map(() => false);
-}
-
 /**
  * Derives the effective 6-step checklist state for a change record:
  * - Step 1 is complete when title, description and affected system are recorded (or title and

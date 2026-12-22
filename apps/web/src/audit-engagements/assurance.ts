@@ -4,13 +4,11 @@ import type { components } from "../generated/schema";
 import { neverInScopeRetiredOn, scopeDatesText } from "../program-scope/ScopeStatus";
 
 export type AssuranceType = components["schemas"]["AssuranceType"];
-export type FrameworkPackKey = components["schemas"]["FrameworkPackKey"];
 export type PolicyApprovalRecord = components["schemas"]["PolicyApprovalRecord"];
 export type PolicyVersionSelection = components["schemas"]["PolicyVersionSelection"];
 export type PolicyRosterSelection = components["schemas"]["PolicyRosterSelection"];
 export type PolicyRosterCounts = components["schemas"]["PolicyRosterCounts"];
 export type PolicyRosterRow = components["schemas"]["PolicyRosterRow"];
-export type PolicyRecipientState = components["schemas"]["PolicyRecipientState"];
 export type PolicyTimelineResponse = components["schemas"]["PolicyTimelineResponse"];
 export type PolicyTimelineVersion = components["schemas"]["PolicyTimelineVersion"];
 export type PolicyRosterResponse = components["schemas"]["PolicyRosterResponse"];

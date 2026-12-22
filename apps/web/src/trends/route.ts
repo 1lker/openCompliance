@@ -1,4 +1,3 @@
-import { workspaceHref } from "../routes/paths";
 import { isControlDate } from "../controls/transport";
 
 /** What the breakdown of the tests is by. */
@@ -23,8 +22,4 @@ function params({ from, to, by }: TrendsRoute): Record<string, string> {
 /** A `?view=trends` search for in-place navigation. */
 export function trendsSearch(route: TrendsRoute): string {
   return `?${new URLSearchParams({ view: "trends", ...params(route) })}`;
-}
-
-export function trendsHref(route: TrendsRoute = { by: "connector" }): string {
-  return workspaceHref("trends", params(route));
 }

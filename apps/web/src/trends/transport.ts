@@ -3,7 +3,7 @@ import { ControlScopeError, isControlDate, requestControlResponse } from "../con
 import type { components } from "../generated/schema";
 import { parseContentDispositionFilename } from "../policies/transport";
 import { readApiError } from "../shared/apiError";
-import { isNonBlankString, isNonNegativeSafeInteger, isOneOf, isRecord } from "../shared/decoders";
+import { isNonBlankString, isNonNegativeSafeInteger, isOneOf, isRecord, isStringArray } from "../shared/decoders";
 
 type Schemas = components["schemas"];
 export type Trends = Schemas["Trends"];
@@ -49,7 +49,7 @@ function decodeTrends(value: unknown): Trends {
       && (entry.provider === null || isNonBlankString(entry.provider)) && perStep(entry.tests, count, isCounts))
     || !Array.isArray(frameworks) || !frameworks.every((entry: unknown) => isRecord(entry)
       && isNonBlankString(entry.framework) && isNonBlankString(entry.edition) && isNonBlankString(entry.name)
-      && isNonBlankString(entry.origin) && isControlDate(entry.activeSince)
+      && isNonBlankString(entry.origin) && isStringArray(entry.parts) && entry.parts.length > 0 && isControlDate(entry.activeSince)
       && perStep(entry.requirements, count, isRequirements)
       && Array.isArray(entry.tests) && (entry.tests.length === 0 || perStep(entry.tests, count, isCounts)))) {
     throw new ControlScopeError();

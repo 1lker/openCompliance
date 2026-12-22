@@ -8,7 +8,6 @@ export type ConnectorCollectionState = components["schemas"]["ConnectorCollectio
 export type ConnectorProvider = components["schemas"]["ConnectorProvider"];
 export type ConnectorHealth = components["schemas"]["ConnectorInventoryHealth"];
 export type ResourceCheck = components["schemas"]["ConnectorResourceCheck"];
-export type ResourceProblem = components["schemas"]["ConnectorResourceProblem"];
 export type SecretProblem = components["schemas"]["ConnectorSecretProblem"];
 export type HealthReason = components["schemas"]["ConnectorCoverageReason"];
 export type Validation = { connector: Connector; resources: ResourceCheck[] };

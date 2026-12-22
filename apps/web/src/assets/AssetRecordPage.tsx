@@ -68,7 +68,6 @@ import { TextLink } from "../ui/layout/TextLink";
 
 type Task = "scope" | "classification" | "description" | "review" | "retire";
 
-
 function Classification({ tags }: { tags: readonly string[] }) {
   const { t } = useTranslation("incidents-actions-registers");
   return tags.length > 0 ? <Text>{tags.map(tag => t(`tag_${tag}`, { defaultValue: tag })).join(", ")}</Text> : <Text color="secondary">{t("noTags")}</Text>;
@@ -362,7 +361,7 @@ function RetireDialog({ asset, access, onClose, onSaved, onStale, onAccessChange
  * changed in place, the other decisions in the header's "..." menu, each in a one-field dialog, and the history and
  * the provider's details as tabs.
  */
-export function AssetRecordPage({ access, assetId, search, onNavigateSearch, onAccessChange }: {
+function AssetRecordPage({ access, assetId, search, onNavigateSearch, onAccessChange }: {
   access: WorkspaceAccess;
   assetId: string;
   search: string;

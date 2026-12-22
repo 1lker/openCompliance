@@ -3,7 +3,7 @@ import { translate } from "../i18n/workspaceAdmin";
 import english from "../i18n/en/workspace-admin.json";
 import type { WorkspaceAccess } from "../api";
 import type { components } from "../generated/schema";
-import { RETENTION_RECORD_ID_MAX, TEXT_MAX, TITLE_MAX } from "../shared/limits";
+import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import type { PersonRecord } from "../ui/Person";
 
 export { EVIDENCE_RETENTION_CLASSES } from "./classScope";
@@ -158,10 +158,7 @@ export const MIN_RETENTION_DAYS = 1;
 export const MAX_RETENTION_DAYS = 2_147_483_647;
 export const RETENTION_TITLE_MAX = TITLE_MAX;
 export const RETENTION_REASON_MAX = TEXT_MAX;
-export { RETENTION_RECORD_ID_MAX };
 export const SYSTEM_RETENTION_ACTOR = "system:retention-scheduler";
-// Activity still uses the English scheduler label.
-export const SYSTEM_RETENTION_ACTOR_LABEL = english.retention.scheduler;
 
 export const EVIDENCE_CLASS_LABELS: Record<EvidenceRetentionClass, string> = {
   get connector_receipts() { return translate("retention.classes.connector_receipts"); },

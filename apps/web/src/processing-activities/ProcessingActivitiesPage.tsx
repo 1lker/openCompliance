@@ -343,6 +343,8 @@ export default function ProcessingActivitiesPage({
     { key: "owner", label: t("processing.owner") },
     { key: "legalBasis", label: t("processing.legalBasis") },
     { key: "review", label: t("processing.nextReview") },
+    // A retired activity shows its lifecycle there instead, so the column has one name only while every row is active.
+    ...(activities.some((activity) => activity.status === "retired") ? [] : [{ key: "status", label: t("processing.dpia") }]),
   ];
   const columns: TableColumn<ProcessingActivity>[] = [{
     key: "activity",

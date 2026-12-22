@@ -36,9 +36,11 @@ const path = (points: readonly Position[]) => points.map(({ x, y }, index) => `$
  * done, the change since its first recorded step, and one line whose top edge is the whole. The figure follows the
  * pointer and the arrow keys. A tile stands for one framework, never for several and never for a part of one.
  */
-export function ProgressTrend({ title, label, unit, steps, values }: {
+export function ProgressTrend({ title, detail, label, unit, steps, values }: {
   /** The thing's name, with its mark. */
   title: ReactNode;
+  /** One quiet fact after the name: the active categories of SOC 2. */
+  detail?: ReactNode;
   /** The plot's name for a screen reader: the name and what is counted. */
   label: string;
   /** What is counted, after the figure: "of 95 requirements met". */
@@ -64,7 +66,10 @@ export function ProgressTrend({ title, label, unit, steps, values }: {
   const change = shown && start && reader.index > first ? shown.done - start.done : undefined;
   return (
     <div className="oc-chart oc-chart-tile">
-      <div className="oc-chart-title">{title}</div>
+      <div className="oc-chart-title">
+        {title}
+        {detail && <span className="oc-chart-note">{detail}</span>}
+      </div>
       <div className="oc-chart-readout" aria-hidden="true">
         <p className="oc-chart-figure">
           <span className="oc-chart-value">{shown ? formatCount(shown.done) : "–"}</span>

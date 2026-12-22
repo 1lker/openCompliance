@@ -19,15 +19,7 @@ import {
   type ConnectorTabView,
 } from "./sections";
 
-export {
-  connectorsAreaTitle,
-  firstAllowedConnectorsAreaHref,
-  firstAllowedConnectorsAreaView,
-  isConnectorAreaView,
-  type ConnectorAreaView,
-  type ConnectorProviderView,
-  type ConnectorTabView,
-} from "./sections";
+export { type ConnectorAreaView, type ConnectorTabView } from "./sections";
 
 /** The member's Connectors views as tab links, each at the address it always had. */
 function connectorsTabs(access: WorkspaceAccess | undefined): readonly AreaNavItem[] {

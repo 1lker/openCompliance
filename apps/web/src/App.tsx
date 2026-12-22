@@ -105,7 +105,15 @@ function WorkspaceApp({
   // A screen that owns its page header says so once it renders; while its code loads or after that load failed, the shell's stays.
   const [screenOwnsHeader, setScreenOwnsHeader] = useState(false);
   const refusedConnector = useRefusedForRole(notFound ? "" : view, access);
-  const [memberAddRequest, setMemberAddRequest] = useState(0);
+  const [memberAddRequested, setMemberAddRequested] = useState(false);
+  const onMemberAddHandled = useCallback(() => setMemberAddRequested(false), []);
+  // An add request belongs to the members view and the session it was raised in.
+  useEffect(() => {
+    if (notFound || view !== "members") setMemberAddRequested(false);
+  }, [notFound, view]);
+  useEffect(() => {
+    setMemberAddRequested(false);
+  }, [sessionKey]);
   const [apiTokenCreateRequest, setApiTokenCreateRequest] = useState(0);
   const [apiTokenCreateReady, setApiTokenCreateReady] = useState(false);
   const [controlCreateRequested, setControlCreateRequested] = useState(false);
@@ -161,7 +169,8 @@ function WorkspaceApp({
     onAccessChange,
   );
   const shellActions = {
-    memberAddRequest,
+    memberAddRequested,
+    onMemberAddHandled,
     apiTokenCreateRequest,
     onApiTokenCreateReady: setApiTokenCreateReady,
     controlCreateRequested,
@@ -371,7 +380,7 @@ function WorkspaceApp({
         <Button data-create-action="true" id={NEW_CONTROL_BUTTON_ID} label={controls("newControl")} variant="primary"
           onClick={() => setControlCreateRequested(true)} />
       ) : access?.role === "operator" && view === "members" && !roleRestricted && !verifyingNavigation ? (
-        <Button data-create-action="true" id={ADD_MEMBER_BUTTON_ID} label={t("states.addMember")} variant="primary" onClick={() => setMemberAddRequest((count) => count + 1)} />
+        <Button data-create-action="true" id={ADD_MEMBER_BUTTON_ID} label={t("states.addMember")} variant="primary" onClick={() => setMemberAddRequested(true)} />
       ) : access?.role === "operator" && view === "api-tokens" && !roleRestricted && !verifyingNavigation ? (
         <Button data-create-action="true" id={CREATE_API_TOKEN_BUTTON_ID} label={t("states.createAPIToken")} variant="primary" isDisabled={!apiTokenCreateReady}
           onClick={() => setApiTokenCreateRequest((count) => count + 1)} />

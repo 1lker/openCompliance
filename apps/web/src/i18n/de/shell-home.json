@@ -774,7 +774,8 @@
     },
     "offboardingOverdue": "Offboarding überfällig",
     "accessReviewAssigned": "Zugriffsüberprüfung zugewiesen",
-    "accessReviewOverdue": "Zugriffsüberprüfung überfällig"
+    "accessReviewOverdue": "Zugriffsüberprüfung überfällig",
+    "accessReviewNotStarted": "Geplante Zugriffsüberprüfung nicht gestartet"
   },
   "inbox": {
     "selectNotification": "Wählen Sie eine Benachrichtigung, um sie hier zu lesen.",
@@ -1909,7 +1910,8 @@
     "work_digest": "Ihre Aufgabenübersicht: {{title}}",
     "offboarding_overdue": "Das Offboarding für {{title}} ist überfällig",
     "access_review_assigned": "Zugriffsüberprüfung Ihnen zugewiesen: {{title}}",
-    "access_review_overdue": "Zugriffsüberprüfung überfällig: {{title}}"
+    "access_review_overdue": "Zugriffsüberprüfung überfällig: {{title}}",
+    "access_review_not_started": "Geplante Zugriffsüberprüfung nicht gestartet: {{title}}"
   },
   "mention": {
     "control": "{{author}} hat Sie in einem Kommentar zur Maßnahme {{title}} erwähnt.",

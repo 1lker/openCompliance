@@ -89,5 +89,3 @@ export function CloseDecisionDialog({
     </FormDialog>
   );
 }
-
-export default CloseDecisionDialog;

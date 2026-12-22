@@ -9,7 +9,6 @@ export type GoogleCloudCredentialSource = components["schemas"]["GoogleCloudCred
 export type GoogleCloudProject = components["schemas"]["GoogleCloudProject"];
 export type GoogleCloudTestResult = components["schemas"]["GoogleCloudTestResult"];
 export type GoogleCloudVerification = components["schemas"]["GoogleCloudVerification"];
-export type GoogleCloudSchedule = components["schemas"]["GoogleCloudSchedule"];
 
 export const GOOGLE_CLOUD_PATH = "/api/connectors/google-cloud";
 

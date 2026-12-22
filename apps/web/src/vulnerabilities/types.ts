@@ -96,11 +96,9 @@ export type DecideFalsePositiveInput = Omit<Schemas["DecideFalsePositive"], Writ
 export type UpdateVulnerabilityPolicyInput = Omit<Schemas["UpdateVulnerabilityPolicy"], WriteEnvelope>;
 export type VulnerabilityImportPreviewInput = Omit<Schemas["PreviewVulnerabilityImport"], "workspaceId" | "memberId">;
 
-export type VulnerabilityImportPreviewSummary = Schemas["VulnerabilityImportPreviewSummary"];
 export type VulnerabilityImportPreviewRow = Schemas["VulnerabilityImportPreviewRow"];
 export type VulnerabilityImportMissingItem = Schemas["VulnerabilityImportMissingItem"];
 export type VulnerabilityImportPreview = Schemas["VulnerabilityImportPreview"];
-export type VulnerabilityImportApplySummary = Schemas["VulnerabilityImportApplySummary"];
 export type VulnerabilityImportApplyResult = Schemas["VulnerabilityImportResult"] & {
   status: 200 | 201;
 };

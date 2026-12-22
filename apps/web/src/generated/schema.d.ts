@@ -20,6 +20,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/access-reviews/schedules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listAccessReviewSchedules"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/access-reviews/schedules/{id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["stopAccessReviewSchedule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/access-reviews/sources": {
         parameters: {
             query?: never;
@@ -12555,6 +12587,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/security-questionnaires/{id}/questions/{position}/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["draftSecurityQuestionAnswer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/security-questionnaires/{id}/suggestions": {
         parameters: {
             query?: never;
@@ -15506,6 +15554,7 @@ export interface components {
             openRemovalCount: number;
             /** @description Still in review after its due date (UTC). */
             overdue: boolean;
+            repeat: components["schemas"]["AccessReviewRepeat"] | null;
             reviewer: components["schemas"]["PersonRef"];
             /** Format: int64 */
             revokedCount: number;
@@ -15518,6 +15567,8 @@ export interface components {
             startedBy: components["schemas"]["PersonRef"];
             status: components["schemas"]["AccessReviewStatus"];
             systemName: string;
+            /** @description The systems whose accounts another member reviews instead of `reviewer`. */
+            systemReviewers: components["schemas"]["AccessReviewSystemReviewer"][];
         };
         /** @description One account of a review's frozen list, with its decision and removal. */
         AccessReviewAccount: {
@@ -15574,14 +15625,19 @@ export interface components {
         /** @description One access review with its frozen list and what the viewer may do with it. */
         AccessReviewDetail: {
             access: components["schemas"]["Member"];
+            /** @description Every account for program management, otherwise the accounts the viewer reviews. */
             accounts: components["schemas"]["AccessReviewAccount"][];
+            /** @description Whether `accounts` is the review's whole list, which exporting it needs. */
+            allAccounts: boolean;
             /** @description Whether the viewer may decide accounts (other than their own) and record removals. */
             canDecide: boolean;
             /**
              * @description Whether the viewer may sign the review off once it is ready: a program manager who is not
-             *     the reviewer and decided none of its accounts.
+             *     a reviewer of it and decided none of its accounts.
              */
             canSignOff: boolean;
+            /** @description Whether the open review has nobody in the workspace who may sign it off. */
+            lacksSigner: boolean;
             review: components["schemas"]["AccessReview"];
         };
         /** @enum {string} */
@@ -15598,6 +15654,46 @@ export interface components {
             access: components["schemas"]["Member"];
             nextBefore: string | null;
             reviews: components["schemas"]["AccessReview"][];
+        };
+        /** @description How a review repeats. */
+        AccessReviewRepeat: {
+            interval: components["schemas"]["EvidenceInterval"];
+            /**
+             * Format: date
+             * @description The day the next review starts (UTC).
+             */
+            nextOn: string;
+        };
+        /** @description An access review that repeats. */
+        AccessReviewSchedule: {
+            /**
+             * Format: int32
+             * @description How many days after its start each review is due.
+             */
+            dueDays: number;
+            /**
+             * @description The systems whose accounts could not be read when the review was due to start; empty when
+             *     nothing is wrong.
+             */
+            failedProviders: string[];
+            id: string;
+            interval: components["schemas"]["EvidenceInterval"];
+            /**
+             * Format: date
+             * @description The day the next review starts (UTC). In the past while its accounts cannot be read.
+             */
+            nextOn: string;
+            /** @description The connected systems it reads; empty for workspace members. */
+            providers: string[];
+            reviewer: components["schemas"]["PersonRef"];
+            source: components["schemas"]["AccessReviewSource"];
+            systemName: string;
+            systemReviewers: components["schemas"]["AccessReviewSystemReviewer"][];
+        };
+        /** @description The access reviews that repeat, the next to start first. */
+        AccessReviewSchedules: {
+            access: components["schemas"]["Member"];
+            schedules: components["schemas"]["AccessReviewSchedule"][];
         };
         /**
          * @description A service account frozen in a workspace members review. Its last use is the account's
@@ -15646,6 +15742,11 @@ export interface components {
          * @enum {string}
          */
         AccessReviewStatus: "in_review" | "completed";
+        /** @description The reviewer of one connected system of a review. */
+        AccessReviewSystemReviewer: {
+            provider: string;
+            reviewer: components["schemas"]["PersonRef"];
+        };
         /** @description Only the systems available to this workspace, without connector settings or credentials. */
         AccessReviewSystems: {
             access: components["schemas"]["Member"];
@@ -16307,7 +16408,7 @@ export interface components {
          * @description Where an answer came from, when it did not start with a person.
          * @enum {string}
          */
-        AnswerSourceKind: "library" | "policy";
+        AnswerSourceKind: "library" | "policy" | "draft";
         AnswerSuggestionRequest: {
             question: string;
         };
@@ -24624,6 +24725,16 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
+        /** @description Drafts an answer to one question with no answer. */
+        DraftSecurityAnswer: {
+            memberId: string;
+            /**
+             * Format: int32
+             * @description The question's revision the draft was asked for.
+             */
+            revision: number;
+            workspaceId: string;
+        };
         DraftSource: {
             detail: string;
             id: string;
@@ -24653,6 +24764,7 @@ export interface components {
             /** Format: int64 */
             version: number;
         };
+        /** @description A record a draft was written from. */
         DraftingSource: {
             id: string;
             kind: string;
@@ -42183,6 +42295,18 @@ export interface components {
         SecurityQuestion: {
             answer: string | null;
             /**
+             * @description The language of the answer (an ISO 639-1 code) when it is not the question's language.
+             *     Null when they are the same or the texts are too short to tell.
+             */
+            answerLanguage: string | null;
+            /** @description The records an AI draft was written from. */
+            draftSources: components["schemas"]["DraftingSource"][] | null;
+            /**
+             * @description Why the source was suggested: the topics (IDs of the server's topic list) the question and
+             *     its source share. Empty when they matched on their words, or a person chose the answer.
+             */
+            matchedTopics: string[];
+            /**
              * Format: int32
              * @description The question's place in the file, from 1.
              */
@@ -44038,12 +44162,17 @@ export interface components {
             dueOn: string;
             memberId: string;
             providers?: string[] | null;
+            repeat?: components["schemas"]["EvidenceInterval"] | null;
             requestId: string;
             reviewerMemberId: string;
             source: components["schemas"]["AccessReviewSource"];
             /** @description Which export the pasted list came from; required for a pasted list, absent otherwise. */
             sourceNote?: string | null;
             systemName: string;
+            /** @description The connected systems another member reviews, by provider. The rest are the reviewer's. */
+            systemReviewers?: {
+                [key: string]: string;
+            };
             workspaceId: string;
         };
         StartHipaaSraVersion: {
@@ -44157,6 +44286,11 @@ export interface components {
         };
         /** @enum {string} */
         Status: "ok" | "warning" | "failed" | "skipped";
+        /** @description Stops a review from repeating. Reviews already started stay. */
+        StopAccessReviewSchedule: {
+            memberId: string;
+            workspaceId: string;
+        };
         /** @description A stored document version that evidence carries. */
         StoredEvidenceFile: {
             contentType: string;
@@ -45986,9 +46120,18 @@ export interface components {
              */
             activeSince: string;
             edition: string;
+            /**
+             * @description The framework's identifier; a framework shipped in parts (SOC 2) is listed once, under its
+             *     family's.
+             */
             framework: string;
             name: string;
             origin: components["schemas"]["Origin"];
+            /**
+             * @description The identifiers of its active packs: one, or the active parts of a framework shipped in
+             *     parts, whose figures are added up.
+             */
+            parts: string[];
             /** @description One entry per step; null while the framework was not active. */
             requirements: (components["schemas"]["TrendRequirementCount"] | null)[];
             /**
@@ -48382,7 +48525,7 @@ export interface operations {
                     "application/json": components["schemas"]["AccessReviewDetail"];
                 };
             };
-            /** @description Invalid review, a pasted list with no accounts or a repeated account, or a reviewer who is not an internal member (access_review_reviewer_not_eligible) */
+            /** @description Invalid review, a pasted list with no accounts or a repeated account, a repeat of a list that cannot be read again, or a reviewer who is not an internal member (access_review_reviewer_not_eligible) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -48437,6 +48580,125 @@ export interface operations {
                 };
             };
             /** @description Access review could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listAccessReviewSchedules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The access reviews that repeat, the next to start first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessReviewSchedules"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Schedules could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    stopAccessReviewSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Access review schedule ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StopAccessReviewSchedule"];
+            };
+        };
+        responses: {
+            /** @description The review no longer repeats; the ones that still do */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessReviewSchedules"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management or matching session required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Schedule unavailable in this scope, or already stopped */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Schedule could not be stopped */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -48749,7 +49011,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The route does not admit the member's role */
+            /** @description The viewer reviews only a part of it; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -48902,7 +49164,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Program management required, the signer is the review's reviewer (access_review_signer_is_reviewer) or decided one of its accounts (access_review_signer_decided), or the session does not match; or the route does not admit the member's role */
+            /** @description Program management required, the signer is a reviewer of it (access_review_signer_is_reviewer) or decided one of its accounts (access_review_signer_decided), or the session does not match; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -112827,6 +113089,98 @@ export interface operations {
             };
             /** @description Answer could not be stored */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    draftSecurityQuestionAnswer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Security questionnaire ID */
+                id: string;
+                /** @description The question's place in the file, from 1 */
+                position: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DraftSecurityAnswer"];
+            };
+        };
+        responses: {
+            /** @description The questionnaire as it stands now; filled is 1 when the question holds a draft to review and 0 when no library answer or in-force policy matches it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityQuestionnaireSuggestions"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management or matching session required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Questionnaire or question unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description AI drafting is off or its settings changed (drafting_not_configured, draft_unavailable), the questionnaire is completed (questionnaire_completed), or the question changed or already has an answer (stale_revision) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Draft could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Model unavailable (draft_unavailable) */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

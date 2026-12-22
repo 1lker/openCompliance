@@ -43,13 +43,11 @@ import {
   rowTitle,
   opensFindingAssignment,
   opensTaskInPlace,
-  Why,
-  type OpenItem,
   type OpenMode,
   type QueueRow,
 } from "./WorkTable";
 
-export { isPeekableWorkItem, workKindLabel, opensTaskInPlace, Why, workItemPeekKey, type OpenItem, type OpenMode, type QueueRow };
+export { isPeekableWorkItem, workKindLabel, opensTaskInPlace, workItemPeekKey, type OpenMode, type QueueRow };
 
 /** Updates only the `?peek=` parameter on a canonical view search string. */
 export function workPeekSearch(currentSearch: string, nextPeek: string | null): string {

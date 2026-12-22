@@ -129,6 +129,8 @@
   "pendingHint": "最終承認前にアクセス権の変更と解除をすべて記録してください。",
   "signHint": "レビューを証拠として確定するには最終承認してください。",
   "signerHint": "レビュー担当者ではなく、アカウントの判定にも関与していないプログラム管理者が最終承認します。",
+  "noSigner": "このワークスペースに最終承認できるプログラム管理者はいません。",
+  "addSigner": "プログラム管理者を追加",
   "notFound": "アクセス権レビューが見つかりません",
   "navigation": "アクセス権レビューのナビゲーション",
   "back": "アクセス権レビューに戻る",
@@ -215,5 +217,31 @@
     "Participant": "参加者"
   },
   "revokedCount_one": "取り消し{{formattedCount}}件",
-  "revokedCount_other": "取り消し{{formattedCount}}件"
+  "revokedCount_other": "取り消し{{formattedCount}}件",
+  "repeating": "繰り返し",
+  "repeat": "繰り返し",
+  "repeatHint": "次のレビューは同じシステムとレビュー担当者で自動的に始まります。開始から期限までの日数は今回と同じです。",
+  "systemReviewer": "{{system}}のレビュー担当者",
+  "sameReviewer": "レビュー担当者と同じ",
+  "next": "次回",
+  "notStarted": "未開始",
+  "unreadable": "{{systems}}を読み取れませんでした",
+  "nextReview": "次回のレビュー",
+  "noRepeating": "繰り返しのレビューはありません",
+  "repeatingHint": "レビューの開始時に繰り返しを選ぶと、次のレビューが自動的に始まります。",
+  "stopRepeating": "繰り返しを停止",
+  "confirmStop": "{{name}}の繰り返しを停止しますか？",
+  "stopEffect": "新しいレビューは始まりません。開始済みのレビューはそのまま残ります。",
+  "stopped": "レビューの繰り返しを停止しました。",
+  "stopFailed": "繰り返しを停止できませんでした。もう一度お試しください。",
+  "schedulesFailed": "繰り返しのレビューを読み込めませんでした。",
+  "loadingSchedules": "繰り返しのレビューを読み込み中",
+  "repeats": {
+    "once": "繰り返さない",
+    "monthly": "毎月",
+    "quarterly": "四半期ごと",
+    "half_yearly": "半年ごと",
+    "yearly": "毎年"
+  },
+  "reviewerNames": "レビュー担当者：{{name}} +{{formattedCount}}"
 }

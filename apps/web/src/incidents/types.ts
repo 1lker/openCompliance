@@ -19,7 +19,6 @@ export type CsfFunction = Schemas["CsfFunction"];
 export const CSF_FUNCTIONS = ["govern", "identify", "protect", "detect", "respond", "recover"] as const satisfies readonly CsfFunction[];
 
 export type ExerciseFilter = Schemas["ExerciseFilter"];
-export const EXERCISE_FILTERS = ["exclude", "only", "include"] as const satisfies readonly ExerciseFilter[];
 
 export type BreachProcessingRole = Schemas["BreachProcessingRole"];
 export const BREACH_PROCESSING_ROLES = ["controller", "processor", "both"] as const satisfies readonly BreachProcessingRole[];
@@ -80,7 +79,6 @@ export const TIMELINE_ENTRY_KINDS = [
 ] as const satisfies readonly TimelineEntryKind[];
 
 export type IncidentFollowUpStatus = Schemas["IncidentFollowUpStatus"];
-export type FollowUpStatus = IncidentFollowUpStatus;
 export const FOLLOW_UP_STATUSES = ["open", "completed"] as const satisfies readonly IncidentFollowUpStatus[];
 
 type Classification = Schemas["Classification"];
@@ -104,15 +102,6 @@ export type IncidentWorkspaceSettings = Schemas["IncidentWorkspaceSettings"];
 export type IncidentSettings = IncidentWorkspaceSettings;
 export type IncidentRegisterSummary = Schemas["IncidentRegisterSummary"];
 export type IncidentBreachSummary = Schemas["IncidentBreachSummary"];
-export type IncidentScopeEntry = Schemas["IncidentScopeEntry"];
-export type IncidentAffectedSystem = IncidentScopeEntry;
-export type IncidentControlRef = Schemas["IncidentControlRef"];
-export type IncidentLinkedControl = IncidentControlRef;
-export type IncidentRiskRef = Schemas["IncidentRiskRef"];
-export type IncidentLinkedRisk = IncidentRiskRef;
-export type IncidentDocumentRef = Schemas["IncidentDocumentRef"];
-export type IncidentLinkedDocument = IncidentDocumentRef;
-export type IncidentEngagementPin = Schemas["IncidentEngagementPin"];
 export type IncidentFollowUp = Schemas["IncidentFollowUp"];
 export type IncidentTimelineEntry = Schemas["IncidentTimelineEntry"];
 export type BreachAssessment = Schemas["BreachAssessment"];
@@ -136,15 +125,11 @@ export type IncidentSettingsResponse = Schemas["IncidentSettingsResponse"];
 export type CreateIncidentInput = Omit<Schemas["CreateIncident"], WriteEnvelopeKeys>;
 export type UpdateIncidentInput = Omit<Schemas["UpdateIncident"], WriteEnvelopeKeys>;
 export type UpdateIncidentSettingsInput = Omit<Schemas["UpdateIncidentSettings"], WriteEnvelopeKeys>;
-export type UpdateSeverityTierInput = Schemas["UpdateSeverityTierInput"];
-export type ChangeIncidentOwnerInput = Omit<Schemas["ChangeIncidentOwner"], WriteEnvelopeKeys>;
 export type ChangeIncidentSeverityInput = Omit<Schemas["ChangeIncidentSeverity"], WriteEnvelopeKeys>;
 export type ChangeIncidentStateInput = Omit<Schemas["ChangeIncidentState"], WriteEnvelopeKeys>;
 export type AppendTimelineEntryInput = Omit<Schemas["AppendTimelineEntry"], WriteEnvelopeKeys>;
 export type UpdateBreachAssessmentInput = Omit<Schemas["UpsertBreachAssessment"], WriteEnvelopeKeys>;
-export type CloseIncidentFollowUpInput = Schemas["CloseIncidentFollowUpInput"];
 export type CloseIncidentInput = Omit<Schemas["CloseIncident"], WriteEnvelopeKeys>;
-export type CompleteFollowUpInput = Omit<Schemas["CompleteFollowUp"], WriteEnvelopeKeys>;
 export type PinIncidentEngagementInput = Omit<Schemas["PinIncidentEngagement"], WriteEnvelopeKeys>;
 
 export interface IncidentListQuery {

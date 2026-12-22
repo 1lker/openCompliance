@@ -22,6 +22,8 @@ import {
   RegisterTable, RowSummary, type RowColumn,
 } from "../../ui/layout";
 import { OverlayPresence } from "../../ui/overlay/OverlayPresence";
+import { personInSentence } from "../../program-scope/ScopeRecords";
+import { PersonCell } from "../../ui/layout/RowFacts";
 import { Person, PersonFact, personName } from "../../ui/Person";
 import { isPlainLinkClick } from "../../ui/plainLinkClick";
 import { RegionSkeleton } from "../../ui/states/PageSkeleton";
@@ -109,13 +111,13 @@ function Register({ access, kind, params }: { access: WorkspaceAccess; kind: Kin
       const person = <Person person={r.owner} inline />;
       const due = <ReviewDate record={r} compact />;
       const facts: RowColumn[] = [
-        { key: "source", size: "text", content: source },
+        { key: "source", size: "reason", content: source },
         ...(ai ? [{ key: "risk", size: "short" as const, content: <RiskLevel record={r} /> }] : []),
-        { key: "owner", size: "person", content: person },
-        { key: "review", size: "date", content: due },
+        { key: "owner", size: "person", content: r.owner ? <PersonCell person={r.owner} label={personInSentence(r.owner)} /> : person },
+        { key: "review", size: "date", content: <ReviewDate record={r} /> },
       ];
       const links = r.links.length ? linkedTitles(r.links, ai ? "risks" : "controls") : t("none");
-      if (canEdit) facts.push({ key: "links", size: "text", content: <InlineFacts>{links}</InlineFacts> });
+      if (canEdit) facts.push({ key: "links", size: "reason", content: <InlineFacts>{links}</InlineFacts> });
       return <RowSummary
         title={<Link href={workspaceHref("governance", select(r.id, narrow))} aria-current={peek === r.id ? "true" : undefined}
           onClick={event => {
@@ -123,10 +125,18 @@ function Register({ access, kind, params }: { access: WorkspaceAccess; kind: Kin
             event.preventDefault();
             navigate(select(r.id, false), Boolean(peek));
           }}>{r.title}</Link>}
-        columns={facts} status={statusShared ? undefined : <Status record={r} />} date={due}
+        columns={facts} statusSize={statusShared ? "none" : undefined} status={statusShared ? undefined : <Status record={r} />} date={due}
         meta={<InlineFacts>{source}{ai && <RiskLevel record={r} />}<PersonFact person={r.owner} />{canEdit && !narrow && links}</InlineFacts>} />;
     },
   }];
+  // The columns' names, in the order `facts` gives them.
+  const factHeaders = [
+    { key: "source", label: t(ai ? "provider" : "source") },
+    ...(ai ? [{ key: "risk", label: t("riskCategory") }] : []),
+    { key: "owner", label: t("owner") },
+    { key: "review", label: g("nextReview") },
+    ...(canEdit ? [{ key: "links", label: t(ai ? "risks" : "controls") }] : []),
+  ];
   const filtered = q || page > 1 || Object.values(filters).some(Boolean);
   function facet(key: keyof Pick<Filters, "owner" | "status" | "due">, options: { value: string; label: string }[]) {
     const label = key === "owner" ? t("owner") : g(key);
@@ -155,7 +165,7 @@ function Register({ access, kind, params }: { access: WorkspaceAccess; kind: Kin
       {query.isError ? <PageFailure kind="load" title={query.error instanceof ApiError && query.error.status === 403 ? g("denied") : t("load")}
         onRetry={() => void query.refetch()} />
         : !query.data ? <RegionSkeleton label={t("loading")} rows={4} /> : (
-          <RegisterTable kind="records" aria-label={t(kind)} data={query.data.items} idKey="id" columns={columns} isOneColumnList
+          <RegisterTable kind="records" aria-label={t(kind)} data={query.data.items} idKey="id" columns={columns} factHeaders={factHeaders} isOneColumnList
             pagination={<RecordPages label={t(kind)} page={page} hasMore={query.data.hasMore} isDisabled={query.isFetching}
               pageSize={REGISTER_PAGE_SIZE} itemCount={query.data.items.length} onChange={target => navigate(list(target))} />}
             emptyState={filtered ? (

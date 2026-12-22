@@ -24,23 +24,9 @@ export type AuditsNavItem = {
   search: string;
 };
 
-export const AUDITS_VIEW_ORDER: readonly AuditsView[] = [
-  "engagements",
-  "internal-audits",
-  "questionnaires",
-  "findings",
-  "trends",
-];
-
 export function isAuditsView(view: WorkspaceView | undefined): view is AuditsView {
   return view === "engagements" || view === "internal-audits" || view === "questionnaires" || view === "findings"
     || view === "trends";
-}
-
-export function firstAllowedAuditsView(access: WorkspaceAccess | undefined): AuditsView | undefined {
-  if (!access) return undefined;
-  const first = visibleAuditsSections(access)[0];
-  return first?.id === "management-reviews" ? "internal-audits" : first?.id;
 }
 
 export function firstAllowedAuditsHref(access: WorkspaceAccess | undefined): string | undefined {

@@ -38,6 +38,7 @@ use crate::{
     errors::{database_unavailable, invalid},
     framework_packs::{
         Origin,
+        families::{family_of, framework_key},
         readiness::{ReadinessFigure, RecordedPack, RecordedTest, figures_on},
     },
     test_catalog::{SHIPPED, direct, find},
@@ -125,9 +126,14 @@ struct RequirementCount {
 #[schema(as = TrendFramework)]
 struct FrameworkTrend {
     origin: Origin,
+    /// The framework's identifier; a framework shipped in parts (SOC 2) is listed once, under its
+    /// family's.
     framework: String,
     edition: String,
     name: String,
+    /// The identifiers of its active packs: one, or the active parts of a framework shipped in
+    /// parts, whose figures are added up.
+    parts: Vec<String>,
     /// The first day of its current stretch of being active.
     active_since: NaiveDate,
     /// One entry per step; null while the framework was not active.
@@ -548,6 +554,30 @@ async fn active_packs(
         .collect())
 }
 
+/// The requirements of a framework's parts together, per step: those of the parts that were active
+/// then, and none where no part was.
+fn added_up<'a>(
+    parts: impl Iterator<Item = &'a Vec<Option<RequirementCount>>>,
+    steps: usize,
+) -> Vec<Option<RequirementCount>> {
+    let mut sums: Vec<Option<RequirementCount>> = vec![None; steps];
+    for part in parts {
+        for (sum, figure) in sums.iter_mut().zip(part) {
+            if let Some(figure) = figure {
+                let known = sum.unwrap_or(RequirementCount {
+                    met: 0,
+                    applicable: 0,
+                });
+                *sum = Some(RequirementCount {
+                    met: known.met + figure.met,
+                    applicable: known.applicable + figure.applicable,
+                });
+            }
+        }
+    }
+    sums
+}
+
 /// Reads the report for the period the request asks for.
 async fn compute(
     tx: &mut Transaction<'static, Postgres>,
@@ -660,31 +690,59 @@ async fn compute(
     }
 
     let direct = direct::shipped()?;
-    let frameworks = packs
-        .iter()
-        .map(|(pack, activations)| {
-            let supports = |(provider, rule): &TestKey| {
-                pack.origin == Origin::Shipped
-                    && provider.is_some()
-                    && direct.of(rule).iter().any(|supported| {
-                        supported.framework == pack.framework && supported.edition == pack.edition
+    // A framework shipped in parts is one framework here, as on every other screen.
+    let mut groups: Vec<(String, Vec<&(PackRow, Activations)>)> = Vec::new();
+    for entry in &packs {
+        let key = framework_key(entry.0.origin, &entry.0.framework, &entry.0.edition);
+        match groups.iter_mut().find(|(known, _)| *known == key) {
+            Some((_, parts)) => parts.push(entry),
+            None => groups.push((key, vec![entry])),
+        }
+    }
+    let mut frameworks = Vec::with_capacity(groups.len());
+    for (_, parts) in &groups {
+        let Some((pack, _)) = parts.first() else {
+            continue;
+        };
+        let family = family_of(pack.origin, &pack.framework);
+        let supports = |(provider, rule): &TestKey| {
+            provider.is_some()
+                && direct.of(rule).iter().any(|supported| {
+                    parts.iter().any(|(part, _)| {
+                        part.origin == Origin::Shipped
+                            && supported.framework == part.framework
+                            && supported.edition == part.edition
                     })
-            };
-            FrameworkTrend {
-                origin: pack.origin,
-                framework: pack.framework.clone(),
-                edition: pack.edition.clone(),
-                name: pack.name.clone(),
-                active_since: active_since(activations).unwrap_or(now).date_naive(),
-                requirements: requirements.remove(&pack.id).unwrap_or_default(),
-                tests: if tests.keys().any(supports) {
-                    count(&tests, spans.len(), supports)
-                } else {
-                    Vec::new()
-                },
-            }
-        })
-        .collect();
+                })
+        };
+        frameworks.push(FrameworkTrend {
+            origin: pack.origin,
+            framework: family.map_or_else(|| pack.framework.clone(), |family| family.id.to_owned()),
+            edition: pack.edition.clone(),
+            name: family.map_or_else(|| pack.name.clone(), |family| family.name.to_owned()),
+            active_since: parts
+                .iter()
+                .filter_map(|(_, activations)| active_since(activations))
+                .min()
+                .unwrap_or(now)
+                .date_naive(),
+            requirements: added_up(
+                parts
+                    .iter()
+                    .filter_map(|(part, _)| requirements.get(&part.id)),
+                spans.len(),
+            ),
+            parts: parts
+                .iter()
+                .map(|(part, _)| part.framework.clone())
+                .collect(),
+            tests: if tests.keys().any(supports) {
+                count(&tests, spans.len(), supports)
+            } else {
+                Vec::new()
+            },
+        });
+    }
     let mut providers: Vec<Option<Provider>> = Vec::new();
     for (provider, _) in tests.keys() {
         if !providers.contains(provider) {

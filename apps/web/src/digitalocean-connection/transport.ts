@@ -7,7 +7,6 @@ import { isNullableString, isNullableTimestamp, isRecord, isTimestamp } from "..
 export type DigitaloceanConnection = components["schemas"]["DigitaloceanConnection"];
 export type DigitaloceanConnectionDetails = components["schemas"]["DigitaloceanConnectionDetails"];
 export type DigitaloceanConnectRequest = components["schemas"]["DigitaloceanConnectRequest"];
-export type DigitaloceanParameters = components["schemas"]["DigitaloceanParameters"];
 export type DigitaloceanPlan = components["schemas"]["DigitaloceanPlan"];
 export type DigitaloceanRun = components["schemas"]["DigitaloceanRun"];
 export type DigitaloceanRunCheck = components["schemas"]["DigitaloceanRunCheck"];
@@ -16,7 +15,6 @@ export type DigitaloceanRuleAssessment = components["schemas"]["DigitaloceanRule
 export type DigitaloceanSchedule = components["schemas"]["DigitaloceanSchedule"];
 export type DigitaloceanScope = components["schemas"]["DigitaloceanScope"];
 export type DigitaloceanTargetMismatch = components["schemas"]["DigitaloceanTargetMismatch"];
-export type DigitaloceanOutcome = components["schemas"]["DigitaloceanOutcome"];
 
 export const DIGITALOCEAN_PATH = "/api/connectors/digitalocean";
 

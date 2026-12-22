@@ -2,12 +2,14 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
+import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
 import { auditsListTabs } from "../audits/AuditsShell";
 import { providerDisplay } from "../connectors/providerDisplay";
+import { familyPart, familyParts } from "../framework-packs/frameworkFamilies";
 import { workspaceHref } from "../routes/paths";
 import { saveBlob } from "../shared/download";
 import { EXPORT_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
@@ -46,9 +48,23 @@ function connectorSource({ provider, tests }: TrendConnector, custom: string): S
   };
 }
 
-function frameworkSource({ framework, edition, name, origin, tests }: TrendFramework): Source {
+/** The framework's logo, which every part of a framework shipped in parts has. */
+function frameworkMark({ framework, parts }: TrendFramework) {
+  return { kind: "framework" as const, id: parts[0] ?? framework };
+}
+
+/** The categories of SOC 2 that are active, in the family's order; nothing for a framework shipped as one. */
+function activeParts({ origin, parts }: TrendFramework): string | undefined {
+  const found = parts.flatMap((framework) => familyPart({ origin, framework }) ?? []);
+  const [first] = found;
+  if (!first) return undefined;
+  return familyParts(first.family).filter((part) => parts.includes(part.framework)).map((part) => part.label).join(", ");
+}
+
+function frameworkSource(trend: TrendFramework): Source {
+  const { framework, edition, name, origin, tests } = trend;
   return {
-    key: `${framework}:${edition}`, name, mark: { kind: "framework", id: framework },
+    key: `${framework}:${edition}`, name, mark: frameworkMark(trend),
     href: origin === "shipped" ? workspaceHref("tests", { framework }) : undefined, tests,
   };
 }
@@ -100,8 +116,6 @@ function TestsOverTime({ trends, steps }: { trends: Trends; steps: readonly Char
     <Region
       title={title}
       description={t("tests.help")}
-      meta={trends.firstResultOn && trends.firstResultOn > trends.from
-        ? t("tests.recordedSince", { date: formatDate(trends.firstResultOn) }) : undefined}
       actions={hasResults && <TableToggle isTable={isTable} name={title} onChange={setIsTable} />}
     >
       {!hasResults ? (
@@ -120,6 +134,9 @@ function TestsOverTime({ trends, steps }: { trends: Trends; steps: readonly Char
           rows={rows}
         />
       ) : <ResultColumns label={title} steps={steps} values={trends.tests} />}
+      {trends.firstResultOn && trends.firstResultOn > trends.from && (
+        <Text type="supporting" color="secondary">{t("tests.recordedSince", { date: formatDate(trends.firstResultOn) })}</Text>
+      )}
     </Region>
   );
 }
@@ -157,14 +174,15 @@ function RequirementsOverTime({ trends, steps }: { trends: Trends; steps: readon
         />
       ) : (
         <ProgressTrendGrid>
-          {shown.map(({ framework, edition, name, requirements }) => (
+          {shown.map((trend) => (
             <ProgressTrend
-              key={`${framework}:${edition}`}
-              title={<Mark kind="framework" id={framework}><bdi>{name}</bdi></Mark>}
-              label={t("requirements.of", { name })}
+              key={`${trend.framework}:${trend.edition}`}
+              title={<Mark {...frameworkMark(trend)}><bdi>{trend.name}</bdi></Mark>}
+              detail={activeParts(trend)}
+              label={t("requirements.of", { name: trend.name })}
               unit={(of) => t("requirements.unit", { total: formatCount(of) })}
               steps={steps}
-              values={requirements.map((point) => point && { done: point.met, of: point.applicable })}
+              values={trend.requirements.map((point) => point && { done: point.met, of: point.applicable })}
             />
           ))}
         </ProgressTrendGrid>

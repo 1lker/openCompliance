@@ -1,8 +1,9 @@
 //! Whose turn an open access review is, for My work and for the notices sent about it.
 //!
-//! A review waits on its reviewer while they can still finish an account, then on program
-//! management: for the accounts the reviewer may not decide (their own), for a reviewer who left
-//! the workspace, and for the sign-off.
+//! An account waits on its reviewer (the reviewer of its system, or of the whole review) while they
+//! can still finish it, then on program management: for the accounts the reviewer may not decide
+//! (their own) and for a reviewer who left the workspace. A review whose accounts are all finished
+//! waits on program management for the sign-off.
 
 use std::time::Duration;
 
@@ -35,44 +36,118 @@ pub fn left() -> String {
     )
 }
 
-/// SQL: how many outstanding accounts of the review `review` the member may finish. Nobody
-/// decides on an account linked to them.
-pub fn left_for(member: &str) -> String {
+/// SQL: the member who reviews `account` of `review`.
+pub const REVIEWER: &str = "COALESCE(account.reviewer_member_id,review.reviewer_member_id)";
+
+/// SQL: whether `account` is linked to the member. Nobody decides on an account linked to them.
+fn linked(member: &str) -> String {
     format!(
-        "(SELECT count(*) FROM access_review_accounts account
-          WHERE (account.workspace_id,account.review_id)=(review.workspace_id,review.id) AND {OUTSTANDING}
-            AND account.member_id IS DISTINCT FROM {member} AND NOT ({member}=ANY(account.linked_members)))"
+        "(account.member_id IS NOT DISTINCT FROM {member} OR {member}=ANY(account.linked_members))"
     )
 }
 
-/// SQL: whether the reviewer of `review` is still an active internal member.
-pub fn reviewer_active() -> String {
+/// SQL: whether the member is still an active internal member of the workspace of `review`.
+pub fn active(member: &str) -> String {
     format!(
         "EXISTS (SELECT 1 FROM workspace_members member
                  LEFT JOIN workspace_member_profiles profile
                    ON (profile.workspace_id,profile.member_id)=(member.workspace_id,member.member_id)
-                 WHERE (member.workspace_id,member.member_id)=(review.workspace_id,review.reviewer_member_id)
+                 WHERE (member.workspace_id,member.member_id)=(review.workspace_id,{member})
                    AND profile.deactivated_at IS NULL AND {})",
         ANY_INTERNAL_MEMBER.member_sql("member")
     )
 }
 
-/// SQL: whether the review `review` waits on its reviewer.
-pub fn waits_on_reviewer() -> String {
+/// SQL: whether the outstanding `account` waits on its reviewer.
+fn waits_on_reviewer() -> String {
+    format!("({} AND NOT {})", active(REVIEWER), linked(REVIEWER))
+}
+
+/// SQL: how many outstanding accounts of the review `review` ask the member: those they review,
+/// and for program management those that wait on nobody else.
+pub fn left_for(member: &str) -> String {
     format!(
-        "({} AND {}>0)",
-        reviewer_active(),
-        left_for("review.reviewer_member_id")
+        "(SELECT count(*) FROM access_review_accounts account
+          WHERE (account.workspace_id,account.review_id)=(review.workspace_id,review.id) AND {OUTSTANDING}
+            AND NOT {linked}
+            AND ({REVIEWER}={member} OR (NOT {waits} AND {manages})))",
+        linked = linked(member),
+        waits = waits_on_reviewer(),
+        manages = manages_program(member),
+    )
+}
+
+/// SQL: whom the open review `review` names as its owner: its reviewer, or once they finished
+/// their part, a reviewer who has not.
+pub fn owner() -> String {
+    format!(
+        "COALESCE((SELECT {REVIEWER} FROM access_review_accounts account
+                   WHERE (account.workspace_id,account.review_id)=(review.workspace_id,review.id) AND {OUTSTANDING}
+                   ORDER BY account.reviewer_member_id NULLS FIRST LIMIT 1),review.reviewer_member_id)"
+    )
+}
+
+/// SQL: whether the member reviews `review` or one of its systems.
+pub fn reviews(member: &str) -> String {
+    format!(
+        "(review.reviewer_member_id={member} OR EXISTS (
+             SELECT 1 FROM access_review_accounts account
+             WHERE (account.workspace_id,account.review_id)=(review.workspace_id,review.id)
+               AND account.reviewer_member_id={member}))"
     )
 }
 
 /// SQL: whether the member manages the program of the workspace of `review`.
-pub fn manages_program(member: &str) -> String {
+fn manages_program(member: &str) -> String {
     format!(
         "EXISTS (SELECT 1 FROM workspace_members member
                  WHERE (member.workspace_id,member.member_id)=(review.workspace_id,{member}) AND {})",
         MANAGE_PROGRAM.member_sql("member")
     )
+}
+
+/// SQL: whether the member may sign the open review `review` off: active program management,
+/// without its reviewers and whoever decided one of its accounts.
+pub fn may_sign_off(member: &str) -> String {
+    format!(
+        "({manages} AND {active} AND NOT {reviews} AND NOT EXISTS (
+             SELECT 1 FROM access_review_accounts account
+             WHERE (account.workspace_id,account.review_id)=(review.workspace_id,review.id)
+               AND account.decided_by_member_id={member}))",
+        manages = manages_program(member),
+        active = active(member),
+        reviews = reviews(member),
+    )
+}
+
+/// SQL: the members who may sign the review `review` off, as an array.
+fn signers() -> String {
+    format!(
+        "ARRAY(SELECT signer.member_id FROM workspace_members signer
+               WHERE signer.workspace_id=review.workspace_id AND {})",
+        may_sign_off("signer.member_id")
+    )
+}
+
+/// SQL: whether the workspace has nobody who may sign the review `review` off.
+pub fn lacks_signer() -> String {
+    format!("cardinality({})=0", signers())
+}
+
+/// Whether the workspace has nobody who may sign the review off, so that somebody has to be added.
+pub(super) async fn read_lacks_signer(
+    connection: &mut PgConnection,
+    workspace: &str,
+    review: i64,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT {} FROM access_reviews review WHERE review.workspace_id=$1 AND review.id=$2",
+        lacks_signer()
+    )))
+    .bind(workspace)
+    .bind(review)
+    .fetch_one(connection)
+    .await
 }
 
 fn notice(
@@ -97,24 +172,35 @@ fn notice(
     )
 }
 
-/// Tells the reviewer that a new review is theirs. Whoever started a review for themselves is
-/// not told.
+/// Who started a review.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Started {
+    ByMember,
+    /// Its schedule, in the name of the member who set it up.
+    BySchedule,
+}
+
+/// Tells the reviewers that a new review is theirs. Whoever started a review for themselves is
+/// not told; a schedule tells them too.
 pub(super) async fn announce(
     connection: &mut PgConnection,
     workspace: &str,
     review: i64,
     system_name: &str,
-    reviewer: &str,
+    reviewers: Vec<String>,
     started_by: &str,
+    started: Started,
 ) -> Result<(), sqlx::Error> {
-    let event = notice(
+    let mut event = notice(
         NotificationEventKind::AccessReviewAssigned,
         workspace,
         review,
         system_name,
-        RecipientScope::members([reviewer]),
-    )
-    .with_actor(started_by);
+        RecipientScope::members(reviewers),
+    );
+    if started == Started::ByMember {
+        event = event.with_actor(started_by);
+    }
     notification_events::emit_in_connection(connection, event).await?;
     Ok(())
 }
@@ -131,13 +217,17 @@ pub async fn run_overdue_sweep(pool: PgPool) {
 }
 
 /// One pass of [`run_overdue_sweep`], in one workspace when it is given. Each review is announced
-/// once, to its reviewer while it waits on them and to program management otherwise. A review
-/// that was already long overdue when the sweep first saw it stays work but is not announced.
+/// once: to the reviewers it waits on, once it is finished to the members who may sign it off, and to
+/// program management when there is none of them. A review that was already long overdue when the sweep first saw it stays work but is not announced.
 pub async fn sweep_overdue(pool: &PgPool, workspace: Option<&str>) -> Result<(), sqlx::Error> {
     let mut tx = pool.begin().await?;
-    let overdue: Vec<(String, i64, String, String, bool)> =
+    let overdue: Vec<(String, i64, String, Vec<String>)> =
         sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT review.workspace_id,review.id,review.system_name,review.reviewer_member_id,{waits}
+            "SELECT review.workspace_id,review.id,review.system_name,
+                    CASE WHEN {left}=0 THEN {signers} ELSE
+                    ARRAY(SELECT DISTINCT {REVIEWER} FROM access_review_accounts account
+                          WHERE (account.workspace_id,account.review_id)=(review.workspace_id,review.id)
+                            AND {OUTSTANDING} AND {waits}) END
              FROM access_reviews review
              CROSS JOIN LATERAL (SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date AS day) today
              WHERE review.signed_off_at IS NULL
@@ -150,17 +240,19 @@ pub async fn sweep_overdue(pool: &PgPool, workspace: Option<&str>) -> Result<(),
                )
              ORDER BY review.workspace_id,review.id",
             waits = waits_on_reviewer(),
+            left = left(),
+            signers = signers(),
             kind = NotificationEventKind::AccessReviewOverdue.as_str(),
         )))
         .bind(workspace)
         .bind(ANNOUNCE_WITHIN_DAYS as i32)
         .fetch_all(&mut *tx)
         .await?;
-    for (workspace, review, system_name, reviewer, waits_on_reviewer) in overdue {
-        let recipients = if waits_on_reviewer {
-            RecipientScope::members([reviewer])
-        } else {
+    for (workspace, review, system_name, waits_on) in overdue {
+        let recipients = if waits_on.is_empty() {
             RecipientScope::capability(Capability::ProgramManagement)
+        } else {
+            RecipientScope::members(waits_on)
         };
         let event = notice(
             NotificationEventKind::AccessReviewOverdue,

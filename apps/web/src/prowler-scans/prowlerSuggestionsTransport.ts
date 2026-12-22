@@ -1,7 +1,7 @@
 import { translate } from "../i18n/securityOperations";
 import type { WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
-import type { components, operations } from "../generated/schema";
+import type { components } from "../generated/schema";
 import { sameMemberScope } from "../shared/access";
 import { ApiError, errorCodeFromPayload, isAuthError } from "../shared/apiError";
 import { isNonBlankString, isPositiveSafeInteger, isRecord, isTimestamp } from "../shared/decoders";
@@ -14,8 +14,6 @@ export type ProwlerFrameworkSuggestion = components["schemas"]["ProwlerFramework
 export type ProwlerFrameworkSuggestionsPage = components["schemas"]["ProwlerFrameworkSuggestionsPage"];
 export type DecideProwlerFrameworkSuggestionRequest = components["schemas"]["DecideProwlerFrameworkSuggestionRequest"];
 export type DecideProwlerFrameworkSuggestionResponse = components["schemas"]["DecideProwlerFrameworkSuggestionResponse"];
-export type ListProwlerFrameworkSuggestionsQuery =
-  NonNullable<operations["listProwlerFrameworkSuggestions"]["parameters"]["query"]>;
 
 export type SuggestionFilters = {
   framework?: FrameworkTagKind;

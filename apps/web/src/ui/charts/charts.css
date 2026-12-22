@@ -75,7 +75,16 @@
   color: var(--color-text-secondary);
 }
 
+.oc-chart-title .oc-chart-note {
+  font-size: var(--text-supporting-size);
+  font-weight: var(--font-weight-normal);
+}
+
 .oc-chart-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--spacing-2);
   font-size: var(--text-body-size);
   line-height: var(--text-body-leading);
   font-weight: var(--font-weight-medium);
@@ -164,7 +173,7 @@
 }
 
 .oc-chart-plot[data-size="short"] {
-  --oc-chart-height: 6rem;
+  --oc-chart-height: 3.5rem;
 }
 
 .oc-chart-plot:focus-visible {
