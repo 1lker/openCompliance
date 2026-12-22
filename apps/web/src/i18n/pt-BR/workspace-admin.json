@@ -1718,7 +1718,10 @@
       "change_approval": "Aprovação de mudança",
       "vulnerability_decision": "Decisão sobre vulnerabilidade",
       "risk_treatment_item": "Tratamento de risco",
-      "policy_review": "Revisão de política"
+      "policy_review": "Revisão de política",
+      "policy_publication": "Política a publicar",
+      "policy_changes": "Alterações na política",
+      "document_signature": "Assinatura"
     },
     "scope": {
       "mine": "Meus itens",

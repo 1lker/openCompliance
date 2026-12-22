@@ -1685,7 +1685,10 @@
       "change_approval": "Değişiklik onayı",
       "vulnerability_decision": "Güvenlik açığı kararı",
       "risk_treatment_item": "Risk işleme",
-      "policy_review": "Politika gözden geçirmesi"
+      "policy_review": "Politika gözden geçirmesi",
+      "policy_publication": "Yayımlanacak politika",
+      "policy_changes": "Politika değişiklikleri",
+      "document_signature": "İmza"
     },
     "scope": {
       "mine": "Benim",

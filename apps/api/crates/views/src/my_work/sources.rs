@@ -6,6 +6,7 @@ mod audit_requests;
 mod check_results;
 mod connector_attention;
 mod control_reviews;
+mod document_signatures;
 mod engagement_follow_ups;
 mod engagements;
 mod evidence_requests;
@@ -20,6 +21,7 @@ mod policy_acknowledgement_follow_ups;
 mod policy_acknowledgements;
 mod policy_approvals;
 mod policy_reviews;
+mod policy_steps;
 mod remediation_tasks;
 pub(super) mod review_follow_ups;
 mod risk_acceptances;
@@ -99,4 +101,8 @@ pub const SOURCES: &[&Source] = &[
     &vulnerabilities::FALSE_POSITIVE_DECISIONS,
     &treatment_items::SOURCE,
     &policy_reviews::SOURCE,
+    &policy_steps::PUBLICATIONS,
+    &policy_steps::CHANGES,
+    &document_signatures::POLICIES,
+    &document_signatures::REQUESTS,
 ];

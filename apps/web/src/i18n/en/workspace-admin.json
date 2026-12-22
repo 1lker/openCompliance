@@ -1685,7 +1685,10 @@
       "change_approval": "Change approval",
       "vulnerability_decision": "Vulnerability decision",
       "risk_treatment_item": "Risk treatment",
-      "policy_review": "Policy review"
+      "policy_review": "Policy review",
+      "policy_publication": "Policy to publish",
+      "policy_changes": "Policy changes",
+      "document_signature": "Signature"
     },
     "scope": {
       "mine": "Mine",

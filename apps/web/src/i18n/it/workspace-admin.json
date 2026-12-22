@@ -1718,7 +1718,10 @@
       "change_approval": "Approvazione della modifica",
       "vulnerability_decision": "Decisione sulla vulnerabilità",
       "risk_treatment_item": "Trattamento del rischio",
-      "policy_review": "Revisione della policy"
+      "policy_review": "Revisione della policy",
+      "policy_publication": "Policy da pubblicare",
+      "policy_changes": "Modifiche alla policy",
+      "document_signature": "Firma"
     },
     "scope": {
       "mine": "Personale",

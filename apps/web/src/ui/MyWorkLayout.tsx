@@ -42,7 +42,7 @@ const WORK_GLYPHS: Record<string, LucideIcon> = {
   training: GraduationCap, mention: AtSign, ad_hoc_task: CircleCheck, offboarding_overdue: UserMinus, access_review: UserCheck,
   audit_request: MessageCircleQuestion,
   evidence_review: FileUp, change_approval: GitPullRequest, vulnerability_decision: ShieldAlert,
-  risk_treatment_item: Target, policy_review: FileText,
+  risk_treatment_item: Target, policy_review: FileText, policy_publication: FileText, policy_changes: FileText, document_signature: FileText,
 };
 
 /**
@@ -60,7 +60,7 @@ const WORK_TINTS: Record<string, "violet" | "blue" | "teal" | "pink"> = {
   remediation_task: "teal", corrective_action: "teal",
   vulnerability: "violet", risk_owner: "violet", risk_acceptance_decision: "violet",
   risk_acceptance_review: "violet", risk_owner_acceptance: "violet",
-  risk_treatment_item: "violet", vulnerability_decision: "violet", evidence_review: "blue", policy_review: "teal",
+  risk_treatment_item: "violet", vulnerability_decision: "violet", evidence_review: "blue", policy_review: "teal", policy_publication: "teal", policy_changes: "teal", document_signature: "teal",
 };
 
 /** Use the same work-kind mark in the Home queue and My work. */

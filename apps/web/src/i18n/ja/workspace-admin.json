@@ -1685,7 +1685,10 @@
       "change_approval": "変更の承認",
       "vulnerability_decision": "脆弱性の判断",
       "risk_treatment_item": "リスク対応",
-      "policy_review": "ポリシーのレビュー"
+      "policy_review": "ポリシーのレビュー",
+      "policy_publication": "公開待ちのポリシー",
+      "policy_changes": "ポリシーの修正",
+      "document_signature": "署名"
     },
     "scope": {
       "mine": "自分のみ",

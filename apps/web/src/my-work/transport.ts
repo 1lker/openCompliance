@@ -111,6 +111,8 @@ const workActions: readonly WorkAction[] = [
   "confirm_false_positive",
   "open_risk_treatment",
   "record_policy_review",
+  "revise_policy",
+  "sign_document",
 ];
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 const datedGroups: readonly WorkGroupKey[] = ["overdue", "dueToday", "dueSoon", "upcoming"];
@@ -176,6 +178,9 @@ export const allWorkKinds: readonly WorkKind[] = [
   "vulnerability_decision",
   "risk_treatment_item",
   "policy_review",
+  "policy_publication",
+  "policy_changes",
+  "document_signature",
 ];
 const workKinds = allWorkKinds;
 
@@ -739,6 +744,10 @@ export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
     // The treatment plan is on the risk's first tab.
     case "risk_treatment_item":
       return item.parentId ? riskRecordHref(item.parentId) : views["risk-register"].href;
+    case "document_signature":
+      return workspaceHref("assigned-policies");
+    case "policy_publication":
+    case "policy_changes":
     case "policy_review":
       return workspaceHref("policies", { policy: item.id });
     // Requests without an owner are one row for their engagement, which opens the list they are shared out from.

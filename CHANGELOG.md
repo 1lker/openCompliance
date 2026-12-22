@@ -160,8 +160,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   Upgrade applies migration `0588_notification_no_access`.
   notice. Settings already listed these notices, but nothing sent them.
 - My work lists what it left out: evidence submitted for review, changes waiting for an approver, proposed
-  acceptances and false positives of vulnerabilities, unfinished actions of a risk's treatment plan, and policies
-  whose periodic review is due. Each reaches only the people who can act on it.
+  acceptances and false positives of vulnerabilities, unfinished actions of a risk's treatment plan, policies whose
+  periodic review is due, policies approved but not published or sent back for changes, and documents that wait for
+  a signature. Each reaches only the people who can act on it.
 - Offboarding: a leaver's record lists the service accounts the person answered for on their end date that still
   worked then. Each stays open, and becomes overdue like any other access, until the account is revoked,
   its token expires or an administrator hands it to another member.

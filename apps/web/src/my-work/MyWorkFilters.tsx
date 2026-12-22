@@ -43,6 +43,7 @@ const NO_OWNER_KINDS: readonly WorkKind[] = [
   "offboarding_overdue",
   "risk_treatment_item",
   "policy_review",
+  "policy_changes",
 ];
 
 /** Heading for each urgency group, adjusting "Waiting for you" in team scopes. */

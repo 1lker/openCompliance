@@ -96,10 +96,16 @@ pub enum WorkKind {
     RiskTreatmentItem,
     /// The periodic review of a policy in force.
     PolicyReview,
+    /// An approved policy nobody published yet.
+    PolicyPublication,
+    /// A policy whose review asked for changes.
+    PolicyChanges,
+    /// A document that waits for the member's signature.
+    DocumentSignature,
 }
 
 impl WorkKind {
-    const ALL: [Self; 46] = [
+    const ALL: [Self; 49] = [
         Self::ControlReview,
         Self::EvidenceRequest,
         Self::RemediationTask,
@@ -146,6 +152,9 @@ impl WorkKind {
         Self::VulnerabilityDecision,
         Self::RiskTreatmentItem,
         Self::PolicyReview,
+        Self::PolicyPublication,
+        Self::PolicyChanges,
+        Self::DocumentSignature,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -196,6 +205,9 @@ impl WorkKind {
             Self::VulnerabilityDecision => "vulnerability_decision",
             Self::RiskTreatmentItem => "risk_treatment_item",
             Self::PolicyReview => "policy_review",
+            Self::PolicyPublication => "policy_publication",
+            Self::PolicyChanges => "policy_changes",
+            Self::DocumentSignature => "document_signature",
         }
     }
 
@@ -278,6 +290,8 @@ pub(crate) enum WorkAction {
     ConfirmFalsePositive,
     OpenRiskTreatment,
     RecordPolicyReview,
+    RevisePolicy,
+    SignDocument,
 }
 
 impl WorkAction {
@@ -330,6 +344,8 @@ impl WorkAction {
             Self::ConfirmFalsePositive => "confirm_false_positive",
             Self::OpenRiskTreatment => "open_risk_treatment",
             Self::RecordPolicyReview => "record_policy_review",
+            Self::RevisePolicy => "revise_policy",
+            Self::SignDocument => "sign_document",
         }
     }
 }

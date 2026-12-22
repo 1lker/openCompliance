@@ -1685,7 +1685,10 @@
       "change_approval": "Änderungsfreigabe",
       "vulnerability_decision": "Entscheidung zu Schwachstelle",
       "risk_treatment_item": "Risikobehandlung",
-      "policy_review": "Richtlinienprüfung"
+      "policy_review": "Richtlinienprüfung",
+      "policy_publication": "Richtlinie zu veröffentlichen",
+      "policy_changes": "Änderungen an der Richtlinie",
+      "document_signature": "Unterschrift"
     },
     "scope": {
       "mine": "Meine",
