@@ -355,7 +355,7 @@ mod microsoft {
         sync::{Arc, Mutex},
     };
 
-    use rcgen::{BasicConstraints, CertificateParams, DnType, IsCa, KeyPair};
+    use rcgen::{BasicConstraints, CertificateParams, DnType, IsCa, Issuer, KeyPair};
     use rustls::{
         ServerConfig,
         pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer},
@@ -595,7 +595,7 @@ mod microsoft {
         let key = KeyPair::generate().unwrap();
         let leaf = CertificateParams::new(HOSTS.map(str::to_owned).to_vec())
             .unwrap()
-            .signed_by(&key, &authority, &authority_key)
+            .signed_by(&key, &Issuer::from_params(&params, &authority_key))
             .unwrap();
         let config = ServerConfig::builder_with_provider(open_compliance_core::tls_provider())
             .with_safe_default_protocol_versions()
