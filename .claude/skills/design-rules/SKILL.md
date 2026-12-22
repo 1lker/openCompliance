@@ -9,7 +9,7 @@ The rules of record are `DESIGN.md` ("Component rules (design system, Dec 2026)"
 `docs/design/component-map.md` (which component for which job). This is the checklist; the topic skills hold the detail:
 `links-and-actions`, `badges-and-status`, `cards-and-tiles`, `tables-and-lists`, `tabs-and-page-headers`,
 `forms-and-overlays`, `empty-loading-error-states`, `data-viz`, `foundations-tokens`, `component-map`,
-`before-after-screenshots`.
+`before-after-screenshots`. To review or audit a finished screen, use `design-review`.
 
 ## Hard rules from the product owner
 
