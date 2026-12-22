@@ -439,10 +439,12 @@ pub async fn reconcile_on_startup(
     let cluster_system_id = current_cluster_system_id(&mut tx).await?;
     let database_name = current_database_name(&mut tx).await?;
 
-    // `to_regclass` resolves the relation OID or returns NULL without raising SQLSTATE 42P01:
-    // https://www.postgresql.org/docs/current/functions-oid.html
+    // Read the catalog with a query, not `to_regclass`. A replica that waited for the lock above
+    // can still hold the dropped table in its session's catalog cache, which `to_regclass` reads,
+    // while a query on `pg_tables` sees the other replica's committed `DROP TABLE`.
     let has_pending: bool = sqlx::query_scalar(
-        "SELECT to_regclass('public._open_compliance_pending_restore') IS NOT NULL",
+        "SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_tables
+         WHERE schemaname = 'public' AND tablename = '_open_compliance_pending_restore')",
     )
     .fetch_one(&mut *tx)
     .await?;
