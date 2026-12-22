@@ -86,7 +86,7 @@
   "columns": "Kolommen in het bestand",
   "required": "Verplicht",
   "optional": "Optioneel",
-  "gapsTitle": "Als een rij het niet vermeldt",
+  "gapsTitle": "Voor rijen zonder waarde",
   "owner": "Standaardeigenaar",
   "ownerMissing": "Kies wie eigenaar is van records waarvan de rij geen eigenaar noemt.",
   "reviewOn": "Volgende beoordeling",

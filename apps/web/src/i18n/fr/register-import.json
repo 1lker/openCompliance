@@ -94,7 +94,7 @@
   "columns": "Colonnes du fichier",
   "required": "Obligatoire",
   "optional": "Facultatif",
-  "gapsTitle": "Quand une ligne ne le précise pas",
+  "gapsTitle": "Pour les lignes sans valeur",
   "owner": "Responsable par défaut",
   "ownerMissing": "Choisissez le responsable des éléments dont la ligne n’en indique aucun.",
   "reviewOn": "Prochain examen",

@@ -94,7 +94,7 @@
   "columns": "Columnas del archivo",
   "required": "Obligatoria",
   "optional": "Opcional",
-  "gapsTitle": "Cuando una fila no lo indica",
+  "gapsTitle": "Para las filas sin valor",
   "owner": "Responsable predeterminado",
   "ownerMissing": "Elige quién es responsable de los registros cuya fila no lo indica.",
   "reviewOn": "Próxima revisión",

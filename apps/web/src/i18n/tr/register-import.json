@@ -86,7 +86,7 @@
   "columns": "Dosyadaki sütunlar",
   "required": "Zorunlu",
   "optional": "İsteğe bağlı",
-  "gapsTitle": "Satırda boş bırakılanlar için",
+  "gapsTitle": "Değeri boş olan satırlar için",
   "owner": "Varsayılan sorumlu",
   "ownerMissing": "Satırında sorumlu yazmayan kayıtların sorumlusunu seçin.",
   "reviewOn": "Sonraki gözden geçirme",

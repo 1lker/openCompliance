@@ -94,7 +94,7 @@
   "columns": "Colunas do arquivo",
   "required": "Obrigatória",
   "optional": "Opcional",
-  "gapsTitle": "Quando uma linha não informa",
+  "gapsTitle": "Para linhas sem valor",
   "owner": "Responsável padrão",
   "ownerMissing": "Escolha o responsável pelos registros cuja linha não informa um.",
   "reviewOn": "Próxima análise",

@@ -86,7 +86,7 @@
   "columns": "Columns in the file",
   "required": "Required",
   "optional": "Optional",
-  "gapsTitle": "When a row leaves it out",
+  "gapsTitle": "For rows without a value",
   "owner": "Default owner",
   "ownerMissing": "Choose who owns the records whose row names no owner.",
   "reviewOn": "Next review",

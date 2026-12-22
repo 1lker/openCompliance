@@ -86,7 +86,7 @@
   "columns": "Spalten der Datei",
   "required": "Erforderlich",
   "optional": "Optional",
-  "gapsTitle": "Wenn eine Zeile nichts angibt",
+  "gapsTitle": "Für Zeilen ohne Angabe",
   "owner": "Standardmäßig verantwortlich",
   "ownerMissing": "Wählen Sie, wer für Einträge ohne Angabe verantwortlich ist.",
   "reviewOn": "Nächste Überprüfung",

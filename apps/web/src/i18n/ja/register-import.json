@@ -86,7 +86,7 @@
   "columns": "ファイルの列",
   "required": "必須",
   "optional": "任意",
-  "gapsTitle": "行に記載がない場合",
+  "gapsTitle": "値がない行の扱い",
   "owner": "既定の責任者",
   "ownerMissing": "行に責任者がない記録の責任者を選択してください。",
   "reviewOn": "次回レビュー",

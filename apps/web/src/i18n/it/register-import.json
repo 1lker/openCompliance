@@ -94,7 +94,7 @@
   "columns": "Colonne del file",
   "required": "Obbligatoria",
   "optional": "Facoltativa",
-  "gapsTitle": "Quando una riga non lo indica",
+  "gapsTitle": "Per le righe senza valore",
   "owner": "Responsabile predefinito",
   "ownerMissing": "Scegli il responsabile dei record la cui riga non ne indica uno.",
   "reviewOn": "Prossimo riesame",
