@@ -798,7 +798,7 @@ fn public_slug(state: &AppState, slug: &str) -> Result<(), AppError> {
         (status = 202, description = "Request received. A repeated request from an address that already waits adds the documents to it", body = AccessRequestReceived),
         (status = 400, description = "Invalid request, or a named document is not published on request", body = crate::ApiError),
         (status = 404, description = "Trust Center not found", body = crate::ApiError),
-        (status = 429, description = "Too many requests are waiting or arrived in the last hour", body = crate::ApiError)
+        (status = 429, description = "Too many requests are waiting, arrived at this workspace in the last hour, or came from this address in the last hour or day", body = crate::ApiError)
     )
 )]
 pub async fn create(
@@ -883,7 +883,8 @@ pub async fn create(
     .fetch_one(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
-    if existing.is_none() && pending >= MAX_PENDING_REQUESTS {
+    // Also for an address that already waits: another answer would tell who has asked.
+    if pending >= MAX_PENDING_REQUESTS {
         return Err(AppError::too_many_requests(ErrorCode::RateLimited));
     }
 

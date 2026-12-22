@@ -77,7 +77,7 @@ pub(super) async fn available(connection: &mut PgConnection, slug: &str) -> Resu
         (status = 400, description = "Invalid privacy request", body = crate::ApiError),
         (status = 404, description = "Privacy intake unavailable", body = crate::ApiError),
         (status = 409, description = "Submission ID reused with different content", body = crate::ApiError),
-        (status = 429, description = "Too many requests", body = crate::ApiError),
+        (status = 429, description = "Too many requests arrived at this workspace in the last hour, or came from this address in the last hour or day", body = crate::ApiError),
         (status = 500, description = "Privacy request could not be saved", body = crate::ApiError)
     )
 )]

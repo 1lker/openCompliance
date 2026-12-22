@@ -71,7 +71,7 @@ fn mailbox(value: &str) -> Option<String> {
         (status = 400, description = "Invalid contact or questionnaire", body = ApiError),
         (status = 404, description = "Questionnaire uploads unavailable", body = ApiError),
         (status = 413, description = "File too large", body = ApiError),
-        (status = 429, description = "Too many submissions", body = ApiError)
+        (status = 429, description = "Too many requests arrived at this workspace in the last hour, or came from this address in the last hour or day", body = ApiError)
     )
 )]
 pub async fn create(

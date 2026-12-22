@@ -355,10 +355,13 @@ impl ReportLimits {
         }
     }
 
-    /// `visitor` is the visitor's own address, or `None` when it cannot be told: the day's
-    /// budget is never shared by everyone behind an unknown proxy.
+    /// `visitor` is the visitor's own address, or `None` when it cannot be told. The minute is
+    /// then counted under `source`, and the day not at all: everyone behind an unknown proxy
+    /// would share it.
     fn admit(&mut self, site: &str, source: IpAddr, visitor: Option<IpAddr>, scan: bool) -> bool {
-        let key = self.hash.hash_one((site, counted_source(source), scan));
+        let key = self
+            .hash
+            .hash_one((site, counted_source(visitor.unwrap_or(source)), scan));
         let limit = if scan {
             SCANS_PER_MINUTE
         } else {
@@ -394,7 +397,10 @@ fn cookie_name(name: &str) -> bool {
     operation_id = "reportCookies",
     params(("site" = String, Path, description = "Public site key")),
     request_body(content = VisitorReport, content_type = "text/plain"),
-    responses((status = 204, description = "Recorded"))
+    responses(
+        (status = 204, description = "Recorded"),
+        (status = 429, description = "This address reported too much in the last minute or day; the banner sends a refused choice again later")
+    )
 )]
 pub async fn report(
     State(state): State<AppState>,

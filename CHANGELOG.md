@@ -65,7 +65,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   organization and its own Cloudflare account.
 - The Trust Center's public forms limit each visitor as well as the whole workspace, so one visitor cannot use up
   a form for everyone else, and a repeated access request counts like a new one. The cookie banner's consent
-  records have a daily limit for each visitor. Upgrade applies migration `0595_trust_access_intake`.
+  records have a daily limit for each visitor, and the banner sends a choice again when the server could not take
+  it. Upgrade applies migration `0595_trust_access_intake`.
 
 ## 0.1.5 (2026-12-20)
 

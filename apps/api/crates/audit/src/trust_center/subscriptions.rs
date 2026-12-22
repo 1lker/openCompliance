@@ -31,7 +31,7 @@ pub struct SubscriptionToken {
         (status = 202, description = "Request accepted, including repeat requests"),
         (status = 400, description = "Invalid address or language", body = ApiError),
         (status = 404, description = "Trust Center not found", body = ApiError),
-        (status = 429, description = "Too many requests", body = ApiError),
+        (status = 429, description = "Too many requests arrived at this workspace in the last hour, or came from this address in the last hour or day", body = ApiError),
         (status = 503, description = "Outgoing email is not configured", body = ApiError)
     )
 )]
