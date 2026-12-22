@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { Building2 } from "lucide-react";
-import { PublicPanel, PublicSection, PublicVendor, PublicVendorList } from "../../ui/layout";
+import { PublicSection, PublicVendor, PublicVendorList } from "../../ui/layout";
 import { MarkEmblem } from "../../ui/marks/Mark";
 import { vendorMark } from "../../ui/marks/vendorMark";
 import { PUBLIC_SECTIONS } from "./sections";
@@ -30,7 +30,6 @@ export function PublicSubprocessorsSection({
       icon={<Building2 size={18} />}
       description={t("visitor.vendors")}
     >
-      <PublicPanel>
         <PublicVendorList aria-label={t("vendors.title")}>
           {subprocessors.map((item, index) => {
             const mark = vendorMark(item.catalogVendorId);
@@ -45,7 +44,6 @@ export function PublicSubprocessorsSection({
             );
           })}
         </PublicVendorList>
-      </PublicPanel>
     </PublicSection>
   );
 }

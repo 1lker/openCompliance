@@ -10,3 +10,4 @@ pub mod evidence_retention;
 pub mod framework_packs;
 pub mod platform_migration;
 pub mod prowler_imports;
+pub mod register_csv;

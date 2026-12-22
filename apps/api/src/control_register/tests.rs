@@ -114,6 +114,67 @@ fn without_changes(revision: &Value) -> Value {
     snapshot
 }
 
+/// Imports the CSV `file` under `path` and checks what every register's import promises: a preview
+/// saves nothing, only a confirmed preview is written, a retry answers the same, importing the
+/// file again adds nothing, and a file bound to another workspace is refused. Answers the first
+/// preview.
+pub(crate) async fn import_csv(
+    app: &Router,
+    path: &str,
+    cookie: &str,
+    file: &Value,
+    created: usize,
+) -> Value {
+    let (preview_path, apply_path) = (format!("{path}/preview"), format!("{path}/apply"));
+    let apply = |request: &str, digest: &Value| json!({"file": file, "requestId": request, "previewDigest": digest});
+    let (status, preview) = call(app, &preview_path, Some(cookie), Some(file.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    let (_, again) = call(app, &preview_path, Some(cookie), Some(file.clone())).await;
+    assert_eq!(again, preview, "a preview saved something");
+
+    let mut foreign = file.clone();
+    foreign["workspaceId"] = json!("another-workspace");
+    let (status, _) = call(app, &preview_path, Some(cookie), Some(foreign.clone())).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let mut body = apply("import-foreign", &preview["digest"]);
+    body["file"] = foreign;
+    let (status, _) = call(app, &apply_path, Some(cookie), Some(body)).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let stale = apply("import-1", &json!("0".repeat(64)));
+    let (status, refused) = call(app, &apply_path, Some(cookie), Some(stale)).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(refused, json!({"error": "import_preview_changed"}));
+
+    let confirmed = apply("import-1", &preview["digest"]);
+    for _ in 0..2 {
+        let (status, done) = call(app, &apply_path, Some(cookie), Some(confirmed.clone())).await;
+        assert_eq!(status, StatusCode::OK, "{done}");
+        assert_eq!(done["created"], created);
+    }
+
+    let (_, second) = call(app, &preview_path, Some(cookie), Some(file.clone())).await;
+    assert!(
+        !outcomes(&second).contains(&"new"),
+        "imported twice: {second}"
+    );
+    let repeated = apply("import-2", &second["digest"]);
+    let (status, done) = call(app, &apply_path, Some(cookie), Some(repeated)).await;
+    assert_eq!(status, StatusCode::OK, "{done}");
+    assert_eq!(done["created"], 0);
+    preview
+}
+
+/// What an import does with each row of its file.
+pub(crate) fn outcomes(preview: &Value) -> Vec<&str> {
+    preview["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["outcome"].as_str().unwrap())
+        .collect()
+}
+
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn control_definitions_preserve_scope_current_owner_and_idempotent_requests() {

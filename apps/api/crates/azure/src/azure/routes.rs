@@ -759,10 +759,6 @@ pub async fn verify_with_arm_origin(
     .await
 }
 
-/// What Verify connection read: whether the credential was accepted, and each subscription.
-#[cfg(any(test, feature = "test-support"))]
-pub(crate) type Reading = (CredentialState, Vec<SubscriptionCheck>);
-
 /// What `verify_reading_inner` receives: credential state, resolved identity, and subscriptions.
 type ReadingWithIdentity = (CredentialState, Option<String>, Vec<SubscriptionCheck>);
 
@@ -807,22 +803,6 @@ async fn read_azure(
             ),
         },
     )
-}
-
-/// Verify connection with the given reads of Azure, which run only while the connector is
-/// connected, and records the health they show.
-#[cfg(any(test, feature = "test-support"))]
-pub async fn verify_reading(
-    state: &AppState,
-    config: Option<Extension<Arc<Config>>>,
-    headers: &HeaderMap,
-    read: impl AsyncFnOnce(&Config) -> Result<Reading, AppError>,
-) -> Result<Json<Verification>, AppError> {
-    verify_reading_inner(state, config, headers, async move |cfg| {
-        let (credential, subscriptions) = read(cfg).await?;
-        Ok((credential, None, subscriptions))
-    })
-    .await
 }
 
 async fn verify_reading_inner(

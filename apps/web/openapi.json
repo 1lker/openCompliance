@@ -3128,6 +3128,178 @@
         "x-required-capability": "workspace_administration:workspace | program_management:workspace"
       }
     },
+    "/api/assets/import/apply": {
+      "post": {
+        "tags": [
+          "asset_inventory::routes"
+        ],
+        "operationId": "applyAssetImport",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyRegisterImport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Every new row of the confirmed preview added as a manual system; no existing asset is changed. A retry adds nothing and answers the same",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisterImportResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request, or no default review date",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or administrator access, the session binding or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace, default owner or a scope entry unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The import would no longer do what was previewed (import_preview_changed), or the request ID imported another file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "File larger than the configured import limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace | program_management:workspace"
+      }
+    },
+    "/api/assets/import/preview": {
+      "post": {
+        "tags": [
+          "asset_inventory::routes"
+        ],
+        "operationId": "previewAssetImport",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterImportFile"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What importing the file would do, row by row, or why it cannot be read; nothing is saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisterImportPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request, or no default review date",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or administrator access, the session binding or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace or default owner unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "File larger than the configured import limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace | program_management:workspace"
+      }
+    },
     "/api/assets/{id}": {
       "get": {
         "tags": [
@@ -71071,6 +71243,198 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/program/risks/import/apply": {
+      "post": {
+        "tags": [
+          "control_register::program_risks::import"
+        ],
+        "operationId": "applyRiskImport",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyRegisterImport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Every new row of the confirmed preview added as an open risk; no existing risk is changed. A retry adds nothing and answers the same",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisterImportResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request, or no default owner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace or default owner unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The import would no longer do what was previewed (import_preview_changed), or the request ID imported another file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "File larger than the configured import limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The risks could not be stored; none was added",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/risks/import/preview": {
+      "post": {
+        "tags": [
+          "control_register::program_risks::import"
+        ],
+        "operationId": "previewRiskImport",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterImportFile"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What importing the file would do, row by row, or why it cannot be read; nothing is saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisterImportPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request, or no default owner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace or default owner unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "File larger than the configured import limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The register could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/program/risks/method": {
       "get": {
         "tags": [
@@ -92233,6 +92597,198 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/vendors/import/apply": {
+      "post": {
+        "tags": [
+          "vendors::import"
+        ],
+        "operationId": "applyVendorImport",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyRegisterImport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Every new row of the confirmed preview added as a proposed vendor; no existing vendor is changed. A retry adds nothing and answers the same",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisterImportResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request, or no default owner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace or default owner unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The import would no longer do what was previewed (import_preview_changed), or the request ID imported another file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "File larger than the configured import limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The vendors could not be stored; none was added",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/vendors/import/preview": {
+      "post": {
+        "tags": [
+          "vendors::import"
+        ],
+        "operationId": "previewVendorImport",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterImportFile"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What importing the file would do, row by row, or why it cannot be read; nothing is saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisterImportPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request, or no default owner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace or default owner unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "File larger than the configured import limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The register could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/vendors/reassign-owner": {
       "post": {
         "tags": [
@@ -105406,6 +105962,31 @@
             }
           }
         ]
+      },
+      "ApplyRegisterImport": {
+        "type": "object",
+        "required": [
+          "file",
+          "requestId",
+          "previewDigest"
+        ],
+        "properties": {
+          "file": {
+            "$ref": "#/components/schemas/RegisterImportFile"
+          },
+          "previewDigest": {
+            "type": "string",
+            "description": "The `digest` of the preview the member confirmed."
+          },
+          "requestId": {
+            "type": "string",
+            "description": "Makes a retry import the file once.",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          }
+        },
+        "additionalProperties": false
       },
       "ApplyVulnerabilityImport": {
         "type": "object",
@@ -136659,6 +137240,7 @@
           "identity_linked",
           "identity_sign_in_failed",
           "identity_verification_required",
+          "import_preview_changed",
           "import_too_large",
           "in_scope_from_after_retirement",
           "in_scope_from_before_retirement",
@@ -147772,6 +148354,150 @@
               }
             }
           }
+        ]
+      },
+      "ImportFileProblem": {
+        "type": "object",
+        "description": "Why nothing in the file could be read.",
+        "required": [
+          "code",
+          "columns"
+        ],
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/ImportFileProblemCode"
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The columns the problem is about."
+          },
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "line": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "ImportFileProblemCode": {
+        "type": "string",
+        "enum": [
+          "empty",
+          "unclosed_quote",
+          "malformed_quote",
+          "missing_columns",
+          "repeated_column",
+          "too_many_rows"
+        ]
+      },
+      "ImportIssue": {
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "allowed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The values the column takes."
+          },
+          "code": {
+            "$ref": "#/components/schemas/ImportIssueCode"
+          },
+          "column": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The column's header as the file writes it. Absent when the issue is about the whole row."
+          },
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "line": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "other": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "value": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The start of the cell."
+          }
+        }
+      },
+      "ImportIssueCode": {
+        "type": "string",
+        "enum": [
+          "required",
+          "too_long",
+          "too_many",
+          "not_allowed",
+          "invalid_characters",
+          "invalid_date",
+          "invalid_link",
+          "unknown",
+          "ambiguous",
+          "needs_other",
+          "repeated_in_file",
+          "extra_cells",
+          "owner_unknown",
+          "owner_ambiguous"
+        ]
+      },
+      "ImportMatch": {
+        "type": "object",
+        "description": "The record on the register that a row's name matches.",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "Its name now, which may have changed since it had the row's name."
+          }
+        }
+      },
+      "ImportOutcome": {
+        "type": "string",
+        "description": "What an import does with a row.",
+        "enum": [
+          "new",
+          "existing",
+          "problem"
         ]
       },
       "ImportPack": {
@@ -185431,6 +186157,166 @@
           "slug": {
             "type": "string",
             "description": "The pack's framework identifier and origin, as on a request's requirements."
+          }
+        }
+      },
+      "RegisterImportFile": {
+        "type": "object",
+        "description": "The file, and what stands in where a row leaves a value out.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "csv"
+        ],
+        "properties": {
+          "csv": {
+            "type": "string",
+            "description": "The file's text: a header, then up to 1,000 records."
+          },
+          "defaultOwnerMemberId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Owns each record whose row names no owner, or one who cannot own it. Required for risks\nand vendors; an asset may have no owner."
+          },
+          "defaultReviewDueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The review date of each asset whose row has none. Required for assets, unused elsewhere."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RegisterImportPreview": {
+        "type": "object",
+        "required": [
+          "access",
+          "digest",
+          "unusedColumns",
+          "rows"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "digest": {
+            "type": "string",
+            "description": "Names this preview when it is applied: another file, another default or a register that\nchanged since gives another digest."
+          },
+          "fileProblem": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ImportFileProblem",
+                "description": "Set when the file could not be read; there are no rows then."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RegisterImportRow"
+            },
+            "description": "Every record of the file, in its order."
+          },
+          "unusedColumns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Headers of the file that no column of the register reads, at most 50."
+          }
+        }
+      },
+      "RegisterImportResult": {
+        "type": "object",
+        "required": [
+          "access",
+          "created"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "created": {
+            "type": "integer",
+            "description": "How many records this request added; the same answer for a retry.",
+            "minimum": 0
+          }
+        }
+      },
+      "RegisterImportRow": {
+        "type": "object",
+        "required": [
+          "line",
+          "name",
+          "outcome",
+          "problems",
+          "notes"
+        ],
+        "properties": {
+          "existing": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ImportMatch",
+                "description": "The record that is already there, for an `existing` row."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "line": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The line in the file, counted from 1 with the header.",
+            "minimum": 0
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportIssue"
+            },
+            "description": "What the import settles itself and the member should know."
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/ImportOutcome"
+          },
+          "owner": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "Who will own the new record."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportIssue"
+            },
+            "description": "What to correct, at most 20; empty unless the outcome is `problem`."
           }
         }
       },

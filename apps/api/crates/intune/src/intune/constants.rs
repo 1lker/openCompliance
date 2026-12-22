@@ -170,17 +170,6 @@ impl Platform {
             _ => None,
         }
     }
-
-    /// Normalizes a Microsoft Graph `managedDevice.operatingSystem` string to one of the six
-    /// operator-selectable platforms. Returns `None` both for recognized non-computer platforms
-    /// (such as Windows Phone, Windows Mobile, Windows RT, ChromeOS, visionOS, and tvOS) and for
-    /// blank or unrecognized values; use [`classify_graph_os`] to distinguish the two.
-    pub fn from_graph_os(raw: &str) -> Option<Self> {
-        match classify_graph_os(Some(raw)) {
-            GraphOs::Platform(platform) => Some(platform),
-            GraphOs::OtherRecognized(_) | GraphOs::Unknown => None,
-        }
-    }
 }
 
 /// Classification of Microsoft Graph `managedDevice.operatingSystem` strings.
