@@ -1,7 +1,7 @@
 # Component map
 
 Which shared component does which job, the rules that govern it, where it is used and what to use instead. The rules
-come from the design-system review of December 2026 ([DESIGN.md](../../DESIGN.md), "Component rules (design system,
+come from the design-system review of December 2026 ([The shared layer](reference/shared-layer.md), "Component rules (design system,
 Dec 2026)", and the sections cited below); the sources behind them are in [research.md](research.md). Paths are under
 `apps/web/src/`. `A` is Astryx (`@astryxdesign/core/<Name>`), `L` is our shared layer (`src/ui`). Usage counts are JSX
 uses at main `16e5eb3` (the inventory the review started from): count, then the main areas.
@@ -17,7 +17,7 @@ Before a UI change, run the checklist in [`.claude/skills/design-rules/SKILL.md`
 | A row title | the row's `Link` (through `RegisterTable` / `ListRow`) | A button per row that repeats the row click |
 | The way back after a cross-area link | `ArrivalBackLink` (drawn by `Page` in the shell's top row, before the workspace's name) | A `Back` button on a page |
 | The view's main action | `Button variant="primary"` in the header, footer or result it acts on | Competing primaries |
-| A finding and the actions that apply to it | [Result cards and actions](../../DESIGN.md#result-cards-and-actions) · `ResultSection` with `ResultActions` on a record, `ResultCard` in a peek | Buttons floating between the finding and the next section |
+| A finding and the actions that apply to it | [Result cards and actions](reference/pages.md#result-cards-and-actions) · `ResultSection` with `ResultActions` on a record, `ResultCard` in a peek | Buttons floating between the finding and the next section |
 | A test description and optional risk sentence | `Tile variant="record"` with `TightStack` and `WrittenText` | A subtitle or a rule presented as a finding |
 | A test’s run history | `Region` with `RegisterTable kind="log" frameRows` | A card around the table or separators between ordinary list rows |
 | Any other text action, `Cancel` and `Back` included | `Button variant="secondary"` | Ghost text buttons beside other buttons |
@@ -91,7 +91,7 @@ Before a UI change, run the checklist in [`.claude/skills/design-rules/SKILL.md`
 
 | Component | File | Rules | Used | Use instead / never |
 | --- | --- | --- | --- | --- |
-| `FittingStatus` (internal) | `ui/status/FittingStatus.tsx` | The [phone exception](../../DESIGN.md#21-seven-forms-one-status-chip) applies only to eligible badges on constrained static lines. | `StatusMark` via `CheckResultBadge` and `LifecycleText` | Never instantiate it in a screen or replace an action label. |
+| `FittingStatus` (internal) | `ui/status/FittingStatus.tsx` | The [phone exception](reference/status.md#21-seven-forms-one-status-chip) applies only to eligible badges on constrained static lines. | `StatusMark` via `CheckResultBadge` and `LifecycleText` | Never instantiate it in a screen or replace an action label. |
 | `CollectionResult` | `ui/status/CollectionResult.tsx` | What one collection read: a summary with its status, at most a few facts and one action; only a coverage gap gets a wash. Coverage, never the checks' result. | 1 · github | Never for a check result: `CheckResultBadge`. |
 | `StatusMark` (internal) | `ui/status/StatusMark.tsx` | The only place that draws Astryx `Badge` and `StatusDot` (lint everywhere else). Green soft chip for On, Done, Passed, Connected; quiet chip (neutral soft fill, icon carries the hue) for In progress, Plain; loud (tinted) for Attention and Failure. 20 px pill, 12 px medium text. | 208 · 22 | Screens use a family, not `StatusMark tone`/`form="badge"`. |
 | `LevelMark` | `ui/status/LevelMark.tsx` | A rated level (low, medium, high) as a chip: three rising bars, one to three of them full, and the words that say the level. | risk register; vendor tier (`isQuiet`: neutral, a rank and not a warning) | A level is not a state: never the failure cross or the attention triangle on a rating. |
