@@ -13,7 +13,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Import from CSV on Risks, Vendors, Assets and People: each has a template and reads files of up to 1,000 rows.
   Before anything is saved, a review names each problem by its line and shows which records are already there.
   An import only adds records: one with the same name stays as it is, so the same file can be imported again.
-  People are matched by work email, never by name.
+  People are matched by work email, never by name; importing them is offered on a computer or tablet, not on a phone.
 - The command menu does things as well as finding them: it lists what the open record or page offers, such as a
   status change, a new owner or a test run, and creates a risk, vendor, policy, incident or access review from any
   page. Each action is the screen's own button, so it asks for the same permission, form and confirmation.
