@@ -2073,5 +2073,7 @@
     "ending": "Vous serez déconnecté à {{time}} si vous ne continuez pas à travailler.",
     "signInAgain": "Vous serez déconnecté à {{time}}. Enregistrez votre travail, puis reconnectez-vous.",
     "stay": "Rester connecté"
-  }
+  },
+  "showMoreRows": "Afficher {{value}} de plus",
+  "stepLate": "En retard"
 }

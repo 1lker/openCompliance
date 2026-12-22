@@ -3257,6 +3257,35 @@ a:has(.oc-break-at-separators) {
   font-variant-numeric: tabular-nums;
 }
 
+/* The page's lead bar: taller, its parts rounded, its legend one step larger. */
+.oc-segmented-bar[data-lead] {
+  gap: var(--spacing-3);
+}
+
+.oc-segmented-bar[data-lead] .oc-segment {
+  block-size: var(--spacing-3);
+  border-radius: var(--spacing-1);
+}
+
+.oc-segmented-bar[data-lead] .oc-segment-legend {
+  column-gap: var(--spacing-6);
+}
+
+.oc-segmented-bar[data-lead] .oc-segment-legend > * {
+  gap: var(--spacing-2);
+  font-size: var(--oc-text-meta-size);
+  line-height: var(--oc-text-meta-leading);
+}
+
+/* A second, lighter step of the accent, for two outcomes of the same kind (removed, then changed). */
+.oc-segment[data-variant="accent-soft"],
+.oc-segment-swatch[data-variant="accent-soft"] {
+  background-color: light-dark(
+    color-mix(in oklab, var(--color-accent) 45%, var(--color-background-surface)),
+    color-mix(in oklab, var(--color-accent) 65%, var(--color-background-surface))
+  );
+}
+
 /*
  * Solid: the part's solid step (9) of its scale, except accent, the accent itself, and neutral, the part nobody acts on
  * here (manual evidence only), which is gray 9, the quiet mid gray of an emphasis chart, never the near-black of the
