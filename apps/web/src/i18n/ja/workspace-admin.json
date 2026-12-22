@@ -1679,7 +1679,8 @@
       "mention": "メンション",
       "ad_hoc_task": "タスク",
       "offboarding_overdue": "期限を過ぎた退職手続き",
-      "access_review": "アクセス権レビュー"
+      "access_review": "アクセス権レビュー",
+      "audit_request": "監査依頼"
     },
     "scope": {
       "mine": "自分のみ",
@@ -1707,7 +1708,19 @@
       "upload_evidence": "証拠をアップロード",
       "record_report": "元の報告を記録",
       "record_retest": "再テストを記録",
-      "assign_remediation": "是正を割り当て"
+      "assign_remediation": "是正を割り当て",
+      "review_control": "管理策をレビュー",
+      "open_check": "チェックを開く",
+      "review_audit": "レビューを続ける",
+      "record_vendor_review": "ベンダーをレビュー",
+      "review_policy": "方針をレビュー",
+      "assign_owner": "責任者を割り当て",
+      "open_connection": "接続を確認",
+      "verify_fix": "修正を確認",
+      "open_corrective_action": "是正処置を開く",
+      "respond": "回答する",
+      "send_reminders": "リマインダーを送信",
+      "review_access": "アクセス権をレビュー"
     },
     "scheduled": {
       "management_review": "予定されたマネジメントレビュー",
@@ -1818,7 +1831,28 @@
     "accessReviewLeft_other": "残り{{value}}アカウント",
     "accessReviewReady": "最終承認待ち",
     "accessReviewNoSigner": "最終承認には別の管理者が必要です",
-    "overdueAcknowledgements": "期限超過{{value}}件"
+    "overdueAcknowledgements": "期限超過{{value}}件",
+    "auditRequestsUnassigned_one": "未割り当ての依頼{{value}}件",
+    "auditRequestsUnassigned_other": "未割り当ての依頼{{value}}件",
+    "auditRequestReturned": "差し戻し · {{engagement}}",
+    "auditRequestReadyToSend": "送信待ち · {{engagement}}",
+    "auditRequestToReview": "確認する回答 · {{engagement}}",
+    "start": {
+      "openAudit": "監査を開く",
+      "waiting": "対応待ち",
+      "answered": "回答済み。受理または差し戻してください",
+      "moreAnswers": "他の回答済みリクエスト：{{value}}件",
+      "nothingWaits": "この監査で対応待ちの項目はありません。",
+      "lastTested": "最終テスト <date/>",
+      "fixOwner": "修正担当者：{{name}}",
+      "reports": "レポート",
+      "things_one": "対応待ちが{{value}}件あります。",
+      "things_other": "対応待ちが{{value}}件あります。",
+      "retest": "再テスト待ちの指摘が1件あります。",
+      "report": "報告待ちの指摘が1件あります。",
+      "latestReport": "最新の報告",
+      "scope": "範囲：{{text}}"
+    }
   },
   "assistants": {
     "permission": {

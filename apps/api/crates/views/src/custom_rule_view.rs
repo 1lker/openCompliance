@@ -29,14 +29,16 @@ use crate::{
     test_owners::{TestOwner, custom_test_owners},
 };
 use open_compliance_controls::custom_rules::{
-    CustomRuleDefinition, definition_columns, reported_at, valid_rule_id,
+    CustomRuleDefinition, definition_columns, reported_at, source_disconnected_at, valid_rule_id,
 };
-use open_compliance_controls::custom_tests::{conditions::Conditions, evaluate::Evaluation};
+use open_compliance_controls::custom_tests::{
+    conditions::Conditions, evaluate::Evaluation, source::Source,
+};
 
 /// The contract's tag of every custom rule route.
 const OPENAPI_TAG: &str = "custom_rules";
 
-/// Whether a custom rule has a result within its cadence.
+/// Whether a custom rule has a result that still counts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema, sqlx::Type)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "text", rename_all = "snake_case")]
@@ -46,6 +48,9 @@ pub enum ReportState {
     Reported,
     /// No result arrived within the rule's cadence, or none ever did. It never counts as passed.
     NotReported,
+    /// The source of a test on connected data is disconnected, so an earlier pass no longer counts.
+    /// A reviewer reads the results shared with them whatever the connection.
+    SourceDisconnected,
     /// The rule is retired: it takes no result and none is expected.
     Retired,
 }
@@ -140,6 +145,7 @@ async fn entries(
          FROM (
              SELECT {columns}, latest.at AS latest_reported_at,
                     CASE WHEN rule.retired_at IS NOT NULL THEN 'retired'
+                         WHEN $2::text IS NULL AND {disconnected} THEN 'source_disconnected'
                          WHEN {reported} THEN 'reported' ELSE 'not_reported' END AS state
              {seen}
                AND ($6::text IS NULL OR rule.id COLLATE \"C\" > $6)
@@ -165,6 +171,11 @@ async fn entries(
         columns = definition_columns(),
         seen = seen_rules(),
         reported = reported_at("latest.at", "rule.cadence_hours", "statement_timestamp()"),
+        disconnected = source_disconnected_at(
+            "rule.workspace_id",
+            &Source::provider_sql("rule.conditions"),
+            "statement_timestamp()",
+        ),
     )))
     .bind(viewer.workspace)
     .bind(viewer.reviewer)

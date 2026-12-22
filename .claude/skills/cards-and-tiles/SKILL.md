@@ -17,8 +17,8 @@ Rules: DESIGN.md §4.1 (frames), §4.10 "Cards", §4.9 (rhythm, count tiles), "S
 - Record and connection pages: `Page` and `src/ui` CSS draw each titled top-level `Region` as a section on
   the page (18 px title, no band, frame or hairline) and the Properties panel as one soft surface (product owner, 22 Dec 2026). Use the result layout below when a finding has its own actions.
 - Register, overview, settings and form pages: regions are flat on the page, 32 px apart, no divider, no frame.
-- Figures (`HomeSummaryTile`, `StatTile`, `WideTile`) stand on the soft surface: `--oc-surface-soft`, `--oc-radius-surface`,
-  no border. Home's work and program sections (`HomeCard`, `HomeGroup`) stand on the page with no frame.
+- Figures (`StatTile`, `WideTile`) stand on the soft surface: `--oc-surface-soft`, `--oc-radius-surface`,
+  no border. Home's program sections (`HomeCard`) stand on the page with no frame; its one lead surface is the first row of work.
 - Before you add a border, name what the frame holds that can be chosen, opened or handed over. If nothing, use a
   heading and space.
 - Keep one card level. Use shared peek sections (§1.3) and `SecretCard` for a one-time secret.

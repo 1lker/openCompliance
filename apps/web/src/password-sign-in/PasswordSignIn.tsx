@@ -199,7 +199,7 @@ export function PasswordSignIn({ headingLevel, onSuccess, onUseLink, secondary, 
                 )}
                 <Button variant="secondary" label={t("signIn.useLink")} isDisabled={busy} onClick={onUseLink} />
                 {reset && (
-                  <Button variant="secondary" label={t("signIn.forgotPassword")} isDisabled={busy} onClick={() => show("forgot")} />
+                  <Button variant="ghost" label={t("signIn.forgotPassword")} isDisabled={busy} onClick={() => show("forgot")} />
                 )}
               </Actions>
             </TightStack>
@@ -215,7 +215,7 @@ export function PasswordSignIn({ headingLevel, onSuccess, onUseLink, secondary, 
         <ContentStack>
           <Notice status="info" title={t("signIn.resetSent", { email: email.trim() })} description={t("signIn.resetSentNext")} />
           <Actions>
-            <BackLink ref={sentAction} variant="secondary" label={t("signIn.backToSignIn")} onClick={() => show("password")} />
+            <BackLink ref={sentAction} label={t("signIn.backToSignIn")} onClick={() => show("password")} />
           </Actions>
         </ContentStack>
       </Region>
@@ -249,7 +249,7 @@ export function PasswordSignIn({ headingLevel, onSuccess, onUseLink, secondary, 
               <Actions>
                 <Button type="submit" variant={primary} label={t("signIn.sendResetLink")} isLoading={busy}
                   isDisabled={!email.trim()} aria-describedby={blocked ? blockedId : undefined} />
-                <BackLink variant="secondary" label={t("signIn.backToSignIn")} isDisabled={busy} onClick={() => show("password")} />
+                <BackLink label={t("signIn.backToSignIn")} isDisabled={busy} onClick={() => show("password")} />
               </Actions>
             </TightStack>
           </ContentStack>
@@ -288,7 +288,7 @@ export function PasswordSignIn({ headingLevel, onSuccess, onUseLink, secondary, 
                 aria-describedby={blocked ? blockedId : undefined} />
               <Button variant="secondary" label={t(recovery ? "signIn.useAppCode" : "signIn.useRecoveryCode")}
                 isDisabled={busy} onClick={() => show(recovery ? "code" : "recovery")} />
-              <BackLink variant="secondary" label={t("signIn.startAgain")} isDisabled={busy} onClick={() => show("password")} />
+              <BackLink label={t("signIn.startAgain")} isDisabled={busy} onClick={() => show("password")} />
             </Actions>
           </TightStack>
         </ContentStack>

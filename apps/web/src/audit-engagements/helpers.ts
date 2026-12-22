@@ -701,6 +701,7 @@ export function parseEngagementParams(search: string): ParsedEngagementParams {
   const rawAfter = params.get("after");
   const after = rawAfter && !rawAfter.includes("\0") ? rawAfter : undefined;
   const followUpId = params.get("followUp") || undefined;
+  const requestId = params.get("request") || undefined;
   const itemKind = params.get("item");
   let item: ParsedEngagementParams["item"];
   if (itemKind === "check") {
@@ -718,7 +719,7 @@ export function parseEngagementParams(search: string): ParsedEngagementParams {
   } else if (itemKind !== null) {
     item = "invalid";
   }
-  return { ...listParams, engagementId, peekId, after, item, followUpId };
+  return { ...listParams, engagementId, peekId, after, item, followUpId, requestId };
 }
 
 export const ENGAGEMENT_SECTIONS = [
@@ -766,6 +767,7 @@ export function buildEngagementsSearch({
   after,
   item,
   followUpId,
+  requestId,
   list,
   q,
   state,
@@ -776,6 +778,8 @@ export function buildEngagementsSearch({
   after?: string;
   item?: AuditSelection;
   followUpId?: string;
+  /** The audit request opened in the Requests section. */
+  requestId?: string;
 } & Partial<EngagementListParams>): string {
   const params = new URLSearchParams({ view: "engagements" });
   if (engagementId) {
@@ -799,6 +803,7 @@ export function buildEngagementsSearch({
     }
   }
   if (followUpId) params.set("followUp", followUpId);
+  if (engagementId && requestId) params.set("request", requestId);
   return `?${params.toString()}`;
 }
 
@@ -810,6 +815,8 @@ export function engagementHref(params: {
   after?: string;
   item?: AuditSelection;
   followUpId?: string;
+  /** The audit request opened in the Requests section. */
+  requestId?: string;
 } & Partial<EngagementListParams> = {}): string {
   return hrefForViewSearch(buildEngagementsSearch(params));
 }

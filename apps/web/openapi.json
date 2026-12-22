@@ -125576,10 +125576,11 @@
       },
       "CustomRuleState": {
         "type": "string",
-        "description": "Whether a custom rule has a result within its cadence.",
+        "description": "Whether a custom rule has a result that still counts.",
         "enum": [
           "reported",
           "not_reported",
+          "source_disconnected",
           "retired"
         ]
       },
@@ -214937,7 +214938,10 @@
           "complete_task",
           "open_offboarding",
           "review_access",
-          "sign_off_access_review"
+          "sign_off_access_review",
+          "answer_audit_request",
+          "send_audit_answer",
+          "decide_audit_answer"
         ]
       },
       "WorkCheckAccount": {
@@ -215239,7 +215243,8 @@
           "mention",
           "ad_hoc_task",
           "offboarding_overdue",
-          "access_review"
+          "access_review",
+          "audit_request"
         ]
       },
       "WorkModel": {

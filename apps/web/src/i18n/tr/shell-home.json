@@ -323,7 +323,6 @@
     "locationCrumb": "Konum"
   },
   "setup": {
-    "jumpToSetup": "Kuruluma git",
     "step": {
       "company_profile": "Şirket profili",
       "frameworks_active": "Etkin çerçeveler",
@@ -402,9 +401,7 @@
   },
   "home": {
     "short": "%{{percent}} · {{met}}/{{total}}",
-    "summary": "Özet",
-    "ofTotal": "/ {{total}}",
-    "waitingUnit": "bekliyor",
+    "ofTotal": "toplam {{total}}",
     "loadingYourWork": "İşleriniz yükleniyor",
     "connections": "Bağlantılar",
     "failedChecks": "Başarısız doğrulamalar",
@@ -492,15 +489,10 @@
     "readinessGap": "{{label}} hazırlık durumu: {{words}}. {{gap}}",
     "readinessLabel": "{{label}} hazırlık durumu: {{words}}",
     "gap": "{{countText}} · {{gap}}",
-    "left_one": "gün kaldı",
-    "left_other": "gün kaldı",
-    "toGo_one": "gün sonra",
-    "toGo_other": "gün sonra",
-    "reviewed": "İncelenen: {{done}}/{{total}}",
+    "reviewed": "Denetçi incelemesi {{done}}/{{total}}",
     "flagged": "{{value}} işaretlendi",
     "result_one": "{{label}}: {{part}}/{{value}}",
     "result_other": "{{label}}: {{part}}/{{value}}",
-    "phase": "{{step}} · {{current}}/{{total}}",
     "finished": " (tamamlandı)",
     "done": "Tamamlandı",
     "notStarted": "Başlamadı",
@@ -508,18 +500,26 @@
     "ready": "%{{percent}} hazır · Karşılanan gereksinim sayısı: {{met}}/{{total}}",
     "readyDue": "%{{percent}} hazır · Karşılanan gereksinim sayısı: {{met}}/{{total}} · {{due}} gereksinimin süresi yaklaşıyor",
     "logoHelp": "Logo, kenar çubuğunda ve herkese açık Güven Merkezi’nde görünür. Logo eklemek isteğe bağlıdır.",
-    "daysLate_one": "gün gecikti",
-    "daysLate_other": "gün gecikti",
     "phaseEnds": "{{phase}} bitişi {{date}}",
     "phaseStarts": "{{phase}} başlangıcı {{date}}",
-    "phaseWasDue": "{{phase}} bitiş tarihi {{date}} idi",
-    "nextPhase": "Sırada: {{phase}}, {{date}} tarihinden itibaren",
     "tests": "Testler",
-    "failedTests": "Başarısız testler",
-    "testsWithInsufficientEvidence": "Kanıtı yetersiz testler",
-    "passedTests": "Geçen testler",
     "noTestHasRunYet": "Henüz hiçbir test çalışmadı.",
-    "openTests": "Testleri aç"
+    "lateTasks_one": "{{value}} iş gecikti.",
+    "lateTasks_other": "{{value}} iş gecikti.",
+    "todayTasks_one": "{{value}} iş bugün bitmeli.",
+    "todayTasks_other": "{{value}} iş bugün bitmeli.",
+    "phaseEndsIn_one": "{{phase}} {{value}} gün sonra bitiyor.",
+    "phaseEndsIn_other": "{{phase}} {{value}} gün sonra bitiyor.",
+    "phaseStartsIn_one": "{{phase}} {{value}} gün sonra başlıyor.",
+    "phaseStartsIn_other": "{{phase}} {{value}} gün sonra başlıyor.",
+    "phaseLateBy_one": "{{phase}} {{value}} gün gecikti.",
+    "phaseLateBy_other": "{{phase}} {{value}} gün gecikti.",
+    "requestsWaiting_one": "Sizi bekleyen {{value}} talep",
+    "requestsWaiting_other": "Sizi bekleyen {{value}} talep",
+    "nothingLate": "Geciken iş yok.",
+    "fromDate": "Başlangıç {{date}}",
+    "untilDate": "Bitiş {{date}}",
+    "wasDueDate": "Son tarih {{date}}"
   },
   "notifications": {
     "searchLog": "Bu sayfadaki iletilerde ara",
@@ -778,7 +778,12 @@
       "hintMicrosoft": "Microsoft, Aralık 2026 sonundan itibaren SMTP için parolayla girişi varsayılan olarak kapatıyor; bir yöneticinin bu posta kutusu için SMTP AUTH'u açması gerekir.",
       "hintSes": "AWS erişim anahtarlarınızı değil, SES konsolundaki SMTP kimlik bilgilerini kullanın."
     },
-    "accessReviewNotStarted": "Planlanan erişim incelemesi başlamadı"
+    "accessReviewNotStarted": "Planlanan erişim incelemesi başlamadı",
+    "auditRequestAsked": "Denetim isteği",
+    "auditRequestsAdded": "Denetim istekleri eklendi",
+    "auditRequestAnswered": "Denetim isteği yanıtlandı",
+    "auditRequestReturned": "Denetim yanıtı geri gönderildi",
+    "auditRequestMessage": "Denetim isteği mesajı"
   },
   "inbox": {
     "selectNotification": "Burada okumak için bir bildirim seçin.",
@@ -1914,7 +1919,12 @@
     "access_review_assigned": "Erişim incelemesi size atandı: {{title}}",
     "access_review_overdue": "Erişim incelemesi gecikti: {{title}}",
     "work_digest": "İş özetiniz: {{title}}",
-    "access_review_not_started": "Planlanan erişim incelemesi başlamadı: {{title}}"
+    "access_review_not_started": "Planlanan erişim incelemesi başlamadı: {{title}}",
+    "audit_request_asked": "Denetçi bir istekte bulundu: {{title}}",
+    "audit_requests_added": "Denetçi bu denetime istek ekledi: {{title}}",
+    "audit_request_answered": "Denetim isteğiniz yanıtlandı: {{title}}",
+    "audit_request_returned": "Denetçi yanıtı geri gönderdi: {{title}}",
+    "audit_request_message": "Denetim isteğinde yeni mesaj var: {{title}}"
   },
   "mention": {
     "control": "{{author}} şu kontrol ile ilgili bir yorumda sizden bahsetti: {{title}}.",
