@@ -84,7 +84,7 @@ export function HomeCard({
 /**
  * One group of work that folds: its label and count are the trigger (a heading holding a button, so the group is
  * named in the outline and its state is announced). Its header is a filled band with no line (Linear's group header,
- * as on My work): the chevron, a dot in the group's tone, the label and its count in quiet ink. `action` sits beside the trigger.
+ * as every folding group: `RowSection`): the chevron, the mark in the group's tone, the label and its count in quiet ink. `action` sits beside the trigger.
  */
 export function HomeGroup({
   label,
@@ -110,10 +110,9 @@ export function HomeGroup({
       <h3 className="oc-home-group-head" id={headId}>
         <button type="button" className="oc-home-group-trigger" aria-expanded={isOpen} aria-controls={bodyId} onClick={() => onOpenChange(!isOpen)}>
           <GroupBand
-            leading={<GroupMark tone={tone} />}
+            leading={<><Icon icon={isOpen ? "chevronDown" : "chevronRight"} size="sm" color="secondary" /><GroupMark tone={tone} /></>}
             label={label}
             count={count !== undefined ? formatCount(count) : undefined}
-            end={<Icon icon={isOpen ? "chevronDown" : "chevronRight"} size="sm" color="secondary" />}
           />
         </button>
         {isOpen && action}

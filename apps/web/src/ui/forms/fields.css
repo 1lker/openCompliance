@@ -54,6 +54,7 @@
   .astryx-number-input,
   .astryx-selector[data-variant="input"],
   .astryx-multi-selector[data-variant="input"],
+  .astryx-tokenizer,
   .oc-files-field {
     --color-border-control: var(--oc-field-edge);
     --color-border-emphasized: var(--oc-field-edge);
@@ -77,6 +78,14 @@
     ):not(.oc-filter-bar *) {
     min-height: var(--oc-field-height);
     padding-block: 0;
+    border-radius: var(--oc-field-radius);
+  }
+
+  /* A field for several choices is as high as the others while it is empty, and grows with the chips it holds. */
+  .astryx-tokenizer:not(.oc-filter-bar *) {
+    align-items: center;
+    min-height: var(--oc-field-height);
+    padding-block: var(--spacing-1);
     border-radius: var(--oc-field-radius);
   }
 
