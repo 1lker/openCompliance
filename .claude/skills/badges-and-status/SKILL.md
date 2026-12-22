@@ -26,11 +26,12 @@ Rules: DESIGN.md §2.1 (forms and the three weights), §2.2 (families), §2.4 (o
 
 ## Three weights, one shape
 
-- Good (On, Done, Passed, Connected): green soft fill (step 3), green ring (step 6), green ink (step 11) for text and
+- Good (On, Done, Passed, Connected): green soft fill (step 3), green ink (step 11) for text and
   check, so a good result reads at a glance (product owner, 18 Dec 2026).
-- Quiet (In progress, Plain): no fill, a 1 px inset ring, primary text (secondary for neutral), only the icon in the
+- Quiet (In progress, Plain): neutral soft fill (gray a4), primary text (secondary for neutral), only the icon in the
   hue.
-- Loud (Attention, Failure, a failed or insufficient check): soft fill, a stronger ring, the hue's strong ink.
+- Loud (Attention, Failure, a failed or insufficient check): soft fill, the hue's strong ink.
+- No chip has a ring (product owner, 22 Dec 2026).
 - A single-line chip is a 20 px pill with 12 px medium text and a 12 px leading shape icon. Let long phone labels wrap.
 - Styles live once in `appearance.tsx` (`badgeComponents`) and `badgeIconOf` in `StatusMark.tsx`.
 

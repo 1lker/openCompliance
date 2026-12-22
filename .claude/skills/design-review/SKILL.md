@@ -87,4 +87,4 @@ failures first. Fix, capture again with the same page, state and width, and have
 Method adapted from the `audit-ai-design-slop`, `no-ai-design-slop` and `workflow-score-to-target` skills in
 [MengTo/Skills](https://github.com/MengTo/Skills) (MIT, © 2026 Meng To), rewritten for this product. Their "remove first"
 default is left out on purpose. The visual effect skills there (glass, glow, gradients, layered shadows, scroll and entrance
-animation, AI orbs) conflict with DESIGN.md "Foundations" and "Motion": do not apply them in `apps/web`.
+animation, AI orbs) conflict with DESIGN.md "The look", component rule 15 and "Motion": do not apply them in `apps/web`.
