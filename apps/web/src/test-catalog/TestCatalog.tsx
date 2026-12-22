@@ -2,6 +2,7 @@ import { SortMenu } from "../ui/SortMenu";
 import { visibleProperties } from "../ui/listDisplay";
 import { usePageGroups } from "../ui/layout/GroupedRegister";
 import { formatInlineCount, translate } from "../i18n/securityOperations";
+import { translate as customText } from "../i18n/policiesRisksChecks";
 import { searchText } from "../connectors/connectorText";
 import { Trans, useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
@@ -18,6 +19,7 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { providerDisplay } from "../connectors/providerDisplay";
 import CustomRuleRecord from "../custom-rules/CustomRuleRecord";
 import CustomRules, { customRulesCount } from "../custom-rules/CustomRules";
+import CustomTestDrawer from "../custom-rules/CustomTestDrawer";
 import DefineCustomRuleDrawer from "../custom-rules/DefineCustomRuleDrawer";
 import { useCustomCatalog } from "../custom-rules/queries";
 import { useDefineCustomRule } from "../custom-rules/useDefineCustomRule";
@@ -956,7 +958,10 @@ function CatalogList({
   ) : undefined;
 
   const primaryAction = defineRule.canDefine && !custom.unavailable ? (
-    <Button data-create-action="true" label={t("tests.defineRule")} variant="primary" onClick={defineRule.open} />
+    <Button data-create-action="true" label={t("tests.defineRule")} variant="primary" onClick={defineRule.openRule} />
+  ) : undefined;
+  const secondaryActions = defineRule.canDefine && !custom.unavailable ? (
+    <Button label={customText("customTests.create")} variant="secondary" onClick={defineRule.openTest} />
   ) : undefined;
 
   const listTab = (tab: CatalogTab) => ({
@@ -1023,12 +1028,22 @@ function CatalogList({
           </PeekPanel>
         )}
       </OverlayPresence>
-      <OverlayPresence value={defineRule.isOpen}>
+      <OverlayPresence value={defineRule.form === "rule"}>
         <DefineCustomRuleDrawer
           busy={defineRule.busy}
           error={defineRule.error}
           onClose={defineRule.close}
-          onSubmit={(input) => void defineRule.submit(input)}
+          onSubmit={(input) => void defineRule.submitRule(input)}
+        />
+      </OverlayPresence>
+      <OverlayPresence value={defineRule.form === "test"}>
+        <CustomTestDrawer
+          access={access}
+          busy={defineRule.busy}
+          error={defineRule.error?.message}
+          onClose={defineRule.close}
+          onSubmit={(input) => void defineRule.submitTest(input)}
+          onAccessChange={onAccessChange}
         />
       </OverlayPresence>
     </>
@@ -1063,6 +1078,7 @@ function CatalogList({
     <Page
       type="register"
       primaryAction={primaryAction}
+      secondaryActions={secondaryActions}
       tabs={tabs}
       toolbar={splitToolbar ? builtInFilterBar : undefined}
       notice={notice}

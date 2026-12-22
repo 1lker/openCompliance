@@ -10,7 +10,8 @@ import { refuseUnlessDeferred } from "../ui/overlay/formAuthGuard";
 import { MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
 import { useCustomRuleSaved, useCustomRuleStale } from "./queries";
 import {
-  isRetired, retireCustomRule, reviseCustomRule, type CustomRuleDefinition, type CustomRuleRevision,
+  isRetired, retireCustomRule, reviseCustomRule, reviseCustomTest, type CustomRuleDefinition, type CustomRuleRevision,
+  type CustomTestRevision,
 } from "./transport";
 
 const REFUSALS: Record<string, string> = {
@@ -19,6 +20,7 @@ const REFUSALS: Record<string, string> = {
   custom_rule_unchanged: "rules.noChanges",
   request_id_reused: "rules.conflict",
   invalid_custom_rule: "rules.invalid",
+  not_found: "customTests.unavailable",
 };
 
 /** Refusals that mean the record shown is out of date. */
@@ -117,6 +119,12 @@ export function useCustomRuleActions({ access, rule, onAccessChange, onWithdrawn
     edit: (current: CustomRuleDefinition, input: CustomRuleRevision) => run(
       current.id,
       (signal) => reviseCustomRule(access, current.id, current.version, input, requestId, signal),
+      (result) => t("rules.savedRule", { title: result.title }),
+      "rules.saveFailed",
+    ),
+    editTest: (current: CustomRuleDefinition, input: CustomTestRevision) => run(
+      current.id,
+      (signal) => reviseCustomTest(access, current.id, current.version, input, requestId, signal),
       (result) => t("rules.savedRule", { title: result.title }),
       "rules.saveFailed",
     ),

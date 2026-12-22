@@ -155,6 +155,11 @@ pub(super) async fn start_and_layer(
     let background = !state.access.read_only;
     let evidence_schedule = background
         .then(|| tokio::spawn(control_register::evidence_schedule::job::run(state.clone())));
+    let custom_tests = background.then(|| {
+        tokio::spawn(
+            open_compliance_controls::custom_tests::evaluate::run_schedule(state.pool.clone()),
+        )
+    });
     let failing_tests = background.then(|| tokio::spawn(test_owners::run(state.pool.clone())));
     let overdue_offboarding =
         background.then(|| tokio::spawn(offboarding::run_overdue_sweep(state.pool.clone())));
@@ -833,6 +838,7 @@ pub(super) async fn start_and_layer(
         task_sync,
         scheduler,
         evidence_schedule,
+        custom_tests,
         failing_tests,
         overdue_offboarding,
         receipt_cleanup,

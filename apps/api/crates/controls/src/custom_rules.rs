@@ -3,7 +3,8 @@
 //! workspace's own script reports its results through an API token that holds the push scope for
 //! that rule. A pushed result is stored as a check, held to the coverage rule every connector
 //! follows: a result whose coverage is incomplete or not stated never passes. Its source is the
-//! token, so it is self-reported wherever it appears.
+//! token, so it is self-reported wherever it appears. A rule with conditions is a test Open
+//! Compliance judges itself on connected data ([`crate::custom_tests`]); no token reports it.
 
 use axum::{
     Json,
@@ -34,6 +35,7 @@ use crate::{
     access::{self, Member},
     checks::{CheckStatus, ResultCoverage},
     control_register::{PAGE_SIZE, TEXT_MAX, TITLE_MAX},
+    custom_tests::conditions::Conditions,
     errors::{conflict, database_input, database_unavailable, invalid_code, not_found},
     page_cursor::{AfterQuery, after_cursor},
     people::{PersonRef, person_json},
@@ -62,7 +64,7 @@ pub fn valid_rule_id(value: &str) -> bool {
 }
 
 /// Text trimmed, present, without a NUL character and no longer than `max` characters.
-fn bounded(value: &str, max: usize) -> Option<String> {
+pub(crate) fn bounded(value: &str, max: usize) -> Option<String> {
     validation::text(value, max).ok()
 }
 
@@ -86,6 +88,13 @@ pub struct CustomRuleDefinition {
     /// The definition's version: 1 as defined, one more with each edit. A result keeps the
     /// wording of the version it was reported under.
     pub version: i32,
+    /// What the rule judges in the data its source's connector collects; null for a rule a script
+    /// reports.
+    #[sqlx(json(nullable))]
+    #[schema(required = true)]
+    pub conditions: Option<Conditions>,
+    /// The controls a rule with conditions checks; empty for a rule a script reports.
+    pub control_ids: Vec<String>,
     /// Who retired the rule and when; null while it is in use. A retired rule accepts no result
     /// and is no longer expected.
     #[sqlx(json(nullable))]
@@ -167,6 +176,7 @@ pub fn definition_columns() -> String {
     format!(
         "rule.id, rule.title, rule.description, rule.passes_when, rule.fails_when,
          rule.cadence_hours, {created_by} AS created_by, rule.created_at, rule.version,
+         rule.conditions, rule.control_ids::text[] AS control_ids,
          CASE WHEN rule.retired_at IS NOT NULL THEN jsonb_build_object(
              'retiredAt', rule.retired_at, 'retiredBy', {retired_by}) END AS retirement",
         created_by = person_json("rule.workspace_id", "rule.created_by_member_id"),
@@ -178,8 +188,7 @@ pub fn definition_columns() -> String {
 #[serde(rename_all = "camelCase")]
 pub struct CustomRuleList {
     access: Member,
-    /// The workspace's custom rules in use by identifier, a page at a time; retired rules are left
-    /// out.
+    /// The custom rules in use a script reports, by identifier, a page at a time.
     rules: Vec<CustomRuleDefinition>,
     /// Pass as `after` to read the next page.
     #[schema(required = true)]
@@ -192,7 +201,7 @@ pub struct CustomRuleList {
         ("after" = Option<String>, Query, description = "The nextAfter value of the previous page")
     ),
     responses(
-        (status = 200, description = "The workspace's custom rules in use by identifier, a page at a time; retired rules are left out", body = CustomRuleList),
+        (status = 200, description = "The workspace's custom rules in use that a script reports, by identifier, a page at a time; retired rules and tests on connected data are left out", body = CustomRuleList),
         (status = 400, description = "Invalid page cursor", body = ApiError),
         (status = 404, description = "Unavailable in the public demo", body = ApiError),
         (status = 500, description = "The rules could not be read", body = ApiError)
@@ -207,7 +216,7 @@ pub async fn list(
     let after = after_cursor(query)?;
     let mut rules = sqlx::query_as::<_, CustomRuleDefinition>(sqlx::AssertSqlSafe(format!(
         "SELECT {} FROM custom_rules rule
-         WHERE rule.workspace_id = $1 AND rule.retired_at IS NULL
+         WHERE rule.workspace_id = $1 AND rule.retired_at IS NULL AND rule.conditions IS NULL
            AND ($2::text IS NULL OR rule.id COLLATE \"C\" > $2)
          ORDER BY rule.id COLLATE \"C\"
          LIMIT $3",
@@ -453,22 +462,31 @@ impl ReviseCustomRule {
 
 /// The rule's identifier from the path: a path that names no possible rule reads like an unknown
 /// rule.
-fn rule_path(path: Result<Path<String>, PathRejection>) -> Result<String, AppError> {
+pub(crate) fn rule_path(path: Result<Path<String>, PathRejection>) -> Result<String, AppError> {
     path.ok()
         .map(|Path(rule_id)| rule_id)
         .filter(|rule_id| valid_rule_id(rule_id))
         .ok_or_else(not_found)
 }
 
-/// The rule's current version and whether it is retired, locked until the transaction ends so
-/// edits and the retirement of one rule follow each other.
-async fn lock_rule(
+/// A rule's current state.
+#[derive(sqlx::FromRow)]
+pub(crate) struct LockedRule {
+    pub version: i32,
+    pub retired: bool,
+    #[sqlx(json(nullable))]
+    pub conditions: Option<Conditions>,
+}
+
+/// The rule's current state, locked until the transaction ends so edits, results and the
+/// retirement of one rule follow each other.
+pub(crate) async fn lock_rule(
     connection: &mut PgConnection,
     workspace: &str,
     id: &str,
-) -> Result<(i32, bool), AppError> {
-    sqlx::query_as::<_, (i32, bool)>(
-        "SELECT version, retired_at IS NOT NULL FROM custom_rules
+) -> Result<LockedRule, AppError> {
+    sqlx::query_as::<_, LockedRule>(
+        "SELECT version, retired_at IS NOT NULL AS retired, conditions FROM custom_rules
          WHERE workspace_id = $1 AND id = $2
          FOR UPDATE",
     )
@@ -481,7 +499,7 @@ async fn lock_rule(
 }
 
 /// Records in Activity what the member did to the rule.
-async fn rule_event(
+pub(crate) async fn rule_event(
     connection: &mut PgConnection,
     actor: &Member,
     kind: &str,
@@ -501,7 +519,7 @@ async fn rule_event(
     Ok(())
 }
 
-async fn saved(
+pub(crate) async fn saved(
     mut tx: sqlx::Transaction<'static, sqlx::Postgres>,
     actor: Member,
     rule_id: &str,
@@ -540,7 +558,15 @@ pub async fn revise(
     let rule_id = rule_path(path)?;
     let Json(input) = payload.map_err(|_| invalid_code(ErrorCode::InvalidCustomRule))?;
     let input = input.validate()?;
-    let (current, retired) = lock_rule(&mut tx, &actor.workspace_id, &rule_id).await?;
+    let LockedRule {
+        version: current,
+        retired,
+        conditions,
+    } = lock_rule(&mut tx, &actor.workspace_id, &rule_id).await?;
+    // A test on connected data changes through its conditions, never as text alone.
+    if conditions.is_some() {
+        return Err(not_found());
+    }
     // The member's earlier request with this request ID, for this rule: the same request again
     // returns the rule, another request is refused.
     let earlier = sqlx::query_scalar::<_, bool>(
@@ -664,8 +690,10 @@ pub async fn retire(
     if !valid_id(&input.request_id) {
         return Err(invalid_code(ErrorCode::InvalidCustomRule));
     }
-    let (_, retired) = lock_rule(&mut tx, &actor.workspace_id, &rule_id).await?;
-    if retired {
+    if lock_rule(&mut tx, &actor.workspace_id, &rule_id)
+        .await?
+        .retired
+    {
         let same = sqlx::query_scalar::<_, bool>(
             "SELECT retired_by_member_id = $3 AND retirement_request_id = $4
              FROM custom_rules WHERE workspace_id = $1 AND id = $2",
@@ -695,6 +723,13 @@ pub async fn retire(
     .execute(&mut *tx)
     .await
     .map_err(database_input)?;
+    // A retired test on connected data is no current test of its connector any more.
+    sqlx::query("DELETE FROM live_connector_heads WHERE workspace_id = $1 AND rule_id = $2")
+        .bind(&actor.workspace_id)
+        .bind(&rule_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(database_unavailable)?;
     rule_event(&mut tx, &actor, "custom_rule_retired", &rule_id).await?;
     saved(tx, actor, &rule_id).await
 }

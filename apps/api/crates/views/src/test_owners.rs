@@ -165,6 +165,74 @@ pub async fn owners(
     Ok(owners)
 }
 
+#[derive(sqlx::FromRow)]
+struct CustomRow {
+    rule_id: String,
+    chosen: Option<DbJson<PersonRef>>,
+    chosen_by: Option<DbJson<PersonRef>>,
+    chosen_at: Option<DateTime<Utc>>,
+    control_id: Option<String>,
+    title: Option<String>,
+    control_owner: Option<DbJson<PersonRef>>,
+}
+
+/// The owner of each custom test in use on connected data that has one, by rule ID: the member
+/// chosen for it, or the owner of the oldest control in use it checks.
+pub(crate) async fn custom_test_owners(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<HashMap<String, TestOwner>, sqlx::Error> {
+    let rows: Vec<CustomRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT rule.id AS rule_id,
+                CASE WHEN owner.rule_id IS NOT NULL THEN {chosen} END AS chosen,
+                CASE WHEN owner.rule_id IS NOT NULL THEN {chosen_by} END AS chosen_by,
+                owner.set_at AS chosen_at, main.control_id, main.title,
+                CASE WHEN main.control_id IS NOT NULL THEN {control_owner} END AS control_owner
+         FROM custom_rules rule
+         LEFT JOIN test_owners owner
+           ON (owner.workspace_id, owner.rule_id) = (rule.workspace_id, rule.id)
+         LEFT JOIN LATERAL (
+             SELECT c.id::text AS control_id,
+                    COALESCE(latest.definition, {ORIGINAL_DEFINITION})->>'title' AS title,
+                    CASE WHEN latest.revision IS NULL THEN c.owner_member_id
+                         ELSE latest.definition->>'ownerMemberId' END AS owner_member_id
+             FROM program_controls c
+             {LATEST_CONTROL_REVISION}
+             WHERE c.workspace_id = rule.workspace_id AND c.id = ANY(rule.control_ids)
+               AND c.retired_at IS NULL
+             ORDER BY c.id LIMIT 1
+         ) main ON TRUE
+         WHERE rule.workspace_id = $1 AND rule.conditions IS NOT NULL AND rule.retired_at IS NULL",
+        chosen = person_json("$1", "owner.owner_member_id"),
+        chosen_by = person_json("$1", "owner.set_by_member_id"),
+        control_owner = person_json("$1", "main.owner_member_id"),
+    )))
+    .bind(workspace)
+    .fetch_all(connection)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .filter_map(|row| {
+            let source = if row.chosen.is_some() {
+                OwnerSource::Chosen
+            } else {
+                OwnerSource::Control
+            };
+            let owner = TestOwner {
+                person: row.chosen.or(row.control_owner)?.0,
+                source,
+                control: row
+                    .control_id
+                    .zip(row.title)
+                    .map(|(control_id, title)| OwnerControl { control_id, title }),
+                chosen_by: row.chosen_by.map(|by| by.0),
+                chosen_at: row.chosen_at,
+            };
+            Some((row.rule_id, owner))
+        })
+        .collect())
+}
+
 /// Request body for `PUT /api/test-catalog/{ruleId}/owner`.
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -219,7 +287,22 @@ pub async fn change(
 ) -> Result<Json<OwnerResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Path(rule_id) = path.map_err(|_| errors::not_found())?;
-    let rule = test_catalog::find(test_catalog::SHIPPED, &rule_id).ok_or_else(errors::not_found)?;
+    let shipped = test_catalog::find(test_catalog::SHIPPED, &rule_id);
+    if shipped.is_none() {
+        // A custom test on connected data, locked so its retirement waits for this change.
+        sqlx::query_scalar::<_, String>(
+            "SELECT id FROM custom_rules
+             WHERE workspace_id = $1 AND id = $2 AND conditions IS NOT NULL
+               AND retired_at IS NULL
+             FOR UPDATE",
+        )
+        .bind(&member.workspace_id)
+        .bind(&rule_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(errors::not_found)?;
+    }
     let Json(input) = payload.map_err(|_| errors::invalid())?;
     let chosen = input.owner_member_id.ok_or_else(errors::invalid)?;
     match chosen.as_deref() {
@@ -244,7 +327,7 @@ pub async fn change(
                  WHERE test_owners.owner_member_id IS DISTINCT FROM EXCLUDED.owner_member_id",
             )
             .bind(&member.workspace_id)
-            .bind(rule.rule.id)
+            .bind(&rule_id)
             .bind(owner)
             .bind(&member.member_id)
             .execute(&mut *tx)
@@ -254,21 +337,26 @@ pub async fn change(
         None => {
             sqlx::query("DELETE FROM test_owners WHERE workspace_id = $1 AND rule_id = $2")
                 .bind(&member.workspace_id)
-                .bind(rule.rule.id)
+                .bind(&rule_id)
                 .execute(&mut *tx)
                 .await
                 .map_err(errors::database_unavailable)?;
         }
     }
-    let mut owner = owners(&mut tx, &member.workspace_id, std::slice::from_ref(rule))
-        .await
-        .map_err(errors::database_unavailable)?
-        .remove(rule.rule.id);
+    let mut owner = match shipped {
+        Some(rule) => owners(&mut tx, &member.workspace_id, std::slice::from_ref(rule))
+            .await
+            .map(|mut owners| owners.remove(rule.rule.id)),
+        None => custom_test_owners(&mut tx, &member.workspace_id)
+            .await
+            .map(|mut owners| owners.remove(&rule_id)),
+    }
+    .map_err(errors::database_unavailable)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     people::as_seen_by(member.role, owner.iter_mut());
     Ok(Json(OwnerResponse {
         access: member,
-        rule_id: rule.rule.id.to_owned(),
+        rule_id,
         owner,
     }))
 }
@@ -279,6 +367,10 @@ impl TestOwner {
         &self.person.id
     }
 }
+
+/// SQL: whether the connector record `r` is a custom test's result.
+const CUSTOM_TEST: &str = "EXISTS (SELECT 1 FROM custom_rule_results custom
+    WHERE (custom.workspace_id, custom.check_id) = (r.workspace_id, r.check_id))";
 
 /// How often the job looks for failing tests without a task: a run records its result at most
 /// this long before the owner's task opens.
@@ -298,16 +390,16 @@ pub async fn run(pool: sqlx::PgPool) {
 /// Opens a remediation task for the owner of every test whose latest result on a target failed
 /// and that has no open task, in every workspace; returns how many it opened or found. A test
 /// without an owner gets none, and an open task keeps the owner it has. A test the workspace does
-/// not follow (`test_rule_needed`) gets none. GitHub's checks are left to its own scheduled-check
+/// not follow (`test_rule_needed`) gets none. GitHub's own checks are left to its own scheduled-check
 /// tasks. A later complete pass closes the task, as for any connector
 /// task.
 pub async fn open_tasks_for_failing_tests(pool: &sqlx::PgPool) -> Result<usize, sqlx::Error> {
-    let workspaces: Vec<String> = sqlx::query_scalar(
+    let workspaces: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT DISTINCT r.workspace_id FROM connector_check_records r
          JOIN checks c ON (c.workspace_id, c.id) = (r.workspace_id, r.check_id)
-         WHERE r.provider <> 'github' AND c.status = 'failed' AND c.tombstoned_at IS NULL
+         WHERE (r.provider <> 'github' OR {CUSTOM_TEST}) AND c.status = 'failed' AND c.tombstoned_at IS NULL
          ORDER BY r.workspace_id",
-    )
+    )))
     .fetch_all(pool)
     .await?;
     let mut opened = 0;
@@ -324,13 +416,15 @@ pub async fn open_for_workspace(
 ) -> Result<usize, sqlx::Error> {
     let mut connection = pool.acquire().await?;
     let owners = owners(&mut connection, workspace, test_catalog::SHIPPED).await?;
+    let custom_owners = custom_test_owners(&mut connection, workspace).await?;
     let failing: Vec<(String, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT latest.rule_id, latest.check_id FROM (
              SELECT DISTINCT ON (r.provider, r.rule_id, r.target_id)
                     r.provider, r.rule_id, c.id AS check_id, c.status
              FROM connector_check_records r
              JOIN checks c ON (c.workspace_id, c.id) = (r.workspace_id, r.check_id)
-             WHERE r.workspace_id = $1 AND r.provider <> 'github' AND c.tombstoned_at IS NULL
+             WHERE r.workspace_id = $1 AND (r.provider <> 'github' OR {CUSTOM_TEST})
+               AND c.tombstoned_at IS NULL
              ORDER BY r.provider, r.rule_id, r.target_id, c.checked_at DESC, c.id DESC
          ) latest
          WHERE latest.status = 'failed'
@@ -349,7 +443,10 @@ pub async fn open_for_workspace(
     drop(connection);
     let mut opened = 0;
     for (rule_id, check_id) in failing {
-        let Some(owner) = owners.get(rule_id.as_str()) else {
+        let Some(owner) = owners
+            .get(rule_id.as_str())
+            .or_else(|| custom_owners.get(&rule_id))
+        else {
             continue;
         };
         if crate::remediation_tasks::store::open_for_failed_check(

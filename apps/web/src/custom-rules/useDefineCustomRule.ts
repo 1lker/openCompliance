@@ -11,12 +11,15 @@ import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { refuseUnlessDeferred } from "../ui/overlay/formAuthGuard";
 import { MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
 import { useCustomRulesChanged, type useCustomCatalog } from "./queries";
-import { createCustomRule, type NewCustomRule } from "./transport";
+import {
+  createCustomRule, createCustomTest, type CustomRuleDefinition, type NewCustomRule, type NewCustomTest,
+} from "./transport";
 
 const REFUSALS: Record<string, { key: string; field?: "id" }> = {
   rule_id_taken: { field: "id", key: "rules.taken" },
   request_id_reused: { key: "rules.conflict" },
   invalid_custom_rule: { key: "rules.invalid" },
+  not_found: { key: "customTests.unavailable" },
 };
 
 export function customRuleHref(ruleId: string) {
@@ -26,7 +29,7 @@ export function customRuleHref(ruleId: string) {
 const UNFILTERED_SAVED_ROW_SCOPE_KEY = JSON.stringify(["", false, true, 1]);
 
 /**
- * Owns the Define custom rule drawer state, submission lifecycle, error mapping, and recently-saved row
+ * Owns the state of the Define custom rule and New custom test drawers, submission lifecycle, error mapping, and recently-saved row
  * highlight so the Tests page header can open the drawer from any tab while CustomRules renders the table.
  */
 export function useDefineCustomRule({
@@ -44,7 +47,8 @@ export function useDefineCustomRule({
 }) {
   const { t } = useTranslation("policies-risks-checks");
   const canDefine = access.role === "operator" && meets(access, MANAGE_CONTROL_REQUIRES);
-  const [isOpen, setIsOpen] = useState(false);
+  // The drawer shown: a rule a script reports, or a test on connected data.
+  const [form, setForm] = useState<"rule" | "test" | null>(null);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const [refusal, setRefusal] = useState<{ key: string; field?: "id" }>();
@@ -67,31 +71,31 @@ export function useDefineCustomRule({
     return () => controller.abort();
   }, []);
 
-  function open() {
+  function open(next: "rule" | "test") {
     setRefusal(undefined);
-    setIsOpen(true);
+    setForm(next);
   }
 
   function close() {
-    setIsOpen(false);
+    setForm(null);
   }
 
-  async function submit(input: NewCustomRule) {
+  async function save(create: (signal: AbortSignal) => Promise<CustomRuleDefinition>, done: string, failed: string) {
     const signal = lifetime.current?.signal;
     if (!signal || signal.aborted || busyRef.current) return;
     busyRef.current = true;
     setBusy(true);
     setRefusal(undefined);
     try {
-      const rule = await createCustomRule(access, input, requestId, withRequestTimeout(signal));
+      const rule = await create(withRequestTimeout(signal));
       if (signal.aborted) return;
       setRequestId(createRequestId());
-      setIsOpen(false);
+      setForm(null);
       markSaved(
         rule.id,
         catalog.searching || !catalog.searchable ? UNFILTERED_SAVED_ROW_SCOPE_KEY : undefined,
       );
-      toast.done(t("rules.definedRule", { title: rule.title }), { href: customRuleHref(rule.id) });
+      toast.done(t(done, { title: rule.title }), { href: customRuleHref(rule.id) });
       changed();
       onDefined?.();
     } catch (failure) {
@@ -100,13 +104,13 @@ export function useDefineCustomRule({
         // The open drawer holds the refusal with what was typed; it closes and the catalog withdraws only when the
         // session takes the refusal at once.
         refuseUnlessDeferred(onAccessChange, failure, () => {
-          setIsOpen(false);
+          setForm(null);
           catalog.withdraw();
         });
         return;
       }
       if (failure instanceof ControlScopeError) {
-        setIsOpen(false);
+        setForm(null);
         catalog.withdraw();
         onWithdrawn?.();
         return;
@@ -114,7 +118,7 @@ export function useDefineCustomRule({
       const code = apiErrorCode(failure);
       if (code === "request_id_reused") setRequestId(createRequestId());
       // A fresh object each time, so a second refusal like the first still shows and moves focus.
-      setRefusal({ ...((code && REFUSALS[code]) || { key: "rules.defineFailed" }) });
+      setRefusal({ ...((code && REFUSALS[code]) || { key: failed }) });
     } finally {
       busyRef.current = false;
       if (!signal.aborted) setBusy(false);
@@ -123,12 +127,17 @@ export function useDefineCustomRule({
 
   return {
     canDefine,
-    isOpen,
+    form,
+    isOpen: form !== null,
     busy,
     error,
-    open,
+    openRule: () => open("rule"),
+    openTest: () => open("test"),
     close,
-    submit,
+    submitRule: (input: NewCustomRule) => save(
+      (signal) => createCustomRule(access, input, requestId, signal), "rules.definedRule", "rules.defineFailed"),
+    submitTest: (input: NewCustomTest) => save(
+      (signal) => createCustomTest(access, input, requestId, signal), "customTests.turnedOn", "customTests.turnOnFailed"),
     recentlySavedRowId,
     clearSaved,
   };

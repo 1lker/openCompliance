@@ -14,14 +14,18 @@ use crate::{
     access::{self, Role},
     api_tokens::tests::{Answer, Credentials, app, database, revoke, secret, send, state, stored},
     capabilities::Preset,
+    connector_contract::Provider,
     control_register::PAGE_SIZE,
     github_routes::tests::harness::{backend, waiting_for},
     github_store,
     github_transport::{Capture, Repository},
     test_catalog::tests::{pin_to_control, select_for_reviewer, sign_in},
 };
+use open_compliance_connectors::asset_inventory::{self, Kind, Observed, Source};
+use open_compliance_controls::custom_tests::evaluate;
 
 const RULES: &str = "/api/custom-rules";
+const CUSTOM_TESTS: &str = "/api/custom-tests";
 const TOKENS: &str = "/api/api-tokens";
 const CATALOG: &str = "/api/test-catalog";
 const CUSTOM_CATALOG: &str = "/api/test-catalog/custom-rules";
@@ -190,6 +194,57 @@ fn of_kind<'a>(events: &'a [Value], kind: &str) -> Vec<&'a Value> {
         .iter()
         .filter(|event| event["kind"] == kind)
         .collect()
+}
+
+/// Records a listing of the workspace's GitHub repositories, or a failed one, as the connector does.
+async fn collect(pool: &PgPool, workspace: &str, listing: Option<&[(&str, Value)]>) {
+    let listing = listing.map(|repositories| {
+        repositories
+            .iter()
+            .map(|(name, details)| Observed {
+                provider_id: (*name).to_owned(),
+                name: (*name).to_owned(),
+                details: details.as_object().unwrap().clone(),
+            })
+            .collect::<Vec<_>>()
+    });
+    asset_inventory::reconcile(
+        &mut pool.acquire().await.unwrap(),
+        workspace,
+        Source {
+            provider: Provider::Github,
+            source: "1",
+            kind: Kind::Repository,
+        },
+        Utc::now(),
+        listing.as_deref(),
+    )
+    .await
+    .unwrap();
+}
+
+/// A test that every GitHub repository meets one condition.
+fn repository_test(request_id: &str, field: &str, value: &str, controls: &[&str]) -> Value {
+    json!({
+        "requestId": request_id,
+        "title": "Repositories are private",
+        "conditions": {
+            "source": "github_repositories", "appliesTo": [], "match": "all",
+            "passesWhen": [{ "field": field, "operator": "is", "value": value }],
+        },
+        "controlIds": controls,
+    })
+}
+
+async fn post(app: &Router, cookie: &str, path: &str, body: Value) -> Answer {
+    send(
+        app,
+        Method::POST,
+        path,
+        Credentials::Session(cookie),
+        Some(body),
+    )
+    .await
 }
 
 #[tokio::test]
@@ -570,6 +625,77 @@ async fn a_result_marked_incomplete_or_without_coverage_never_shows_as_passed() 
     let (_, reader) = token(&app, &cookie, "Dashboard", &["read_status"], &[]).await;
     let status = send(&app, Method::GET, STATUS, Credentials::Token(&reader), None).await;
     assert_eq!(status.body["checks"]["passed"], 1, "{}", status.text);
+
+    // A test on connected data follows the same rule: a fact the source left out, or a collection
+    // that did not read everything, is never a pass.
+    let private = json!({ "visibility": "private", "archived": false });
+    let unreported = json!({ "archived": false });
+    let conditions = |request| repository_test(request, "visibility", "private", &[]);
+    let unread = post(&app, &cookie, CUSTOM_TESTS, conditions("never-collected")).await;
+    assert_eq!(unread.status, StatusCode::NOT_FOUND, "{}", unread.text);
+    collect(
+        &pool,
+        &workspace,
+        Some(&[("api", private.clone()), ("web", unreported)]),
+    )
+    .await;
+    let preview = post(
+        &app,
+        &cookie,
+        &format!("{CUSTOM_TESTS}/preview"),
+        json!({ "conditions": conditions("preview")["conditions"] }),
+    )
+    .await;
+    assert_eq!(preview.body["result"], "insufficient_evidence");
+    assert_eq!(preview.body["evaluation"]["undecided"], 1);
+    let created = post(&app, &cookie, CUSTOM_TESTS, conditions("create")).await;
+    assert_eq!(created.status, StatusCode::OK, "{}", created.text);
+    let record_path = format!("{RULES}/custom.repositories-are-private");
+    let complete_listing = [("api", private.clone()), ("web", private)];
+    collect(&pool, &workspace, Some(&complete_listing)).await;
+    evaluate::run_due(&pool).await.unwrap();
+    collect(&pool, &workspace, None).await;
+    evaluate::run_due(&pool).await.unwrap();
+    // Nothing changed, so nothing is recorded again.
+    evaluate::run_due(&pool).await.unwrap();
+    // An edit is judged at once, and earlier results keep the conditions that produced them.
+    let mut edit = repository_test("edit", "archived", "true", &[]);
+    edit["version"] = json!(1);
+    collect(&pool, &workspace, Some(&complete_listing)).await;
+    let edited = post(
+        &app,
+        &cookie,
+        &format!("{CUSTOM_TESTS}/custom.repositories-are-private/versions"),
+        edit,
+    )
+    .await;
+    assert_eq!(edited.status, StatusCode::OK, "{}", edited.text);
+    let record = get(&app, &cookie, &record_path).await;
+    let results: Vec<_> = record.body["results"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| {
+            (
+                row["result"].as_str().unwrap(),
+                row["ruleVersion"].as_i64().unwrap(),
+                row["conditions"]["passesWhen"][0]["field"]
+                    .as_str()
+                    .unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        results,
+        [
+            ("failed", 2, "archived"),
+            ("insufficient_evidence", 1, "visibility"),
+            ("passed", 1, "visibility"),
+            ("insufficient_evidence", 1, "visibility"),
+        ],
+        "{}",
+        record.text
+    );
 }
 
 #[tokio::test]
@@ -725,6 +851,23 @@ async fn a_reviewer_reads_only_selected_results_and_only_program_managers_define
 
     // A pinned result shows on the rule's record for the operator.
     let control = pin_to_control(&pool, &workspace, &selected_id).await;
+    // A reviewer given a result of a test on connected data does not learn its controls or owner.
+    collect(&pool, &workspace, Some(&[("api", json!({}))])).await;
+    let mut test = repository_test("create", "visibility", "private", &[&control]);
+    test["ownerMemberId"] = json!("operator");
+    let created = post(&app, &cookie, CUSTOM_TESTS, test).await;
+    assert_eq!(created.status, StatusCode::OK, "{}", created.text);
+    let test_path = format!("{RULES}/custom.repositories-are-private");
+    let record = get(&app, &cookie, &test_path).await;
+    assert_eq!(record.body["checkedControls"][0]["controlId"], control);
+    assert_eq!(record.body["owner"]["person"]["id"], "operator");
+    let check = record.body["results"][0]["checkId"].as_str().unwrap();
+    select_for_reviewer(&pool, &workspace, "reviewer", check).await;
+    let record = get(&app, &reviewer, &test_path).await;
+    assert_eq!(record.status, StatusCode::OK, "{}", record.text);
+    assert_eq!(record.body["checkedControls"], json!([]));
+    assert!(record.body["owner"].is_null(), "{}", record.text);
+    assert_eq!(record.body["entry"]["rule"]["controlIds"], json!([]));
     let record = get(&app, &cookie, &format!("{RULES}/{RULE_A}")).await;
     assert_eq!(record.body["controls"][0]["controlId"], control);
 
@@ -837,6 +980,41 @@ async fn another_workspaces_rule_reads_exactly_like_no_rule_to_edit_or_retire() 
     assert_eq!(foreign.status, StatusCode::NOT_FOUND, "{}", foreign.text);
     assert_eq!(foreign.text, missing.text);
     assert_eq!(foreign.status, missing.status);
+
+    // Nor does its test on connected data, or a control of it.
+    collect(&pool, &owner_workspace, Some(&[("api", json!({}))])).await;
+    collect(&pool, &workspace, Some(&[("api", json!({}))])).await;
+    let created = post(
+        &app,
+        &owner,
+        CUSTOM_TESTS,
+        repository_test("create", "visibility", "private", &[]),
+    )
+    .await;
+    assert_eq!(created.status, StatusCode::OK, "{}", created.text);
+    let check = connector_check(&pool, &owner_workspace, "2026-07-01T10:00:00Z").await;
+    let foreign_control = pin_to_control(&pool, &owner_workspace, &check).await;
+    let mut answers = Vec::new();
+    for (rule, request) in [
+        ("custom.repositories-are-private", "edit-foreign-test"),
+        ("custom.no-such-test", "edit-missing-test"),
+    ] {
+        let mut body = repository_test(request, "archived", "false", &[]);
+        body["version"] = json!(1);
+        let path = format!("{CUSTOM_TESTS}/{rule}/versions");
+        answers.push(post(&app, &cookie, &path, body).await);
+    }
+    for (control, request) in [
+        (foreign_control.as_str(), "foreign-control"),
+        ("999999999999", "missing-control"),
+    ] {
+        let body = repository_test(request, "archived", "false", &[control]);
+        answers.push(post(&app, &cookie, CUSTOM_TESTS, body).await);
+    }
+    for answer in &answers {
+        assert_eq!(answer.status, StatusCode::NOT_FOUND, "{}", answer.text);
+        assert_eq!(answer.text, missing.text);
+    }
 
     // The other workspace's rule is untouched.
     let record = get(&app, &owner, &format!("{RULES}/{RULE_A}")).await;
