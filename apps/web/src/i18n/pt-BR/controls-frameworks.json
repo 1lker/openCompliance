@@ -1672,6 +1672,7 @@
   "refusedOnSubmit": "Envio recusado",
   "connected": "Conectado",
   "notConnected": "Sem conexão",
+  "notWorking": "Não funciona",
   "notCheckedYet": "Ainda não verificado",
   "pendingReview": "Aguardando análise",
   "followUpRequested": "Acompanhamento solicitado",
