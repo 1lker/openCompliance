@@ -17098,7 +17098,7 @@ export interface components {
             /** Format: int32 */
             expectedRevision: number;
             memberId: string;
-            /** @description Required when you edited the draft since its last approval; rejected when the approver is independent. */
+            /** @description Required when you edited the text since its last independent approval; rejected when the approver is independent. */
             singleOperator?: boolean;
             workspaceId: string;
         };
@@ -35518,8 +35518,8 @@ export interface components {
             superseded?: boolean;
         };
         /**
-         * @description How the public page is laid out. Every design shows the same sections; only where the links to
-         *     them stand and how the sections are framed differ.
+         * @description How the public page is laid out. Every design shows the same sections in the same
+         *     order; only the layout and the look differ.
          * @enum {string}
          */
         PageDesign: "classic" | "sidebar" | "grid";
@@ -44516,7 +44516,7 @@ export interface components {
              * @description The newest revision, which an edit or an approval must name.
              */
             currentRevision: number;
-            /** @description True when you edited the draft since its last approval, so your approval is not independent. */
+            /** @description True when you edited the text since its last independent approval, so your approval is not independent. */
             editedByYou: boolean;
             missingDetails: components["schemas"]["Soc2MissingDetail"][];
             /** @description The newest 50 revisions, newest first. */
@@ -44596,7 +44596,7 @@ export interface components {
             key: string;
             /**
              * @description What the records give now, when they changed. Only for members who manage the program: it
-             *     names scope and incidents, which an approver does not read.
+             *     names scope, which an approver does not read.
              */
             recorded: string | null;
             /**
@@ -44646,8 +44646,11 @@ export interface components {
         Soc2ReportType: "type1" | "type2";
         Soc2SectionInput: {
             body: string;
-            /** @description True when the writer saw what the records give now, so the difference is settled. */
-            compared?: boolean;
+            /**
+             * @description The `recorded` text the writer compared this section with. It settles that difference only:
+             *     when the records changed again since, the section still says so.
+             */
+            compared?: string;
             key: string;
         };
         /** @description Full assessment stored in the receipt and returned on the connection view. */
