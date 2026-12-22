@@ -161,7 +161,7 @@
   padding: var(--spacing-1) var(--spacing-1-5);
 }
 
-.oc-design-thumb-bar i {
+.oc-design-thumb i {
   display: block;
   inline-size: var(--spacing-1-5);
   block-size: var(--spacing-1-5);
@@ -219,26 +219,32 @@
   padding: var(--spacing-1-5);
 }
 
-/* Classic: one narrow reading column, the sections one under the other. */
+/* Classic: a centred introduction, the frameworks as seals, then text. */
 .oc-design-thumb[data-design="classic"] .oc-design-thumb-body {
   flex-direction: column;
-  padding-inline: 18%;
+  align-items: center;
+  padding-inline: 14%;
 }
 
-.oc-design-thumb[data-design="classic"] .oc-design-thumb-line {
-  margin-block-end: var(--spacing-0-5);
+.oc-design-thumb[data-design="classic"] .oc-design-thumb-panel {
+  flex-direction: row;
+  align-items: center;
+  align-self: stretch;
+  justify-content: space-evenly;
 }
 
-/* Sidebar: the introduction on a tinted panel, then the list of sections beside them. */
-.oc-design-thumb-band {
-  display: flex;
-  flex: none;
+.oc-design-thumb[data-design="classic"] .oc-design-thumb-panel ~ .oc-design-thumb-line {
+  align-self: stretch;
+  inline-size: auto;
+}
+
+/* Sidebar: the organisation and the list of sections on a panel as tall as the page. */
+.oc-design-thumb[data-design="sidebar"] {
+  flex-direction: row;
+}
+
+.oc-design-thumb[data-design="sidebar"] .oc-design-thumb-body {
   flex-direction: column;
-  gap: var(--spacing-0-5);
-  margin-inline: var(--spacing-1);
-  padding: var(--spacing-1-5);
-  border-radius: var(--radius-inner);
-  background: color-mix(in srgb, var(--oc-thumb-accent) 12%, transparent);
 }
 
 .oc-design-thumb-side {
@@ -246,27 +252,17 @@
   flex: none;
   flex-direction: column;
   gap: var(--spacing-1);
-  inline-size: 22%;
-  padding-block-start: var(--spacing-0-5);
+  box-sizing: border-box;
+  inline-size: 28%;
+  padding: var(--spacing-1-5);
+  background: color-mix(in srgb, var(--oc-thumb-accent) 12%, transparent);
 }
 
 .oc-design-thumb-side b {
   inline-size: 100%;
 }
 
-.oc-design-thumb-side b:first-child {
-  background: var(--oc-thumb-accent);
-}
-
-.oc-design-thumb-stack {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  gap: var(--spacing-1);
-  min-inline-size: 0;
-}
-
-/* Grid: every section a card, the introduction beside the first of them. */
+/* Grid: every section a card, the introduction filled with the accent. */
 .oc-design-thumb[data-design="grid"] .oc-design-thumb-body {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
@@ -279,6 +275,7 @@
   padding-inline: var(--spacing-1);
 }
 
-.oc-design-thumb[data-design="grid"] .oc-design-thumb-panel:nth-child(1) { grid-column: span 7; }
+.oc-design-thumb[data-design="grid"] .oc-design-thumb-panel:nth-child(1) { grid-column: span 7; background: var(--oc-thumb-accent); }
+.oc-design-thumb[data-design="grid"] .oc-design-thumb-panel:nth-child(1) > * { background: var(--color-background-surface); }
 .oc-design-thumb[data-design="grid"] .oc-design-thumb-panel:nth-child(2) { grid-column: span 5; }
 .oc-design-thumb[data-design="grid"] .oc-design-thumb-panel:nth-child(3) { grid-column: span 12; }

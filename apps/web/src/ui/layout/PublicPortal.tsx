@@ -10,9 +10,9 @@ import "./public-portal.css";
 
 /**
  * How a public Trust Center is laid out. The organisation picks one; all three show the same sections.
- * - `classic`: one reading column under a top bar that links to the sections.
- * - `sidebar`: the sections beside a list of them that stays in view, under an introduction on a tinted panel.
- * - `grid`: every section a card on a grid, the introduction beside the frameworks.
+ * - `classic`: a letter. A centred introduction, the frameworks as seals, then each section beside its title.
+ * - `sidebar`: a handbook. The organisation and the list of sections on a panel that stays in view beside the text.
+ * - `grid`: a dashboard. Every section a card, the introduction on a card filled with the organisation's accent.
  */
 export const PUBLIC_DESIGNS = ["classic", "sidebar", "grid"] as const;
 export type PublicDesign = (typeof PUBLIC_DESIGNS)[number];
@@ -84,9 +84,10 @@ function SectionNav({ nav, label, current, withCounts }: {
 
 /**
  * The public Trust Center in one of its three designs (DESIGN.md, "The public Trust Center"). Every design has the
- * top bar (the organisation, the visitor's language and theme), the introduction (the title with its actions, the
- * organisation's own summary, how to reach it), the sections and a quiet footer; they differ in where the links to the
- * sections stand and how the sections are framed. The link of the section being read carries the current marker.
+ * bar (the organisation, the visitor's language and theme), the introduction (the title, the organisation's own
+ * summary, its actions, how to reach it), the sections and a quiet footer. In the sidebar design the bar and the links
+ * to the sections form the panel beside the text, and fold back into a top bar and a strip of links on a narrow
+ * window. The link of the section being read carries the current marker.
  */
 export function PublicPortalFrame({
   design,
@@ -107,7 +108,7 @@ export function PublicPortalFrame({
   children,
 }: {
   design: PublicDesign;
-  /** The organisation chose an accent, so the sidebar design's introduction stands on a tint of it. */
+  /** The organisation chose an accent, so the sidebar design's panel stands on a tint of it. */
   isAccented?: boolean;
   /** The organisation's logo and its name; it takes the product name's place in the top bar. */
   logo?: { src: string; name: string };
@@ -140,40 +141,42 @@ export function PublicPortalFrame({
   const hasNav = nav !== undefined && nav.length > 0;
   const intro = (
     <div className="oc-portal-lede">
-      <div className="oc-portal-lede-head">
-        <h1 className="oc-portal-title">{title}</h1>
-        {actions && <div className="oc-portal-actions">{actions}</div>}
-      </div>
+      <h1 className="oc-portal-title">{title}</h1>
       {summary && <div className="oc-portal-summary">{summary}</div>}
+      {actions && <div className="oc-portal-actions">{actions}</div>}
       {meta}
     </div>
+  );
+  const isBeside = design === "sidebar";
+  const bar = (
+    <header role="banner" className="oc-portal-bar" data-scrolled={scrolled || undefined}>
+      <div className="oc-portal-bar-inner">
+        <PublicBrand logo={logo} name={name} tagline={tagline} />
+        {hasNav && !isBeside && <SectionNav nav={nav} label={navLabel} current={current} withCounts={false} />}
+        <div className="oc-portal-controls">
+          {languageMenu}
+          {appearanceMenu}
+        </div>
+      </div>
+    </header>
   );
   return (
     <Page type="portal" design={design}>
       <SkipToContent targetId={PORTAL_MAIN_ID} label={t("nav.skipToContent")} />
-      <header role="banner" className="oc-portal-bar" data-scrolled={scrolled || undefined}>
-        <div className="oc-portal-bar-inner">
-          <PublicBrand logo={logo} name={name} tagline={tagline} />
-          {hasNav && design !== "sidebar" && <SectionNav nav={nav} label={navLabel} current={current} withCounts={false} />}
-          <div className="oc-portal-controls">
-            {languageMenu}
-            {appearanceMenu}
-          </div>
+      {isBeside ? (
+        <div className="oc-portal-side" data-accented={isAccented || undefined}>
+          {bar}
+          {hasNav && <SectionNav nav={nav} label={navLabel} current={current} withCounts />}
         </div>
-      </header>
+      ) : bar}
       <main role="main" className="oc-portal-main" id={PORTAL_MAIN_ID} tabIndex={-1}>
         {design !== "grid" && (
-          <div className="oc-portal-hero" data-accented={isAccented || undefined}>
+          <div className="oc-portal-hero">
             <div className="oc-portal-column">{intro}</div>
           </div>
         )}
         <div className="oc-portal-body">
-          <div className="oc-portal-column oc-portal-layout">
-            {hasNav && design === "sidebar" && (
-              <aside className="oc-portal-side">
-                <SectionNav nav={nav} label={navLabel} current={current} withCounts />
-              </aside>
-            )}
+          <div className="oc-portal-column">
             <div className="oc-portal-content">
               {notice}
               <div className="oc-portal-sections">
@@ -310,14 +313,21 @@ export function PublicRows({ "aria-label": ariaLabel, children }: { "aria-label"
 }
 
 /**
- * One published document: an icon tile that says whether it opens at once or on request, what it is, and its one
- * action at the end. On a phone the action takes its own line under the text.
+ * One published document: an icon tile that says whether it opens at once or on request, what it is, the facts of its
+ * file, and its one action at the end. The facts stand under the text, or in a column of their own in the sidebar
+ * design. On a phone the action takes its own line under them.
  */
-export function PublicDocumentRow({ icon, children, action }: { icon: ReactNode; children: ReactNode; action?: ReactNode }) {
+export function PublicDocumentRow({ icon, children, facts, action }: {
+  icon: ReactNode;
+  children: ReactNode;
+  facts?: ReactNode;
+  action?: ReactNode;
+}) {
   return (
     <li className="oc-portal-row">
       <span className="oc-portal-row-icon" aria-hidden="true">{icon}</span>
       <div className="oc-portal-row-text">{children}</div>
+      {facts && <div className="oc-portal-row-facts">{facts}</div>}
       {action && <div className="oc-portal-row-action">{action}</div>}
     </li>
   );

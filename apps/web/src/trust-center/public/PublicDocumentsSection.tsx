@@ -11,7 +11,8 @@ import type { PublicTrustCenterDocument } from "./types";
 
 /**
  * Public list of currently published documents. A public document downloads directly; one shared
- * on request shows its title and summary and opens the request form instead.
+ * on request shows its title and summary and opens the request form instead. Asking for all of them at once is the
+ * page's main action, in its introduction.
  */
 export function PublicDocumentsSection({
   documents,
@@ -21,19 +22,11 @@ export function PublicDocumentsSection({
   onRequestAccess: (documentIds: readonly string[]) => void;
 }) {
   const { t } = useTranslation("trust-center");
-  const onRequest = documents.filter((doc) => doc.access === "on_request");
   return (
     <PublicSection
       id={PUBLIC_SECTIONS.documents}
       title={t("documents.title")}
       icon={<Files size={18} />}
-      actions={onRequest.length > 0 ? (
-        <Button
-          label={t("visitor.request")}
-          variant="primary"
-          onClick={() => onRequestAccess(onRequest.map((doc) => doc.id))}
-        />
-      ) : undefined}
     >
       {documents.length === 0 ? (
         <EmptyState placement="region" variant="first-use" hint={t("visitor.hint")}>{t("visitor.empty")}</EmptyState>
@@ -58,19 +51,19 @@ export function PublicDocumentsSection({
                   onClick={() => onRequestAccess([doc.id])}
                 />
               )}
+              facts={(
+                <InlineFacts>
+                  {doc.access === "on_request" && <InlineFact>{t("visitor.shared")}</InlineFact>}
+                  <InlineFact><bdi>{doc.fileName}</bdi></InlineFact>
+                  <InlineFact>{formatBytes(doc.sizeBytes)}</InlineFact>
+                  <InlineFact>{t("filter.published")} <DateText value={doc.publishedAt} /></InlineFact>
+                </InlineFacts>
+              )}
             >
-                <ItemLines
-                  lead={<Text weight="semibold">{doc.title}</Text>}
-                  supporting={(
-                    <InlineFacts>
-                      {doc.access === "on_request" && <InlineFact>{t("visitor.shared")}</InlineFact>}
-                      <InlineFact><bdi>{doc.fileName}</bdi></InlineFact>
-                      <InlineFact>{formatBytes(doc.sizeBytes)}</InlineFact>
-                      <InlineFact>{t("filter.published")} <DateText value={doc.publishedAt} /></InlineFact>
-                    </InlineFacts>
-                  )}
-                  body={doc.summary ? <WrittenText color="secondary">{doc.summary}</WrittenText> : undefined}
-                />
+              <ItemLines
+                lead={<Text weight="semibold">{doc.title}</Text>}
+                body={doc.summary ? <WrittenText color="secondary">{doc.summary}</WrittenText> : undefined}
+              />
             </PublicDocumentRow>
           ))}
           </PublicRows>
