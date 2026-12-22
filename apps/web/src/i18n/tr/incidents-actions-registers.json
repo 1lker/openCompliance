@@ -571,7 +571,7 @@
   "timeline": "Zaman çizelgesi",
   "activity": "Etkinlik",
   "status": "Durum",
-  "severity": "Önem derecesi",
+  "severity": "Önem",
   "detected": "Tespit",
   "label72HourDeadline": "72 saatlik sürenin sonu",
   "systemCount_one": "{{length}} sistem",
