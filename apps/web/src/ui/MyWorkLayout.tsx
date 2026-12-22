@@ -74,8 +74,9 @@ export type WorkGroupTone = "danger" | "attention" | "neutral";
 
 /**
  * One urgency group of the queue: a heading on the content edge that stays at the top of the list while its rows
- * scroll, with the group's mark, its title and count, then the chevron that folds the rows away. A group whose rows can
- * be selected starts with its select-all box, over the place the row checkboxes take while rows are being selected.
+ * scroll, in the order of every group heading (`RowSection`): the chevron that folds the rows away, the group's mark, its
+ * title and count. A group whose rows can be selected starts with its select-all box, over the place the row checkboxes
+ * take while rows are being selected.
  */
 export function WorkGroup({ title, headingId, tone = "neutral", count, meta, selection, isOpen, onOpenChange, children }: {
   title: string;
@@ -95,9 +96,6 @@ export function WorkGroup({ title, headingId, tone = "neutral", count, meta, sel
     <section className="work-group" aria-labelledby={headingId}>
       <div className="work-group-band">
         {isOpen && selection && <span className="work-group-select">{selection}</span>}
-        <GroupMark tone={tone} />
-        <h2 className="work-group-title" id={headingId} tabIndex={-1}>{title}</h2>
-        {count !== undefined && <span className="work-group-count">{count}</span>}
         <IconButton
           variant="ghost"
           size="sm"
@@ -107,6 +105,9 @@ export function WorkGroup({ title, headingId, tone = "neutral", count, meta, sel
           icon={<Icon icon={isOpen ? "chevronDown" : "chevronRight"} size="sm" color="secondary" />}
           onClick={() => onOpenChange(!isOpen)}
         />
+        <GroupMark tone={tone} />
+        <h2 className="work-group-title" id={headingId} tabIndex={-1}>{title}</h2>
+        {count !== undefined && <span className="work-group-count">{count}</span>}
         {meta !== undefined && <span className="work-group-meta">{meta}</span>}
       </div>
       <div id={bodyId} className="work-group-body" hidden={!isOpen}>{children}</div>

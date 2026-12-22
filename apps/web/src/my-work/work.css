@@ -36,8 +36,15 @@
   font-weight: var(--font-weight-semibold);
 }
 
+/* The chevron itself stands on the content edge, 8 px before the mark as in other lists; its button reaches past it. */
 .work-group-band > button {
-  margin-inline: calc(-1 * var(--spacing-1));
+  margin-inline: calc((var(--spacing-4) - var(--size-element-sm)) / 2);
+}
+
+@media (width < 40rem), (pointer: coarse) {
+  .work-group-band > button {
+    margin-inline: calc((var(--spacing-4) - 2.75rem) / 2);
+  }
 }
 
 .work-group-select {

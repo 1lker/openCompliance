@@ -55,7 +55,7 @@ Code: `apps/web/src/ui/layout/RegisterTable.tsx`, `Rows.tsx` (`Rows`, `ListRow`,
 - Avoid adding duplicate chips. Keep existing row chips even when a group names the state. `Show all <n>` under a cut group is an `ActionLink`
   inside `Actions isFlush`. One `SelectAllRow` above all groups; sections pass `hasSelectAll={false}`.
 - `FoldedRows`: one quiet trigger at the list end, never a band.
-- My work's queue is the one dense list: `WorkGroup` headings (sticky, on the page's surface and the content edge, select-all, `GroupMark`, count, chevron) over
+- My work's queue is the one dense list: `WorkGroup` headings (sticky, on the page's surface and the content edge, select-all, chevron, `GroupMark`, title, count) over
   44 px `WorkListRow` lines without hairlines (`src/ui/MyWorkLayout.tsx`, DESIGN.md "My work's queue is a dense list").
   Lateness is the due date's tooltip. Do not copy it to a register.
 
