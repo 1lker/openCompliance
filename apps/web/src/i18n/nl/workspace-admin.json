@@ -133,6 +133,7 @@
     "roster": "Voorbeeldlijst (preview)",
     "codes": "Toegangscodes",
     "identity": "Identiteit van de werkruimte",
+    "signInAndAccess": "Aanmelden en toegang",
     "signIn": "Aanmeldmethode",
     "invalidSite": "Voer een adres in dat begint met https://, zoals https://example.com.",
     "siteFailed": "Kan de website niet opslaan. Probeer het opnieuw.",

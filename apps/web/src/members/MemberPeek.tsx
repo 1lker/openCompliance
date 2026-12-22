@@ -1,4 +1,5 @@
 import { Trans, useTranslation } from "react-i18next";
+import { Icon } from "@astryxdesign/core/Icon";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
@@ -7,7 +8,9 @@ import { memberLabel } from "./memberText";
 import { workspaceHref } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
-import { EmptyState, Facts, ListRow, Rows } from "../ui/layout";
+import type { OcIconName } from "../ui/icons";
+import { EmptyState, Facts, ListRow, RowGoEnd, Rows } from "../ui/layout";
+import { RowTile } from "../ui/layout/RowFacts";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
@@ -138,28 +141,32 @@ function MemberPeekBody({
     />
   ) : undefined;
 
-  const recordLinks: Array<{ label: string; href: string }> = [];
+  const recordLinks: Array<{ label: string; icon: OcIconName; href: string }> = [];
   if (!lacksViewCapability(access, "controls")) {
     recordLinks.push({
       label: t("members.ownedControls"),
+      icon: "oc:controls",
       href: workspaceHref("controls", { owner: member.memberId }),
     });
   }
   if (!lacksViewCapability(access, "vendors")) {
     recordLinks.push({
       label: t("members.ownedVendors"),
+      icon: "oc:workspace",
       href: workspaceHref("vendors", { owner: member.memberId }),
     });
   }
   if (!lacksViewCapability(access, "vulnerabilities")) {
     recordLinks.push({
       label: t("members.assignedVulnerabilities"),
+      icon: "oc:findings",
       href: workspaceHref("vulnerabilities", { ownerMemberId: member.memberId }),
     });
   }
   if (!lacksViewCapability(access, "activity")) {
     recordLinks.push({
       label: t("members.activity"),
+      icon: "oc:activityLog",
       href: workspaceHref("activity", { actor: member.memberId }),
     });
   }
@@ -179,51 +186,51 @@ function MemberPeekBody({
     >
       <PeekBlock title={t("members.details")}>
         <Facts placement="peek">
-          <MetadataListItem label={t("members.status")}>
+          <MetadataListItem label={t("members.status")} icon={<Icon icon="oc:active" size="sm" color="secondary" />}>
             <LifecycleText kind="member" state={memberState(member)} />
           </MetadataListItem>
-          <MetadataListItem label={t("members.role")}>
+          <MetadataListItem label={t("members.role")} icon={<Icon icon="oc:members" size="sm" color="secondary" />}>
             <Text>{member.role ? memberRoles[member.role] : t("members.none")}</Text>
           </MetadataListItem>
           {member.role === "operator" && member.presets?.length ? (
-            <MetadataListItem label={t("members.permissions")}>
+            <MetadataListItem label={t("members.permissions")} icon={<Icon icon="oc:controls" size="sm" color="secondary" />}>
               <Text>{presetLabels(member.presets, member.customRoleName)}</Text>
             </MetadataListItem>
           ) : null}
           {member.contactEmail && (
-            <MetadataListItem label={t("members.contactEmail")}>
+            <MetadataListItem label={t("members.contactEmail")} icon={<Icon icon="oc:markMail" size="sm" color="secondary" />}>
               <Text><bdi>{member.contactEmail}</bdi></Text>
             </MetadataListItem>
           )}
-          <MetadataListItem label={t("members.signIn")}>
+          <MetadataListItem label={t("members.signIn")} icon={<Icon icon="oc:apiTokens" size="sm" color="secondary" />}>
             <Text>{signInSummary(member, method)}</Text>
           </MetadataListItem>
           {member.role !== null && !member.exampleRoster && member.codeExpiresAt && (
-            <MetadataListItem label={member.lastSignedInAt === null ? t("members.invitation") : t("members.unusedLink")}>
+            <MetadataListItem label={member.lastSignedInAt === null ? t("members.invitation") : t("members.unusedLink")} icon={<Icon icon="oc:sent" size="sm" color="secondary" />}>
               <Text hasTabularNumbers><Trans ns="workspace-admin" i18nKey="members.expires" components={{ date: <CheckTimestamp value={member.codeExpiresAt} /> }} /></Text>
             </MetadataListItem>
           )}
-          <MetadataListItem label={t("members.lastSignIn")}>
+          <MetadataListItem label={t("members.lastSignIn")} icon={<Icon icon="oc:activityLog" size="sm" color="secondary" />}>
             {member.lastSignedInAt
               ? <Text hasTabularNumbers><CheckTimestamp value={member.lastSignedInAt} /></Text>
               : <Text color="secondary">{t("members.notYet")}</Text>}
           </MetadataListItem>
           {member.deactivatedAt && (
-            <MetadataListItem label={t("members.deactivated")}>
+            <MetadataListItem label={t("members.deactivated")} icon={<Icon icon="oc:ended" size="sm" color="secondary" />}>
               <Text hasTabularNumbers><CheckTimestamp value={member.deactivatedAt} /></Text>
             </MetadataListItem>
           )}
           {member.role === null && member.tombstonedAt && (
-            <MetadataListItem label={t("members.retention")}>
+            <MetadataListItem label={t("members.retention")} icon={<Icon icon="oc:evidenceRetention" size="sm" color="secondary" />}>
               <LifecycleText kind="retention" state="tombstoned" date={member.tombstonedAt} />
             </MetadataListItem>
           )}
           {member.role === null && !member.tombstonedAt && member.retentionDueAt && (
-            <MetadataListItem label={t("members.retentionDue")}>
+            <MetadataListItem label={t("members.retentionDue")} icon={<Icon icon="oc:evidenceRetention" size="sm" color="secondary" />}>
               <Text hasTabularNumbers><DateText value={member.retentionDueAt} /></Text>
             </MetadataListItem>
           )}
-          <MetadataListItem label={t("members.id")}>
+          <MetadataListItem label={t("members.id")} icon={<Icon icon="oc:markDirectory" size="sm" color="secondary" />}>
             <Identifier value={member.memberId} label={t("members.idLabel")} />
           </MetadataListItem>
         </Facts>
@@ -237,7 +244,7 @@ function MemberPeekBody({
         <PeekBlock title={t("members.records")}>
           <Rows aria-label={t("members.memberRecords")}>
             {recordLinks.map((item) => (
-              <ListRow key={item.label} title={item.label} href={item.href} />
+              <ListRow key={item.label} leading={<RowTile icon={item.icon} />} title={item.label} href={item.href} status={<RowGoEnd />} />
             ))}
           </Rows>
         </PeekBlock>
