@@ -3904,6 +3904,7 @@ dependencies = [
  "open-compliance-github",
  "open-compliance-github-client",
  "open-compliance-gitlab",
+ "open-compliance-google",
  "open-compliance-google-cloud",
  "open-compliance-google-workspace",
  "open-compliance-hr",

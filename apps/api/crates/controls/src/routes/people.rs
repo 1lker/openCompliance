@@ -5,7 +5,7 @@ use open_compliance_core::limits;
 use open_compliance_core::route_guard::Requirement::{Members, MembersRecordingRefusals};
 use open_compliance_core::route_guard::{self, ANY_MEMBER, ApiRoutes, MANAGE_PROGRAM};
 
-use crate::{devices, offboarding, people_register, training};
+use crate::{devices, offboarding, people_register, people_source, training};
 
 pub(super) fn routes() -> ApiRoutes {
     ApiRoutes::new()
@@ -25,6 +25,26 @@ pub(super) fn routes() -> ApiRoutes {
             "/program/people/{id}/manager",
             route_guard::put(Members(MANAGE_PROGRAM), people_register::set_manager)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/program/people-source",
+            route_guard::get(Members(MANAGE_PROGRAM), people_source::read)
+                .put(Members(MANAGE_PROGRAM), people_source::choose)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/program/people-source/read",
+            route_guard::post(Members(MANAGE_PROGRAM), people_source::read_now)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/program/people-source/accounts",
+            route_guard::get(Members(MANAGE_PROGRAM), people_source::accounts),
+        )
+        .route(
+            "/program/people-source/decisions",
+            route_guard::post(Members(MANAGE_PROGRAM), people_source::decide)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_64K)),
         )
         .route(
             "/program/devices",

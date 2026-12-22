@@ -1,4 +1,4 @@
-//! Snapshot boundary at migration 0576. Every identifier is explicit.
+//! Snapshot boundary at migration 0582. Every identifier is explicit.
 //! A schema change requires review even when the whole table is excluded.
 use super::{Class::*, Field::*, Owner::*, Reason::*, Table};
 
@@ -1696,6 +1696,19 @@ pub(super) const TABLES: &[Table] = &[
             record_count, imported_by_member_id, imported_at, retention_due_at],
         Never(Operational) => [source_sha256],
         Export(Project) => [records],
+    ),
+    table!(people_source_accounts, Export(Workspace),
+        Export(Portable) => [workspace_id, provider, account_id, email, display_name, department,
+            title, state, source_status, guest, start_date, created_on, state_since],
+    ),
+    table!(people_source_decisions, Export(Workspace),
+        Export(Portable) => [workspace_id, id, provider, account_id, decision, left_on,
+            account_state, decided_by_member_id, decided_at],
+    ),
+    table!(people_sources, Export(Workspace),
+        Export(Portable) => [workspace_id, provider, chosen_by_member_id, chosen_at, read_at,
+            attempted_at, failure],
+        Never(Operational) => [connection_generation, next_read_at],
     ),
     table!(personio_check_schedules, Export(Workspace),
         Export(Portable) => [workspace_id, interval_hours, enabled, updated_by_member_id,

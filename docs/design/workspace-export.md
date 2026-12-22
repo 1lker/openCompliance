@@ -89,7 +89,7 @@ A user may have put confidential data inside them.
 ### V1 table inventory
 
 The [field inventory](../../apps/api/crates/audit/src/workspace_export/v1.rs)
-groups columns by treatment at migration 0576. The table below groups
+groups columns by treatment at migration 0582. The table below groups
 tables with the same rule. Installation-level tables stay on the target.
 Every export rule excludes rows belonging to any other workspace.
 Follow both cookie joins to reach `cookie_sites.workspace_id`.
@@ -168,7 +168,7 @@ Center decisions as history without reinstating access or publication.
 | Export · workspace_id | `netlify_runs`, `nonconformities`, `nonconformity_effectiveness_reviews`, `nonconformity_revisions`, `notification_destinations`, `notion_check_schedules`, `notion_runs`, `observations` |
 | Export · workspace_id | `oci_check_schedules`, `oci_runs`, `offboarding_confirmation_documents`, `offboarding_confirmations`, `offboarding_overdue_items`, `offboarding_settings`, `offboarding_systems`, `okta_admin_accounts` |
 | Export · workspace_id | `okta_admin_roster`, `okta_check_schedules`, `okta_roster_decisions`, `okta_runs`, `onepassword_check_schedules`, `onepassword_runs`, `openai_check_schedules`, `openai_runs` |
-| Export · workspace_id | `pagerduty_check_schedules`, `pagerduty_runs`, `people_joins_runs`, `people_joins_screening_imports`, `people_joins_training_imports`, `personio_check_schedules`, `personio_runs`, `policy_acknowledgement_assignments` |
+| Export · workspace_id | `pagerduty_check_schedules`, `pagerduty_runs`, `people_joins_runs`, `people_joins_screening_imports`, `people_joins_training_imports`, `people_source_accounts`, `people_source_decisions`, `people_sources`, `personio_check_schedules`, `personio_runs`, `policy_acknowledgement_assignments` |
 | Export · workspace_id | `policy_acknowledgements`, `policy_audience_group_members`, `policy_audience_groups`, `policy_audience_rules`, `policy_directory_exclusions`, `policy_directory_people`, `policy_directory_person_departures`, `policy_distribution_events` |
 | Export · workspace_id | `policy_distribution_recipient_reopenings`, `policy_distribution_recipients`, `policy_distribution_rounds`, `policy_distribution_settings`, `policy_participants`, `policy_votes`, `posthog_check_schedules`, `posthog_runs` |
 | Export · workspace_id | `processing_activities`, `processing_activity_dpia_risks`, `processing_activity_dpia_screenings`, `processing_activity_dpias`, `processing_activity_exports`, `processing_activity_revision_controls`, `processing_activity_revision_scope_entries`, `processing_activity_revision_vendors` |

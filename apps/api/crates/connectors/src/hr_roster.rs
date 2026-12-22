@@ -7,7 +7,8 @@
 //!
 //! Each HR connector records the roster of every run with [`record`], and a test of another
 //! connector reads it with [`latest`], so it never reads an HR system directly and any later HR
-//! connector serves it.
+//! connector serves it. When an operator chose an identity provider as the source of people,
+//! [`latest`] reads that directory instead ([`crate::people_source`]).
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -19,7 +20,10 @@ use serde::{Deserialize, Serialize};
 use sqlx::{PgConnection, types::Json};
 use utoipa::ToSchema;
 
-use crate::connector_contract::{Observation, Provider};
+use crate::{
+    connector_contract::{Observation, Provider},
+    people_source,
+};
 
 /// Where a person stands in the HR system, as each system's own status maps to it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, ToSchema)]
@@ -169,6 +173,9 @@ pub enum ConflictKind {
     ConflictingEndDate,
     /// At least one source has duplicate records sharing this work email across a multi-source match.
     DuplicateWorkEmail,
+    /// The person's account in the identity provider that is the source of people is suspended or
+    /// deleted, and no operator has said whether they left.
+    UnconfirmedLeaver,
 }
 
 /// One person whose records conflict across connected HR systems and must be reported, not guessed.
@@ -194,6 +201,15 @@ impl PersonConflict {
     /// Plain-English explanation naming `work_email`, each contributing HR source with its status
     /// and dates, and why the records conflict.
     pub fn detail(&self) -> String {
+        if self.kind == ConflictKind::UnconfirmedLeaver {
+            let record = self.records.first();
+            return format!(
+                "{} has an account in {} that is no longer active ({}), and nobody has confirmed whether they left. Confirm it under People, Source, so this person can be judged.",
+                self.work_email,
+                record.map_or("the source of people", |rec| source_name(rec.provider)),
+                record.map_or("unknown", |rec| rec.source_status.as_str()),
+            );
+        }
         let reason = match self.kind {
             ConflictKind::ConflictingStatus => {
                 "has conflicting employment statuses across connected HR sources"
@@ -210,6 +226,7 @@ impl PersonConflict {
             ConflictKind::DuplicateWorkEmail => {
                 "has duplicate records for this work email across connected HR sources"
             }
+            ConflictKind::UnconfirmedLeaver => "has an account that is no longer active",
         };
         let records: Vec<String> = self
             .records
@@ -508,6 +525,9 @@ pub fn source_name(provider: Provider) -> &'static str {
         Provider::Bamboohr => "BambooHR",
         Provider::Deel => "Deel",
         Provider::Personio => "Personio",
+        Provider::GoogleWorkspace => "Google Workspace",
+        Provider::Okta => "Okta",
+        Provider::Entra => "Microsoft Entra ID",
         other => other.as_str(),
     }
 }
@@ -599,6 +619,11 @@ pub fn incomplete_roster_detail(recorded: &Recorded) -> String {
         }
     }
     let source = recorded.source_label();
+    if people_source::is_provider(recorded.provider) {
+        return format!(
+            "{source} is the source of people, and its accounts could not all be read. Open People, Source, to see why, read it again, and run this check again."
+        );
+    }
     format!(
         "The latest people roster, read from {source} on {}, was not read in full, so it lists nobody. Run {source} again once it can read the whole roster, and run this check again.",
         recorded.roster.as_of.format("%-d %b %Y, %H:%M UTC"),
@@ -1318,6 +1343,31 @@ async fn read_active(
     workspace: &str,
     configured: &[Provider],
 ) -> Result<(Latest, Vec<Provider>), sqlx::Error> {
+    // One source of truth: while an identity provider is the source, no HR roster is read.
+    if let Some(source) = people_source::chosen(&mut *connection, workspace).await? {
+        let provider = source.provider();
+        let accounts = people_source::accounts(connection, workspace, provider).await?;
+        let roster = people_source::roster(&source, &accounts);
+        return Ok((Latest::One(Recorded { provider, roster }), vec![provider]));
+    }
+    read_hr(connection, workspace, configured).await
+}
+
+/// The connected or configured HR systems of `workspace`, also while an identity provider is the
+/// source of people and their rosters are not read.
+pub async fn connected_hr_systems(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<Vec<Provider>, sqlx::Error> {
+    let configured = configured_providers_for(workspace);
+    Ok(read_hr(connection, workspace, &configured).await?.1)
+}
+
+async fn read_hr(
+    connection: &mut PgConnection,
+    workspace: &str,
+    configured: &[Provider],
+) -> Result<(Latest, Vec<Provider>), sqlx::Error> {
     let configured_slugs: Vec<String> = configured
         .iter()
         .copied()
@@ -1398,8 +1448,10 @@ async fn read_active(
     Ok((compose(parsed), active))
 }
 
-/// The active HR people roster state for `workspace`, skipping any HR provider disconnected or
-/// fenced by an older `connection_generation` in `connector_inventory`. Returns [`Latest::None`]
+/// The people of `workspace`: those of the identity provider an operator chose as the source
+/// ([`people_source`]), else the active HR people roster state, skipping any HR provider
+/// disconnected or fenced by an older `connection_generation` in `connector_inventory`. Returns
+/// [`Latest::None`]
 /// before any active HR connector has recorded a current-generation roster, and [`Latest::One`]
 /// containing either the single active HR source's roster or a composed multi-HR roster (failing
 /// closed whenever any active connected or configured HR provider has an incomplete roster or has

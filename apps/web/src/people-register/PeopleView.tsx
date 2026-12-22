@@ -1,11 +1,13 @@
 import { useTranslation } from "react-i18next";
-import { translate } from "../i18n/people";
+import { inlineCount, translate } from "../i18n/people";
 import { Button } from "@astryxdesign/core/Button";
 import { useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import AudienceDirectoryDrawer from "../policy-acknowledgements/AudienceDirectoryDrawer";
 import { ApiError } from "../shared/apiError";
 import { Page, ViewTabs } from "../ui/layout";
+import { ActionLink } from "../ui/layout/ActionLink";
+import { Notice } from "../ui/states/Notice";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -17,7 +19,8 @@ import { exportOffboarding } from "./offboardingTransport";
 import OffboardingSetupDrawer from "./OffboardingSetupDrawer";
 import OrgChart from "./OrgChart";
 import PeopleList from "./PeopleList";
-import { leaversPageQuery, peopleKeys, rememberTraining } from "./queries";
+import SourceTab from "./SourceTab";
+import { leaversPageQuery, peopleKeys, peopleSourceQuery, rememberTraining } from "./queries";
 import { isPeopleTab, parsePeopleRoute, peopleHref, peopleSearch, type PeopleRoute, type PeopleTab } from "./route";
 import TrainingCatalogue from "./TrainingCatalogue";
 import TrainingDrawer from "./TrainingDrawer";
@@ -31,6 +34,7 @@ const TABS: readonly { id: PeopleTab; label: string }[] = [
   { id: "org-chart", get label() { return translate("peopleView.organisationChart"); } },
   { id: "trainings", get label() { return translate("peopleView.trainings"); } },
   { id: "leavers", get label() { return translate("peopleView.leavers"); } },
+  { id: "source", get label() { return translate("peopleView.source"); } },
 ];
 
 /**
@@ -66,6 +70,9 @@ export default function PeopleView({
     ...leaversPageQuery(access, { period: route.period, state: route.leaverState, page: route.page }),
     enabled: route.tab === "leavers",
   });
+  // The list says when someone in the source may have left; without an answer it simply says nothing.
+  const source = useQuery({ ...peopleSourceQuery(access), enabled: route.tab === "people" });
+  const toConfirm = source.data?.source?.current ? source.data.source.toConfirm : 0;
   const navigate = (next: Partial<PeopleRoute>, options: NavigateSearchOptions = { replace: true, settled: true }) =>
     onNavigateSearch(peopleSearch({ ...route, ...next }), options);
   const onScopeError = (failure: unknown) => onAccessChange(failure instanceof ApiError ? failure : undefined);
@@ -158,7 +165,9 @@ export default function PeopleView({
         </>
       )}
     >
-      {route.tab === "leavers" ? (
+      {route.tab === "source" ? (
+        <SourceTab access={access} route={route} onNavigate={navigate} onScopeError={onScopeError} />
+      ) : route.tab === "leavers" ? (
         <LeaverList access={access} route={route} onNavigate={navigate} onOpenSetup={() => setSetupOpen(true)}
           onScopeError={onScopeError} />
       ) : route.tab === "trainings" ? (
@@ -169,7 +178,13 @@ export default function PeopleView({
       ) : route.tab === "org-chart" ? (
         <OrgChart access={access} route={route} onNavigate={navigate} onScopeError={onScopeError} />
       ) : (
-        <PeopleList access={access} onScopeError={onScopeError} route={route} onNavigate={navigate} onOpenDirectory={() => setDirectoryOpen(true)} />
+        <>
+          {toConfirm > 0 && (
+            <Notice status="info" title={t("source.mayHaveLeft", { count: toConfirm, value: inlineCount(toConfirm) })}
+              action={<ActionLink href={peopleHref({ tab: "source", accounts: "to_confirm" })} label={t("source.reviewAccounts")} />} />
+          )}
+          <PeopleList access={access} onScopeError={onScopeError} route={route} onNavigate={navigate} onOpenDirectory={() => setDirectoryOpen(true)} />
+        </>
       )}
     </Page>
   );

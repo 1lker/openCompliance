@@ -764,4 +764,165 @@ async fn sync_people_composes_multiple_active_hr_rosters_skips_conflicts_and_fai
     assert_eq!(resolved_sync["updatedCount"], 2, "{resolved_sync}");
     assert_eq!(resolved_sync["hrConflictCount"], 0, "{resolved_sync}");
     assert_eq!(resolved_sync["hrConflicts"], json!([]), "{resolved_sync}");
+
+    // A chosen identity provider replaces the HR systems as the one source of people.
+    const SOURCE: &str = "/api/program/people-source";
+    const DECISIONS: &str = "/api/program/people-source/decisions";
+    let decide = |decision: &str, accounts: Value| {
+        json!({
+            "workspaceId": f.workspace, "memberId": "operator", "provider": "okta",
+            "decision": decision, "accounts": accounts,
+        })
+    };
+    let sync = |request: &str| json!({"workspaceId": f.workspace, "memberId": "operator", "requestId": request});
+    let person = async |account: &str| -> Option<(bool, Option<NaiveDate>)> {
+        sqlx::query_as(
+            "SELECT active, left_on FROM policy_directory_people
+             WHERE workspace_id = $1 AND external_ref = 'okta:' || $2",
+        )
+        .bind(&f.workspace)
+        .bind(account)
+        .fetch_optional(&f.pool)
+        .await
+        .unwrap()
+    };
+    let refused = f
+        .app
+        .clone()
+        .oneshot(
+            Request::put(SOURCE)
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(header::COOKIE, &f.operator)
+                .body(Body::from(
+                    json!({"workspaceId": f.workspace, "memberId": "operator", "provider": "okta"})
+                        .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(refused.status(), StatusCode::CONFLICT, "Okta is not set up");
+    sqlx::query(
+        "INSERT INTO people_sources (workspace_id, provider, chosen_by_member_id, read_at, attempted_at)
+         VALUES ($1, 'okta', 'operator', statement_timestamp(), statement_timestamp())",
+    )
+    .bind(&f.workspace)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO people_source_accounts
+             (workspace_id, provider, account_id, email, display_name, state, source_status, guest)
+         SELECT $1, 'okta', id, id || '@northwind.example', id, 'active', 'ACTIVE', id = 'partner'
+         FROM unnest(ARRAY['ada', 'lin', 'support', 'partner']) AS id",
+    )
+    .bind(&f.workspace)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    let (status, directory_sync) = call(
+        &f.app,
+        &format!("{AUDIENCE}/people/sync"),
+        Some(&f.operator),
+        Some(sync("directory-first")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{directory_sync}");
+    assert_eq!(directory_sync["hrProvider"], "okta", "{directory_sync}");
+    assert_eq!(directory_sync["addedCount"], 2, "{directory_sync}");
+    assert_eq!(
+        person("support").await,
+        None,
+        "a shared mailbox is no person"
+    );
+    assert_eq!(person("partner").await, None, "a guest is no person");
+
+    // A suspended account is a possible leaver: nothing about the person changes until confirmed.
+    sqlx::query(
+        "UPDATE people_source_accounts SET state = 'suspended', source_status = 'SUSPENDED'
+         WHERE workspace_id = $1 AND account_id = 'ada'",
+    )
+    .bind(&f.workspace)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    let (status, suspended_sync) = call(
+        &f.app,
+        &format!("{AUDIENCE}/people/sync"),
+        Some(&f.operator),
+        Some(sync("directory-suspended")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{suspended_sync}");
+    assert_eq!(
+        suspended_sync["hrConflicts"][0]["kind"], "unconfirmed_leaver",
+        "{suspended_sync}"
+    );
+    assert_eq!(person("ada").await, Some((true, None)));
+
+    // Nothing is decided about an account that changed since it was listed, or that is not here.
+    let ada = |state: &str| json!([{"id": "ada", "state": state}]);
+    for (body, expected) in [
+        (decide("left", ada("active")), StatusCode::CONFLICT),
+        (
+            decide("left", json!([{"id": "elsewhere", "state": "active"}])),
+            StatusCode::NOT_FOUND,
+        ),
+        (
+            decide(
+                "left",
+                json!([{"id": "ada", "state": "suspended", "leftOn": today + Days::new(2)}]),
+            ),
+            StatusCode::BAD_REQUEST,
+        ),
+    ] {
+        let (status, answer) = call(&f.app, DECISIONS, Some(&f.operator), Some(body)).await;
+        assert_eq!(status, expected, "{answer}");
+    }
+    assert_eq!(person("ada").await, Some((true, None)));
+
+    let left = decide(
+        "left",
+        json!([{"id": "ada", "state": "suspended", "leftOn": left_day}]),
+    );
+    let (status, answer) = call(&f.app, DECISIONS, Some(&f.operator), Some(left)).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    assert_eq!(answer["source"]["left"], 1, "{answer}");
+    assert_eq!(answer["source"]["toConfirm"], 0, "{answer}");
+    assert_eq!(person("ada").await, Some((false, Some(left_day))));
+
+    // The operator corrects it, and leaves out an account that is no person.
+    let here = decide("here", ada("suspended"));
+    let (status, answer) = call(&f.app, DECISIONS, Some(&f.operator), Some(here)).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    assert_eq!(person("ada").await, Some((true, None)));
+    let left_out = decide("left_out", json!([{"id": "lin", "state": "active"}]));
+    let (status, answer) = call(&f.app, DECISIONS, Some(&f.operator), Some(left_out)).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    assert_eq!(person("lin").await, None);
+
+    // A directory that could not be read is no people list, and the HR system does not stand in.
+    sqlx::query("UPDATE people_sources SET failure = 'refused' WHERE workspace_id = $1")
+        .bind(&f.workspace)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    let (status, failed_sync) = call(
+        &f.app,
+        &format!("{AUDIENCE}/people/sync"),
+        Some(&f.operator),
+        Some(sync("directory-failed")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{failed_sync}");
+    assert!(failed_sync["hrProvider"].is_null(), "{failed_sync}");
+    let (status, answer) = call(
+        &f.app,
+        DECISIONS,
+        Some(&f.operator),
+        Some(decide("here", ada("suspended"))),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{answer}");
 }

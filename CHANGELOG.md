@@ -7,6 +7,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- People can come from Google Workspace, Okta or Microsoft Entra ID. Choose the source under **People**,
+  **Source**; it then replaces the connected HR systems, so there is one source at any time. Accounts that are
+  no person are left out and can be corrected, and a suspended or deleted account is a possible leaver until
+  someone confirms it. The connectors need no new permission
+  ([People from an identity provider](docs/connectors/people-joins-setup.md#people-from-an-identity-provider)). Upgrade applies migration
+  `0582_people_sources`.
 - Access reviews reach the reviewer: an open review is in their My work and work digest, they are told when it is
   assigned to them and when it is overdue, and a finished review asks the program managers who may sign it off.
   Upgrade applies migration `0579_access_review_notices`.

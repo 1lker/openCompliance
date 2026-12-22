@@ -139,6 +139,7 @@ const HR_CONFLICT_KINDS: ReadonlySet<string> = new Set<HrPersonConflictKind>([
   "unmapped_status",
   "conflicting_start_date",
   "conflicting_end_date",
+  "unconfirmed_leaver",
   "duplicate_work_email",
 ]);
 

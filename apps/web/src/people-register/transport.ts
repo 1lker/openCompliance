@@ -38,7 +38,7 @@ export type PeoplePage = {
   sections: PeopleSections;
 };
 
-const SOURCES = ["member", "hr_roster", "manual"] as const satisfies readonly Schemas["PersonSource"][];
+const SOURCES = ["member", "hr_roster", "google_workspace", "okta", "entra", "manual"] as const satisfies readonly Schemas["PersonSource"][];
 const ROLES = ["operator", "reviewer", "tester", "participant"] as const satisfies readonly Schemas["Role"][];
 const SCREENING = ["completed", "pending", "unknown", "not_recorded"] as const satisfies readonly ScreeningState[];
 const STATES = ["complete", "due", "overdue", "excluded"] as const satisfies readonly TrainingState[];
@@ -48,7 +48,7 @@ function isId(value: unknown): value is string {
   return typeof value === "string" && /^[1-9][0-9]{0,18}$/.test(value);
 }
 
-function isNullable<T>(value: unknown, check: (item: unknown) => item is T): boolean {
+export function isNullable<T>(value: unknown, check: (item: unknown) => item is T): boolean {
   return value === null || check(value);
 }
 
@@ -155,7 +155,7 @@ function isMyTraining(value: unknown): value is MyTraining {
 }
 
 /** Sends a request as the signed-in member, in any role, and checks the answer names the same session. */
-async function send(path: string, access: WorkspaceAccess, init: RequestInit = {}): Promise<Record<string, unknown>> {
+export async function send(path: string, access: WorkspaceAccess, init: RequestInit = {}): Promise<Record<string, unknown>> {
   const response = await fetch(path, { ...init, cache: "no-store" });
   const payload: unknown = await response.json().catch(() => undefined);
   if (!response.ok) throw new ApiError(response.status, errorCodeFromPayload(payload), payload);
@@ -167,11 +167,11 @@ async function send(path: string, access: WorkspaceAccess, init: RequestInit = {
   return payload;
 }
 
-function operatorOnly(access: WorkspaceAccess) {
+export function operatorOnly(access: WorkspaceAccess) {
   if (access.role !== "operator") throw new ControlScopeError();
 }
 
-function body(access: WorkspaceAccess, method: "POST" | "PUT", input: object, signal: AbortSignal): RequestInit {
+export function body(access: WorkspaceAccess, method: "POST" | "PUT", input: object, signal: AbortSignal): RequestInit {
   return {
     method,
     headers: { "Content-Type": "application/json" },

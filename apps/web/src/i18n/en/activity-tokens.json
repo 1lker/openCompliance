@@ -595,6 +595,8 @@
     "recovery_code_used": "Signed in with a recovery code",
     "passkey_added": "Passkey added",
     "passkey_removed": "Passkey removed",
+    "people_source_changed": "Source of people changed",
+    "people_source_decided": "Accounts in the source of people reviewed",
     "email_settings_saved": "Email sending set up",
     "email_settings_removed": "Email sending removed",
     "password_reset_requested": "Password reset link requested",
