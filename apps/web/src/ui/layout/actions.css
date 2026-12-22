@@ -16,7 +16,7 @@
 .oc-guide-label {
   display: inline-block;
   max-inline-size: 100%;
-  padding-block: var(--spacing-1-5);
+  padding-block: max(0px, (var(--spacing-6) - 1lh) / 2);
   text-wrap: balance;
 }
 
