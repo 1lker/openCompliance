@@ -92,7 +92,8 @@ test("keeps evidence private until sign-in and opens the real workspace sidebar"
   await expect(await railLink(overviewNavigation, "Home")).toHaveAttribute("aria-current", "page");
   await followRailLink(overviewNavigation, "Evidence");
   await expect(heading("Evidence")).toBeVisible();
-  // The example workspace holds other connectors' checks too; three are its GitHub change approvals.
+  // The first page holds only the newest failed checks of every source, so search for the three change approvals.
+  await page.getByRole("searchbox", { name: "Search checks", exact: true }).fill("Change approval #");
   await expect(checks.getByRole("link", { name: /^Change approval #/ })).toHaveCount(3);
   await checks.getByRole("link", { name: `${checkTitle} ${repository}`, exact: true }).click();
   await page.getByText("Open full record", { exact: true }).click();
