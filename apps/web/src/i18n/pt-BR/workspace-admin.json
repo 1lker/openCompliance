@@ -1710,7 +1710,8 @@
       "training": "Treinamento",
       "mention": "Menção",
       "ad_hoc_task": "Tarefa",
-      "offboarding_overdue": "Desligamento atrasado"
+      "offboarding_overdue": "Desligamento atrasado",
+      "access_review": "Análise de acesso"
     },
     "scope": {
       "mine": "Meus itens",
@@ -1849,6 +1850,10 @@
     "overdueOffboardingItems_one": "{{value}} em atraso",
     "overdueOffboardingItems_other": "{{value}} em atraso",
     "overdueOffboardingItems_many": "{{value}} em atraso",
+    "accessReviewLeft_one": "{{value}} conta restante",
+    "accessReviewLeft_other": "{{value}} contas restantes",
+    "accessReviewLeft_many": "{{value}} contas restantes",
+    "accessReviewReady": "Pronta para assinar",
     "overdueAcknowledgements": "{{value}} em atraso"
   },
   "assistants": {
