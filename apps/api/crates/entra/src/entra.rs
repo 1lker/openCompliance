@@ -319,14 +319,15 @@ const PEOPLE_PAGE_SIZE: &str = "999";
 /// The first year a hire date is believed: Entra ID answers year 1 for one that was cleared.
 const FIRST_HIRE_YEAR: i32 = 1900;
 
-/// Every account of the connected tenant, for the people list.
+/// Every account of the connected tenant, for the people list, read with `client`
+/// ([`schedule::client`]).
 pub async fn directory_people(
+    client: &reqwest::Client,
     config: &Config,
 ) -> Result<Vec<people_source::DirectoryAccount>, people_source::ReadFailure> {
     use people_source::ReadFailure;
     use source::{GRAPH, Graph, SourceError, list_all};
-    let client = schedule::client().map_err(|_| ReadFailure::Unavailable)?;
-    let token = auth::token_raw(&client, &config.tenant_id, &config.credentials)
+    let token = auth::token_raw(client, &config.tenant_id, &config.credentials)
         .await
         .map_err(|error| match error {
             microsoft_graph::auth::AuthError::Unavailable
@@ -334,7 +335,7 @@ pub async fn directory_people(
             _ => ReadFailure::Refused,
         })?;
     let users = list_all(
-        &Graph::new(client, token),
+        &Graph::new(client.clone(), token),
         format!("{GRAPH}/users?$select={PEOPLE_FIELDS}&$top={PEOPLE_PAGE_SIZE}"),
     )
     .await;

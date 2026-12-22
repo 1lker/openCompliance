@@ -117,7 +117,11 @@ impl Directories {
             Provider::Okta => {
                 okta_connector::directory_people(self.okta(workspace).ok_or(missing)?).await
             }
-            Provider::Entra => entra::directory_people(self.entra(workspace).ok_or(missing)?).await,
+            Provider::Entra => {
+                let config = self.entra(workspace).ok_or(missing)?;
+                let client = entra::schedule::client().map_err(|_| ReadFailure::Unavailable)?;
+                entra::directory_people(&client, config).await
+            }
             _ => Err(missing),
         }
     }

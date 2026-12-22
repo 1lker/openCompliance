@@ -236,7 +236,7 @@ export default function SourceTab({
           <Text>{t("source.fromHr", { systems: hrNames })}</Text>
         </Region>
       ) : (
-        <EmptyState variant="first-use"
+        <EmptyState variant="first-use" hint={t("source.noneHint")}
           action={<Button label={t("source.choose")} variant="secondary" onClick={() => setChoosing(true)} />}>
           {t("source.none")}
         </EmptyState>
