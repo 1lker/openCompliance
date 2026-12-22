@@ -15,6 +15,7 @@ import { ApiError, apiErrorCode, isAuthError, isNotFoundError } from "../shared/
 import { codePointLength, trimProgramText } from "../shared/decoders";
 import { TITLE_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
+import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
@@ -234,6 +235,7 @@ export default function SoaSection({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const { t } = useTranslation("incidents-actions-registers");
+  const narrow = useIsNarrow();
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const [entryFilter, setEntryFilter] = useState<EntryFilter>("all");
@@ -842,8 +844,9 @@ export default function SoaSection({
               <TextInput
                 label={t("searchAnnexAControls")}
                 isLabelHidden
-                placeholder={t("searchCodeTitleOrControl")}
+                placeholder={narrow ? t("search") : t("searchCodeTitleOrControl")}
                 type="search"
+                startIcon="search"
                 value={searchTerm}
                 onChange={setSearchTerm}
               />
