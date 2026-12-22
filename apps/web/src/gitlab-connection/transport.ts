@@ -19,6 +19,7 @@ import {
   isStringArray,
   isTimestamp,
 } from "../shared/decoders";
+import { isPersonRef } from "../connector-screen/requests";
 
 type Schemas = components["schemas"];
 
@@ -63,14 +64,6 @@ const VALID_PROJECT_DECISIONS: ReadonlySet<string> = new Set(["undecided", "sele
 
 function isSafeInt(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value);
-}
-
-function isPersonRef(value: unknown): boolean {
-  return isRecord(value)
-    && typeof value.id === "string"
-    && value.id.length > 0
-    && typeof value.displayName === "string"
-    && (value.active === undefined || typeof value.active === "boolean");
 }
 
 function isWarningDays(value: unknown): value is number {
