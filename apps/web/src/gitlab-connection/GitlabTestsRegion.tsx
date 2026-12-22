@@ -10,6 +10,7 @@ import {
   type GitlabRecordedCheck,
   type GitlabRunSummary,
 } from "./transport";
+import { latestScope, timestampMs } from "../connectors/latestScope";
 
 export type GitlabCatalogState = "disabled" | "loading" | "error" | "ready";
 
@@ -42,11 +43,6 @@ const COVERAGE_KINDS: Record<GitlabRecordedCheck["coverage"], Coverage> = {
 
 const COVERAGE_PRIORITY: readonly Coverage[] = ["not_assessed", "partial", "covered"];
 
-function timestampMs(value: string): number {
-  const parsed = Date.parse(value);
-  return Number.isNaN(parsed) ? Number.NEGATIVE_INFINITY : parsed;
-}
-
 function worstResult(results: readonly CheckResult[]): CheckResult {
   for (const candidate of RESULT_PRIORITY) {
     if (results.includes(candidate)) return candidate;
@@ -67,11 +63,6 @@ function primaryCheck(checks: readonly GitlabRecordedCheck[]): GitlabRecordedChe
     if (match) return match;
   }
   return checks[0];
-}
-
-function latestScope(entry: TestCatalogEntry | undefined): TestScopeState | undefined {
-  if (!entry || entry.scopes.length === 0) return undefined;
-  return [...entry.scopes].sort((a, b) => timestampMs(a.checkedAt) - timestampMs(b.checkedAt)).at(-1);
 }
 
 function primaryScope(scopes: readonly TestScopeState[]): TestScopeState | undefined {

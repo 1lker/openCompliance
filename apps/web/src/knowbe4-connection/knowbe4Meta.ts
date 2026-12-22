@@ -1,6 +1,6 @@
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { hasCompleteCollection, resolveRunUnsetSettings } from "../connectors/runCoverage";
-import type { CoverageReason, TestCatalogEntry, TestScopeState } from "../test-catalog/transport";
+import type { CoverageReason, TestCatalogEntry } from "../test-catalog/transport";
 import type { CheckResult } from "../ui/status/CheckResultBadge";
 import type { Coverage } from "../ui/status/CoverageText";
 import {
@@ -9,6 +9,7 @@ import {
   type Knowbe4Connection,
   type Knowbe4Run,
 } from "./transport";
+import { latestScope, timestampMs } from "../connectors/latestScope";
 
 export const KNOWBE4_RULES = [
   {
@@ -145,20 +146,6 @@ export function notEvaluatedReason(connection: Knowbe4Connection, runLabel: stri
     return connectorText("providers.knowbe4.knowbe4ReturnedAnonymizedOrUnidentifiableUserOrEnrolment");
   }
   return connectorText("providers.knowbe4.theLatestRunDidNotReadKnowBe4Training");
-}
-
-function timestampMs(value: string): number {
-  const parsed = Date.parse(value);
-  return Number.isNaN(parsed) ? Number.NEGATIVE_INFINITY : parsed;
-}
-
-function latestScope(entry: TestCatalogEntry | undefined, baseUrl: string | null): TestScopeState | undefined {
-  if (!entry || entry.scopes.length === 0) return undefined;
-  const matching = baseUrl
-    ? entry.scopes.filter((scope) => scope.targetId === baseUrl)
-    : entry.scopes;
-  const scopes = matching.length > 0 ? matching : entry.scopes;
-  return [...scopes].sort((a, b) => timestampMs(a.checkedAt) - timestampMs(b.checkedAt)).at(-1);
 }
 
 export function buildKnowBe4TestRows(

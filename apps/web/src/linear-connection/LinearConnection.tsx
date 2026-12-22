@@ -12,7 +12,7 @@ import { runNeedsSettings, resolveRunOverlappingSettings, resolveRunUnsetSetting
 import { intervalText } from "../connectors/ScheduleDialog";
 import { ApiError } from "../shared/apiError";
 import { reasonText } from "../test-catalog/display";
-import type { CoverageReason, TestCatalogEntry, TestScopeState } from "../test-catalog/transport";
+import type { CoverageReason, TestCatalogEntry } from "../test-catalog/transport";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { ContentStack, Facts, MachineText } from "../ui/layout";
@@ -32,6 +32,7 @@ import {
   type LinearConnection as Connection,
   type LinearRun,
 } from "./transport";
+import { latestScope, timestampMs } from "../connectors/latestScope";
 
 type Load =
   | { kind: "loading" }
@@ -70,20 +71,6 @@ const COVERAGE_KINDS: Record<LinearRun["assessment"]["coverage"], Coverage> = {
   partial: "partial",
   unknown: "not_assessed",
 };
-
-function timestampMs(value: string): number {
-  const parsed = Date.parse(value);
-  return Number.isNaN(parsed) ? Number.NEGATIVE_INFINITY : parsed;
-}
-
-function latestScope(entry: TestCatalogEntry | undefined, organization: string | null): TestScopeState | undefined {
-  if (!entry || entry.scopes.length === 0) return undefined;
-  const matching = organization
-    ? entry.scopes.filter((scope) => scope.targetId === organization)
-    : entry.scopes;
-  const scopes = matching.length > 0 ? matching : entry.scopes;
-  return [...scopes].sort((a, b) => timestampMs(a.checkedAt) - timestampMs(b.checkedAt)).at(-1);
-}
 
 function buildTestRows(
   connection: Connection,

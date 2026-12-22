@@ -49,22 +49,13 @@ import type {
   CsvImportPreviewResult,
   CsvImportPreviewRow,
 } from "./types";
+import { focusFirstInvalid } from "../shared/formFocus";
 
 type CsvField = "sourceName" | "csv";
 type InputMode = "upload" | "paste";
 type PreviewTableRow = { [K in keyof CsvImportPreviewRow]: CsvImportPreviewRow[K] } & { id: string };
 
 const MAX_CSV_BYTES = CONTROL_IMPORT_MAX_BYTES;
-
-function focusFirstInvalid(form: HTMLFormElement | null) {
-  const target = form?.querySelector<HTMLElement>('[aria-invalid="true"]');
-  if (!target) return;
-  if (target.matches("input, textarea, select, button, [tabindex]")) {
-    target.focus();
-  } else {
-    (target.querySelector<HTMLElement>("input:checked, input, textarea, select, button") ?? target).focus();
-  }
-}
 
 const CSV_PREVIEW_ERROR_OVERRIDES: Readonly<Record<string, string>> = {
   import_too_large: "changes.csvOverLimit",

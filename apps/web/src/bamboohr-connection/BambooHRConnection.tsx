@@ -10,7 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { intervalText } from "../connectors/ScheduleDialog";
 import { ApiError } from "../shared/apiError";
-import type { CoverageReason, TestCatalogEntry, TestScopeState } from "../test-catalog/transport";
+import type { CoverageReason, TestCatalogEntry } from "../test-catalog/transport";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { ContentStack, Facts } from "../ui/layout";
@@ -31,6 +31,7 @@ import {
   type BamboohrConnection as Connection,
   type BamboohrRun,
 } from "./transport";
+import { latestScope, timestampMs } from "../connectors/latestScope";
 
 const GOOGLE_LEAVERS_RULE_ID = "google-workspace.leavers-suspended";
 const SLACK_LEAVERS_RULE_ID = "slack.leavers-deactivated";
@@ -79,20 +80,6 @@ const COVERAGE_KINDS: Record<BamboohrRun["assessment"]["coverage"], Coverage> = 
   partial: "partial",
   unknown: "not_assessed",
 };
-
-function timestampMs(value: string): number {
-  const parsed = Date.parse(value);
-  return Number.isNaN(parsed) ? Number.NEGATIVE_INFINITY : parsed;
-}
-
-function latestScope(entry: TestCatalogEntry | undefined, subdomain: string | null): TestScopeState | undefined {
-  if (!entry || entry.scopes.length === 0) return undefined;
-  const matching = subdomain
-    ? entry.scopes.filter((scope) => scope.targetId === subdomain)
-    : entry.scopes;
-  const scopes = matching.length > 0 ? matching : entry.scopes;
-  return [...scopes].sort((a, b) => timestampMs(a.checkedAt) - timestampMs(b.checkedAt)).at(-1);
-}
 
 function buildTestRows(
   connection: Connection,
