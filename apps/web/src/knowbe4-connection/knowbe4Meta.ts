@@ -10,8 +10,6 @@ import {
   type Knowbe4Run,
 } from "./transport";
 
-export const KNOWBE4_MARK = { kind: "connector", id: "knowbe4" } as const;
-
 export const KNOWBE4_RULES = [
   {
     ruleId: TRAINING_COMPLETION_RULE_ID,

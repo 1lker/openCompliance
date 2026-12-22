@@ -10,9 +10,20 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Import from CSV on Risks, Vendors and Assets: each register has a template and reads files of up to 1,000 rows.
   Before anything is saved, a review names each problem by its line and shows which records are already there.
   An import only adds records: one with the same name stays as it is, so the same file can be imported again.
+- Security questionnaires: **Suggest answers** now matches a question to an earlier answer or a policy in force
+  that covers the same topics in other words or another language, shows which topics they share, and says when the
+  answer is in another language than the question. It leaves out an answer that does not say how often, how long,
+  how many or who when the question asks it. It runs on the server and needs no AI. With
+  [AI drafting](docs/ai-drafting.md) on, **Draft with AI** writes the remaining open answers one after another.
+  Every answer still waits for a person's approval.
 - Access reviews reach the reviewer: an open review is in their My work and work digest, they are told when it is
   assigned to them and when it is overdue, and a finished review asks the program managers who may sign it off.
   Upgrade applies migration `0579_access_review_notices`.
+- Access reviews repeat: a review of connected systems or workspace members can start again every month, quarter,
+  half year or year with the same systems and reviewers, and each connected system can have a reviewer of its own.
+  When the accounts of a system cannot be read, no review starts, program managers are told once and the server
+  tries again every hour. A finished review that nobody in the workspace may sign off now says so.
+  Upgrade applies migration `0581_access_review_schedules`.
 - Offboarding: a leaver's record lists the service accounts the person answered for on their end date that still
   worked then. Each stays open, and becomes overdue like any other access, until the account is revoked,
   its token expires or an administrator hands it to another member.

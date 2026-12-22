@@ -23,6 +23,21 @@ pub(super) fn routes(registry: Registry) -> ApiRoutes {
                 .layer(axum::Extension(registry)),
         )
         .route(
+            "/access-reviews/schedules",
+            route_guard::get(
+                Members(MANAGE_PROGRAM),
+                access_reviews::schedule::list_schedules,
+            ),
+        )
+        .route(
+            "/access-reviews/schedules/{id}/stop",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                access_reviews::schedule::stop_schedule,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
             "/access-reviews/{id}",
             route_guard::get(Members(ANY_INTERNAL_MEMBER), access_reviews::read),
         )

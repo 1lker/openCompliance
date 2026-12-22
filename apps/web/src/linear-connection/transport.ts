@@ -25,7 +25,6 @@ export type LinearActor = NonNullable<LinearTicketResult["requester"]>;
 export type LinearStateTransition = LinearTicketResult["transitions"][number];
 export type LinearLinkedPullRequest = LinearTicketResult["linkedPullRequests"][number];
 export type LinearRunFailure = NonNullable<LinearRun["failure"]>;
-export type LinearTicketStanding = LinearTicketResult["standing"];
 
 export const LINEAR_PATH = "/api/connectors/linear";
 export const LINEAR_RULE_ID = "linear.change-and-access-approvals";

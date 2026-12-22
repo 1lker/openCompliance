@@ -100,10 +100,12 @@ pub enum NotificationEventKind {
     AccessReviewAssigned,
     /// An access review passed its due date without its sign-off.
     AccessReviewOverdue,
+    /// A scheduled access review did not start because accounts could not be read.
+    AccessReviewNotStarted,
 }
 
 impl NotificationEventKind {
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 17] = [
         Self::WorkDigest,
         Self::CollectionIncomplete,
         Self::ConnectorAttention,
@@ -120,6 +122,7 @@ impl NotificationEventKind {
         Self::OffboardingOverdue,
         Self::AccessReviewAssigned,
         Self::AccessReviewOverdue,
+        Self::AccessReviewNotStarted,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -140,6 +143,7 @@ impl NotificationEventKind {
             Self::OffboardingOverdue => "offboarding_overdue",
             Self::AccessReviewAssigned => "access_review_assigned",
             Self::AccessReviewOverdue => "access_review_overdue",
+            Self::AccessReviewNotStarted => "access_review_not_started",
         }
     }
 
@@ -161,6 +165,7 @@ impl NotificationEventKind {
             "offboarding_overdue" => Some(Self::OffboardingOverdue),
             "access_review_assigned" => Some(Self::AccessReviewAssigned),
             "access_review_overdue" => Some(Self::AccessReviewOverdue),
+            "access_review_not_started" => Some(Self::AccessReviewNotStarted),
             _ => None,
         }
     }
@@ -175,7 +180,8 @@ impl NotificationEventKind {
             Self::CheckFailed => NotificationCategory::FailedChecks,
             Self::PolicyAcknowledgementReminder
             | Self::OffboardingOverdue
-            | Self::AccessReviewOverdue => NotificationCategory::DueReminders,
+            | Self::AccessReviewOverdue
+            | Self::AccessReviewNotStarted => NotificationCategory::DueReminders,
             Self::PolicyApprovalRequested | Self::ApprovalRequested | Self::ApprovalDecided => {
                 NotificationCategory::Approvals
             }

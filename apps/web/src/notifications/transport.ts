@@ -57,6 +57,7 @@ export const deliveryEvents = [
   "offboarding_overdue",
   "access_review_assigned",
   "access_review_overdue",
+  "access_review_not_started",
   "mention",
   "test",
 ] as const;

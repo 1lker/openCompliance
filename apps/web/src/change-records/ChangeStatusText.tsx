@@ -3,6 +3,7 @@ import { translate } from "../i18n/securityOperations";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
 import { DateText } from "../ui/DateText";
+import { LateFact } from "../ui/layout/RowFacts";
 import { ItemLines } from "../ui/layout";
 import { StatusMark, type StatusForm, type StatusTextSize } from "../ui/status/StatusMark";
 import {
@@ -112,14 +113,14 @@ function awaitsEmergencyReview(record: ChangeRecord): boolean {
 }
 
 /**
- * The follow-up review's clock, beside an awaiting emergency change's status: when the review is due, in primary ink
+ * The follow-up review's clock, beside an awaiting emergency change's status: when the review is due, in red
  * once the server says it is overdue. A review with no due time says so; an overdue one with none needs no more than its
  * status.
  */
 function reviewClock(record: ChangeRecord): ReactNode {
   const dueAt = record.emergencyApprovalDueAt;
   if (record.emergencyApprovalStatus === "overdue") {
-    return dueAt ? <Text as="span" color="primary"><Trans ns="security-operations" i18nKey="changes.wasDue" components={{ date: <DateText value={dueAt} withTime /> }} /></Text> : null;
+    return dueAt ? <LateFact><Trans ns="security-operations" i18nKey="changes.wasDue" components={{ date: <DateText value={dueAt} withTime /> }} /></LateFact> : null;
   }
   if (record.emergencyApprovalStatus === "pending") {
     return dueAt ? <Trans ns="security-operations" i18nKey="changes.due" components={{ date: <DateText value={dueAt} withTime /> }} /> : translate("changes.noDueTime");

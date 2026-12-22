@@ -24,7 +24,6 @@ export type JiraActor = NonNullable<JiraTicketResult["requester"]>;
 export type JiraStatusTransition = JiraTicketResult["transitions"][number];
 export type JiraLinkedPullRequest = JiraTicketResult["linkedPullRequests"][number];
 export type JiraRunFailure = NonNullable<JiraRun["failure"]>;
-export type JiraTicketStanding = JiraTicketResult["standing"];
 export type JiraApprovalRule = components["schemas"]["JiraApprovalRule"];
 export type JiraAuthMode = NonNullable<JiraConnection["authMode"]>;
 

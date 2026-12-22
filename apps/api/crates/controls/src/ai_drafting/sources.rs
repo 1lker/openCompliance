@@ -4,13 +4,16 @@ use open_compliance_core::{
     errors::{database_unavailable, not_found},
     limits,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use utoipa::ToSchema;
 
-#[derive(Serialize, ToSchema)]
+use crate::security_questionnaires::topics;
+
+/// A record a draft was written from.
+#[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
 pub struct DraftingSource {
-    kind: &'static str,
+    kind: String,
     id: String,
     title: String,
     revision: Option<i64>,
@@ -32,7 +35,7 @@ impl Record {
     ) -> Self {
         Self {
             source: DraftingSource {
-                kind,
+                kind: kind.to_owned(),
                 id,
                 title,
                 revision,
@@ -75,17 +78,32 @@ pub(super) async fn policy(
     Ok(records)
 }
 
+/// A policy or library entry that may answer a question, with its rank by words (0: none shared).
+type Candidate = (bool, String, String, i64, String, f32);
+
+/// How much of a policy or entry is about the question, going by the part most like it.
+fn likeness(question: &topics::Topics, title: &str, content: &str) -> f64 {
+    let title = topics::of(title);
+    content
+        .split("\n\n")
+        .map(|part| {
+            let about = topics::of(part).union(&title).copied().collect();
+            topics::likeness(question, &about)
+        })
+        .fold(0.0, f64::max)
+}
+
+/// The records a question is answered from, in any language; none when nothing matches.
 pub(super) async fn answers(
     db: &mut PgConnection,
     workspace: &str,
     question: &str,
 ) -> Result<Vec<Record>, AppError> {
-    // Rank within each collection, so one cannot crowd the other out. Never
-    // search drafts, retired policies, future publications or archived library entries.
-    // A record matches when it shares any meaningful word with the question: a questionnaire
-    // question is a full sentence, and no single record repeats every word of it.
-    type Candidate = (bool, String, String, i64, String);
-    let rows = sqlx::query_as::<_, Candidate>(
+    // Never read drafts, retired policies, future publications or archived library entries.
+    // The words rank records that are equally close, and find them for a question whose topics are
+    // not known: any meaningful word, because a questionnaire question is a full sentence and no
+    // single record repeats every word of it.
+    let rows: Vec<Candidate> = sqlx::query_as(
         "WITH terms AS (
             -- Cast, not to_tsquery: the words are already stemmed, and stemming twice loses some.
             SELECT replace(plainto_tsquery('english',$2)::text,'&','|')::tsquery AS query
@@ -100,33 +118,46 @@ pub(super) async fn answers(
             SELECT false, id, question, revision::bigint, answer, search
             FROM questionnaire_answers
             WHERE workspace_id=$1 AND archived_at IS NULL
-        ), ranked AS (
-            SELECT *, row_number() OVER (PARTITION BY policy ORDER BY
-              ts_rank(search, terms.query) DESC, id) AS position
-            FROM candidates, terms WHERE search @@ terms.query
         )
-        SELECT policy,id::text,title,revision,content FROM ranked
-        WHERE position <= $3 ORDER BY position,policy",
+        SELECT policy, id::text, title, revision, content,
+               CASE WHEN search @@ terms.query THEN ts_rank(search, terms.query) ELSE 0 END
+        FROM candidates, terms ORDER BY id",
     )
     .bind(workspace)
     .bind(question)
-    .bind(limits::DRAFT_MATCHES_PER_COLLECTION)
     .fetch_all(db)
     .await
     .map_err(database_unavailable)?;
-    if rows.is_empty() {
-        return Err(not_found());
-    }
-    Ok(rows
+    let asked = topics::of(question);
+    let mut ranked: Vec<(f64, Candidate)> = rows
         .into_iter()
-        .map(|(policy, id, title, revision, content)| {
-            Record::new(
-                if policy { "policy" } else { "answer" },
-                id,
-                title,
-                Some(revision),
-                content,
-            )
-        })
-        .collect())
+        .map(|row| (likeness(&asked, &row.2, &row.4), row))
+        // A shared word alone says little, so it counts only for a question whose topics are not
+        // known. Otherwise a record that covers none of them stays here and is not sent to the
+        // provider.
+        .filter(|(like, row)| *like > 0.0 || (asked.is_empty() && row.5 > 0.0))
+        .collect();
+    ranked.sort_by(|one, other| {
+        (other.0.total_cmp(&one.0)).then_with(|| other.1.5.total_cmp(&one.1.5))
+    });
+    // The best of each collection, so one cannot crowd the other out.
+    let mut records = Vec::new();
+    for wanted in [false, true] {
+        records.extend(
+            ranked
+                .iter()
+                .filter(|(_, row)| row.0 == wanted)
+                .take(limits::DRAFT_MATCHES_PER_COLLECTION)
+                .map(|(_, (policy, id, title, revision, content, _))| {
+                    Record::new(
+                        if *policy { "policy" } else { "answer" },
+                        id.clone(),
+                        title.clone(),
+                        Some(*revision),
+                        content.clone(),
+                    )
+                }),
+        );
+    }
+    Ok(records)
 }

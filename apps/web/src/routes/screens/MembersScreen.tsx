@@ -5,7 +5,7 @@ import OverviewFallback from "./OverviewFallback";
 
 export default function MembersScreen() {
   const { access, sessionKey, search, verifyingNavigation, overview, onNavigateSearch, onAccessChange } = useWorkspaceRoute();
-  const { memberAddRequest } = useShellActions();
+  const { memberAddRequested, onMemberAddHandled } = useShellActions();
   if (access?.role !== "operator") return <OverviewFallback overview={overview} />;
   return verifyingNavigation
     ? <WorkspacePending view="members" />
@@ -14,7 +14,8 @@ export default function MembersScreen() {
         key={sessionKey}
         access={access}
         search={search}
-        addRequest={memberAddRequest}
+        addRequested={memberAddRequested}
+        onAddHandled={onMemberAddHandled}
         onNavigateSearch={onNavigateSearch}
         onAccessChange={onAccessChange}
       />

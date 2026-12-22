@@ -1,6 +1,9 @@
 //! Live reads run outside the write transaction. No credential or provider response leaves here.
 use super::*;
-use axum::{extract::FromRequestParts, http::request::Parts};
+use axum::{
+    extract::FromRequestParts,
+    http::{Extensions, request::Parts},
+};
 use open_compliance_aws::aws_connector;
 use open_compliance_connectors::{
     ReviewIdentity, connector_contract::Provider, connector_inventory,
@@ -31,13 +34,20 @@ impl FromRequestParts<AppState> for Connections {
     ) -> Result<Self, Self::Rejection> {
         let axum::Extension(registry) =
             axum::Extension::<accounts::Registry>::from_request_parts(parts, state).await?;
-        Ok(Self {
-            inventory: registry(&parts.extensions),
-            google: parts.extensions.get().cloned(),
-            aws: parts.extensions.get().cloned(),
-            okta: parts.extensions.get().cloned(),
-            entra: parts.extensions.get().cloned(),
-        })
+        Ok(Self::of(registry, &parts.extensions))
+    }
+}
+
+impl Connections {
+    /// The connections of a server whose connector configurations are in `extensions`.
+    pub fn of(registry: accounts::Registry, extensions: &Extensions) -> Self {
+        Self {
+            inventory: registry(extensions),
+            google: extensions.get().cloned(),
+            aws: extensions.get().cloned(),
+            okta: extensions.get().cloned(),
+            entra: extensions.get().cloned(),
+        }
     }
 }
 
@@ -266,9 +276,10 @@ impl Snapshot {
         db: &mut PgConnection,
         workspace: &str,
         id: i64,
+        reviewers: &BTreeMap<String, String>,
     ) -> Result<(), AppError> {
         use open_compliance_github::github_tests::linked_people;
-        let mut links = std::collections::BTreeMap::<String, Vec<String>>::new();
+        let mut links = BTreeMap::<String, Vec<String>>::new();
         if self.provider == Provider::Github {
             let settings = crate::test_settings::resolve(db, workspace, &linked_people::PARAMETERS)
                 .await
@@ -290,9 +301,9 @@ impl Snapshot {
         sqlx::query(
             "INSERT INTO access_review_accounts
               (workspace_id, review_id, provider, fetched_at, account, display_name, email,
-               groups, mfa, last_activity, member_id, linked_members)
+               groups, mfa, last_activity, member_id, linked_members, reviewer_member_id)
              SELECT $1, $2, $3, $4, r.account, r.display_name, r.email,
-                    r.roles, r.mfa, r.last_activity, matched.ids[1], matched.ids
+                    r.roles, r.mfa, r.last_activity, matched.ids[1], matched.ids, $7
              FROM jsonb_to_recordset($5) AS r(account text, subject text, display_name text,
                   email text, roles text[], mfa boolean, last_activity timestamptz)
              CROSS JOIN LATERAL (
@@ -318,6 +329,7 @@ impl Snapshot {
         .bind(self.fetched_at)
         .bind(sqlx::types::Json(self.rows))
         .bind(sqlx::types::Json(links))
+        .bind(reviewers.get(self.provider.as_str()))
         .execute(db)
         .await
         .map_err(errors::database_input)?;

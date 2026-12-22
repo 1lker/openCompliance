@@ -124,10 +124,6 @@ export function matchesRating(rating: ThreatRating | undefined, filter: RatingFi
   return true;
 }
 
-export function threatByKey(threats: readonly Threat[], key: string): Threat | undefined {
-  return threats.find((threat) => threat.key === key);
-}
-
 export function VersionStateText({ state, size }: { state: VersionState; size?: StatusTextSize }) {
   const { t } = useTranslation("privacy");
   return state === "open"

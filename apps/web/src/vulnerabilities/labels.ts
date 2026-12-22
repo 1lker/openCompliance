@@ -4,7 +4,6 @@ import { parseInstant } from "../ui/format";
 import type {
   FalsePositiveProposalState,
   ScopeEntryKind,
-  Vulnerability,
   VulnerabilityAcceptanceState,
   VulnerabilityClosedTimeliness,
   VulnerabilityImportRowAction,
@@ -154,17 +153,6 @@ export function historyKindLabel(kind: string): string {
 
 export function formatCvssScore(value: number): string {
   return formatNumber(Number(value.toFixed(1)), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-}
-
-
-export function formatSeveritySummary(
-  vulnerability: Pick<Vulnerability, "severity" | "severityScale" | "cvssScore">,
-): string {
-  const base = severityLabels[vulnerability.severity];
-  if (vulnerability.cvssScore !== null) {
-    return translate("vulnerabilities.scoredSeverity", { severity: base, score: formatCvssScore(vulnerability.cvssScore), scale: severityScaleLabels[vulnerability.severityScale] });
-  }
-  return translate("vulnerabilities.scaledSeverity", { severity: base, scale: severityScaleLabels[vulnerability.severityScale] });
 }
 
 export function formatIsoDatesInText(text: string): string {

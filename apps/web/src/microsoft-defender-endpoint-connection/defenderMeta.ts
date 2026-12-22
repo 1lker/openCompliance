@@ -10,10 +10,7 @@ import type {
   MicrosoftDefenderEndpointConnection,
   MicrosoftDefenderEndpointCredentialSource,
   MicrosoftDefenderEndpointMatchedBy,
-  MicrosoftDefenderEndpointUnmatchedMachine,
 } from "./transport";
-
-export const DEFENDER_MARK = { kind: "connector", id: "microsoft_defender_endpoint" } as const;
 
 export const SENSOR_COVERAGE_RULE_ID = "microsoft-defender-endpoint-sensor-coverage";
 export const DEFENDER_SCOPE = "https://api.securitycenter.microsoft.com/.default";
@@ -22,7 +19,6 @@ export const MACHINE_READ_ALL_PERMISSION = "Machine.Read.All";
 export const VULNERABILITY_READ_ALL_PERMISSION = "Vulnerability.Read.All";
 export const SECURITY_ALERT_READ_ALL_PERMISSION = "SecurityAlert.Read.All";
 export const SECURITY_INCIDENT_READ_ALL_PERMISSION = "SecurityIncident.Read.All";
-export const THREAT_HUNTING_READ_ALL_PERMISSION = "ThreatHunting.Read.All";
 
 export const DEFENDER_API_PERMISSIONS: ReadonlySet<string> = new Set([
   MACHINE_READ_ALL_PERMISSION,
@@ -119,13 +115,6 @@ export function computerDisplayName(computer: Pick<
   "deviceId" | "name" | "serialNumber"
 >): string {
   return computer.name?.trim() || computer.serialNumber?.trim() || computer.deviceId;
-}
-
-export function machineDisplayName(machine: Pick<
-  MicrosoftDefenderEndpointUnmatchedMachine,
-  "machineId" | "computerDnsName"
->): string {
-  return machine.computerDnsName?.trim() || machine.machineId;
 }
 
 /**
