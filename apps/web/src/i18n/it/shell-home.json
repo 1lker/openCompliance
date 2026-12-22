@@ -796,7 +796,12 @@
     "offboardingOverdue": "Uscita in ritardo",
     "accessReviewAssigned": "Riesame degli accessi assegnato",
     "accessReviewOverdue": "Riesame degli accessi in ritardo",
-    "accessReviewNotStarted": "Riesame degli accessi pianificato non avviato"
+    "accessReviewNotStarted": "Riesame degli accessi pianificato non avviato",
+    "auditRequestAsked": "Richiesta di audit",
+    "auditRequestsAdded": "Richieste di audit aggiunte",
+    "auditRequestAnswered": "Risposta a una richiesta di audit",
+    "auditRequestReturned": "Risposta di audit restituita",
+    "auditRequestMessage": "Messaggio su una richiesta di audit"
   },
   "inbox": {
     "selectNotification": "Selezionare una notifica per leggerla qui.",
@@ -1950,7 +1955,12 @@
     "offboarding_overdue": "La procedura di uscita di {{title}} è in ritardo",
     "access_review_assigned": "Riesame degli accessi assegnato a Lei: {{title}}",
     "access_review_overdue": "Riesame degli accessi in ritardo: {{title}}",
-    "access_review_not_started": "Riesame degli accessi pianificato non avviato: {{title}}"
+    "access_review_not_started": "Riesame degli accessi pianificato non avviato: {{title}}",
+    "audit_request_asked": "Un auditor ha richiesto {{title}}",
+    "audit_requests_added": "Un auditor ha aggiunto richieste all’audit {{title}}",
+    "audit_request_answered": "La sua richiesta di audit {{title}} ha ricevuto risposta",
+    "audit_request_returned": "Un auditor ha restituito la risposta a {{title}}",
+    "audit_request_message": "C’è un nuovo messaggio sulla richiesta di audit {{title}}"
   },
   "mention": {
     "control": "{{author}} L’ha menzionata in un commento sul controllo {{title}}.",

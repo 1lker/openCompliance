@@ -8,6 +8,13 @@ export function workKindFilterLabel(kind: WorkKind): string {
     : translate(`myWork.kind.${kind}`);
 }
 
+/** How the API starts the detail of an audit request that is past its first answer, and the text that says so. */
+const AUDIT_REQUEST_STATES = {
+  "Returned · ": "myWork.auditRequestReturned",
+  "Ready to send · ": "myWork.auditRequestReadyToSend",
+  "Answer to review · ": "myWork.auditRequestToReview",
+} as const;
+
 // The setup queue uses stable step IDs, with parent IDs selecting an alternate action.
 function setupKey({ id, parentId }: WorkItem) {
   switch (id) {
@@ -54,6 +61,15 @@ export function generatedDetail(item: WorkItem, detail: string): string {
       const count = Number(left[1]);
       return translate("myWork.accessReviewLeft", { count, value: formatInlineCount(count) });
     }
+  }
+  if (item.kind === "audit_request") {
+    const unassigned = /^(\d+) requests?$/.exec(detail);
+    if (unassigned) {
+      const count = Number(unassigned[1]);
+      return translate("myWork.auditRequestsUnassigned", { count, value: formatInlineCount(count) });
+    }
+    const [prefix, key] = Object.entries(AUDIT_REQUEST_STATES).find(([known]) => detail.startsWith(known)) ?? [];
+    return prefix && key ? translate(key, { engagement: detail.slice(prefix.length) }) : detail;
   }
   if (item.kind !== "setup_step") return detail;
   const key = setupKey(item);

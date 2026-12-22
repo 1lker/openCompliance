@@ -1679,7 +1679,8 @@
       "mention": "Mention",
       "ad_hoc_task": "Task",
       "offboarding_overdue": "Overdue offboarding",
-      "access_review": "Access review"
+      "access_review": "Access review",
+      "audit_request": "Audit request"
     },
     "scope": {
       "mine": "Mine",
@@ -1818,7 +1819,12 @@
     "accessReviewLeft_other": "{{value}} accounts left",
     "accessReviewReady": "Ready to sign off",
     "accessReviewNoSigner": "Needs another manager to sign off",
-    "overdueAcknowledgements": "{{value}} overdue"
+    "overdueAcknowledgements": "{{value}} overdue",
+    "auditRequestsUnassigned_one": "{{value}} request to assign",
+    "auditRequestsUnassigned_other": "{{value}} requests to assign",
+    "auditRequestReturned": "Returned · {{engagement}}",
+    "auditRequestReadyToSend": "Ready to send · {{engagement}}",
+    "auditRequestToReview": "Answer to review · {{engagement}}"
   },
   "assistants": {
     "permission": {
