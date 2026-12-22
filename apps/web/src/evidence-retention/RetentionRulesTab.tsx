@@ -20,11 +20,14 @@ function UpdatedBy({ person, access }: { person: NonNullable<RetentionRuleSummar
 export function RetentionRulesTab({
   access,
   overview,
+  countText,
   isFetching,
   onConfigure,
 }: {
   access: WorkspaceAccess;
   overview: RetentionOverviewResponse;
+  /** How many classes there are and how many have a rule. */
+  countText?: string;
   isFetching: boolean;
   onConfigure: (rule: RetentionRuleSummary) => void;
 }) {
@@ -34,13 +37,13 @@ export function RetentionRulesTab({
   return (
     <ContentStack aria-busy={isFetching}>
       <InlineFacts
-        items={lastRun
+        items={[...(lastRun
           ? [
             <Trans ns="workspace-admin" i18nKey="retention.rules.lastRun" components={{ date: <DateText value={lastRun.completedAt} withTime /> }} />,
             t("retention.rules.deleted", { value: formatNumber(lastRun.deletedCount) }),
             t("retention.rules.held", { value: formatNumber(lastRun.heldCount) }),
           ]
-          : [t("retention.rules.never")]}
+          : [t("retention.rules.never")]), countText]}
       />
       <Rows aria-label={t("retention.rules.classes")}>
         {overview.rules.map((rule) => {

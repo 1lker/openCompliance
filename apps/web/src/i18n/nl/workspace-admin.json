@@ -1708,7 +1708,19 @@
       "upload_evidence": "Bewijs uploaden",
       "record_report": "Oorspronkelijk rapport vastleggen",
       "record_retest": "Hertest vastleggen",
-      "assign_remediation": "Herstel toewijzen"
+      "assign_remediation": "Herstel toewijzen",
+      "review_control": "Maatregel beoordelen",
+      "open_check": "Controle openen",
+      "review_audit": "Beoordeling voortzetten",
+      "record_vendor_review": "Leverancier beoordelen",
+      "review_policy": "Beleid beoordelen",
+      "assign_owner": "Eigenaar toewijzen",
+      "open_connection": "Verbinding controleren",
+      "verify_fix": "Oplossing verifiëren",
+      "open_corrective_action": "Corrigerende maatregel openen",
+      "respond": "Reageren",
+      "send_reminders": "Herinneringen sturen",
+      "review_access": "Toegang beoordelen"
     },
     "scheduled": {
       "management_review": "Geplande directiebeoordeling",
@@ -1824,7 +1836,23 @@
     "auditRequestsUnassigned_other": "{{value}} verzoeken toe te wijzen",
     "auditRequestReturned": "Teruggestuurd · {{engagement}}",
     "auditRequestReadyToSend": "Klaar om te verzenden · {{engagement}}",
-    "auditRequestToReview": "Antwoord te beoordelen · {{engagement}}"
+    "auditRequestToReview": "Antwoord te beoordelen · {{engagement}}",
+    "start": {
+      "openAudit": "Opdracht openen",
+      "waiting": "Wacht op u",
+      "answered": "Beantwoord, om te accepteren of terug te sturen",
+      "moreAnswers": "Nog {{value}} beantwoorde verzoeken",
+      "nothingWaits": "In deze opdracht wacht niets op u.",
+      "lastTested": "Laatst getest <date/>",
+      "fixOwner": "Eigenaar van de oplossing: {{name}}",
+      "reports": "Rapporten",
+      "things_one": "Er wacht {{value}} taak op u.",
+      "things_other": "Er wachten {{value}} taken op u.",
+      "retest": "1 bevinding wacht op uw hertest.",
+      "report": "1 bevinding wacht op uw rapport.",
+      "latestReport": "Laatste rapport",
+      "scope": "Reikwijdte: {{text}}"
+    }
   },
   "assistants": {
     "permission": {

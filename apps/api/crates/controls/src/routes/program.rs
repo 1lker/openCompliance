@@ -174,6 +174,28 @@ pub(super) fn routes() -> ApiRoutes {
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_64K)),
         )
         .route(
+            "/program/risks/import/preview",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                control_register::program_risks::import::preview,
+            )
+            .layer(DefaultBodyLimit::disable())
+            .layer(axum::middleware::from_fn(
+                control_register::starter_controls::import::limit_body,
+            )),
+        )
+        .route(
+            "/program/risks/import/apply",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                control_register::program_risks::import::apply,
+            )
+            .layer(DefaultBodyLimit::disable())
+            .layer(axum::middleware::from_fn(
+                control_register::starter_controls::import::limit_body,
+            )),
+        )
+        .route(
             "/program/risks/ratings",
             route_guard::get(
                 Members(MANAGE_PROGRAM),

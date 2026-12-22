@@ -312,17 +312,6 @@ impl FakeJamfPro {
         self.inner.lock().unwrap().token_status = status;
     }
 
-    /// Expires the current token on the Nth inventory request (1-based) so the next request
-    /// receives HTTP 401 and forces an OAuth2 token refresh.
-    pub fn expire_token_on_inventory_hit(&self, hit: usize) {
-        self.inner.lock().unwrap().expire_on_inventory_hit = Some(hit);
-    }
-
-    /// Causes every inventory request to return HTTP 401 even after token refresh.
-    pub fn reject_all_inventory_tokens(&self) {
-        self.inner.lock().unwrap().always_reject_inventory_auth = true;
-    }
-
     pub fn token_hits(&self) -> usize {
         self.inner.lock().unwrap().token_hits
     }

@@ -193,11 +193,6 @@ pub async fn cli_token_for_scope(
         .map_err(|_| AuthError::Unavailable)
 }
 
-/// The Azure CLI's token for the tenant, from the signed-in CLI on this host.
-pub async fn cli_token(program: &str, tenant: &str) -> Result<String, AuthError> {
-    cli_token_for_scope(program, tenant, ARM_SCOPE).await
-}
-
 /// A fresh bearer token for the configured identity and OAuth 2.0 scope.
 pub async fn token_for_scope(
     client: &reqwest::Client,

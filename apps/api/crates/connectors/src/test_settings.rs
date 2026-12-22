@@ -392,11 +392,6 @@ pub fn parse_override_entry(value: &str) -> Option<(String, NaiveDate)> {
     Some((key.to_ascii_lowercase(), date))
 }
 
-/// Whether `value` is a valid lifecycle support-date override entry (`<key>=<YYYY-MM-DD>`).
-pub fn valid_override_entry(value: &str) -> bool {
-    parse_override_entry(value).is_some()
-}
-
 fn valid_override_list(names: &[String]) -> bool {
     let mut seen = BTreeMap::new();
     for name in names {
@@ -434,12 +429,6 @@ pub fn parse_currency_override_entry(
         }
     }
     Some((key.to_ascii_lowercase(), currency))
-}
-
-/// Whether `value` is a valid ISM-1407 release-currency override entry
-/// (`<key>=<latest|previous|older>`).
-pub fn valid_currency_override_entry(value: &str) -> bool {
-    parse_currency_override_entry(value).is_some()
 }
 
 fn valid_currency_override_list(names: &[String]) -> bool {

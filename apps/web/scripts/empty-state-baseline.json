@@ -61,7 +61,6 @@
   "gitlab-connection/GitlabTestsRegion.tsx providers.gitlab.noResultYetSelectProjectsBelowTheNext": 1,
   "google-cloud/GoogleCloudConnection.tsx providers.common.noRunYet": 1,
   "google-workspace/GoogleWorkspaceConnector.tsx providers.common.noRunYet": 1,
-  "home/HomeSummary.tsx home.noTestHasRunYet": 1,
   "hr-roster/HrRosterRegion.tsx hrRosterRegion.firstRead": 1,
   "incidents/IncidentExercise.tsx noRestoreProofYet": 1,
   "incidents/IncidentExercise.tsx noResultYet": 1,

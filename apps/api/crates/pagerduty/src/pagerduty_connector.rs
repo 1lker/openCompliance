@@ -349,27 +349,6 @@ impl Config {
         })
     }
 
-    /// A Read-only API key fixture connector with custom retry backoff for fast rate-limit tests.
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn fixture_api_key_with_backoff(
-        workspace: &str,
-        region: Region,
-        subdomain: Option<&str>,
-        api_origin: Url,
-        api_key_file: PathBuf,
-        backoff_unit: Duration,
-    ) -> Arc<Self> {
-        Arc::new(Self {
-            workspace: workspace.to_owned(),
-            region,
-            subdomain: subdomain.map(str::to_owned),
-            credentials: Credentials::ApiKey { file: api_key_file },
-            client: PagerdutyClient::new(api_origin.clone(), api_origin)
-                .unwrap()
-                .with_backoff_unit(backoff_unit),
-        })
-    }
-
     /// A Scoped OAuth connector served from local synthetic HTTP origins in tests.
     #[cfg(any(test, feature = "test-support"))]
     pub fn fixture_oauth(
