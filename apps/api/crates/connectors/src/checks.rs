@@ -612,17 +612,31 @@ async fn read_scoped(
 /// Evidence count the latest live result across those scopes. Retention
 /// maintains these pointers independently of the webhook watermark. A test the
 /// workspace does not follow (`test_rule_needed`: its active frameworks do not
-/// need it) has no current result.
-fn latest_runs() -> &'static str {
-    "latest_run AS MATERIALIZED (
+/// need it) has no current result, and neither has a pass whose source a member disconnected
+/// ([`source_disconnected_at`]): nothing can confirm it any more. A reviewer (`$2`) reads the
+/// results shared with them whatever the connection.
+fn latest_runs() -> String {
+    let disconnected = source_disconnected_at("$1", "head.provider", "statement_timestamp()");
+    format!(
+        "latest_run AS MATERIALIZED (
          SELECT head.check_id FROM (
              SELECT DISTINCT ON (provider, rule_id, target_id) provider, rule_id, check_id
              FROM live_connector_heads
              WHERE workspace_id = $1
              ORDER BY provider, rule_id, target_id, checked_at DESC, check_id DESC
          ) head
+         JOIN checks run ON (run.workspace_id, run.id) = ($1, head.check_id)
          WHERE test_rule_needed($1, head.provider, head.rule_id)
+           AND NOT ($2::text IS NULL AND run.status = 'passed' AND {disconnected})
      )"
+    )
+}
+
+/// SQL: whether a member had disconnected `provider` of workspace `workspace` by `at` (all
+/// expressions). A pass read from a connected source does not outlive the connection: nothing can
+/// confirm it any more. False without a provider, as for a rule a script reports.
+pub fn source_disconnected_at(workspace: &str, provider: &str, at: &str) -> String {
+    format!("COALESCE(connector_disconnected_at({workspace}, {provider}) <= {at}, FALSE)")
 }
 
 /// SQL condition: the check is the current result of what it checked. A connector check is one
@@ -630,7 +644,7 @@ fn latest_runs() -> &'static str {
 /// is current, the way the Tests screen reads a test's result; a later run replaces it whether
 /// or not the caller may read that run. A check with no connector record (self-reported
 /// evidence, including every custom report) and an imported Prowler finding
-/// are always current. Expects `checks`, its left-joined `record` and the
+/// are always current; a pass of a disconnected source is not. Expects `checks`, its left-joined `record` and the
 /// [`latest_runs`] expression in the query's `WITH`.
 fn current_check() -> &'static str {
     "(record.check_id IS NULL OR record.target_id LIKE 'prowler:%'

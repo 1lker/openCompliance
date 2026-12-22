@@ -22,6 +22,7 @@ import {
 import { Pager } from "../ui/states";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { CONNECTOR_HEALTH_FORMS } from "../ui/status/ConnectorHealthText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
 import { sourceLabel } from "./conditions";
@@ -98,6 +99,11 @@ function subjectCount(affected: number, total: number) {
 /** Where the results come from: the connected source a test judges, or the workspace's own script. */
 function sourceFact({ rule }: CustomCatalogEntry): string {
   return isConnectedTest(rule) ? sourceLabel(rule.conditions.source) : translate("rules.selfReported");
+}
+
+/** Why a test on connected data is disabled, or its last result stays old: its source is not connected. */
+function connectionFact({ state }: CustomCatalogEntry): string | undefined {
+  return state === "source_disconnected" ? CONNECTOR_HEALTH_FORMS.not_configured.label : undefined;
 }
 
 /** The identifier a script sends results to. A test on connected data is named from its title, so its row leaves it out. */
@@ -200,11 +206,13 @@ export default function CustomRules({
   // over its identifier, that it is self-reported and how many subjects have that result, with whether it reported
   // in the end slot of that line.
   // A place exists only while a row can fill it: a test on connected data has no identifier to send results to and no
-  // subjects to count.
+  // subjects to count, and a source is named not connected only where one is.
   const hasScripts = page?.rules.some(({ rule }) => !isConnectedTest(rule)) ?? false;
+  const hasDisconnected = page?.rules.some((entry) => connectionFact(entry) !== undefined) ?? false;
   const factHeaders = [
     ...(hasScripts ? [{ key: "id", label: t("rules.identifier") }] : []),
     { key: "source", label: t("rules.source") },
+    ...(hasDisconnected ? [{ key: "connection", label: t("customTests.connection") }] : []),
     ...(hasScripts ? [{ key: "subjects", label: t("rules.subject") }] : []),
     { key: "report", label: t("customTests.lastResult") },
   ];
@@ -221,6 +229,7 @@ export default function CustomRules({
             items={[
               identifierFact(entry),
               sourceFact(entry),
+              connectionFact(entry),
               subjectsFact(entry),
             ]}
           />
@@ -229,6 +238,7 @@ export default function CustomRules({
         columns={[
           ...(hasScripts ? [{ key: "id", size: "reference" as const, content: identifierFact(entry) }] : []),
           { key: "source", size: "date", content: sourceFact(entry) },
+          ...(hasDisconnected ? [{ key: "connection", size: "person" as const, content: connectionFact(entry) }] : []),
           ...(hasScripts ? [{ key: "subjects", size: "short" as const, content: subjectsFact(entry) }] : []),
           { key: "report", size: "time", content: <ReportFact entry={entry} /> },
         ]}

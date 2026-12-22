@@ -21,7 +21,7 @@ pub struct WorkspaceStatus {
 #[utoipa::path(
     get, path = "/api/v1/status", operation_id = "getWorkspaceStatus",
     responses(
-        (status = 200, description = "How many of the token's workspace's current checks (the latest run of each rule on each target and every self-reported check) have each result, and when the latest was checked. Recorded in Activity under the token's name", body = WorkspaceStatus),
+        (status = 200, description = "How many of the token's workspace's current checks (the latest run of each rule on each target, without a pass whose source is disconnected, and every self-reported check) have each result, and when the latest was checked. Recorded in Activity under the token's name", body = WorkspaceStatus),
         (status = 404, description = "Token routes are unavailable in public demo mode", body = ApiError),
         (status = 500, description = "Status could not be read", body = ApiError)
     )

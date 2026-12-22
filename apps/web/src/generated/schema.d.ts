@@ -58089,7 +58089,7 @@ export interface operations {
                 provider?: string;
                 /** @description Repository or target name to keep, ignoring case and surrounding whitespace. */
                 repository?: string;
-                /** @description true keeps only current checks, which the overview totals count: the latest run of each rule on each target and every self-reported check. Absent or false keeps earlier runs too. */
+                /** @description true keeps only current checks, which the overview totals count: the latest run of each rule on each target, without a pass whose source is disconnected, and every self-reported check. Absent or false keeps earlier runs too. */
                 current?: boolean;
                 /** @description Group by failed, insufficient_evidence, passed, then not_applicable and include filtered resultCounts. Defaults to false. */
                 groupByResult?: boolean;
@@ -96259,7 +96259,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Totals for the authorized current checks (the latest run of each rule on each target and every self-reported check), up to five recent check summaries, and the nearest open audit engagement milestone */
+            /** @description Totals for the authorized current checks (the latest run of each rule on each target, without a pass whose source is disconnected, and every self-reported check), up to five recent check summaries, and the nearest open audit engagement milestone */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -120831,7 +120831,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description How many of the token's workspace's current checks (the latest run of each rule on each target and every self-reported check) have each result, and when the latest was checked. Recorded in Activity under the token's name */
+            /** @description How many of the token's workspace's current checks (the latest run of each rule on each target, without a pass whose source is disconnected, and every self-reported check) have each result, and when the latest was checked. Recorded in Activity under the token's name */
             200: {
                 headers: {
                     [name: string]: unknown;

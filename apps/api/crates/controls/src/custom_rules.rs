@@ -33,7 +33,7 @@ use utoipa::{
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    checks::{CheckStatus, ResultCoverage, TASK_OPEN},
+    checks::{CheckStatus, ResultCoverage, TASK_OPEN, source_disconnected_at},
     control_register::{PAGE_SIZE, TEXT_MAX, TITLE_MAX},
     custom_tests::conditions::Conditions,
     errors::{conflict, database_input, database_unavailable, invalid_code, not_found},
@@ -118,13 +118,6 @@ pub fn reported_at(latest: &str, cadence_hours: &str, at: &str) -> String {
     format!(
         "({latest} IS NOT NULL AND EXTRACT(EPOCH FROM {at} - {latest}) <= {cadence_hours} * 3600.0)"
     )
-}
-
-/// SQL: whether a member had disconnected `provider` of workspace `workspace` by `at` (all
-/// expressions). A pass of a test on connected data does not outlive its source: nothing can
-/// confirm it any more. False without a provider, as for a rule a script reports.
-pub fn source_disconnected_at(workspace: &str, provider: &str, at: &str) -> String {
-    format!("COALESCE(connector_disconnected_at({workspace}, {provider}) <= {at}, FALSE)")
 }
 
 /// SQL: whether the check `check` of workspace `workspace` (column expressions) is a custom rule's

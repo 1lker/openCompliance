@@ -356,6 +356,31 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
         assert_eq!(current["checks"].as_array().unwrap().len(), 8);
         assert_eq!(totals["total"], current["checks"].as_array().unwrap().len());
         assert_eq!(totals["passed"], passed);
+
+        // Once its source is disconnected a pass is no longer current; a failure stays.
+        sqlx::query(
+            "INSERT INTO connector_inventory (workspace_id, provider, resources,
+                 updated_by_member_id, disconnected_by_member_id, disconnected_at)
+             SELECT $1, 'github', '{fixture/api}', id, id, now()
+             FROM members WHERE workspace_id = $1 ORDER BY id LIMIT 1",
+        )
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let kept = if winner == "run-b" { 7 } else { 8 };
+        let current = get(&app, "/api/check-summaries?current=true", Some(&operator))
+            .await
+            .1;
+        let totals = get(&app, "/api/overview", Some(&operator)).await.1;
+        assert_eq!(current["checks"].as_array().unwrap().len(), kept);
+        assert_eq!(totals["total"], kept);
+        assert_eq!(totals["passed"], 2);
+        sqlx::query("DELETE FROM connector_inventory WHERE workspace_id = $1")
+            .bind(&workspace)
+            .execute(&pool)
+            .await
+            .unwrap();
     }
 
     let finding = json!({"unit":"consoleUser","failing":1,"total":2,"itemLabels":["alex"]});

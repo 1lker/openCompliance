@@ -20,7 +20,7 @@ use utoipa::ToSchema;
 use crate::{
     ApiError, AppError, AppState,
     access::{self, Member},
-    checks::{CheckStatus, ResultCoverage},
+    checks::{CheckStatus, ResultCoverage, source_disconnected_at},
     control_register::{LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, PAGE_SIZE},
     errors,
     limits::TITLE_MAX,
@@ -29,7 +29,7 @@ use crate::{
     test_owners::{TestOwner, custom_test_owners},
 };
 use open_compliance_controls::custom_rules::{
-    CustomRuleDefinition, definition_columns, reported_at, source_disconnected_at, valid_rule_id,
+    CustomRuleDefinition, definition_columns, reported_at, valid_rule_id,
 };
 use open_compliance_controls::custom_tests::{
     conditions::Conditions, evaluate::Evaluation, source::Source,
