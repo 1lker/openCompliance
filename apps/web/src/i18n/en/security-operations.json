@@ -449,6 +449,7 @@
       "github-dependabot-medium-low-within-sla@1": "Less severe flaws can build up across packages and become harder to fix together.",
       "github-code-scanning-critical-high-within-sla@1": "A serious flaw left in the code can expose users long after the team learns about it.",
       "github-secret-alerts-resolved@1": "An exposed key may still give someone access while the alert goes unresolved.",
+      "github-secret-alerts-resolved@2": "An exposed key may still give someone access while the alert goes unresolved.",
       "github-repository-visibility-approved@1": "A visibility change can publish private code and its entire history by mistake.",
       "github-org-owners-approved@1": "An unexpected owner can change access to every repository in the organization.",
       "github-accounts-linked-to-current-people@1": "Accounts left behind when people leave can still give outsiders access to private code.",

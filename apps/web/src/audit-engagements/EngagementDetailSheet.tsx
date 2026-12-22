@@ -62,7 +62,6 @@ import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { Region } from "../ui/Region";
 import { useEngagementProcessingExportsQuery } from "../processing-activities/queries";
 import { DispositionText } from "../ui/status/DispositionText";
-import { StatusMark } from "../ui/status/StatusMark";
 import { meets } from "../workspace-session/capabilities";
 import OneTimeCodeDialog from "../members/OneTimeCodeDialog";
 import type { OneTimeCode } from "../members/transport";
@@ -78,13 +77,14 @@ import ControlInspectDrawer from "./ControlInspectDrawer";
 import { EngagementCommandDialogs, reasonDescription, type EngagementDialog } from "./EngagementCommandDialogs";
 import EngagementContinuity from "./EngagementContinuity";
 import EngagementPlan from "./EngagementPlan";
+import type { PhaseKind } from "./phasesTransport";
 import EngagementPopulations from "./EngagementPopulations";
 import EngagementRequests from "./EngagementRequests";
 import { EngagementFeedbackSection } from "./EngagementFeedbackSection";
 import EngagementGitHubWindow from "./EngagementGitHubWindow";
 import EngagementProcessingExports from "./EngagementProcessingExports";
 import { AccessWindowText } from "./EngagementList";
-import { EngagementReviewSummary } from "./EngagementReviewSummary";
+import { EngagementOutcome, type OpenPoint } from "./EngagementOutcome";
 import { EngagementRecordSkeleton } from "./EngagementsSkeleton";
 import { EngagementLifecycleState, EngagementPeriodState } from "./EngagementStates";
 import { EngagementTeamSection } from "./EngagementTeamSection";
@@ -185,6 +185,15 @@ function hasAnyOpenDialog(): boolean {
     isDialogElementOpen(dialog),
   );
 }
+
+/** The tab that holds the work of a phase; the report is written outside Open Compliance. */
+const PHASE_SECTIONS: Partial<Record<PhaseKind, EngagementSectionId>> = {
+  planning: "team",
+  observation: "samples",
+  evidence: "requests",
+  fieldwork: "evidence",
+  follow_ups: "feedback",
+};
 
 function RequestCount({ access, id }: { access: WorkspaceAccess; id: string }) {
   const list = useQuery({
@@ -1179,7 +1188,7 @@ export function EngagementDetailSheet({
 
   const facts = (
     <Facts placement="page">
-      <MetadataListItem label={auditT("auditType")} icon={<Icon icon="oc:audits" size="sm" color="secondary" />}>
+      <MetadataListItem label={auditT("auditType")}>
         {isAuditTypeStated(engagement.assuranceType)
           ? <Text>{assuranceLabel(engagement.assuranceType)}</Text>
           : operator && !locked
@@ -1194,21 +1203,21 @@ export function EngagementDetailSheet({
             : <Text color="secondary">{auditT("notSet")}</Text>}
       </MetadataListItem>
       {engagement.asOfOn ? (
-        <MetadataListItem label={auditT("asOfUTC")} icon={<Icon icon="oc:factDate" size="sm" color="secondary" />}>
+        <MetadataListItem label={auditT("asOfUTC")}>
           <DateText value={engagement.asOfOn} />
         </MetadataListItem>
       ) : (
-        <MetadataListItem label={auditT("periodUTC")} icon={<Icon icon="oc:factDate" size="sm" color="secondary" />}>
+        <MetadataListItem label={auditT("periodUTC")}>
           <Text hasTabularNumbers>
             <DateText value={engagement.periodFrom} /> – <DateText value={dayBefore(engagement.periodUntil)} />
           </Text>
         </MetadataListItem>
       )}
-      <MetadataListItem label={auditT("access")} icon={<Icon icon="oc:locked" size="sm" color="secondary" />}>
+      <MetadataListItem label={auditT("access")}>
         <Text hasTabularNumbers><AccessWindowText engagement={engagement} /></Text>
       </MetadataListItem>
       {engagement.frameworkPack && (
-        <MetadataListItem label={auditT("framework")} icon={<Icon icon="oc:frameworks" size="sm" color="secondary" />}>
+        <MetadataListItem label={auditT("framework")}>
           <TightStack>
             <Mark kind="framework" id={engagement.frameworkPack.framework} inline>
               <Text>{auditT("valueEditionEdition", { value: frameworkName(engagement.frameworkPack), edition: engagement.frameworkPack.edition })}</Text>
@@ -1223,8 +1232,16 @@ export function EngagementDetailSheet({
         </MetadataListItem>
       )}
       {engagement.auditorFirm && (
-        <MetadataListItem label={auditT("auditorFirm")} icon={<Icon icon="oc:workspace" size="sm" color="secondary" />}>
+        <MetadataListItem label={auditT("auditorFirm")}>
           <Text>{engagement.auditorFirm}</Text>
+        </MetadataListItem>
+      )}
+      <MetadataListItem label={auditT("auditOpinion")}>
+        <Text>{opinionFact()}</Text>
+      </MetadataListItem>
+      {restrictedClasses.length > 0 && (
+        <MetadataListItem label={auditT("exportRestrictions")}>
+          <Text>{auditT("redactedOnly", { types: restrictedClasses.map(restrictedExportClassLabel).join(", ") })}</Text>
         </MetadataListItem>
       )}
     </Facts>
@@ -1748,13 +1765,38 @@ export function EngagementDetailSheet({
         : undefined;
   const hasAnyIncludedRecords = selectedEvidenceCount > 0 || hasGovernancePinned || hasGovernanceRecords;
 
-  const overviewBlockers: readonly {
-    id: string;
-    form: "attention" | "progress" | "on";
-    label: string;
-    detail: string;
-    section?: EngagementSectionId;
-  }[] = [
+  const unanswered: OpenPoint[] = !locked && !accessScheduled && unansweredFollowUpCount > 0
+    ? [{
+      id: "open-follow-ups",
+      form: "attention" as const,
+      label: translate("counts.openFollowUpWaitingOnOperator", { count: unansweredFollowUpCount, value: inlineCount(unansweredFollowUpCount) }),
+      detail: operator
+        ? auditT("reviewerQuestionsWaitingForYourResponse")
+        : auditT("questionsWaitingForAnOperatorResponse"),
+      section: hasFeedbackSection ? ("feedback" as const) : undefined,
+    }]
+    : [];
+  const answered: OpenPoint[] = !locked && !accessScheduled && answeredFollowUpCount > 0
+    ? [{
+      id: "answered-follow-ups",
+      form: operator ? ("progress" as const) : ("attention" as const),
+      label: translate("counts.answeredFollowUp", { count: answeredFollowUpCount, value: inlineCount(answeredFollowUpCount) }),
+      detail: operator
+        ? auditT("respondedWaitingOnReviewerVerification")
+        : auditT("operatorRespondedReviewAndResolve"),
+      section: hasFeedbackSection ? ("feedback" as const) : undefined,
+    }]
+    : [];
+  /** What stops a release or keeps the audit team out, before any other open point. */
+  const blockers: readonly OpenPoint[] = [
+    ...(accessEnded && operator && waitingForReviewCount > 0
+      ? [{
+        id: "access-ended",
+        form: "attention" as const,
+        label: auditT("reviewerAccessEnded"),
+        detail: auditT("extendAccessFromTheActionsMenuIfMoreReview"),
+      }]
+      : []),
     ...(!locked && missingRedactionsCount > 0
       ? [{
         id: "missing-redactions",
@@ -1764,45 +1806,21 @@ export function EngagementDetailSheet({
         section: hasEvidenceSection ? ("evidence" as const) : undefined,
       }]
       : []),
-    ...(!locked && !accessScheduled && unansweredFollowUpCount > 0
-      ? [{
-        id: "open-follow-ups",
-        form: "attention" as const,
-        label: translate("counts.openFollowUpWaitingOnOperator", { count: unansweredFollowUpCount, value: inlineCount(unansweredFollowUpCount) }),
-        detail: operator
-          ? auditT("reviewerQuestionsWaitingForYourResponse")
-          : auditT("questionsWaitingForAnOperatorResponse"),
-        section: hasFeedbackSection ? ("feedback" as const) : undefined,
-      }]
-      : []),
-    ...(!locked && !accessScheduled && answeredFollowUpCount > 0
-      ? [{
-        id: "answered-follow-ups",
-        form: operator ? ("progress" as const) : ("attention" as const),
-        label: translate("counts.answeredFollowUp", { count: answeredFollowUpCount, value: inlineCount(answeredFollowUpCount) }),
-        detail: operator
-          ? auditT("respondedWaitingOnReviewerVerification")
-          : auditT("operatorRespondedReviewAndResolve"),
-        section: hasFeedbackSection ? ("feedback" as const) : undefined,
-      }]
-      : []),
-    ...(!locked && !accessScheduled && flaggedCount > 0
-      ? [{
-        id: "flagged-items",
-        form: "attention" as const,
-        label: translate("counts.flaggedItem", { count: flaggedCount, value: inlineCount(flaggedCount) }),
-        detail: operator
-          ? auditT("itemsWithAnExceptionNotedOrFollowUpRequested")
-          : auditT("itemsFlaggedDuringReview"),
-        section: hasFeedbackSection ? ("feedback" as const) : undefined,
-      }]
-      : []),
     ...(draft && activeReviewerCount === 0
       ? [{
         id: "draft-no-reviewers",
         form: "attention" as const,
         label: auditT("noReviewersAssigned"),
         detail: auditT("inviteAtLeastOneReviewerBeforeReleasingThisEngagement"),
+        section: hasTeamSection ? ("team" as const) : undefined,
+      }]
+      : []),
+    ...(reviewOpen && operator && activeReviewerCount === 0
+      ? [{
+        id: "no-active-reviewers",
+        form: "attention" as const,
+        label: auditT("noActiveReviewers"),
+        detail: auditT("inviteAReviewerSoTheAuditTeamCanInspect"),
         section: hasTeamSection ? ("team" as const) : undefined,
       }]
       : []),
@@ -1815,13 +1833,19 @@ export function EngagementDetailSheet({
         section: hasEvidenceSection ? ("evidence" as const) : undefined,
       }]
       : []),
-    ...(reviewOpen && operator && activeReviewerCount === 0
+  ];
+  /** The review's own work; an auditor reads the answers to their questions first. */
+  const openPoints: readonly OpenPoint[] = [
+    ...(operator ? [unanswered, answered] : [answered, unanswered]).flat(),
+    ...(!locked && !accessScheduled && flaggedCount > 0
       ? [{
-        id: "no-active-reviewers",
+        id: "flagged-items",
         form: "attention" as const,
-        label: auditT("noActiveReviewers"),
-        detail: auditT("inviteAReviewerSoTheAuditTeamCanInspect"),
-        section: hasTeamSection ? ("team" as const) : undefined,
+        label: translate("counts.flaggedItem", { count: flaggedCount, value: inlineCount(flaggedCount) }),
+        detail: operator
+          ? auditT("itemsWithAnExceptionNotedOrFollowUpRequested")
+          : auditT("itemsFlaggedDuringReview"),
+        section: hasFeedbackSection ? ("feedback" as const) : undefined,
       }]
       : []),
     ...(reviewOpen && waitingForReviewCount > 0
@@ -1844,41 +1868,7 @@ export function EngagementDetailSheet({
         section: hasTeamSection ? ("team" as const) : undefined,
       }]
       : []),
-    ...(draft && activeReviewerCount > 0 && hasAnyIncludedRecords && missingRedactionsCount === 0
-      ? [{
-        id: "draft-ready",
-        form: "on" as const,
-        label: auditT("readyToRelease"),
-        detail: auditT("reviewersAndRecordsAreInPlaceReleaseToThe"),
-      }]
-      : []),
   ];
-
-  const lifecycleStatus = revoked ? (
-    <StatusMark
-      form="plain"
-      label={auditT("accessRevoked")}
-      detail={auditT("readOnlyRecordOfPinnedEvidenceAndFeedbackHistory")}
-    />
-  ) : completed ? (
-    <StatusMark
-      form="done"
-      label={auditT("engagementCompleted")}
-      detail={auditT("allAccessHasEndedAndRecordsAreReadOnly")}
-    />
-  ) : accessEnded ? (
-    <StatusMark
-      form="plain"
-      label={auditT("reviewerAccessEnded")}
-      detail={auditT("extendAccessFromTheActionsMenuIfMoreReview")}
-    />
-  ) : accessScheduled ? (
-    <StatusMark
-      form="progress"
-      label={auditT("scheduledForAuditTeamAccess")}
-      detail={engagement.accessStartsOn ? <>{auditT("starts")} <DateText value={engagement.accessStartsOn} /></> : undefined}
-    />
-  ) : undefined;
 
   const navigation = (
     <RecordNavigation key={engagement.id} target={panel} title={engagement.title}
@@ -1963,66 +1953,37 @@ export function EngagementDetailSheet({
         secondaryActions={secondaryActions}
         notice={notice}
         facts={facts}
+        plainFacts
         overlays={<>{panel && navigation}{overlays}</>}
       >
-        {hasReviewSummary && detail.reviewSummary && (
-          <EngagementReviewSummary summary={detail.reviewSummary} />
-        )}
-
-        {isOverview && (
-          <EngagementPlan
-            key={`plan:${engagement.id}`}
+        {(isOverview || hasReviewSummary) && (
+          <EngagementOutcome
+            key={`outcome:${engagement.id}`}
             access={access}
             engagement={engagement}
-            canEdit={operator && !locked}
+            facts={{
+              isOperator: operator,
+              reviewers: activeReviewerCount,
+              items: reviewSummaryTotal || selectedEvidenceCount,
+              hasRecords: hasAnyIncludedRecords,
+              missingRedactions: missingRedactionsCount,
+              unansweredFollowUps: unansweredFollowUpCount,
+              answeredFollowUps: answeredFollowUpCount,
+            }}
+            summary={hasReviewSummary ? detail.reviewSummary : undefined}
+            hasRequests={hasRequestsSection}
+            isSlim={!isOverview}
+            canEditDates={operator && !locked}
+            targetOf={(kind) => {
+              const section = PHASE_SECTIONS[kind];
+              return section && availableSectionIds.has(section) ? { onSelect: () => selectSection(section) } : undefined;
+            }}
+            blockers={blockers}
+            openPoints={openPoints}
+            hrefOf={(section) => engagementHref({ ...register, engagementId: engagement.id, section })}
+            onSelectSection={selectSection}
             onAuthFailure={onAuthFailure}
           />
-        )}
-
-        {isOverview && (
-          <Region title={auditT("overview")} headingId="engagement-overview-heading" level={2} isTitleHidden={!hasReviewSummary}>
-            {/* The team and the included records are counted once, on their own sections' tabs. */}
-            <Facts placement="page" aria-label={auditT("engagementStatusSummary")}>
-              <MetadataListItem label={auditT("auditOpinion")}>
-                <Text>{opinionFact()}</Text>
-              </MetadataListItem>
-              {restrictedClasses.length > 0 && (
-                <MetadataListItem label={auditT("exportRestrictions")}>
-                  <Text>{auditT("redactedOnly", { types: restrictedClasses.map(restrictedExportClassLabel).join(", ") })}
-                  </Text>
-                </MetadataListItem>
-              )}
-            </Facts>
-            {lifecycleStatus}
-            {overviewBlockers.length > 0 ? (
-              <Rows aria-label={auditT("statusAndBlockers")}>
-                {overviewBlockers.map((blocker) => {
-                  const statusBadgeLabel = blocker.form === "attention"
-                    ? auditT("needsAttention")
-                    : blocker.form === "progress"
-                      ? auditT("inProgress")
-                      : null;
-                  // One anatomy for every open point: what it is, its state at the end of the title line, why under it.
-                  return (
-                    <ListRow
-                      key={blocker.id}
-                      title={statusBadgeLabel ? blocker.label : <StatusMark form={blocker.form} label={blocker.label} />}
-                      status={statusBadgeLabel ? <StatusMark form={blocker.form} label={statusBadgeLabel} /> : undefined}
-                      meta={<Text type="supporting" color="secondary">{blocker.detail}</Text>}
-                      href={blocker.section ? engagementHref({ ...register, engagementId: engagement.id, section: blocker.section }) : undefined}
-                      onActivate={blocker.section ? () => selectSection(blocker.section!) : undefined}
-                    />
-                  );
-                })}
-              </Rows>
-            ) : !lifecycleStatus ? (
-              <StatusMark
-                form="done"
-                label={auditT("noOpenBlockers")}
-                detail={auditT("selectedRecordsAndFollowUpsAreUpToDate")}
-              />
-            ) : null}
-          </Region>
         )}
 
         {showTeam && (
@@ -2521,6 +2482,10 @@ export function EngagementDetailSheet({
               setRaisingException(entry);
             }}
           />
+        )}
+
+        {showDetails && (
+          <EngagementPlan key={`plan:${engagement.id}`} access={access} engagement={engagement} onAuthFailure={onAuthFailure} />
         )}
 
         {showDetails && (

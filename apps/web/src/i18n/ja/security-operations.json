@@ -449,6 +449,7 @@
       "github-dependabot-medium-low-within-sla@1": "複数のパッケージに軽微な脆弱性がたまると、まとめて修正するのが難しくなります。",
       "github-code-scanning-critical-high-within-sla@1": "コードの重大な脆弱性を放置すると、発見後も長く利用者を危険にさらします。",
       "github-secret-alerts-resolved@1": "警告への対応が済むまで、漏れた鍵を使ってアクセスされ続けるおそれがあります。",
+      "github-secret-alerts-resolved@2": "警告への対応が済むまで、漏れた鍵を使ってアクセスされ続けるおそれがあります。",
       "github-repository-visibility-approved@1": "公開範囲の変更で非公開コードとその履歴全体を誤って公開するおそれがあります。",
       "github-org-owners-approved@1": "未承認の所有者が組織内の全リポジトリのアクセス権を変更できるおそれがあります。",
       "github-accounts-linked-to-current-people@1": "退職後も残ったアカウントを通じて第三者に非公開コードを読まれるおそれがあります。",

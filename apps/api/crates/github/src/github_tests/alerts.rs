@@ -19,7 +19,7 @@ use super::{
     evaluate::{Evaluation, Gap, RepositoryFacts, Source, unread},
     rules::{
         CODE_SCANNING_CRITICAL_HIGH, DEPENDABOT_CRITICAL, DEPENDABOT_HIGH, DEPENDABOT_MEDIUM_LOW,
-        SECRET_ALERTS_RESOLVED,
+        SECRET_ALERTS_RESOLVED, SECRET_ALERTS_RESOLVED_V1,
     },
     run,
 };
@@ -273,7 +273,7 @@ pub const PARAMETERS: [RuleParameters; 5] = [
 
 /// Every alert rule's replay judges its recorded inputs again with its recorded settings, each
 /// with the settings of its own rule.
-pub const JUDGES: [Judge; 5] = [
+pub const JUDGES: [Judge; 6] = [
     Judge {
         rule_id: DEPENDABOT_CRITICAL.id,
         rule_version: DEPENDABOT_CRITICAL.version,
@@ -297,6 +297,12 @@ pub const JUDGES: [Judge; 5] = [
     Judge {
         rule_id: SECRET_ALERTS_RESOLVED.id,
         rule_version: SECRET_ALERTS_RESOLVED.version,
+        judge: judge::<4>,
+    },
+    // Recorded results of the first version are judged the same way; only what was listed differs.
+    Judge {
+        rule_id: SECRET_ALERTS_RESOLVED.id,
+        rule_version: SECRET_ALERTS_RESOLVED_V1.version,
         judge: judge::<4>,
     },
 ];

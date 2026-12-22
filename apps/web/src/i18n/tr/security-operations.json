@@ -449,6 +449,7 @@
       "github-dependabot-medium-low-within-sla@1": "Daha hafif açıklar farklı paketlerde biriktikçe düzeltilmeleri zorlaşabilir.",
       "github-code-scanning-critical-high-within-sla@1": "Kodda kalan ciddi bir açık tespit edildikten uzun süre sonra bile kullanıcıları tehlikeye atabilir.",
       "github-secret-alerts-resolved@1": "Uyarı çözüme kavuşana kadar sızan anahtar erişim sağlamaya devam edebilir.",
+      "github-secret-alerts-resolved@2": "Uyarı çözüme kavuşana kadar sızan anahtar erişim sağlamaya devam edebilir.",
       "github-repository-visibility-approved@1": "Görünürlük değişikliği özel kodu ve tüm geçmişini yanlışlıkla yayımlayabilir.",
       "github-org-owners-approved@1": "Onaylanmamış bir sahip kuruluştaki tüm depoların erişim izinlerini değiştirebilir.",
       "github-accounts-linked-to-current-people@1": "İşten ayrılanların açık kalan hesapları özel koda dışarıdan erişim sağlayabilir.",
