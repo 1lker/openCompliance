@@ -9,7 +9,11 @@ use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
-use crate::{access::{Member, Role}, capabilities::Capability, notification_events::NotificationCategory};
+use crate::{
+    access::{Member, Role},
+    capabilities::Capability,
+    notification_events::NotificationCategory,
+};
 
 /// How events of one kind reach a member.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]

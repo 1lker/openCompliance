@@ -2,11 +2,11 @@
 //! what they proposed. Each function adds one event to the notification outbox in the caller's
 //! transaction, so a change that rolls back tells nobody. The member who acts is never told.
 
-use sha2::{Digest, Sha256};
 use sqlx::PgConnection;
 
 use crate::{
     access::DEMO_WORKSPACE,
+    canonical_json::sha256_hex,
     notification_events::{
         NewNotificationEvent, NotificationEventKind, NotificationTarget, RecipientScope,
         emit_in_connection,
@@ -119,9 +119,9 @@ pub async fn approval_asked(
         return Ok(());
     }
     approvers.sort_unstable();
-    let asked_of = Sha256::digest(approvers.join("\n"));
+    let asked_of = sha256_hex(approvers.join("\n").as_bytes());
     let batch = format!(
-        "asked:{}:{}:{asked_of:x}",
+        "asked:{}:{}:{asked_of}",
         change.kind,
         change.actor.unwrap_or_default()
     );

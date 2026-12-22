@@ -1367,7 +1367,18 @@ async fn put_refuses_in_place_edits_once_approved_implemented_closed_or_rejected
         edit_event
     );
 
-    // Submit and independently approve -> state = approved.
+    // Submit and independently approve -> state = approved. An approver who may not read changes is
+    // not asked.
+    sign_in_member(
+        &pool,
+        &app,
+        &workspace,
+        "olga",
+        "Olga Approver",
+        Role::Operator,
+        &[Preset::Approver],
+    )
+    .await;
     let sub = send(
         &app,
         Method::POST,
@@ -1377,6 +1388,15 @@ async fn put_refuses_in_place_edits_once_approved_implemented_closed_or_rejected
     )
     .await;
     assert_eq!(sub.status, StatusCode::OK, "{}", sub.text);
+    let asked: Vec<Value> = sqlx::query_scalar(
+        "SELECT recipient_scope FROM notification_events
+         WHERE workspace_id = $1 AND event_kind = 'approval_requested'",
+    )
+    .bind(&workspace)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(asked, [json!({"kind": "members", "ids": ["bob"]})]);
     let app_res = send(
         &app,
         Method::POST,
