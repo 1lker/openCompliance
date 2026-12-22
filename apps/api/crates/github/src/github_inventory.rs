@@ -1,7 +1,7 @@
 //! GitHub in the inventory: repositories as resources, the App private key as the secret.
 
 use serde::Serialize;
-use sqlx::{PgConnection, PgPool};
+use sqlx::{Connection as _, PgConnection, PgPool};
 use utoipa::ToSchema;
 
 use std::{num::NonZeroU64, sync::Arc};
@@ -260,8 +260,24 @@ pub async fn reload_unreadable_key(
     Ok(())
 }
 
-/// Loads the active key at startup. A key that cannot be read never stops the server: health
-/// becomes failing, recorded once, and every source call fails until the key is readable.
+async fn schedule_existing(
+    database: &mut PgConnection,
+    connection: &Connection,
+) -> Result<(), sqlx::Error> {
+    let mut tx = database.begin().await?;
+    if gate(&mut tx, connection).await? == Gate::Collect {
+        crate::github_schedule_store::schedule_selected(
+            &mut tx,
+            connection.workspace(),
+            connection.installation_id(),
+        )
+        .await?;
+    }
+    tx.commit().await
+}
+
+/// Load the active key before attempting the optional schedule backfill. An unreadable key
+/// records failing health and source calls fail until the key is readable.
 pub async fn load_at_startup(pool: &PgPool, connection: &Connection) -> Result<(), sqlx::Error> {
     let mut database = pool.acquire().await?;
     let key = active_key(&mut database, connection).await?;
@@ -278,6 +294,9 @@ pub async fn load_at_startup(pool: &PgPool, connection: &Connection) -> Result<(
             },
         )
         .await?;
+    }
+    if let Err(error) = schedule_existing(&mut database, connection).await {
+        tracing::warn!(%error, "Could not set the default GitHub schedule at startup");
     }
     Ok(())
 }

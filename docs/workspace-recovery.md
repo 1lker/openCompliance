@@ -103,6 +103,35 @@ Restore verifies the manifest format, SHA-256 checksums for `database.dump` (and
 
 Restore the original server encryption secret before opening traffic. For file deployments supply the matching file through `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE`. For a managed key service restore the matching ciphertext, key reference and permission to decrypt or unwrap. Without it, signed audit handoff exports fail with `409 handoff_signing_not_configured` (or `handoff_signing_key_unreadable` if a different secret is supplied) and sealed connector credentials cannot be opened.
 
+## Undo an update
+
+Migrations only go forward. Before an update applies new migrations, the app copies its database on the same PostgreSQL server, as `<database>_before_<migration>`: with the bundled database that is `portable_before_576`, for a database that had applied migration 576. The log says when it copies and which copy it keeps.
+
+- **One copy at a time.** The app drops its earlier copy before it makes a new one, so the server holds the database and one copy. Each copy's comment names the database it came from and, until the update finishes, the migration the update was going to (`\l+` in `psql`). The app only ever reuses or drops databases whose comment names its own.
+- **A failed update keeps its copy.** An update that fails part way leaves a half-updated database. Each start after it, until one succeeds, keeps that copy rather than copying the half-updated database. Once any version has started on the database again, for example after you went back to the previous one, the next update drops that copy and makes a new one, so it never misses what was written in between.
+- **`<database>_before_partial` is the app's own working name** while it makes a copy. A database left under that name is unfinished, safe to drop, and dropped by the next update.
+- **Sign-in state is left out,** as in a backup: the copy holds no sessions, sign-in codes, password resets, passkey challenges, embed links or unused invitations, and other roles cannot connect to it. After an undo, everyone signs in again.
+- **It is not a backup.** It lives on the same server, holds no evidence files and uses as much disk as the database. Keep taking [backups](#take-a-backup). Records erased after the update, for example for a privacy request, stay in the copy until the next update replaces it or you drop it.
+- **When it cannot be made, nothing is migrated.** The app waits about a minute for other connections to the database to close (a `psql` session, a backup, a connection pooler) and then stops, as it does when the disk is full or another database already has the copy's name. The message says which. Fix that and start again, or take a backup and set `OPEN_COMPLIANCE_COPY_BEFORE_MIGRATIONS=off`.
+- **More than one server** of the app on one database: a copy needs every connection closed, so set `OPEN_COMPLIANCE_COPY_BEFORE_MIGRATIONS=off` and take a backup before updates.
+- **Your own PostgreSQL:** the role needs `CREATEDB` and the rights of the database's owner, which managed services (Amazon RDS, Cloud SQL, Azure) usually give their administrator role. A role without them gets no copy: the app logs a warning and updates, so take a snapshot first. A copy does not carry database-level `GRANT`s or `ALTER DATABASE … SET` settings.
+- Set `OPEN_COMPLIANCE_COPY_BEFORE_MIGRATIONS=off` to turn the copy off. Any other value than `on` or `off` stops the start.
+
+To go back to the version you had, stop automatic updates first, so the newer version is not started again, then stop the app, swap the databases and start the previous image. With the bundled database:
+
+```sh
+docker compose -f compose.yaml -f compose.image.yaml -f deploy/compose/auto-update.yaml stop watchtower app
+# without automatic updates: docker compose -f compose.yaml -f compose.image.yaml stop app
+docker compose exec -T db psql -U portable -d postgres \
+  -c 'ALTER DATABASE portable RENAME TO portable_after_update' \
+  -c 'ALTER DATABASE portable_before_576 RENAME TO portable' \
+  -c 'COMMENT ON DATABASE portable IS NULL' \
+  -c 'GRANT CONNECT, TEMPORARY ON DATABASE portable TO PUBLIC'
+OPEN_COMPLIANCE_VERSION=0.1.5 docker compose -f compose.yaml -f compose.image.yaml up -d app
+```
+
+Pin `OPEN_COMPLIANCE_VERSION` to the release you went back to until the problem is fixed. On your own PostgreSQL server, apply database-level grants and settings again to the renamed database. Records written after the update are only in `portable_after_update`. Drop it with `DROP DATABASE portable_after_update` once you no longer need it.
+
 ## Verify an isolated restore
 
 If a managed key cannot be unwrapped, the command stops before producing a report. Resolve access and configuration errors before proceeding.

@@ -221,10 +221,17 @@
     "orange": "Oranje",
     "amber": "Amber"
   },
+  "design": {
+    "classic": "Klassiek",
+    "sidebar": "Zijbalk",
+    "grid": "Kaarten"
+  },
   "page": {
     "edit": "Openbare pagina bewerken",
     "hint": "Hoe het openbare Trust Center je organisatie presenteert en eruitziet.",
     "heading": "Openbare kop",
+    "design": "Ontwerp",
+    "designHint": "Elk ontwerp toont dezelfde secties. Alleen de plaats van de links en het kader van de secties verschillen.",
     "accent": "Accentkleur",
     "colour": "Knoppen, links en focusranden op de openbare pagina krijgen deze kleur.",
     "icon": "Favicon",

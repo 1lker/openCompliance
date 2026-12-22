@@ -1880,7 +1880,11 @@
     "built": "Interface built with {{name}}",
     "creditLicense": "{{name}} license",
     "credit": "<credit/> is an open-source design system by {{author}}. Open Compliance has one design language of its own, built on it.",
-    "dev": "Development build"
+    "dev": "Development build",
+    "updateAvailable": "{{version}} is available",
+    "updateAvailableHint": "Open Compliance {{version}} is available. Open its release notes",
+    "newest": "Newest release",
+    "releaseNotes": "{{version}} release notes"
   },
   "headline": {
     "check_failed": "A check failed: {{title}}",

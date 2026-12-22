@@ -1,7 +1,6 @@
 import { useTranslation } from "react-i18next";
-import { Icon } from "@astryxdesign/core/Icon";
-import { Text } from "@astryxdesign/core/Text";
-import { useRef, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { useSyncExternalStore, type CSSProperties } from "react";
+import { ChoiceCards } from "./forms/ChoiceCards";
 import { InfoDialog } from "./overlay/Dialogs";
 import { PeekBlock } from "./overlay/PeekBlock";
 import "./appearance-picker.css";
@@ -61,59 +60,6 @@ function Thumb({ scheme, accent }: { scheme: "light" | "dark" | "system"; accent
   );
 }
 
-/** One row of choice cards: a radio group with arrow keys, each card a radio button with its picture and label. */
-function CardGroup<T extends PickerChoice>({
-  label,
-  choices,
-  value,
-  onChange,
-  size,
-  render,
-}: {
-  label: string;
-  choices: readonly T[];
-  value: string;
-  onChange: (value: string) => void;
-  size: "md" | "sm";
-  render: (choice: T) => ReactNode;
-}) {
-  const groupRef = useRef<HTMLDivElement>(null);
-  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    const step = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 0;
-    if (step === 0) return;
-    event.preventDefault();
-    const index = choices.findIndex((choice) => choice.value === value);
-    const next = choices[(index + step + choices.length) % choices.length]!;
-    onChange(next.value);
-    window.requestAnimationFrame(() => groupRef.current?.querySelector<HTMLElement>(`[data-value="${next.value}"]`)?.focus());
-  }
-  return (
-    <div ref={groupRef} role="radiogroup" aria-label={label} className="oc-choice-cards" data-size={size} onKeyDown={onKeyDown}>
-      {choices.map((choice) => {
-        const checked = choice.value === value;
-        return (
-          <button
-            key={choice.value}
-            type="button"
-            role="radio"
-            aria-checked={checked}
-            tabIndex={checked ? 0 : -1}
-            data-value={choice.value}
-            className="oc-choice-card"
-            onClick={() => onChange(choice.value)}
-          >
-            {render(choice)}
-            <span className="oc-choice-card-label">
-              <Text as="span" type={size === "sm" ? "supporting" : "label"}>{choice.label}</Text>
-              {checked && <Icon icon="check" size="sm" />}
-            </span>
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
 export function AppearanceDialog({
   isOpen,
   onClose,
@@ -138,7 +84,7 @@ export function AppearanceDialog({
   return (
     <InfoDialog isOpen={isOpen} onClose={onClose} title={t("shell.appearance")} subtitle={t("theme.private")}>
       <PeekBlock title={t("theme.mode")}>
-        <CardGroup
+        <ChoiceCards
           label={t("theme.mode")}
           size="md"
           choices={modes}
@@ -148,7 +94,7 @@ export function AppearanceDialog({
         />
       </PeekBlock>
       <PeekBlock title={t("theme.accent")}>
-        <CardGroup
+        <ChoiceCards
           label={t("theme.accent")}
           size="sm"
           choices={accents}

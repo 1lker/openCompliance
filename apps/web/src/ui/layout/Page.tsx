@@ -325,7 +325,7 @@ export type PageProps = Partial<PageHeaderProps> & {
 type StandaloneProps =
   | { type: "entry"; id?: string; banner?: ReactNode; children: ReactNode }
   | { type: "setup"; children: ReactNode }
-  | { type: "portal"; children: ReactNode };
+  | { type: "portal"; design?: string; children: ReactNode };
 
 export function Page(props: PageProps | StandaloneProps) {
   let page: ReactNode;
@@ -349,7 +349,7 @@ export function Page(props: PageProps | StandaloneProps) {
       page = <main className="oc-ob-form oc-page-width-form">{props.children}</main>;
       break;
     case "portal":
-      page = <div className="oc-portal oc-page-width-standard">{props.children}</div>;
+      page = <div className="oc-portal oc-page-width-standard" data-design={props.design}>{props.children}</div>;
       break;
     default:
       return <WorkspacePage {...props} />;
@@ -628,7 +628,7 @@ function WorkspacePage({
       className={headerClassName}
       data-oc-scrolled={isScrolled ? "true" : undefined}
     >
-      <VStack ref={headerRef} gap={mobileRegister ? 2 : 4}>
+      <VStack ref={headerRef} gap={mobileRegister || (narrow && resolvedAreaTabs) ? 2 : 4}>
         {!embedded && (pendingHeader ?? (resolvedTitle !== undefined && <PageHeader
           isRecord={isRecord}
           compactActions={compactOnPhone}

@@ -34,8 +34,7 @@ pub struct Viewer<'a> {
     pub reviewer: Option<&'a str>,
 }
 
-/// The recorded state of each source's connection for the workspace, and the GitHub schedule
-/// interval.
+/// Connection health and schedule intervals for the workspace's sources.
 #[derive(Clone, Debug, Default)]
 pub struct Sources {
     pub health: Vec<(Provider, HealthState)>,
@@ -43,6 +42,7 @@ pub struct Sources {
     /// GitHub organization result counts only when it was read through it.
     pub github_installation: Option<NonZeroU64>,
     pub github_interval_hours: Option<i32>,
+    pub google_workspace_interval_hours: Option<i32>,
     pub google_cloud_interval_hours: Option<i32>,
     pub email_domain_interval_hours: Option<i32>,
     /// The interval of the Azure schedule, when the connector is configured and connected and
@@ -770,6 +770,7 @@ fn entry(
     };
     let interval = match provider {
         Provider::Github => sources.github_interval_hours,
+        Provider::GoogleWorkspace => sources.google_workspace_interval_hours,
         Provider::GoogleCloud => sources.google_cloud_interval_hours,
         Provider::Azure => sources.azure_interval_hours,
         Provider::Aws => sources.aws_interval_hours,
@@ -822,7 +823,7 @@ fn entry(
         Provider::Confluence => sources.confluence_interval_hours,
         Provider::Zendesk => sources.zendesk_interval_hours,
         Provider::EmailDomain => sources.email_domain_interval_hours,
-        Provider::GoogleWorkspace | Provider::Slack | Provider::PeopleJoins => None,
+        Provider::Slack | Provider::PeopleJoins => None,
     };
     let cadence = match interval {
         Some(interval_hours) => Cadence::Scheduled { interval_hours },

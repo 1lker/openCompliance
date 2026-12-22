@@ -135,6 +135,9 @@ pub(super) async fn start_and_layer(
             .map(|value| value.to_string_lossy().into_owned())
             .as_deref(),
     )?;
+    open_compliance_views::release_update::enabled(
+        crate::config::environment(open_compliance_views::release_update::SETTING).as_deref(),
+    )?;
     let (rippling, bamboohr, deel) = hr_connectors;
     // A connector whose settings are refused stays off; the server and the others start.
     // Connectors start without shared sign-in: an administrator connects them from the app on any
@@ -182,10 +185,13 @@ pub(super) async fn start_and_layer(
         "Google Workspace",
         google_routes::Config::load(&state.access, oidc),
     );
-    if let Some(config) = google.as_deref()
-        && let Some(user_ids) = config.legacy_user_ids()
-    {
-        google_routes::roster::seed_legacy(&state.pool, config.workspace(), user_ids).await?;
+    if let Some(config) = google.as_deref() {
+        if let Some(user_ids) = config.legacy_user_ids() {
+            google_routes::roster::seed_legacy(&state.pool, config.workspace(), user_ids).await?;
+        }
+        if let Err(error) = google_schedule::schedule_existing(&state.pool, config).await {
+            tracing::warn!(%error, "Could not set the default Google Workspace schedule at startup");
+        }
     }
     let google_scheduler = google
         .clone()

@@ -543,4 +543,311 @@ async fn checklist_owners_evidence_and_incomplete_filter_follow_each_item() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(page["total"], 1);
     assert_eq!(page["records"][0]["counts"]["open"], 1);
+
+    a_leavers_service_accounts_are_items_until_revoked_or_handed_over().await;
+}
+
+/// Part of `checklist_owners_evidence_and_incomplete_filter_follow_each_item`: a service account
+/// is an item that ends on its own.
+async fn a_leavers_service_accounts_are_items_until_revoked_or_handed_over() {
+    let f = fixture().await;
+    let omar = member(
+        &f.pool,
+        &f.app,
+        &f.workspace,
+        "omar",
+        "Omar Haddad",
+        Role::Operator,
+        &[Preset::Administrator],
+    )
+    .await;
+    let ada = member(
+        &f.pool,
+        &f.app,
+        &f.workspace,
+        "ada",
+        "Ada Lovell",
+        Role::Operator,
+        &[Preset::Administrator],
+    )
+    .await;
+    let expires_on = (today() + Days::new(30)).to_string();
+    let mut accounts = Vec::new();
+    for (cookie, name) in [
+        (&omar, "Nightly export"),
+        (&omar, "Ticket sync"),
+        (&omar, "Old importer"),
+        (&omar, "Billing sync"),
+        (&ada, "Ada's report"),
+        (&ada, "Shared sync"),
+        (&omar, "New robot"),
+    ] {
+        let (status, bytes) = send(
+            &f.app,
+            Method::POST,
+            "/api/api-tokens",
+            cookie,
+            Some(json!({
+                "serviceAccount": true,
+                "requestId": format!("offboarding-{}", accounts.len()),
+                "name": name,
+                "scopes": ["read_status"],
+                "expiresOn": expires_on,
+            })),
+        )
+        .await;
+        let body = json_of(&bytes);
+        assert_eq!(status, StatusCode::OK, "{body}");
+        accounts.push(
+            body["token"]["serviceAccountId"]
+                .as_str()
+                .unwrap()
+                .to_owned(),
+        );
+    }
+    let [nightly, sync, old, billing, report, shared, robot] = accounts.as_slice() else {
+        unreachable!()
+    };
+    let left_on = today() - Days::new(3);
+    let before = at(left_on - Days::new(7), 9);
+    // Every account but the new one is older than the end date.
+    sqlx::query(
+        "UPDATE api_tokens SET created_at = $3
+         WHERE workspace_id = $1 AND service_account_id <> $2::bigint",
+    )
+    .bind(&f.workspace)
+    .bind(robot)
+    .bind(before - Duration::days(1))
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    let hand_over = async |account: &str, to: &str| {
+        let (status, bytes) = send(
+            &f.app,
+            Method::POST,
+            &format!("/api/service-accounts/{account}/responsible"),
+            &omar,
+            Some(json!({"memberId": to})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{}", json_of(&bytes));
+    };
+    // A week before the end date Ada gave Omar her report and took over his billing sync.
+    hand_over(report, "omar").await;
+    hand_over(billing, "ada").await;
+    sqlx::query(
+        "UPDATE access_events SET occurred_at = $2
+         WHERE workspace_id = $1 AND kind = 'service_account_reassigned'",
+    )
+    .bind(&f.workspace)
+    .bind(before)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    // Given to Omar after the end date, so it is not part of what he left behind.
+    hand_over(shared, "omar").await;
+    // Revoked a week before the end date: no longer the leaver's to hand over.
+    sqlx::query(
+        "UPDATE api_tokens SET revoked_at = $3, revoked_by_member_id = 'omar'
+         WHERE workspace_id = $1 AND service_account_id = $2::bigint",
+    )
+    .bind(&f.workspace)
+    .bind(old)
+    .bind(before)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    // The HR roster names Omar by the contact email of his member profile.
+    let departure = f
+        .leaver("Omar Haddad", "2071", "Omar@Example.com", left_on)
+        .await;
+
+    let services = |record: &Value| -> Vec<Value> {
+        record["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|item| item["kind"] == "service_account")
+            .cloned()
+            .collect()
+    };
+    let record = f.record(departure).await;
+    let items = services(&record);
+    let names: Vec<_> = items.iter().map(|item| item["name"].clone()).collect();
+    assert_eq!(
+        names,
+        [
+            json!("Ada's report"),
+            json!("Nightly export"),
+            json!("Ticket sync")
+        ],
+        "{record}"
+    );
+    for (item, account) in items.iter().zip([report, nightly, sync]) {
+        assert_eq!(item["key"], format!("service-account:{account}"));
+        assert_eq!(item["serviceAccountId"], account.as_str());
+        assert_eq!(item["owner"]["id"], "omar");
+        assert_eq!(item["ownerEligible"], Value::Null);
+        assert_eq!(item["state"], "overdue");
+        assert_eq!(item["evidence"], "not_verified");
+        assert_eq!(item["serviceAccountEnd"], Value::Null);
+        assert_eq!(item["removedOn"], Value::Null);
+    }
+
+    // A service account item ends on its own; nobody confirms it.
+    let (status, _) = f
+        .post(
+            &format!("{OFFBOARDING}/{departure}/confirmations"),
+            &f.priya,
+            "priya",
+            json!({"itemKey": format!("service-account:{nightly}"), "removedOn": today()}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // An account Omar only answered for stays on his record too, and a later hand-over between
+    // other members does not change who took it from him.
+    hand_over(report, "priya").await;
+    hand_over(nightly, "priya").await;
+    hand_over(nightly, "ada").await;
+    let (status, bytes) = send(
+        &f.app,
+        Method::POST,
+        &format!("/api/service-accounts/{sync}/revoke"),
+        &omar,
+        Some(json!({})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{}", json_of(&bytes));
+
+    let record = f.record(departure).await;
+    let items = services(&record);
+    assert_eq!(items.len(), 3, "{record}");
+    for handed in &items[..2] {
+        assert_eq!(handed["state"], "late");
+        assert_eq!(handed["evidence"], "recorded");
+        assert_eq!(handed["serviceAccountEnd"], "handed_over");
+        assert_eq!(handed["owner"]["id"], "priya");
+        assert_eq!(handed["removedOn"], today().to_string());
+    }
+    let revoked = &items[2];
+    assert_eq!(revoked["state"], "late");
+    assert_eq!(revoked["serviceAccountEnd"], "revoked");
+    assert_eq!(revoked["owner"]["id"], "omar");
+    assert_eq!(record["counts"]["late"], 3);
+
+    let (status, bytes) = send(
+        &f.app,
+        Method::GET,
+        &format!("{OFFBOARDING}/export?from={left_on}&to={left_on}"),
+        &f.priya,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let csv = String::from_utf8(bytes).unwrap();
+    assert!(
+        csv.contains("Service account (hand over or revoke)"),
+        "{csv}"
+    );
+    assert!(
+        csv.contains("Service account handed to Priya Shah"),
+        "{csv}"
+    );
+    assert!(csv.contains("Service account revoked"), "{csv}");
+
+    // Once the person is linked to a member, the roster's email adds nobody else's accounts. Ada's
+    // own entry in the directory gives the link up first: a member has one.
+    for link in [
+        "UPDATE policy_directory_people SET member_id = NULL
+         WHERE workspace_id = $1 AND member_id = 'ada'",
+        "UPDATE policy_directory_people SET member_id = 'ada'
+         WHERE workspace_id = $1 AND external_ref = 'rippling:2071'",
+    ] {
+        sqlx::query(link)
+            .bind(&f.workspace)
+            .execute(&f.pool)
+            .await
+            .unwrap();
+    }
+
+    // Hand-overs within the end date itself: Omar's relay reached Ada at 10:00 and went back to
+    // him at 15:00, and Ada's round trip went to Omar at 10:00 and back to her at 15:00.
+    let mut same_day = Vec::new();
+    for (cookie, name) in [(&omar, "Morning relay"), (&ada, "Round trip")] {
+        let (status, bytes) = send(
+            &f.app,
+            Method::POST,
+            "/api/api-tokens",
+            cookie,
+            Some(json!({
+                "serviceAccount": true,
+                "requestId": format!("offboarding-same-day-{}", same_day.len()),
+                "name": name,
+                "scopes": ["read_status"],
+                "expiresOn": expires_on,
+            })),
+        )
+        .await;
+        let body = json_of(&bytes);
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let account = body["token"]["serviceAccountId"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        sqlx::query(
+            "UPDATE api_tokens SET created_at = $3
+             WHERE workspace_id = $1 AND service_account_id = $2::bigint",
+        )
+        .bind(&f.workspace)
+        .bind(&account)
+        .bind(before - Duration::days(1))
+        .execute(&f.pool)
+        .await
+        .unwrap();
+        same_day.push(account);
+    }
+    for (account, first, second) in [(&same_day[0], "ada", "omar"), (&same_day[1], "omar", "ada")] {
+        for (to, hour) in [(first, 10), (second, 15)] {
+            hand_over(account, to).await;
+            sqlx::query(
+                "UPDATE access_events SET occurred_at = $4
+                 WHERE workspace_id = $1 AND kind = 'service_account_reassigned'
+                   AND api_token_id = $2::bigint AND service_responsibility->>'to' = $3",
+            )
+            .bind(&f.workspace)
+            .bind(account)
+            .bind(to)
+            .bind(at(left_on, hour))
+            .execute(&f.pool)
+            .await
+            .unwrap();
+        }
+    }
+
+    let record = f.record(departure).await;
+    let items = services(&record);
+    let names: Vec<_> = items.iter().map(|item| item["name"].clone()).collect();
+    assert_eq!(
+        names,
+        [
+            json!("Billing sync"),
+            json!("Morning relay"),
+            json!("Round trip"),
+            json!("Shared sync")
+        ],
+        "{record}"
+    );
+    assert_eq!(items[0]["state"], "overdue");
+    // Ada answered for the relay for part of her end date, and it left her that day.
+    assert_eq!(items[1]["state"], "on_time");
+    assert_eq!(items[1]["serviceAccountEnd"], "handed_over");
+    assert_eq!(items[1]["removedOn"], left_on.to_string());
+    assert_eq!(items[1]["owner"]["id"], "omar");
+    // The round trip came back to Ada the same day, so it was still hers when the day ended.
+    assert_eq!(items[2]["state"], "overdue");
+    assert_eq!(items[2]["serviceAccountEnd"], Value::Null);
+    assert_eq!(items[2]["owner"]["id"], "ada");
+    assert_eq!(items[3]["serviceAccountEnd"], "handed_over");
+    assert_eq!(items[3]["owner"]["id"], "omar");
 }

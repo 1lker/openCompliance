@@ -224,10 +224,17 @@
     "orange": "Laranja",
     "amber": "Âmbar"
   },
+  "design": {
+    "classic": "Clássico",
+    "sidebar": "Barra lateral",
+    "grid": "Cartões"
+  },
   "page": {
     "edit": "Editar página pública",
     "hint": "Apresentação da sua organização e aparência da Central de Confiança pública.",
     "heading": "Cabeçalho público",
+    "design": "Layout",
+    "designHint": "Todos os layouts mostram as mesmas seções. Só mudam o lugar dos links e a moldura das seções.",
     "accent": "Cor de destaque",
     "colour": "Os botões, links e contornos de foco da página pública usam esta cor.",
     "icon": "Favicon",

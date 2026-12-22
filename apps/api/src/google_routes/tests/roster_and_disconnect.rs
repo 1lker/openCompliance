@@ -795,16 +795,48 @@ async fn a_refused_token_keeps_the_schedule_recording_insufficient_evidence() {
         setup.decide("1001", "accept", "Owner").await.0,
         StatusCode::OK
     );
-    let (code, _) = setup
-        .client
-        .send(
-            "PUT",
-            &format!("{BASE}/schedule"),
-            &setup.operator,
-            Some(json!({"intervalHours": 24, "enabled": true})),
-        )
-        .await;
-    assert_eq!(code, StatusCode::OK);
+    async fn cadence(client: &Client, operator: &str) -> Value {
+        let rule = crate::connector_contract::google::ADMIN_RULE.id;
+        let (code, detail) = client
+            .send("GET", &format!("/api/test-catalog/{rule}"), operator, None)
+            .await;
+        assert_eq!(code, StatusCode::OK, "{detail}");
+        detail["entry"]["cadence"].clone()
+    }
+    let schedule = &setup.status().await["schedule"];
+    assert_eq!(schedule["enabled"], true);
+    assert_eq!(
+        schedule["intervalHours"],
+        crate::connector_contract::schedule::FIRST_INTERVAL_HOURS
+    );
+    assert!(schedule["nextRunAt"].is_string());
+    assert_eq!(
+        cadence(&setup.client, &setup.operator).await,
+        json!({"kind": "scheduled", "intervalHours": schedule["intervalHours"]})
+    );
+    let unsealed = Client {
+        app: crate::app(setup.state.clone(), Path::new("unused")).layer(axum::Extension(
+            Config::fixture(setup.workspace.clone(), setup.config.secret_file()),
+        )),
+        seen: Seen::default(),
+    };
+    assert_eq!(
+        cadence(&unsealed, &setup.operator).await,
+        json!({"kind": "on_request"})
+    );
+
+    // Before automatic scheduling, Run again left a disabled row after the claim finished.
+    sqlx::query(
+        "UPDATE google_workspace_schedules SET enabled = false, claim_fence = claim_fence + 1
+         WHERE workspace_id = $1",
+    )
+    .bind(&setup.workspace)
+    .execute(&setup.pool)
+    .await
+    .unwrap();
+    google_schedule::schedule_existing(&setup.pool, &setup.config)
+        .await
+        .unwrap();
     setup.directory.lock().unwrap().valid_refresh = None;
     for _ in 0..2 {
         let receipt = setup.scheduled_run().await;
@@ -814,6 +846,10 @@ async fn a_refused_token_keeps_the_schedule_recording_insufficient_evidence() {
     assert_eq!(status["health"], "revoked");
     assert!(status["grant"].is_null());
     assert_eq!(status["schedule"]["enabled"], true);
+    assert_eq!(
+        cadence(&setup.client, &setup.operator).await,
+        json!({"kind": "on_request"})
+    );
 
     // Only an operator turns it off, and Activity records it; turning it on again needs a new
     // consent.
@@ -849,6 +885,10 @@ async fn a_refused_token_keeps_the_schedule_recording_insufficient_evidence() {
     assert_eq!(body["error"], "google_not_connected");
     let (code, _) = setup.client.consent(&setup.operator).await;
     assert_eq!(code, StatusCode::OK);
+    google_schedule::schedule_existing(&setup.pool, &setup.config)
+        .await
+        .unwrap();
+    assert_eq!(setup.status().await["schedule"]["enabled"], false);
     setup.enable_schedule().await;
     assert_eq!(setup.status().await["schedule"]["enabled"], true);
     assert_eq!(schedule_events().await, before + 2);

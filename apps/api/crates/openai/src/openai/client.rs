@@ -241,6 +241,29 @@ impl Openai {
         Ok(keys)
     }
 
+    /// The organization's display name (its title, else its name), to name the account on
+    /// screens. Optional: a key without `organization.read` still reads the population.
+    async fn organization_name(
+        &self,
+        token: &AuthToken,
+        organization: &str,
+        deadline: Instant,
+    ) -> Option<String> {
+        let url = self.origin.join("../organization").ok()?;
+        let bytes = self
+            .fetch_page(url, token, organization, deadline)
+            .await
+            .ok()?;
+        let body: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+        if body["id"] != organization {
+            return None;
+        }
+        ["title", "name"]
+            .into_iter()
+            .find_map(|field| body[field].as_str().filter(|name| !name.trim().is_empty()))
+            .map(str::to_owned)
+    }
+
     pub(super) async fn collect(
         &self,
         token: &AuthToken,
@@ -256,7 +279,9 @@ impl Openai {
             return Data::failed(SourceError::Authentication);
         }
         let keys = self.keys(token, organization, deadline).await;
+        let organization_name = self.organization_name(token, organization, deadline).await;
         Data {
+            organization_name,
             users,
             invites,
             keys,
@@ -318,6 +343,8 @@ pub(super) struct Invite {
 }
 
 pub(super) struct Data {
+    /// The organization's name as OpenAI reported it, when it did.
+    pub organization_name: Option<String>,
     pub users: Result<Vec<User>, SourceError>,
     pub invites: Result<Vec<Invite>, SourceError>,
     pub keys: Result<Vec<Key>, SourceError>,
@@ -325,6 +352,7 @@ pub(super) struct Data {
 impl Data {
     fn failed(e: SourceError) -> Self {
         Self {
+            organization_name: None,
             users: Err(e),
             invites: Err(e),
             keys: Err(e),

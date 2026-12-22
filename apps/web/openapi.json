@@ -77382,6 +77382,47 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
+    "/api/release-update": {
+      "get": {
+        "tags": [
+          "release_update"
+        ],
+        "operationId": "getReleaseUpdate",
+        "responses": {
+          "200": {
+            "description": "Whether a newer release than this server's is out. The server asks GitHub at most twice a day and sends nothing about the installation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseUpdate"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Administrator access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
     "/api/remediations": {
       "get": {
         "tags": [
@@ -92572,7 +92613,7 @@
             }
           },
           "409": {
-            "description": "Expected revision is stale, the vendor has ended, or the request ID belongs to a different change",
+            "description": "Expected revision is stale, the vendor has ended, the request ID belongs to a different change, or another vendor on the register is already linked to the catalog vendor",
             "content": {
               "application/json": {
                 "schema": {
@@ -115913,7 +115954,7 @@
           },
           "itemKey": {
             "type": "string",
-            "description": "The item's key: `system:<id>` or `connector:<provider/rule/target>`."
+            "description": "The item's key: `system:<id>` or `connector:<provider/rule/target>`. A service account\nends when it is revoked, expires or is handed over, and is never confirmed by hand."
           },
           "memberId": {
             "type": "string"
@@ -116883,6 +116924,7 @@
           "health",
           "healthReason",
           "resources",
+          "resourceName",
           "secretReference",
           "previousSecretReference",
           "rotatedAt",
@@ -116978,6 +117020,13 @@
           },
           "provider": {
             "$ref": "#/components/schemas/ConnectorProvider"
+          },
+          "resourceName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name the source last reported for the first resource (an organization's name), so a\nscreen names the account rather than show its identifier. Null when the recorded results\ncarry only the identifier."
           },
           "resources": {
             "type": "array",
@@ -131628,6 +131677,13 @@
           {
             "type": "object",
             "properties": {
+              "catalogVendorId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Links a vendor added by hand to this starter catalog vendor, which must be one the catalog\nships. Left out or null, or for a vendor already linked, the vendor keeps its catalog vendor."
+              },
               "dpaExemptionReason": {
                 "type": [
                   "string",
@@ -154433,6 +154489,31 @@
           }
         }
       },
+      "LatestRelease": {
+        "type": "object",
+        "required": [
+          "version",
+          "notesUrl"
+        ],
+        "properties": {
+          "notesUrl": {
+            "type": "string",
+            "description": "Its release notes."
+          },
+          "publishedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When it was published."
+          },
+          "version": {
+            "type": "string",
+            "description": "The newest release, such as `0.1.6`."
+          }
+        }
+      },
       "LegalHold": {
         "type": "object",
         "description": "One legal hold (active or released) overriding retention until explicitly released.",
@@ -164158,6 +164239,7 @@
           "observed",
           "confirmed",
           "still_active",
+          "recorded",
           "not_verified"
         ]
       },
@@ -164171,6 +164253,8 @@
           "targetName",
           "provider",
           "systemId",
+          "serviceAccountId",
+          "serviceAccountEnd",
           "owner",
           "ownerEligible",
           "dueOffsetDays",
@@ -164214,7 +164298,7 @@
           },
           "key": {
             "type": "string",
-            "description": "`connector:<provider/rule/target>` or `system:<id>`."
+            "description": "`connector:<provider/rule/target>`, `system:<id>` or `service-account:<id>`."
           },
           "kind": {
             "$ref": "#/components/schemas/OffboardingSystemKind"
@@ -164248,7 +164332,8 @@
           "owner": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/PersonRef"
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "The member who owns a checklist task, or who answers for a service account. For one the\nleaver handed over: the member who took it over."
               },
               {
                 "type": "null"
@@ -164279,6 +164364,24 @@
             ],
             "format": "date",
             "description": "The day the removal or checklist completion counts on."
+          },
+          "serviceAccountEnd": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OffboardingServiceAccountEnd",
+                "description": "For a service account that is no longer the leaver's: how it ended."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "serviceAccountId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For a service account: its ID."
           },
           "state": {
             "$ref": "#/components/schemas/OffboardingState"
@@ -164489,6 +164592,15 @@
           }
         }
       },
+      "OffboardingServiceAccountEnd": {
+        "type": "string",
+        "description": "How a service account stopped being the leaver's.",
+        "enum": [
+          "revoked",
+          "expired",
+          "handed_over"
+        ]
+      },
       "OffboardingSettings": {
         "type": "object",
         "description": "The workspace's offboarding setting.",
@@ -164637,7 +164749,8 @@
           "connector",
           "system",
           "shared_account",
-          "checklist"
+          "checklist",
+          "service_account"
         ]
       },
       "OffboardingSystemResponse": {
@@ -167727,6 +167840,15 @@
             "type": "boolean"
           }
         }
+      },
+      "PageDesign": {
+        "type": "string",
+        "description": "How the public page is laid out. Every design shows the same sections; only where the links to\nthem stand and how the sections are framed differ.",
+        "enum": [
+          "classic",
+          "sidebar",
+          "grid"
+        ]
       },
       "PagerdutyAuditTrailAssessment": {
         "type": "object",
@@ -178571,13 +178693,20 @@
       },
       "PublicSubprocessor": {
         "type": "object",
-        "description": "Read-only public subprocessor entry taken live from the vendor register (IAN-311).\nOnly the fields IAN-311 names appear here; internal vendor fields are never selected or sent.",
+        "description": "Read-only public subprocessor entry taken live from the vendor register (IAN-311).\nOnly the fields IAN-311 names appear here, with the catalog vendor the published name itself\nnames, so the page can show that vendor's logo; internal vendor fields are never selected or sent.",
         "required": [
           "name",
           "processingRole",
           "status"
         ],
         "properties": {
+          "catalogVendorId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The ID of the public vendor catalog's entry with exactly the published name, or `null` when\nthe catalog has none. It is worked out from the name alone and never from the catalog vendor\nthe record was started from or linked to: a record published under another name must not\nname its vendor through a logo."
+          },
           "name": {
             "type": "string"
           },
@@ -178610,6 +178739,7 @@
           "privacyUrl",
           "links",
           "brandAccent",
+          "design",
           "faviconUrl",
           "logoUrl",
           "faqs",
@@ -178640,6 +178770,10 @@
               "null"
             ],
             "description": "Address visitors write to with security questions."
+          },
+          "design": {
+            "$ref": "#/components/schemas/PageDesign",
+            "description": "How the page is laid out."
           },
           "documents": {
             "type": "array",
@@ -182835,6 +182969,33 @@
           }
         },
         "additionalProperties": false
+      },
+      "ReleaseUpdate": {
+        "type": "object",
+        "required": [
+          "status",
+          "current"
+        ],
+        "properties": {
+          "current": {
+            "type": "string",
+            "description": "The release this server runs."
+          },
+          "latest": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LatestRelease",
+                "description": "The newest release, when it is known."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/UpdateStatus"
+          }
+        }
       },
       "RemediationClosureWithoutProof": {
         "type": "object",
@@ -206017,6 +206178,7 @@
           "ndaExempt",
           "hiddenSections",
           "brandAccent",
+          "design",
           "faviconUrl",
           "faqs",
           "commitments",
@@ -206072,6 +206234,10 @@
                 "type": "null"
               }
             ]
+          },
+          "design": {
+            "$ref": "#/components/schemas/PageDesign",
+            "description": "How the public page is laid out."
           },
           "faqs": {
             "type": "array",
@@ -207582,6 +207748,15 @@
         },
         "additionalProperties": false
       },
+      "UpdateStatus": {
+        "type": "string",
+        "enum": [
+          "available",
+          "current",
+          "off",
+          "unknown"
+        ]
+      },
       "UpdateTraining": {
         "type": "object",
         "description": "A training's new fields and audience, replacing the old ones.",
@@ -207756,6 +207931,17 @@
               "null"
             ],
             "description": "The organisation's own domain for the page; null removes it, omitted preserves it. A new\ndomain gets a new proof to publish and starts unverified."
+          },
+          "design": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PageDesign",
+                "description": "How the public page is laid out; omitted preserves it."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "faqs": {
             "type": [

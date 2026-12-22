@@ -12010,6 +12010,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/release-update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getReleaseUpdate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/remediations": {
         parameters: {
             query?: never;
@@ -20110,7 +20126,10 @@ export interface components {
              *     export from the system's admin console.
              */
             documentIds?: string[];
-            /** @description The item's key: `system:<id>` or `connector:<provider/rule/target>`. */
+            /**
+             * @description The item's key: `system:<id>` or `connector:<provider/rule/target>`. A service account
+             *     ends when it is revoked, expires or is handed over, and is never confirmed by hand.
+             */
             itemKey: string;
             memberId: string;
             /** @description A ticket number, link or other reference. Optional only when the checklist permits it. */
@@ -20470,6 +20489,12 @@ export interface components {
             /** @description The reference replaced by the last rotation, kept until the new one completes a run. */
             previousSecretReference: string | null;
             provider: components["schemas"]["ConnectorProvider"];
+            /**
+             * @description The name the source last reported for the first resource (an organization's name), so a
+             *     screen names the account rather than show its identifier. Null when the recorded results
+             *     carry only the identifier.
+             */
+            resourceName: string | null;
             /** @description Repositories for GitHub; the customer for Google Workspace. */
             resources: string[];
             /** Format: date-time */
@@ -24656,6 +24681,11 @@ export interface components {
             nextBefore: string | null;
         };
         EditVendor: components["schemas"]["VendorRevisionBinding"] & components["schemas"]["VendorFields"] & {
+            /**
+             * @description Links a vendor added by hand to this starter catalog vendor, which must be one the catalog
+             *     ships. Left out or null, or for a vendor already linked, the vendor keeps its catalog vendor.
+             */
+            catalogVendorId?: string | null;
             /**
              * @description Why the vendor receives personal data without a data processing agreement, up to 2,000
              *     characters. Replaces the recorded reason. An approved or in-use vendor that shares personal
@@ -31013,6 +31043,17 @@ export interface components {
             /** @description Used only on Auto when no browser language is available. */
             workspaceDefault: string;
         };
+        LatestRelease: {
+            /** @description Its release notes. */
+            notesUrl: string;
+            /**
+             * Format: date-time
+             * @description When it was published.
+             */
+            publishedAt?: string | null;
+            /** @description The newest release, such as `0.1.6`. */
+            version: string;
+        };
         /** @description One legal hold (active or released) overriding retention until explicitly released. */
         LegalHold: {
             evidenceClass: components["schemas"]["EvidenceRetentionClass"];
@@ -33686,7 +33727,7 @@ export interface components {
          * @description What proves, or fails to prove, one item.
          * @enum {string}
          */
-        OffboardingEvidence: "observed" | "confirmed" | "still_active" | "not_verified";
+        OffboardingEvidence: "observed" | "confirmed" | "still_active" | "recorded" | "not_verified";
         /** @description One access removal or checklist task for a leaver. */
         OffboardingItem: {
             confirmation: components["schemas"]["OffboardingConfirmation"] | null;
@@ -33696,7 +33737,7 @@ export interface components {
             dueOffsetDays: number | null;
             evidence: components["schemas"]["OffboardingEvidence"];
             evidenceRequired: boolean;
-            /** @description `connector:<provider/rule/target>` or `system:<id>`. */
+            /** @description `connector:<provider/rule/target>`, `system:<id>` or `service-account:<id>`. */
             key: string;
             kind: components["schemas"]["OffboardingSystemKind"];
             /**
@@ -33721,6 +33762,9 @@ export interface components {
              * @description The day the removal or checklist completion counts on.
              */
             removedOn: string | null;
+            serviceAccountEnd: components["schemas"]["OffboardingServiceAccountEnd"] | null;
+            /** @description For a service account: its ID. */
+            serviceAccountId: string | null;
             state: components["schemas"]["OffboardingState"];
             /** @description For a system tracked by hand: its ID. */
             systemId: string | null;
@@ -33797,6 +33841,11 @@ export interface components {
              */
             sampledAt: string;
         };
+        /**
+         * @description How a service account stopped being the leaver's.
+         * @enum {string}
+         */
+        OffboardingServiceAccountEnd: "revoked" | "expired" | "handed_over";
         /** @description The workspace's offboarding setting. */
         OffboardingSettings: {
             /** @description Whether the workspace has not set its own value and the default applies. */
@@ -33850,7 +33899,7 @@ export interface components {
          * @description What kind of system an item is.
          * @enum {string}
          */
-        OffboardingSystemKind: "connector" | "system" | "shared_account" | "checklist";
+        OffboardingSystemKind: "connector" | "system" | "shared_account" | "checklist" | "service_account";
         OffboardingSystemResponse: {
             access: components["schemas"]["Member"];
             system: components["schemas"]["OffboardingSystem"];
@@ -34754,6 +34803,12 @@ export interface components {
             sourceNote: string;
             superseded?: boolean;
         };
+        /**
+         * @description How the public page is laid out. Every design shows the same sections; only where the links to
+         *     them stand and how the sections are framed differ.
+         * @enum {string}
+         */
+        PageDesign: "classic" | "sidebar" | "grid";
         /** @description Assessment of Rule 4 (`pagerduty-audit-trail-available`). */
         PagerdutyAuditTrailAssessment: {
             coverage: components["schemas"]["ConnectorCoverage"];
@@ -37869,9 +37924,17 @@ export interface components {
         PublicSection: "commitments" | "faqs" | "links";
         /**
          * @description Read-only public subprocessor entry taken live from the vendor register (IAN-311).
-         *     Only the fields IAN-311 names appear here; internal vendor fields are never selected or sent.
+         *     Only the fields IAN-311 names appear here, with the catalog vendor the published name itself
+         *     names, so the page can show that vendor's logo; internal vendor fields are never selected or sent.
          */
         PublicSubprocessor: {
+            /**
+             * @description The ID of the public vendor catalog's entry with exactly the published name, or `null` when
+             *     the catalog has none. It is worked out from the name alone and never from the catalog vendor
+             *     the record was started from or linked to: a record published under another name must not
+             *     name its vendor through a logo.
+             */
+            catalogVendorId?: string | null;
             name: string;
             processingRole: components["schemas"]["ProcessingRole"];
             status: components["schemas"]["VendorStatus"];
@@ -37883,6 +37946,8 @@ export interface components {
             commitments: components["schemas"]["TrustCenterCommitment"][];
             /** @description Address visitors write to with security questions. */
             contactEmail: string | null;
+            /** @description How the page is laid out. */
+            design: components["schemas"]["PageDesign"];
             documents: components["schemas"]["PublicTrustCenterDocument"][];
             emailEnabled: boolean;
             faqs: components["schemas"]["TrustCenterFaq"][];
@@ -39147,6 +39212,12 @@ export interface components {
         ReleasePopulation: {
             memberId: string;
             workspaceId: string;
+        };
+        ReleaseUpdate: {
+            /** @description The release this server runs. */
+            current: string;
+            latest?: components["schemas"]["LatestRelease"] | null;
+            status: components["schemas"]["UpdateStatus"];
         };
         /**
          * @description A connector remediation task closed without proof while its connector was disconnected,
@@ -45812,6 +45883,8 @@ export interface components {
             /** @description Address visitors write to with security questions. */
             contactEmail: string | null;
             customDomain: components["schemas"]["CustomDomain"] | null;
+            /** @description How the public page is laid out. */
+            design: components["schemas"]["PageDesign"];
             /** @description Questions and answers the public page lists, in order. */
             faqs: components["schemas"]["TrustCenterFaq"][];
             /** @description Where the favicon is served; null when none is set. */
@@ -46226,6 +46299,8 @@ export interface components {
             label: string;
             severity: components["schemas"]["IncidentSeverity"];
         };
+        /** @enum {string} */
+        UpdateStatus: "available" | "current" | "off" | "unknown";
         /** @description A training's new fields and audience, replacing the old ones. */
         UpdateTraining: {
             audience: components["schemas"]["TrainingAudienceInput"];
@@ -46283,6 +46358,7 @@ export interface components {
              *     domain gets a new proof to publish and starts unverified.
              */
             customDomain?: string | null;
+            design?: components["schemas"]["PageDesign"] | null;
             /** @description The full list of questions and answers, in order; omitted preserves it. */
             faqs?: components["schemas"]["TrustCenterFaq"][] | null;
             /** @description A PNG or ICO file up to 32 KB, base64-encoded; null removes it, omitted preserves it. */
@@ -109754,6 +109830,44 @@ export interface operations {
             };
         };
     };
+    getReleaseUpdate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Whether a newer release than this server's is out. The server asks GitHub at most twice a day and sends nothing about the installation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseUpdate"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Administrator access is required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     listRemediationTasks: {
         parameters: {
             query?: {
@@ -122030,7 +122144,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Expected revision is stale, the vendor has ended, or the request ID belongs to a different change */
+            /** @description Expected revision is stale, the vendor has ended, the request ID belongs to a different change, or another vendor on the register is already linked to the catalog vendor */
             409: {
                 headers: {
                     [name: string]: unknown;

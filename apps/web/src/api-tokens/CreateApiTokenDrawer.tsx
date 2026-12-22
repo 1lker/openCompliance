@@ -115,6 +115,8 @@ export default function CreateApiTokenDrawer({ service = false, access, expiry, 
     return true;
   });
   const uploads = canUploadEvidence && scopes.includes("upload_evidence");
+  // The rules are read as soon as the push scope can be chosen, so a workspace with none says so beside that scope.
+  const canPush = availableScopes.includes("push_results");
   const rulesKey = ["custom-rules", ...sessionScopeKey(access)];
   // Out of scope (the session changed under the read, or the rules are not this member's to read): the rules read
   // before are withdrawn, and none is read again.
@@ -130,9 +132,16 @@ export default function CreateApiTokenDrawer({ service = false, access, expiry, 
     queryFn: ({ pageParam, signal }) => listCustomRules(access, pageParam, withRequestTimeout(signal)),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextAfter,
-    enabled: pushes && !rulesOutOfScope,
+    enabled: (pushes || canPush) && !rulesOutOfScope,
   });
   const ruleChoices = rulesOutOfScope ? [] : rules.data?.pages.flatMap((page) => page.rules) ?? [];
+  // Every rule is read and there is none: the push scope cannot be met, so it cannot be chosen.
+  const noRulesDefined = !rulesOutOfScope && Boolean(rules.data) && !rules.hasNextPage && ruleChoices.length === 0;
+  useEffect(() => {
+    if (noRulesDefined) setScopes((current) => (current.includes("push_results") ? current.filter((scope) => scope !== "push_results") : current));
+  }, [noRulesDefined]);
+  // The preset scope that could not be offered is no change of the person's.
+  const offeredScopes = noRulesDefined ? initialScopes.filter((scope) => scope !== "push_results") : initialScopes;
   // The linked rule is chosen once, when it is among the rules read. Until then the next page is read on its own, so a
   // rule past the first page is chosen too; an unknown rule leaves the choice to the person.
   const linkedRule = useRef(preset?.rule);
@@ -148,7 +157,7 @@ export default function CreateApiTokenDrawer({ service = false, access, expiry, 
       readRulesByHand(fetchNextPage);
     }
   }, [ruleChoices, pushes, rulesOutOfScope, hasNextPage, isFetching, isFetchNextPageError, fetchNextPage, readRulesByHand]);
-  // A token that pushes results names the rules it reports for: with none to choose, the footer says why it cannot be created.
+  // A token that pushes results names the rules it reports for: with none to choose, the scopes say why on submit.
   const noRuleToChoose = !pushes || ruleChoices.length > 0 ? undefined
     : rulesOutOfScope ? t("tokenRulesUnavailable")
     : rules.isPending ? t("waitRules")
@@ -173,7 +182,7 @@ export default function CreateApiTokenDrawer({ service = false, access, expiry, 
     if (!controlTargets.query.data || controlTargets.query.isError || controlTargets.outOfScope) return;
     setControls((current) => withoutGoneTargets(current, controlTargets.choices, controlsReadAll));
   }, [controlTargets.choices, controlTargets.outOfScope, controlTargets.query.data, controlTargets.query.isError, controlsReadAll]);
-  // A token that uploads evidence names the requests and controls it uploads to: with none to choose, the footer says why.
+  // A token that uploads evidence names the requests and controls it uploads to: with none to choose, the scopes say why.
   const activeUploadLists = [
     ...(canUploadRequests ? [requestTargets] : []),
     ...(canUploadControls ? [controlTargets] : []),
@@ -204,7 +213,10 @@ export default function CreateApiTokenDrawer({ service = false, access, expiry, 
     const next = allProblems([
       nameProblem(name),
       scopes.length ? null : { field: "scopes", message: t("chooseAtLeastOneScope") },
-      // A list with nothing to choose says so in the footer, which keeps the form from submitting.
+      // A chosen scope whose requirement cannot be met yet says so beside the scopes, and focus moves there.
+      noRuleToChoose ? { field: "scopes", message: noRuleToChoose } : null,
+      noUploadTarget ? { field: "scopes", message: noUploadTarget } : null,
+      // A list with choices and none chosen says so beside the list.
       !pushes || customRules.length || !ruleChoices.length ? null : { field: "customRules", message: t("chooseRule") },
       !uploads || evidenceRequests.length || controls.length || noUploadTarget ? null
         : { field: "uploadTargets", message: t("chooseUploadTarget") },
@@ -225,10 +237,10 @@ export default function CreateApiTokenDrawer({ service = false, access, expiry, 
   return (
     <FormDrawer cancelLabel={t("cancel")} title={t(service ? "createService" : "createAPIToken")} size={pushes || uploads ? "wide" : "default"}
       onClose={onClose} onSubmit={submit} submitLabel={t(service ? "createService" : "createAPIToken")} isSubmitting={busy}
-      isDirty={Boolean(name.trim()) || scopes.join() !== initialScopes.join() || customRules.join() !== initialRules.join()
+      isDirty={Boolean(name.trim()) || scopes.join() !== offeredScopes.join() || customRules.join() !== initialRules.join()
         || evidenceRequests.length > 0 || controls.length > 0
         || expiresOn !== expiry.defaultExpiresOn || dateRejected}
-      disabledReason={noRuleToChoose ?? noUploadTarget} error={serverError.shown || undefined} onFormChange={serverError.edited} formRef={form}>
+      error={serverError.shown || undefined} onFormChange={serverError.edited} formRef={form}>
       <FormSection title={t("basics")} description={t("shownOnce")}>
       <TextInput label={t("name")} value={name} isDisabled={busy} hasAutoFocus
         labelTooltip={t(service ? "serviceNameHint" : "nameHint")}
@@ -258,11 +270,16 @@ export default function CreateApiTokenDrawer({ service = false, access, expiry, 
             ...(nameMessage ? { name: nameMessage } : {}), ...(expiryMessage ? { expiresOn: expiryMessage } : {}),
           }));
         }}>
-        {availableScopes.map((scope) => (
+        {availableScopes.map((scope) => (scope === "push_results" && noRulesDefined ? (
+          // With no custom rule the scope cannot be met: it is unavailable and says where to define one. No link
+          // goes here: a disabled item takes no pointer events.
+          <CheckboxListItem key={scope} value={scope} label={apiTokenScopes[scope].label} isDisabled
+            description={<>{t("defineRuleHint")}</>} />
+        ) : (
           // A node, not a string: the list item cuts a string description to one line.
           <CheckboxListItem key={scope} value={scope} label={apiTokenScopes[scope].label}
             description={<>{apiTokenScopes[scope].description}</>} />
-        ))}
+        )))}
       </CheckboxList>
       {pushes && (rulesOutOfScope ? (
         <PageFailure
@@ -339,6 +356,12 @@ export default function CreateApiTokenDrawer({ service = false, access, expiry, 
                 loadFailed: t("couldNotLoadControls"),
               }}
               description={t("controlsHint")}
+              everyTarget={{
+                add: t("addEveryControl"),
+                chosen: (count) => t("controlsChosen", { count }),
+                chosenOf: (count, total) => t("controlsChosenOf", { count, total }),
+                failed: t("everyControlFailed"),
+              }}
               emptyTitle={t("noControlsYet")}
               emptyDescription={t("createControlHint")}
               value={controls} isDisabled={busy}

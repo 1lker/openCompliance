@@ -2,7 +2,8 @@ import { i18n } from "../i18n";
 import { translate } from "./labels";
 import { codePointLength } from "../shared/decoders";
 import { TEXT_MAX } from "../shared/limits";
-import { vendorMarks, type MarkRef } from "../ui/marks/manifest";
+import type { MarkRef } from "../ui/marks/manifest";
+import { vendorMark } from "../ui/marks/vendorMark";
 import {
   listVendors,
   type CatalogVendor,
@@ -36,63 +37,6 @@ export const certificationAccessLabels = {
   get "on-request"() { return translate("onRequest"); },
   get gated() { return translate("signInOrNDARequired"); },
 } as const;
-
-/** The connector whose mark a catalog vendor shares, by catalog ID. */
-const connectorMarkIds: Readonly<Record<string, string>> = {
-  github: "github",
-  slack: "slack",
-  "google-workspace": "google_workspace",
-  "google-cloud": "google_cloud",
-  "microsoft-azure": "azure",
-  "amazon-web-services": "aws",
-  "microsoft-entra-id": "entra",
-  okta: "okta",
-  clerk: "clerk",
-  doppler: "doppler",
-  rippling: "rippling",
-  jumpcloud: "jumpcloud",
-  supabase: "supabase",
-  vercel: "vercel",
-  cloudflare: "cloudflare",
-  netlify: "netlify",
-  render: "render",
-  digitalocean: "digitalocean",
-  "mongodb-atlas": "mongodb_atlas",
-  "microsoft-intune": "intune",
-  jamf: "jamf_pro",
-  kandji: "kandji",
-  "azure-devops": "azure_devops",
-  bitbucket: "bitbucket",
-  gitlab: "gitlab",
-  crowdstrike: "crowdstrike_falcon",
-  "microsoft-defender-for-endpoint": "microsoft_defender_endpoint",
-  datadog: "datadog",
-  knowbe4: "knowbe4",
-  "1password": "onepassword",
-  pagerduty: "pagerduty",
-  bamboohr: "bamboohr",
-  deel: "deel",
-  atlassian: "jira",
-  linear: "linear",
-  snyk: "snyk",
-  sophos: "sophos_central",
-  snowflake: "snowflake",
-  tenable: "tenable_vm",
-  qualys: "qualys_vmdr",
-};
-
-/**
- * The mark for a catalog vendor ID, or `null` when the manifest carries no logo for it. Checks connector-backed
- * catalog vendors first, then standalone vendor marks. A vendor with no mark shows no placeholder.
- */
-export function vendorMark(catalogVendorId: string | null | undefined): MarkRef | null {
-  if (!catalogVendorId) return null;
-  const id = catalogVendorId.trim().toLowerCase();
-  if (!id) return null;
-  if (Object.hasOwn(connectorMarkIds, id)) return { kind: "connector", id: connectorMarkIds[id]! };
-  if (Object.hasOwn(vendorMarks, id)) return { kind: "vendor", id };
-  return null;
-}
 
 export function catalogMark(vendor: Pick<CatalogVendor, "id">): MarkRef | null {
   return vendorMark(vendor.id);
@@ -261,6 +205,15 @@ async function scanVendors(
   }
 }
 
+/** The register's vendor other than `exceptId` that is still on the register and already linked to this catalog entry, or `null`. */
+export async function findLinkedVendor(catalogVendorId: string, exceptId: string, signal: AbortSignal): Promise<Vendor | null> {
+  return scanVendors(
+    { view: "all", search: "", catalogVendorId },
+    (entry) => entry.id !== exceptId && entry.status !== "ended" && sameCatalogId(entry.catalogVendorId, catalogVendorId),
+    signal,
+  );
+}
+
 /**
  * The register's vendor that matches this catalog entry and is still on the register, or `null`. Checks the stored
  * catalog ID first so a vendor renamed in the register is still recognised, then falls back to exact-name matching for
@@ -282,3 +235,5 @@ export async function findRegisteredVendor(
     signal,
   );
 }
+
+export { vendorMark };

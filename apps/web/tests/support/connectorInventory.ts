@@ -19,6 +19,7 @@ export function connector(provider: Connector["provider"], overrides: Partial<Co
     health: "healthy",
     healthReason: null,
     resources: github ? ["example/dispatch"] : ["C0123abcd_customer_prod", "114509812345678901234"],
+    resourceName: null,
     secretReference: { source: "file", reference: "/run/secrets/connector_key" },
     previousSecretReference: null,
     rotatedAt: null,

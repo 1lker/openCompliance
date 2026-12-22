@@ -1915,6 +1915,47 @@
       "lastChecked": "2026-12-10"
     },
     {
+      "id": "apify",
+      "name": "Apify",
+      "parent": null,
+      "category": "developer-and-code",
+      "service": "Web scraping and browser automation platform that runs Actors and returns the data they collect.",
+      "website": "https://apify.com",
+      "legalEntities": [
+        {
+          "name": "Apify Technologies s.r.o.",
+          "country": "CZ",
+          "role": "Contracting entity in the General Terms and the Data Processing Addendum (Vodičkova 704/36, Nové Město, 110 00 Praha 1, Czech Republic); DPA disputes go to the courts of the Czech Republic.",
+          "sourceUrl": "https://docs.apify.com/legal/data-processing-addendum",
+          "dateRead": "2026-12-20"
+        }
+      ],
+      "typicalDataAccess": [
+        "customer-content",
+        "credentials-and-secrets"
+      ],
+      "hosting": null,
+      "trustPageUrl": "https://trust.apify.com",
+      "securityPageUrl": "https://docs.apify.com/platform/security",
+      "privacyPolicyUrl": "https://docs.apify.com/legal/privacy-policy",
+      "dpaUrl": "https://docs.apify.com/legal/data-processing-addendum",
+      "subprocessorsUrl": "https://trust.apify.com/subprocessors",
+      "statusPageUrl": "https://status.apify.com/",
+      "securityContact": "mailto:security@apify.com; https://docs.apify.com/security/vulnerability-disclosure",
+      "certifications": [
+        {
+          "type": "SOC 2 Type II",
+          "scope": "Apify platform; Trust Services Criteria Security, Availability and Confidentiality (independent audit); full report on request through the Trust Center",
+          "periodOrExpiry": null,
+          "access": "trust-portal",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://docs.apify.com/platform/security",
+          "dateRead": "2026-12-20"
+        }
+      ],
+      "lastChecked": "2026-12-20"
+    },
+    {
       "id": "asana",
       "name": "Asana",
       "parent": null,
@@ -17844,6 +17885,63 @@
       "lastChecked": "2026-12-09"
     },
     {
+      "id": "pipedream",
+      "name": "Pipedream",
+      "parent": "workday",
+      "category": "productivity-and-collaboration",
+      "service": "Workflow automation and API integration platform (workflows, Connect and MCP) that runs code against connected apps.",
+      "website": "https://pipedream.com",
+      "legalEntities": [
+        {
+          "name": "Pipedream, LLC",
+          "country": "US",
+          "role": "Delaware limited liability company named as \"Pipedream\" in the Terms of Service; a Workday company per the Privacy Statement (effective 2 Feb 2026). Workday customers on Sana Enterprise contract through Workday instead.",
+          "sourceUrl": "https://pipedream.com/terms",
+          "dateRead": "2026-12-20"
+        }
+      ],
+      "typicalDataAccess": [
+        "customer-content",
+        "customer-personal-data",
+        "credentials-and-secrets",
+        "source-code"
+      ],
+      "hosting": {
+        "regions": "AWS us-east-1 (United States); no other region stated.",
+        "euDataResidencyOffered": false,
+        "sourceUrl": "https://pipedream.com/docs/privacy-and-security",
+        "dateRead": "2026-12-20"
+      },
+      "trustPageUrl": null,
+      "securityPageUrl": "https://pipedream.com/docs/privacy-and-security",
+      "privacyPolicyUrl": "https://pipedream.com/privacy",
+      "dpaUrl": "https://pipedream.com/dpa",
+      "subprocessorsUrl": "https://pipedream.com/docs/subprocessors",
+      "statusPageUrl": "https://status.pipedream.com/",
+      "securityContact": "mailto:security@pipedream.com (PGP key linked from the security page); privacy questions mailto:privacy@pipedream.com",
+      "certifications": [
+        {
+          "type": "SOC 2 Type II",
+          "scope": "Pipedream platform; annual third-party audit; report provided on request through a support ticket",
+          "periodOrExpiry": null,
+          "access": "on-request",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://pipedream.com/docs/privacy-and-security",
+          "dateRead": "2026-12-20"
+        },
+        {
+          "type": "HIPAA BAA offered",
+          "scope": "Pipedream signs a Business Associate Addendum for customers that pass PHI to Pipedream",
+          "periodOrExpiry": null,
+          "access": "gated",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://pipedream.com/docs/privacy-and-security",
+          "dateRead": "2026-12-20"
+        }
+      ],
+      "lastChecked": "2026-12-20"
+    },
+    {
       "id": "pipedrive",
       "name": "Pipedrive",
       "parent": null,
@@ -18405,6 +18503,61 @@
         }
       ],
       "lastChecked": "2026-12-07"
+    },
+    {
+      "id": "qdrant-cloud",
+      "name": "Qdrant Cloud",
+      "parent": null,
+      "category": "data-and-databases",
+      "service": "Managed vector database for similarity search over embeddings, hosted on the customer's chosen cloud region.",
+      "website": "https://qdrant.tech",
+      "legalEntities": [
+        {
+          "name": "Qdrant Solutions GmbH",
+          "country": "DE",
+          "role": "Data Processor in the Qdrant Cloud Data Processing Agreement (Chausseestraße 86, 10115 Berlin, Germany).",
+          "sourceUrl": "https://cloud.qdrant.io/dpa",
+          "dateRead": "2026-12-20"
+        }
+      ],
+      "typicalDataAccess": [
+        "customer-content",
+        "customer-personal-data"
+      ],
+      "hosting": {
+        "regions": "Customer chooses the cloud and region (AWS, Google Cloud or Microsoft Azure), per the subprocessor list in the Trust Center.",
+        "euDataResidencyOffered": true,
+        "sourceUrl": "https://trust.qdrant.com",
+        "dateRead": "2026-12-20"
+      },
+      "trustPageUrl": "https://trust.qdrant.com",
+      "securityPageUrl": "https://qdrant.tech/security/",
+      "privacyPolicyUrl": "https://qdrant.tech/legal/privacy-policy/",
+      "dpaUrl": "https://cloud.qdrant.io/dpa",
+      "subprocessorsUrl": "https://trust.qdrant.com",
+      "statusPageUrl": "https://status.qdrant.io/",
+      "securityContact": "mailto:bug.bounty@qdrant.com; https://qdrant.tech/security/bug-bounty-program/; compliance questions mailto:compliance@qdrant.com",
+      "certifications": [
+        {
+          "type": "SOC 2 Type II",
+          "scope": "Qdrant Cloud Platform; Trust Services Criteria Security, Availability and Confidentiality; auditor Sensiba LLP; no exceptions noted",
+          "periodOrExpiry": "2025-04-08 to 2026-04-07",
+          "access": "trust-portal",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://trust.qdrant.com",
+          "dateRead": "2026-12-20"
+        },
+        {
+          "type": "HIPAA BAA offered",
+          "scope": "Qdrant states it is HIPAA compliant; HIPAA report in the Trust Center",
+          "periodOrExpiry": null,
+          "access": "trust-portal",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://qdrant.tech/documentation/cloud/security/",
+          "dateRead": "2026-12-20"
+        }
+      ],
+      "lastChecked": "2026-12-20"
     },
     {
       "id": "qualys",

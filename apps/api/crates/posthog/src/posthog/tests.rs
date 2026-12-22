@@ -122,7 +122,7 @@ async fn posthog_isolates_credentials_and_replays_partial_sources() {
     ];
     assert_eq!(receipt.replay(), Some(expected));
     for (i, want) in expected.into_iter().enumerate() {
-        let check = receipt.check(i, started_at);
+        let check = receipt.check(&workspace, i, started_at);
         if i == 3 {
             assert_eq!(check.failing_resources()[0].id, id)
         }
