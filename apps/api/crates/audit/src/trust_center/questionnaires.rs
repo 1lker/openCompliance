@@ -77,6 +77,7 @@ fn mailbox(value: &str) -> Option<String> {
 pub async fn create(
     State(state): State<AppState>,
     Path(slug): Path<String>,
+    visitor: super::Visitor,
     request: Request,
 ) -> Result<StatusCode, AppError> {
     // Decide before polling the body. Never hold a transaction across a slow upload.
@@ -101,7 +102,7 @@ pub async fn create(
     }
     // Count malformed files too. Release settings locks and the connection before parsing.
     let mut tx = intake(&state, &slug).await?;
-    super::limit_intake(&mut tx, &slug, "questionnaire").await?;
+    super::limit_intake(&mut tx, &slug, IntakeForm::Questionnaire, &visitor).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     let permit = PARSERS
         .try_acquire()

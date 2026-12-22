@@ -18,7 +18,10 @@ use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
-use super::{MAX_ACCESS_DAYS, bind_actor, branding, extras, nda_pdf, record_download};
+use super::{
+    IntakeForm, MAX_ACCESS_DAYS, Visitor, bind_actor, branding, extras, limit_intake, nda_pdf,
+    record_download,
+};
 use crate::{
     AppError, AppState, ErrorCode,
     access::{self, Member},
@@ -41,7 +44,7 @@ pub const DECISION_BODY_LIMIT: usize = BODY_LIMIT_2K;
 /// Most documents one request may name.
 const MAX_REQUESTED_DOCUMENTS: usize = 50;
 /// Most requests a workspace accepts in one hour, so a script cannot flood the queue.
-pub(super) const MAX_REQUESTS_PER_HOUR: i64 = 30;
+pub(super) const MAX_REQUESTS_PER_HOUR: i32 = 30;
 /// Most requests that may wait for a decision at once.
 pub(super) const MAX_PENDING_REQUESTS: i64 = 200;
 /// Most requests the operator list returns, newest first after every waiting one.
@@ -802,6 +805,7 @@ pub async fn create(
     State(state): State<AppState>,
     Path(slug): Path<String>,
     mailer: Option<Extension<Mailer>>,
+    visitor: Visitor,
     payload: Result<Json<CreateAccessRequest>, JsonRejection>,
 ) -> Result<(StatusCode, Json<AccessRequestReceived>), AppError> {
     public_slug(&state, &slug)?;
@@ -870,16 +874,16 @@ pub async fn create(
     .map_err(errors::database_unavailable)?;
 
     // Every submission counts toward the hourly limit, also one that adds to a waiting request.
-    let (recent, pending): (i64, i64) = sqlx::query_as(
-        "SELECT count(*) FILTER (WHERE requested_at > statement_timestamp() - interval '1 hour'),
-                count(*) FILTER (WHERE status = 'pending')
-         FROM trust_center_access_requests WHERE workspace_id = $1",
+    limit_intake(&mut tx, &slug, IntakeForm::AccessRequest, &visitor).await?;
+    let pending: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM trust_center_access_requests
+         WHERE workspace_id = $1 AND status = 'pending'",
     )
     .bind(&slug)
     .fetch_one(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
-    if recent >= MAX_REQUESTS_PER_HOUR || (existing.is_none() && pending >= MAX_PENDING_REQUESTS) {
+    if existing.is_none() && pending >= MAX_PENDING_REQUESTS {
         return Err(AppError::too_many_requests(ErrorCode::RateLimited));
     }
 

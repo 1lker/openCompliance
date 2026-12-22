@@ -63,6 +63,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Shared installations (`OPEN_COMPLIANCE_DEPLOYMENT_MODE=multi`): each workspace can also connect its own Render
   account from Connectors, with its own organization audit log key if it has one, its own MongoDB Atlas
   organization and its own Cloudflare account.
+- The Trust Center's public forms limit each visitor as well as the whole workspace, so one visitor cannot use up
+  a form for everyone else, and a repeated access request counts like a new one. The cookie banner's consent
+  records have a daily limit for each visitor. Upgrade applies migration `0595_trust_access_intake`.
 
 ## 0.1.5 (2026-12-20)
 

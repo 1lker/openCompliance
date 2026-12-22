@@ -108,6 +108,8 @@ Each throttle burst records one summarized `sign_in_throttled` event in Activity
 
 When deploying behind the bundled HTTPS proxy (`deploy/nginx/open-compliance.conf.template`, which sets `X-Forwarded-For $remote_addr`) or another reverse proxy, set `OPEN_COMPLIANCE_TRUSTED_PROXY_IPS` to a comma-separated list of your proxy's IP addresses or CIDR ranges (for example the Docker proxy network CIDR). Otherwise, all proxied requests share the proxy container's IP for per-source throttling.
 
+The Trust Center's public forms have a limit for each workspace and a smaller one for each visitor address, so one visitor cannot use up the form for everyone. When a proxy with a private address is not in the list, its visitors are told apart by the last `X-Forwarded-For` entry; without that header only the workspace limit applies. The visitor limits are kept in memory, never in the database, and start again when the server restarts.
+
 ## Connector response size limit
 
 | Setting | Default | Effect |

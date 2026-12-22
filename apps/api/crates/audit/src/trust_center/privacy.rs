@@ -84,6 +84,7 @@ pub(super) async fn available(connection: &mut PgConnection, slug: &str) -> Resu
 pub async fn create(
     State(state): State<AppState>,
     Path(slug): Path<String>,
+    visitor: super::Visitor,
     payload: Result<Json<CreatePrivacyRequest>, JsonRejection>,
 ) -> Result<StatusCode, AppError> {
     let mut tx = super::public_intake(&state, &slug).await?;
@@ -101,7 +102,7 @@ pub async fn create(
     // Only the submitted fields participate in replay detection. The date and eligible
     // assignee can change between a successful submission and a retry.
     let request_digest = types::request_digest(&(&email, &details, input.request_type))?;
-    super::limit_intake(&mut tx, &slug, "privacy").await?;
+    super::limit_intake(&mut tx, &slug, super::IntakeForm::Privacy, &visitor).await?;
     let received_on = store::today_utc(&mut tx).await?;
     let (status, _) = store::create(
         &mut tx,

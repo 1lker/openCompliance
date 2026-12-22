@@ -66,6 +66,19 @@ const RESET_MEMBER_DAY_LIMIT: u32 = 10;
 /// one address from starting sign-ins without end, not people from signing in.
 const PROVIDER_START_LIMIT: u32 = 300;
 
+const FORM_HOUR: Duration = Duration::from_secs(60 * 60);
+const FORM_DAY: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// How often one address may send one public form of a workspace.
+#[derive(Clone, Copy, Debug)]
+pub struct FormShare {
+    pub per_hour: u32,
+    pub per_day: u32,
+}
+
+/// The address (an IPv6 /64 is one), the workspace and the form.
+type FormVisitor = (IpAddr, String, &'static str);
+
 /// Prefix grouping applies to registration and to asking for password reset links. Preserve
 /// IPv4-mapped address handling.
 fn signup_source(source: IpAddr) -> IpAddr {
@@ -495,6 +508,8 @@ struct State {
     provider_sources: BucketTable<IpAddr>,
     saml_starts: BucketTable<IpAddr>,
     saml_callbacks: BucketTable<IpAddr>,
+    form_hours: BucketTable<FormVisitor>,
+    form_days: BucketTable<FormVisitor>,
     members: BucketTable<MemberTarget>,
 }
 
@@ -549,6 +564,61 @@ impl SignInThrottle {
     /// untrusted callers cannot spoof their source address.
     pub fn source_ip(&self, peer: PeerAddr, headers: &HeaderMap) -> IpAddr {
         resolve_source_ip(peer.0, headers, &self.settings.trusted_proxies)
+    }
+
+    /// The address a visitor's own share of a public form is counted under, or `None` when it
+    /// cannot be told, so that people who share an unknown proxy never share one small limit.
+    ///
+    /// Behind a proxy that is not in `OPEN_COMPLIANCE_TRUSTED_PROXY_IPS`, every visitor arrives
+    /// from the proxy's private address. The last entry of `X-Forwarded-For`, the one that proxy
+    /// wrote, then tells them apart. It only ever narrows a shared limit to one visitor: use
+    /// [`Self::source_ip`] for anything that a forged address could open.
+    pub fn visitor_source(&self, peer: PeerAddr, headers: &HeaderMap) -> Option<IpAddr> {
+        let peer_ip = canonical_ip(peer.0?.ip());
+        if is_trusted(peer_ip, &self.settings.trusted_proxies)
+            || !crate::net_guard::is_non_public_ip(peer_ip)
+        {
+            return Some(self.source_ip(peer, headers));
+        }
+        headers
+            .get_all("x-forwarded-for")
+            .iter()
+            .next_back()?
+            .to_str()
+            .ok()?
+            .rsplit(',')
+            .next()?
+            .trim()
+            .parse()
+            .ok()
+            .map(canonical_ip)
+    }
+
+    /// Counts one public form sent from `source` and refuses it once that address has had its
+    /// share for the hour or the day. One refused for the hour is not counted against the day.
+    pub fn admit_public_form(
+        &self,
+        source: IpAddr,
+        workspace: &str,
+        form: &'static str,
+        share: FormShare,
+    ) -> Result<(), crate::AppError> {
+        let now = (self.clock)();
+        let key = (counted_source(source), workspace.to_owned(), form);
+        let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
+        let hour = state.form_hours.bump(key.clone(), FORM_HOUR, now);
+        if hour.failures > share.per_hour {
+            return Err(crate::access::ended::rate_limited_error(
+                hour.remaining_seconds(FORM_HOUR, now).unwrap_or(1),
+            ));
+        }
+        let day = state.form_days.bump(key, FORM_DAY, now);
+        if day.failures > share.per_day {
+            return Err(crate::access::ended::rate_limited_error(
+                day.remaining_seconds(FORM_DAY, now).unwrap_or(1),
+            ));
+        }
+        Ok(())
     }
 
     pub fn admit_signup_policy(&self, source: IpAddr) -> Result<(), crate::AppError> {
@@ -1178,6 +1248,33 @@ mod tests {
         assert_eq!(
             resolve_source_ip(Some(proxy_peer), &headers_with_xff(&["garbage"]), &proxies),
             IpAddr::V4(Ipv4Addr::new(172, 18, 0, 3))
+        );
+
+        // A visitor's own share: an unknown private proxy still tells its visitors apart by the
+        // entry it wrote, and one that names nobody gives no address to limit. A public caller
+        // cannot pick its address, nor escape a known proxy's count with a malformed header.
+        let unknown = SignInThrottle::default();
+        let known = SignInThrottle::new(Settings {
+            trusted_proxies: proxies,
+            ..Settings::default()
+        });
+        let visitor = |throttle: &SignInThrottle, peer, headers: &[&'static str]| {
+            throttle
+                .visitor_source(PeerAddr(Some(peer)), &headers_with_xff(headers))
+                .map(|ip| ip.to_string())
+        };
+        assert_eq!(
+            visitor(&unknown, proxy_peer, &["192.0.2.99, 198.51.100.42"]).as_deref(),
+            Some("198.51.100.42")
+        );
+        assert_eq!(visitor(&unknown, proxy_peer, &[]), None);
+        assert_eq!(
+            visitor(&unknown, SocketAddr::from(([8, 8, 8, 8], 1)), &["9.9.9.9"]).as_deref(),
+            Some("8.8.8.8")
+        );
+        assert_eq!(
+            visitor(&known, proxy_peer, &["garbage"]).as_deref(),
+            Some("172.18.0.3")
         );
     }
 

@@ -39,6 +39,7 @@ pub async fn subscribe(
     State(state): State<AppState>,
     Path(slug): Path<String>,
     mailer: Option<Extension<Mailer>>,
+    visitor: Visitor,
     payload: Result<Json<TrustCenterSubscription>, JsonRejection>,
 ) -> Result<StatusCode, AppError> {
     let Json(input) = payload.map_err(|_| invalid())?;
@@ -50,7 +51,7 @@ pub async fn subscribe(
         SubscriptionLanguage::Tr => "tr",
     };
     let mut tx = public_intake(&state, &slug).await?;
-    limit_intake(&mut tx, &slug, "subscription").await?;
+    limit_intake(&mut tx, &slug, IntakeForm::Subscription, &visitor).await?;
     if mailer.is_none() {
         return Err(AppError::service_unavailable(ErrorCode::AccessUnavailable));
     }
