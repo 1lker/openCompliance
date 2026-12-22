@@ -1817,6 +1817,7 @@
     "accessReviewLeft_one": "Nog {{value}} account",
     "accessReviewLeft_other": "Nog {{value}} accounts",
     "accessReviewReady": "Klaar om af te tekenen",
+    "accessReviewNoSigner": "Andere manager nodig om af te tekenen",
     "overdueAcknowledgements": "{{value}} te laat"
   },
   "assistants": {
