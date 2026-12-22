@@ -303,6 +303,7 @@
     "digitalocean_schedule_configured": "DigitalOcean schedule updated",
     "document_access_denied": "Document access refused",
     "document_downloaded": "Document downloaded",
+    "document_viewed": "Document viewed",
     "document_uploaded": "Document uploaded",
     "dsr_anonymised": "Data subject request anonymised",
     "dsr_clock_paused": "Data subject request clock paused",

@@ -471,9 +471,38 @@ async fn documents_keep_hashed_immutable_versions_behind_object_authorization() 
     let (status, _) = json_of(get(&app, &format!("{DOCUMENTS}/{id}"), None).await).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 
-    // Uploads and downloads appear in workspace activity.
+    // A preview is recorded as viewed, never as a copy taken.
+    let count = |kind: &'static str| {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM access_events WHERE workspace_id=$1 AND kind=$2",
+        )
+        .bind(&workspace)
+        .bind(kind)
+        .fetch_one(&pool)
+    };
+    let downloads = count("document_downloaded").await.unwrap();
+    let read = format!("{DOCUMENTS}/{id}/versions/1/download");
+    let preview = get(&app, &format!("{read}?purpose=preview"), Some(&operator)).await;
+    assert_eq!(preview.status(), StatusCode::OK);
+    let refused = get(&app, &format!("{read}?purpose=other"), Some(&operator)).await;
+    assert_eq!(refused.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(count("document_viewed").await.unwrap(), 1);
+    assert_eq!(count("document_downloaded").await.unwrap(), downloads);
+
+    // Uploads and downloads appear in workspace activity, previews with the other reads.
     let (status, activity) =
         json_of(get(&app, "/api/workspace/activity", Some(&operator)).await).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(!activity.to_string().contains("document_viewed"));
+    let (status, activity) = json_of(
+        get(
+            &app,
+            "/api/workspace/activity?reads=include",
+            Some(&operator),
+        )
+        .await,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
     let kinds: Vec<(&str, Option<&str>)> = activity["events"]
         .as_array()
@@ -486,7 +515,11 @@ async fn documents_keep_hashed_immutable_versions_behind_object_authorization() 
             )
         })
         .collect();
-    for kind in ["document_uploaded", "document_downloaded"] {
+    for kind in [
+        "document_uploaded",
+        "document_downloaded",
+        "document_viewed",
+    ] {
         assert!(kinds.contains(&(kind, Some(id.as_str()))), "{kind}");
     }
 

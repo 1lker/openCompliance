@@ -29,11 +29,10 @@ Code: `apps/web/src/ui/layout/RegisterTable.tsx`, `Rows.tsx` (`Rows`, `ListRow`,
   headers alike: rows are told apart by space and the hover fill; a table has no rule under its column names either (Linear, 18 Dec 2026).
   Pass no `hasDividers`, and never put an interactive Astryx `ListItem` or a raw `Table` in a screen. Never add a
   hairline between rows. Only the shared `frameRows` option frames individual runs. Hover uses `--color-overlay-hover` and selected rows use `--oc-selected-bg`.
-- A row's fill (hover, focus, selected) is a rounded box that never sticks out of what holds the list. On the page it
-  runs from content edge to content edge, level with the tab row and the hairlines, and the text sits `--spacing-3`
-  inside; inside a card the text stays on the card's content line and the fill reaches `--spacing-3` past it. Never
+- A row's text starts on the content line, level with the page title, tabs and section titles, and its rounded fill
+  (hover, focus, selected) reaches `--spacing-3` past it on both sides (product owner, 22 Dec 2026). Never
   give a row a negative margin, a square fill or a fill wider than its column (`--oc-row-reach`, `--oc-row-inset`).
-- Row title: medium weight, primary ink, a `Link` with `href` (peek or record); never semibold, never accent.
+- Row title: 15 / 22 (`--oc-text-row-size`), medium weight, primary ink, a `Link` with `href` (peek or record); never semibold, never accent.
 - Use secondary ink for metadata. Wrap when needed to keep names, dates and identifiers visible. Keep the status at the end of the title line.
 - Log rows have `--spacing-3` block padding. No page CSS on `.oc-register-table`.
 - Row actions: one ghost `⋯` (`RowHoverActions`), always there in secondary ink, in its own place after the status.
@@ -47,19 +46,19 @@ Code: `apps/web/src/ui/layout/RegisterTable.tsx`, `Rows.tsx` (`Rows`, `ListRow`,
 
 ## Groups
 
-- `RowSections` > `RowSection`: a filled bar with no line under it, as Linear's (rounded muted fill, no border, medium label, count as
-  tabular secondary text, subtle hover). Put groups needing action first. Preserve existing open groups.
+- `RowSections` > `RowSection`: a 15 px semibold heading on the page with its chevron and count, no fill at rest and no
+  line under it (product owner, 22 Dec 2026); the hover fill shows it can be pressed. Put groups needing action first. Preserve existing open groups.
 - Avoid adding duplicate chips. Keep existing row chips even when a group names the state. `Show all <n>` under a cut group is an `ActionLink`
   inside `Actions isFlush`. One `SelectAllRow` above all groups; sections pass `hasSelectAll={false}`.
 - `FoldedRows`: one quiet trigger at the list end, never a band.
-- My work's queue is the one dense list: `WorkGroup` bands (sticky, muted, tone dot, count, chevron, select-all) over
+- My work's queue is the one dense list: `WorkGroup` headings (sticky, on the page's surface, tone dot, count, chevron, select-all) over
   40 px `WorkListRow` lines without hairlines (`src/ui/MyWorkLayout.tsx`, DESIGN.md "My work's queue is a dense list").
-  Lateness always sits beside its due date. Do not copy the band to a register.
+  Lateness always sits beside its due date. Do not copy it to a register.
 
 ## Filters, sort, paging, selection
 
-- `FilterBar`: search (hairline box, no fill), facet buttons (pills, like the search and `Filters`, always a
-  solid hairline, never a dashed edge or a plus): unapplied `Field ⌄` in secondary ink, applied tinted
+- `FilterBar`: search (a soft-filled pill), facet buttons (pills with no edge at rest, never a dashed edge or a
+  plus; product owner, 22 Dec 2026): unapplied `Field ⌄` in secondary ink, applied tinted
   `Field | value ×`, default-valued primary ink with a chevron; `SegmentedControl` for a mode, count, then
   `SortMenu` last. Pages pass no `variant`. Below 40rem facets fold into `NarrowFilters`.
 - A first and a last day are one `DateRangeFilter` chip (quick ranges above a range calendar), never two date
