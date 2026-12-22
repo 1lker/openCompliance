@@ -2071,6 +2071,7 @@
     "listed_other": "{{value}} listed, collected <date/>",
     "noSources": "No connected source to test",
     "noSourcesHint": "Connect a source that lists repositories, accounts, cloud resources or devices.",
+    "connection": "Connection",
     "sourceDisconnected": "This test's source is not connected",
     "sourceDisconnectedHint": "Connect it and let it collect once to edit the test.",
     "openConnectors": "Open connectors",

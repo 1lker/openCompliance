@@ -25,7 +25,7 @@ use crate::{
     errors,
     limits::TITLE_MAX,
     page_cursor::{AfterQuery, after_cursor},
-    test_catalog_view::{PinnedControl, VISIBLE, Viewer},
+    test_catalog_view::{PinnedControl, VISIBLE, Viewer, disconnected_at},
     test_owners::{TestOwner, custom_test_owners},
 };
 use open_compliance_controls::custom_rules::{
@@ -360,6 +360,10 @@ pub struct CustomRuleDetail {
     /// The member who answers for a test on connected data; operators only.
     #[schema(required = true)]
     owner: Option<TestOwner>,
+    /// Since when the source of a test on connected data is disconnected, so that its results are
+    /// from before then; null while it is connected; operators only.
+    #[schema(required = true)]
+    source_disconnected_at: Option<DateTime<Utc>>,
     access: Member,
 }
 
@@ -496,6 +500,14 @@ pub async fn read(
             .remove(&rule_id);
         (checked, owner)
     };
+    let source_disconnected_at = match &entry.rule.conditions {
+        Some(conditions) if viewer.reviewer.is_none() => {
+            disconnected_at(&mut tx, viewer.workspace, conditions.source.provider())
+                .await
+                .map_err(errors::database_unavailable)?
+        }
+        _ => None,
+    };
     tx.commit().await.map_err(errors::database_unavailable)?;
     if let Some(newer) = results.get_mut(usize::from(cursor.is_none())..) {
         for evaluation in newer.iter_mut().filter_map(|row| row.evaluation.as_mut()) {
@@ -509,6 +521,7 @@ pub async fn read(
         controls,
         checked_controls,
         owner,
+        source_disconnected_at,
         access: member,
     }))
 }

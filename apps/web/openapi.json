@@ -124587,6 +124587,7 @@
           "controls",
           "checkedControls",
           "owner",
+          "sourceDisconnectedAt",
           "access"
         ],
         "properties": {
@@ -124634,6 +124635,14 @@
               "$ref": "#/components/schemas/CustomRuleResult"
             },
             "description": "Newest first."
+          },
+          "sourceDisconnectedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Since when the source of a test on connected data is disconnected, so that its results are\nfrom before then; null while it is connected; operators only."
           }
         }
       },
@@ -203886,6 +203895,14 @@
               "$ref": "#/components/schemas/TestSettingView"
             },
             "description": "The settings the rule judges with, each with where its value comes from. Empty for a rule\nwithout settings, and for a reviewer, who reads the values recorded on each result."
+          },
+          "sourceDisconnectedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Since when the rule's source is disconnected, so that its runs are from before then; absent\nwhile it is connected or when it never was, and for a reviewer."
           },
           "starterControls": {
             "type": "array",

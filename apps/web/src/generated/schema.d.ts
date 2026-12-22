@@ -22752,6 +22752,12 @@ export interface components {
             owner: components["schemas"]["TestOwner"] | null;
             /** @description Newest first. */
             results: components["schemas"]["CustomRuleResult"][];
+            /**
+             * Format: date-time
+             * @description Since when the source of a test on connected data is disconnected, so that its results are
+             *     from before then; null while it is connected; operators only.
+             */
+            sourceDisconnectedAt: string | null;
         };
         CustomRuleList: {
             access: components["schemas"]["Member"];
@@ -45212,6 +45218,12 @@ export interface components {
              *     without settings, and for a reviewer, who reads the values recorded on each result.
              */
             settings: components["schemas"]["TestSettingView"][];
+            /**
+             * Format: date-time
+             * @description Since when the rule's source is disconnected, so that its runs are from before then; absent
+             *     while it is connected or when it never was, and for a reviewer.
+             */
+            sourceDisconnectedAt?: string | null;
             /**
              * @description Starter library entries that name this rule and that the workspace has not adopted,
              *     which give intended controls once adopted.

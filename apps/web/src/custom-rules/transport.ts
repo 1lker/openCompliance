@@ -274,6 +274,7 @@ export async function readCustomRule(access: WorkspaceAccess, ruleId: string, af
     || !Array.isArray(payload.controls) || !payload.controls.every(isPinnedControl)
     || !Array.isArray(payload.checkedControls) || !payload.checkedControls.every(isCheckedControl)
     || !(payload.owner === null || (isRecord(payload.owner) && isRecord(payload.owner.person)))
+    || !isNullableTimestamp(payload.sourceDisconnectedAt)
     || !isCursor(payload.nextAfter)) {
     throw new ApiError(500);
   }
