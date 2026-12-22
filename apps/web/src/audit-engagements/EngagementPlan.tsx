@@ -11,6 +11,7 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { PageFailure, PhasePlan, type PlanPhase } from "../ui/layout";
+import type { OutcomeStep } from "../ui/layout/OutcomePanel";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { Region } from "../ui/Region";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -214,41 +215,99 @@ function EditDatesDrawer({ access, engagement, plan, isOpen, onClose, onSaved, o
 }
 
 /**
- * The engagement's plan on its overview (DESIGN.md "Phase plans"): its phases with their dates, each marked done by
- * the engagement's own work, in progress, late or still ahead on the server's day. A program manager moves the dates
- * while the engagement is open.
+ * The engagement's plan as the server counts it. The statuses come from the engagement's work, so its counts are part
+ * of the key: a release, a review or an answer read by the page reads the plan again.
  */
-export default function EngagementPlan({ access, engagement, canEdit, onAuthFailure }: {
+export function useEngagementPlan(access: WorkspaceAccess, engagement: AuditEngagement, onAuthFailure: (error?: ApiError) => void) {
+  const plan = useQuery({
+    queryKey: [
+      ...auditEngagementKeys.phases(access, engagement.id),
+      engagement.state, engagement.itemsToReview, engagement.openFollowUps ?? 0,
+    ],
+    queryFn: ({ signal }) => listPhases(engagement.id, withRequestTimeout(signal)),
+    placeholderData: (previous) => previous,
+  });
+  useEffect(() => {
+    if (plan.error && isAuthError(plan.error)) onAuthFailure(plan.error);
+  }, [plan.error, onAuthFailure]);
+  return plan;
+}
+
+const STEP_STATES = { done: "done", in_progress: "now", late: "late", upcoming: "todo", no_requests: "todo" } as const;
+
+/**
+ * The plan as the steps of the record's outcome panel: each phase with the day that matters to it, its first while it
+ * is ahead and its last otherwise, and what it waits for. `targetOf` says where the work of a phase is.
+ */
+export function planOutcomeSteps(
+  plan: EngagementPhases,
+  engagement: Pick<AuditEngagement, "assuranceType" | "releasedAt">,
+  targetOf: (kind: PhaseKind) => OutcomeStep["target"],
+): OutcomeStep[] {
+  return plan.phases.map((phase) => {
+    const days = Math.abs(phaseDays(phase, plan.today));
+    const waits = plan.open ? phaseNote(phase, Boolean(engagement.releasedAt)) : undefined;
+    return {
+      key: phase.kind,
+      label: phaseName(phase.kind, engagement.assuranceType),
+      state: STEP_STATES[phase.status],
+      date: phase.status === "upcoming" ? phase.startsOn : phase.endsOn,
+      note: !plan.open ? (phase.status === "done" ? undefined : translate("plan.notDone"))
+        : phase.status === "late" ? translate("plan.late", { count: days, value: inlineCount(days) })
+          : phase.status === "no_requests" ? translate("plan.noRequests")
+            : phase.status === "upcoming" ? (days === 0 ? translate("plan.startsToday") : translate("plan.startsIn", { count: days, value: inlineCount(days) }))
+              : phase.status === "in_progress"
+                ? waits ?? (days === 0 ? translate("plan.endsToday") : translate("plan.left", { count: days, value: inlineCount(days) }))
+                : undefined,
+      target: targetOf(phase.kind),
+    };
+  });
+}
+
+/** Moves the plan's dates, from the end of its steps: a program manager, while the engagement is open. */
+export function EditPlanDates({ access, engagement, plan, onAuthFailure }: {
   access: WorkspaceAccess;
   engagement: AuditEngagement;
-  canEdit: boolean;
+  plan: EngagementPhases;
   onAuthFailure: (error?: ApiError) => void;
 }) {
   const { t: auditT } = useTranslation("audit-engagements");
   const toast = useActionToast();
   const queryClient = useQueryClient();
-  const key = auditEngagementKeys.phases(access, engagement.id);
-  // The statuses come from the engagement's work, so its counts are part of the key: a release, a review or an answer
-  // read by the page reads the plan again.
-  const plan = useQuery({
-    queryKey: [...key, engagement.state, engagement.itemsToReview, engagement.openFollowUps ?? 0],
-    queryFn: ({ signal }) => listPhases(engagement.id, withRequestTimeout(signal)),
-    placeholderData: (previous) => previous,
-  });
   const [editing, setEditing] = useState(false);
-  useEffect(() => {
-    if (plan.error && isAuthError(plan.error)) onAuthFailure(plan.error);
-  }, [plan.error, onAuthFailure]);
-
   return (
-    <Region
-      title={auditT("plan.title")}
-      headingId="engagement-plan-heading"
-      level={2}
-      actions={canEdit && plan.data?.open
-        ? <Button label={auditT("plan.editDates")} variant="secondary" onClick={() => setEditing(true)} />
-        : undefined}
-    >
+    <>
+      <Button label={auditT("plan.editDates")} variant="secondary" onClick={() => setEditing(true)} />
+      <EditDatesDrawer
+        access={access}
+        engagement={engagement}
+        plan={plan}
+        isOpen={editing}
+        onClose={() => setEditing(false)}
+        onAuthFailure={onAuthFailure}
+        onSaved={(saved) => {
+          queryClient.setQueriesData({ queryKey: auditEngagementKeys.phases(access, engagement.id) }, saved);
+          setEditing(false);
+          toast.done(auditT("plan.datesSaved"));
+        }}
+      />
+    </>
+  );
+}
+
+/**
+ * The whole plan on the engagement's details (DESIGN.md "Phase plans"): every phase with its first and last day, each
+ * marked done by the engagement's own work, in progress, late or still ahead on the server's day.
+ */
+export default function EngagementPlan({ access, engagement, onAuthFailure }: {
+  access: WorkspaceAccess;
+  engagement: AuditEngagement;
+  onAuthFailure: (error?: ApiError) => void;
+}) {
+  const { t: auditT } = useTranslation("audit-engagements");
+  const plan = useEngagementPlan(access, engagement, onAuthFailure);
+  return (
+    <Region title={auditT("plan.title")} headingId="engagement-plan-heading" level={2}>
       {plan.isPending && <RegionSkeleton label={auditT("plan.loading")} rows={2} />}
       {plan.isError && !plan.data && (
         <PageFailure kind="load" title={auditT("plan.couldNotLoad")} onRetry={() => void plan.refetch()} />
@@ -257,21 +316,6 @@ export default function EngagementPlan({ access, engagement, canEdit, onAuthFail
         <PhasePlan
           label={auditT("plan.title")}
           phases={planPhases(plan.data, engagement.assuranceType, Boolean(engagement.releasedAt))}
-        />
-      )}
-      {plan.data && canEdit && (
-        <EditDatesDrawer
-          access={access}
-          engagement={engagement}
-          plan={plan.data}
-          isOpen={editing}
-          onClose={() => setEditing(false)}
-          onAuthFailure={onAuthFailure}
-          onSaved={(saved) => {
-            queryClient.setQueriesData({ queryKey: key }, saved);
-            setEditing(false);
-            toast.done(auditT("plan.datesSaved"));
-          }}
         />
       )}
     </Region>
