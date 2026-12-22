@@ -192665,6 +192665,7 @@
           "sourceTitle",
           "matchedTopics",
           "draftSources",
+          "answerLanguage",
           "revision",
           "updatedBy",
           "updatedAt"
@@ -192675,6 +192676,13 @@
               "string",
               "null"
             ]
+          },
+          "answerLanguage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The language of the answer (an ISO 639-1 code) when it is not the question's language.\nNull when they are the same or the texts are too short to tell."
           },
           "draftSources": {
             "type": [

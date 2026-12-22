@@ -69,6 +69,7 @@ function isQuestion(value: unknown): value is SecurityQuestion {
     && (value.source === "draft"
       ? Array.isArray(value.draftSources) && value.draftSources.every(isDraftingSource)
       : isAbsent(value.draftSources))
+    && (isAbsent(value.answerLanguage) || isNonBlankString(value.answerLanguage))
     && isNonNegativeSafeInteger(value.revision)
     && (isAbsent(value.updatedBy) || isPerson(value.updatedBy))
     && (isAbsent(value.updatedAt) || isTimestamp(value.updatedAt));

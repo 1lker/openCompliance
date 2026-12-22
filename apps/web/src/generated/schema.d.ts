@@ -41947,6 +41947,11 @@ export interface components {
         /** @description One question of a questionnaire with its answer. */
         SecurityQuestion: {
             answer: string | null;
+            /**
+             * @description The language of the answer (an ISO 639-1 code) when it is not the question's language.
+             *     Null when they are the same or the texts are too short to tell.
+             */
+            answerLanguage: string | null;
             /** @description The records an AI draft was written from. */
             draftSources: components["schemas"]["DraftingSource"][] | null;
             /**

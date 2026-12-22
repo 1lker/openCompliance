@@ -31,6 +31,7 @@ import { Person } from "../ui/Person";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import AnswerQuestionDrawer from "./AnswerQuestionDrawer";
+import { languageName } from "./AnswerSource";
 import { questionnaireProgress, questionnaireState } from "./QuestionnaireList";
 import { questionnaireKeys, questionnaireQuery, refreshAnswers, rememberQuestionnaire } from "./queries";
 import { TRUST_CENTER_ACTOR, trustCenterActor } from "../trust-center/privacyActor";
@@ -101,7 +102,9 @@ export default function QuestionnaireRecord({
   const [exporting, setExporting] = useState(false);
   const drafting = useDraftingAction(access);
   const [confirmingDraft, setConfirmingDraft] = useState(false);
-  const bulk = useBulkDraft(access, questionnaireId, (next) => rememberQuestionnaire(queryClient, access, next));
+  const answeringPosition = useRef<number | null>(null);
+  answeringPosition.current = answering?.position ?? null;
+  const bulk = useBulkDraft(access, questionnaireId, answeringPosition, (next) => rememberQuestionnaire(queryClient, access, next));
   const [action, setAction] = useState<"decline" | "erase_contact" | null>(null);
   const manage = useMutation({
     mutationFn: (choice: "decline" | "erase_contact") =>
@@ -209,10 +212,16 @@ export default function QuestionnaireRecord({
     else return false;
     return true;
   };
+  const readAgain = () => queryClient.invalidateQueries({ queryKey: questionnaireKeys.detail(access, questionnaireId), exact: true });
   const stale = () => {
-    setAnswering(null);
     toast.failed(t("questionnaires.stale"));
-    void queryClient.invalidateQueries({ queryKey: questionnaireKeys.detail(access, questionnaireId), exact: true });
+    void readAgain();
+  };
+  /** Gives the open panel the question as it stands now; what the person wrote there stays. */
+  const refreshAnswering = async (position: number) => {
+    const latest = await query.refetch();
+    const question = latest.data?.questions.find((entry) => entry.position === position);
+    if (question) setAnswering((current) => current?.position === position ? question : current);
   };
   const saved = (next: QuestionnaireDetail) => rememberQuestionnaire(queryClient, access, next);
 
@@ -236,10 +245,14 @@ export default function QuestionnaireRecord({
   function draftAll() {
     setConfirmingDraft(false);
     void bulk.start(counts.unanswered).then((end) => {
-      if (!end || end.kind === "stopped") return;
-      if (end.kind === "done") {
+      if (!end) return;
+      if (end.kind === "stopped") {
+        // The server may have stored the draft it was asked for last.
+        void readAgain();
+      } else if (end.kind === "done") {
         if (end.filled > 0) setTab("to_review");
-        toast.done(t("questionnaires.drafted", { count: end.filled, value: formatInlineCount(end.filled) }));
+        if (end.failed > 0) toast.failed(t("questionnaires.draftsFailed", { count: end.failed, value: formatInlineCount(end.failed) }));
+        else toast.done(t("questionnaires.drafted", { count: end.filled, value: formatInlineCount(end.filled) }));
       } else if (end.kind === "off") toast.failed(t("questionnaires.draftAllOff"));
       else if (!refuse(end.error)) {
         if (apiErrorCode(end.error) === "questionnaire_completed") stale();
@@ -294,7 +307,9 @@ export default function QuestionnaireRecord({
     header: t("questionnaires.question"),
     width: proportional(1, { minWidth: 0 }),
     renderCell: (question) => {
-      const facts = [question.answer ? <bdi key="answer">{question.answer}</bdi> : question.section && <bdi key="section">{question.section}</bdi>];
+      const facts = [question.answerLanguage && question.state !== "approved"
+        && t("questionnaires.answerLanguage", { language: languageName(question.answerLanguage) }),
+      question.answer ? <bdi key="answer">{question.answer}</bdi> : question.section && <bdi key="section">{question.section}</bdi>];
       return (
         <RowSummary
           title={open ? (
@@ -404,7 +419,7 @@ export default function QuestionnaireRecord({
                 questionnaireId={questionnaireId}
                 question={question}
                 onClose={() => setAnswering(null)}
-                onStale={stale}
+                onStale={() => refreshAnswering(question.position)}
                 onAuthFailure={onAccessChange}
                 onSaved={(next, addedToLibrary) => {
                   saved(next);

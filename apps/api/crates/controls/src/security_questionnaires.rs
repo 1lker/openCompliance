@@ -37,6 +37,7 @@ use crate::{
 };
 
 pub mod draft;
+mod language;
 pub mod library;
 pub mod parse;
 pub mod suggest;
@@ -146,6 +147,11 @@ pub struct SecurityQuestion {
     #[sqlx(json(nullable))]
     #[schema(required = true)]
     pub draft_sources: Option<Vec<DraftingSource>>,
+    /// The language of the answer (an ISO 639-1 code) when it is not the question's language.
+    /// Null when they are the same or the texts are too short to tell.
+    #[sqlx(skip)]
+    #[schema(required = true)]
+    pub answer_language: Option<String>,
     /// Raised by every change; an answer is saved against the revision it was read at.
     pub revision: i32,
     #[sqlx(json(nullable))]
@@ -481,7 +487,8 @@ async fn read_detail(
     id: i64,
 ) -> Result<SecurityQuestionnaireDetail, AppError> {
     let questionnaire = read_questionnaire(connection, member, id).await?;
-    let questions = read_questions(connection, member, id).await?;
+    let mut questions = read_questions(connection, member, id).await?;
+    language::mark_other_languages(&mut questions);
     Ok(SecurityQuestionnaireDetail {
         access: member.clone(),
         questionnaire,
@@ -1196,6 +1203,7 @@ mod tests {
             source_title: None,
             matched_topics: Vec::new(),
             draft_sources: None,
+            answer_language: None,
             revision: 1,
             updated_by: None,
             updated_at: None,

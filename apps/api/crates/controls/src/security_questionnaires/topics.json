@@ -1,5 +1,5 @@
 {
-  "$comment": "The topics a security questionnaire asks about, with the words that name each one in every language the app or the public Trust Center is shown in (apps/web/src/languages.json and visitor-languages.json). Two questions match when they have more topics in common than not (topics.rs). Case, accents and word order are ignored. A term names its topic when every word of it is in the same sentence. `*` stands for any letters at that end of a word: `encrypt*` also reads encrypted and encryption. A word in a script without capitals (Chinese, Japanese, Korean) may sit anywhere in the sentence. `insteadOf` lists the broader topics this one replaces. A term is read in every language, so avoid a short word that means something else in another one. Each topic is named for the reader in questionnaires.topic of apps/web/src/i18n/*/privacy.json, and `pnpm --dir apps/web i18n:missing` fails when a topic has no words or no name in a language. The ID is stored with each suggestion: never reuse one for another topic.",
+  "$comment": "The topics a security questionnaire asks about, with the words that name each one in every language the app or the public Trust Center is shown in (apps/web/src/languages.json and visitor-languages.json). Two questions match when they have more topics in common than not (topics.rs). Case, accents and word order are ignored. A term names its topic when every word of it is in the same sentence. `*` stands for any letters at that end of a word: `encrypt*` also reads encrypted and encryption. A word in a script without capitals (Chinese, Japanese, Korean) may sit anywhere in the sentence. `insteadOf` lists the broader topics this one replaces. A term is read in every language, so avoid a short word that means something else in another one. Each topic is named for the reader in questionnaires.topic of apps/web/src/i18n/*/privacy.json, and `pnpm --dir apps/web i18n:missing` fails when a topic has no words or no name in a language. The ID is stored with each suggestion: never reuse one for another topic. `asks` lists what a question wants to know about its topic (how often, how long, how many, who): `question` holds the words that ask for it and `answer` the words that tell it, so an answer that does not tell what was asked is not suggested. `^` before a word means the first word of the sentence, because who also joins two sentences.",
   "topics": {
     "backup": {
       "terms": {
@@ -1319,6 +1319,132 @@
         "tr": ["wcag", "erisilebilirlik beyan*", "engelli erisim*"],
         "uk": ["wcag", "цифров* доступн*"],
         "zh-CN": ["wcag", "无障碍"]
+      }
+    }
+  },
+  "asks": {
+    "frequency": {
+      "question": {
+        "de": ["wie oft", "wie haufig", "in welch* abstand*", "welch* haufigkeit", "welch* turnus"],
+        "en": ["how often", "how frequent*", "what frequency", "which frequency", "what cadence", "how regularly"],
+        "es": ["con que frecuencia", "cada cuanto"],
+        "fr": ["quelle frequence", "a quel rythme"],
+        "id": ["seberapa sering", "berapa sering"],
+        "it": ["con quale frequenza", "con che frequenza", "ogni quanto"],
+        "ja": ["頻度", "どのくらいの間隔"],
+        "ko": ["얼마나 자주", "빈도", "주기는"],
+        "nl": ["hoe vaak", "hoe frequent", "welke frequentie"],
+        "pl": ["jak czesto", "z jaka czestotliwoscia"],
+        "pt-BR": ["com que frequencia", "qual frequencia"],
+        "tr": ["ne siklikla", "hangi siklikla", "ne kadar sik", "kac kez", "kac kere", "ne siklikta"],
+        "uk": ["як часто", "з якою періодичністю"],
+        "zh-CN": ["多久一次", "频率", "多长时间一次"]
+      },
+      "answer": {
+        "de": ["jahrlich*", "halbjahrlich*", "vierteljahrlich*", "monatlich*", "wochentlich*", "taglich*", "stundlich*", "quartalsweise", "jede* jahr*", "jede* monat*", "jede* woche*", "jede* tag*", "jede* quartal*", "mal pro", "mal jahr", "kontinuierlich", "laufend"],
+        "en": ["annual*", "yearly", "semi-annual*", "biannual*", "quarterly", "monthly", "weekly", "daily", "nightly", "hourly", "every year*", "every month*", "every quarter*", "every week*", "every day*", "every night", "every hour*", "every months", "each year", "each month", "each quarter", "each week", "each day", "per year", "a year twice", "a year once", "twice a", "times a year", "continuous*", "once a week", "once a month", "once a quarter"],
+        "es": ["anual*", "semestral*", "trimestral*", "mensual*", "semanal*", "diari*", "cada ano", "cada mes*", "cada semana", "cada dia", "cada trimestre", "veces ano", "una vez al", "continua*"],
+        "fr": ["annuel*", "semestriel*", "trimestriel*", "mensuel*", "hebdomadaire*", "quotidien*", "chaque annee", "chaque mois", "chaque semaine", "chaque jour", "chaque trimestre", "tous les ans", "tous les mois", "tous les jours", "fois par an", "fois par mois", "par an", "en continu"],
+        "id": ["tahunan", "bulanan", "mingguan", "harian", "triwulan*", "setiap tahun", "setiap bulan", "setiap minggu", "setiap hari", "kali setahun"],
+        "it": ["annual*", "semestral*", "trimestral*", "mensil*", "settimanal*", "giornalier*", "quotidian*", "ogni anno", "ogni mese", "ogni mesi", "ogni settimana", "ogni giorno", "volta all anno", "volte all anno", "in modo continuo"],
+        "ja": ["毎年", "毎月", "毎週", "毎日", "四半期ごと", "半年ごと", "年1回", "年2回", "年に", "月に", "週に", "か月ごと"],
+        "ko": ["매년", "매월", "매주", "매일", "분기마다", "연 1회", "연 2회", "분기별", "개월마다"],
+        "nl": ["jaarlijks*", "halfjaarlijks*", "driemaandelijks*", "maandelijks*", "wekelijks*", "dagelijks*", "elk jaar", "elke maand", "elke week", "elke dag", "elk kwartaal", "ieder jaar", "iedere maand", "keer per", "maal per", "per jaar", "doorlopend", "continu"],
+        "pl": ["corocznie", "rocznie", "co roku", "co miesiac", "co kwartal", "co tydzien", "kwartalnie", "miesiecznie", "codziennie", "tygodniowo", "raz w roku", "razy w roku", "na biezaco"],
+        "pt-BR": ["anual*", "semestral*", "trimestral*", "mensal*", "semanal*", "diari*", "todo ano", "todos os anos", "todo mes", "todos os meses", "todo dia", "todos os dias", "cada ano", "cada mes*", "vezes por ano", "vez por ano", "continuamente"],
+        "tr": ["her yil", "her ay", "her hafta", "her gun", "her ceyrek*", "yilda", "ayda bir", "haftada", "gunde", "yillik", "aylik", "haftalik", "gunluk", "uc ayda bir", "alti ayda bir", "surekli"],
+        "uk": ["щорічн*", "щороку", "щокварталн*", "щоквартал*", "щомісяц*", "щотижн*", "щодн*", "раз рік", "рази рік", "постійно"],
+        "zh-CN": ["每年", "每月", "每周", "每天", "每日", "每季度", "每半年", "每小时", "持续"]
+      }
+    },
+    "time": {
+      "insteadOf": ["count"],
+      "question": {
+        "de": ["wie lange", "wie schnell", "welch* frist*", "welch* zeitraum", "wie viel* stunden", "wie viel* tag*", "wie viel* zeit", "wann benachrichtig*", "wann informier*"],
+        "en": ["how long", "how soon", "how quickly", "how fast", "how rapidly", "how many minutes", "how many hours", "how many days", "how many weeks", "how many months", "how many years", "how much time", "what time within", "what period", "what timeframe", "your timeframe", "what timeline", "your timeline"],
+        "es": ["cuanto tiempo", "que plazo", "con que rapidez", "cuant* horas", "cuant* dias"],
+        "fr": ["combien de temps", "quel* delai*", "quelle duree", "combien heures", "combien jours", "combien de mois"],
+        "id": ["berapa lama", "seberapa cepat", "berapa jam", "berapa hari"],
+        "it": ["quanto tempo", "entro quanto", "quanto rapidamente", "quant* ore", "quant* giorni"],
+        "ja": ["どのくらいの期間", "どれくらいの期間", "何時間以内", "何日以内", "何日間", "いつまで", "保存期間"],
+        "ko": ["얼마나 오래", "얼마나 빨리", "몇 시간", "몇 일", "며칠", "기간은"],
+        "nl": ["hoe lang", "hoe snel", "welke termijn", "hoeveel uur", "hoeveel dagen"],
+        "pl": ["jak dlugo", "jak szybko", "w jakim czasie", "w jakim terminie", "ile godzin", "ile dni"],
+        "pt-BR": ["quanto tempo", "qual prazo", "que prazo", "com que rapidez", "quant* horas", "quant* dias"],
+        "tr": ["ne kadar sure*", "ne kadar cabuk", "ne kadar hizli", "ne kadar zaman*", "kac saat*", "kac gun*", "kac ay*", "kac yil*"],
+        "uk": ["як довго", "як швидко", "який термін", "скільки часу", "скільки годин", "скільки днів", "протягом якого"],
+        "zh-CN": ["多长时间", "多久", "多快", "几小时", "几天", "多少天", "多少小时"]
+      },
+      "answer": {
+        "de": ["minute*", "stunde*", "tage", "tagen", "woche*", "monat*", "jahre", "jahren", "sofort", "unverzuglich", "umgehend", "innerhalb tag*", "innerhalb jahr*", "werktag*", "arbeitstag*"],
+        "en": ["minute*", "hour*", "days", "weeks", "months", "years", "immediately", "without delay", "working day", "business day", "same day", "next day", "within day", "within week", "within month", "within year", "one day", "one week", "one month", "one year"],
+        "es": ["minuto*", "hora", "horas", "dias", "semana*", "mes", "meses", "anos", "inmediat*", "plazo dia", "mismo dia", "un ano"],
+        "fr": ["minute*", "heure*", "jour", "jours", "semaine*", "mois", "ans", "immediatement", "sans delai", "annees", "dans annee"],
+        "id": ["menit", "jam", "hari", "minggu", "bulan", "tahun", "segera"],
+        "it": ["minut*", "ora", "ore", "giorn*", "settiman*", "mese", "mesi", "anni", "immediatamente", "un anno entro"],
+        "ja": ["分以内", "時間", "日以内", "日間", "週間", "か月", "ヶ月", "年間", "直ちに", "即時"],
+        "ko": ["분 이내", "시간", "일 이내", "일간", "개월", "년간", "즉시"],
+        "nl": ["uur", "uren", "dag", "dagen", "week", "weken", "maand*", "jaar", "jaren", "onmiddellijk", "minuut", "minuten"],
+        "pl": ["minut*", "godzin*", "dzien", "dni", "tydzien", "tygodni*", "miesiac*", "miesiec*", "lat", "lata", "natychmiast"],
+        "pt-BR": ["minuto*", "hora", "horas", "dias", "semana*", "mes", "meses", "anos", "imediat*", "mesmo dia", "um ano"],
+        "tr": ["dakika*", "saat*", "gun", "gunu*", "hafta*", "ay", "yil", "hemen", "derhal"],
+        "uk": ["хвилин*", "годин*", "день", "дні", "днів", "тижн*", "місяц*", "рік", "роки", "років", "негайно"],
+        "zh-CN": ["分钟", "小时", "天内", "天后", "周内", "个月", "年内", "立即"]
+      }
+    },
+    "count": {
+      "question": {
+        "de": ["wie viele"],
+        "en": ["how many", "what number"],
+        "es": ["cuantos", "cuantas"],
+        "fr": ["combien de", "quel nombre"],
+        "id": ["berapa banyak", "berapa jumlah"],
+        "it": ["quanti", "quante"],
+        "ja": ["いくつ", "何人", "何件", "何回"],
+        "ko": ["몇 명", "몇 개", "몇 건"],
+        "nl": ["hoeveel"],
+        "pl": ["ile"],
+        "pt-BR": ["quantos", "quantas"],
+        "tr": ["kac"],
+        "uk": ["скільки"],
+        "zh-CN": ["多少", "几个"]
+      },
+      "answer": {
+        "en": ["0*", "1*", "2*", "3*", "4*", "5*", "6*", "7*", "8*", "9*"]
+      }
+    },
+    "who": {
+      "question": {
+        "de": ["^wer"],
+        "en": ["^who", "^whom", "which role*", "which team"],
+        "es": ["^quien", "^quienes"],
+        "fr": ["^qui"],
+        "id": ["siapa"],
+        "it": ["^chi"],
+        "ja": ["誰", "どなた"],
+        "ko": ["누가", "누구"],
+        "nl": ["^wie is", "^wie kan", "^wie mag", "^wie heeft", "^wie beheer*", "^wie keur*", "^wie controleer*"],
+        "pl": ["^kto"],
+        "pt-BR": ["^quem"],
+        "tr": ["kim", "kimler", "kimin", "kime"],
+        "uk": ["^хто"],
+        "zh-CN": ["谁"]
+      },
+      "answer": {
+        "de": ["team*", "*leiter*", "*beauftragte*", "verantwortliche*", "administrator*", "vorstand*", "geschaftsfuhr*", "abteilung*", "ingenieur*"],
+        "en": ["team*", "manager*", "officer*", "owner*", "head of", "director*", "administrator*", "engineer*", "committee", "department*", "board", "ceo", "cto", "ciso", "by management", "senior management", "team lead*"],
+        "es": ["equipo*", "responsable*", "director*", "administrador*", "gerente*", "delegad*", "comite", "departamento*"],
+        "fr": ["equipe*", "responsable*", "directeur*", "direction", "administrateur*", "delegue*", "comite", "departement*"],
+        "id": ["tim", "manajer", "petugas", "pemilik", "administrator", "direktur"],
+        "it": ["team", "responsabil*", "direttore*", "amministrator*", "comitato", "reparto", "dirigent*"],
+        "ja": ["チーム", "担当者", "責任者", "管理者", "部門", "経営陣"],
+        "ko": ["팀", "담당자", "책임자", "관리자", "부서", "경영진"],
+        "nl": ["team*", "manager*", "functionaris*", "eigenaar*", "beheerder*", "directie", "afdeling*"],
+        "pl": ["zespol*", "kierowni*", "menedzer*", "inspektor*", "wlasciciel*", "administrator*", "dyrektor*", "zarzad*"],
+        "pt-BR": ["equipe*", "responsave*", "gerente*", "encarregad*", "diretor*", "administrador*", "comite", "departamento*"],
+        "tr": ["ekib*", "ekip*", "yonetici*", "sorumlu*", "sahib*", "mudur*", "yonetim*", "departman*", "muhendis*"],
+        "uk": ["команд*", "керівни*", "відповідальн*", "власни*", "адміністратор*", "директор*", "відділ*"],
+        "zh-CN": ["团队", "负责人", "经理", "管理员", "主管", "部门", "管理层"]
       }
     }
   }

@@ -18,6 +18,21 @@ function reasonText(question: SecurityQuestion): string {
     : translate("questionnaires.sameWords");
 }
 
+/** The name of an answer's language, in the reader's own. */
+export function languageName(code: string): string {
+  return new Intl.DisplayNames(i18n.language, { type: "language" }).of(code) ?? code;
+}
+
+/** Under an answer the person just took from the library: the question it was written for. */
+export function LibrarySource({ title }: { title: string }) {
+  const { t } = useTranslation("privacy");
+  return (
+    <Sources heading={t("questionnaires.fromLibrary")}>
+      <ListItem label={<Text dir="auto">{title}</Text>} />
+    </Sources>
+  );
+}
+
 /** Under a stored answer: the record it came from and why that record was suggested, or what an AI draft was written from. */
 export function AnswerSource({ question }: { question: SecurityQuestion }) {
   const { t } = useTranslation("privacy");

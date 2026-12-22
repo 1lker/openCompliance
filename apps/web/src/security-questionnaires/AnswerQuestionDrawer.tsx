@@ -19,8 +19,9 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast, useServerError } from "../ui/feedback";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import { FormSection } from "../ui/forms/FormSection";
+import { Notice } from "../ui/states/Notice";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
-import { AnswerSource } from "./AnswerSource";
+import { AnswerSource, languageName, LibrarySource } from "./AnswerSource";
 import { questionnaireKeys } from "./queries";
 import {
   answerQuestion, createAnswer, listAnswers, type QuestionnaireAnswer, type QuestionnaireDetail, type SecurityQuestion,
@@ -47,7 +48,8 @@ export default function AnswerQuestionDrawer({
   question: SecurityQuestion;
   onClose: () => void;
   onSaved: (detail: QuestionnaireDetail, addedToLibrary: boolean) => void;
-  onStale: () => void;
+  /** Reads the question again after a save was refused because it changed. */
+  onStale: () => Promise<void>;
   onAuthFailure: (error?: ApiError) => void;
 }) {
   const drafting = useDraftingAction(access);
@@ -60,6 +62,8 @@ export default function AnswerQuestionDrawer({
   const [searchText, setSearchText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  /** A save was refused because someone, or a draft, answered the question first. */
+  const [overtaken, setOvertaken] = useState(false);
   const [problemKey, setProblem] = useState("");
   const problem = problemKey && t(problemKey, { limit: formatNumber(LONG_CONTENT_MAX) });
   const serverError = useServerError(error && t(error), problem ? { field: "answer", message: problem } : undefined);
@@ -77,7 +81,10 @@ export default function AnswerQuestionDrawer({
   const typed = answer.trim();
   const fromLibrary = picked !== null && typed === picked.answer.trim();
 
-  const canAddToLibrary = approved && !fromLibrary && (usedDraft || question.source !== "library");
+  // Text the question's stored source does not back: a draft made here, or words written before another answer came.
+  const ownText = usedDraft || (overtaken && typed !== question.answer?.trim());
+
+  const canAddToLibrary = approved && !fromLibrary && (ownText || question.source !== "library");
 
   function submit() {
     if (mutation.current) return;
@@ -98,7 +105,7 @@ export default function AnswerQuestionDrawer({
     const signal = withRequestTimeout(controller.signal);
     const input = fromLibrary && picked
       ? { revision: question.revision, libraryAnswerId: picked.id, approved }
-      : { revision: question.revision, answer: typed === "" ? null : typed, approved, clearSource: usedDraft || undefined };
+      : { revision: question.revision, answer: typed === "" ? null : typed, approved, clearSource: ownText || undefined };
     const addToLibrary = toLibrary && canAddToLibrary;
     void answerQuestion(access, questionnaireId, question.position, input, signal).then(
       async (detail) => {
@@ -111,7 +118,7 @@ export default function AnswerQuestionDrawer({
         }
         onSaved(detail, added);
       },
-      (failure: unknown) => {
+      async (failure: unknown) => {
         if (controller.signal.aborted) return;
         const code = apiErrorCode(failure);
         if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
@@ -121,7 +128,10 @@ export default function AnswerQuestionDrawer({
           onAuthFailure();
           onClose();
         } else if (code === "stale_revision" || code === "questionnaire_completed") {
-          onStale();
+          await onStale();
+          if (controller.signal.aborted) return;
+          setOvertaken(true);
+          setError(code === "stale_revision" ? "questionnaires.overtaken" : "questionnaires.completed");
         } else if (failure instanceof ApiError && failure.status === 404 && picked) {
           setError("questionnaires.archived");
         } else {
@@ -201,9 +211,16 @@ export default function AnswerQuestionDrawer({
           status={problem ? { type: "error", message: problem } : undefined}
           isDisabled={busy}
         />
+        {overtaken && question.answer && typed !== question.answer.trim() && (
+          <Notice status="info" title={t("questionnaires.savedMeanwhile")} description={question.answer} />
+        )}
+        {question.answerLanguage && typed === question.answer?.trim() && (
+          <Notice status="warning" title={t("questionnaires.otherLanguage")}
+            description={t("questionnaires.otherLanguageHint", { language: languageName(question.answerLanguage) })} />
+        )}
         {fromLibrary && picked ? (
-          <Text type="supporting" color="secondary"><bdi>{t("questionnaires.librarySource", { title: picked.question })}</bdi></Text>
-        ) : typed !== "" && !usedDraft && <AnswerSource question={question} />}
+          <LibrarySource title={picked.question} />
+        ) : typed !== "" && !ownText && <AnswerSource question={question} />}
         <CheckboxInput
           label={t("questionnaires.approval")}
           description={t("questionnaires.approvedHint")}

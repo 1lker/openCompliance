@@ -299,6 +299,7 @@ async fn disabled_calls_are_logged_and_sources_are_workspace_scoped() {
         json!([{"kind":"answer","id":id,"title":"Recovery","revision":2}])
     );
     // A draft for a stored question waits for review, keeps its records and never replaces an answer.
+    // A question about a topic no record covers sends nothing, though a record shares a word with it.
     let questionnaire: i64 = sqlx::query_scalar(
         "INSERT INTO security_questionnaires
             (workspace_id,request_id,title,requester,file_digest,created_by_member_id)
@@ -311,7 +312,8 @@ async fn disabled_calls_are_logged_and_sources_are_workspace_scoped() {
     sqlx::query(
         "INSERT INTO security_questionnaire_questions
             (workspace_id,questionnaire_id,position,question)
-         VALUES ($1,$2,1,'Is every firewall reviewed?'),($1,$2,2,'Absent')",
+         VALUES ($1,$2,1,'Is every firewall reviewed?'),
+                ($1,$2,2,'Is there a procedure for penetration tests?')",
     )
     .bind(&workspace)
     .bind(questionnaire)

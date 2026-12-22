@@ -180,7 +180,9 @@ async fn another_workspaces_questionnaire_reads_exactly_like_no_questionnaire() 
     let mut upload = json!({"workspaceId": ours, "memberId": "op", "requestId": "q"});
     upload["title"] = json!("Review");
     upload["requester"] = json!("Contoso");
-    upload["file"] = json!(file("Is data backed up?\nAre backups encrypted?\n"));
+    upload["file"] = json!(file(
+        "Is customer data backed up?\nAre backups encrypted?\nWho makes the backups?\n"
+    ));
     let (status, mine) = call(
         &app,
         Method::POST,
@@ -207,7 +209,11 @@ async fn another_workspaces_questionnaire_reads_exactly_like_no_questionnaire() 
             assert_eq!(question["state"], "suggested");
             assert_eq!(question["sourceAnswerId"], saved["answer"]["id"]);
             assert_eq!(question["matchedTopics"], json!(["backup"]));
+            // The person sees that the answer is not in the customer's language.
+            assert_eq!(question["answerLanguage"], "tr");
             assert_eq!(suggested["questions"][1]["state"], "open");
+            // The same topic, but the answer does not say who.
+            assert_eq!(suggested["questions"][2]["state"], "open");
         }
     }
 }

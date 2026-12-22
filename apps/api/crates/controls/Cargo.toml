@@ -36,6 +36,7 @@ sqlx.workspace = true
 tokio = { workspace = true, features = ["io-util", "process"] }
 tracing.workspace = true
 unicode-normalization.workspace = true
+whatlang.workspace = true
 url.workspace = true
 utoipa.workspace = true
 open-compliance-core.workspace = true

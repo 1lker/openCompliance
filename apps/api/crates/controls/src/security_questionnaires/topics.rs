@@ -23,6 +23,7 @@ const SAME_QUESTION: f64 = 0.5;
 #[derive(Deserialize)]
 struct TopicFile {
     topics: BTreeMap<String, TopicEntry>,
+    asks: BTreeMap<String, AskEntry>,
 }
 
 #[derive(Deserialize)]
@@ -31,6 +32,15 @@ struct TopicEntry {
     #[serde(default)]
     instead_of: Vec<String>,
     terms: BTreeMap<String, Vec<String>>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AskEntry {
+    #[serde(default)]
+    instead_of: Vec<String>,
+    question: BTreeMap<String, Vec<String>>,
+    answer: BTreeMap<String, Vec<String>>,
 }
 
 struct Term {
@@ -44,6 +54,8 @@ struct Term {
 struct Lexicon {
     whole: HashMap<String, usize>,
     prefix: HashMap<String, usize>,
+    /// `^word`: only as the first word of a sentence.
+    first: HashMap<String, usize>,
     /// `*word` and `*word*`: the word, and whether letters may follow it.
     inside: Vec<(String, bool, usize)>,
     /// Words in a script without capitals, which is written without spaces.
@@ -59,7 +71,9 @@ impl Lexicon {
         let next = self.terms_of.len();
         let bare = written.trim_matches('*').to_owned();
         let open_end = written.ends_with('*');
-        let id = if is_uncased(&bare) {
+        let id = if let Some(bare) = bare.strip_prefix('^') {
+            *self.first.entry(bare.to_owned()).or_insert(next)
+        } else if is_uncased(&bare) {
             self.uncased
                 .iter()
                 .find(|(word, _)| *word == bare)
@@ -85,7 +99,10 @@ impl Lexicon {
     fn read(&self, sentence: &str, found: &mut Topics) {
         let mut hits: HashSet<&usize> = HashSet::new();
         let mut joined = String::new();
-        for word in words(sentence) {
+        for (place, word) in words(sentence).enumerate() {
+            if place == 0 {
+                hits.extend(self.first.get(word));
+            }
             hits.extend(self.whole.get(word));
             for end in word.char_indices().map(|(at, c)| at + c.len_utf8()) {
                 hits.extend(self.prefix.get(&word[..end]));
@@ -121,19 +138,23 @@ fn push<T>(list: &mut Vec<T>, item: T, id: usize) -> usize {
     id
 }
 
-fn lexicon() -> &'static Lexicon {
-    static LEXICON: OnceLock<Lexicon> = OnceLock::new();
-    LEXICON.get_or_init(|| {
-        let file: TopicFile = serde_json::from_str(include_str!("topics.json"))
-            .expect("topics.json is built into the server");
-        let mut lexicon = Lexicon::default();
-        for (topic, entry) in file.topics {
-            let topic: &'static str = topic.leak();
-            lexicon.instead_of.insert(topic, entry.instead_of);
-            for written in entry.terms.into_values().flatten() {
-                let folded = fold(&written);
+impl Lexicon {
+    fn new<'a>(
+        entries: impl IntoIterator<
+            Item = (
+                &'static str,
+                &'a Vec<String>,
+                &'a BTreeMap<String, Vec<String>>,
+            ),
+        >,
+    ) -> Self {
+        let mut lexicon = Self::default();
+        for (topic, instead_of, terms) in entries {
+            lexicon.instead_of.insert(topic, instead_of.clone());
+            for written in terms.values().flatten() {
+                let folded = fold(written);
                 let words: Vec<usize> = folded
-                    .split(|c: char| !(c.is_alphanumeric() || c == '*'))
+                    .split(|c: char| !(c.is_alphanumeric() || c == '*' || c == '^'))
                     .filter(|word| !word.is_empty())
                     .map(|word| lexicon.word(word))
                     .collect();
@@ -145,6 +166,53 @@ fn lexicon() -> &'static Lexicon {
             }
         }
         lexicon
+    }
+
+    fn found(&self, text: &str) -> Topics {
+        let folded = fold(text);
+        let mut found = Topics::new();
+        for sentence in folded.split(['.', '!', '?', ';', '。', '\n']) {
+            self.read(sentence, &mut found);
+        }
+        let replaced: HashSet<&str> = found
+            .iter()
+            .flat_map(|topic| &self.instead_of[topic])
+            .map(String::as_str)
+            .collect();
+        found.retain(|topic| !replaced.contains(topic));
+        found
+    }
+}
+
+struct Lexicons {
+    topics: Lexicon,
+    /// The words that ask how often, how long, how many or who.
+    asks: Lexicon,
+    /// The words that tell it.
+    tells: Lexicon,
+}
+
+fn lexicons() -> &'static Lexicons {
+    static LEXICONS: OnceLock<Lexicons> = OnceLock::new();
+    LEXICONS.get_or_init(|| {
+        let file: TopicFile = serde_json::from_str(include_str!("topics.json"))
+            .expect("topics.json is built into the server");
+        let topics: Vec<(&'static str, TopicEntry)> = file
+            .topics
+            .into_iter()
+            .map(|(id, entry)| (&*id.leak(), entry))
+            .collect();
+        let asks: Vec<(&'static str, AskEntry)> = file
+            .asks
+            .into_iter()
+            .map(|(id, entry)| (&*id.leak(), entry))
+            .collect();
+        let nothing = Vec::new();
+        Lexicons {
+            topics: Lexicon::new(topics.iter().map(|(id, e)| (*id, &e.instead_of, &e.terms))),
+            asks: Lexicon::new(asks.iter().map(|(id, e)| (*id, &e.instead_of, &e.question))),
+            tells: Lexicon::new(asks.iter().map(|(id, e)| (*id, &nothing, &e.answer))),
+        }
     })
 }
 
@@ -179,19 +247,20 @@ fn words(folded: &str) -> impl Iterator<Item = &str> {
 
 /// The topics a text is about. Empty when it names none of them.
 pub(crate) fn of(text: &str) -> Topics {
-    let lexicon = lexicon();
-    let folded = fold(text);
-    let mut found = Topics::new();
-    for sentence in folded.split(['.', '!', '?', ';', '。', '\n']) {
-        lexicon.read(sentence, &mut found);
-    }
-    let replaced: HashSet<&str> = found
-        .iter()
-        .flat_map(|topic| &lexicon.instead_of[topic])
-        .map(String::as_str)
-        .collect();
-    found.retain(|topic| !replaced.contains(topic));
-    found
+    lexicons().topics.found(text)
+}
+
+/// What a question wants to know about its topics: how often, how long, how many, who. Empty for
+/// a question that yes or a description answers.
+pub(crate) fn asked(question: &str) -> Topics {
+    lexicons().asks.found(question)
+}
+
+/// What a record tells about its topics: how often, how long, how many, who. An answer to another
+/// question about the same topic often does not tell what was asked: "Yes, we have a plan" does not
+/// say how often the plan is tested.
+pub(crate) fn told(record: &str) -> Topics {
+    lexicons().tells.found(record)
 }
 
 /// The share of the topics of both texts that they have in common, from 0 to 1.
@@ -216,10 +285,7 @@ pub(crate) fn answers(question: &Topics, passage: &Topics) -> bool {
         && likeness(question, passage) >= SAME_QUESTION
 }
 
-/// How many words two texts have in common, to choose between equally good matches.
-pub(crate) fn shared_words(one: &str, other: &str) -> usize {
-    let (one, other) = (fold(one), fold(other));
-    let ours: HashSet<&str> = words(&one).collect();
-    let theirs: HashSet<&str> = words(&other).collect();
-    ours.intersection(&theirs).count()
+/// The different words of a text, to choose between equally good matches.
+pub(crate) fn word_set(text: &str) -> HashSet<String> {
+    words(&fold(text)).map(str::to_owned).collect()
 }

@@ -38,9 +38,9 @@ Members who manage the program see the actions below once drafting is on. Other 
 | The **Unanswered** tab of a security questionnaire | **Draft with AI** | The same, for each open question that no library answer or policy already covers |
 | A check that reports insufficient evidence | **Draft a follow-up request** | That check's title, description, repository, rule, result, time and the sources it read, with each source's detail text |
 
-Each draft lists its **Sources**: the records it was written from. If no record matches a question, no draft is made. An answer is written in the language of its question.
+Each draft lists its **Sources**: the records it was written from. If no record covers the question's topic, no draft is made and nothing is sent to the provider. An answer is written in the language of its question.
 
-**Draft with AI** asks for one answer at a time and shows how far it is. Keep the page open until it finishes. **Stop** or leaving the page ends the run, and the drafts already made stay.
+**Draft with AI** asks for one answer at a time and shows how far it is. Keep the page open until it finishes. **Stop** or leaving the page ends the run, and the drafts already made stay. A question whose draft fails is passed over and stays unanswered; after three failures in a row the run ends. A question you have open is left to you.
 
 A policy draft keeps the template's headings, requirements and bracketed placeholders such as `[Organization Name]`; you fill those in afterwards as with any template.
 

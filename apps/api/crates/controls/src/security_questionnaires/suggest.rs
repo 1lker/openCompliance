@@ -3,7 +3,10 @@
 //!
 //! A record matches when it asks or covers the same topics (`topics`), in any wording or language,
 //! or, as before topics existed, when it holds the question's own words. Each suggestion keeps the
-//! topics it matched on, so the reviewer sees why it was made.
+//! topics it matched on, so the reviewer sees why it was made. A record that is about the same
+//! thing but does not tell what was asked (how often, how long, how many, who) is left out.
+
+use std::collections::HashSet;
 
 use axum::{
     Json,
@@ -19,17 +22,35 @@ use super::{
 };
 use crate::{ApiError, AppError, AppState, access, errors, validation};
 
+/// A text as matching reads it, worked out once however many texts it is compared with.
+struct About {
+    topics: Topics,
+    words: HashSet<String>,
+}
+
+impl About {
+    fn of(text: &str) -> Self {
+        Self {
+            topics: topics::of(text),
+            words: topics::word_set(text),
+        }
+    }
+}
+
 struct Question {
     position: i32,
     text: String,
-    topics: Topics,
+    about: About,
+    /// What it wants to know about its topics.
+    asked: Topics,
 }
 
 struct Entry {
     id: i64,
-    question: String,
     answer: String,
-    topics: Topics,
+    about: About,
+    /// What the question and its answer tell.
+    tells: Topics,
 }
 
 /// A paragraph of an in-force policy.
@@ -37,7 +58,39 @@ struct Passage {
     policy_id: i64,
     revision: i32,
     text: String,
-    topics: Topics,
+    about: About,
+    tells: Topics,
+}
+
+/// A record an answer can come from.
+trait Source {
+    fn about(&self) -> &About;
+    fn tells(&self) -> &Topics;
+
+    /// Whether it tells everything the question wants to know.
+    fn answers(&self, question: &Question) -> bool {
+        question.asked.is_subset(self.tells())
+    }
+}
+
+impl Source for Entry {
+    fn about(&self) -> &About {
+        &self.about
+    }
+
+    fn tells(&self) -> &Topics {
+        &self.tells
+    }
+}
+
+impl Source for Passage {
+    fn about(&self) -> &About {
+        &self.about
+    }
+
+    fn tells(&self) -> &Topics {
+        &self.tells
+    }
 }
 
 /// The suggestions of one call, as the columns the update reads.
@@ -67,7 +120,7 @@ impl Suggestions {
         self.policy_ids.push(None);
         self.policy_revisions.push(None);
         self.topics
-            .push(Self::shared(&question.topics, &entry.topics));
+            .push(Self::shared(&question.about.topics, &entry.about.topics));
     }
 
     fn add_passage(&mut self, question: &Question, passage: &Passage) {
@@ -78,7 +131,7 @@ impl Suggestions {
         self.policy_ids.push(Some(passage.policy_id));
         self.policy_revisions.push(Some(passage.revision));
         self.topics
-            .push(Self::shared(&question.topics, &passage.topics));
+            .push(Self::shared(&question.about.topics, &passage.about.topics));
     }
 }
 
@@ -100,7 +153,8 @@ async fn open_questions(
         .into_iter()
         .map(|(position, text)| Question {
             position,
-            topics: topics::of(&text),
+            about: About::of(&text),
+            asked: topics::asked(&text),
             text,
         })
         .collect())
@@ -121,8 +175,8 @@ async fn library(db: &mut PgConnection, workspace: &str) -> Result<Vec<Entry>, A
         .into_iter()
         .map(|(id, question, answer)| Entry {
             id,
-            topics: topics::of(&question),
-            question,
+            about: About::of(&question),
+            tells: topics::told(&format!("{question}\n{answer}")),
             answer,
         })
         .collect())
@@ -158,15 +212,16 @@ async fn passages(db: &mut PgConnection, workspace: &str) -> Result<Vec<Passage>
         .map(|(policy_id, revision, text)| Passage {
             policy_id,
             revision,
-            topics: topics::of(&text),
+            about: About::of(&text),
+            tells: topics::told(&text),
             text,
         })
         .collect())
 }
 
-/// The library entry that shares the question's own words, for the questions topics did not match:
+/// The library entries that share the question's own words, for the questions topics did not match:
 /// every term of one question is in the other, so a short library question matches a longer
-/// wording of it and the other way round.
+/// wording of it and the other way round. Best first for each question.
 async fn library_by_words(
     db: &mut PgConnection,
     workspace: &str,
@@ -174,14 +229,20 @@ async fn library_by_words(
 ) -> Result<Vec<(i32, i64)>, AppError> {
     let (positions, texts) = columns(questions);
     sqlx::query_as(
-        "SELECT DISTINCT ON (asked.position) asked.position, entry.id
-         FROM (SELECT position, plainto_tsquery('english', text) AS terms,
-                      to_tsvector('english', text) AS words
-               FROM unnest($2::integer[], $3::text[]) AS open(position, text)) asked
-         JOIN questionnaire_answers entry
-           ON entry.workspace_id = $1 AND entry.archived_at IS NULL
-          AND (to_tsvector('english', entry.question) @@ asked.terms
-               OR asked.words @@ plainto_tsquery('english', entry.question))
+        // Materialized, so each text is read once rather than once for every pair.
+        "WITH asked AS MATERIALIZED (
+             SELECT position, plainto_tsquery('english', text) AS terms,
+                    to_tsvector('english', text) AS words
+             FROM unnest($2::integer[], $3::text[]) AS open(position, text)
+         ), entry AS MATERIALIZED (
+             SELECT id, search, updated_at, plainto_tsquery('english', question) AS terms,
+                    to_tsvector('english', question) AS words
+             FROM questionnaire_answers
+             WHERE workspace_id = $1 AND archived_at IS NULL
+         )
+         SELECT asked.position, entry.id
+         FROM asked
+         JOIN entry ON entry.words @@ asked.terms OR asked.words @@ entry.terms
          ORDER BY asked.position, ts_rank_cd(entry.search, asked.terms) DESC,
                   entry.updated_at DESC, entry.id DESC",
     )
@@ -193,7 +254,7 @@ async fn library_by_words(
     .map_err(errors::database_unavailable)
 }
 
-/// The passage that holds every term of the question, as its place in `passages`.
+/// The passages that hold every term of a question, as their place in `passages`, best first.
 async fn passage_by_words(
     db: &mut PgConnection,
     passages: &[Passage],
@@ -205,12 +266,16 @@ async fn passage_by_words(
         .map(|passage| passage.text.as_str())
         .collect();
     sqlx::query_as(
-        "SELECT DISTINCT ON (asked.position) asked.position, passage.place
-         FROM (SELECT position, plainto_tsquery('english', text) AS terms
-               FROM unnest($1::integer[], $2::text[]) AS open(position, text)) asked
-         JOIN (SELECT place, to_tsvector('english', text) AS words
-               FROM unnest($3::text[]) WITH ORDINALITY AS held(text, place)) passage
-           ON passage.words @@ asked.terms
+        "WITH asked AS MATERIALIZED (
+             SELECT position, plainto_tsquery('english', text) AS terms
+             FROM unnest($1::integer[], $2::text[]) AS open(position, text)
+         ), passage AS MATERIALIZED (
+             SELECT place, to_tsvector('english', text) AS words
+             FROM unnest($3::text[]) WITH ORDINALITY AS held(text, place)
+         )
+         SELECT asked.position, passage.place
+         FROM asked
+         JOIN passage ON passage.words @@ asked.terms
          ORDER BY asked.position, ts_rank_cd(passage.words, asked.terms) DESC, passage.place",
     )
     .bind(positions)
@@ -229,20 +294,20 @@ fn columns<'a>(questions: &[&'a Question]) -> (Vec<i32>, Vec<&'a str>) {
 }
 
 /// The record most like the question; the first of equals.
-fn best<'a, T>(
+fn best<'a, T: Source>(
     question: &Question,
     records: &'a [T],
-    text: impl Fn(&T) -> (&str, &Topics),
     matches: impl Fn(&Topics, &Topics) -> bool,
 ) -> Option<&'a T> {
+    let asked = &question.about;
     let mut best: Option<(f64, usize, &T)> = None;
     for record in records {
-        let (words, about) = text(record);
-        if !matches(&question.topics, about) {
+        let about = record.about();
+        if !matches(&asked.topics, &about.topics) || !record.answers(question) {
             continue;
         }
-        let like = topics::likeness(&question.topics, about);
-        let shared = topics::shared_words(&question.text, words);
+        let like = topics::likeness(&asked.topics, &about.topics);
+        let shared = asked.words.intersection(&about.words).count();
         if best.is_none_or(|(most, words, _)| (like, shared) > (most, words)) {
             best = Some((like, shared, record));
         }
@@ -259,12 +324,7 @@ async fn suggestions(
     let library = library(db, workspace).await?;
     let mut left = Vec::new();
     for question in questions {
-        match best(
-            question,
-            &library,
-            |entry| (&entry.question, &entry.topics),
-            topics::same_question,
-        ) {
+        match best(question, &library, topics::same_question) {
             Some(entry) => found.add_entry(question, entry),
             None => left.push(question),
         }
@@ -273,8 +333,9 @@ async fn suggestions(
     left.retain(|question| {
         let entry = by_words
             .iter()
-            .find(|(position, _)| *position == question.position)
-            .and_then(|(_, id)| library.iter().find(|entry| entry.id == *id));
+            .filter(|(position, _)| *position == question.position)
+            .filter_map(|(_, id)| library.iter().find(|entry| entry.id == *id))
+            .find(|entry| entry.answers(question));
         if let Some(entry) = entry {
             found.add_entry(question, entry);
         }
@@ -285,23 +346,20 @@ async fn suggestions(
     }
     let passages = passages(db, workspace).await?;
     left.retain(|question| {
-        let passage = best(
-            question,
-            &passages,
-            |passage| (&passage.text, &passage.topics),
-            topics::answers,
-        );
+        let passage = best(question, &passages, topics::answers);
         if let Some(passage) = passage {
             found.add_passage(question, passage);
         }
         passage.is_none()
     });
-    for (position, place) in passage_by_words(db, &passages, &left).await? {
-        let question = left.iter().find(|question| question.position == position);
-        let passage = usize::try_from(place - 1)
-            .ok()
-            .and_then(|place| passages.get(place));
-        if let (Some(question), Some(passage)) = (question, passage) {
+    let by_words = passage_by_words(db, &passages, &left).await?;
+    for question in left {
+        let passage = by_words
+            .iter()
+            .filter(|(position, _)| *position == question.position)
+            .filter_map(|(_, place)| passages.get(usize::try_from(place - 1).ok()?))
+            .find(|passage| passage.answers(question));
+        if let Some(passage) = passage {
             found.add_passage(question, passage);
         }
     }

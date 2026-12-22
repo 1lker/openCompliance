@@ -100,8 +100,9 @@ pub(super) async fn answers(
     question: &str,
 ) -> Result<Vec<Record>, AppError> {
     // Never read drafts, retired policies, future publications or archived library entries.
-    // A record also matches when it shares any meaningful word with the question: a questionnaire
-    // question is a full sentence, and no single record repeats every word of it.
+    // The words rank records that are equally close, and find them for a question whose topics are
+    // not known: any meaningful word, because a questionnaire question is a full sentence and no
+    // single record repeats every word of it.
     let rows: Vec<Candidate> = sqlx::query_as(
         "WITH terms AS (
             -- Cast, not to_tsquery: the words are already stemmed, and stemming twice loses some.
@@ -131,13 +132,11 @@ pub(super) async fn answers(
     let mut ranked: Vec<(f64, Candidate)> = rows
         .into_iter()
         .map(|row| (likeness(&asked, &row.2, &row.4), row))
-        .filter(|(like, row)| *like > 0.0 || row.5 > 0.0)
+        // A shared word alone says little, so it counts only for a question whose topics are not
+        // known. Otherwise a record that covers none of them stays here and is not sent to the
+        // provider.
+        .filter(|(like, row)| *like > 0.0 || (asked.is_empty() && row.5 > 0.0))
         .collect();
-    // A shared word alone says little: once a record covers the same topics, the others stay here
-    // rather than go to the provider.
-    if ranked.iter().any(|(like, _)| *like > 0.0) {
-        ranked.retain(|(like, _)| *like > 0.0);
-    }
     ranked.sort_by(|one, other| {
         (other.0.total_cmp(&one.0)).then_with(|| other.1.5.total_cmp(&one.1.5))
     });
