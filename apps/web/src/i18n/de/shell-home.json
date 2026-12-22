@@ -811,6 +811,7 @@
     "providerFailed_other": "{{value}} Prüfungen in {{provider}} fehlgeschlagen",
     "digest": "{{value}} bald fällige oder überfällige Einträge in Ihrem Arbeitsbereich.",
     "assigned": "Ihnen wurden {{value}} Einträge zugewiesen",
+    "approvals": "Ihre Genehmigung ist für {{value}} Elemente erforderlich",
     "updates_one": "{{value}} bald fällige oder überfällige Einträge und {{updates}} Mitteilung in Ihrem Arbeitsbereich.",
     "updates_other": "{{value}} bald fällige oder überfällige Einträge und {{updates}} Mitteilungen in Ihrem Arbeitsbereich."
   },

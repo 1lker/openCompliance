@@ -811,6 +811,7 @@
     "providerFailed_other": "{{provider}} için {{value}} doğrulama başarısız oldu",
     "digest": "Çalışma alanınızda son tarihi yaklaşan veya geçen {{value}} iş var.",
     "assigned": "Size {{value}} öğe atandı",
+    "approvals": "{{value}} öğe için onayınız istendi",
     "updates_one": "Çalışma alanınızda son tarihi yaklaşan veya geçen {{value}} iş ve {{updates}} güncelleme var.",
     "updates_other": "Çalışma alanınızda son tarihi yaklaşan veya geçen {{value}} iş ve {{updates}} güncelleme var."
   },

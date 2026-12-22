@@ -56,6 +56,10 @@ export function inboxTitle({ event, title, linkPath }: InboxItem): string {
     const match = /^You were assigned (\d+) items$/.exec(title);
     if (match) return t("inbox.assigned", { value: formatCount(Number(match[1])) });
   }
+  if (event === "approval_requested" || event === "policy_approval_requested") {
+    const match = /^Your approval is asked for (\d+) items$/.exec(title);
+    if (match) return t("inbox.approvals", { value: formatCount(Number(match[1])) });
+  }
   if (event === "mention") {
     const match = /^(.+) mentioned you in a comment on the (control|policy|risk|vendor|test|record|evidence request for) (.+)\.$/.exec(title);
     if (match) return t(`mention.${match[2]!.replaceAll(" ", "_")}`, { author: match[1], title: match[3] });

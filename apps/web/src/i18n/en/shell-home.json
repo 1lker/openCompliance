@@ -811,6 +811,7 @@
     "providerFailed_other": "{{value}} checks failed in {{provider}}",
     "digest": "{{value}} items due soon or overdue in your workspace.",
     "assigned": "You were assigned {{value}} items",
+    "approvals": "Your approval is asked for {{value}} items",
     "updates_one": "{{value}} items due soon or overdue and {{updates}} update in your workspace.",
     "updates_other": "{{value}} items due soon or overdue and {{updates}} updates in your workspace."
   },

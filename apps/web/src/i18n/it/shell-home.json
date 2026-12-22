@@ -834,6 +834,7 @@
     "providerFailed_other": "{{value}} verifiche non superate in {{provider}}",
     "digest": "{{value}} elementi in scadenza o in ritardo nell’area di lavoro.",
     "assigned": "Le sono stati assegnati {{value}} elementi",
+    "approvals": "Approvazione richiesta per {{value}} elementi",
     "updates_one": "{{value}} elementi in scadenza o in ritardo e {{updates}} aggiornamento nell’area di lavoro.",
     "updates_many": "{{value}} elementi in scadenza o in ritardo e {{updates}} aggiornamenti nell’area di lavoro.",
     "updates_other": "{{value}} elementi in scadenza o in ritardo e {{updates}} aggiornamenti nell’area di lavoro."

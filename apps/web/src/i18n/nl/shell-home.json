@@ -811,6 +811,7 @@
     "providerFailed_other": "{{value}} controles mislukt in {{provider}}",
     "digest": "{{value}} items met een naderende of verstreken deadline in je werkruimte.",
     "assigned": "Er zijn {{value}} items aan u toegewezen",
+    "approvals": "Je goedkeuring is gevraagd voor {{value}} items",
     "updates_one": "{{value}} items met een naderende of verstreken deadline en {{updates}} update in je werkruimte.",
     "updates_other": "{{value}} items met een naderende of verstreken deadline en {{updates}} updates in je werkruimte."
   },
