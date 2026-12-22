@@ -126,7 +126,9 @@ pub(crate) fn database_options() -> io::Result<PgConnectOptions> {
     Ok(url
         .parse::<PgConnectOptions>()
         .map_err(|_| invalid_url())?
-        .options([("timezone", "UTC")]))
+        // The screens read through large queries that touch few rows. PostgreSQL would compile one
+        // for up to fifteen seconds before running it for a fraction of a second.
+        .options([("timezone", "UTC"), ("jit", "off")]))
 }
 
 /// The private evidence store the commands and the check use: the one

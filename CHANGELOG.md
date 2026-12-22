@@ -38,6 +38,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Connector runs that a stopped server left unfinished start again after a restart instead of waiting for their next
   scheduled time.
 - A failing test's task goes to its control's owner when the chosen owner has left or can no longer own it.
+- **Needs attention** opens in under a second in a workspace with thousands of records. It could take fifteen.
 - With `compose.https.yaml`, sign-in limits now count each visitor on their own instead of everyone together.
 - Backups work again on a server where retention or an erasure has deleted an uploaded file: the backup script no
   longer expects the deleted file. It now also checks that training materials, redacted copies and signed files are
