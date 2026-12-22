@@ -1933,7 +1933,7 @@ fn matches(filter: Option<NewHireStateFilter>, state: NewHireState) -> bool {
     operation_id = "listNewHires",
     params(NewHireQuery),
     responses(
-        (status = 200, description = "Up to 50 new hires by start date, newest first, each with their checklist", body = NewHirePage),
+        (status = 200, description = "Up to 50 new hires, overdue ones first, then by start date, newest first, each with their checklist", body = NewHirePage),
         (status = 400, description = "Invalid filter, page or period (new_hire_period_invalid)", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Program management required", body = ApiError),
@@ -1973,10 +1973,12 @@ pub async fn list(
             NewHireState::Left => summary.left += 1,
         }
     }
-    let matching: Vec<NewHireRecord> = all
+    let mut matching: Vec<NewHireRecord> = all
         .into_iter()
         .filter(|record| matches(query.state, record.state))
         .collect();
+    // Whoever is overdue leads; the sort is stable, so each part stays newest first.
+    matching.sort_by_key(|record| record.state != NewHireState::Overdue);
     let total = matching.len() as i64;
     let start = usize::try_from(page - 1)
         .unwrap_or(usize::MAX)

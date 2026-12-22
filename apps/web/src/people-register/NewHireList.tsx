@@ -23,6 +23,7 @@ import {
   RegisterTable,
   RowSummary,
 } from "../ui/layout";
+import { PersonTitle } from "../ui/layout/RowFacts";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -52,7 +53,7 @@ const STATE_OPTIONS = [
 
 /**
  * The New hires tab (DESIGN.md pattern 1, register, as one-column list rows, like Leavers): everyone who started in
- * the period, newest first, with where their checklist stands, the period and state in the URL, and one person's
+ * the period, overdue first, then newest first, with where their checklist stands, the period and state in the URL, and one person's
  * checklist in a peek over the list.
  */
 export default function NewHireList({ access, route, onNavigate, onAdd, onScopeError }: {
@@ -114,7 +115,7 @@ export default function NewHireList({ access, route, onNavigate, onAdd, onScopeE
                 open(record.id);
               }}
             >
-              <bdi>{record.person.displayName}</bdi>
+              <PersonTitle name={record.person.displayName} />
             </Link>
           )}
           status={<PeopleStatus kind="new_hire" state={record.state} />}

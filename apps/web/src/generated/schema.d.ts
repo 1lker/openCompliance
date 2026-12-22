@@ -100309,7 +100309,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Up to 50 new hires by start date, newest first, each with their checklist */
+            /** @description Up to 50 new hires, overdue ones first, then by start date, newest first, each with their checklist */
             200: {
                 headers: {
                     [name: string]: unknown;
