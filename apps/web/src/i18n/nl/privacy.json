@@ -2135,6 +2135,8 @@
     "approvedProgress": "{{approved}} van {{total}} goedgekeurd",
     "completedAt": "Voltooid op <date/>",
     "dueOn": "Uiterlijk <date/>",
+    "receivedDate": "Ontvangen op",
+    "completedDate": "Voltooid op",
     "receivedAt": "Ontvangen op <date/>",
     "noCompleted": "Nog geen afgeronde vragenlijsten",
     "noOpen": "Geen openstaande vragenlijsten",

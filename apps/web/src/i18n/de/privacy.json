@@ -2135,6 +2135,8 @@
     "approvedProgress": "{{approved}} von {{total}} genehmigt",
     "completedAt": "Abgeschlossen am <date/>",
     "dueOn": "Fällig am <date/>",
+    "receivedDate": "Eingang",
+    "completedDate": "Abschluss",
     "receivedAt": "Eingegangen am <date/>",
     "noCompleted": "Noch keine abgeschlossenen Fragebögen",
     "noOpen": "Keine offenen Fragebögen",
