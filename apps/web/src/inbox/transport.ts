@@ -2,6 +2,7 @@ import type { WorkspaceAccess } from "../api";
 import { sameMemberScope, sessionScopeKey } from "../shared/access";
 import { ApiError, errorCodeFromPayload } from "../shared/apiError";
 import { isRecord } from "../shared/decoders";
+import { INBOX_MARK_LIMIT } from "../shared/limits";
 
 /** One event in the member's inbox. */
 export type InboxItem = {
@@ -64,11 +65,22 @@ export async function readUnread(access: WorkspaceAccess, signal: AbortSignal): 
   return payload.unread;
 }
 
-export async function markRead(
-  access: WorkspaceAccess,
-  input: { ids: number[] } | { all: true },
-  signal: AbortSignal,
-): Promise<number> {
+type MarkReadInput = { ids: number[] } | { all: true };
+
+/**
+ * Marks items as read and returns how many stay unread. A run can hold more items than one request may name, so its ids
+ * go in groups, one after the other: the last answer then counts them all.
+ */
+export async function markRead(access: WorkspaceAccess, input: MarkReadInput, signal: AbortSignal): Promise<number> {
+  if ("all" in input) return sendRead(access, input, signal);
+  let unread = await sendRead(access, { ids: input.ids.slice(0, INBOX_MARK_LIMIT) }, signal);
+  for (let sent = INBOX_MARK_LIMIT; sent < input.ids.length; sent += INBOX_MARK_LIMIT) {
+    unread = await sendRead(access, { ids: input.ids.slice(sent, sent + INBOX_MARK_LIMIT) }, signal);
+  }
+  return unread;
+}
+
+async function sendRead(access: WorkspaceAccess, input: MarkReadInput, signal: AbortSignal): Promise<number> {
   const payload = await request("/api/me/inbox/read", access, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
