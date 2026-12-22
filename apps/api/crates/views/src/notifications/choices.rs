@@ -10,8 +10,8 @@ use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
 use crate::{
-    access::{Member, Role},
-    capabilities::Capability,
+    access::Member, capabilities::Capability,
+    control_register::evidence_requests::roles::ASSIGNEES,
     notification_events::NotificationCategory,
 };
 
@@ -121,8 +121,7 @@ pub fn eligible(category: NotificationCategory, member: &Member) -> bool {
         C::DueReminders | C::WorkDigest => true,
         // The decision on submitted evidence reaches whoever submitted it, participants too.
         C::Approvals => {
-            member.role == Role::Participant
-                || holds(Capability::Contribution)
+            ASSIGNEES.admits(member)
                 || holds(Capability::Approval)
                 || holds(Capability::ProgramManagement)
         }
@@ -458,7 +457,7 @@ pub async fn save_workspace_default(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::capabilities::Preset;
+    use crate::{access::Role, capabilities::Preset};
     use NotificationCategory as C;
 
     #[test]

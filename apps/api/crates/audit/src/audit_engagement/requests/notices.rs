@@ -149,7 +149,7 @@ pub(super) async fn assigned(
         connection,
         Change {
             workspace: &actor.workspace_id,
-            actor: &actor.member_id,
+            actor: Some(&actor.member_id),
             kind: "audit_request",
             id: &request,
             title: about.title,
