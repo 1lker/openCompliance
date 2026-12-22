@@ -4,6 +4,7 @@ import { GroupedRegister, type PageGroups } from "../ui/layout/GroupedRegister";
 import type { SelectAllState } from "../ui/layout/useBulkSelection";
 import { useTranslation } from "react-i18next";
 import { PersonCell } from "../ui/layout/RowFacts";
+import { LevelMark } from "../ui/status/LevelMark";
 import { formatInlineCount, signalCount } from "./labels";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -166,7 +167,7 @@ export function VendorList({
   const rowCertificate = (vendor: Vendor) => (vendor.certificateExpiresOn ? <CertificateFact vendor={vendor} /> : undefined);
   const showCertificate = vendors.some((vendor) => vendor.certificateExpiresOn);
   const rowColumns = (vendor: Vendor): RowColumn[] => [
-    { key: "tier", size: "short", content: vendor.tier ? tVendor("tierLevel", { level: tierLabels[vendor.tier] }) : tVendor("noTier") },
+    { key: "tier", size: "short", content: vendor.tier ? <LevelMark level={vendor.tier} label={tierLabels[vendor.tier]} isQuiet /> : tVendor("noTier") },
     { key: "owner", size: "person", content: <PersonCell person={vendor.owner} label={personInSentence(vendor.owner)} /> },
     { key: "review", size: "date", content: <ReviewFact vendor={vendor} inColumn /> },
     // A count of public facts, never a rating; vendors without a listed domain say nothing.

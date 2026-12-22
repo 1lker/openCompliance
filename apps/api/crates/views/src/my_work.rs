@@ -86,10 +86,12 @@ pub enum WorkKind {
     NewHireStep,
     /// An access review with accounts to finish, or that waits for its sign-off.
     AccessReview,
+    /// Something an auditor asked for, waiting for its owner, its sender or the auditor.
+    AuditRequest,
 }
 
 impl WorkKind {
-    const ALL: [Self; 41] = [
+    const ALL: [Self; 42] = [
         Self::ControlReview,
         Self::EvidenceRequest,
         Self::RemediationTask,
@@ -131,6 +133,7 @@ impl WorkKind {
         Self::OffboardingOverdue,
         Self::NewHireStep,
         Self::AccessReview,
+        Self::AuditRequest,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -176,6 +179,7 @@ impl WorkKind {
             Self::OffboardingOverdue => "offboarding_overdue",
             Self::NewHireStep => "new_hire_step",
             Self::AccessReview => "access_review",
+            Self::AuditRequest => "audit_request",
         }
     }
 
@@ -248,6 +252,12 @@ pub(crate) enum WorkAction {
     ReviewAccess,
     /// Sign a finished access review off.
     SignOffAccessReview,
+    /// Prepare the answer to an auditor's request.
+    AnswerAuditRequest,
+    /// Send a prepared answer to the audit team.
+    SendAuditAnswer,
+    /// Accept or return the organization's answer to an audit request.
+    DecideAuditAnswer,
 }
 
 impl WorkAction {
@@ -292,6 +302,9 @@ impl WorkAction {
             Self::OpenNewHire => "open_new_hire",
             Self::ReviewAccess => "review_access",
             Self::SignOffAccessReview => "sign_off_access_review",
+            Self::AnswerAuditRequest => "answer_audit_request",
+            Self::SendAuditAnswer => "send_audit_answer",
+            Self::DecideAuditAnswer => "decide_audit_answer",
         }
     }
 }

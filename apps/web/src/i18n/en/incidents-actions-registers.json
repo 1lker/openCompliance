@@ -1842,6 +1842,7 @@
   "loadingExternalFindings": "Loading external findings",
   "loadingFindingDetails": "Loading finding details",
   "incidentStatus": "Incident status",
+  "setStatusTo": "Set status to {{status}}",
   "correctiveActionStatus": "Corrective action status",
   "markActionCompleted": "Mark action completed",
   "returnToOpen": "Return to open",

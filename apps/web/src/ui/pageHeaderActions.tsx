@@ -4,6 +4,7 @@ import { Icon } from "@astryxdesign/core/Icon";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { Children, cloneElement, isValidElement, type MouseEvent, type ReactElement, type ReactNode, type RefObject } from "react";
 import { i18n } from "../i18n";
+import { shareMenu, sharedMenuRef } from "./commandActions";
 import { BackChevron, BackLink } from "./layout/BackLink";
 import { RecordStatusSelect } from "./status/RecordStatusSelect";
 import "./icons";
@@ -168,6 +169,7 @@ export function arrangeActions(
   const callerRef = baseMenu?.props.ref;
   const triggerRef = (node: HTMLButtonElement | null) => {
     trigger.current = node;
+    shareMenu(node, merged);
     if (typeof callerRef === "function") callerRef(node);
     else if (callerRef) callerRef.current = node;
   };
@@ -206,6 +208,7 @@ export function foldIntoMenu(children: ReactNode, trigger: RefObject<HTMLButtonE
   const callerRef = menu.props.ref;
   const triggerRef = (node: HTMLButtonElement | null) => {
     trigger.current = node;
+    shareMenu(node, items);
     if (typeof callerRef === "function") callerRef(node);
     else if (callerRef) callerRef.current = node;
   };
@@ -224,5 +227,9 @@ export function foldIntoMenu(children: ReactNode, trigger: RefObject<HTMLButtonE
  * `PageHeaderMenu` a view passes into its one "...", an outlined square as tall as the buttons beside it (actions spec).
  */
 export function PageHeaderMenu(props: MoreMenuProps) {
-  return <span className="oc-action-fixed"><MoreMenu alignment="end" variant="secondary" {...props} /></span>;
+  return (
+    <span className="oc-action-fixed">
+      <MoreMenu alignment="end" variant="secondary" {...props} ref={sharedMenuRef(props.items, props.ref)} />
+    </span>
+  );
 }

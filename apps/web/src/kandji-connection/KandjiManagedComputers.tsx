@@ -1,4 +1,4 @@
-import { connectorCount, connectorText } from "../connectors/connectorText";
+import { connectorCount, connectorText, daysText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -15,11 +15,6 @@ import {
   type KandjiFileVaultParameters,
 } from "./transport";
 import { ActionLink } from "../ui/layout/ActionLink";
-
-function daysText(days: number | null): string {
-  if (days === null) return connectorText("providers.common.notSet");
-  return connectorText("providers.common.days2", { count: days, amount: connectorCount(days) });
-}
 
 function blueprintIdsText(blueprintIds: readonly string[]): string {
   return blueprintIds.length === 0 ? connectorText("providers.common.none") : blueprintIds.join(", ");

@@ -1680,7 +1680,8 @@
       "ad_hoc_task": "Aufgabe",
       "offboarding_overdue": "Überfälliges Offboarding",
       "new_hire_step": "Onboarding-Schritt",
-      "access_review": "Zugriffsüberprüfung"
+      "access_review": "Zugriffsüberprüfung",
+      "audit_request": "Prüfungsanfrage"
     },
     "scope": {
       "mine": "Meine",
@@ -1708,7 +1709,19 @@
       "upload_evidence": "Nachweis hochladen",
       "record_report": "Originalbericht erfassen",
       "record_retest": "Wiederholungstest erfassen",
-      "assign_remediation": "Behebung zuweisen"
+      "assign_remediation": "Behebung zuweisen",
+      "review_control": "Maßnahme prüfen",
+      "open_check": "Prüfung öffnen",
+      "review_audit": "Prüfung fortsetzen",
+      "record_vendor_review": "Anbieter prüfen",
+      "review_policy": "Richtlinie prüfen",
+      "assign_owner": "Verantwortliche Person zuweisen",
+      "open_connection": "Verbindung prüfen",
+      "verify_fix": "Korrektur bestätigen",
+      "open_corrective_action": "Korrekturmaßnahme öffnen",
+      "respond": "Antworten",
+      "send_reminders": "Erinnerungen senden",
+      "review_access": "Zugriff prüfen"
     },
     "scheduled": {
       "management_review": "Geplante Managementbewertung",
@@ -1827,7 +1840,28 @@
     "accessReviewLeft_other": "Noch {{value}} Konten",
     "accessReviewReady": "Bereit zum Abzeichnen",
     "accessReviewNoSigner": "Weiterer Programmmanager zum Abzeichnen nötig",
-    "overdueAcknowledgements": "{{value}} überfällig"
+    "overdueAcknowledgements": "{{value}} überfällig",
+    "auditRequestsUnassigned_one": "{{value}} Anfrage zuzuweisen",
+    "auditRequestsUnassigned_other": "{{value}} Anfragen zuzuweisen",
+    "auditRequestReturned": "Zurückgegeben · {{engagement}}",
+    "auditRequestReadyToSend": "Bereit zum Senden · {{engagement}}",
+    "auditRequestToReview": "Antwort zu prüfen · {{engagement}}",
+    "start": {
+      "openAudit": "Prüfung öffnen",
+      "waiting": "Wartet auf Sie",
+      "answered": "Beantwortet, zum Annehmen oder Zurückgeben",
+      "moreAnswers": "{{value}} weitere beantwortete Anfragen",
+      "nothingWaits": "In dieser Prüfung wartet nichts auf Sie.",
+      "lastTested": "Zuletzt getestet <date/>",
+      "fixOwner": "Verantwortlich für die Behebung: {{name}}",
+      "reports": "Berichte",
+      "things_one": "{{value}} Aufgabe wartet auf Sie.",
+      "things_other": "{{value}} Aufgaben warten auf Sie.",
+      "retest": "1 Befund wartet auf Ihren Nachtest.",
+      "report": "1 Befund wartet auf Ihren Bericht.",
+      "latestReport": "Neuester Bericht",
+      "scope": "Umfang: {{text}}"
+    }
   },
   "assistants": {
     "permission": {

@@ -28,3 +28,9 @@ export function severityName(value: string) {
       return level.charAt(0).toUpperCase() + level.slice(1);
   }
 }
+
+/** A setting counted in days, or that it is not set. */
+export function daysText(days: number | null): string {
+  if (days === null) return connectorText("providers.common.notSet");
+  return connectorText("providers.common.days2", { count: days, amount: connectorCount(days) });
+}

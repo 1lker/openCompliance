@@ -9,7 +9,7 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { Fragment, useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ThroughApiToken } from "../evidence-documents/ThroughApiToken";
-import { captureExpandedMenuTrigger, restoreTriggerFocus } from "../evidence-retention/formFocus";
+import { captureExpandedMenuTrigger, restoreTriggerFocus } from "../shared/formFocus";
 import { isAuthError, type ApiError } from "../shared/apiError";
 import { codePointLength } from "../shared/decoders";
 import { TEXT_MAX } from "../shared/limits";

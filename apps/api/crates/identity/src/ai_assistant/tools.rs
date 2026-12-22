@@ -131,6 +131,13 @@ const fn select(rows: &'static str, field: &'static str) -> Argument {
     }
 }
 
+/// Whether an inbox item opens one audit request.
+fn about_audit_request(item: &Value) -> bool {
+    item["linkPath"]
+        .as_str()
+        .is_some_and(|link| link.starts_with("/audits/engagements?") && link.contains("&request="))
+}
+
 /// Project sensitive registers before selecting a row, including when a write
 /// returns the same register. Never pass through new fields added by the app.
 pub(crate) fn limit_fields(
@@ -153,6 +160,15 @@ pub(crate) fn limit_fields(
                     for item in items {
                         let field = match item["kind"].as_str() {
                             Some("offboarding_overdue" | "new_hire_step") => "title",
+                            // A sampled request's title holds the sampled person's name. A row
+                            // for a whole engagement holds the engagement's title instead.
+                            Some("audit_request")
+                                if !item["id"]
+                                    .as_str()
+                                    .is_some_and(|id| id.starts_with("engagement:")) =>
+                            {
+                                "title"
+                            }
                             // The excerpt starts with the comment author's display name.
                             Some("mention") => "detail",
                             _ => continue,
@@ -178,6 +194,18 @@ pub(crate) fn limit_fields(
                     // Keep stored titles only for events about a named record.
                     // New event kinds must opt in before their text is exposed.
                     let title = match item["event"].as_str() {
+                        // A sampled request's title holds the sampled person's name.
+                        Some("assignment") if about_audit_request(item) => {
+                            "You were assigned an audit request"
+                        }
+                        Some("audit_request_asked") => "An auditor made an audit request",
+                        Some("audit_request_answered") => "Your audit request was answered",
+                        Some("audit_request_returned") => {
+                            "An auditor returned the answer to an audit request"
+                        }
+                        Some("audit_request_message") => {
+                            "There is a new message on an audit request"
+                        }
                         Some(
                             "assignment"
                             | "approval_requested"
@@ -191,7 +219,8 @@ pub(crate) fn limit_fields(
                             | "check_failed"
                             | "access_review_assigned"
                             | "access_review_overdue"
-                            | "access_review_not_started",
+                            | "access_review_not_started"
+                            | "audit_requests_added",
                         ) => continue,
                         Some("offboarding_overdue") => "Offboarding is overdue",
                         Some("new_hire_overdue") => "A new hire step is overdue",
@@ -2593,6 +2622,13 @@ mod tests {
         let inbox = json!({"items":[mention,overdue,notification,signin],"unread":4});
         let safe_inbox =
             json!({"items":[safe_mention,safe_overdue,notification,safe_signin],"unread":4});
+        // A sampled request's title holds the sampled person's name, and these rows and events
+        // do not say which requests are samples.
+        let work_request = json!({"kind":"audit_request","id":"7","parentId":"a","title":"Sample 7: Private","detail":"Audit"});
+        let safe_work_request =
+            json!({"kind":"audit_request","id":"7","parentId":"a","detail":"Audit"});
+        let work_requests = json!({"kind":"audit_request","id":"engagement:a","parentId":"a","title":"Audit","detail":"2 requests"});
+        let request_link = "/audits/engagements?engagement=a&section=requests&request=7";
         let setting_event = json!({"id":"9","testSettingBefore":{"state":"operator","value":{"kind":"names","names":["old@example.test"]}},"testSettingAfter":{"state":"operator","value":{"kind":"names","names":["new@example.test","login"]}}});
         let safe_setting_event = json!({"id":"9","testSettingBefore":{"state":"operator","value":{"kind":"names","nameCount":1}},"testSettingAfter":{"state":"operator","value":{"kind":"names","nameCount":2}}});
         let days = json!({"current":{"state":"operator","value":{"kind":"days","days":30}},"default":null});
@@ -2616,6 +2652,24 @@ mod tests {
                 "/my-work/{group}",
                 json!({"group":{"items":[work_mention],"nextCursor":"next"}}),
                 json!({"group":{"items":[safe_work_mention],"nextCursor":"next"}}),
+            ),
+            (
+                "/my-work",
+                json!({"groups":{"waiting":{"items":[work_request,work_requests]}}}),
+                json!({"groups":{"waiting":{"items":[safe_work_request,work_requests]}}}),
+            ),
+            (
+                "/me/inbox",
+                json!({"items":[
+                    {"event":"audit_request_asked","title":"An auditor requested Sample 7: Private","linkPath":request_link},
+                    {"event":"assignment","title":"You were assigned Sample 7: Private","linkPath":request_link},
+                    {"event":"audit_requests_added","title":"An auditor added requests to the audit Audit","linkPath":"/audits/engagements?engagement=a&section=requests"},
+                ]}),
+                json!({"items":[
+                    {"event":"audit_request_asked","title":"An auditor made an audit request","linkPath":request_link},
+                    {"event":"assignment","title":"You were assigned an audit request","linkPath":request_link},
+                    {"event":"audit_requests_added","title":"An auditor added requests to the audit Audit","linkPath":"/audits/engagements?engagement=a&section=requests"},
+                ]}),
             ),
             (
                 "/workspace/activity",

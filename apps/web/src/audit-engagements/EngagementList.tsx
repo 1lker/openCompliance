@@ -62,7 +62,8 @@ export function AccessWindowText({ engagement }: { engagement: AuditEngagement }
   return <><DateText value={engagement.accessStartsOn} /> – <DateText value={engagement.accessEndsOn} /></>;
 }
 
-function EngagementPeriodText({ engagement }: { engagement: AuditEngagement }) {
+/** The dates the engagement's evidence covers, or its one as-of date. */
+export function EngagementPeriodText({ engagement }: { engagement: AuditEngagement }) {
   const { t: auditT } = useTranslation("audit-engagements");
   return engagement.asOfOn
     ? <>{auditT("asOf")} <CalendarDate value={engagement.asOfOn} /></>
@@ -111,7 +112,7 @@ function engagementType(engagement: AuditEngagement): string | undefined {
 }
 
 /** Whether the list says when access ends: not for an open access window with no end, which says nothing. */
-function hasAccessEnd(engagement: AuditEngagement): boolean {
+export function hasAccessEnd(engagement: AuditEngagement): boolean {
   const closed = Boolean(engagement.revokedAt || engagement.completedAt)
     || engagement.state === "completed" || engagement.state === "access_ended";
   return closed || !engagement.accessEndsOn || !isOpenEnded(engagement.accessEndsOn);
@@ -194,6 +195,7 @@ export function EngagementList({
     { key: "progress", label: auditT("reviewProgress") },
     ...(showsFollowUps ? [{ key: "followUps", label: auditT("plan.followUps") }] : []),
     ...(showsAccessEnd ? [{ key: "access", label: auditT("access") }] : []),
+    { key: "status", label: auditT("status") },
   ];
   const columns: TableColumn<AuditEngagement>[] = [
     {

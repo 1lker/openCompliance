@@ -6,7 +6,7 @@ import { PeekBand, PeekProperties, ResultCard } from "../ui/overlay/ResultCard";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import type { CheckResult } from "../ui/status/CheckResultBadge";
 import { DifferenceGroups } from "../connectors/DifferenceGroups";
-import { connectorCount, connectorText } from "../connectors/connectorText";
+import { connectorCount, connectorText, daysText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -56,11 +56,6 @@ function emergencyPolicyText(
     return connectorText("providers.common.emergencyChangeLabelIsSetSetARetrospective", { v0: emergencyLabel });
   }
   return connectorText("providers.common.retrospectiveApprovalWindowIsSetAnEmergencyChange", { v0: daysText(retrospectiveApprovalDays) });
-}
-
-function daysText(days: number | null): string {
-  if (days === null) return connectorText("providers.common.notSet");
-  return connectorText("providers.common.days2", { count: days, amount: connectorCount(days) });
 }
 
 function listText(values: readonly string[] | null, pluralLabel: string): string {

@@ -5,7 +5,6 @@ import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect } from "react";
 import { ApiError, type CheckStatus, type NextAuditMilestone, type Overview, type WorkspaceAccess } from "../api";
-import { dayBefore } from "../audit-engagements/assurance";
 import { auditEngagementKeys } from "../audit-engagements/queries";
 import { listAuditEngagements } from "../audit-engagements/transport";
 import { entryName, entryPack, entryReadiness, frameworkEntries, isEntryActive, type FrameworkEntry } from "../framework-packs/frameworkFamilies";
@@ -13,7 +12,6 @@ import { packHref } from "../framework-packs/pack-display";
 import { packsQuery, readinessQuery } from "../framework-packs/queries";
 import { packKey, type FrameworkReadiness, type PackSummary } from "../framework-packs/transport";
 import { isScopeFailure } from "../framework-packs/useFrameworkPacks";
-import { myWorkQuery } from "../my-work/queries";
 import { workspaceHref } from "../routes/paths";
 import { sameMemberScope, sessionScopeKey } from "../shared/access";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -28,7 +26,7 @@ import { TextLink } from "../ui/layout/TextLink";
 import { Mark } from "../ui/marks/Mark";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { views } from "../workspace-nav";
-import { meets, reachesSection } from "../workspace-session/capabilities";
+import { reachesSection } from "../workspace-session/capabilities";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import { milestoneDate } from "./homeDescription";
 import { HOME_PREVIEW_LIMIT, LoadedAt, useHomeRead } from "./homeReads";
@@ -143,18 +141,17 @@ function FrameworkLine({ access, entry, pack }: { access: WorkspaceAccess; entry
           {name}
         </Link>
       )}
-      inlineCount={figure && hasPercent ? `${formatCount(figure.met)}/${formatCount(figure.applicable)}` : undefined}
+      figure={figure && hasPercent ? t("home.share", { done: formatCount(figure.met), total: formatCount(figure.applicable) }) : undefined}
       bar={figure && values
         ? (
           <SegmentedBar
             total={Math.max(figure.applicable, 1)}
-            tone="muted"
+            tone="solid"
             hasLegend={false}
             valueLabel={t("home.short", values)}
             segments={[
               { label: "met", count: figure.met - figure.dueSoon, variant: "success" },
               { label: "due", count: figure.dueSoon, variant: "warning" },
-              { label: "not-met", count: figure.notMet, variant: "error" },
             ]}
           />
         )
@@ -164,28 +161,13 @@ function FrameworkLine({ access, entry, pack }: { access: WorkspaceAccess; entry
   );
 }
 
-/** Compare UTC calendar days, including the last day of an audit period in its displayed range. */
-export function milestoneCountdown(milestone: NextAuditMilestone, asOf: string) {
-  const day = milestone.kind === "period_ends" ? dayBefore(milestone.date) : milestone.date;
-  const today = new Date(asOf).toISOString().slice(0, 10);
-  const days = (Date.parse(day) - Date.parse(today)) / 86_400_000;
-  if (!Number.isFinite(days) || days < 0) return null;
-  if (days === 0) return { value: t("home.today"), unit: undefined };
-  const ends = milestone.kind === "period_ends" || milestone.kind === "access_ends" || milestone.kind === "phase_ends";
-  return { value: formatCount(days), unit: t(ends ? "home.left" : "home.toGo", { count: days }) };
-}
-
 /**
- * What Home says about the next audit: the time left (from the queue's UTC day, never the device clock), the
- * engagement (opened only by a member who can), its milestone and, when the register summary has them, the review
- * counts with the flagged items.
+ * What Home says about the next audit: the engagement (opened only by a member who can), its milestone and, when the
+ * register summary has them, the review counts with the flagged items.
  */
 export function useNextAudit(access: WorkspaceAccess, milestone: NextAuditMilestone) {
   const title = milestone.engagementTitle.trim();
   const canOpen = !isRoleRestricted(access, "engagements");
-  // Observe the queue already fetched by HomeQueue, in its scope. Never start a second read or use the device clock.
-  const scope = meets(access, "program_management:workspace") ? "everyone" : "mine";
-  const queue = useQuery({ ...myWorkQuery(access, scope), enabled: false, select: (work) => work.asOf });
   // Read only register summaries. An engagement's pinned evidence does not belong on Home.
   const summary = useQuery({
     queryKey: [...auditEngagementKeys.all(access), "home", milestone.engagementId, title],
@@ -204,7 +186,6 @@ export function useNextAudit(access: WorkspaceAccess, milestone: NextAuditMilest
     },
   });
   const audit = canOpen && !summary.isError ? summary.data ?? null : null;
-  const countdown = queue.isSuccess ? milestoneCountdown(milestone, queue.data) : null;
   const reviewed = audit && (audit.reviewedItems ?? Math.max(0, audit.reviewItems - audit.itemsToReview));
   const progress = audit && reviewed != null
     ? audit.reviewItems === 0 ? t("home.noReviewItems") : t("home.reviewed", { done: formatCount(reviewed), total: formatCount(reviewed + audit.itemsToReview) })
@@ -213,7 +194,6 @@ export function useNextAudit(access: WorkspaceAccess, milestone: NextAuditMilest
     title,
     href: canOpen ? workspaceHref("engagements", { engagement: milestone.engagementId }) : undefined,
     audit,
-    countdown,
     date: milestoneDate(milestone),
     progress,
     flagged: audit?.flaggedItems ?? 0,

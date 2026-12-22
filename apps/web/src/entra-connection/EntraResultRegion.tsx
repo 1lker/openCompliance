@@ -10,6 +10,7 @@ import { type CheckResult } from "../ui/status/CheckResultBadge";
 import { type Coverage } from "../ui/status/CoverageText";
 import type { EntraConnection, EntraEvidence, EntraResult } from "./transport";
 import type { EntraCatalogState } from "./useEntraConnection";
+import { timestampMs } from "../connectors/latestScope";
 
 const coverageKinds: Record<EntraResult["coverage"], Coverage> = {
   complete: "covered",
@@ -20,11 +21,6 @@ const coverageKinds: Record<EntraResult["coverage"], Coverage> = {
 function partText({ satisfied, total }: EntraEvidence["capability"]) {
   if (total === 0) return connectorText("providers.entra.noAccountEvaluated");
   return connectorText("providers.entra.accountCount", { count: total, amount: connectorCount(total), satisfied: connectorCount(satisfied) });
-}
-
-function timestampMs(value: string): number {
-  const parsed = Date.parse(value);
-  return Number.isNaN(parsed) ? Number.NEGATIVE_INFINITY : parsed;
 }
 
 function latestScope(entry: TestCatalogEntry, tenantId: string | null): TestScopeState | undefined {

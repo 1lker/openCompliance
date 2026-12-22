@@ -11,6 +11,7 @@ import {
   isStringArray,
   isTimestamp,
 } from "../shared/decoders";
+import { postConnectorAction } from "../connector-screen/requests";
 
 export type DatadogConnection = components["schemas"]["DatadogConnection"];
 export type DatadogRun = components["schemas"]["DatadogRun"];
@@ -176,14 +177,6 @@ function decodeConnection(payload: unknown): DatadogConnection {
   return payload as unknown as DatadogConnection;
 }
 
-function post(access: WorkspaceAccess, path: string, body: object) {
-  return requestControlPayload(path, access, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, ...body }),
-  });
-}
-
 export async function readDatadogConnection(
   access: WorkspaceAccess,
   signal: AbortSignal,
@@ -193,7 +186,7 @@ export async function readDatadogConnection(
 
 /** Starts a manual run; the connection it returns reflects the active run lease. */
 export async function runDatadogNow(access: WorkspaceAccess): Promise<DatadogConnection> {
-  return decodeConnection(await post(access, `${DATADOG_PATH}/runs`, {}));
+  return decodeConnection(await postConnectorAction(access, `${DATADOG_PATH}/runs`, {}));
 }
 
 /** Saves the workspace's recurring schedule: on at 1 to 168 hours, or off. */
@@ -202,5 +195,5 @@ export async function configureDatadogSchedule(
   intervalHours: number,
   enabled: boolean,
 ): Promise<DatadogConnection> {
-  return decodeConnection(await post(access, `${DATADOG_PATH}/schedule`, { intervalHours, enabled }));
+  return decodeConnection(await postConnectorAction(access, `${DATADOG_PATH}/schedule`, { intervalHours, enabled }));
 }

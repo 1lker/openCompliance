@@ -59,6 +59,11 @@ export const deliveryEvents = [
   "access_review_assigned",
   "access_review_overdue",
   "access_review_not_started",
+  "audit_request_asked",
+  "audit_requests_added",
+  "audit_request_answered",
+  "audit_request_returned",
+  "audit_request_message",
   "mention",
   "test",
 ] as const;

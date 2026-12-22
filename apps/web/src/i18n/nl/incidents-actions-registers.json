@@ -1842,6 +1842,7 @@
   "loadingExternalFindings": "Externe bevindingen laden",
   "loadingFindingDetails": "Details van bevinding laden",
   "incidentStatus": "Incidentstatus",
+  "setStatusTo": "Status wijzigen naar “{{status}}”",
   "correctiveActionStatus": "Status van corrigerende maatregel",
   "markActionCompleted": "Actie als voltooid markeren",
   "returnToOpen": "Terug naar open",

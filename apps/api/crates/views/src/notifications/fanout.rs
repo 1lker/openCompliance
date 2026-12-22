@@ -332,6 +332,13 @@ fn message_for(
             K::AccessReviewNotStarted => {
                 format!("Scheduled access review did not start: {title}")
             }
+            K::AuditRequestAsked => format!("An auditor requested {title}"),
+            K::AuditRequestsAdded => format!("An auditor added requests to the audit {title}"),
+            K::AuditRequestAnswered => format!("Your audit request {title} was answered"),
+            K::AuditRequestReturned => format!("An auditor returned the answer to {title}"),
+            K::AuditRequestMessage => {
+                format!("There is a new message on the audit request {title}")
+            }
             K::WorkDigest => format!("Your work digest: {title}"),
         };
         (headline, first.link_path.clone(), Vec::new(), 0)

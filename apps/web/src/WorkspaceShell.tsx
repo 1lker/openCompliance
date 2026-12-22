@@ -1,5 +1,6 @@
 import { i18n } from "./i18n";
 import { useTranslation } from "react-i18next";
+import { useCreateCommands } from "./command-search/createCommands";
 import { useRecordSearch } from "./command-search/recordSearch";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useCallback, useContext, useEffect, useId, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
@@ -488,6 +489,7 @@ export default function WorkspaceShell({
   }
   if (pinnedFooterNav) areaHrefs[t("nav.settings").trim().toLowerCase()] = pinnedFooterNav.href;
   const appearanceCommands = useAppearanceCommands();
+  const createCommands = useCreateCommands(access);
   const searchRecords = useRecordSearch(access);
 
   const footer = access && roleLabel ? (
@@ -507,6 +509,7 @@ export default function WorkspaceShell({
   return (
     <WorkspaceShellFrame
       commands={appearanceCommands}
+      createCommands={createCommands}
       searchRecords={access ? searchRecords : undefined}
       publicLinks={publicLinks}
       navGroups={navGroups}

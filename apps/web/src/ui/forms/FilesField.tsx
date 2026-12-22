@@ -38,7 +38,6 @@ export function FilesField({
       isMultiple
       value={count}
       isDisabled={isDisabled}
-      controlClassName="oc-files-field"
       onChange={(chosen) => onChange(chosen === null ? [] : Array.isArray(chosen) ? chosen : [chosen])}
     />
   );

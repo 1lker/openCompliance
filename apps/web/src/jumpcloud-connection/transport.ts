@@ -11,6 +11,7 @@ import {
   isTimestamp,
 } from "../shared/decoders";
 import { withRequestTimeout } from "../shared/timeouts";
+import { isConnectorScope } from "../connector-screen/requests";
 
 export type JumpcloudConnection = components["schemas"]["JumpcloudConnection"];
 export type JumpcloudConnectionDetails = components["schemas"]["JumpcloudConnectionDetails"];
@@ -111,12 +112,7 @@ function isSchedule(value: unknown): value is JumpcloudSchedule | null {
   );
 }
 
-function isScope(value: unknown): value is JumpcloudScope {
-  return isRecord(value)
-    && typeof value.scope === "string"
-    && typeof value.purpose === "string"
-    && isNullableBoolean(value.granted);
-}
+const isScope = isConnectorScope<JumpcloudScope>;
 
 function isConnectionDetails(value: unknown): value is JumpcloudConnectionDetails {
   return isRecord(value)
