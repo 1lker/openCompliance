@@ -35,11 +35,15 @@ const SHARE_IMAGE_MARGIN: u32 = 96;
 const SHARE_LOGO_HEIGHT: u32 = 288;
 /// The share pictures kept in memory, one per workspace: a few tens of kilobytes each.
 const SHARE_IMAGES_KEPT: usize = 32;
-/// The ground of the share picture: white, and near black under a logo drawn for a dark page.
+/// The ground of the share picture under a logo with a transparent edge: white, and near black
+/// under a logo drawn for a dark page.
 const SHARE_GROUND_LIGHT: [u8; 3] = [255, 255, 255];
 const SHARE_GROUND_DARK: [u8; 3] = [17, 17, 17];
 /// The mean brightness, of 255, from which a logo counts as drawn for a dark page.
 const LIGHT_LOGO_FROM: u64 = 200;
+/// The alpha, of 255, from which a pixel on the logo's edge counts as opaque: a file saved with a
+/// ground of its own (every JPEG, and a PNG without transparency) is opaque all the way round.
+const OPAQUE_EDGE_FROM: u8 = 250;
 
 /// A finished picture made from a logo; `None` for a logo that cannot be decoded.
 type Rendered = Option<Arc<[u8]>>;
@@ -97,10 +101,40 @@ fn tab_icon_png(bytes: &[u8], media_type: &str) -> Option<Vec<u8>> {
     Some(file.into_inner())
 }
 
+/// The ground the share picture puts around `logo`. A logo that is opaque all the way round its
+/// edge brings a ground of its own, and the picture continues it: the mean colour of that edge,
+/// so a dark mark saved on white stays on white and no frame shows around the file. A logo with
+/// a transparent edge has none: it stands on white, or on near black when what it draws is light.
+fn share_ground(logo: &image::RgbaImage) -> [u8; 3] {
+    let (width, height) = logo.dimensions();
+    let (mut edge, mut edge_pixels, mut opaque_edge) = ([0_u64; 3], 0_u64, true);
+    // Each pixel counts by how much of it is drawn, so a transparent ground says nothing.
+    let (mut brightness, mut drawn) = (0_u64, 0_u64);
+    for (x, y, pixel) in logo.enumerate_pixels() {
+        let [red, green, blue, alpha] = pixel.0.map(u64::from);
+        brightness += alpha * (299 * red + 587 * green + 114 * blue) / 1000;
+        drawn += alpha;
+        if x == 0 || y == 0 || x + 1 == width || y + 1 == height {
+            opaque_edge &= pixel.0[3] >= OPAQUE_EDGE_FROM;
+            for (sum, channel) in edge.iter_mut().zip([red, green, blue]) {
+                *sum += channel;
+            }
+            edge_pixels += 1;
+        }
+    }
+    if opaque_edge && edge_pixels > 0 {
+        edge.map(|sum| u8::try_from(sum / edge_pixels).unwrap_or(u8::MAX))
+    } else if drawn > 0 && brightness / drawn >= LIGHT_LOGO_FROM {
+        SHARE_GROUND_DARK
+    } else {
+        SHARE_GROUND_LIGHT
+    }
+}
+
 /// The picture a link preview shows for the workspace's public page, and a phone's home screen for
-/// its shortcut: an opaque square PNG with the whole logo centred on a plain ground, white unless
-/// the logo itself is light. `None` when the file cannot be decoded within the limits. It decodes
-/// on the calling thread: call it from a blocking task.
+/// its shortcut: an opaque square PNG with the whole logo centred on a plain ground
+/// ([`share_ground`]). `None` when the file cannot be decoded within the limits. It decodes on
+/// the calling thread: call it from a blocking task.
 fn share_image_png(bytes: &[u8], media_type: &str) -> Option<Vec<u8>> {
     let logo = decode_upload(bytes, media_type)?
         .resize(
@@ -109,18 +143,7 @@ fn share_image_png(bytes: &[u8], media_type: &str) -> Option<Vec<u8>> {
             FilterType::Lanczos3,
         )
         .into_rgba8();
-    // Each pixel counts by how much of it is drawn, so a transparent ground says nothing.
-    let (mut brightness, mut drawn) = (0_u64, 0_u64);
-    for pixel in logo.pixels() {
-        let [red, green, blue, alpha] = pixel.0.map(u64::from);
-        brightness += alpha * (299 * red + 587 * green + 114 * blue) / 1000;
-        drawn += alpha;
-    }
-    let [red, green, blue] = if drawn > 0 && brightness / drawn >= LIGHT_LOGO_FROM {
-        SHARE_GROUND_DARK
-    } else {
-        SHARE_GROUND_LIGHT
-    };
+    let [red, green, blue] = share_ground(&logo);
     let mut picture = image::RgbaImage::from_pixel(
         SHARE_IMAGE_SIDE,
         SHARE_IMAGE_SIDE,
