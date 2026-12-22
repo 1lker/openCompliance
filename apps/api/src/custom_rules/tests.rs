@@ -768,6 +768,42 @@ async fn a_result_marked_incomplete_or_without_coverage_never_shows_as_passed() 
         );
     }
 
+    // A pass stops counting for a control, pinned or as its own test, once the source is
+    // disconnected.
+    let pinned_check = record.body["results"].as_array().unwrap().last().unwrap()["checkId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let mut second = repository_test("create-second", "visibility", "private", &[]);
+    second["title"] = json!("Listed repositories are private");
+    let second_path = format!("{RULES}/custom.listed-repositories-are-private");
+    let created = post(&app, &cookie, CUSTOM_TESTS, second.clone()).await;
+    assert_eq!(created.status, StatusCode::OK, "{}", created.text);
+    let own = get(&app, &cookie, &second_path).await;
+    assert_eq!(own.body["results"][0]["result"], "passed", "{}", own.text);
+    let own_check = own.body["results"][0]["checkId"].as_str().unwrap();
+    let pinning = pin_to_control(&pool, &workspace, own_check).await;
+    let naming = pin_to_control(&pool, &workspace, &pinned_check).await;
+    second["requestId"] = json!("name-control");
+    second["version"] = json!(1);
+    second["controlIds"] = json!([naming]);
+    let named = post(
+        &app,
+        &cookie,
+        &format!("{CUSTOM_TESTS}/custom.listed-repositories-are-private/versions"),
+        second,
+    )
+    .await;
+    assert_eq!(named.status, StatusCode::OK, "{}", named.text);
+    let health = async |control: &str| {
+        let list = get(&app, &cookie, "/api/controls").await;
+        let controls = list.body["controls"].as_array().unwrap();
+        let read = controls.iter().find(|row| row["id"] == control).unwrap();
+        let health = &read["health"];
+        [&health["passedChecks"], &health["notReportedChecks"]].map(|count| count.as_i64())
+    };
+    let connected = (health(&pinning).await, health(&naming).await);
+
     // Without its source a test takes no new version, which would stand on an older result.
     sqlx::query(
         "INSERT INTO connector_inventory
@@ -795,6 +831,15 @@ async fn a_result_marked_incomplete_or_without_coverage_never_shows_as_passed() 
         "{}",
         record.text
     );
+
+    assert_eq!(connected.0, [Some(1), Some(0)]);
+    assert_eq!(health(&pinning).await, [Some(0), Some(1)]);
+    assert_eq!(
+        connected.1[0].unwrap() - health(&naming).await[0].unwrap(),
+        1
+    );
+    let disconnected = get(&app, &cookie, &second_path).await;
+    assert_eq!(disconnected.body["entry"]["state"], "source_disconnected");
 
     // Retiring a failing test closes its task, which no later run could, and none opens again.
     let open = || test_owners::open_for_workspace(&pool, &workspace);

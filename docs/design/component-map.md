@@ -1,12 +1,16 @@
 # Component map
 
 Which shared component does which job, the rules that govern it, where it is used and what to use instead. The rules
-come from the design-system review of December 2026 ([DESIGN.md](../../DESIGN.md), "Component rules (design system,
+come from the design-system review of December 2026 ([The shared layer](reference/shared-layer.md), "Component rules (design system,
 Dec 2026)", and the sections cited below); the sources behind them are in [research.md](research.md). Paths are under
 `apps/web/src/`. `A` is Astryx (`@astryxdesign/core/<Name>`), `L` is our shared layer (`src/ui`). Usage counts are JSX
 uses at main `16e5eb3` (the inventory the review started from): count, then the main areas.
 
 Before a UI change, run the checklist in [`.claude/skills/design-rules/SKILL.md`](../../.claude/skills/design-rules/SKILL.md).
+
+Sizes in this map are those of the pages that have not moved to a model. A page that moves takes the numbers in
+[DESIGN.md, Measures](../../DESIGN.md#measures) instead: tabs 32 px, section titles 17 / 24, 48 px between sections
+(40 on a phone), a panel corner of 20 px and a 12 px proportion bar.
 
 ## Which component do I use for…
 
@@ -17,7 +21,7 @@ Before a UI change, run the checklist in [`.claude/skills/design-rules/SKILL.md`
 | A row title | the row's `Link` (through `RegisterTable` / `ListRow`) | A button per row that repeats the row click |
 | The way back after a cross-area link | `ArrivalBackLink` (drawn by `Page` in the shell's top row, before the workspace's name) | A `Back` button on a page |
 | The view's main action | `Button variant="primary"` in the header, footer or result it acts on | Competing primaries |
-| A finding and the actions that apply to it | [Result cards and actions](../../DESIGN.md#result-cards-and-actions) · `ResultSection` with `ResultActions` on a record, `ResultCard` in a peek | Buttons floating between the finding and the next section |
+| A finding and the actions that apply to it | [Result cards and actions](reference/pages.md#result-cards-and-actions) · `ResultSection` with `ResultActions` on a record, `ResultCard` in a peek | Buttons floating between the finding and the next section |
 | A test description and optional risk sentence | `Tile variant="record"` with `TightStack` and `WrittenText` | A subtitle or a rule presented as a finding |
 | A test’s run history | `Region` with `RegisterTable kind="log" frameRows` | A card around the table or separators between ordinary list rows |
 | Any other text action, `Cancel` and `Back` included | `Button variant="secondary"` | Ghost text buttons beside other buttons |
@@ -92,10 +96,10 @@ Before a UI change, run the checklist in [`.claude/skills/design-rules/SKILL.md`
 
 | Component | File | Rules | Used | Use instead / never |
 | --- | --- | --- | --- | --- |
-| `FittingStatus` (internal) | `ui/status/FittingStatus.tsx` | The [phone exception](../../DESIGN.md#21-seven-forms-one-status-chip) applies only to eligible badges on constrained static lines. | `StatusMark` via `CheckResultBadge` and `LifecycleText` | Never instantiate it in a screen or replace an action label. |
+| `FittingStatus` (internal) | `ui/status/FittingStatus.tsx` | The [phone exception](reference/status.md#21-seven-forms-one-status-chip) applies only to eligible badges on constrained static lines. | `StatusMark` via `CheckResultBadge` and `LifecycleText` | Never instantiate it in a screen or replace an action label. |
 | `CollectionResult` | `ui/status/CollectionResult.tsx` | What one collection read: a summary with its status, at most a few facts and one action; only a coverage gap gets a wash. Coverage, never the checks' result. | 1 · github | Never for a check result: `CheckResultBadge`. |
 | `StatusMark` (internal) | `ui/status/StatusMark.tsx` | The only place that draws Astryx `Badge` and `StatusDot` (lint everywhere else). Green soft chip for On, Done, Passed, Connected; quiet chip (neutral soft fill, icon carries the hue) for In progress, Plain; loud (tinted) for Attention and Failure. 20 px pill, 12 px medium text. | 208 · 22 | Screens use a family, not `StatusMark tone`/`form="badge"`. |
-| `LevelMark` | `ui/status/LevelMark.tsx` | A rated level (low, medium, high) as a chip: three rising bars, one to three of them full, and the words that say the level. | risk register | A level is not a state: never the failure cross or the attention triangle on a rating. |
+| `LevelMark` | `ui/status/LevelMark.tsx` | A rated level (low, medium, high) as a chip: three rising bars, one to three of them full, and the words that say the level. | risk register; vendor tier (`isQuiet`: neutral, a rank and not a warning) | A level is not a state: never the failure cross or the attention triangle on a rating. |
 | `LifecycleText`, `CheckResultBadge`, `DueText`, `PhaseStatusText`, `CoverageText`, `ConnectorHealthText`, `DispositionText`, `ReadinessText`, `FreshnessText`, `RemediationStatusText`, `ExceptionStateText`, `EvidenceItemStateText` | `ui/status/<Name>.tsx` | One family per kind of fact (DESIGN 2.2). Placement (DESIGN 2.6): no chip when the page title, tab, filter or heading names the state; resting states unmarked on rows without a status column; one chip per row, the loudest; once per record; at the end of the title line; never a link. | 393 / 123 / 72 / 68 / 61 / 31 / 7 / 6 / 7 / 6 / 3 · nearly every area | Never a coloured `Text`, never two facts in one chip. |
 | `Token` (A), `TokenList` | `@astryxdesign/core/Token`, `ui/layout/InlineFacts.tsx` | Removable selections and applied filters only (with `onRemove`). | 8 / 6 · change-records, incidents, people-register | Never for a state or a category. |
 | `Badge`, `StatusDot` (A) | `@astryxdesign/core/Badge`, `/StatusDot` | Imported only in `ui/status` (lint). | 1 / 3 · ui | A status family. |
@@ -118,7 +122,9 @@ Before a UI change, run the checklist in [`.claude/skills/design-rules/SKILL.md`
 | `SecretCard` | `ui/layout/Grids.tsx` | The one frame allowed inside an overlay: around a one-time secret. | 6 · ai-assistants, api-tokens, members | — |
 | `QrCode` | `ui/QrCode.tsx` | A QR code from rows of `1` and `0` the server sends, dark on white in both themes, with a label that says what it is for. | settings (authenticator setup) | An image built in the browser from a secret, or a third-party QR service. |
 | `RingStatCard`, `ProgressRing` | `ui/layout/RingStatCard.tsx` | Legacy; lint refuses `RingStatCard` in screens. | gallery | `StatTile progress`. |
-| `HomeSummary`, `HomeSummaryTile`, `HomeCard`, `HomeGroup`, `HomeFocus`, `StackedBar` | `ui/layout/HomeCards.tsx`, `home-cards.css` | Home only: the summary band (up to four figure tiles, each its own soft surface with a count, its noun and the link to what it counts), the work in groups (`HomePanel isFlush` + `HomeGroup`), and the program's sections beside it, all on the page with no frame. One fact per line. | home | — |
+| `StartCard` | `ui/layout/HomeCards.tsx`, `home-cards.css` | The one record an outside auditor or tester starts with, at the top of their My work: title link, facts, one primary button (`HomeLeadAction`), rows of what waits, then progress; `headline` (`HomeHeadline`) opens the page when it is all there is. Never on an operator screen. | my-work | — |
+| `HomeBoard`, `HomeHeadline`, `HomeTabs`, `HomeLeadAction`, `HomeAuditPanel`, `HomeCard` | `ui/layout/HomeCards.tsx`, `home-cards.css` | Home only: the opening sentence, the work behind pill tabs with its first row as the page's one lead, the next audit beside it, and the program's cards under both, on the page with no frame. One fact per line. | home | — |
+| `PhaseList` | `ui/layout/HomeCards.tsx`, `home-cards.css` | A process in time as a vertical list in a narrow column: a mark, a name and one date per phase. The full plan with ranges and what each phase waits for is `PhasePlan`. | home | `Stepper` for time |
 | `Facts` | `ui/layout/Facts.tsx` | A record's facts: the Properties panel on a record or connection page; `placement="peek"` in a peek (label beside value, one column); blank facts not drawn. | 379 · 86 | Astryx `MetadataList` in a screen (lint); `MetadataListItem` stays. |
 | `InlineFacts`, `InlineFact`, `PersonFact` | `ui/layout/InlineFacts.tsx`, `ui/Person.tsx` | Facts on one line, `·` between, wrapping without a leading `·`. | 428 / 172 / 6 · 73 | No hand-built meta lines. |
 | `Region` | `ui/Region.tsx` | A titled part: 18 / 26 semibold title, `gap={3}` to content, on the page itself on every page type, 32 px apart (22 Dec 2026). Keep a visible history heading after intervening content. Use `notice` for a short warning in the heading row and `banner` for a full-width element such as `PageFailure` outside the row inset. | 446 · 89 | Never `Card` + `Heading`. |
@@ -209,6 +215,7 @@ Before a UI change, run the checklist in [`.claude/skills/design-rules/SKILL.md`
 | `SegmentedBar` | `ui/SegmentedBar.tsx` | 8 px track, rounded outer ends, 2 px gaps, at most four parts (lint); acted-on part in full ink, neutral part light gray; legend of 8 px swatches, label, count; total said once. | 2 · connector-coverage, home | No pie charts. |
 | `ResultColumns`, `ResultSpark`, `ProgressTrend`, `ProgressTrendGrid`, `ChartTable` | `ui/charts` | Recorded history by day, week or month: result columns, one progress line per framework on its own soft tile, a small picture for a row, and the figures as a table. The plot is a slider whose value is the step read above it. | trends | Empty slot for a gap. No chart library. |
 | `SeverityGrid`, `SeverityCell`, `SeverityLegend` | `ui/layout/SeverityGrid.tsx`, `ui/layout/SeverityCell.tsx` | The only severity tint: empty faintest, low gray, medium warning, high error; dark: empty outlined, medium/high at 40%; both axes named (`columnAxis`, lint); legend in words. | 1 · risk-register | No other severity colour. |
+| `RegisterOverview` | `ui/layout/RegisterOverview.tsx`, `register-overview.css` | What a register adds up to, above its rows: one or two `SegmentedBar` figures on one soft surface, and one button that unfolds the detail behind them. | risk register | One per page; the detail is folded until asked for, and the choice is remembered. |
 | `TimelineEntry` | `ui/layout/TimelineEntry.tsx` | In `DividerRows`, one rail with a node per entry; changes as label beside value, `old → new`. | 15 · 9 | No revision tables. |
 | `Stepper`, `Step` (A) | `@astryxdesign/core/Stepper` | 3–6 steps of one or two words; horizontal only (lint); below 40rem `Step 2 of 4 · <name>`; two steps use a subtitle instead. | 6 · 5 | Never `SegmentedControl` for steps. |
 | `PhasePlan` | `ui/layout/PhasePlan.tsx` | A dated plan in phases: one row of bars over name, dates, `PhaseStatusText` and one waiting line from 46rem of its container, a list on one rail below; a phase in progress is filled as far as the server's day, a late one in the danger fill. | 1 · audit engagement | Never a `Stepper` for a dated plan; no tick box for done. |

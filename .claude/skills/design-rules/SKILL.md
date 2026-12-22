@@ -1,76 +1,79 @@
 ---
 name: design-rules
-description: Master checklist for any UI change in apps/web. Read it before you build, restyle or review a screen, a shared component in apps/web/src/ui, a stylesheet, or a frontend pull request, even a small one.
+description: Read before you build, restyle or review anything visible in apps/web, even a small change - a screen, list, table, card, tab, link, button, status chip, chart, figure, token, stylesheet or a shared component in apps/web/src/ui. Starts from the decision the screen serves, then the model screen, then the measures.
 ---
 
 # Design rules (apps/web)
 
-The rules of record are `DESIGN.md` ("The look" first, then "Component rules (design system, Dec 2026)", then §1–§5) and
-`docs/design/component-map.md` (which component for which job). This is the checklist; the topic skills hold the detail:
-`links-and-actions`, `badges-and-status`, `cards-and-tiles`, `tables-and-lists`, `tabs-and-page-headers`,
-`forms-and-overlays`, `empty-loading-error-states`, `data-viz`, `foundations-tokens`, `component-map`,
-`before-after-screenshots`. To review or audit a finished screen, use `design-review`.
+[DESIGN.md](../../../DESIGN.md) is the guide: about 2,300 words, read it whole. This skill is the order to work in.
 
-## Hard rules from the product owner
+## 1. The decision
 
-- No description line under any page title, on any page (16 Dec 2026). Never add a subtitle or "what this page does" sentence.
-- Nothing clickable is underlined at rest or on hover.
-- Preserve visible content and actions from main, including repeated chips, dates, counts, names, labels and open groups. Only the owner can approve a specific removal. Moving an action behind an icon, menu or hover counts as a removal. This overrides older instructions to deduplicate or collapse existing content.
-- Every frontend PR shows before|after at desktop and 360 px.
-- The look is roomy and rounded (product owner, 22 Dec 2026): the page is the ground, headings carry no bar, sections carry no frame or line, figures
-  and Properties sit on one soft surface, fields are white with a thin outline, chips have no ring.
+Write one sentence before any code: **who opens this screen, and what will they decide here?** Order the sections by the
+answer: the result as a sentence, then what needs work, then the rest. If you cannot name the decision, ask.
 
-## Before you write code
+## 2. The model
 
-1. Name the page kind (DESIGN §4.9). `Page` selects form, standard or wide. Check equal side margins and
-   shared edges for the title, toolbar and content, including on settings pages under area tabs.
-2. Pick each component from `docs/design/component-map.md` ("Which component do I use for…"). A screen composes
-   `src/ui` wrappers; it never sets spacing, width, density, `className` or inline `style`.
-3. Fix it in the shared layer (`apps/web/src/ui`) when the same look is wrong on more than one screen.
+Open the picture for the kind of screen (`docs/design/models/`): `record-review`, `record-control`, `list`, `work`. Look at
+the picture itself, not only at its description. Say what your screen takes from it and where its data asks for something else.
+A page that has not moved to a model keeps its layout; a fix there does not redesign it.
 
-## Checklist (every item is checkable in the diff or on screen)
+Capture the current screen first (`before-after-screenshots`) and list what it shows. Everything on that list is still there
+when you finish, or its removal is a question for the product owner with pictures. Moving something behind a menu, an icon,
+a fold or hover is a removal too.
 
-- [ ] Nothing underlined, at rest or on hover: inline words are `TextLink`, a standalone step is `ActionLink`, a row title is the row `Link`, a catalogue card opens as a whole. No `hasUnderline`, no `text-decoration: underline`.
-- [ ] Button variants: at most one `primary` per view; `secondary` for every other text action (`Cancel`, `Back`); `ghost` only for icons, icon+text and in-row; `destructive` only in `ConfirmDialog`.
-- [ ] Can the reader identify the target of every button without clicking? Keep result actions inside the named section with the finding. Verify both the visual boundary and the destination ID against [DESIGN §4.1](../../../DESIGN.md#result-cards-and-actions).
-- [ ] Compare the card, history frames and error banner at both edges. Check button heights, icon centres and text baselines. Wrap long labels and preserve touch targets, including in Turkish.
-- [ ] Header actions `[one secondary] [⋯ PageHeaderMenu] [+ Primary]`; a create primary carries `data-create-action="true"` (the plus and the `C` key follow; never inferred from the label).
-- [ ] Check every related pair of mobile text actions in touched screens (DESIGN §4.4). Share one row, secondary then primary, equally where possible. Give longer translations room and stack only when the complete pair cannot fit.
-- [ ] Destructive menu items last, after a divider (`withDestructiveLast`).
-- [ ] No filled bar behind a heading, no surface inside a surface, no line between sections (DESIGN.md "The look").
-- [ ] Page title, tabs, section titles, group headings and row text start on one line.
-- [ ] Every "on" state (current tab, applied filter, pressed toggle, chosen option, selected row) shows the accent (`--oc-current-bg` / `--oc-current-ink`, `--oc-selected-bg`), never a grey fill; only the current page in the sidebar and in Settings is neutral (DESIGN.md rule 17).
-- [ ] Every status uses a `src/ui/status` family. Avoid adding redundant chips. Keep each existing status with its target.
-- [ ] Titles: `PageHeader` alone draws the `h1` (28 / 36 semibold); regions come from `Region` (18 / 26 semibold); no `weight`/`size`/`type` on `Heading`.
-- [ ] Tabs use `Page tabs`, `AreaNav` or `ViewTabs`: 28 px pills, current on the current marker (`--oc-current-bg` / `--oc-current-ink`), never black, never underline-only.
-- [ ] Lists use `RegisterTable` or `Rows`/`ListRow`; rows on the content edge with no line between them; group headers a semibold heading with no fill and no line under them; no line under a tab row.
-- [ ] Filters through `FilterBar` (chips, `SortMenu` last, `NarrowFilters` below 40rem); paging through `Pager`.
-- [ ] Overlays through `FormDrawer`, `FormDialog`, `ConfirmDialog`, `PeekPanel`, `InfoDrawer`; no `hasDivider`; footer `Cancel` outlined.
-- [ ] Forms: 20 px between fields, 40 px between sections, white fields with a thin outline, mark only optional fields, `MultiSelector triggerDisplay="labels"`, short date and number fields.
-- [ ] States: `EmptyState` (one sentence, one secondary action), `Notice` / `PageFailure`, `RecordNotFound`, `NotSetUp`, companion skeletons; toasts through `useActionToast`.
-- [ ] Figures: every number answers a question the reader acts on; `StatTile` label + figure + unit; no `0 …` facts; `formatCount`.
-- [ ] Tokens only: no hex, radius, shadow, font size or weight in module CSS; no `weight="bold"`.
-- [ ] No verdict wording (audit-ready, compliant, compliance score, `N% compliant`).
-- [ ] Compare the real app against main with the same role and example data. Inspect screenshots and rendered text in Chromium and WebKit at 360, 768 and 1440 px in light and dark themes. Check keyboard order, visible focus and wrapping. Scroll to the last action and verify it clears the footer. Check loading, empty, error and restricted states.
-- [ ] For results, check failed, incomplete, passed and not-run cases. Verify new copy in all nine interface languages. Confirm secondary actions stay with the correct finding even when history sorts a different item first.
+## 3. The measures
 
-## Run before you push
+Take sizes from "Measures" in the guide, through tokens and shared components. Pick each component from the
+[component map](../../../docs/design/component-map.md). A screen sets no spacing, width, density, `className` or `style`.
+What is wrong on two screens is fixed in `apps/web/src/ui`.
+
+## 4. The reference page for the parts you touch
+
+Open only the ones you need, in `docs/design/reference/`. The first section of most of them is a one-page summary.
+
+| You touch | Page |
+| --- | --- |
+| A state, chip, mark or due date | `status.md` |
+| A link, button, menu or toggle | `links-and-actions.md` |
+| A list, table, filter, group, paging or selection | `lists.md` |
+| A page's frame, title, tabs, sections, main action or a result card | `pages.md` |
+| A tile, card, Properties or facts | `cards.md` |
+| A number, bar, chart, timeline, date, name, logo or wording | `figures-and-words.md` |
+| Colour, type, spacing, corners, focus, motion, a stylesheet | `foundations.md` |
+| A drawer, dialog, side preview, the URL or keyboard | `interaction.md` and the `forms-and-overlays` skill |
+| Empty, loading, failed, denied | `feedback.md` and the `empty-loading-error-states` skill |
+| The sidebar, area tabs, wayfinding, command menu | `navigation.md` |
+| A kind of task (bulk actions, people picker, export, framework tree, notifications) | its pattern in `patterns.md` |
+
+## 5. Mistakes that come back
+
+- An underline on a link, a description under a page title, a line between rows, a dashed edge.
+- A grey fill on something that is on: it takes the accent (`--oc-current-bg` with `--oc-current-ink`, `--oc-selected-bg`).
+- A chip or `Badge` made by hand: a state comes from its family in `src/ui/status`, and existing chips stay.
+- A button whose target is unclear: a result's buttons stand inside that result, and act on the record it names.
+- Two filled buttons, or a destructive button outside `ConfirmDialog`.
+- A framework shown in parts, a score for the workspace, a percentage without its count, verdict wording.
+- A phone layout that is the desktop columns stacked, not ordered by importance. Two related buttons share one row where both fit.
+- Text cut in German or Turkish.
+
+## 6. Check and hand over
 
 ```sh
-cd apps/web
-pnpm exec tsc --noEmit
-pnpm exec eslint src            # 0 errors; never add to eslint-suppressions.json or the allowlist
-node ../../scripts/verdict-wording-check.mjs
+pnpm --dir apps/web exec tsc --noEmit
+pnpm --dir apps/web lint            # 0 errors; never add to a suppression list or an allowlist
 ```
 
-Lint (`apps/web/eslint.config.js`) already refuses: Astryx `Badge`/`StatusDot` outside `src/ui/status`, `hasUnderline` and any stylesheet underline (`no-underline-check.mjs`)
-in `src/ui`, overlay `hasDivider`, and in screens destructive or ghost-with-`href` buttons, `Text as="h1"`–`"h3"`, styled
-`Heading`, Astryx `Table`, `Pagination`, `Skeleton`, `MetadataList`, resizers and `RingStatCard`. The full list is in the
-component map under "What lint enforces"; the rules lint cannot see yet are its "Follow-ups".
+Look at the real app at 1440, 768 and 360 px, in light and dark, with the keyboard, and at the empty, loading, failed and
+restricted states. Then:
 
-## Pull request
+- Scroll to the last action and check that it clears the footer.
+- For results, check a failed, an incomplete, a passed and a not-run case.
+- Check that secondary actions stay with their own finding, also when the history sorts another item first.
 
-- Include **Design decisions**, **Removed or hidden compared with main**, **Proposed removals (not applied)**, **Visual verification** and **Before and after**. Write “Nothing” for no removals. Otherwise cite the owner's approval for each item.
-- Use `before-after-screenshots` for each changed screen at 1440 and 360 px, main on the left. Verify the images render. Give any proposed removal its own comparison at both widths and leave it unapplied.
-- Name the DESIGN.md pattern or section you followed in the PR description.
-- When you change a rule, change DESIGN.md, `docs/design/component-map.md` and the matching skill in the same PR.
+Then have it judged with `design-review`.
+
+The pull request holds **Design decisions** (the decision from step 1, the model and the pattern or section you followed),
+**Removed or hidden compared with main** ("Nothing", or the owner's approval for each item), **Proposed removals (not
+applied)**, **Visual verification** with what was not checked, and **Before and after** at 1440 and 360 px. A changed rule
+changes on its reference page and in the component map in the same pull request; a moved page rewrites its pattern.

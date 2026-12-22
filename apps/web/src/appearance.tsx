@@ -72,7 +72,9 @@ export type Appearance = { mode: Mode; accent: Accent };
 export type ThemeMode = Mode;
 
 // A first visit follows the device (prefers-color-scheme) until the reader picks a mode.
-const defaultAppearance: Appearance = { mode: "system", accent: "indigo" };
+/** The product's own accent: what a reader who chose none sees, and the pages of the product itself before sign-in. */
+export const PRODUCT_ACCENT = "indigo" satisfies Accent;
+const defaultAppearance: Appearance = { mode: "system", accent: PRODUCT_ACCENT };
 /** The accents the workspace's Appearance picker offers, a 4 x 2 grid. */
 const pickerAccents = ["indigo", "green", "monochrome", "blue", "cyan", "pink", "orange", "amber"] as const satisfies readonly Accent[];
 const defaultPublicMode: Mode = "system";

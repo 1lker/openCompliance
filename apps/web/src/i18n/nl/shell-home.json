@@ -325,7 +325,6 @@
     "locationCrumb": "Locatie"
   },
   "setup": {
-    "jumpToSetup": "Naar de inrichting",
     "step": {
       "company_profile": "Bedrijfsprofiel",
       "frameworks_active": "Actieve normenkaders",
@@ -404,9 +403,7 @@
   },
   "home": {
     "short": "{{percent}}% · {{met}} van {{total}}",
-    "summary": "Samenvatting",
     "ofTotal": "van {{total}}",
-    "waitingUnit": "in afwachting",
     "loadingYourWork": "Je werk laden",
     "connections": "Verbindingen",
     "failedChecks": "Mislukte controles",
@@ -494,15 +491,10 @@
     "readinessGap": "Voorbereiding {{label}}: {{words}}. {{gap}}",
     "readinessLabel": "Voorbereiding {{label}}: {{words}}",
     "gap": "{{countText}} · {{gap}}",
-    "left_one": "dag over",
-    "left_other": "dagen over",
-    "toGo_one": "dag te gaan",
-    "toGo_other": "dagen te gaan",
-    "reviewed": "{{done}} van {{total}} beoordeeld",
+    "reviewed": "Auditor beoordeelde {{done}} van {{total}}",
     "flagged": "{{value}} gemarkeerd",
     "result_one": "{{label}}: {{part}} van {{value}} controle",
     "result_other": "{{label}}: {{part}} van {{value}} controles",
-    "phase": "{{step}} · {{current}} van {{total}}",
     "finished": " (voltooid)",
     "done": "Voltooid",
     "notStarted": "Niet gestart",
@@ -510,18 +502,26 @@
     "ready": "{{percent}}% gereed · aan {{met}} van {{total}} eisen voldaan",
     "readyDue": "{{percent}}% gereed · aan {{met}} van {{total}} eisen voldaan · {{due}} binnenkort aan de beurt",
     "logoHelp": "Het optionele logo verschijnt in de zijbalk en in het openbare Trust Center.",
-    "daysLate_one": "dag te laat",
-    "daysLate_other": "dagen te laat",
     "phaseEnds": "{{phase}} eindigt op {{date}}",
     "phaseStarts": "{{phase}} begint op {{date}}",
-    "phaseWasDue": "{{phase}} liep af op {{date}}",
-    "nextPhase": "Daarna: {{phase}} vanaf {{date}}",
     "tests": "Tests",
-    "failedTests": "Mislukte tests",
-    "testsWithInsufficientEvidence": "Tests met onvoldoende bewijs",
-    "passedTests": "Geslaagde tests",
     "noTestHasRunYet": "Er is nog geen test uitgevoerd.",
-    "openTests": "Tests openen"
+    "lateTasks_one": "{{value}} taak is te laat.",
+    "lateTasks_other": "{{value}} taken zijn te laat.",
+    "todayTasks_one": "{{value}} taak moet vandaag af.",
+    "todayTasks_other": "{{value}} taken moeten vandaag af.",
+    "phaseEndsIn_one": "{{phase}} eindigt over {{value}} dag.",
+    "phaseEndsIn_other": "{{phase}} eindigt over {{value}} dagen.",
+    "phaseStartsIn_one": "{{phase}} begint over {{value}} dag.",
+    "phaseStartsIn_other": "{{phase}} begint over {{value}} dagen.",
+    "phaseLateBy_one": "{{phase}}: {{value}} dag te laat.",
+    "phaseLateBy_other": "{{phase}}: {{value}} dagen te laat.",
+    "requestsWaiting_one": "{{value}} verzoek wacht op u",
+    "requestsWaiting_other": "{{value}} verzoeken wachten op u",
+    "nothingLate": "Niets is te laat.",
+    "fromDate": "Vanaf {{date}}",
+    "untilDate": "Tot en met {{date}}",
+    "wasDueDate": "Moest af op {{date}}"
   },
   "notifications": {
     "searchLog": "Berichten op deze pagina zoeken",
@@ -780,7 +780,12 @@
     "offboardingOverdue": "Achterstallige uitdiensttreding",
     "accessReviewAssigned": "Toegangsbeoordeling toegewezen",
     "accessReviewOverdue": "Toegangsbeoordeling te laat",
-    "accessReviewNotStarted": "Geplande toegangsbeoordeling niet gestart"
+    "accessReviewNotStarted": "Geplande toegangsbeoordeling niet gestart",
+    "auditRequestAsked": "Auditverzoek",
+    "auditRequestsAdded": "Auditverzoeken toegevoegd",
+    "auditRequestAnswered": "Auditverzoek beantwoord",
+    "auditRequestReturned": "Auditantwoord teruggestuurd",
+    "auditRequestMessage": "Bericht bij auditverzoek"
   },
   "inbox": {
     "selectNotification": "Kies een melding om die hier te lezen.",
@@ -1916,7 +1921,12 @@
     "offboarding_overdue": "De termijn voor de uitdiensttreding van {{title}} is verstreken",
     "access_review_assigned": "Toegangsbeoordeling aan je toegewezen: {{title}}",
     "access_review_overdue": "Toegangsbeoordeling te laat: {{title}}",
-    "access_review_not_started": "Geplande toegangsbeoordeling niet gestart: {{title}}"
+    "access_review_not_started": "Geplande toegangsbeoordeling niet gestart: {{title}}",
+    "audit_request_asked": "Een auditor vroeg om {{title}}",
+    "audit_requests_added": "Een auditor voegde verzoeken toe aan de audit {{title}}",
+    "audit_request_answered": "Uw auditverzoek {{title}} is beantwoord",
+    "audit_request_returned": "Een auditor stuurde het antwoord op {{title}} terug",
+    "audit_request_message": "Er is een nieuw bericht bij het auditverzoek {{title}}"
   },
   "mention": {
     "control": "{{author}} noemde je in een opmerking bij de maatregel {{title}}.",

@@ -454,11 +454,13 @@ fn count(
 
 /// What each connector test said at the end of a step, by the rule a control's own tests follow
 /// (`evidence_schedule::control_test_results`): the worst across the latest run on every target,
-/// leaving out a pass older than [`OWN_TEST_RESULT_DAYS`] and a run that was not applicable.
+/// leaving out a pass older than [`OWN_TEST_RESULT_DAYS`], a custom test's pass once its source was
+/// disconnected and a run that was not applicable.
 fn recorded_tests(
     latest: &BTreeMap<(&str, &str), BTreeMap<&str, &RunRow>>,
     end: DateTime<Utc>,
     followed: &HashSet<(String, String)>,
+    disconnected: &HashMap<String, DateTime<Utc>>,
 ) -> Vec<RecordedTest> {
     let oldest_pass = end - chrono::Duration::days(i64::from(OWN_TEST_RESULT_DAYS));
     latest
@@ -472,7 +474,11 @@ fn recorded_tests(
                 .copied()
                 .filter(|run| match run.result {
                     CheckStatus::NotApplicable => false,
-                    CheckStatus::Passed => run.checked_at >= oldest_pass,
+                    CheckStatus::Passed => {
+                        let is_cut_off = run.kind == CUSTOM_RUN
+                            && disconnected.get(*provider).is_some_and(|at| *at <= end);
+                        run.checked_at >= oldest_pass && !is_cut_off
+                    }
                     CheckStatus::Failed | CheckStatus::InsufficientEvidence => true,
                 })
                 .collect();
@@ -543,6 +549,32 @@ async fn followed_tests(
     .fetch_all(connection)
     .await?;
     Ok(followed.into_iter().collect())
+}
+
+/// When a member disconnected each source of the custom tests that is disconnected now.
+async fn disconnected_sources(
+    connection: &mut PgConnection,
+    workspace: &str,
+    rows: &[RunRow],
+) -> Result<HashMap<String, DateTime<Utc>>, sqlx::Error> {
+    let providers: Vec<String> = rows
+        .iter()
+        .filter(|row| row.kind == CUSTOM_RUN)
+        .filter_map(|row| row.provider.clone())
+        .collect::<HashSet<_>>()
+        .into_iter()
+        .collect();
+    let sources: Vec<(String, DateTime<Utc>)> = sqlx::query_as(
+        "SELECT source.provider, source.at FROM (
+             SELECT listed.provider, connector_disconnected_at($1, listed.provider) AS at
+             FROM unnest($2::text[]) AS listed(provider)
+         ) source WHERE source.at IS NOT NULL",
+    )
+    .bind(workspace)
+    .bind(&providers)
+    .fetch_all(connection)
+    .await?;
+    Ok(sources.into_iter().collect())
 }
 
 async fn active_packs(
@@ -666,6 +698,9 @@ async fn compute(
     let followed = followed_tests(&mut *tx, workspace, &rows)
         .await
         .map_err(database_unavailable)?;
+    let disconnected = disconnected_sources(&mut *tx, workspace, &rows)
+        .await
+        .map_err(database_unavailable)?;
     let retired: HashMap<String, DateTime<Utc>> = sqlx::query_as::<_, (String, DateTime<Utc>)>(
         "SELECT id, retired_at FROM custom_rules WHERE workspace_id = $1 AND retired_at IS NOT NULL",
     )
@@ -734,7 +769,7 @@ async fn compute(
             HashMap::new()
         } else {
             let recorded = match on {
-                Some(_) => recorded_tests(&latest, *end, &followed),
+                Some(_) => recorded_tests(&latest, *end, &followed, &disconnected),
                 None => Vec::new(),
             };
             figures_on(&mut *tx, member, &active, window, on, &recorded).await?

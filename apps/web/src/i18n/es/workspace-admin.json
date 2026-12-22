@@ -1712,7 +1712,8 @@
       "mention": "Mención",
       "ad_hoc_task": "Tarea",
       "offboarding_overdue": "Baja vencida",
-      "access_review": "Revisión de accesos"
+      "access_review": "Revisión de accesos",
+      "audit_request": "Solicitud de auditoría"
     },
     "scope": {
       "mine": "Lo mío",
@@ -1740,7 +1741,19 @@
       "upload_evidence": "Subir evidencia",
       "record_report": "Registrar informe original",
       "record_retest": "Registrar nueva prueba",
-      "assign_remediation": "Asignar corrección"
+      "assign_remediation": "Asignar corrección",
+      "review_control": "Revisar control",
+      "open_check": "Abrir comprobación",
+      "review_audit": "Continuar revisión",
+      "record_vendor_review": "Revisar proveedor",
+      "review_policy": "Revisar política",
+      "assign_owner": "Asignar responsable",
+      "open_connection": "Revisar conexión",
+      "verify_fix": "Verificar corrección",
+      "open_corrective_action": "Abrir acción correctiva",
+      "respond": "Responder",
+      "send_reminders": "Enviar recordatorios",
+      "review_access": "Revisar acceso"
     },
     "scheduled": {
       "management_review": "Revisión por la dirección programada",
@@ -1856,7 +1869,30 @@
     "accessReviewLeft_many": "Quedan {{value}} cuentas",
     "accessReviewReady": "Lista para el visto bueno",
     "accessReviewNoSigner": "Falta otro responsable para el visto bueno",
-    "overdueAcknowledgements": "{{value}} vencidos"
+    "overdueAcknowledgements": "{{value}} vencidos",
+    "auditRequestsUnassigned_one": "{{value}} solicitud por asignar",
+    "auditRequestsUnassigned_other": "{{value}} solicitudes por asignar",
+    "auditRequestsUnassigned_many": "{{value}} solicitudes por asignar",
+    "auditRequestReturned": "Devuelta · {{engagement}}",
+    "auditRequestReadyToSend": "Lista para enviar · {{engagement}}",
+    "auditRequestToReview": "Respuesta por revisar · {{engagement}}",
+    "start": {
+      "openAudit": "Abrir auditoría",
+      "waiting": "Pendiente de usted",
+      "answered": "Respondida, para aceptar o devolver",
+      "moreAnswers": "{{value}} solicitudes respondidas más",
+      "nothingWaits": "No hay nada pendiente de usted en esta auditoría.",
+      "lastTested": "Última prueba <date/>",
+      "fixOwner": "Responsable de la corrección: {{name}}",
+      "reports": "Informes",
+      "things_one": "{{value}} tarea le espera.",
+      "things_other": "{{value}} tareas le esperan.",
+      "things_many": "{{value}} tareas le esperan.",
+      "retest": "1 hallazgo espera su nueva prueba.",
+      "report": "1 hallazgo espera su informe.",
+      "latestReport": "Último informe",
+      "scope": "Alcance: {{text}}"
+    }
   },
   "assistants": {
     "permission": {

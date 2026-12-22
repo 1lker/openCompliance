@@ -13,7 +13,7 @@ import { useDocumentTitle } from "../../ui/documentTitle";
 import { ActionLink, Actions, ContentStack, Notice, SignInFrame } from "../../ui/layout";
 import { RegionSkeleton } from "../../ui/states/PageSkeleton";
 import { codeFromFragment } from "../../workspace-session/signInLink";
-import { usePublicAppearanceMenu } from "../publicAppearance";
+import { useProductAccent, usePublicAppearanceMenu } from "../publicAppearance";
 
 type Step = "form" | "sent" | "confirm" | "approvedNext" | "expired";
 type Failure = "failed" | "invalid" | "limited" | "confirmFailed";
@@ -39,6 +39,7 @@ function validName(value: string) {
 export default function SignupScreen() {
   const { t } = useTranslation("signup");
   const appearanceMenu = usePublicAppearanceMenu();
+  useProductAccent();
   const policy = useQuery({ queryKey: ["company-signup-policy"], queryFn: ({ signal }) => readPolicy(signal), retry: false });
   const [token, setToken] = useState(() => codeFromFragment(window.location.hash, "confirm"));
   const [step, setStep] = useState<Step>(() => token ? "confirm" : window.location.hash ? "expired" : "form");

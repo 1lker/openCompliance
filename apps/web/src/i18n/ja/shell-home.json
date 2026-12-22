@@ -325,7 +325,6 @@
     "locationCrumb": "場所"
   },
   "setup": {
-    "jumpToSetup": "設定へ移動",
     "step": {
       "company_profile": "会社情報",
       "frameworks_active": "有効なフレームワーク",
@@ -404,9 +403,7 @@
   },
   "home": {
     "short": "{{percent}}% · {{met}} / {{total}}",
-    "summary": "概要",
     "ofTotal": "/ {{total}}",
-    "waitingUnit": "待機中",
     "loadingYourWork": "作業を読み込み中",
     "connections": "接続",
     "failedChecks": "不合格のチェック",
@@ -494,15 +491,10 @@
     "readinessGap": "{{label}}の準備状況：{{words}}。{{gap}}",
     "readinessLabel": "{{label}}の準備状況：{{words}}",
     "gap": "{{countText}} · {{gap}}",
-    "left_one": "日で終了",
-    "left_other": "日で終了",
-    "toGo_one": "日で開始",
-    "toGo_other": "日で開始",
-    "reviewed": "レビュー済み {{done}} / {{total}} 件",
+    "reviewed": "監査人のレビュー：{{total}}件中{{done}}件",
     "flagged": "要確認 {{value}} 件",
     "result_one": "{{label}}：チェック {{part}} / {{value}} 件",
     "result_other": "{{label}}：チェック {{part}} / {{value}} 件",
-    "phase": "{{step}} · {{current}} / {{total}}",
     "finished": "（完了）",
     "done": "完了",
     "notStarted": "未開始",
@@ -510,18 +502,26 @@
     "ready": "準備率 {{percent}}% · 要求事項 {{met}} / {{total}} 件達成",
     "readyDue": "準備率 {{percent}}% · 要求事項 {{met}} / {{total}} 件達成 · 期限間近 {{due}} 件",
     "logoHelp": "ロゴはサイドバーと公開トラストセンターに表示されます。設定は任意です。",
-    "daysLate_one": "日遅延",
-    "daysLate_other": "日遅延",
     "phaseEnds": "{{phase}}の終了日 {{date}}",
     "phaseStarts": "{{phase}}の開始日 {{date}}",
-    "phaseWasDue": "{{phase}}の期限は{{date}}でした",
-    "nextPhase": "次: {{phase}}（{{date}}から）",
     "tests": "テスト",
-    "failedTests": "失敗したテスト",
-    "testsWithInsufficientEvidence": "証拠が不十分なテスト",
-    "passedTests": "合格したテスト",
     "noTestHasRunYet": "まだ実行されたテストはありません。",
-    "openTests": "テストを開く"
+    "lateTasks_one": "{{value}}件のタスクが遅れています。",
+    "lateTasks_other": "{{value}}件のタスクが遅れています。",
+    "todayTasks_one": "{{value}}件のタスクが今日期限です。",
+    "todayTasks_other": "{{value}}件のタスクが今日期限です。",
+    "phaseEndsIn_one": "{{phase}}は{{value}}日後に終了します。",
+    "phaseEndsIn_other": "{{phase}}は{{value}}日後に終了します。",
+    "phaseStartsIn_one": "{{phase}}は{{value}}日後に始まります。",
+    "phaseStartsIn_other": "{{phase}}は{{value}}日後に始まります。",
+    "phaseLateBy_one": "{{phase}}は{{value}}日遅れています。",
+    "phaseLateBy_other": "{{phase}}は{{value}}日遅れています。",
+    "requestsWaiting_one": "対応待ちのリクエスト：{{value}}件",
+    "requestsWaiting_other": "対応待ちのリクエスト：{{value}}件",
+    "nothingLate": "遅れているタスクはありません。",
+    "fromDate": "{{date}}から",
+    "untilDate": "{{date}}まで",
+    "wasDueDate": "期限は{{date}}でした"
   },
   "notifications": {
     "searchLog": "このページのメッセージを検索",
@@ -780,7 +780,12 @@
     "offboardingOverdue": "退職手続きの期限超過",
     "accessReviewAssigned": "アクセス権レビューの割り当て",
     "accessReviewOverdue": "アクセス権レビューの期限超過",
-    "accessReviewNotStarted": "予定されたアクセス権レビューが未開始"
+    "accessReviewNotStarted": "予定されたアクセス権レビューが未開始",
+    "auditRequestAsked": "監査依頼",
+    "auditRequestsAdded": "監査依頼の追加",
+    "auditRequestAnswered": "監査依頼への回答",
+    "auditRequestReturned": "監査回答の差し戻し",
+    "auditRequestMessage": "監査依頼のメッセージ"
   },
   "inbox": {
     "selectNotification": "通知を選択すると、ここに表示されます。",
@@ -1916,7 +1921,12 @@
     "offboarding_overdue": "{{title}}の退職手続きが期限を過ぎています",
     "access_review_assigned": "アクセス権レビューの担当になりました：{{title}}",
     "access_review_overdue": "期限を過ぎたアクセス権レビュー：{{title}}",
-    "access_review_not_started": "予定されたアクセス権レビューが未開始：{{title}}"
+    "access_review_not_started": "予定されたアクセス権レビューが未開始：{{title}}",
+    "audit_request_asked": "監査人から依頼が届きました: {{title}}",
+    "audit_requests_added": "監査人が監査「{{title}}」に依頼を追加しました",
+    "audit_request_answered": "監査依頼「{{title}}」に回答がありました",
+    "audit_request_returned": "監査人が「{{title}}」への回答を差し戻しました",
+    "audit_request_message": "監査依頼「{{title}}」に新しいメッセージがあります"
   },
   "mention": {
     "control": "{{author}}さんが管理策「{{title}}」のコメントであなたに言及しました。",

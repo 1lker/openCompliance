@@ -325,7 +325,6 @@
     "locationCrumb": "Ort"
   },
   "setup": {
-    "jumpToSetup": "Zur Einrichtung",
     "step": {
       "company_profile": "Unternehmensprofil",
       "frameworks_active": "Aktive Rahmenwerke",
@@ -404,9 +403,7 @@
   },
   "home": {
     "short": "{{percent}} % · {{met}} von {{total}}",
-    "summary": "Zusammenfassung",
     "ofTotal": "von {{total}}",
-    "waitingUnit": "ausstehend",
     "loadingYourWork": "Ihre Aufgaben werden geladen",
     "connections": "Verbindungen",
     "failedChecks": "Fehlgeschlagene Prüfungen",
@@ -494,15 +491,10 @@
     "readinessGap": "Vorbereitungsstand für {{label}}: {{words}}. {{gap}}",
     "readinessLabel": "Vorbereitungsstand für {{label}}: {{words}}",
     "gap": "{{countText}} · {{gap}}",
-    "left_one": "Tag übrig",
-    "left_other": "Tage übrig",
-    "toGo_one": "Tag verbleibend",
-    "toGo_other": "Tage verbleibend",
-    "reviewed": "{{done}} von {{total}} überprüft",
+    "reviewed": "Prüfer: {{done}} von {{total}} geprüft",
     "flagged": "{{value}} markiert",
     "result_one": "{{label}}: {{part}} von {{value}} Prüfung",
     "result_other": "{{label}}: {{part}} von {{value}} Prüfungen",
-    "phase": "{{step}} · {{current}} von {{total}}",
     "finished": " (erledigt)",
     "done": "Erledigt",
     "notStarted": "Nicht gestartet",
@@ -510,18 +502,26 @@
     "ready": "{{percent}} % vorbereitet · {{met}} von {{total}} Anforderungen erfüllt",
     "readyDue": "{{percent}} % vorbereitet · {{met}} von {{total}} Anforderungen erfüllt · {{due}} bald fällig",
     "logoHelp": "Das optionale Logo erscheint in der Seitenleiste und im öffentlichen Trust Center.",
-    "daysLate_one": "Tag überfällig",
-    "daysLate_other": "Tage überfällig",
     "phaseEnds": "{{phase}} endet am {{date}}",
     "phaseStarts": "{{phase}} beginnt am {{date}}",
-    "phaseWasDue": "{{phase}} war am {{date}} fällig",
-    "nextPhase": "Danach: {{phase}} ab {{date}}",
     "tests": "Tests",
-    "failedTests": "Fehlgeschlagene Tests",
-    "testsWithInsufficientEvidence": "Tests mit unzureichenden Nachweisen",
-    "passedTests": "Bestandene Tests",
     "noTestHasRunYet": "Noch kein Test ist gelaufen.",
-    "openTests": "Tests öffnen"
+    "lateTasks_one": "{{value}} Aufgabe ist überfällig.",
+    "lateTasks_other": "{{value}} Aufgaben sind überfällig.",
+    "todayTasks_one": "{{value}} Aufgabe ist heute fällig.",
+    "todayTasks_other": "{{value}} Aufgaben sind heute fällig.",
+    "phaseEndsIn_one": "{{phase}} endet in {{value}} Tag.",
+    "phaseEndsIn_other": "{{phase}} endet in {{value}} Tagen.",
+    "phaseStartsIn_one": "{{phase}} beginnt in {{value}} Tag.",
+    "phaseStartsIn_other": "{{phase}} beginnt in {{value}} Tagen.",
+    "phaseLateBy_one": "{{phase}}: {{value}} Tag überfällig.",
+    "phaseLateBy_other": "{{phase}}: {{value}} Tage überfällig.",
+    "requestsWaiting_one": "{{value}} Anfrage wartet auf Sie",
+    "requestsWaiting_other": "{{value}} Anfragen warten auf Sie",
+    "nothingLate": "Nichts ist überfällig.",
+    "fromDate": "Ab {{date}}",
+    "untilDate": "Bis {{date}}",
+    "wasDueDate": "War am {{date}} fällig"
   },
   "notifications": {
     "searchLog": "Nachrichten auf dieser Seite durchsuchen",
@@ -780,7 +780,12 @@
     "offboardingOverdue": "Offboarding überfällig",
     "accessReviewAssigned": "Zugriffsüberprüfung zugewiesen",
     "accessReviewOverdue": "Zugriffsüberprüfung überfällig",
-    "accessReviewNotStarted": "Geplante Zugriffsüberprüfung nicht gestartet"
+    "accessReviewNotStarted": "Geplante Zugriffsüberprüfung nicht gestartet",
+    "auditRequestAsked": "Prüfungsanfrage",
+    "auditRequestsAdded": "Prüfungsanfragen hinzugefügt",
+    "auditRequestAnswered": "Prüfungsanfrage beantwortet",
+    "auditRequestReturned": "Antwort zurückgegeben",
+    "auditRequestMessage": "Nachricht zur Prüfungsanfrage"
   },
   "inbox": {
     "selectNotification": "Wählen Sie eine Benachrichtigung, um sie hier zu lesen.",
@@ -1916,7 +1921,12 @@
     "offboarding_overdue": "Das Offboarding für {{title}} ist überfällig",
     "access_review_assigned": "Zugriffsüberprüfung Ihnen zugewiesen: {{title}}",
     "access_review_overdue": "Zugriffsüberprüfung überfällig: {{title}}",
-    "access_review_not_started": "Geplante Zugriffsüberprüfung nicht gestartet: {{title}}"
+    "access_review_not_started": "Geplante Zugriffsüberprüfung nicht gestartet: {{title}}",
+    "audit_request_asked": "Ein Auditor hat etwas angefordert: {{title}}",
+    "audit_requests_added": "Ein Auditor hat dem Audit {{title}} Anfragen hinzugefügt",
+    "audit_request_answered": "Ihre Prüfungsanfrage {{title}} wurde beantwortet",
+    "audit_request_returned": "Ein Auditor hat die Antwort zu {{title}} zurückgegeben",
+    "audit_request_message": "Neue Nachricht zur Prüfungsanfrage {{title}}"
   },
   "mention": {
     "control": "{{author}} hat Sie in einem Kommentar zur Maßnahme {{title}} erwähnt.",

@@ -64,6 +64,7 @@ import {
   buildRiskSearch,
   parseRatingFilter,
   parseRiskRoute,
+  DEFAULT_RISK_SORT,
   parseSortOrder,
   parseStatusFilter,
   parseTreatmentFilter,
@@ -167,7 +168,7 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
     ...(treatmentFilter ? { treatment: treatmentFilter } : {}),
     status: list === "closed" ? "closed" : (statusFilter ?? "open"),
     ...(ratingFilter ? { rating: ratingFilter } : {}),
-    ...(sortOrder ? { sort: sortOrder } : {}),
+    sort: sortOrder ?? DEFAULT_RISK_SORT,
   }), [activeQuery, list, ownerFilter, ratingFilter, sortOrder, statusFilter, treatmentFilter]);
 
   const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow(
@@ -232,8 +233,6 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
   const pages = records.page ? cache?.data?.pages : undefined;
   const morePages = pages?.at(-1)?.hasMore;
   const [requestedMatrix, setRequestedMatrix] = useState(false);
-  // Open when the page opens, so both grids read without a click; once folded it stays folded while the list changes.
-  const [matrixOpen, setMatrixOpen] = useState(true);
   const loadMatrix = !route.riskId && Boolean(matrix || requestedMatrix || records.page?.counts);
   useEffect(() => {
     if (loadMatrix && morePages && !records.busy && cache?.status === "success") records.retryPage();
@@ -699,11 +698,11 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
   ];
 
   const sortOptions: { value: RiskSort; label: string }[] = [
+    { value: "rating_desc", label: t("risks.highestRating") },
+    { value: "rating_asc", label: t("risks.lowestRating") },
     { value: "newest", label: t("risks.newest") },
     { value: "title_asc", label: t("risks.titleAsc") },
     { value: "title_desc", label: t("risks.titleDesc") },
-    { value: "rating_desc", label: t("risks.highestRating") },
-    { value: "rating_asc", label: t("risks.lowestRating") },
   ];
 
   const secondaryFilterControls = (
@@ -753,7 +752,7 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
     </>
   );
 
-  const currentSort = sortOrder ?? "newest";
+  const currentSort = sortOrder ?? DEFAULT_RISK_SORT;
   const shown = visibleProperties(facets);
   const changeSort = (sort: RiskSort) => changeFacets({ sort: parseSortOrder(sort) });
   const sortFromHeader = (sort: RiskSort) => {
@@ -900,7 +899,8 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
         ? <Button label={t("risks.retryMatrix")} variant="secondary" onClick={records.retryPage} />
         : <RegionSkeleton label={t("risks.loadingMatrix")} rows={3} />
     : (allRisks.length || (matrix && records.page))
-      ? <RiskMatrix risks={allRisks} selected={matrix} onChange={changeMatrix} isOpen={matrixOpen} onOpenChange={setMatrixOpen} />
+      ? <RiskMatrix risks={allRisks} selected={matrix} onChange={changeMatrix} isOpen={groups.groupOpen(MATRIX_GROUP, false)}
+          onOpenChange={(open) => groups.toggle(MATRIX_GROUP, open)} />
       : null;
 
   const overlays = (
@@ -1094,6 +1094,9 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
     </Page>
   );
 }
+
+/** The matrix's place among the register's remembered open and closed parts. */
+const MATRIX_GROUP = "matrix";
 
 function ratingGroup(risk: Risk) {
   return riskRating(risk) ?? "unassessed";

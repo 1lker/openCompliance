@@ -32,6 +32,7 @@ import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { Region } from "../ui/Region";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { useIsNarrow } from "../ui/breakpoints";
+import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { AuditRequestStateText } from "./AuditStatus";
 import { DueText, type TimeState } from "../ui/status/DueText";
 import type { StatusTextSize } from "../ui/status/StatusMark";
@@ -327,7 +328,7 @@ function AssignDrawer({ access, engagementId, request, isOpen, onClose, onSaved,
       error={write.error || undefined}
     >
       <Text as="p" color="secondary">{auditT("theOwnerPreparesTheAnswerTheAuditTeamSees")}</Text>
-      <PersonPicker access={access} role="operator" label={auditT("owner")} value={owner} isOptional
+      <PersonPicker access={access} role="operator" capability="program_management" reach="workspace" label={auditT("owner")} value={owner} isOptional
         knownPeople={request.owner ? [request.owner] : undefined}
         onChange={setOwner} onAuthFailure={onAuthFailure} isDisabled={write.busy} />
       <DateField label={auditT("internalDueDate")} value={toDateValue(dueOn)} isOptional isDisabled={write.busy}
@@ -714,7 +715,15 @@ export default function EngagementRequests({ access, engagement, controls, locke
   });
   const [filter, setFilter] = useState<Filter>("open");
   const [drawer, setDrawer] = useState<"new" | "import" | "starter" | null>(null);
-  const [openId, setOpenId] = useState<string | null>(null);
+  const { search, onNavigateSearch } = useWorkspaceRoute();
+  const openId = new URLSearchParams(search).get("request");
+  // The open request lives in the URL, so My work and notifications link to it and a copied link shows it.
+  const setOpenId = (id: string | null) => {
+    const params = new URLSearchParams(search);
+    if (id) params.set("request", id);
+    else params.delete("request");
+    onNavigateSearch(`?${params.toString()}`, { replace: id === null, settled: true });
+  };
   const operator = access.role === "operator";
   const requests = list.data?.requests ?? [];
   const counts = { open: 0, answered: 0, closed: 0, all: requests.length };

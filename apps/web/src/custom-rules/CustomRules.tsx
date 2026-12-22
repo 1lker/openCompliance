@@ -37,10 +37,11 @@ type CustomRuleRow = CustomCatalogEntry & { id: string };
 
 /**
  * Whether a rule had a result within its cadence. A rule that is not reported is never shown as passed; a retired
- * rule is no longer expected.
+ * rule is no longer expected, and a test whose source is disconnected is disabled, as a built-in one is.
  */
 export function ReportStateText({ entry }: { entry: CustomCatalogEntry }) {
   if (entry.state === "retired") return <LifecycleText kind="record" state="retired" />;
+  if (entry.state === "source_disconnected") return <LifecycleText kind="test" state="disabled" />;
   return entry.state === "reported"
     ? <LifecycleText kind="custom_rule" state="reported" />
     : <LifecycleText kind="custom_rule" state="not_reported" />;
@@ -53,6 +54,14 @@ const WORST_FIRST = [
   ["passed", "passed"],
   ["not_applicable", "notApplicable"],
 ] as const;
+
+/**
+ * Whether a test's source is disconnected and its last result decided nothing that still stands: a failure or
+ * insufficient evidence stays shown, but nothing can confirm a pass any more, so it reads as disabled.
+ */
+export function hidesOldPass({ state, results }: CustomCatalogEntry): boolean {
+  return state === "source_disconnected" && results.failed === 0 && results.insufficientEvidence === 0;
+}
 
 /**
  * Each subject's latest result, summed up by the worst of them and how many subjects have it.
@@ -73,9 +82,10 @@ export function ResultCounts({ results }: { results: CustomResultCounts }) {
 }
 
 /** The row's one status: the worst latest result of the rule's subjects, or that none has reported yet. */
-function WorstResult({ results }: { results: CustomResultCounts }) {
+function WorstResult({ entry }: { entry: CustomCatalogEntry }) {
   const { t } = useTranslation("policies-risks-checks");
-  const worst = WORST_FIRST.find(([, count]) => results[count] > 0);
+  if (hidesOldPass(entry)) return <ReportStateText entry={entry} />;
+  const worst = WORST_FIRST.find(([, count]) => entry.results[count] > 0);
   return worst ? <CheckResultBadge result={worst[0]} /> : <Text type="supporting" color="secondary">{t("rules.noResult")}</Text>;
 }
 
@@ -205,7 +215,7 @@ export default function CustomRules({
     renderCell: (entry) => (
       <RowSummary
         title={<Link href={customRuleHref(entry.rule.id)} color="inherit">{entry.rule.title}</Link>}
-        status={<WorstResult results={entry.results} />}
+        status={<WorstResult entry={entry} />}
         meta={(
           <InlineFacts
             items={[
