@@ -365,7 +365,7 @@ export default function NonconformitiesSection({
 
   const factHeaders = useMemo(() => [
     { key: "id", label: t("reference") }, { key: "severity", label: t("severity") },
-    { key: "owner", label: t("owner") }, { key: "due", label: t("dueDate") },
+    { key: "owner", label: t("owner") }, { key: "due", label: t("dueDate") }, { key: "status", label: t("status") },
   ], [t]);
 
   const hasFilters = route.status.length > 0 || route.source.length > 0 || Boolean(route.q.trim());
