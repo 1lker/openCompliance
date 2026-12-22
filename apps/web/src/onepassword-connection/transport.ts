@@ -11,6 +11,7 @@ import {
   isStringArray,
   isTimestamp,
 } from "../shared/decoders";
+import { isConnectorScope, postConnectorAction } from "../connector-screen/requests";
 
 export type OnepasswordConnection = components["schemas"]["OnepasswordConnection"];
 export type OnepasswordRun = components["schemas"]["OnepasswordRun"];
@@ -28,7 +29,6 @@ export type OnepasswordMfaAssessment = components["schemas"]["OnepasswordMfaAsse
 export type OnepasswordUserEventMetadata = components["schemas"]["OnepasswordUserEventMetadata"];
 export type OnepasswordFailure = components["schemas"]["OnepasswordFailure"];
 export type OnepasswordVaultState = components["schemas"]["OnepasswordVaultState"];
-export type OnepasswordPersonStanding = components["schemas"]["OnepasswordPersonStanding"];
 
 export const ONEPASSWORD_PATH = "/api/connectors/onepassword";
 export const ONEPASSWORD_RULE_ID = "onepassword-enrolment-and-leavers";
@@ -99,12 +99,7 @@ function isVaultState(value: unknown): value is OnepasswordVaultState {
   return typeof value === "string" && vaultStates.has(value);
 }
 
-function isScope(value: unknown): value is OnepasswordScope {
-  return isRecord(value)
-    && typeof value.scope === "string"
-    && typeof value.purpose === "string"
-    && isNullableBoolean(value.granted);
-}
+const isScope = isConnectorScope<OnepasswordScope>;
 
 function isSchedule(value: unknown): value is OnepasswordSchedule | null {
   return value === null || (
@@ -266,14 +261,6 @@ function decodeConnection(payload: unknown): OnepasswordConnection {
   return payload as unknown as OnepasswordConnection;
 }
 
-function post(access: WorkspaceAccess, path: string, body: object) {
-  return requestControlPayload(path, access, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, ...body }),
-  });
-}
-
 export async function loadOnePasswordConnection(
   access: WorkspaceAccess,
   signal: AbortSignal,
@@ -283,7 +270,7 @@ export async function loadOnePasswordConnection(
 
 /** Starts a manual run; the connection it returns reflects the active run lease. */
 export async function runOnePasswordCheck(access: WorkspaceAccess): Promise<OnepasswordConnection> {
-  return decodeConnection(await post(access, `${ONEPASSWORD_PATH}/runs`, {}));
+  return decodeConnection(await postConnectorAction(access, `${ONEPASSWORD_PATH}/runs`, {}));
 }
 
 /** Saves the workspace's recurring schedule: on at 1 to 168 hours, or off. */
@@ -292,5 +279,5 @@ export async function scheduleOnePasswordCheck(
   intervalHours: number,
   enabled: boolean,
 ): Promise<OnepasswordConnection> {
-  return decodeConnection(await post(access, `${ONEPASSWORD_PATH}/schedule`, { intervalHours, enabled }));
+  return decodeConnection(await postConnectorAction(access, `${ONEPASSWORD_PATH}/schedule`, { intervalHours, enabled }));
 }

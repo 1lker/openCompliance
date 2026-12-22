@@ -278,5 +278,3 @@ export function AdHocTaskDrawer({ access, taskId, originLabel, onClose, onEdit, 
     </>
   );
 }
-
-export default AdHocTaskDrawer;

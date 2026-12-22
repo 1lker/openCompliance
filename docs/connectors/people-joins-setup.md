@@ -16,6 +16,25 @@ Pre-employment screening provider status:
 
 People joins has no external credential or connection of its own; it reads only local PostgreSQL records for the operator's workspace and never marks connection health `degraded` or `revoked` when an HR roster or upload is missing (those runs record `insufficient_evidence` with `source_unavailable` while keeping people-joins health `verified`).
 
+## People from an identity provider
+
+A company with no HR system can take its people from Google Workspace, Okta or Microsoft Entra ID. Open **People**, **Source**, choose **Choose a source** and pick a connected one. From then on every people test reads that directory and no HR system, so there is one source at any time. Choosing **HR systems** again goes back.
+
+| Source | Read permission used | Already asked for by the connector |
+| --- | --- | --- |
+| [Google Workspace](google-workspace-setup.md) | `https://www.googleapis.com/auth/admin.directory.user.readonly` | Yes |
+| [Okta](okta-setup.md) | `okta.users.read` | Yes |
+| [Microsoft Entra ID](microsoft-entra-id-setup.md) | `User.Read.All` | Yes |
+
+- **What is kept:** the account's ID, name, work email, department, title, state and hire date where the directory holds one. Personal email addresses, phone numbers and home addresses are not kept.
+- **Left out by default:** guests from another organisation, and addresses that name a role or a system (`support@`, `svc-backup@`). An operator can put an account back or leave another one out.
+- **Leavers:** a suspended, deactivated or deleted account is listed under **To confirm** until an operator says whether the person left. Until then the tests that need the answer record insufficient evidence for that person.
+- **Recorded leavers:** someone the people directory already records as having left stays a leaver, also when their account can still be used. That account is listed under **To confirm**, and only an operator's answer brings the person back.
+- **Same address again:** when a suspended or deleted account's address belongs to another account in use, the question says so. **Still works here** moves the person to the newer account. **Has left** closes the person, and whoever has the address now is added separately.
+- **Address of someone who left:** when a new account has the address of someone who left with another account, or who left before the account was created, it is listed under **To confirm** and the question is whose it is. **The same person, back at work** makes that person's record active again and moves it to the account. **Someone new** adds a separate person and leaves the old record as it is. Until then the account does not count as the leaver's, and the tests that need the answer record insufficient evidence.
+- **Hire dates:** only Microsoft Entra ID gives one (`employeeHireDate`). Where there is none, a test that needs it records insufficient evidence; the day the account was created is never used instead.
+- **Reads:** the directory is read when it is chosen, every 24 hours and with **Read now**. While the last read failed or the connector is disconnected, the tests have no people list and record insufficient evidence.
+
 ## Privacy and strict CSV whitelisting
 
 Every upload is parsed strictly in memory (up to `3 MiB` / `BODY_LIMIT_3M`) and **only whitelisted metadata columns are kept**. Open Compliance never stores raw CSV bytes, screening report PDFs, report URLs, criminal history details, personal email addresses, dates of birth, SSNs, or home addresses in PostgreSQL, logs, HTTP responses, error payloads, or run receipts.

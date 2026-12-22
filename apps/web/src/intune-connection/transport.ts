@@ -16,6 +16,7 @@ import {
   isStringArray,
   isTimestamp,
 } from "../shared/decoders";
+import { postConnectorAction } from "../connector-screen/requests";
 
 type Schemas = components["schemas"];
 
@@ -29,10 +30,6 @@ export type IntuneSchedule = Schemas["IntuneSchedule"];
 export type IntuneTestView = Schemas["IntuneTestView"];
 export type IntunePermissionStatus = Schemas["IntunePermissionStatus"];
 export type IntuneAllParameters = Schemas["IntuneAllParameters"];
-export type IntuneDiskEncryptionParameters = Schemas["IntuneDiskEncryptionParameters"];
-export type IntuneAntimalwarePolicyParameters = Schemas["IntuneAntimalwarePolicyParameters"];
-export type IntuneDefenderProtectionParameters = Schemas["IntuneDefenderProtectionParameters"];
-export type IntuneDefenderTamperParameters = Schemas["IntuneDefenderTamperParameters"];
 export type IntuneDiskEncryptionAssessment = Schemas["IntuneDiskEncryptionAssessment"];
 export type IntuneAntimalwarePolicyAssessment = Schemas["IntuneAntimalwarePolicyAssessment"];
 export type IntuneDefenderProtectionAssessment = Schemas["IntuneDefenderProtectionAssessment"];
@@ -321,21 +318,13 @@ function decodeConnection(payload: unknown): IntuneConnection {
   return payload as unknown as IntuneConnection;
 }
 
-function post(access: WorkspaceAccess, path: string, body: object) {
-  return requestControlPayload(path, access, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, ...body }),
-  });
-}
-
 export async function loadIntuneConnection(access: WorkspaceAccess, signal: AbortSignal): Promise<IntuneConnection> {
   return decodeConnection(await requestControlPayload(INTUNE_PATH, access, { signal }));
 }
 
 /** Starts a run; the connection it answers shows the run in progress. */
 export async function runIntuneChecks(access: WorkspaceAccess): Promise<IntuneConnection> {
-  return decodeConnection(await post(access, `${INTUNE_PATH}/runs`, {}));
+  return decodeConnection(await postConnectorAction(access, `${INTUNE_PATH}/runs`, {}));
 }
 
 /** Saves the workspace's schedule: on at an interval of 1 to 168 hours, or off. */
@@ -344,5 +333,5 @@ export async function scheduleIntuneChecks(
   intervalHours: number,
   enabled: boolean,
 ): Promise<IntuneConnection> {
-  return decodeConnection(await post(access, `${INTUNE_PATH}/schedule`, { intervalHours, enabled }));
+  return decodeConnection(await postConnectorAction(access, `${INTUNE_PATH}/schedule`, { intervalHours, enabled }));
 }

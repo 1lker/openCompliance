@@ -24,11 +24,3 @@ export async function dismissToasts(page: Page) {
   for (const button of (await dismiss.all()).reverse()) await button.click();
   await expect(dismiss).toHaveCount(0);
 }
-
-// A form drawer or a handled toast action closes confirmation toasts immediately rather than waiting
-// for Astryx's 5 s auto-hide. The timeout stays well below 5 s so a toast that only timed out fails.
-export const PROMPT_TOAST_DISMISS_MS = 2_000;
-
-export async function expectToastsClearedByForm(page: Page) {
-  await expect(notifications(page).getByRole("button", { name: "Dismiss notification" })).toHaveCount(0, { timeout: PROMPT_TOAST_DISMISS_MS });
-}

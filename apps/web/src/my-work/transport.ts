@@ -57,7 +57,6 @@ export type MyWorkFilter = {
 export type WorkItemKey = Schemas["WorkItemKey"];
 export type BulkWorkSkipReason = Schemas["BulkSkipReason"];
 export const bulkWorkSkipReasons: readonly BulkWorkSkipReason[] = ["not_open", "unchanged", "not_movable"];
-export type BulkWorkSkipped = Schemas["SkippedWorkItem"];
 export type BulkWorkOutcome = Schemas["BulkWorkOutcome"];
 type ConnectorProvider = Schemas["ConnectorProvider"];
 
@@ -103,6 +102,9 @@ const workActions: readonly WorkAction[] = [
   "open_offboarding",
   "review_access",
   "sign_off_access_review",
+  "answer_audit_request",
+  "send_audit_answer",
+  "decide_audit_answer",
 ];
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 const datedGroups: readonly WorkGroupKey[] = ["overdue", "dueToday", "dueSoon", "upcoming"];
@@ -162,6 +164,7 @@ export const allWorkKinds: readonly WorkKind[] = [
   "ad_hoc_task",
   "offboarding_overdue",
   "access_review",
+  "audit_request",
 ];
 const workKinds = allWorkKinds;
 
@@ -511,11 +514,6 @@ export function bulkMoveWorkDueDate(
   return postBulkWork(myWorkBulkDueDatePath, access, body, signal);
 }
 
-/** Total rows across every group. */
-export function workTotal(groups: WorkGroups): number {
-  return workGroupKeys.reduce((sum, key) => sum + groups[key].total, 0);
-}
-
 /** The records a group's rows stand for: a row of many reviews counts every review (its rows, from an API that does not say). */
 export function groupRecords(group: WorkGroup): number {
   return group.records ?? group.total;
@@ -721,5 +719,14 @@ export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
       return peopleHref({ tab: "leavers", peek: item.id });
     case "access_review":
       return accessReviewsHref({ reviewId: item.id });
+    // Requests without an owner are one row for their engagement, which opens the list they are shared out from.
+    case "audit_request":
+      return item.parentId
+        ? engagementHref({
+          engagementId: item.parentId,
+          section: "requests",
+          requestId: item.primaryAction === "assign_owner" ? undefined : item.id,
+        })
+        : views.engagements.href;
   }
 }

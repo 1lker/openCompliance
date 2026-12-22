@@ -14,16 +14,21 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
+import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
 import { useIsNarrow } from "../breakpoints";
 import { PanelSurfaceContext } from "../overlay/panelSurface";
 import { SCROLL_EPSILON_PX } from "../scrollRestore";
 import { STATUS_BADGE_CLASS } from "../status/StatusMark";
+import type { OcIconName } from "../icons";
+import "../icons";
 import "../ui.css";
 
 export type FactItem = {
   label: string;
   value: ReactNode;
+  /** The fact's mark before its label, on a record page's Properties. */
+  icon?: OcIconName;
 };
 
 export type FactsProps = {
@@ -271,7 +276,11 @@ export function Facts({
     ? items
       .filter((item) => hasFactValue(item.value))
       .map((item) => (
-        <MetadataListItem key={item.label} label={item.label}>
+        <MetadataListItem
+          key={item.label}
+          label={item.label}
+          icon={item.icon && <Icon icon={item.icon} size="sm" color="secondary" />}
+        >
           {item.value}
         </MetadataListItem>
       ))

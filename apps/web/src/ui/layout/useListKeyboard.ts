@@ -3,7 +3,8 @@ import { hasOpenMenuOrListbox } from "../overlay/OverlayPresence";
 import { listShortcuts } from "../shortcuts";
 import { hasActiveTextSelection, INTERACTIVE_ROW_TARGET } from "./rowClick";
 
-const ROW = ".oc-rows > li, .oc-register-table table > tbody > tr";
+/** A record's row in any list or register. */
+export const ROW = ".oc-rows > li, .oc-register-table table > tbody > tr";
 const DIALOG = 'dialog[open], dialog.oc-panel, [role="dialog"], [role="alertdialog"]';
 const KEY_OWNER = [
   "[contenteditable]", "[aria-haspopup]", "[aria-pressed]",

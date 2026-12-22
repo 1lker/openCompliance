@@ -19,6 +19,7 @@ import {
   type RecordCommand,
   type ShellCommand,
 } from "../CommandMenu";
+import { NO_SCREEN_ACTIONS, readScreenActions } from "../commandActions";
 import type { NavIcon } from "../../workspace-nav";
 import { goShortcut, shortcuts } from "../shortcuts";
 import "../shell.css";
@@ -101,6 +102,9 @@ export function PublicRailDockSlot({
   );
 }
 
+/** How many actions the menu lists before anything is typed, the open record's first, so Go to stays in view. */
+const ACTIONS_AT_REST = 6;
+
 /**
  * Shared workspace shell frame (LAYOUT-SPEC §2 "The shell" and Q4):
  * `AppShell` keeps `contentPadding={0}` ([T:shell-side-nav:190]), shows the sidebar (`AppSidebar`) from 1024 px, moves
@@ -121,6 +125,7 @@ export function WorkspaceShellFrame({
   onNavigate,
   overlays,
   commands,
+  createCommands,
   searchRecords,
   children,
 }: {
@@ -146,6 +151,8 @@ export function WorkspaceShellFrame({
    * use; without it there is no command menu.
    */
   commands?: readonly ShellCommand[];
+  /** What the member may create, listed after the open record's actions. */
+  createCommands?: readonly ShellCommand[];
   /** Finds records for the command menu's typed words; without it the menu lists pages and commands only. */
   searchRecords?: (query: string, signal: AbortSignal) => Promise<RecordCommand[]>;
   children: ReactNode;
@@ -173,10 +180,13 @@ export function WorkspaceShellFrame({
 
   const [commandMenuOpen, setCommandMenuOpen] = useState(false);
   const hasCommandMenu = commands !== undefined && !railPending;
+  const [screen, setScreen] = useState(NO_SCREEN_ACTIONS);
   const openCommandMenu = useCallback(() => {
+    // Read before the menu covers the page: its actions are the ones on screen as it opens.
+    setScreen(readScreenActions(t("shell.changeOwner")));
     setMoreOpen(false);
     setCommandMenuOpen(true);
-  }, []);
+  }, [t]);
   const handleCommandMenuOpenChange = useCallback((open: boolean) => {
     if (open) setMoreOpen(false);
     setCommandMenuOpen(open);
@@ -230,6 +240,19 @@ export function WorkspaceShellFrame({
       run: openShortcuts,
     }];
   }, [t, openShortcuts, commands, publicLinks, inbox, navGroups, pinnedFooterNav, isCompact, isRailCollapsed, handleRailCollapsedChange]);
+
+  const menuCommands = useMemo<readonly ShellCommand[]>(() => [
+    ...screen.actions.map((action, index) => ({
+      ...action,
+      id: `screen:${index}`,
+      group: screen.record ?? t("shell.thisPage"),
+      isTypedOnly: index >= ACTIONS_AT_REST,
+    })),
+    // Beside an open record creating another waits for typing; on a page both lists share the places before "Go to".
+    ...(createCommands ?? []).filter(({ id }) => !screen.createIds.has(id)).map((command, index) =>
+      !screen.record && screen.actions.length + index < ACTIONS_AT_REST ? command : { ...command, isTypedOnly: true }),
+    ...allCommands,
+  ], [t, screen, createCommands, allCommands]);
 
   const shortcutsEnabled = hasCommandMenu && !commandMenuOpen && !shortcutsOpen;
   useCommandMenuShortcut(shortcutsEnabled, openCommandMenu, openShortcuts);
@@ -384,7 +407,7 @@ export function WorkspaceShellFrame({
         {hasCommandMenu && <ShortcutsDialog commands={allCommands} isOpen={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />}
         {hasCommandMenu && (
           <CommandMenu
-            commands={allCommands}
+            commands={menuCommands}
             isOpen={commandMenuOpen}
             onOpenChange={handleCommandMenuOpenChange}
             searchRecords={searchRecords}

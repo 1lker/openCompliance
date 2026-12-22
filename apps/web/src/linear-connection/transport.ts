@@ -3,13 +3,13 @@ import { requestControlPayload } from "../controls/transport";
 import type { components } from "../generated/schema";
 import {
   isNonNegativeSafeInteger,
-  isNullableBoolean,
   isNullableString,
   isNullableTimestamp,
   isRecord,
   isStringArray,
   isTimestamp,
 } from "../shared/decoders";
+import { isConnectorSchedule, isConnectorScope, postConnectorAction } from "../connector-screen/requests";
 
 export type LinearAuthMode = components["schemas"]["LinearAuthMode"];
 export type LinearConnection = components["schemas"]["LinearConnection"];
@@ -25,7 +25,6 @@ export type LinearActor = NonNullable<LinearTicketResult["requester"]>;
 export type LinearStateTransition = LinearTicketResult["transitions"][number];
 export type LinearLinkedPullRequest = LinearTicketResult["linkedPullRequests"][number];
 export type LinearRunFailure = NonNullable<LinearRun["failure"]>;
-export type LinearTicketStanding = LinearTicketResult["standing"];
 
 export const LINEAR_PATH = "/api/connectors/linear";
 export const LINEAR_RULE_ID = "linear.change-and-access-approvals";
@@ -58,22 +57,9 @@ function isOutcome(value: unknown): value is LinearRun["outcome"] {
   return typeof value === "string" && outcomes.has(value);
 }
 
-function isScope(value: unknown): value is LinearScope {
-  return isRecord(value)
-    && typeof value.scope === "string"
-    && typeof value.purpose === "string"
-    && isNullableBoolean(value.granted);
-}
+const isScope = isConnectorScope<LinearScope>;
 
-function isSchedule(value: unknown): value is LinearSchedule | null {
-  return value === null || (
-    isRecord(value)
-    && typeof value.enabled === "boolean"
-    && typeof value.intervalHours === "number"
-    && Number.isSafeInteger(value.intervalHours)
-    && value.intervalHours > 0
-  );
-}
+const isSchedule = isConnectorSchedule<LinearSchedule>;
 
 function isParameters(value: unknown): value is LinearParameters {
   return isRecord(value)
@@ -230,14 +216,6 @@ function decodeConnection(payload: unknown): LinearConnection {
   };
 }
 
-function post(access: WorkspaceAccess, path: string, body: object) {
-  return requestControlPayload(path, access, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, ...body }),
-  });
-}
-
 export async function loadLinearConnection(
   access: WorkspaceAccess,
   signal: AbortSignal,
@@ -247,7 +225,7 @@ export async function loadLinearConnection(
 
 /** Starts a manual run; the connection it returns reflects the active run lease. */
 export async function runLinearCheck(access: WorkspaceAccess): Promise<LinearConnection> {
-  return decodeConnection(await post(access, `${LINEAR_PATH}/runs`, {}));
+  return decodeConnection(await postConnectorAction(access, `${LINEAR_PATH}/runs`, {}));
 }
 
 /** Saves the workspace's recurring schedule: on at 1 to 168 hours, or off. */
@@ -256,5 +234,5 @@ export async function scheduleLinearCheck(
   intervalHours: number,
   enabled: boolean,
 ): Promise<LinearConnection> {
-  return decodeConnection(await post(access, `${LINEAR_PATH}/schedule`, { intervalHours, enabled }));
+  return decodeConnection(await postConnectorAction(access, `${LINEAR_PATH}/schedule`, { intervalHours, enabled }));
 }

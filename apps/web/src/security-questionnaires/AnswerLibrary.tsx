@@ -133,6 +133,7 @@ export default function AnswerLibrary({
           isLabelHidden
           placeholder={t("questionnaires.searchPlaceholder")}
           type="search"
+          startIcon="search"
           enterKeyHint="search"
           value={searchBox.draft}
           onChange={searchBox.onChange}

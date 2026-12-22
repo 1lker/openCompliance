@@ -26,7 +26,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
 import { SELF_REPORTED } from "../evidence/CheckSourceFacts";
-import { captureExpandedMenuTrigger, restoreTriggerFocus } from "../evidence-retention/formFocus";
+import { captureExpandedMenuTrigger, restoreTriggerFocus } from "../shared/formFocus";
 import { setupChecklistKeys } from "../home/setupChecklist";
 import { governanceKeys, useEveryGovernanceRecord } from "../internal-audits/queries";
 import { nonconformityHref } from "../internal-audits/route";

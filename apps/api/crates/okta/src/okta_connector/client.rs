@@ -47,6 +47,14 @@ impl PrivateKey {
             .or_else(|_| EncodingKey::from_ec_pem(pem).map(|key| (key, Algorithm::ES256)))
             .ok()
     }
+
+    /// Whether the key signs a client assertion. The PEM parser takes any EC key, and only
+    /// signing tells a P-256 key from one on another curve, such as P-384.
+    pub fn signs(&self) -> bool {
+        self.signer().is_some_and(|(encoding, algorithm)| {
+            jsonwebtoken::encode(&Header::new(algorithm), &serde_json::json!({}), &encoding).is_ok()
+        })
+    }
 }
 
 /// An access token for the granted scopes. Its value never prints.

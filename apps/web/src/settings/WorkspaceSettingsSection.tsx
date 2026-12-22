@@ -36,7 +36,7 @@ import { useWorkspaceRead } from "./workspaceReads";
  * An administrator names the workspace here and sets its website and logo, which every member sees. The server sets the sign-in method.
  * The loading skeleton matches the row height while authentication resolves.
  */
-export function WorkspaceSettingsSection({ access }: { access: WorkspaceAccess }) {
+function WorkspaceSettingsSection({ access }: { access: WorkspaceAccess }) {
   const { t } = useTranslation("workspace-admin");
   const { isExampleWorkspace } = useExampleIdentity(access);
   const { workspaceName } = useSessionNames(access);

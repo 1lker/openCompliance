@@ -1,4 +1,4 @@
-import { connectorText } from "../connectors/connectorText";
+import { connectorText, daysText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { ListItem } from "@astryxdesign/core/List";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -20,7 +20,6 @@ import {
   formatOwnerTypes,
   formatPlatforms,
   formatPolicyIds,
-  formatSyncWindow,
 } from "./intuneMeta";
 import type {
   IntuneAllParameters,
@@ -278,7 +277,7 @@ export default function IntuneDevicesRegion({ parameters, run, runLabel, disconn
       facts: [
         t("providers.intune.platforms", { v0: formatPlatforms(diskEncryption.includedPlatforms) }),
         t("providers.intune.owners", { v0: formatOwnerTypes(diskEncryption.includedOwnerTypes) }),
-        t("providers.intune.lastSyncWindow2", { v0: formatSyncWindow(diskEncryption.maxDaysSinceLastSync) }),
+        t("providers.intune.lastSyncWindow2", { v0: daysText(diskEncryption.maxDaysSinceLastSync) }),
         formatExcludedDevices(diskEncryption.excludedDeviceIds),
       ],
     },
@@ -288,7 +287,7 @@ export default function IntuneDevicesRegion({ parameters, run, runLabel, disconn
       facts: [
         <>{t("providers.intune.policies")} <BreakAtSeparators value={formatPolicyIds(antimalwarePolicy.selectedCompliancePolicyIds)} /></>,
         t("providers.intune.owners", { v0: formatOwnerTypes(antimalwarePolicy.includedOwnerTypes) }),
-        t("providers.intune.lastSyncWindow2", { v0: formatSyncWindow(antimalwarePolicy.maxDaysSinceLastSync) }),
+        t("providers.intune.lastSyncWindow2", { v0: daysText(antimalwarePolicy.maxDaysSinceLastSync) }),
         formatExcludedDevices(antimalwarePolicy.excludedDeviceIds),
       ],
     },
@@ -297,7 +296,7 @@ export default function IntuneDevicesRegion({ parameters, run, runLabel, disconn
       label: t("providers.intune.defenderProtectionState"),
       facts: [
         t("providers.intune.owners", { v0: formatOwnerTypes(defenderProtectionState.includedOwnerTypes) }),
-        t("providers.intune.lastSyncWindow2", { v0: formatSyncWindow(defenderProtectionState.maxDaysSinceLastSync) }),
+        t("providers.intune.lastSyncWindow2", { v0: daysText(defenderProtectionState.maxDaysSinceLastSync) }),
         formatExcludedDevices(defenderProtectionState.excludedDeviceIds),
       ],
     },
@@ -306,7 +305,7 @@ export default function IntuneDevicesRegion({ parameters, run, runLabel, disconn
       label: t("providers.intune.defenderTamperProtection"),
       facts: [
         t("providers.intune.owners", { v0: formatOwnerTypes(defenderTamperProtection.includedOwnerTypes) }),
-        t("providers.intune.lastSyncWindow2", { v0: formatSyncWindow(defenderTamperProtection.maxDaysSinceLastSync) }),
+        t("providers.intune.lastSyncWindow2", { v0: daysText(defenderTamperProtection.maxDaysSinceLastSync) }),
         formatExcludedDevices(defenderTamperProtection.excludedDeviceIds),
       ],
     },

@@ -4,9 +4,10 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { createStaticSource, type SearchableItem, type SearchSource } from "@astryxdesign/core/Typeahead";
+import type { SearchableItem, SearchSource } from "@astryxdesign/core/Typeahead";
 import { useCallback, useEffect, useMemo, useRef, type ComponentProps } from "react";
 
+import { followHref } from "./commandActions";
 import { InfoDialog } from "./overlay/Dialogs";
 import { hasOpenMenuOrListbox } from "./overlay/OverlayPresence";
 import { commandShortcut, listKeyLabel, listShortcuts, matchesSearch, previewShortcuts, searchShortcuts, shortcuts } from "./shortcuts";
@@ -24,6 +25,9 @@ export type ShellCommand = {
   keywords?: readonly string[];
   /** A short passive note at the end of the row, such as `Current`. */
   hint?: string;
+  isDestructive?: boolean;
+  /** Found by typing only, so the menu opens short. */
+  isTypedOnly?: boolean;
   run: () => void;
 };
 
@@ -53,26 +57,46 @@ function waitOrAbort(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
-type CommandItem = SearchableItem<{ group: string; icon?: CommandIcon; hint?: string; current?: boolean; keywords: readonly string[] }>;
+/** How many create commands typing lists while records match too, so the records stay in sight. */
+const CREATE_BESIDE_RECORDS = 5;
+
+type CommandItem = SearchableItem<{ group: string; icon?: CommandIcon; hint?: string; current?: boolean; isDestructive?: boolean; keywords: readonly string[] }>;
+
+/** Lower case without accents, so `erisim` finds `Erişim` and `İ` matches `i` in every language. */
+function fold(text: string): string {
+  return text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replaceAll("ı", "i");
+}
 
 /**
- * Follows an in-app link exactly as a click on a rail link does: the shell's one document click listener turns it into
- * a router navigation, and placing the link inside the rail's `[data-oc-nav="rail"]` scope gives it the rail's rules
- * (its canonical address, and no "came from" back link). Outside a signed-in shell it is an ordinary link click.
+ * The commands that hold every typed word in their label, heading or keywords. The group with the closest label leads
+ * (one that starts with the words, then one with a word that does), so `ris` still opens Risks before it adds a risk.
+ */
+function rankCommands(items: readonly CommandItem[], query: string): CommandItem[] {
+  const typed = fold(query.trim());
+  const words = typed.split(/\s+/);
+  const groups = new Map<string, { best: number; found: { item: CommandItem; rank: number }[] }>();
+  for (const item of items) {
+    const label = fold(item.label);
+    const { group = "", hint = "", keywords = [] } = item.auxiliaryData ?? {};
+    const text = [label, ...[group, hint, ...keywords].map(fold)].join(" ");
+    if (!words.every((word) => text.includes(word))) continue;
+    const rank = label.startsWith(typed) ? 0 : label.includes(` ${typed}`) ? 1 : label.includes(typed) ? 2 : 3;
+    const entry = groups.get(group) ?? { best: rank, found: [] };
+    entry.best = Math.min(entry.best, rank);
+    entry.found.push({ item, rank });
+    groups.set(group, entry);
+  }
+  return [...groups.values()]
+    .sort((a, b) => a.best - b.best)
+    .flatMap(({ found }) => found.sort((a, b) => a.rank - b.rank).map(({ item }) => item));
+}
+
+/**
+ * Follows an in-app link exactly as a click on a rail link does: placing the link inside the rail's
+ * `[data-oc-nav="rail"]` scope gives it the rail's rules (its canonical address, and no "came from" back link).
  */
 export function followRailHref(href: string) {
-  const scope = document.querySelector<HTMLElement>('[data-oc-nav="rail"]') ?? document.body;
-  const link = document.createElement("a");
-  link.href = href;
-  link.hidden = true;
-  link.tabIndex = -1;
-  link.setAttribute("aria-hidden", "true");
-  scope.append(link);
-  try {
-    link.click();
-  } finally {
-    link.remove();
-  }
+  followHref(href, document.querySelector<HTMLElement>('[data-oc-nav="rail"]') ?? undefined);
 }
 
 function isModalOpen(): boolean {
@@ -159,10 +183,12 @@ function CommandRow({ item }: { item: CommandItem }) {
   const aux = item.auxiliaryData;
   const shortcut = commandShortcut(item.id);
   return (
-    <HStack gap={3} vAlign="center" className="oc-command-row" data-current={aux?.current || undefined}>
+    <HStack gap={3} vAlign="center" className="oc-command-row" data-current={aux?.current || undefined} data-destructive={aux?.isDestructive || undefined}>
       {aux?.icon !== undefined && <Icon icon={aux.icon} size="sm" color="secondary" />}
-      <Text as="span" type="label" className="oc-command-label">{item.label}</Text>
-      {aux?.hint && <Text as="span" type="supporting" color="secondary">{aux.hint}</Text>}
+      <HStack as="span" gap={3} vAlign="center" className="oc-command-text">
+        <Text as="span" type="label" className="oc-command-label">{item.label}</Text>
+        {aux?.hint && <Text as="span" type="supporting" color="secondary">{aux.hint}</Text>}
+      </HStack>
       {shortcut && <kbd className="oc-command-shortcut oc-sb-kbd">{shortcut}</kbd>}
     </HStack>
   );
@@ -183,23 +209,28 @@ export function CommandMenu({
   const { t } = useTranslation("shell-home");
   const byId = useMemo(() => new Map(commands.map((command) => [command.id, command])), [commands]);
   const foundRecords = useRef(new Map<string, RecordCommand>());
-  const staticSource = useMemo(
-    () => createStaticSource<CommandItem>(
-      commands.map((command) => ({
-        id: command.id,
-        label: command.label,
-        auxiliaryData: {
-          group: command.group,
-          icon: command.icon,
-          hint: command.hint,
-          current: Boolean(command.hint) && (command.id.startsWith("go:") || command.id.startsWith("theme:")),
-          keywords: command.keywords ?? [],
-        },
-      })),
-      { keywords: (item) => [item.auxiliaryData?.group ?? "", ...(item.auxiliaryData?.keywords ?? [])] },
-    ),
-    [commands],
-  );
+  /** The words the listed results answer: the list trails the typing while records are looked up. */
+  const answeredQuery = useRef("");
+  const items = useMemo(() => commands.map((command): CommandItem => ({
+    id: command.id,
+    label: command.label,
+    auxiliaryData: {
+      group: command.group,
+      icon: command.icon,
+      hint: command.hint,
+      current: Boolean(command.hint) && (command.id.startsWith("go:") || command.id.startsWith("theme:")),
+      isDestructive: command.isDestructive,
+      keywords: command.keywords ?? [],
+    },
+  })), [commands]);
+  const staticSource = useMemo<SearchSource<CommandItem>>(() => {
+    const typedOnly = new Set(commands.filter((command) => command.isTypedOnly).map(({ id }) => id));
+    const atRest = items.filter(({ id }) => !typedOnly.has(id));
+    return {
+      bootstrap: () => atRest,
+      search: (query) => query.trim() ? rankCommands(items, query) : atRest,
+    };
+  }, [commands, items]);
   const source = useMemo<SearchSource<CommandItem>>(() => {
     if (!searchRecords) return staticSource;
     let controller: AbortController | null = null;
@@ -212,7 +243,10 @@ export function CommandMenu({
       async search(query) {
         const local = await Promise.resolve(staticSource.search(query));
         const needle = query.trim();
-        if (needle.length < RECORD_SEARCH_MIN) return local;
+        if (needle.length < RECORD_SEARCH_MIN) {
+          answeredQuery.current = needle;
+          return local;
+        }
         controller?.abort();
         const own = new AbortController();
         controller = own;
@@ -224,8 +258,12 @@ export function CommandMenu({
           if (own.signal.aborted) throw own.signal.reason;
         }
         for (const record of records) foundRecords.current.set(record.id, record);
+        answeredQuery.current = needle;
+        const createGroup = t("shell.create");
+        let created = 0;
         return [
-          ...local,
+          ...(records.length === 0 ? local : local.filter(({ auxiliaryData }) =>
+            auxiliaryData?.group !== createGroup || ++created <= CREATE_BESIDE_RECORDS)),
           ...records.map((record) => ({
             id: record.id,
             label: record.label,
@@ -234,25 +272,7 @@ export function CommandMenu({
         ];
       },
     };
-  }, [staticSource, searchRecords]);
-
-  // Astryx highlights nothing until an arrow key moves; Enter then picks the first result, as a launcher does.
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Enter" || event.isComposing || event.keyCode === 229 || event.defaultPrevented) return;
-      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-      const input = event.target;
-      if (!(input instanceof HTMLInputElement) || !input.closest(".oc-command-menu")) return;
-      if (input.getAttribute("aria-activedescendant")) return;
-      const first = input.closest(".oc-command-menu")?.querySelector<HTMLElement>('[role="option"]:not([aria-disabled="true"])');
-      if (!first) return;
-      event.preventDefault();
-      first.click();
-    };
-    window.addEventListener("keydown", onKeyDown, true);
-    return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [isOpen]);
+  }, [staticSource, searchRecords, t]);
 
   const handleValueChange = useCallback((value: string) => {
     const command = byId.get(value);
@@ -266,6 +286,32 @@ export function CommandMenu({
     // Run after the palette has closed and handed focus back, so a navigation's own focus move wins.
     window.requestAnimationFrame(() => command.run());
   }, [byId, onOpenChange]);
+
+  // Astryx highlights nothing until an arrow key moves; Enter then picks the first result, as a launcher does.
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Enter" || event.isComposing || event.keyCode === 229 || event.defaultPrevented) return;
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      const input = event.target;
+      if (!(input instanceof HTMLInputElement) || !input.closest(".oc-command-menu")) return;
+      // With nothing typed the first row may act on the open record, so Enter waits for a choice.
+      const typed = input.value.trim();
+      if (input.getAttribute("aria-activedescendant") || !typed) return;
+      event.preventDefault();
+      // The best match for the typed words, never the row that an earlier list still shows first.
+      const [best] = rankCommands(items, typed);
+      if (best) {
+        handleValueChange(best.id);
+        return;
+      }
+      if (searchRecords && answeredQuery.current !== typed) return;
+      const first = input.closest(".oc-command-menu")?.querySelector<HTMLElement>('[role="option"]:not([aria-disabled="true"])');
+      first?.click();
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [isOpen, items, handleValueChange, searchRecords]);
 
   return (
     <CommandPalette<CommandItem>

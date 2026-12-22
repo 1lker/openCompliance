@@ -171,6 +171,35 @@
   margin-block-start: calc(var(--spacing-2) * -1);
 }
 
+/*
+ * Facts in any panel section line up from the top, not by baseline: a label's icon moves its baseline and would push
+ * the value down. The label's line is 24 px and a value's 20 px, so the inset centres the value's first line on it.
+ */
+.oc-peek-block .oc-facts > dl,
+.oc-panel-properties .oc-facts > dl {
+  align-items: start;
+}
+
+.oc-peek-block .oc-facts:not([data-oc-facts-labels-top="true"]) > dl > dd,
+.oc-panel-properties .oc-facts > dl > dd {
+  padding-block-start: var(--spacing-0-5);
+}
+
+/*
+ * A copy button is taller than its value's line. It rises above the line by half the difference, so the value stays level
+ * with its label; the rest of its height stays below, so two copy buttons in a row never overlap.
+ */
+.oc-peek-block .oc-facts dd > .oc-copy-line {
+  --oc-copy-size: var(--size-element-sm);
+  margin-block-start: calc((var(--spacing-5) - var(--oc-copy-size)) / 2);
+}
+
+@media (width < 40rem), (pointer: coarse) {
+  .oc-peek-block .oc-facts dd > .oc-copy-line {
+    --oc-copy-size: var(--spacing-11);
+  }
+}
+
 /* ── Properties: one row per fact, icon and label beside the value, as on a record's own page ── */
 
 .oc-panel-properties {

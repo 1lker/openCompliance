@@ -99,8 +99,24 @@ dialog.oc-command-menu::backdrop {
   margin-inline-start: auto;
 }
 
-.oc-command-label {
+.oc-command-label,
+.oc-command-text {
   min-inline-size: 0;
+}
+
+/* A destructive action reads as it does in the menu it comes from. */
+.oc-command-row[data-destructive] :is(.oc-command-label, .astryx-icon) {
+  color: var(--color-error);
+}
+
+/* A phone has no room for a name and its reference side by side: the reference goes under the name. */
+@media (width < 40rem) {
+  .oc-command-text {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+    overflow-wrap: anywhere;
+  }
 }
 
 .astryx-mobile-nav-drawer {

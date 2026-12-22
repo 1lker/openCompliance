@@ -9,7 +9,7 @@ import {
 } from "@astryxdesign/core/MultiSelector";
 import { Popover } from "@astryxdesign/core/Popover";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
-import { Selector, type SelectorOptionType, type SelectorProps } from "@astryxdesign/core/Selector";
+import { Selector, type SelectorOptionData, type SelectorOptionType, type SelectorProps } from "@astryxdesign/core/Selector";
 import { TextInput, type TextInputProps } from "@astryxdesign/core/TextInput";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
@@ -79,19 +79,35 @@ export type FilterSelectorProps<T extends SelectorOptionType = SelectorOptionTyp
   defaultValue?: string;
   isScope?: boolean;
   isViewSwitch?: boolean;
+  /** At rest, show the resting option (`Everyone`) in place of the label, for a label that alone reads as a choice (`Show`, `Needs a decision`). */
+  showsRestingOption?: boolean;
 };
+
+/** Resting values that leave nothing out. A filter resting on another value (`"active"`) hides records and says so. */
+const UNFILTERED_VALUES: readonly (string | undefined)[] = ["all", "any", "everyone"];
 
 /**
  * Shared filter-bar wrapper around Astryx `Selector` that accepts a resting `defaultValue` so
  * `FilterBar`'s `"Filters (N)"` overflow badge ignores non-clearable sentinel defaults.
+ * While it leaves nothing out it reads as its own name (or its resting option, `showsRestingOption`) in secondary ink, like a clearable filter's placeholder,
+ * so black words on a filter always mean that it narrows the list.
  */
 export function FilterSelector<T extends SelectorOptionType = SelectorOptionType>({
-  defaultValue: _defaultValue,
+  defaultValue,
   isScope: _isScope,
   isViewSwitch: _isViewSwitch,
+  showsRestingOption = false,
   ...props
 }: FilterSelectorProps<T>) {
-  return <Selector {...(props as SelectorProps<T>)} />;
+  const isResting = props.isLabelHidden && props.value === defaultValue && UNFILTERED_VALUES.includes(defaultValue);
+  return (
+    <Selector
+      {...(props as SelectorProps<T>)}
+      {...(isResting && { renderValue: (option: SelectorOptionData) => (
+        <Text as="span" type="inherit" color="secondary">{showsRestingOption ? option.label ?? option.value : props.label}</Text>
+      ) })}
+    />
+  );
 }
 
 function isDateRange(node: ReactNode): node is ReactElement<DateRangeFilterProps> {

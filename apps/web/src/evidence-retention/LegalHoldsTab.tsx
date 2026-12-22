@@ -29,7 +29,7 @@ import { Person } from "../ui/Person";
 import { Pager } from "../ui/states";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
-import { captureExpandedMenuTrigger, restoreTriggerFocus } from "./formFocus";
+import { captureExpandedMenuTrigger, restoreTriggerFocus } from "../shared/formFocus";
 import { retentionKeys, retentionScope, useReleaseLegalHoldMutation, useRetentionScopeGuard } from "./queries";
 import { isRetentionScopeFailure, readLegalHolds, retentionErrorKey } from "./transport";
 import {

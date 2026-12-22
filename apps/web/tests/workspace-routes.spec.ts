@@ -572,11 +572,12 @@ test("returns to sign-in when the session expires during a risk register query",
   let access: WorkspaceAccess | undefined = operator;
   await mockSession(page, () => access);
   await page.route(riskPath, (route) => {
-    if (new URL(route.request().url()).searchParams.has("before")) {
+    // The register opens sorted by rating, and a sorted list is paged by number.
+    if (new URL(route.request().url()).searchParams.has("page")) {
       access = undefined;
       return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
     }
-    return route.fulfill({ json: { access: operator, risks: [restoreRisk], nextBefore: restoreRisk.id } });
+    return route.fulfill({ json: { access: operator, risks: [restoreRisk], nextBefore: null, hasMore: true } });
   });
   await page.goto("/risk-register");
   await expect(page.getByRole("table", { name: "Recorded risks" })).toContainText(restoreRisk.title);

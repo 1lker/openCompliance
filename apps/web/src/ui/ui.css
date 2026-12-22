@@ -257,13 +257,13 @@ body {
  * 24 / 32 below 640 px, so the title clearly leads the 18 px section titles and the 15 px row titles. The two custom properties hold it in one place; `PageHeader` centres the header actions on `--oc-page-title-leading`. A
  * title drawn at the section-heading step (the Settings dialog's pane) keeps that step.
  */
-.oc-page-header {
+:is(.oc-page-header, .oc-sign-in-content) {
   --oc-page-title-size: 1.75rem;
   --oc-page-title-leading: 2.25rem;
 }
 
 @media (width < 40rem) {
-  .oc-page-header {
+  :is(.oc-page-header, .oc-sign-in-content) {
     --oc-page-title-size: 1.5rem;
     --oc-page-title-leading: 2rem;
   }
@@ -1391,17 +1391,6 @@ form:has(.oc-selection-footer) input[type="checkbox"] {
   padding-block: var(--spacing-2);
 }
 
-.oc-wrap-button {
-  block-size: auto;
-  min-block-size: 0;
-  padding-block: var(--spacing-2);
-  justify-content: flex-start;
-  text-align: start;
-  white-space: normal;
-  max-inline-size: 100%;
-  overflow-wrap: anywhere;
-}
-
 .oc-row-trigger:is(:hover, :active, [data-astryx-press="on"]) {
   --color-text-secondary: var(--color-text-gray);
 }
@@ -1451,7 +1440,10 @@ textarea::placeholder {
   min-inline-size: 0;
 }
 
-/* Sign-in brand panel: from 1024 px the start side of the window; narrower, one line in the top bar. */
+/*
+ * The pages before the app (`SignInFrame`): one narrow column of fields and full-width buttons. From 1024 px it is
+ * centred beside a soft panel on the start side; narrower, the panel's one line stands in the top bar.
+ */
 .oc-sign-in-split {
   display: flex;
   flex-direction: column;
@@ -1465,6 +1457,57 @@ textarea::placeholder {
   min-inline-size: 0;
 }
 
+.oc-sign-in-main .oc-page-width-form {
+  --oc-page-column: 26rem;
+}
+
+.oc-sign-in-content h1 {
+  font-size: var(--oc-page-title-size);
+  line-height: var(--oc-page-title-leading);
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+/* Under the page's own title, a way to sign in is a small heading, not a second title. */
+.oc-sign-in-content :is(h2, h3) {
+  font-size: var(--text-heading-4-size);
+  line-height: var(--text-heading-4-leading);
+}
+
+/* A narrow column leaves a short last line easily; the text shares its words out so that no word ends alone. */
+.oc-sign-in-content p {
+  text-wrap: pretty;
+}
+
+/* The line that says why the button under it waits stands clear of both the field and the button. */
+.oc-sign-in-content form .astryx-stack[data-gap="1"]:has(> .oc-actions) {
+  gap: var(--spacing-2);
+}
+
+/* Two ways to sign in stand apart by space alone. */
+.oc-sign-in-content > div > .oc-region + .oc-region {
+  margin-block-start: var(--spacing-4);
+}
+
+/* A row's fill reaches past the column on both sides, so its text starts level with the title. */
+.oc-sign-in-content .oc-rows {
+  margin-inline: calc(-1 * var(--spacing-3));
+}
+
+/* Every action takes the column's width, one under the other, in the order they are read. */
+.oc-sign-in-content .oc-actions {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--spacing-2);
+}
+
+.oc-sign-in-content .oc-actions :is(button[data-size]:not([aria-haspopup]), a[href]) {
+  box-sizing: border-box;
+  inline-size: 100%;
+  block-size: auto;
+  min-block-size: var(--spacing-10);
+}
+
 .oc-sign-in-brand {
   display: none;
 }
@@ -1476,41 +1519,93 @@ textarea::placeholder {
   }
 
   .oc-sign-in-brand {
-    position: relative;
+    box-sizing: border-box;
     display: flex;
     flex: 0 0 42%;
     flex-direction: column;
     justify-content: space-between;
-    gap: var(--spacing-6);
+    gap: var(--spacing-8);
+    min-block-size: 0;
+    overflow: auto;
+    margin: var(--spacing-3);
+    margin-inline-end: 0;
     padding: var(--spacing-8);
-    border-inline-end: var(--border-width) solid var(--color-border);
-    background-color: var(--color-background-body);
-    background-image:
-      linear-gradient(to right, var(--color-border) 1px, transparent 1px),
-      linear-gradient(to bottom, var(--color-border) 1px, transparent 1px);
-    background-size: var(--spacing-8) var(--spacing-8);
-    background-position: -1px -1px;
+    border-radius: var(--oc-radius-surface);
+    background-color: var(--oc-surface-soft);
   }
 
-  /* The grid fades out towards the copy so the words sit on a clear canvas. */
-  .oc-sign-in-brand::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background: radial-gradient(ellipse at 30% 75%, var(--color-background-body) 30%, transparent 80%);
-    pointer-events: none;
+  .oc-sign-in-brand-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-10);
+    max-inline-size: 28rem;
   }
 
-  .oc-sign-in-brand > * {
-    position: relative;
+  .oc-sign-in-tagline {
+    font-size: var(--text-display-3-size);
+    line-height: var(--text-display-3-leading);
+    font-weight: var(--font-weight-semibold, 600);
+    letter-spacing: -0.02em;
+    text-wrap: balance;
   }
 
-  .oc-sign-in-brand-copy {
-    max-inline-size: 26rem;
+  .oc-sign-in-detail {
+    text-wrap: balance;
+  }
+
+  .oc-sign-in-picture {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    inline-size: max-content;
+  }
+
+  .oc-sign-in-marks {
+    display: flex;
+    gap: var(--spacing-3);
+  }
+
+  .oc-sign-in-picture .oc-mark-emblem {
+    border-color: transparent;
+    border-radius: var(--oc-radius-surface);
+    box-shadow: var(--shadow-low);
+  }
+
+  .oc-sign-in-lines {
+    display: block;
+    stroke: var(--oc-gray-7);
+    stroke-width: 1.5;
+  }
+
+  .oc-sign-in-product {
+    color: var(--color-text-primary);
+  }
+
+  .oc-sign-in-product .oc-product-glyph-dot {
+    fill: var(--color-accent);
   }
 
   .oc-sign-in-main {
     block-size: 100dvh;
+  }
+
+  /* Centred while it fits, from the top once it is taller than the window. */
+  .oc-sign-in-main [role="main"] {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .oc-sign-in-main [role="main"] > * {
+    margin-block: auto;
+  }
+
+  /* The one control of the top bar stands in the window's corner, not over the column. */
+  .oc-sign-in-main [role="banner"] {
+    padding-block-start: var(--spacing-3);
+  }
+
+  .oc-sign-in-main [role="banner"] > * {
+    max-inline-size: none;
   }
 
   .oc-sign-in-header-brand {
@@ -1770,6 +1865,18 @@ textarea::placeholder {
   text-align: center;
   user-select: none;
   pointer-events: none;
+}
+
+/* A person beside other facts: the initials are higher than a line of text, so the line's facts share one middle line. */
+.oc-facts-line:has(> .oc-fact .oc-person):not(.oc-list-row-meta *),
+.oc-facts-line:not(.oc-list-row-meta *) > .oc-fact .oc-person {
+  align-items: center;
+}
+
+.oc-facts-line:not(.oc-list-row-meta *) > .oc-fact:has(.oc-person)::before {
+  inset-block: 0;
+  display: grid;
+  align-content: center;
 }
 
 .oc-fact-mark {
@@ -2175,7 +2282,6 @@ a:has(.oc-break-at-separators) {
   /* An `ActionLink` that goes somewhere is a link inside the span that carries its mark, which the rule above leaves at
    * its line; it is a button-shaped step, so it takes the touch target as its `onClick` twin does. */
   .oc-row-trigger,
-  .oc-wrap-button,
   .oc-action-link > a[href] {
     min-block-size: var(--spacing-11);
   }
@@ -2323,10 +2429,8 @@ a:has(.oc-break-at-separators) {
 }
 
 @media (width < 40rem) {
-  .oc-sign-in-content .oc-actions,
-  .oc-sign-in-content .oc-actions > button[type="submit"] {
-    flex: 1 1 100%;
-    inline-size: 100%;
+  .oc-sign-in-content .oc-actions :is(button[data-size]:not([aria-haspopup]), a[href]) {
+    min-block-size: calc(var(--spacing-10) + var(--spacing-1));
   }
 
   .oc-inline-action-text button {
@@ -2517,9 +2621,11 @@ a:has(.oc-break-at-separators) {
   border-block-end-color: var(--color-border);
 }
 
-/* A disabled submit keeps the primary accent. The reason and disabled semantics remain available. */
-.oc-overlay-footer-row .astryx-button[data-variant="primary"]:is(:disabled, [aria-disabled="true"]) {
+/* A primary that cannot be pressed yet is neutral, so the one filled accent button on a screen is always ready to press. */
+.astryx-button[data-variant="primary"]:is(:disabled, [aria-disabled="true"]):not([aria-busy="true"]) {
   opacity: 1;
+  color: var(--color-text-secondary);
+  background-color: var(--oc-surface-soft);
   cursor: not-allowed;
 }
 
@@ -3089,19 +3195,6 @@ a:has(.oc-break-at-separators) {
   min-inline-size: 0;
 }
 
-/* A segmented bar's legend key: a short piece of the same fill as its part of the bar, so key and part always match. */
-.oc-segment-key {
-  display: inline-block;
-  flex: none;
-  inline-size: var(--spacing-4);
-  overflow: hidden;
-}
-
-/* A solid bar's fill shrinks to its part, however small, instead of keeping the progress bar's own minimum width. */
-.oc-segment-fill {
-  min-inline-size: 0;
-}
-
 .oc-segment-track {
   overflow: hidden;
   border-radius: var(--radius-full);
@@ -3385,6 +3478,9 @@ a:has(.oc-break-at-separators) {
   gap: var(--spacing-3);
 }
 
+/* The person in an entry's supporting line has that line's size. */
+.oc-timeline-entry .oc-facts-line .oc-person-text { font-size: inherit; }
+
 .oc-divider-rows > .oc-divider-row:has(> .oc-timeline-entry) {
   --oc-timeline-row-space: var(--spacing-4);
   position: relative;
@@ -3461,6 +3557,11 @@ a:has(.oc-break-at-separators) {
   font-weight: var(--font-weight-semibold);
 }
 
+/* A long link in a row's facts is cut at the row's end like text; as a box of its own it would leave only the ellipsis. */
+.oc-list-row-meta .oc-facts-line .oc-text-link {
+  display: inline;
+}
+
 /* Let a settings link wrap within the sentence instead of pushing its conjunction onto a line alone. */
 .astryx-banner-description .oc-text-link:has(> .astryx-text[data-type="inherit"]),
 .astryx-banner-description .oc-text-link > .astryx-text[data-type="inherit"] {
@@ -3532,6 +3633,11 @@ a:has(.oc-break-at-separators) {
   background: var(--color-accent);
 }
 
+/* Our own clear button is the only one: WebKit ignores the library's `appearance: none` here, and its hidden button cuts the placeholder. */
+input[type="search"]::-webkit-search-cancel-button {
+  display: none;
+}
+
 .oc-register-sort {
   display: flex;
   flex-wrap: wrap;
@@ -3539,6 +3645,11 @@ a:has(.oc-break-at-separators) {
   gap: var(--spacing-2);
   --size-element-sm: var(--spacing-6);
   --text-label-size: var(--text-supporting-size);
+}
+
+/* The heading cell must not cut the start of that pill. */
+.oc-register-table thead th:has(> .oc-register-sort) {
+  overflow: visible;
 }
 
 /* A column's name starts on the edge its values start on; the pill under it reaches out into the gap before it. */

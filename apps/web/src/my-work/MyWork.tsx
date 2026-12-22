@@ -41,7 +41,7 @@ import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { workspaceHref } from "../routes/paths";
 import { views } from "../workspace-nav";
-import { meets } from "../workspace-session/capabilities";
+import { meets, TEAM_QUEUE_REQUIRES } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { AdHocTaskForm } from "./AdHocTaskForm";
 import BulkAssignOwnerDialog from "./BulkAssignOwnerDialog";
@@ -76,7 +76,6 @@ import {
   opensTaskInPlace,
   queueRows,
   rowTitle,
-  Why,
   WorkRows,
   type OpenItem,
   type OpenMode,
@@ -87,7 +86,7 @@ import { PageUnavailable } from "../routes/ViewUnavailable";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import { ActionLink } from "../ui/layout/ActionLink";
 
-export { workKindLabel, queueRows, Why, WorkRows, type OpenItem, type OpenMode, type QueueRow };
+export { workKindLabel, queueRows, WorkRows, type OpenMode, type QueueRow };
 
 const WORK_KIND_SET: ReadonlySet<string> = new Set(allWorkKinds);
 
@@ -255,7 +254,6 @@ const emptyNextSteps: Partial<Record<WorkspaceAccess["role"], "engagements" | "f
   participant: "assigned-policies",
 };
 
-const TEAM_QUEUE_REQUIRES = "program_management:workspace";
 
 type BulkDialogState =
   | { kind: "assign"; items: QueueRow[]; skippedItems: QueueRow[] }
@@ -1153,7 +1151,7 @@ export default function MyWork({
       toolbar={filterBarNode}
       notice={notice}
       primaryAction={canManageTeam ? (
-        <Button data-create-action="true" label={t("myWork.task.new")} variant="primary" icon={<Icon icon="oc:add" />} isDisabled={creatingTask} onClick={() => setCreatingTask(true)} />
+        <Button data-create-action="true" data-command-id="create-task" label={t("myWork.task.new")} variant="primary" icon={<Icon icon="oc:add" />} isDisabled={creatingTask} onClick={() => setCreatingTask(true)} />
       ) : undefined}
       overlays={overlays}
       isBusy={isFetching}

@@ -2,10 +2,9 @@ import { formatNumber, i18n } from "../i18n";
 import english from "../i18n/en/workspace-admin.json";
 import { formatInlineCount, translate } from "../i18n/workspaceAdmin";
 import { formatDate } from "../ui/format";
-import { categoryKeys, entityTypeKeys, FRAMEWORK_SLUGS, type MigrationLimitSettings } from "./labels";
+import { entityTypeKeys, FRAMEWORK_SLUGS, type MigrationLimitSettings } from "./labels";
 import type {
   MigrationCounts,
-  MigrationFindingCategory,
   MigrationImportSummary,
   ObservationPeriod,
   SourcePlatform,
@@ -84,10 +83,6 @@ export function reasonCodeLabel(code: string): string {
   return Object.hasOwn(english.migrations.labels.reason, code)
     ? translate(`migrations.labels.reason.${code}`)
     : code.replaceAll("_", " ");
-}
-
-export function categoryLabel(category: MigrationFindingCategory): string {
-  return translate(categoryKeys[category]);
 }
 
 export function formatObservationPeriod(period: ObservationPeriod | null): string {

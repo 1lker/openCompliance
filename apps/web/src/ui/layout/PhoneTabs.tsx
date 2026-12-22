@@ -2,12 +2,14 @@ import { DropdownMenu, DropdownMenuItem } from "@astryxdesign/core/DropdownMenu"
 import { Tab, type TabListProps, type TabProps } from "@astryxdesign/core/TabList";
 import { Children, cloneElement, isValidElement, useLayoutEffect, useRef, useState, type ReactElement, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
-import { useIsNarrow } from "../breakpoints";
 import { isPlainLinkClick } from "../plainLinkClick";
 import { formatCount, formatFigure } from "../format";
 import type { AreaNavItem } from "./AreaNav";
 
-/** Leave folded tabs measurable so a new count, font or viewport can bring them back. */
+/**
+ * Tabs that do not fit their row fold into an "N more" menu, on a phone and beside an open panel alike. Folded tabs stay
+ * measurable, so a new count, font or width can bring them back.
+ */
 export function usePhoneTabs(
   rowRef: RefObject<HTMLElement | null>,
   items: readonly AreaNavItem[],
@@ -16,21 +18,22 @@ export function usePhoneTabs(
   onActivate?: (href: string) => void,
 ) {
   const { t } = useTranslation("shell-home");
-  const narrow = useIsNarrow();
   const [hidden, setHidden] = useState<string[]>([]);
   const ids = items.map(item => item.id).join("\n");
-  const folded = items.filter(item => narrow && item.id !== currentId && hidden.includes(item.id));
+  const folded = items.filter(item => item.id !== currentId && hidden.includes(item.id));
 
   useLayoutEffect(() => {
     const row = rowRef.current;
-    if (!row || !narrow) return;
+    if (!row) return;
     const strip = row.querySelector<HTMLElement>(".oc-area-nav-list, .astryx-tab-strip");
     if (!strip) return;
     const tabs = Array.from(strip.querySelectorAll<HTMLElement>("[data-tab-value]"));
     const more = row.querySelector<HTMLElement>(".oc-tabs-more");
+    // Beside filters the tabs are only as wide as they need, so the room they may take is their whole row's.
+    const room = row.closest<HTMLElement>(".oc-view-tabs") ?? row;
     const measure = () => {
       const style = getComputedStyle(strip);
-      const available = row.getBoundingClientRect().width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      const available = room.getBoundingClientRect().width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
       const gap = parseFloat(style.columnGap);
       // Measure without wrapping even when a long current label has to share the row with the menu.
       strip.setAttribute("data-measuring", "");
@@ -55,10 +58,11 @@ export function usePhoneTabs(
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(row);
+    observer.observe(room);
     if (more) observer.observe(more);
     tabs.forEach(tab => observer.observe(tab));
     return () => observer.disconnect();
-  }, [rowRef, narrow, currentId, ids, folded.length]);
+  }, [rowRef, currentId, ids, folded.length]);
 
   const menu = folded.length > 0 && (
     <div className="oc-tabs-more">

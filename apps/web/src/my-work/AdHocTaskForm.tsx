@@ -205,5 +205,3 @@ export function AdHocTaskForm({ access, task, today, onClose, onSaved, onAccessE
     </FormDrawer>
   );
 }
-
-export default AdHocTaskForm;

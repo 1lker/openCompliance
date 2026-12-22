@@ -27,7 +27,7 @@ import type { AssessmentSummary } from "./transport";
  * one two-line row per assessment, its title and newest version's state over that version's number and progress, and
  * New assessment as the page's one primary action.
  */
-export function AssessmentsPage({ access, onNavigateSearch, onAccessChange }: {
+function AssessmentsPage({ access, onNavigateSearch, onAccessChange }: {
   access: WorkspaceAccess;
   onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;

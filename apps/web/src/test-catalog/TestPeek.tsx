@@ -14,9 +14,9 @@ import { GuideLinks } from "../ui/GuideLinks";
 import { ActionLink } from "../ui/layout/ActionLink";
 import { ListRow, RowGoEnd, Rows } from "../ui/layout/Rows";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
-import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { lacksViewCapability } from "../workspace-session/capabilities";
+import { ConnectionFact } from "./ConnectionFact";
 import { LatestFinding } from "./LatestFinding";
 import { InlineFacts, InlineRow, PageFailure, RequirementCode, TightStack } from "../ui/layout";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
@@ -207,12 +207,10 @@ export default function TestPeek({
           label: t("tests.connection"),
           stacked: true,
           value: (
-            <TightStack>
-              <ConnectorHealthText state={test.connectorHealth} />
-              {connects && provider.setup.href !== null && (
+            <ConnectionFact state={test.connectorHealth} since={detail.data?.value.sourceDisconnectedAt}
+              action={connects && provider.setup.href !== null && (
                 <ActionLink isFlush href={provider.setup.href} label={setupActionLabel(test)} />
-              )}
-            </TightStack>
+              )} />
           ),
         } : {
           label: t("tests.latestResult"),

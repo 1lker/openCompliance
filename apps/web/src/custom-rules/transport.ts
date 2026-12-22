@@ -23,7 +23,6 @@ export type CustomCatalogPage = components["schemas"]["CustomCatalogPage"];
 export type CustomResultCounts = components["schemas"]["CustomResultCounts"];
 export type CustomRuleResult = components["schemas"]["CustomRuleResult"];
 export type CustomRuleDetail = components["schemas"]["CustomRuleDetail"];
-export type CustomResultCoverage = components["schemas"]["CustomResultCoverage"];
 type CreateCustomRuleBody = components["schemas"]["CreateCustomRule"];
 export type NewCustomRule = Omit<CreateCustomRuleBody, "requestId">;
 type ReviseCustomRuleBody = components["schemas"]["ReviseCustomRule"];
@@ -275,6 +274,7 @@ export async function readCustomRule(access: WorkspaceAccess, ruleId: string, af
     || !Array.isArray(payload.controls) || !payload.controls.every(isPinnedControl)
     || !Array.isArray(payload.checkedControls) || !payload.checkedControls.every(isCheckedControl)
     || !(payload.owner === null || (isRecord(payload.owner) && isRecord(payload.owner.person)))
+    || !isNullableTimestamp(payload.sourceDisconnectedAt)
     || !isCursor(payload.nextAfter)) {
     throw new ApiError(500);
   }

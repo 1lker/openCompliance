@@ -40,6 +40,8 @@ import type {
   ChangeRecordFormDrawerProps,
   ChangeType,
 } from "./types";
+import { focusFirstInvalid } from "../shared/formFocus";
+import { isValidIsoCalendarDate } from "./isoDate";
 
 type FormField =
   | "title"
@@ -67,18 +69,7 @@ interface FormValues {
   linkedTicketRef: string;
 }
 
-const ISO_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 const UTC_TIME_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)$/;
-
-function isValidIsoCalendarDate(value: string): boolean {
-  const match = ISO_DATE_PATTERN.exec(value);
-  if (!match) return false;
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  const date = new Date(Date.UTC(year, month - 1, day));
-  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
-}
 
 function toDateFieldValue(value: string): DateInputProps["value"] {
   return isValidIsoCalendarDate(value) ? (value as DateInputProps["value"]) : undefined;
@@ -127,16 +118,6 @@ function valuesEqual(left: FormValues, right: FormValues): boolean {
     && left.testingNote === right.testingNote
     && left.rollbackPlan === right.rollbackPlan
     && left.linkedTicketRef === right.linkedTicketRef;
-}
-
-function focusFirstInvalid(form: HTMLFormElement | null) {
-  const target = form?.querySelector<HTMLElement>('[aria-invalid="true"]');
-  if (!target) return;
-  if (target.matches("input, textarea, select, button, [tabindex]")) {
-    target.focus();
-  } else {
-    (target.querySelector<HTMLElement>("input:checked, input, textarea, select, button") ?? target).focus();
-  }
 }
 
 function validateField(
@@ -643,5 +624,3 @@ export function ChangeRecordFormDrawer({
     </FormDrawer>
   );
 }
-
-export default ChangeRecordFormDrawer;

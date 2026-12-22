@@ -19,6 +19,7 @@ import {
   isStringArray,
   isTimestamp,
 } from "../shared/decoders";
+import { isPersonRef } from "../connector-screen/requests";
 
 type Schemas = components["schemas"];
 
@@ -29,7 +30,6 @@ export type GitlabRunSummary = Schemas["GitlabRunSummary"];
 export type GitlabRecordedCheck = Schemas["GitlabRecordedCheck"];
 export type GitlabTokenExpiryWarning = Schemas["GitlabTokenExpiryWarning"];
 export type GitlabConnectRequest = Schemas["GitlabConnectRequest"];
-export type GitlabScheduleRequest = Schemas["GitlabScheduleRequest"];
 export type GitlabDecideProjectRequest = Schemas["GitlabDecideProjectRequest"];
 export type GitlabProjectDecisionResponse = Schemas["GitlabProjectDecisionResponse"];
 export type GitlabRetrospectiveApprovalRequest = Schemas["GitlabRetrospectiveApprovalRequest"];
@@ -64,14 +64,6 @@ const VALID_PROJECT_DECISIONS: ReadonlySet<string> = new Set(["undecided", "sele
 
 function isSafeInt(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value);
-}
-
-function isPersonRef(value: unknown): boolean {
-  return isRecord(value)
-    && typeof value.id === "string"
-    && value.id.length > 0
-    && typeof value.displayName === "string"
-    && (value.active === undefined || typeof value.active === "boolean");
 }
 
 function isWarningDays(value: unknown): value is number {

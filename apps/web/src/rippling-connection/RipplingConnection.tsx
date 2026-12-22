@@ -26,7 +26,7 @@ import { isControlDate } from "../controls/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { testHref } from "../test-catalog/display";
-import type { CoverageReason, TestCatalogEntry, TestScopeState } from "../test-catalog/transport";
+import type { CoverageReason, TestCatalogEntry } from "../test-catalog/transport";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
@@ -58,6 +58,7 @@ import {
   type RipplingRun,
 } from "./transport";
 import { TextLink } from "../ui/layout/TextLink";
+import { latestScope, timestampMs } from "../connectors/latestScope";
 
 type Load = { kind: "loading" } | { kind: "error" } | { kind: "ready"; connection: Connection };
 type ScheduleChange = { intervalHours: number; enabled: boolean };
@@ -158,16 +159,6 @@ function dayOf(value: DateInputProps["value"]): string {
 
 function isRosterIncomplete(error: unknown): boolean {
   return error instanceof ApiError && error.code === "roster_incomplete";
-}
-
-function timestampMs(value: string): number {
-  const parsed = Date.parse(value);
-  return Number.isNaN(parsed) ? Number.NEGATIVE_INFINITY : parsed;
-}
-
-function latestScope(entry: TestCatalogEntry | undefined): TestScopeState | undefined {
-  if (!entry || entry.scopes.length === 0) return undefined;
-  return [...entry.scopes].sort((a, b) => timestampMs(a.checkedAt) - timestampMs(b.checkedAt)).at(-1);
 }
 
 function buildTestRows(

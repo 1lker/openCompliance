@@ -14,7 +14,6 @@ import {
   type MemberChange, type MemberDirectory, type MemberPreset, type MemberRole, type MemberRow, type NewMember,
 } from "./transport";
 
-export type MembersStatus = "loading" | "ready" | "error" | "unavailable";
 export type MutationFailure = { code?: string; messageKey: string };
 
 /** The server no longer finds the member the action named: another operator changed or removed it. */

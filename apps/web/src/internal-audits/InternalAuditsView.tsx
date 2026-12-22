@@ -273,13 +273,14 @@ export default function InternalAuditsView({
       <Button data-create-action="true" label={auditT("newManagementReview")} variant="primary" onClick={() => setDrawer({ kind: "create-review" })} />
     ) : effectiveSection === "corrective-actions" ? (
       <Button data-create-action="true"
+        data-command-id="create-corrective-action"
         label={t("newCorrectiveAction")}
         icon={<Icon icon="oc:add" />}
         variant="primary"
         onClick={() => setDrawer({ kind: "create-nc", seed: null })}
       />
     ) : (
-      <Button label={auditT("planInternalAudit")} variant="primary" onClick={() => setDrawer({ kind: "plan-audit" })} />
+      <Button data-create-action="true" label={auditT("planInternalAudit")} variant="primary" onClick={() => setDrawer({ kind: "plan-audit" })} />
     )
   ) : undefined;
 

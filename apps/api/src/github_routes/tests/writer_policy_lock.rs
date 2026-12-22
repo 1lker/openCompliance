@@ -65,7 +65,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 258] {
+fn writers() -> [Writer; 262] {
     [
         Writer {
             name: "queue workspace recovery export",
@@ -392,6 +392,13 @@ fn writers() -> [Writer; 258] {
             event: Some("ai_answer_requested"),
         },
         Writer {
+            name: "draft a questionnaire answer",
+            method: Method::POST,
+            path: "/api/security-questionnaires/1/questions/1/draft",
+            body: |workspace, member| json!({"workspaceId":workspace,"memberId":member,"revision":1}),
+            event: None,
+        },
+        Writer {
             name: "drafting policy",
             method: Method::POST,
             path: "/api/ai-drafting/policy",
@@ -419,6 +426,32 @@ fn writers() -> [Writer; 258] {
             path: "/api/program/people/1/manager",
             body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "managerId": null}),
             event: None,
+        },
+        Writer {
+            name: "choose the source of people",
+            method: Method::PUT,
+            path: "/api/program/people-source",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "provider": "okta"}),
+            event: Some("people_source_changed"),
+        },
+        Writer {
+            name: "read the source of people",
+            method: Method::POST,
+            path: "/api/program/people-source/read",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: None,
+        },
+        Writer {
+            name: "decide on accounts in the source of people",
+            method: Method::POST,
+            path: "/api/program/people-source/decisions",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member, "provider": "okta",
+                    "decision": "here", "accounts": [{"id": "1", "state": "active"}],
+                })
+            },
+            event: Some("people_source_decided"),
         },
         Writer {
             name: "record a remediation fix",

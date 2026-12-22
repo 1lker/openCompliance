@@ -18,16 +18,9 @@ import {
   type ProwlerSettingsReply,
   type UpdateProwlerImportSettingsRequest,
 } from "./prowlerRegisterTransport";
+import { focusFirstInvalidNextFrame } from "../shared/formFocus";
 
 type SettingsField = "awsAccountId" | "expectedChecks" | "expectedRegions" | "expectedServices";
-
-function focusFirstInvalid(form: HTMLFormElement | null) {
-  if (!form) return;
-  requestAnimationFrame(() => {
-    const target = form.querySelector<HTMLElement>("[aria-invalid='true'], [data-invalid='true']");
-    target?.focus();
-  });
-}
 
 function uniqueSorted(values: readonly string[]): string[] {
   return [...new Set(values.map((entry) => entry.trim()).filter((entry) => entry.length > 0))].sort();
@@ -127,7 +120,7 @@ export function ProwlerSettingsDrawer({
   }, [isOpen, settings, initializedKey]);
 
   useEffect(() => {
-    if (focusInvalid) focusFirstInvalid(formRef.current);
+    if (focusInvalid) focusFirstInvalidNextFrame(formRef.current);
   }, [focusInvalid]);
 
   const serverError = useServerError(

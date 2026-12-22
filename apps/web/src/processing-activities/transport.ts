@@ -64,6 +64,7 @@ import {
   type ReviewState,
   type ReviseProcessingActivityInput,
 } from "./types";
+import { parseFilename } from "../shared/download";
 
 const BASE_PATH = "/api/processing-activities";
 
@@ -730,15 +731,6 @@ export async function createDpiaRecord(
     activity: decodeProcessingActivity(body.activity),
     record: decodeDpiaRecord(body.record),
   };
-}
-
-function parseFilename(contentDisposition: string | null, fallback: string): string {
-  if (!contentDisposition) return fallback;
-  const quoted = /filename="([^"]+)"/.exec(contentDisposition);
-  if (quoted?.[1]) return quoted[1];
-  const bare = /filename=([^;\s]+)/.exec(contentDisposition);
-  if (bare?.[1]) return bare[1];
-  return fallback;
 }
 
 export interface DownloadedExport {

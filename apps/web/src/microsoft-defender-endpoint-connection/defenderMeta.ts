@@ -1,6 +1,6 @@
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { hasCompleteCollection, resolveRunUnsetSettings } from "../connectors/runCoverage";
-import type { CoverageReason, TestCatalogEntry, TestScopeState } from "../test-catalog/transport";
+import type { CoverageReason, TestCatalogEntry } from "../test-catalog/transport";
 import type { CheckResult } from "../ui/status/CheckResultBadge";
 import type { Coverage } from "../ui/status/CoverageText";
 import type {
@@ -10,10 +10,8 @@ import type {
   MicrosoftDefenderEndpointConnection,
   MicrosoftDefenderEndpointCredentialSource,
   MicrosoftDefenderEndpointMatchedBy,
-  MicrosoftDefenderEndpointUnmatchedMachine,
 } from "./transport";
-
-export const DEFENDER_MARK = { kind: "connector", id: "microsoft_defender_endpoint" } as const;
+import { latestScope, timestampMs } from "../connectors/latestScope";
 
 export const SENSOR_COVERAGE_RULE_ID = "microsoft-defender-endpoint-sensor-coverage";
 export const DEFENDER_SCOPE = "https://api.securitycenter.microsoft.com/.default";
@@ -22,7 +20,6 @@ export const MACHINE_READ_ALL_PERMISSION = "Machine.Read.All";
 export const VULNERABILITY_READ_ALL_PERMISSION = "Vulnerability.Read.All";
 export const SECURITY_ALERT_READ_ALL_PERMISSION = "SecurityAlert.Read.All";
 export const SECURITY_INCIDENT_READ_ALL_PERMISSION = "SecurityIncident.Read.All";
-export const THREAT_HUNTING_READ_ALL_PERMISSION = "ThreatHunting.Read.All";
 
 export const DEFENDER_API_PERMISSIONS: ReadonlySet<string> = new Set([
   MACHINE_READ_ALL_PERMISSION,
@@ -121,13 +118,6 @@ export function computerDisplayName(computer: Pick<
   return computer.name?.trim() || computer.serialNumber?.trim() || computer.deviceId;
 }
 
-export function machineDisplayName(machine: Pick<
-  MicrosoftDefenderEndpointUnmatchedMachine,
-  "machineId" | "computerDnsName"
->): string {
-  return machine.computerDnsName?.trim() || machine.machineId;
-}
-
 /**
  * Whether `GET /api/machines` explicitly returned page-1 HTTP 404 (no machines reported within the
  * tenant's retention window), independent of aggregate multi-rule connection health.
@@ -149,20 +139,6 @@ export function isMissingOrIncompleteRoster(connection: MicrosoftDefenderEndpoin
     !hasCompleteCollection(run.assessment)
     && run.assessment.coverageReasons.includes("source_unavailable")
   );
-}
-
-function timestampMs(value: string): number {
-  const parsed = Date.parse(value);
-  return Number.isNaN(parsed) ? Number.NEGATIVE_INFINITY : parsed;
-}
-
-function latestScope(entry: TestCatalogEntry | undefined, targetId: string | null): TestScopeState | undefined {
-  if (!entry || entry.scopes.length === 0) return undefined;
-  const matching = targetId
-    ? entry.scopes.filter((scope) => scope.targetId === targetId)
-    : entry.scopes;
-  if (matching.length === 0) return undefined;
-  return [...matching].sort((a, b) => timestampMs(a.checkedAt) - timestampMs(b.checkedAt)).at(-1);
 }
 
 function formatAssessmentScope(connection: MicrosoftDefenderEndpointConnection): {
@@ -220,7 +196,7 @@ export function buildDefenderTestRows(
 
   const toRow = (ruleId: string, fallbackTitle: string): DefenderTestRow => {
     const entry = byId.get(ruleId);
-    const scope = latestScope(entry, connection.tenantId);
+    const scope = latestScope(entry, connection.tenantId, true);
     const title = entry?.title ?? fallbackTitle;
 
     if (ruleId === SENSOR_COVERAGE_RULE_ID) {

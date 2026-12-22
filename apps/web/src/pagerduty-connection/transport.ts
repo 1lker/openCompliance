@@ -10,28 +10,24 @@ import {
   isStringArray,
   isTimestamp,
 } from "../shared/decoders";
+import { postConnectorAction } from "../connector-screen/requests";
 
-export type PagerdutyIncidentTimingStatus = components["schemas"]["PagerdutyIncidentTimingStatus"];
 export type PagerdutyIncidentOverviewRow = components["schemas"]["PagerdutyIncidentOverviewRow"];
 export type PagerdutyRun = components["schemas"]["PagerdutyRun"];
 export type PagerdutyConnection = components["schemas"]["PagerdutyConnection"];
 export type PagerdutySchedule = components["schemas"]["PagerdutySchedule"];
 export type PagerdutyScope = components["schemas"]["PagerdutyScope"];
-export type PagerdutyScopeState = components["schemas"]["PagerdutyScopeState"];
 export type PagerdutyParameters = components["schemas"]["PagerdutyParameters"];
 export type PagerdutyAuthMode = components["schemas"]["PagerdutyAuthMode"];
-export type PagerdutyRegion = components["schemas"]["PagerdutyRegion"];
 export type PagerdutyOutcome = components["schemas"]["PagerdutyOutcome"];
 export type PagerdutyRunFailure = components["schemas"]["PagerdutyRunFailure"];
 export type PagerdutyTestSummary = components["schemas"]["PagerdutyTestSummary"];
 export type PagerdutyServiceCoverageAssessment = components["schemas"]["PagerdutyServiceCoverageAssessment"];
 export type PagerdutyServiceCoverageRow = components["schemas"]["PagerdutyServiceCoverageRow"];
-export type PagerdutyServiceCoverageStatus = components["schemas"]["PagerdutyServiceCoverageStatus"];
 export type PagerdutyIncidentTimingsAssessment = components["schemas"]["PagerdutyIncidentTimingsAssessment"];
 export type PagerdutyIncidentTimingRow = components["schemas"]["PagerdutyIncidentTimingRow"];
 export type PagerdutyPostIncidentReviewsAssessment = components["schemas"]["PagerdutyPostIncidentReviewsAssessment"];
 export type PagerdutyPostIncidentReviewRow = components["schemas"]["PagerdutyPostIncidentReviewRow"];
-export type PagerdutyReviewCheckStatus = components["schemas"]["PagerdutyReviewCheckStatus"];
 export type PagerdutyAuditTrailAssessment = components["schemas"]["PagerdutyAuditTrailAssessment"];
 
 export const PAGERDUTY_PATH = "/api/connectors/pagerduty";
@@ -290,14 +286,6 @@ function decodeConnection(payload: unknown): PagerdutyConnection {
   return payload as unknown as PagerdutyConnection;
 }
 
-function post(access: WorkspaceAccess, path: string, body: object) {
-  return requestControlPayload(path, access, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, ...body }),
-  });
-}
-
 /** Reads the workspace's PagerDuty connection, scopes, parameters, and latest run. */
 export async function loadPagerDutyConnection(
   access: WorkspaceAccess,
@@ -308,7 +296,7 @@ export async function loadPagerDutyConnection(
 
 /** Starts a manual run; the connection it returns reflects the active run lease (`202 Accepted`). */
 export async function runPagerDutyCheck(access: WorkspaceAccess): Promise<PagerdutyConnection> {
-  return decodeConnection(await post(access, `${PAGERDUTY_PATH}/runs`, {}));
+  return decodeConnection(await postConnectorAction(access, `${PAGERDUTY_PATH}/runs`, {}));
 }
 
 /** Saves the workspace's recurring PagerDuty schedule: on at 1 to 168 hours, or off. */
@@ -317,5 +305,5 @@ export async function schedulePagerDutyCheck(
   intervalHours: number,
   enabled: boolean,
 ): Promise<PagerdutyConnection> {
-  return decodeConnection(await post(access, `${PAGERDUTY_PATH}/schedule`, { intervalHours, enabled }));
+  return decodeConnection(await postConnectorAction(access, `${PAGERDUTY_PATH}/schedule`, { intervalHours, enabled }));
 }

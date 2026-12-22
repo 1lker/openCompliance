@@ -3,13 +3,13 @@ import { requestControlPayload } from "../controls/transport";
 import type { components } from "../generated/schema";
 import {
   isNonNegativeSafeInteger,
-  isNullableBoolean,
   isNullableString,
   isNullableTimestamp,
   isRecord,
   isStringArray,
   isTimestamp,
 } from "../shared/decoders";
+import { isConnectorSchedule, isConnectorScope, postConnectorAction } from "../connector-screen/requests";
 
 export type CrowdstrikeFalconConnection = components["schemas"]["CrowdstrikeFalconConnection"];
 export type CrowdstrikeFalconRun = components["schemas"]["CrowdstrikeFalconRun"];
@@ -20,7 +20,6 @@ export type CrowdstrikeFalconAssessment = components["schemas"]["CrowdstrikeFalc
 export type CrowdstrikeFalconComputerResult = components["schemas"]["CrowdstrikeFalconComputerResult"];
 export type CrowdstrikeFalconUnmatchedHost = components["schemas"]["CrowdstrikeFalconUnmatchedHost"];
 export type CrowdstrikeFalconRunFailure = components["schemas"]["CrowdstrikeFalconRunFailure"];
-export type CrowdstrikeFalconComputerStanding = components["schemas"]["CrowdstrikeFalconComputerStanding"];
 
 export const CROWDSTRIKE_FALCON_PATH = "/api/connectors/crowdstrike-falcon";
 export const SENSOR_COVERAGE_RULE_ID = "crowdstrike-falcon-sensor-coverage";
@@ -52,22 +51,9 @@ function isOutcome(value: unknown): value is CrowdstrikeFalconRun["outcome"] {
   return typeof value === "string" && outcomes.has(value);
 }
 
-function isScope(value: unknown): value is CrowdstrikeFalconScope {
-  return isRecord(value)
-    && typeof value.scope === "string"
-    && typeof value.purpose === "string"
-    && isNullableBoolean(value.granted);
-}
+const isScope = isConnectorScope<CrowdstrikeFalconScope>;
 
-function isSchedule(value: unknown): value is CrowdstrikeFalconSchedule | null {
-  return value === null || (
-    isRecord(value)
-    && typeof value.enabled === "boolean"
-    && typeof value.intervalHours === "number"
-    && Number.isSafeInteger(value.intervalHours)
-    && value.intervalHours > 0
-  );
-}
+const isSchedule = isConnectorSchedule<CrowdstrikeFalconSchedule>;
 
 function isParameters(value: unknown): value is CrowdstrikeFalconParameters {
   return isRecord(value)
@@ -150,14 +136,6 @@ function decodeConnection(payload: unknown): CrowdstrikeFalconConnection {
   return payload as unknown as CrowdstrikeFalconConnection;
 }
 
-function post(access: WorkspaceAccess, path: string, body: object) {
-  return requestControlPayload(path, access, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, ...body }),
-  });
-}
-
 export async function loadCrowdStrikeFalconConnection(
   access: WorkspaceAccess,
   signal: AbortSignal,
@@ -167,7 +145,7 @@ export async function loadCrowdStrikeFalconConnection(
 
 /** Starts a manual run; the connection it returns reflects the active run lease. */
 export async function runCrowdStrikeFalconCheck(access: WorkspaceAccess): Promise<CrowdstrikeFalconConnection> {
-  return decodeConnection(await post(access, `${CROWDSTRIKE_FALCON_PATH}/runs`, {}));
+  return decodeConnection(await postConnectorAction(access, `${CROWDSTRIKE_FALCON_PATH}/runs`, {}));
 }
 
 /** Saves the workspace's recurring schedule: on at 1 to 168 hours, or off. */
@@ -176,5 +154,5 @@ export async function scheduleCrowdStrikeFalconCheck(
   intervalHours: number,
   enabled: boolean,
 ): Promise<CrowdstrikeFalconConnection> {
-  return decodeConnection(await post(access, `${CROWDSTRIKE_FALCON_PATH}/schedule`, { intervalHours, enabled }));
+  return decodeConnection(await postConnectorAction(access, `${CROWDSTRIKE_FALCON_PATH}/schedule`, { intervalHours, enabled }));
 }

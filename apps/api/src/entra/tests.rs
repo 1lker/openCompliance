@@ -347,7 +347,7 @@ async fn an_entra_receipt_is_exported_and_replays_offline() {
 
 /// A local stand-in for Microsoft Entra ID's token endpoint and Microsoft Graph, served over TLS
 /// under their own host names to a client that trusts its test authority. Graph answers the
-/// security defaults read with 429.
+/// security defaults read with 429, and lists users on three pages.
 mod microsoft {
     use std::{
         io,
@@ -360,7 +360,7 @@ mod microsoft {
         ServerConfig,
         pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer},
     };
-    use serde_json::json;
+    use serde_json::{Value, json};
     use tokio::{
         io::{AsyncReadExt, AsyncWriteExt},
         net::TcpListener,
@@ -373,6 +373,8 @@ mod microsoft {
 
     pub(super) const BEARER: &str = "synthetic-graph-bearer-token-for-test-only";
     const AUDIT_QUERY_ID: &str = "11111111-2222-4333-8444-555555555555";
+    /// The user on the third page of the user list.
+    pub(super) const MEI: &str = "0a1b2c3d-1111-4a5b-8c9d-0e1f2a3b4c05";
     const HOSTS: [&str; 2] = ["login.microsoftonline.com", "graph.microsoft.com"];
 
     pub(super) struct Microsoft {
@@ -380,6 +382,8 @@ mod microsoft {
         authority: Vec<u8>,
         /// Every request as it arrived: request line, headers and body.
         pub(super) requests: Arc<Mutex<Vec<String>>>,
+        /// The status and body of the user list's third and last page.
+        pub(super) last_users_page: Arc<Mutex<(u16, Value)>>,
         task: JoinHandle<()>,
     }
 
@@ -403,7 +407,63 @@ mod microsoft {
         }
     }
 
-    fn answer(method: &str, path: &str) -> (u16, String) {
+    fn user(id: &str, name: &str, more: Value) -> Value {
+        let mut user = json!({
+            "id": id, "displayName": name, "userType": "Member", "accountEnabled": true,
+            "mail": null, "userPrincipalName": format!("{name}@northwind.example"),
+            "createdDateTime": "2025-03-01T08:00:00Z",
+        });
+        for (field, value) in more.as_object().unwrap() {
+            user[field] = value.clone();
+        }
+        user
+    }
+
+    /// The user list's last page when Microsoft Graph answers it in full.
+    pub(super) fn full_last_page() -> (u16, Value) {
+        // Entra ID answers year 1 for a hire date that was cleared.
+        let mei = user(
+            MEI,
+            "mei",
+            json!({ "employeeHireDate": "0001-01-01T00:00:00Z" }),
+        );
+        (200, json!({ "value": [mei] }))
+    }
+
+    /// The first two pages of the user list: a member and a disabled account, then two guests, one
+    /// of them known only by its principal name.
+    fn users_page(path: &str) -> Option<Value> {
+        let next = |page: u8| format!("https://graph.microsoft.com/v1.0/users?$skiptoken={page}");
+        match path.split_once("$skiptoken=").map(|(_, page)| page) {
+            None => Some(json!({
+                "value": [
+                    user(PRIYA, "priya", json!({ "employeeHireDate": "2025-02-10T00:00:00Z" })),
+                    user("kofi", "kofi", json!({ "accountEnabled": false })),
+                ],
+                "@odata.nextLink": next(2),
+            })),
+            Some("2") => Some(json!({
+                "value": [
+                    user("guest", "guest", json!({ "userType": "Guest", "mail": "jo@partner.example" })),
+                    user("external", "external", json!({
+                        "userType": null, "mail": "sam@partner.example",
+                        "userPrincipalName": "sam_partner.example#EXT#@northwind.example",
+                    })),
+                ],
+                "@odata.nextLink": next(3),
+            })),
+            Some(_) => None,
+        }
+    }
+
+    fn answer(method: &str, path: &str, last_users_page: &Mutex<(u16, Value)>) -> (u16, String) {
+        if method == "GET" && path.starts_with("/v1.0/users?") {
+            let (status, body) = users_page(path).map_or_else(
+                || last_users_page.lock().unwrap().clone(),
+                |page| (200, page),
+            );
+            return (status, body.to_string());
+        }
         let path = path.split('?').next().unwrap_or_default();
         let graph = |rest: &str| format!("/v1.0/{rest}");
         let body = if method == "POST" && path == format!("/{TENANT}/oauth2/v2.0/token") {
@@ -532,6 +592,7 @@ mod microsoft {
     async fn serve(
         stream: &mut tokio_rustls::server::TlsStream<tokio::net::TcpStream>,
         requests: &Mutex<Vec<String>>,
+        last_users_page: &Mutex<(u16, Value)>,
     ) -> io::Result<()> {
         let mut received = Vec::new();
         let mut buffer = [0u8; 4096];
@@ -570,7 +631,7 @@ mod microsoft {
             line.next().unwrap_or_default(),
             line.next().unwrap_or_default(),
         );
-        let (status, body) = answer(method, path);
+        let (status, body) = answer(method, path, last_users_page);
         let extra_headers = if status == 429 {
             "Retry-After: 3600\r\n"
         } else {
@@ -611,12 +672,15 @@ mod microsoft {
         let address = listener.local_addr().unwrap();
         let requests = Arc::new(Mutex::new(Vec::new()));
         let seen = requests.clone();
+        let last_users_page = Arc::new(Mutex::new(full_last_page()));
+        let last_page = last_users_page.clone();
         let task = tokio::spawn(async move {
             while let Ok((tcp, _)) = listener.accept().await {
-                let (acceptor, seen) = (acceptor.clone(), seen.clone());
+                let (acceptor, seen, last_page) =
+                    (acceptor.clone(), seen.clone(), last_page.clone());
                 tokio::spawn(async move {
                     if let Ok(mut stream) = acceptor.accept(tcp).await {
-                        let _ = serve(&mut stream, &seen).await;
+                        let _ = serve(&mut stream, &seen, &last_page).await;
                     }
                 });
             }
@@ -625,6 +689,7 @@ mod microsoft {
             address,
             authority: authority.der().to_vec(),
             requests,
+            last_users_page,
             task,
         }
     }
@@ -883,6 +948,158 @@ async fn no_client_secret_certificate_key_assertion_or_token_reaches_a_log_respo
         assert!(!view.contains(leaked), "the connection leaked {leaked}");
         assert!(!stored.contains(leaked), "a stored record leaked {leaked}");
     }
+
+    let settings = Config::fixture(
+        workspace.clone(),
+        TENANT.into(),
+        vec![PRIYA.into()],
+        Credentials::ClientSecret {
+            client_id: CLIENT.into(),
+            file: secret_file,
+        },
+    );
+    the_people_list_holds_every_page_or_nobody(&pool, &microsoft, &settings).await;
+}
+
+/// Reads the people list from [`microsoft`] and keeps it as the scheduler does: nobody is added
+/// or dropped by a guest, a disabled account, or a list that breaks off partway.
+async fn the_people_list_holds_every_page_or_nobody(
+    pool: &PgPool,
+    microsoft: &microsoft::Microsoft,
+    settings: &Config,
+) {
+    use open_compliance_connectors::people_source::{
+        self, AccountState, LeftOutReason, ReadFailure, Standing,
+    };
+    use serde_json::json;
+
+    let workspace = settings.workspace.as_str();
+    let client = microsoft.client();
+    let mut connection = pool.acquire().await.unwrap();
+    sqlx::query(
+        "INSERT INTO people_sources (workspace_id, provider, chosen_by_member_id)
+         VALUES ($1, 'entra', 'priya')",
+    )
+    .bind(workspace)
+    .execute(&mut *connection)
+    .await
+    .unwrap();
+    // Reads and keeps the list once; gives the failure, each account's state and standing by ID,
+    // whether the list is complete, and the people and the unconfirmed leavers on it.
+    let mut read = async |last_page: (u16, serde_json::Value)| {
+        *microsoft.last_users_page.lock().unwrap() = last_page;
+        let begun = people_source::begin(&mut connection, workspace)
+            .await
+            .unwrap()
+            .unwrap();
+        let answer = crate::entra::directory_people(&client, settings).await;
+        people_source::store(&mut connection, &begun, &answer)
+            .await
+            .unwrap();
+        let source = people_source::chosen(&mut connection, workspace)
+            .await
+            .unwrap()
+            .unwrap();
+        let accounts = people_source::accounts(&mut connection, workspace, Provider::Entra)
+            .await
+            .unwrap();
+        let roster = people_source::roster(&source, &accounts);
+        let held: BTreeMap<_, _> = accounts
+            .iter()
+            .map(|account| {
+                (
+                    account.account_id.clone(),
+                    (account.state, account.standing()),
+                )
+            })
+            .collect();
+        let people: Vec<_> = roster
+            .people
+            .iter()
+            .map(|person| (person.id.clone(), person.start_date))
+            .collect();
+        let unconfirmed: Vec<_> = roster
+            .conflicts
+            .iter()
+            .map(|conflict| conflict.work_email.clone())
+            .collect();
+        (answer.err(), held, roster.complete, people, unconfirmed)
+    };
+
+    let hired = chrono::NaiveDate::from_ymd_opt(2025, 2, 10);
+    let (failure, held, complete, people, unconfirmed) = read(microsoft::full_last_page()).await;
+    assert_eq!((failure, complete), (None, true));
+    assert_eq!(
+        people,
+        [(PRIYA.to_owned(), hired), (microsoft::MEI.to_owned(), None)],
+        "the members of every page, and no guest"
+    );
+    assert_eq!(unconfirmed, ["kofi@northwind.example"]);
+    let guest = (Standing::LeftOut, Some(LeftOutReason::Guest));
+    assert_eq!(held["guest"], (AccountState::Active, guest));
+    assert_eq!(held["external"], (AccountState::Active, guest));
+    assert_eq!(
+        held["kofi"],
+        (AccountState::Suspended, (Standing::ToConfirm, None))
+    );
+
+    // The third page fails after two were read. The list names nobody, and no account the failed
+    // read did not reach counts as deleted.
+    let error = |code: &str| json!({ "error": { "code": code } });
+    for (last_page, expected) in [
+        ((503, error("ServiceUnavailable")), ReadFailure::Unavailable),
+        ((429, error("TooManyRequests")), ReadFailure::RateLimited),
+        (
+            (403, error("Authorization_RequestDenied")),
+            ReadFailure::Refused,
+        ),
+        // A link that leads away from Microsoft Graph, and a user without its enabled state.
+        (
+            (
+                200,
+                json!({ "value": [], "@odata.nextLink": "https://graph.example/v1.0/users" }),
+            ),
+            ReadFailure::Unavailable,
+        ),
+        (
+            (200, json!({ "value": [{ "id": microsoft::MEI }] })),
+            ReadFailure::Unavailable,
+        ),
+    ] {
+        let (failure, after, complete, people, unconfirmed) = read(last_page).await;
+        assert_eq!(failure, Some(expected));
+        assert!(!complete, "{expected:?}");
+        assert!(people.is_empty() && unconfirmed.is_empty(), "{expected:?}");
+        assert_eq!(after, held, "{expected:?}");
+    }
+
+    // A slow read that began before another one was kept does not replace it.
+    let mut other = pool.acquire().await.unwrap();
+    let slow = people_source::begin(&mut other, workspace)
+        .await
+        .unwrap()
+        .unwrap();
+    let (failure, _, complete, _, _) = read(microsoft::full_last_page()).await;
+    assert_eq!((failure, complete), (None, true));
+    assert!(
+        !people_source::store(&mut other, &slow, &Err(ReadFailure::Unavailable))
+            .await
+            .unwrap()
+    );
+    drop(other);
+
+    // A complete list without Mei asks about them; it does not drop them.
+    let (failure, held, complete, people, unconfirmed) = read((200, json!({ "value": [] }))).await;
+    assert_eq!((failure, complete), (None, true));
+    assert_eq!(people, [(PRIYA.to_owned(), hired)]);
+    assert_eq!(
+        unconfirmed,
+        ["mei@northwind.example", "kofi@northwind.example"]
+    );
+    assert_eq!(
+        held[microsoft::MEI],
+        (AccountState::Deleted, (Standing::ToConfirm, None))
+    );
 }
 
 #[tokio::test]

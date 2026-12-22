@@ -17,7 +17,6 @@ type EvidenceFields = {
 
 export const NOT_SET = "not_set";
 
-
 /** Every evidence type with its label and one line of help, in the order they are offered. */
 export const EVIDENCE_TYPES: { value: EvidenceType; label: string; description: string }[] = [
   { value: "continuous_automated", get label() { return translate("automatedTest"); }, get description() { return translate("aConnectedSourceChecksThisControlItsResults"); } },
@@ -53,14 +52,6 @@ export function evidenceTypeLabel(type: EvidenceType | null | undefined) {
   return EVIDENCE_TYPES.find((option) => option.value === type)?.label ?? NOT_SET_OPTION.label;
 }
 
-/**
- * Evidence type text for register rows: omits unset controls so register rows stay scannable
- * instead of repeating "Evidence type: Not set".
- */
-export function registerEvidenceTypeLabel(type: EvidenceType | null | undefined): string | undefined {
-  return type ? evidenceTypeLabel(type) : undefined;
-}
-
 /** Whether a control belongs in the register under `filter`; every control does without one. */
 export function matchesEvidenceTypeFilter(control: EvidenceFields, filter: EvidenceTypeFilter | undefined) {
   return filter === undefined || (control.evidenceCadence ?? NOT_SET) === filter;
@@ -74,11 +65,6 @@ export function evidenceLabelParts(evidence: EvidenceFields): string[] {
     parts.push(translate("grace", { count: evidence.evidenceGraceDays, value: formatCount(evidence.evidenceGraceDays) }));
   }
   return parts;
-}
-
-/** "Recurring evidence · Every quarter · 10 days of grace", "Automated test" or "Not set". */
-export function evidenceLabel(evidence: EvidenceFields) {
-  return evidenceLabelParts(evidence).join(" · ");
 }
 
 /** The register filter in the URL; an unknown value is treated as no filter. */

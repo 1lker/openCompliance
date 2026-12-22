@@ -230,11 +230,6 @@ function decodeRecord(payload: Record<string, unknown>): OffboardingRecord {
   return payload.record;
 }
 
-export async function readOffboardingRecord(access: WorkspaceAccess, id: string,
-  signal: AbortSignal): Promise<OffboardingRecord> {
-  return decodeRecord(await send(`${path}/${encodeURIComponent(id)}`, access, { signal }));
-}
-
 export async function confirmRemoval(access: WorkspaceAccess, id: string,
   input: { itemKey: string; removedOn: string; reference: string; documentIds: string[] },
   signal: AbortSignal): Promise<OffboardingRecord> {

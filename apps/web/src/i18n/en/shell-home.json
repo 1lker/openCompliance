@@ -279,6 +279,11 @@
     "primaryNavigation": "Primary navigation",
     "more": "More",
     "navigation": "Navigation",
+    "thisPage": "This page",
+    "create": "Create",
+    "createWords": "new add create record log",
+    "changeOwner": "Change owner",
+    "startAccessReview": "Start access review",
     "goTo": "Go to",
     "currentPage": "Current page",
     "expandSidebar": "Expand sidebar",
@@ -773,7 +778,12 @@
       "hintMicrosoft": "Microsoft turns off password sign-in for SMTP by default from the end of December 2026; an administrator has to allow SMTP AUTH for this mailbox.",
       "hintSes": "Use the SMTP credentials from the SES console, not your AWS access keys."
     },
-    "accessReviewNotStarted": "Scheduled access review not started"
+    "accessReviewNotStarted": "Scheduled access review not started",
+    "auditRequestAsked": "Audit request",
+    "auditRequestsAdded": "Audit requests added",
+    "auditRequestAnswered": "Audit request answered",
+    "auditRequestReturned": "Audit answer returned",
+    "auditRequestMessage": "Audit request message"
   },
   "inbox": {
     "selectNotification": "Select a notification to read it here.",
@@ -1909,7 +1919,12 @@
     "access_review_assigned": "Access review assigned to you: {{title}}",
     "access_review_overdue": "Access review overdue: {{title}}",
     "work_digest": "Your work digest: {{title}}",
-    "access_review_not_started": "Scheduled access review did not start: {{title}}"
+    "access_review_not_started": "Scheduled access review did not start: {{title}}",
+    "audit_request_asked": "An auditor requested {{title}}",
+    "audit_requests_added": "An auditor added requests to the audit {{title}}",
+    "audit_request_answered": "Your audit request {{title}} was answered",
+    "audit_request_returned": "An auditor returned the answer to {{title}}",
+    "audit_request_message": "There is a new message on the audit request {{title}}"
   },
   "mention": {
     "control": "{{author}} mentioned you in a comment on the control {{title}}.",

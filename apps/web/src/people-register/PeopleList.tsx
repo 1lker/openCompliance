@@ -34,6 +34,7 @@ import {
   Rows,
   RowSummary,
 } from "../ui/layout";
+import { providerDisplay } from "../connectors/providerDisplay";
 import { listAudienceGroupsPage } from "../policy-acknowledgements/transport";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
@@ -77,6 +78,9 @@ const SECTIONS: Record<PeopleSection, { label: string; open: boolean }> = {
 export const sourceLabels: Record<RegisterPerson["source"], string> = {
   get member() { return translate("peopleList.workspaceMember"); },
   get hr_roster() { return translate("peopleList.hrRoster"); },
+  get google_workspace() { return providerDisplay.google_workspace.label; },
+  get okta() { return providerDisplay.okta.label; },
+  get entra() { return providerDisplay.entra.label; },
   get manual() { return translate("peopleList.addedByHand"); },
 };
 
@@ -201,6 +205,7 @@ export default function PeopleList({
       <FilterSelector
         label={t("peopleList.show")}
         isLabelHidden
+        showsRestingOption
         options={SHOW_OPTIONS}
         value={route.overdue ? "overdue" : "everyone"}
         defaultValue="everyone"
@@ -230,7 +235,7 @@ export default function PeopleList({
   const showAsked = people.some((person) => askedText(person.policies, "policy") || askedText(person.trainings, "training"));
   // A row names where a person comes from only when it is not the plain case: a member's role already says they are a
   // member, and most people are added by hand. The peek names every source.
-  const rowSource = (person: RegisterPerson) => (person.source === "hr_roster" ? sourceLabels.hr_roster : null);
+  const rowSource = (person: RegisterPerson) => (person.source === "member" || person.source === "manual" ? null : sourceLabels[person.source]);
   const showSource = people.some((person) => rowSource(person) !== null);
   const factHeaders = [
     { key: "department", label: t("peopleList.departmentOrEmail") },

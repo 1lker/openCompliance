@@ -21,28 +21,16 @@ export async function showDeactivated(page: Page): Promise<void> {
   if (await fold.count() && await fold.getAttribute("aria-expanded") !== "true") await fold.click();
 }
 
-/** The fold of the Deactivated group. */
-export function deactivatedFold(page: Page): Locator {
-  return membersSection(page).getByRole("button", { name: /^Deactivated \d+$/ });
-}
-
 type MemberRow = components["schemas"]["MemberRow"];
 type MemberStanding = components["schemas"]["MemberStanding"];
 /** A member fixture before the API adds where the member stands. */
 export type MemberFixture = Omit<MemberRow, "standing">;
-
-const standingRanks: Record<MemberStanding, number> = { needsAction: 0, active: 1, deactivated: 2 };
 
 /** Where the API says a member stands: no role is deactivated, a role with no sign-in yet (outside the example roster) needs an action. */
 export function listedMember(member: MemberFixture): MemberRow {
   const standing: MemberStanding = member.role === null ? "deactivated"
     : member.lastSignedInAt === null && !member.exampleRoster ? "needsAction" : "active";
   return { ...member, standing };
-}
-
-/** The member list's cursor after `member`, as the API writes it. */
-export function memberCursor(member: MemberFixture): string {
-  return `${standingRanks[listedMember(member).standing]}:${member.memberId}`;
 }
 
 /** The body of `GET /api/members` for these members, counted as the whole list unless `totals` says otherwise. */

@@ -84,6 +84,11 @@ const eventLabels: Record<Exclude<DeliveryEvent, keyof typeof recordLabels>, str
   get access_review_assigned() { return t("notifications.accessReviewAssigned"); },
   get access_review_overdue() { return t("notifications.accessReviewOverdue"); },
   get access_review_not_started() { return t("notifications.accessReviewNotStarted"); },
+  get audit_request_asked() { return t("notifications.auditRequestAsked"); },
+  get audit_requests_added() { return t("notifications.auditRequestsAdded"); },
+  get audit_request_answered() { return t("notifications.auditRequestAnswered"); },
+  get audit_request_returned() { return t("notifications.auditRequestReturned"); },
+  get audit_request_message() { return t("notifications.auditRequestMessage"); },
   get mention() { return t("notifications.mention"); },
   get test() { return t("notifications.testMessage"); },
 };

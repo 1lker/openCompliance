@@ -9,25 +9,19 @@ import {
   isHrRoster,
   isHrSchedule,
   isHrScope,
-  postHrAction,
-  type HrPerson,
 } from "../hr-roster/transport";
 import {
   isNullableTimestamp,
   isRecord,
   isTimestamp,
 } from "../shared/decoders";
+import { postConnectorAction } from "../connector-screen/requests";
 
 export type DeelConnection = components["schemas"]["DeelConnection"];
 export type DeelRun = components["schemas"]["DeelRun"];
-export type DeelSchedule = components["schemas"]["DeelSchedule"];
 export type DeelScope = components["schemas"]["DeelScope"];
-export type DeelAssessment = components["schemas"]["DeelAssessment"];
-export type DeelPersonResult = components["schemas"]["DeelPersonResult"];
-export type DeelMissingField = components["schemas"]["DeelMissingField"];
 export type DeelRunFailure = components["schemas"]["DeelRunFailure"];
 export type DeelJoinersAndLeavers = components["schemas"]["DeelJoinersAndLeavers"];
-export type { HrPerson };
 
 export const DEEL_PATH = "/api/connectors/deel";
 export const ROSTER_COMPLETE_RULE_ID = "deel.roster-complete";
@@ -86,7 +80,7 @@ export async function loadDeelJoinersAndLeavers(
 
 /** Starts a manual run; the connection it returns reflects the active run lease. */
 export async function runDeelCheck(access: WorkspaceAccess): Promise<DeelConnection> {
-  return decodeConnection(await postHrAction(access, `${DEEL_PATH}/runs`, {}));
+  return decodeConnection(await postConnectorAction(access, `${DEEL_PATH}/runs`, {}));
 }
 
 /** Saves the workspace's recurring schedule: on at 1 to 168 hours, or off. */
@@ -95,5 +89,5 @@ export async function scheduleDeelCheck(
   intervalHours: number,
   enabled: boolean,
 ): Promise<DeelConnection> {
-  return decodeConnection(await postHrAction(access, `${DEEL_PATH}/schedule`, { intervalHours, enabled }));
+  return decodeConnection(await postConnectorAction(access, `${DEEL_PATH}/schedule`, { intervalHours, enabled }));
 }

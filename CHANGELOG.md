@@ -7,6 +7,21 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- The command menu does things as well as finding them: it lists what the open record or page offers, such as a
+  status change, a new owner or a test run, and creates a risk, vendor, policy, incident or access review from any
+  page. Each action is the screen's own button, so it asks for the same permission, form and confirmation.
+- People can come from Google Workspace, Okta or Microsoft Entra ID. Choose the source under **People**,
+  **Source**; it then replaces the connected HR systems, so there is one source at any time. Accounts that are
+  no person are left out and can be corrected, and a suspended or deleted account is a possible leaver until
+  someone confirms it. The connectors need no new permission
+  ([People from an identity provider](docs/connectors/people-joins-setup.md#people-from-an-identity-provider)). Upgrade applies migration
+  `0584_people_sources`.
+- Security questionnaires: **Suggest answers** now matches a question to an earlier answer or a policy in force
+  that covers the same topics in other words or another language, shows which topics they share, and says when the
+  answer is in another language than the question. It leaves out an answer that does not say how often, how long,
+  how many or who when the question asks it. It runs on the server and needs no AI. With
+  [AI drafting](docs/ai-drafting.md) on, **Draft with AI** writes the remaining open answers one after another.
+  Every answer still waits for a person's approval.
 - Access reviews reach the reviewer: an open review is in their My work and work digest, they are told when it is
   assigned to them and when it is overdue, and a finished review asks the program managers who may sign it off.
   Upgrade applies migration `0579_access_review_notices`.
@@ -17,7 +32,14 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   Upgrade applies migration `0581_access_review_schedules`.
 - Access reviews are evidence: a signed-off review can be added to a control as a restricted document, with the likely
   control already chosen. A repeating review that cannot start for any reason now says so and program managers are
-  told once. Upgrade applies migration `0585_access_review_evidence`.
+  told once. Upgrade applies migration `0586_access_review_evidence`.
+- Audit requests reach the people they wait on: a request is in its owner's My work until it is answered,
+  requests nobody owns and prepared answers are in the program managers', and an answer that was sent is in the
+  auditor's. Each side is told about new requests, answers, returned answers and messages. Only a member who
+  manages the program can own a request; one that already has another owner is listed as needing an owner,
+  and what follows on it goes to the program managers. AI assistants see these requests without their titles,
+  because a sampled request's title names a person.
+  Upgrade applies migration `0585_audit_request_notices`.
 - Offboarding: a leaver's record lists the service accounts the person answered for on their end date that still
   worked then. Each stays open, and becomes overdue like any other access, until the account is revoked,
   its token expires or an administrator hands it to another member.

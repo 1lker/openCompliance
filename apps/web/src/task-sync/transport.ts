@@ -6,7 +6,6 @@ import { isRecord } from "../shared/decoders";
 
 export const TASK_SYNC_PROVIDERS = ["linear", "asana", "slack"] as const;
 export type TaskSyncProvider = (typeof TASK_SYNC_PROVIDERS)[number];
-export type TaskSyncTrackerProvider = Exclude<TaskSyncProvider, "slack">;
 
 /** One provider user mapped to one member. */
 export type TaskSyncUser = { remote: string; memberId: string };

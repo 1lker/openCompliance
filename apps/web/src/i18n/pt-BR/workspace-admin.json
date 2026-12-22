@@ -1712,7 +1712,8 @@
       "mention": "Menção",
       "ad_hoc_task": "Tarefa",
       "offboarding_overdue": "Desligamento atrasado",
-      "access_review": "Análise de acesso"
+      "access_review": "Análise de acesso",
+      "audit_request": "Solicitação de auditoria"
     },
     "scope": {
       "mine": "Meus itens",
@@ -1856,7 +1857,13 @@
     "accessReviewLeft_many": "{{value}} contas restantes",
     "accessReviewReady": "Pronta para assinar",
     "accessReviewNoSigner": "Falta outro gestor para assinar",
-    "overdueAcknowledgements": "{{value}} em atraso"
+    "overdueAcknowledgements": "{{value}} em atraso",
+    "auditRequestsUnassigned_one": "{{value}} solicitação a atribuir",
+    "auditRequestsUnassigned_other": "{{value}} solicitações a atribuir",
+    "auditRequestsUnassigned_many": "{{value}} solicitações a atribuir",
+    "auditRequestReturned": "Devolvida · {{engagement}}",
+    "auditRequestReadyToSend": "Pronta para envio · {{engagement}}",
+    "auditRequestToReview": "Resposta a revisar · {{engagement}}"
   },
   "assistants": {
     "permission": {

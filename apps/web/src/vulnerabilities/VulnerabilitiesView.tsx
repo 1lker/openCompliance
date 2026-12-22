@@ -76,7 +76,7 @@ import {
   VULNERABILITY_TIMELINESS_FILTERS,
 } from "./labels";
 import { useVulnerabilityOwnerSave } from "./ownerSave";
-import { isSectionedRegister, useVulnerabilitySections, type VulnerabilitySection } from "./sections";
+import { isSectionedRegister, useVulnerabilitySections, type VulnerabilitySection, type VulnerabilitySectionKey } from "./sections";
 import {
   buildVulnerabilityRegisterSearch,
   defaultVulnerabilitySort,
@@ -115,6 +115,7 @@ import { VulnerabilityImportDrawer } from "./VulnerabilityImportDrawer";
 import { VulnerabilityPeek } from "./VulnerabilityPeek";
 import { VulnerabilityPolicyDrawer } from "./VulnerabilityPolicyDrawer";
 import { PageUnavailable } from "../routes/ViewUnavailable";
+import { GroupMark, type GroupTone } from "../ui/layout/GroupMark";
 import { TextLink } from "../ui/layout/TextLink";
 
 function statusOptions() {
@@ -132,6 +133,11 @@ function sourceOptions() {
 function timelinessOptions() {
   return VULNERABILITY_TIMELINESS_FILTERS.map((value) => ({ value, label: timelinessLabels[value] }));
 }
+
+/** The state of each group, as the mark before its name. */
+const SECTION_TONES: Record<VulnerabilitySectionKey, GroupTone> = {
+  past_due: "danger", open: "neutral", fixed: "good", accepted: "idle", false_positive: "idle",
+};
 
 const VULNERABILITY_NOUN = {
   get one() { return translate("vulnerabilities.noun", { count: 1 }); },
@@ -651,6 +657,7 @@ export default function VulnerabilitiesView({
       { key: "deadline", ...sortHeader(currentSort, changeSort, t("deadlineProperty"), "due_asc", "due_desc") },
     ].filter(({ key }) => shownProperty(key)),
   };
+  const statusHeader = { key: "status", label: t("vulnerabilities.status") };
   const factHeaders = [
     { key: "owner", label: t("vulnerabilities.owner") },
     { key: "severity", label: t("vulnerabilities.severity") },
@@ -667,6 +674,7 @@ export default function VulnerabilitiesView({
       <RowSection
         key={section.key}
         label={section.label}
+        mark={<GroupMark tone={SECTION_TONES[section.key]} />}
         count={section.count ?? undefined}
         isOpen={openSections.some((open) => open.key === section.key)}
         onOpenChange={(isOpen) => toggleGroup(section.key, isOpen)}
@@ -680,7 +688,7 @@ export default function VulnerabilitiesView({
             idKey="id"
             columns={columnsFor(section.key === "past_due" ? undefined : section.key)}
             sortHeaders={isFirstOpen ? sortHeaders : undefined}
-            factHeaders={isFirstOpen ? factHeaders : undefined}
+            factHeaders={!isFirstOpen ? undefined : section.key === "past_due" ? [...factHeaders, statusHeader] : factHeaders}
             isOneColumnList
             plugins={tablePlugins}
             hasSelectAll={false}
@@ -822,7 +830,7 @@ export default function VulnerabilitiesView({
   ) : undefined;
 
   const addButton = (
-    <Button data-create-action="true"
+    <Button data-create-action="true" data-command-id="create-vulnerability"
       label={t("vulnerabilities.add")}
       variant="primary"
       onClick={() => setFormModal("create")}
@@ -1027,7 +1035,7 @@ export default function VulnerabilitiesView({
               idKey="id"
               columns={columns}
               sortHeaders={sortHeaders}
-              factHeaders={factHeaders}
+              factHeaders={[...factHeaders, statusHeader]}
               isOneColumnList
               plugins={tablePlugins}
               recentlySavedRowId={recentlySavedRowId}

@@ -34,6 +34,7 @@ import {
   type ActivityRecordType,
 } from "./filters";
 import { vendorReadEventLabels } from "./vendorEventLabels";
+import { parseFilename } from "../shared/download";
 
 type ActivityPage = paths["/api/workspace/activity"]["get"]["responses"][200]["content"]["application/json"];
 export type RecordKind = components["schemas"]["ActivityCommentKind"];
@@ -312,7 +313,6 @@ export const timedRosterDecisionLabels: Record<TimedRosterDecisionRecord, string
   get excluded() { return translate("excludedFromTheCheck"); },
   get removed() { return translate("removedFromTheRoster"); },
 };
-export const oktaRosterDecisionLabels = timedRosterDecisionLabels;
 export const statementExported = "applicability_statement_exported";
 export const auditStatementRead = "audit_applicability_statement_read";
 export const checkExceptionEventLabels = new Map([
@@ -1234,15 +1234,6 @@ export type DownloadedActivityExport = {
   filename: string;
   contentDigest: string | null;
 };
-
-function parseFilename(contentDisposition: string | null, fallback: string): string {
-  if (!contentDisposition) return fallback;
-  const quoted = /filename="([^"]+)"/.exec(contentDisposition);
-  if (quoted?.[1]) return quoted[1];
-  const bare = /filename=([^;\s]+)/.exec(contentDisposition);
-  if (bare?.[1]) return bare[1];
-  return fallback;
-}
 
 export async function exportActivity(
   filters: ActivityQueryFilters,

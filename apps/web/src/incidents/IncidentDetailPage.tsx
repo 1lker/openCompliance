@@ -27,9 +27,9 @@ import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
   DetailRegion,
+  DividerRows,
   type FactItem,
   Facts,
-  InlineFacts,
   InlineRow,
   ItemLines,
   MachineText,
@@ -43,6 +43,7 @@ import {
   Rows,
   TabPanel,
   TightStack,
+  TimelineEntry,
 } from "../ui/layout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
@@ -118,26 +119,21 @@ function cleanChecklistLabel(label: string): string {
 function TimelineEntryRow({ entry }: { entry: IncidentTimelineEntry }) {
   const { t } = useTranslation("incidents-actions-registers");
   return (
-    <ListItem
-      label={<Text weight="semibold">{entry.summary}</Text>}
-      description={(
-        <ItemLines>
-          <InlineFacts
-            items={[
-              <Person key="author" person={entry.author} inline />,
-              <DateText key="at" value={entry.occurredAt} withTime />,
-              TIMELINE_KIND_LABELS[entry.entryKind],
-              entry.csfFunction ? t("phase", { value: CSF_FUNCTION_LABELS[entry.csfFunction] }) : false,
-            ]}
-          />
-          {entry.redacted ? (
-            <Text color="secondary">{t("redactedForAuditReview")}</Text>
-          ) : entry.body ? (
-            <WrittenText as="p">{entry.body}</WrittenText>
-          ) : null}
-        </ItemLines>
-      )}
-    />
+    <TimelineEntry
+      title={entry.summary}
+      meta={[
+        <Person key="author" person={entry.author} inline />,
+        <DateText key="at" value={entry.occurredAt} withTime />,
+        TIMELINE_KIND_LABELS[entry.entryKind],
+        entry.csfFunction ? t("phase", { value: CSF_FUNCTION_LABELS[entry.csfFunction] }) : false,
+      ]}
+    >
+      {entry.redacted ? (
+        <Text color="secondary">{t("redactedForAuditReview")}</Text>
+      ) : entry.body ? (
+        <WrittenText as="p">{entry.body}</WrittenText>
+      ) : null}
+    </TimelineEntry>
   );
 }
 
@@ -199,9 +195,9 @@ function TimelineTab({
             : undefined}
         />
       ) : (
-        <Rows aria-label={t("incidentTimeline")}>
+        <DividerRows aria-label={t("incidentTimeline")}>
           {entries.map((entry) => <TimelineEntryRow key={entry.id} entry={entry} />)}
-        </Rows>
+        </DividerRows>
       )}
       {(pageNumber > 1 || nextBefore !== null) && (
         <Pager
@@ -1134,18 +1130,21 @@ export default function IncidentDetailPage({
       placement="page"
       items={[
         {
+          icon: "oc:factOwner",
           label: t("owner"),
           value: <Person person={incident.owner} operator={incident.ownerActive ? undefined : false} />,
         },
-        { label: t("severity"), value: <IncidentSeverityText severity={incident.severity} settings={settings} /> },
-        { label: t("detected"), value: <DateText value={incident.detectedAt} withTime /> },
+        { icon: "oc:factSeverity", label: t("severity"), value: <IncidentSeverityText severity={incident.severity} settings={settings} /> },
+        { icon: "oc:factDate", label: t("detected"), value: <DateText value={incident.detectedAt} withTime /> },
         ...(hasBreach
           ? [{
+            icon: "oc:queued" as const,
             label: t("label72HourDeadline"),
             value: <BreachClockText breach={incident.breachAssessment ?? incident.breach} />,
           }]
           : incident.affectedSystems.length > 0
             ? [{
+              icon: "oc:factSystems" as const,
               label: t("affectedSystems"),
               value: <Text>{t("systemCount", { count: incident.affectedSystems.length, length: formatCount(incident.affectedSystems.length) })}</Text>,
             }]
@@ -1299,7 +1298,7 @@ export default function IncidentDetailPage({
               transitions={[
                 ...(incident.state === "closed" ? reopenStateOptions : stateOptions)
                   .filter(({ value }) => value !== incident.state)
-                  .map(({ label, value }) => ({ label, onClick: () => openSingleFact("state", value) })),
+                  .map(({ label, value }) => ({ label, commandLabel: t("setStatusTo", { status: label }), onClick: () => openSingleFact("state", value) })),
                 ...(incident.state === "closed" ? [] : [{ label: closeLabel, onClick: () => openDrawer("close") }]),
               ]}
             />
