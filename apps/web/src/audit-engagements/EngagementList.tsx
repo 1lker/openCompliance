@@ -185,7 +185,16 @@ export function EngagementList({
   // does not fit, the register falls back to two lines by itself. An access window with no end says nothing worth a
   // place, so it is left out.
   const showsType = engagements.some((engagement) => engagementType(engagement) !== undefined);
+  const showsFollowUps = engagements.some((engagement) => reviewProgressFollowUps(engagement).length > 0);
   const showsAccessEnd = engagements.some(hasAccessEnd);
+  const factHeaders = [
+    ...(showsType ? [{ key: "type", label: auditT("auditType") }] : []),
+    { key: "period", label: auditT("period") },
+    ...(operator ? [{ key: "team", label: auditT("auditTeam") }] : []),
+    { key: "progress", label: auditT("reviewProgress") },
+    ...(showsFollowUps ? [{ key: "followUps", label: auditT("plan.followUps") }] : []),
+    ...(showsAccessEnd ? [{ key: "access", label: auditT("access") }] : []),
+  ];
   const columns: TableColumn<AuditEngagement>[] = [
     {
       key: "engagement",
@@ -198,6 +207,7 @@ export function EngagementList({
         const team = operator ? <InlineFacts items={teamFacts(engagement)} /> : undefined;
         const flagged = reviewProgressFlagged(engagement);
         const progress = <InlineFacts items={[reviewProgressPrimary(engagement), flagged]} />;
+        const followUps = reviewProgressFollowUps(engagement);
         const accessEnd = hasAccessEnd(engagement) ? <InlineFacts items={accessEndFacts(engagement)} /> : undefined;
         return (
           <RowSummary
@@ -218,9 +228,11 @@ export function EngagementList({
             // A place only for a fact some engagement of the page has, so no row carries an empty column.
             columns={[
               ...(showsType ? [{ key: "type", size: "short" as const, content: type }] : []),
-              { key: "period", size: "date", content: period },
+              // Two dates without words before them fit the rating place, which leaves the follow-ups theirs.
+              { key: "period", size: "rating", content: period },
               ...(operator ? [{ key: "team", size: "short" as const, content: team }] : []),
               { key: "progress", size: "date", content: progress },
+              ...(showsFollowUps ? [{ key: "followUps", size: "date" as const, content: <InlineFacts items={followUps} /> }] : []),
               ...(showsAccessEnd ? [{ key: "access", size: "time" as const, content: accessEnd }] : []),
             ]}
             meta={<InlineFacts items={[
@@ -229,6 +241,7 @@ export function EngagementList({
               ...(operator ? teamFacts(engagement) : []),
               reviewProgressPrimary(engagement),
               flagged,
+              ...followUps,
               ...(hasAccessEnd(engagement) ? accessEndFacts(engagement) : []),
             ]} />}
           />
@@ -270,6 +283,7 @@ export function EngagementList({
       data={engagements}
       idKey="id"
       columns={columns}
+      factHeaders={factHeaders}
       isOneColumnList
       narrowColumns={narrowColumns}
       pagination={pagination}
