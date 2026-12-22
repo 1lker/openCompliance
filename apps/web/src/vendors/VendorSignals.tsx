@@ -324,7 +324,7 @@ function SignalRows({ domain, signals }: { domain: string; signals: DomainSignal
           <InlineFacts items={signals.breaches
             ? [
               signals.breaches.length === 0 && t("breachesNone"),
-              <>{t("source")} <TextLink href={BREACH_SOURCE} isExternalLink>{BREACH_SOURCE_NAME}</TextLink></>,
+              <>{t("source")} <TextLink type="supporting" href={BREACH_SOURCE} isExternalLink>{BREACH_SOURCE_NAME}</TextLink></>,
             ]
             : [t("breachesUnread")]} />
         )}
@@ -370,10 +370,10 @@ function joinNodes(nodes: ReactNode[]): ReactNode {
 function ContactLink({ contact }: { contact: string }) {
   const lower = contact.toLowerCase();
   if (lower.startsWith("mailto:")) {
-    return <TextLink href={contact}>{contact.slice("mailto:".length)}</TextLink>;
+    return <TextLink type="supporting" href={contact}>{contact.slice("mailto:".length)}</TextLink>;
   }
   if (lower.startsWith("https://") && isHttpsLink(contact)) {
-    return <TextLink href={contact} isExternalLink>{contact}</TextLink>;
+    return <TextLink type="supporting" href={contact} isExternalLink>{contact}</TextLink>;
   }
-  return <Text as="span">{contact.replace(/^tel:/i, "")}</Text>;
+  return <Text as="span" type="supporting" color="secondary">{contact.replace(/^tel:/i, "")}</Text>;
 }
