@@ -195,8 +195,8 @@ const footerMoreLabel = (): string => commonText("dialog.otherActions");
 
 export type OverlayFooterActionsProps =
   | {
-      /** Preserve reading order at natural widths (true) or share the available row ("share"). */
-      inlinePair?: boolean | "share";
+      /** Preserve reading order at natural widths (true) or share the row on phones ("share") or at all widths ("always"). */
+      inlinePair?: boolean | "share" | "always";
       cancelAction?: ReactNode;
       secondaryActions?: ReactNode;
       primaryAction?: ReactNode;
@@ -255,7 +255,7 @@ export function OverlayFooterActions(props: OverlayFooterActionsProps) {
   const sharePair = isChildrenMode
     ? peekFooterBelowNarrow && rowBelowNarrow && isValidElement<ActionsProps>(props.children)
       && props.children.type === Actions && props.children.props.sharePair
-    : inlinePair === "share" && Boolean(props.cancelAction && props.primaryAction);
+    : Boolean(props.cancelAction && props.primaryAction) && (inlinePair === "always" ? "always" : inlinePair === "share");
   const orderedChildren = isChildrenMode ? orderFooterNodes(props.children, narrow && !rowBelowNarrow) : null;
   const fold = orderedChildren && peekFooterBelowNarrow ? foldFooterNodes(orderedChildren) : null;
   const keyedChildren = fold ? fold.kept : orderedChildren;

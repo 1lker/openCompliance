@@ -381,8 +381,55 @@ async fn a_window_too_large_at_the_smallest_size_stays_incomplete_and_only_an_op
     let start = now() - TimeDelta::days(2);
     let due = start + TimeDelta::hours(24);
     let crowded = start + TimeDelta::hours(5);
-    let test = harness(vec![crowded; 51]).await;
+    let mut merged = merges(start, 60, TimeDelta::minutes(4));
+    merged.extend([crowded; 51]);
+    let test = harness(merged).await;
     test.place(start, due).await;
+
+    // Run now splits a window over the pull request limit where GitHub says it fits and records
+    // each part, so the checkpoint advances through contiguous windows.
+    let router = crate::app(test.state.clone(), Path::new("unused"));
+    let operator = oidc_session(&test, "operator", Role::Operator, None).await;
+    let run_now = json!({
+        "workspaceId": test.workspace, "from": timestamp(start), "until": timestamp(crowded),
+    });
+    let response = router
+        .clone()
+        .oneshot(
+            Request::post("/api/connectors/github/window")
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::COOKIE, operator)
+                .body(Body::from(run_now.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let result: Value = serde_json::from_slice(
+        &axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        (&result["status"], &result["captured"]),
+        (&json!("complete"), &json!(60))
+    );
+    assert_eq!(test.checkpoint().await, Some(crowded));
+    let parts: Vec<(DateTime<Utc>, DateTime<Utc>, i64)> = sqlx::query_as(
+        "SELECT window_from, window_until, captured FROM github_collection_runs
+         WHERE workspace_id = $1 AND failure IS NULL ORDER BY id",
+    )
+    .bind(&test.workspace)
+    .fetch_all(&test.pool)
+    .await
+    .unwrap();
+    assert!(parts.len() > 1, "{parts:?}");
+    assert_eq!(parts[0].0, start);
+    assert_eq!(parts.last().unwrap().1, crowded);
+    assert!(parts.windows(2).all(|pair| pair[0].1 == pair[1].0));
+    assert_eq!(parts.iter().map(|part| part.2).sum::<i64>(), 60);
 
     assert!(run_once(&test.state, &settings()).await.unwrap());
     let history = test.history().await;
@@ -390,16 +437,15 @@ async fn a_window_too_large_at_the_smallest_size_stays_incomplete_and_only_an_op
     assert!(!run.complete);
     assert_eq!(run.result, Outcome::InsufficientEvidence);
     assert_eq!(run.reason.as_deref(), Some("source_window_limit"));
-    // Every split before the crowded second completed; the one holding it cannot split further.
+    // The run starts at the checkpoint Run now reached; the crowded second cannot split further.
     let reached = test.checkpoint().await.unwrap();
     assert!(reached <= crowded && crowded - reached < TimeDelta::seconds(2));
-    assert_eq!(test.captures().await, 0);
+    assert_eq!(test.captures().await, 60);
     assert_eq!(
         history.coverage.unwrap().last_incomplete_reason.as_deref(),
         Some("source_window_limit")
     );
 
-    let router = crate::app(test.state.clone(), Path::new("unused"));
     let check = "reviewer-grant-check";
     sqlx::query(
         "INSERT INTO checks (workspace_id, id, title, description, repository, checked_at, status, rule)

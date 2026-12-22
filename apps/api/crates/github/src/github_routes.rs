@@ -26,16 +26,20 @@ use crate::{
     github_approval::Outcome,
     github_inventory::{self, Gate, reload_unreadable_key},
     github_repositories::{self, SelectedRepository},
+    github_schedule::PREPARE_TIMEOUT,
     github_store,
     github_transport::{
         AppCredentials, CaptureError, GitHubTransport, InstalledRepository, Repository,
         SourceError, WindowCaptures, WindowSource,
     },
-    github_window_store::{self, CollectionWindow, WindowOutcome, WindowStoreError},
+    github_window_store::{self, CollectionWindow, WindowStoreError},
     validation,
 };
 
 pub mod coverage;
+mod window_parts;
+
+use window_parts::{WindowParts, WindowSummary};
 
 /// Where the bootstrap private key was read from: the setting's name, never its value.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -228,7 +232,7 @@ impl Connection {
 
     pub(crate) async fn capture_window(
         &self,
-        source: WindowSource,
+        source: &WindowSource,
         from: DateTime<Utc>,
         until: DateTime<Utc>,
     ) -> Result<WindowCaptures, SourceError> {
@@ -1249,7 +1253,7 @@ pub async fn capture_window(
     } else {
         None
     };
-    let prepared = tokio::time::timeout(Duration::from_secs(30), async {
+    let prepared = tokio::time::timeout(PREPARE_TIMEOUT, async {
         match &target {
             Target::Bootstrap => connection.prepare_window().await,
             Target::Selected(selected) => connection.prepare_selected(selected.id).await,
@@ -1283,13 +1287,23 @@ pub async fn capture_window(
             return Err(failure);
         }
     };
-    let full_name = prepared.full_name().to_owned();
     if backfill
         .as_ref()
         .is_some_and(|run| prepared.repository_id != run.repository_id)
     {
         return Err(errors::conflict(ErrorCode::BackfillScopeChanged));
     }
+    let Some((owner, name)) = prepared.full_name().split_once('/') else {
+        github_inventory::record_health(
+            &mut tx,
+            &member.workspace_id,
+            github_inventory::source_health(SourceError::InvalidResponse),
+        )
+        .await
+        .map_err(errors::database_unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
+        return Err(source_error(SourceError::InvalidResponse));
+    };
     let window = CollectionWindow {
         range: payload.from..payload.until,
         first_start: backfill.map(|run| run.window_from),
@@ -1303,68 +1317,26 @@ pub async fn capture_window(
     )
     .await
     {
-        Ok(Some(replay)) => return finish_window(tx, &member, replay).await,
+        Ok(Some(replay)) => return finish_window(tx, &member, replay.into()).await,
         Ok(None) => tx.commit().await.map_err(errors::database_unavailable)?,
         Err(error) => return window_error(error),
     }
 
-    let result = tokio::time::timeout(
-        Duration::from_secs(90),
-        connection.capture_window(prepared, payload.from, payload.until),
+    window_parts::collect(
+        WindowParts {
+            state: &state,
+            headers: &headers,
+            member: &member,
+            connection,
+            target: &target,
+            source: &prepared,
+            repository: Repository { owner, name },
+            first_start: window.first_start,
+        },
+        payload.from,
+        payload.until,
     )
     .await
-    .map_err(|_| None)
-    .and_then(|result| result.map_err(Some));
-    let mut tx = state
-        .pool
-        .begin()
-        .await
-        .map_err(errors::database_unavailable)?;
-    access::require_same_member(&mut tx, &state, &headers, &member).await?;
-    require_collecting(&mut tx, connection, &target).await?;
-    let result = match result {
-        Ok(result) => result,
-        Err(error) => {
-            let (change, failure) = match error {
-                Some(error) => (github_inventory::source_health(error), source_error(error)),
-                None => (
-                    github_inventory::timeout_health(),
-                    AppError::bad_gateway(ErrorCode::SourceTimeout),
-                ),
-            };
-            github_inventory::record_health(&mut tx, &member.workspace_id, change)
-                .await
-                .map_err(errors::database_unavailable)?;
-            tx.commit().await.map_err(errors::database_unavailable)?;
-            return Err(failure);
-        }
-    };
-    let Some((owner, name)) = full_name.split_once('/') else {
-        github_inventory::record_health(
-            &mut tx,
-            &member.workspace_id,
-            github_inventory::source_health(SourceError::InvalidResponse),
-        )
-        .await
-        .map_err(errors::database_unavailable)?;
-        tx.commit().await.map_err(errors::database_unavailable)?;
-        return Err(source_error(SourceError::InvalidResponse));
-    };
-    let repository = Repository { owner, name };
-    let outcome = github_window_store::record(
-        &mut tx,
-        state.evidence_store.as_ref(),
-        &member.workspace_id,
-        installation_id,
-        &repository,
-        window,
-        result,
-    )
-    .await;
-    match outcome {
-        Ok(outcome) => finish_window(tx, &member, outcome).await,
-        Err(error) => window_error(error),
-    }
 }
 
 struct BackfillScope {
@@ -1423,9 +1395,9 @@ fn window_error(error: WindowStoreError) -> Result<WindowReply, AppError> {
 async fn finish_window(
     mut tx: Transaction<'_, Postgres>,
     member: &Member,
-    outcome: WindowOutcome,
+    outcome: WindowSummary,
 ) -> Result<WindowReply, AppError> {
-    let reason = outcome.failure.map(|error| source_status(error).1);
+    let reason = outcome.reason;
     let mut health_change = github_inventory::run_health(outcome.complete, reason);
     if !outcome.complete && outcome.captured > 0 && health_change.state == HealthState::Revoked {
         health_change.state = HealthState::Degraded;

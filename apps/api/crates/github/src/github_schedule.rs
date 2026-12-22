@@ -38,7 +38,7 @@ use crate::{
 };
 
 pub(crate) const PREPARE_TIMEOUT: Duration = Duration::from_secs(30);
-const CAPTURE_TIMEOUT: Duration = Duration::from_secs(90);
+pub(crate) const CAPTURE_TIMEOUT: Duration = Duration::from_secs(90);
 /// An explicit schedule choice, including turning collection off.
 pub(crate) const SCHEDULE_CONFIGURED: &str = "github_schedule_configured";
 /// Why a job recorded no window for a repository marked out of scope while it ran.
@@ -657,7 +657,7 @@ async fn collect(
     let full_name = prepared.full_name().to_owned();
     tokio::time::timeout(
         CAPTURE_TIMEOUT,
-        connection.capture_window(prepared, from, until),
+        connection.capture_window(&prepared, from, until),
     )
     .await
     .map_err(|_| "source_timeout")?

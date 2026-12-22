@@ -1,5 +1,6 @@
 import { Text } from "@astryxdesign/core/Text";
 import { useId, type ReactNode, type Ref } from "react";
+import { DateText } from "../DateText";
 import { TabCount } from "../layout/TabCount";
 import { DescriptionTip, isTipDescription, visibleDescription } from "../DescriptionTip";
 import "../overlay/panel.css";
@@ -53,4 +54,20 @@ export function FormSection({ title, count, description, isDescriptionShown = fa
  */
 export function FieldPair({ children }: { children?: ReactNode }) {
   return <div className="oc-field-pair">{children}</div>;
+}
+
+/** Keep paired calendar controls aligned even outside a drawer's section container. */
+export function DateFieldPair({ children }: { children: ReactNode }) {
+  return <div className="oc-date-pair"><FieldPair>{children}</FieldPair></div>;
+}
+
+/** A recorded instant in place of an editable date, with an optional way back to calendar entry. */
+export function FixedDateField({ label, value, action }: { label: string; value: string; action?: ReactNode }) {
+  return (
+    <div className="oc-fixed-date">
+      <Text type="label">{label}</Text>
+      <Text><DateText value={value} withTime /></Text>
+      {action}
+    </div>
+  );
 }

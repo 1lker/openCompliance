@@ -363,7 +363,7 @@ impl GitHubTransport {
 
     pub(crate) async fn capture_window(
         &self,
-        source: WindowSource,
+        source: &WindowSource,
         repository: Repository<'_>,
         from: DateTime<Utc>,
         until: DateTime<Utc>,
@@ -388,10 +388,10 @@ impl GitHubTransport {
     }
 
     /// Captures a window of the repository the source was prepared for, under the name GitHub
-    /// reported for its ID.
+    /// reported for its ID. One prepared source reads every part of a split window.
     pub async fn capture_prepared_window(
         &self,
-        source: WindowSource,
+        source: &WindowSource,
         from: DateTime<Utc>,
         until: DateTime<Utc>,
     ) -> Result<WindowCaptures, SourceError> {
