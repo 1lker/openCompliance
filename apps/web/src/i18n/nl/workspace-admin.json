@@ -1680,7 +1680,12 @@
       "ad_hoc_task": "Taak",
       "offboarding_overdue": "Achterstallige uitdiensttreding",
       "access_review": "Toegangsbeoordeling",
-      "audit_request": "Auditverzoek"
+      "audit_request": "Auditverzoek",
+      "evidence_review": "Te beoordelen bewijs",
+      "change_approval": "Goedkeuring van wijziging",
+      "vulnerability_decision": "Besluit over kwetsbaarheid",
+      "risk_treatment_item": "Risicobehandeling",
+      "policy_review": "Beleidsbeoordeling"
     },
     "scope": {
       "mine": "Van mij",
@@ -1852,7 +1857,9 @@
       "report": "1 bevinding wacht op uw rapport.",
       "latestReport": "Laatste rapport",
       "scope": "Reikwijdte: {{text}}"
-    }
+    },
+    "vulnerabilityAcceptance": "Voorgestelde risicoacceptatie",
+    "vulnerabilityFalsePositive": "Voorgestelde fout-positieve melding"
   },
   "assistants": {
     "permission": {

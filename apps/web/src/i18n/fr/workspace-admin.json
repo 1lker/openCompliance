@@ -1713,7 +1713,12 @@
       "ad_hoc_task": "Tâche",
       "offboarding_overdue": "Procédure de départ en retard",
       "access_review": "Revue des accès",
-      "audit_request": "Demande d’audit"
+      "audit_request": "Demande d’audit",
+      "evidence_review": "Preuve à examiner",
+      "change_approval": "Approbation de changement",
+      "vulnerability_decision": "Décision sur une vulnérabilité",
+      "risk_treatment_item": "Traitement du risque",
+      "policy_review": "Revue de politique"
     },
     "scope": {
       "mine": "Mon travail",
@@ -1892,7 +1897,9 @@
       "report": "1 constat attend votre rapport.",
       "latestReport": "Dernier rapport",
       "scope": "Périmètre : {{text}}"
-    }
+    },
+    "vulnerabilityAcceptance": "Acceptation du risque proposée",
+    "vulnerabilityFalsePositive": "Faux positif proposé"
   },
   "assistants": {
     "permission": {

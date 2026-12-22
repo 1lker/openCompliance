@@ -154,6 +154,14 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   administrator whose role cannot open any check is no longer told about failed checks. An auditor invited before
   their access starts is told the date it opens, without the audit's name.
   Upgrade applies migration `0589_notification_no_access`.
+  delivery log says "The member can no longer open it" for one that was held back. An administrator who does not
+  manage the program is no longer told about failed checks, which they cannot open. An auditor invited before their
+  access starts is told the date it opens, without the audit's name.
+  Upgrade applies migration `0588_notification_no_access`.
+  notice. Settings already listed these notices, but nothing sent them.
+- My work lists what it left out: evidence submitted for review, changes waiting for an approver, proposed
+  acceptances and false positives of vulnerabilities, unfinished actions of a risk's treatment plan, and policies
+  whose periodic review is due. Each reaches only the people who can act on it.
 - Offboarding: a leaver's record lists the service accounts the person answered for on their end date that still
   worked then. Each stays open, and becomes overdue like any other access, until the account is revoked,
   its token expires or an administrator hands it to another member.

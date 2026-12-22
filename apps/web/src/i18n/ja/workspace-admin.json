@@ -1680,7 +1680,12 @@
       "ad_hoc_task": "タスク",
       "offboarding_overdue": "期限を過ぎた退職手続き",
       "access_review": "アクセス権レビュー",
-      "audit_request": "監査依頼"
+      "audit_request": "監査依頼",
+      "evidence_review": "レビュー待ちの証跡",
+      "change_approval": "変更の承認",
+      "vulnerability_decision": "脆弱性の判断",
+      "risk_treatment_item": "リスク対応",
+      "policy_review": "ポリシーのレビュー"
     },
     "scope": {
       "mine": "自分のみ",
@@ -1852,7 +1857,9 @@
       "report": "報告待ちの指摘が1件あります。",
       "latestReport": "最新の報告",
       "scope": "範囲：{{text}}"
-    }
+    },
+    "vulnerabilityAcceptance": "リスク受容の提案",
+    "vulnerabilityFalsePositive": "誤検知の提案"
   },
   "assistants": {
     "permission": {

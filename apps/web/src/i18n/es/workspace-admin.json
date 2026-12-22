@@ -1713,7 +1713,12 @@
       "ad_hoc_task": "Tarea",
       "offboarding_overdue": "Baja vencida",
       "access_review": "Revisión de accesos",
-      "audit_request": "Solicitud de auditoría"
+      "audit_request": "Solicitud de auditoría",
+      "evidence_review": "Evidencia por revisar",
+      "change_approval": "Aprobación de cambio",
+      "vulnerability_decision": "Decisión sobre vulnerabilidad",
+      "risk_treatment_item": "Tratamiento de riesgo",
+      "policy_review": "Revisión de política"
     },
     "scope": {
       "mine": "Lo mío",
@@ -1892,7 +1897,9 @@
       "report": "1 hallazgo espera su informe.",
       "latestReport": "Último informe",
       "scope": "Alcance: {{text}}"
-    }
+    },
+    "vulnerabilityAcceptance": "Aceptación de riesgo propuesta",
+    "vulnerabilityFalsePositive": "Falso positivo propuesto"
   },
   "assistants": {
     "permission": {

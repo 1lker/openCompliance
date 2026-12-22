@@ -1713,7 +1713,12 @@
       "ad_hoc_task": "Attività",
       "offboarding_overdue": "Uscita in ritardo",
       "access_review": "Riesame degli accessi",
-      "audit_request": "Richiesta di audit"
+      "audit_request": "Richiesta di audit",
+      "evidence_review": "Evidenza da esaminare",
+      "change_approval": "Approvazione della modifica",
+      "vulnerability_decision": "Decisione sulla vulnerabilità",
+      "risk_treatment_item": "Trattamento del rischio",
+      "policy_review": "Revisione della policy"
     },
     "scope": {
       "mine": "Personale",
@@ -1892,7 +1897,9 @@
       "report": "1 rilievo attende il tuo rapporto.",
       "latestReport": "Ultimo rapporto",
       "scope": "Ambito: {{text}}"
-    }
+    },
+    "vulnerabilityAcceptance": "Accettazione del rischio proposta",
+    "vulnerabilityFalsePositive": "Falso positivo proposto"
   },
   "assistants": {
     "permission": {

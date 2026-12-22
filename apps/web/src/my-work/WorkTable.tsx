@@ -245,6 +245,7 @@ function ownerFact(item: WorkItem): string {
  */
 const WRITTEN_DETAIL_KINDS: ReadonlySet<WorkKind> = new Set<WorkKind>([
   "evidence_request",
+  "evidence_review",
   "review_follow_up",
   "exception_decision",
   "finding",

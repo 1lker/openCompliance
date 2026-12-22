@@ -1680,7 +1680,12 @@
       "ad_hoc_task": "Aufgabe",
       "offboarding_overdue": "Überfälliges Offboarding",
       "access_review": "Zugriffsüberprüfung",
-      "audit_request": "Prüfungsanfrage"
+      "audit_request": "Prüfungsanfrage",
+      "evidence_review": "Zu prüfender Nachweis",
+      "change_approval": "Änderungsfreigabe",
+      "vulnerability_decision": "Entscheidung zu Schwachstelle",
+      "risk_treatment_item": "Risikobehandlung",
+      "policy_review": "Richtlinienprüfung"
     },
     "scope": {
       "mine": "Meine",
@@ -1852,7 +1857,9 @@
       "report": "1 Befund wartet auf Ihren Bericht.",
       "latestReport": "Neuester Bericht",
       "scope": "Umfang: {{text}}"
-    }
+    },
+    "vulnerabilityAcceptance": "Vorgeschlagene Risikoakzeptanz",
+    "vulnerabilityFalsePositive": "Vorgeschlagener Fehlalarm"
   },
   "assistants": {
     "permission": {

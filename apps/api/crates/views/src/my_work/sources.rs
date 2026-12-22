@@ -9,6 +9,7 @@ mod control_reviews;
 mod engagement_follow_ups;
 mod engagements;
 mod evidence_requests;
+mod evidence_reviews;
 pub(super) mod exception_decisions;
 mod expired_exceptions;
 mod findings;
@@ -18,11 +19,13 @@ mod offboarding;
 mod policy_acknowledgement_follow_ups;
 mod policy_acknowledgements;
 mod policy_approvals;
+mod policy_reviews;
 mod remediation_tasks;
 pub(super) mod review_follow_ups;
 mod risk_acceptances;
 pub(super) mod setup;
 mod trainings;
+mod treatment_items;
 mod vendor_agreements;
 mod vendor_certificates;
 mod vendor_reviews;
@@ -90,4 +93,10 @@ pub const SOURCES: &[&Source] = &[
     &audit_requests::UNASSIGNED,
     &audit_requests::SENDS,
     &audit_requests::DECISIONS,
+    &evidence_reviews::SOURCE,
+    &change_records::APPROVALS,
+    &vulnerabilities::ACCEPTANCE_DECISIONS,
+    &vulnerabilities::FALSE_POSITIVE_DECISIONS,
+    &treatment_items::SOURCE,
+    &policy_reviews::SOURCE,
 ];

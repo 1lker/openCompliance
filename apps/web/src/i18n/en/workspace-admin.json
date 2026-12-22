@@ -1680,7 +1680,12 @@
       "ad_hoc_task": "Task",
       "offboarding_overdue": "Overdue offboarding",
       "access_review": "Access review",
-      "audit_request": "Audit request"
+      "audit_request": "Audit request",
+      "evidence_review": "Evidence to review",
+      "change_approval": "Change approval",
+      "vulnerability_decision": "Vulnerability decision",
+      "risk_treatment_item": "Risk treatment",
+      "policy_review": "Policy review"
     },
     "scope": {
       "mine": "Mine",
@@ -1852,7 +1857,9 @@
       "report": "1 finding is waiting for your report.",
       "latestReport": "Latest report",
       "scope": "Scope: {{text}}"
-    }
+    },
+    "vulnerabilityAcceptance": "Proposed risk acceptance",
+    "vulnerabilityFalsePositive": "Proposed false positive"
   },
   "assistants": {
     "permission": {

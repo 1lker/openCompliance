@@ -105,6 +105,12 @@ const workActions: readonly WorkAction[] = [
   "answer_audit_request",
   "send_audit_answer",
   "decide_audit_answer",
+  "review_evidence",
+  "approve_change",
+  "decide_vulnerability_acceptance",
+  "confirm_false_positive",
+  "open_risk_treatment",
+  "record_policy_review",
 ];
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 const datedGroups: readonly WorkGroupKey[] = ["overdue", "dueToday", "dueSoon", "upcoming"];
@@ -165,6 +171,11 @@ export const allWorkKinds: readonly WorkKind[] = [
   "offboarding_overdue",
   "access_review",
   "audit_request",
+  "evidence_review",
+  "change_approval",
+  "vulnerability_decision",
+  "risk_treatment_item",
+  "policy_review",
 ];
 const workKinds = allWorkKinds;
 
@@ -719,6 +730,17 @@ export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
       return peopleHref({ tab: "leavers", peek: item.id });
     case "access_review":
       return accessReviewsHref({ reviewId: item.id });
+    case "evidence_review":
+      return item.parentId ? evidenceRequestHref(item.parentId, item.id) : views.controls.href;
+    case "change_approval":
+      return changeRecordHref(item.id);
+    case "vulnerability_decision":
+      return item.parentId ? vulnerabilityFullRecordHref(item.parentId) : views.vulnerabilities.href;
+    // The treatment plan is on the risk's first tab.
+    case "risk_treatment_item":
+      return item.parentId ? riskRecordHref(item.parentId) : views["risk-register"].href;
+    case "policy_review":
+      return workspaceHref("policies", { policy: item.id });
     // Requests without an owner are one row for their engagement, which opens the list they are shared out from.
     case "audit_request":
       return item.parentId

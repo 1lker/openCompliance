@@ -86,10 +86,20 @@ pub enum WorkKind {
     AccessReview,
     /// Something an auditor asked for, waiting for its owner, its sender or the auditor.
     AuditRequest,
+    /// Evidence submitted for a request, waiting for its review.
+    EvidenceReview,
+    /// A change waiting for an approver.
+    ChangeApproval,
+    /// A proposed acceptance or false positive of a vulnerability, waiting for a second person.
+    VulnerabilityDecision,
+    /// An unfinished action of a risk's treatment plan.
+    RiskTreatmentItem,
+    /// The periodic review of a policy in force.
+    PolicyReview,
 }
 
 impl WorkKind {
-    const ALL: [Self; 41] = [
+    const ALL: [Self; 46] = [
         Self::ControlReview,
         Self::EvidenceRequest,
         Self::RemediationTask,
@@ -131,6 +141,11 @@ impl WorkKind {
         Self::OffboardingOverdue,
         Self::AccessReview,
         Self::AuditRequest,
+        Self::EvidenceReview,
+        Self::ChangeApproval,
+        Self::VulnerabilityDecision,
+        Self::RiskTreatmentItem,
+        Self::PolicyReview,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -176,6 +191,11 @@ impl WorkKind {
             Self::OffboardingOverdue => "offboarding_overdue",
             Self::AccessReview => "access_review",
             Self::AuditRequest => "audit_request",
+            Self::EvidenceReview => "evidence_review",
+            Self::ChangeApproval => "change_approval",
+            Self::VulnerabilityDecision => "vulnerability_decision",
+            Self::RiskTreatmentItem => "risk_treatment_item",
+            Self::PolicyReview => "policy_review",
         }
     }
 
@@ -252,6 +272,12 @@ pub(crate) enum WorkAction {
     SendAuditAnswer,
     /// Accept or return the organization's answer to an audit request.
     DecideAuditAnswer,
+    ReviewEvidence,
+    ApproveChange,
+    DecideVulnerabilityAcceptance,
+    ConfirmFalsePositive,
+    OpenRiskTreatment,
+    RecordPolicyReview,
 }
 
 impl WorkAction {
@@ -298,6 +324,12 @@ impl WorkAction {
             Self::AnswerAuditRequest => "answer_audit_request",
             Self::SendAuditAnswer => "send_audit_answer",
             Self::DecideAuditAnswer => "decide_audit_answer",
+            Self::ReviewEvidence => "review_evidence",
+            Self::ApproveChange => "approve_change",
+            Self::DecideVulnerabilityAcceptance => "decide_vulnerability_acceptance",
+            Self::ConfirmFalsePositive => "confirm_false_positive",
+            Self::OpenRiskTreatment => "open_risk_treatment",
+            Self::RecordPolicyReview => "record_policy_review",
         }
     }
 }
