@@ -6,6 +6,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
+import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import type { ApiError, WorkspaceAccess } from "../api";
@@ -100,7 +101,7 @@ function RowDate({ asset, inColumn = false }: { asset: Asset; inColumn?: boolean
     const review = <Trans ns="incidents-actions-registers" i18nKey="review" components={{ date: <DateText value={asset.reviewDueOn} /> }} />;
     if (!asset.reviewOverdue) return review;
     // The column is named "Last seen", so a late review says that it is a review.
-    if (inColumn) return <TightStack><StatusMark form="failure" label={translate("scheduleOverdue")} size="supporting" /><span>{review}</span></TightStack>;
+    if (inColumn) return <TightStack><StatusMark form="failure" label={translate("scheduleOverdue")} size="supporting" /><Text type="supporting" color="secondary">{review}</Text></TightStack>;
     return <DueText date={asset.reviewDueOn} state="overdue" size="supporting" />;
   }
   if (inColumn) return <DateText value={asset.lastSeenAt} />;
