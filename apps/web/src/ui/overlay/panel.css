@@ -1,11 +1,11 @@
 /*
  * The side panel: every `FormDrawer`, `PeekPanel` and `InfoDrawer` is one surface with three fixed zones.
  *
- * - a header bar with a permanent hairline under it: the title at the heading-3 step, the status and reference line
- *   under it, icon actions at the end;
+ * - a header bar: the title at the heading-2 step of a panel (20 px), the status and reference line under it, icon
+ *   actions at the end. A hairline shows under it only once the body has scrolled (`useScrollEdges`);
  * - a body whose sections stand on the panel itself, told apart by space and a 16 px heading: no card, no band and no
  *   line between them (product owner, 22 Dec 2026);
- * - a footer bar with a permanent hairline above it and 16 px block padding.
+ * - a footer bar with 16 px block padding and a hairline above it only while more of the body is below.
  *
  * Every value is a theme token.
  */
@@ -13,6 +13,8 @@
 .oc-panel {
   --oc-panel-inset: var(--spacing-4);
   --oc-panel-gap: var(--spacing-8);
+  --oc-panel-title-size: 1.25rem;
+  --oc-panel-title-leading: 1.4;
   border-inline-start: var(--border-width) solid var(--color-border);
 }
 
@@ -26,7 +28,7 @@
 /* ── Header bar ── */
 
 .oc-panel .astryx-layout-header {
-  border-block-end: var(--border-width) solid var(--color-border);
+  border-block-end: 0;
   background-color: var(--color-background-surface);
 }
 
@@ -44,9 +46,10 @@
 }
 
 .oc-panel :is(.astryx-drawer-header, .oc-peek-header-title) :is(h1, h2) {
-  font-size: var(--text-heading-3-size);
-  line-height: var(--text-heading-3-leading);
-  font-weight: var(--text-heading-3-weight);
+  font-size: var(--oc-panel-title-size);
+  line-height: var(--oc-panel-title-leading);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: -0.015em;
   overflow-wrap: anywhere;
 }
 
@@ -57,7 +60,7 @@
 
 /* The title's first line stays centred on the 32 px icon buttons beside it. */
 .oc-panel .astryx-drawer-header.astryx-drawer-header {
-  --_drawer-header-title-offset: calc((var(--spacing-8) - var(--text-heading-3-size) * var(--text-heading-3-leading)) / 2);
+  --_drawer-header-title-offset: calc((var(--spacing-8) - var(--oc-panel-title-size) * var(--oc-panel-title-leading)) / 2);
   align-items: flex-start;
   margin-block: 0;
 }
@@ -68,7 +71,7 @@
 
 @media (width < 40rem), (pointer: coarse) {
   .oc-panel .astryx-drawer-header.astryx-drawer-header {
-    --_drawer-header-title-offset: calc((var(--spacing-11) - var(--text-heading-3-size) * var(--text-heading-3-leading)) / 2);
+    --_drawer-header-title-offset: calc((var(--spacing-11) - var(--oc-panel-title-size) * var(--oc-panel-title-leading)) / 2);
   }
 }
 
@@ -115,6 +118,8 @@
 .oc-panel .astryx-layout-content.oc-overlay-body {
   padding: var(--spacing-6) var(--oc-panel-inset);
   border: 0;
+  /* The scroll edges (`useScrollEdges`, ui.css): there from the start, coloured only while content runs under a bar. */
+  border-block: 1px solid transparent;
   background-color: var(--color-background-surface);
 }
 
@@ -352,10 +357,19 @@
   max-inline-size: none;
 }
 
+/* Content runs on under the header or behind the footer. */
+.oc-panel .astryx-layout-content.oc-overlay-body[data-oc-scrolled="true"] {
+  border-block-start-color: var(--color-border);
+}
+
+.oc-panel .astryx-layout-content.oc-overlay-body[data-oc-more="true"] {
+  border-block-end-color: var(--color-border);
+}
+
 /* ── Footer bar ── */
 
 .oc-panel .astryx-layout-footer {
-  border-block-start: var(--border-width) solid var(--color-border);
+  border-block-start: 0;
   background-color: var(--color-background-surface);
 }
 

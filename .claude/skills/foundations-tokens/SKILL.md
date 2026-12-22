@@ -73,7 +73,7 @@ scale), "Shared components". Code: `apps/web/src/appearance.tsx` (`foundationTok
 
 - Buttons, links and tabs: 1 px solid accent outline at a 1 px offset (`--focus-outline-width`, `--focus-outline-offset`;
   Linear, 18 Dec 2026), `:focus-visible` only.
-- Fields: a 1 px ring-colour border plus a 3 px halo at 30% (`ui/forms/fields.css`).
+- Fields: a 1 px accent border plus a 3 px accent halo at 22% (`ui/forms/fields.css`).
 - Elements focused by script for announcement (`tabIndex={-1}`) draw no ring.
 
 ## Spacing and width
