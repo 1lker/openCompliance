@@ -7,6 +7,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- Open a Linear or Jira ticket from a failed test: **Open ticket** shows the text with what fails and how to fix it,
+  and sends it only after you have read and confirmed it. The test keeps the ticket's link and shows its status, and
+  passes only when a new collection shows the fix. An administrator connects one team or project, with its own key,
+  under **Connectors**, **Task sync**, **Tickets**
+  ([Open a ticket from a failed test](docs/task-sync.md#open-a-ticket-from-a-failed-test)). Upgrade applies migration
+  `0593_test_tickets`.
 - Backups work again on a server where retention or an erasure has deleted an uploaded file: the backup script no
   longer expects the deleted file. It now also checks that training materials, redacted copies and signed files are
   in the backup.
