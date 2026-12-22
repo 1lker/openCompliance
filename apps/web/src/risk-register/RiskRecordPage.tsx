@@ -24,12 +24,14 @@ import {
   RequirementCode,
   useTabPanelIds,
 } from "../ui/layout";
+import { WrittenText } from "../ui/WrittenText";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { lacksViewCapability, reachesSection } from "../workspace-session/capabilities";
 import RiskAcceptanceSection from "./RiskAcceptanceSection";
 import RiskDetails from "./RiskDetails";
 import RiskExceptions from "./RiskExceptions";
 import RiskHistory from "./RiskHistory";
+import { RiskOutcome } from "./RiskOutcome";
 import { RiskRatingFact } from "./RiskRatingFact";
 import RiskVendorFindings from "./RiskVendorFindings";
 import { riskListHref, type RiskList, type RiskTab } from "./route";
@@ -41,9 +43,9 @@ import type { AcceptanceHost } from "./useRiskAcceptance";
 import { RecordNotFound } from "../ui/states";
 
 /**
- * Full record page for a risk (DESIGN.md pattern 1; Astryx detail-page / table-page frame):
- * Capped 960 column → Breadcrumbs + PageHeader → frameless multi-column Facts of 5 facts →
- * TabList (Treatment controls, Exceptions, Acceptance, Details, History, Comments) → active tab section.
+ * Full record page for a risk (DESIGN.md pattern 1, "Register list and record detail"): what the assessment came to and
+ * what still waits lead the Overview tab, then the plan, the controls and the findings behind it. The owner, the two
+ * ratings and the treatment stand beside every tab.
  */
 export type RiskRecordRefreshFailure = {
   loadedAt?: number;
@@ -137,7 +139,7 @@ export default function RiskRecordPage({
       );
     }
     return (
-      <PageSkeleton kind="record" label={t("risks.loadingRisk")} hasSummary breadcrumbs={crumbs(t("risks.loading"))} overlays={overlays} />
+      <PageSkeleton kind="record" label={t("risks.loadingRisk")} hasOutcome hasTabs breadcrumbs={crumbs(t("risks.loading"))} overlays={overlays} />
     );
   }
 
@@ -160,7 +162,7 @@ export default function RiskRecordPage({
 
   const tabs = (
     <TabList role="tablist" value={activeTab} onChange={(value) => onTab(value as RiskTab)} aria-label={t("risks.sections")}>
-      <Tab id={tabId("controls")} panelId={panelId("controls")} value="controls" label={t("risks.treatmentControls")} endContent={<TabCount value={risk.treatmentControlCount} />} />
+      <Tab id={tabId("controls")} panelId={panelId("controls")} value="controls" label={t("risks.overview")} />
       {hasExceptionsTab && (
         <Tab
           id={tabId("exceptions")}
@@ -239,7 +241,7 @@ export default function RiskRecordPage({
       type="record"
       breadcrumbs={crumbs(risk.title)}
       title={risk.title}
-      summary={risk.riskStatement}
+      summary={activeTab === "controls" ? undefined : risk.riskStatement}
       headingRef={heading}
       status={!canTransition && <RiskStatusCell risk={risk} />}
       primaryAction={(
@@ -272,10 +274,23 @@ export default function RiskRecordPage({
         />
       ) : undefined}
       facts={facts}
+      plainFacts
+      leadFacts={[t("risks.owner"), t("risks.treatment")]}
       overlays={overlays}
     >
       {activeTab === "controls" && (
         <>
+          <RiskOutcome risk={risk} />
+          <Region title={t("risks.statement")}>
+            <WrittenText as="p">{risk.riskStatement}</WrittenText>
+          </Region>
+          <TreatmentItemsSection
+            key={`items:${risk.id}`}
+            access={access}
+            risk={risk}
+            onAccessError={onAccessError}
+            onPeekControl={onPeekControl}
+          />
           <TreatmentControls
             key={treatmentPin}
             access={access}
@@ -286,13 +301,7 @@ export default function RiskRecordPage({
             onReloadRisk={(signal) => onReloadRisk(risk, signal)}
             onPeekControl={onPeekControl}
           />
-          <TreatmentItemsSection
-            key={`items:${risk.id}`}
-            access={access}
-            risk={risk}
-            onAccessError={onAccessError}
-            onPeekControl={onPeekControl}
-          />
+          {reachesSection(access, "riskVendorFindings") && <RiskVendorFindings access={access} riskId={risk.id} />}
           {annexACodes.length > 0 && (
             <Region
               title={t("risks.annexReferences")}
@@ -310,7 +319,6 @@ export default function RiskRecordPage({
               />
             </Region>
           )}
-          {reachesSection(access, "riskVendorFindings") && <RiskVendorFindings access={access} riskId={risk.id} />}
         </>
       )}
       {activeTab === "exceptions" && <RiskExceptions access={access} exceptions={risk.exceptions} />}

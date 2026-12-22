@@ -361,6 +361,24 @@
 .oc-record-columns[data-properties="plain"] > .oc-record-properties .oc-facts > dl > dd {
   padding-block: 0 var(--spacing-5);
 }
+/* The one or two facts a phone shows under the title (`leadFacts`), each label beside its value on one wrapping line. */
+.oc-lead-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-1) var(--spacing-5);
+  margin: 0;
+}
+.oc-lead-facts > div {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  min-inline-size: 0;
+}
+.oc-lead-facts dt {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+}
+.oc-lead-facts dd { margin: 0; min-inline-size: 0; }
 @container (width >= 50rem) {
   .oc-record-columns[data-properties="plain"] {
     grid-template-columns: minmax(0, 1fr) 13rem;
