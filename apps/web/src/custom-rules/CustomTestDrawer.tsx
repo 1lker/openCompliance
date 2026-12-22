@@ -259,12 +259,14 @@ export default function CustomTestDrawer({ access, rule, controls: linked = [], 
 
   // An edit is judged at once, so it needs its source as much as a new test does.
   const ready = sources.data !== undefined && (rule ? chosen !== undefined : sources.data.length > 0);
+  const hasForm = ready || !sources.data;
   return (
     <FormDrawer
       title={rule ? t("customTests.edit") : t("customTests.create")}
       subtitle={rule?.title}
       size="wide"
-      onClose={onClose} onSubmit={submit} submitLabel={rule ? t("rules.save") : t("customTests.turnOn")} isSubmitting={busy}
+      onClose={onClose} cancelLabel={hasForm ? undefined : t("risks.close")}
+      onSubmit={hasForm ? submit : undefined} submitLabel={rule ? t("rules.save") : t("customTests.turnOn")} isSubmitting={busy}
       isDirty={isDirty}
       isSubmitDisabled={!ready || (Boolean(rule) && !isDirty)}
       disabledReason={rule && ready && !isDirty ? t("rules.noChanges") : undefined}
