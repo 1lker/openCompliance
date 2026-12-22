@@ -148,6 +148,8 @@ type SkeletonLayout = {
   settings?: SettingsSkeletonLayout;
   /** Its records open with a summary line (a control's objective, an incident's summary). */
   recordSummary?: boolean;
+  /** A record of the view opens with its `OutcomePanel`. */
+  recordOutcome?: boolean;
   /**
    * The header actions its screen adds itself once loaded, in order; the shell's own actions need no placeholder.
    * `manager` holds what a member who manages the programme gets, `everyone` what any other member gets (nothing when absent).
@@ -170,13 +172,13 @@ const skeletonKind: Record<WorkspaceView, SkeletonLayout> = {
   responsibilities: { kind: "register", toolbar: "none" },
   "program-profile": { kind: "settings", settings: "steps" },
   governance: { kind: "register" },
-  "risk-register": { kind: "register", filters: 4, headerActions: { manager: ["secondary", "icon", "primary"] } },
+  "risk-register": { kind: "register", filters: 4, recordOutcome: true, headerActions: { manager: ["secondary", "icon", "primary"] } },
   people: { kind: "register", toolbar: "tabs" },
   incidents: { kind: "register", recordSummary: true, headerActions: { manager: ["icon", "primary"] } },
-  vendors: { kind: "register" },
+  vendors: { kind: "register", recordOutcome: true },
   changes: { kind: "register", toolbar: "filters" },
   "applicability-statements": { kind: "register" },
-  policies: { kind: "register", headerActions: { manager: ["secondary", "icon", "primary"], everyone: ["icon"] } },
+  policies: { kind: "register", recordOutcome: true, headerActions: { manager: ["secondary", "icon", "primary"], everyone: ["icon"] } },
   "assigned-policies": { kind: "register" },
   members: { kind: "register", toolbar: "body-search" },
   scim: { kind: "register", rows: 3, toolbar: "none" },
@@ -289,8 +291,8 @@ export function WorkspacePending({ view, record = false }: { view?: WorkspaceVie
   const session = useOptionalWorkspaceRoute();
   const access = session?.access;
   if (!view) return <PageSkeleton kind="record" label={t("loading.loadingPage")} />;
-  const { kind, rows, toolbar, filters, overview, settings, recordSummary = false, headerActions } = skeletonKind[view];
-  if (record) return <PageSkeleton kind="record" label={labels[view]} hasSummary={recordSummary} />;
+  const { kind, rows, toolbar, filters, overview, settings, recordSummary = false, recordOutcome = false, headerActions } = skeletonKind[view];
+  if (record) return <PageSkeleton kind="record" label={labels[view]} hasSummary={recordSummary} hasOutcome={recordOutcome} hasTabs />;
   // Keep the member's section links while the Checks register loads. Only its filters and rows
   // are placeholders. Never show a previous check or grant links from the signed-in hint.
   if (view === "evidence" && session?.checkView && !session.roleRestricted && !parseEvidenceRoute(session.search).checkId?.trim()

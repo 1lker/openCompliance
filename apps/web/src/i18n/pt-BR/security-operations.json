@@ -449,6 +449,7 @@
       "github-dependabot-medium-low-within-sla@1": "Falhas menores podem se acumular em vários pacotes e dificultar a correção.",
       "github-code-scanning-critical-high-within-sla@1": "Uma falha grave no código pode expor usuários muito depois de ser detectada.",
       "github-secret-alerts-resolved@1": "Uma chave exposta pode continuar dando acesso enquanto o alerta estiver pendente.",
+      "github-secret-alerts-resolved@2": "Uma chave exposta pode continuar dando acesso enquanto o alerta estiver pendente.",
       "github-repository-visibility-approved@1": "Uma mudança de visibilidade pode publicar por engano código privado e todo o histórico.",
       "github-org-owners-approved@1": "Um proprietário não autorizado pode alterar o acesso a todos os repositórios da organização.",
       "github-accounts-linked-to-current-people@1": "Contas ativas após o desligamento podem dar a terceiros acesso a código privado.",

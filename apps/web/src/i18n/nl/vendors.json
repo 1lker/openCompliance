@@ -657,5 +657,30 @@
   "impact5": "Ernstig",
   "tierScopeHint": "De klasse bepaalt hoe vaak deze leverancier wordt beoordeeld en wat daarbij moet worden onderzocht.",
   "treatmentAndResidualRisk": "Behandeling en restrisico",
-  "result": "Resultaat"
+  "result": "Resultaat",
+  "opening": {
+    "reviewOverdue": "De beoordeling had uiterlijk {{date}} moeten plaatsvinden.",
+    "reviewDueSoon": "De volgende beoordeling is uiterlijk {{date}}.",
+    "certificateExpired": "Het certificaat is verlopen op {{date}}.",
+    "noAgreement": "De leverancier ontvangt persoonsgegevens en er is geen verwerkersovereenkomst vastgelegd.",
+    "reviewedContinue": "De laatste beoordeling, op {{date}}, besloot door te gaan met deze leverancier.",
+    "reviewedConditions": "De laatste beoordeling, op {{date}}, besloot door te gaan onder voorwaarden.",
+    "reviewedEnd": "De laatste beoordeling, op {{date}}, besloot de relatie te beëindigen.",
+    "reviewed": "Deze leverancier is voor het laatst beoordeeld op {{date}}.",
+    "notReviewed": "Deze leverancier is nog niet beoordeeld.",
+    "ended": "De relatie met deze leverancier is beëindigd op {{date}}.",
+    "endedUndated": "De relatie met deze leverancier is beëindigd.",
+    "dataUnknown": "Niet vastgelegd is wat er met uw gegevens is gebeurd.",
+    "noTier": "Deze leverancier heeft nog geen klasse.",
+    "tierWhy": "De klasse bepaalt hoe vaak deze wordt beoordeeld.",
+    "findingsOverdue_one": "{{value}} bevinding uit de laatste beoordelingen is over de datum.",
+    "findingsOverdue_other": "{{value}} bevindingen uit de laatste beoordelingen zijn over de datum.",
+    "findingsOpen_one": "{{value}} bevinding uit de laatste beoordelingen staat nog open.",
+    "findingsOpen_other": "{{value}} bevindingen uit de laatste beoordelingen staan nog open.",
+    "steps": "Verloop tot nu toe",
+    "overdueFindings": "Bevindingen over de datum",
+    "openFindings": "Open bevindingen",
+    "closedFindings": "Gesloten bevindingen",
+    "late": "Over de datum"
+  }
 }

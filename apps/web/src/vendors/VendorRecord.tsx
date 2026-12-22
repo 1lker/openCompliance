@@ -79,6 +79,7 @@ import { History } from "./VendorHistory";
 import { RecordNotFound } from "../ui/states";
 import { TransferAssessments } from "./TransferAssessments";
 import { isSection, sectionNames } from "./sections";
+import { VendorOutcome } from "./VendorOutcome";
 import { VendorSection } from "./VendorSection";
 import { VendorSignals } from "./VendorSignals";
 import { TextLink } from "../ui/layout/TextLink";
@@ -279,7 +280,7 @@ export function VendorRecord({
   if (!detail) {
     if (state.status === "loading") {
       return (
-        <PageSkeleton kind="record" label={tVendor("loadingVendor")} breadcrumbs={crumbs} overlays={overlays} />
+        <PageSkeleton kind="record" label={tVendor("loadingVendor")} hasOutcome hasTabs breadcrumbs={crumbs} overlays={overlays} />
       );
     }
     return (
@@ -393,21 +394,26 @@ export function VendorRecord({
       secondaryActions={secondaryActions}
       tabs={!panel && navigation}
       facts={summaryFacts}
+      plainFacts
+      leadFacts={[tVendor("owner"), tVendor("nextReview")]}
       notice={notice}
       overlays={<>{panel && navigation}{overlays}</>}
     >
       {tab === "reviews" && (
-        <Reviews
-          detail={detail}
-          access={access}
-          primary={primary}
-          startsAtQuestionnaire={startsAtQuestionnaire}
-          item={route.item}
-          reviewId={reviewId}
-          onRecord={() => runTask(vendor.tier ? "review" : "tier")}
-          onSaved={onSaved}
-          onAccessChange={onAccessChange}
-        />
+        <>
+          <VendorOutcome detail={detail} onOpenDetails={() => onTab("details")} />
+          <Reviews
+            detail={detail}
+            access={access}
+            primary={primary}
+            startsAtQuestionnaire={startsAtQuestionnaire}
+            item={route.item}
+            reviewId={reviewId}
+            onRecord={() => runTask(vendor.tier ? "review" : "tier")}
+            onSaved={onSaved}
+            onAccessChange={onAccessChange}
+          />
+        </>
       )}
       {tab === "details" && (
         <Details onAccessChange={onAccessChange} access={access} vendor={vendor} tiering={detail.tiering}
@@ -569,14 +575,6 @@ function ReviewItem({ review, linked, access, item, onSaved, onAccessChange }: {
       description={(
         <ContentStack>
           {review.decisionNotes && <Text>{review.decisionNotes}</Text>}
-          {examined.length > 0
-            ? <Facts placement="stack" items={examined} />
-            : review.documentsNotShared === 0 && <Text color="secondary">{tVendor("nothingExaminedWasRecorded")}</Text>}
-          {review.documentsNotShared > 0 && (
-            <Text color="secondary">
-              {tVendor("unshared", { count: review.documentsNotShared, number: formatInlineCount(review.documentsNotShared) })}
-            </Text>
-          )}
           {review.findings.length > 0 && (
             <ContentStack>
               <Text type="label" color="secondary">{tVendor("findings")}</Text>
@@ -585,6 +583,14 @@ function ReviewItem({ review, linked, access, item, onSaved, onAccessChange }: {
                   onSaved={onSaved} onAccessChange={onAccessChange} />
               ))}
             </ContentStack>
+          )}
+          {examined.length > 0
+            ? <Facts placement="stack" items={examined} />
+            : review.documentsNotShared === 0 && <Text color="secondary">{tVendor("nothingExaminedWasRecorded")}</Text>}
+          {review.documentsNotShared > 0 && (
+            <Text color="secondary">
+              {tVendor("unshared", { count: review.documentsNotShared, number: formatInlineCount(review.documentsNotShared) })}
+            </Text>
           )}
         </ContentStack>
       )} />
