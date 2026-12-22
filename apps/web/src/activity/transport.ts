@@ -312,7 +312,6 @@ export const timedRosterDecisionLabels: Record<TimedRosterDecisionRecord, string
   get excluded() { return translate("excludedFromTheCheck"); },
   get removed() { return translate("removedFromTheRoster"); },
 };
-export const oktaRosterDecisionLabels = timedRosterDecisionLabels;
 export const statementExported = "applicability_statement_exported";
 export const auditStatementRead = "audit_applicability_statement_read";
 export const checkExceptionEventLabels = new Map([

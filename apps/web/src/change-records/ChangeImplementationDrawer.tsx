@@ -571,5 +571,3 @@ export function ChangeImplementationDrawer({
     </FormDrawer>
   );
 }
-
-export default ChangeImplementationDrawer;

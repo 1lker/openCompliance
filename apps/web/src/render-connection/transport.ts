@@ -6,10 +6,8 @@ import { isNullableString, isNullableTimestamp, isRecord, isTimestamp } from "..
 export type RenderConnection = components["schemas"]["RenderConnection"];
 export type RenderConnectionDetails = components["schemas"]["RenderConnectionDetails"];
 export type RenderConnectRequest = components["schemas"]["RenderConnectRequest"];
-export type RenderParameters = components["schemas"]["RenderParameters"];
 export type RenderPlan = components["schemas"]["RenderPlan"];
 export type RenderRuleAssessment = components["schemas"]["RenderRuleAssessment"];
-export type RenderRuleOutcome = components["schemas"]["RenderRuleOutcome"];
 export type RenderRun = components["schemas"]["RenderRun"];
 export type RenderRunFailure = components["schemas"]["RenderRunFailure"];
 export type RenderSchedule = components["schemas"]["RenderSchedule"];

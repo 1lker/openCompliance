@@ -89,5 +89,3 @@ export function SendBackFixDialog({
     </FormDialog>
   );
 }
-
-export default SendBackFixDialog;

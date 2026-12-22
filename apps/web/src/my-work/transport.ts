@@ -57,7 +57,6 @@ export type MyWorkFilter = {
 export type WorkItemKey = Schemas["WorkItemKey"];
 export type BulkWorkSkipReason = Schemas["BulkSkipReason"];
 export const bulkWorkSkipReasons: readonly BulkWorkSkipReason[] = ["not_open", "unchanged", "not_movable"];
-export type BulkWorkSkipped = Schemas["SkippedWorkItem"];
 export type BulkWorkOutcome = Schemas["BulkWorkOutcome"];
 type ConnectorProvider = Schemas["ConnectorProvider"];
 
@@ -509,11 +508,6 @@ export function bulkMoveWorkDueDate(
     reason,
   };
   return postBulkWork(myWorkBulkDueDatePath, access, body, signal);
-}
-
-/** Total rows across every group. */
-export function workTotal(groups: WorkGroups): number {
-  return workGroupKeys.reduce((sum, key) => sum + groups[key].total, 0);
 }
 
 /** The records a group's rows stand for: a row of many reviews counts every review (its rows, from an API that does not say). */

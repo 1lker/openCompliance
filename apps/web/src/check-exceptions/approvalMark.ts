@@ -1,8 +1,4 @@
 import { translate } from "../i18n/policiesRisksChecks";
-import en from "../i18n/en/policies-risks-checks.json";
-
-// Keep the English export for consumers outside the migrated screens.
-export const NO_INDEPENDENT_APPROVER = en.exceptions.noIndependentApprover;
 
 /** The role a decider held, after their name. A decision from before the role was recorded names none. */
 export function decidedAsLabel(decidedAs: "operator" | "reviewer" | undefined): string | undefined {

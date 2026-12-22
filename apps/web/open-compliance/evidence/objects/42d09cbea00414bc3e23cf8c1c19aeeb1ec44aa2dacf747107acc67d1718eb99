@@ -1,5 +1,0 @@
-account,system,access,decision,note
-1lker,GitHub 1lker/opencompliance,admin,keep,Code owner and release manager
-canerkosem,GitHub 1lker/opencompliance,write,keep,Code owner
-dependabot[bot],GitHub 1lker/opencompliance,pull requests only,keep,Dependency updates; merges need a code owner review
-OpenComplianceAdmins,Oracle Cloud compartment opencompliance,manage,keep,Two members; hosts the public demo

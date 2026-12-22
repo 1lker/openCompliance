@@ -2,7 +2,7 @@ import { translate } from "../i18n/securityOperations";
 import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import type { components } from "../generated/schema";
-import { prowlerScanRecordHref, workspaceHref } from "../routes/paths";
+import { workspaceHref } from "../routes/paths";
 import { sameMemberScope, sessionScopeKey } from "../shared/access";
 import { readApiError } from "../shared/apiError";
 import {
@@ -20,7 +20,6 @@ import { accountSourceLabel, decodeScopeAssessment } from "./prowlerShared";
 export { accountSourceLabel };
 
 export type ProwlerAccountSource = components["schemas"]["ProwlerAccountSource"];
-export type ProwlerAssessmentState = components["schemas"]["ProwlerAssessmentState"];
 export type ProwlerCatalogCheckView = components["schemas"]["ProwlerCatalogCheckView"];
 export type ProwlerCatalogMatchedControl = components["schemas"]["ProwlerCatalogMatchedControl"];
 export type ProwlerCatalogResponse = components["schemas"]["ProwlerCatalogResponse"];
@@ -34,10 +33,8 @@ export type ProwlerScanImportDetailResponse = components["schemas"]["ProwlerScan
 export type ProwlerScanImportSummary = components["schemas"]["ProwlerScanImportSummary"];
 export type ProwlerScopeAssessmentView = components["schemas"]["ProwlerScopeAssessmentView"];
 export type ProwlerScopeItemKind = components["schemas"]["ProwlerScopeItemKind"];
-export type ProwlerScopeVerdict = components["schemas"]["ProwlerScopeVerdict"];
 export type ProwlerSupportedRelease = components["schemas"]["ProwlerSupportedRelease"];
 export type FindingVerificationReceipt = components["schemas"]["FindingVerificationReceipt"];
-export type FindingVerificationTarget = components["schemas"]["FindingVerificationTarget"];
 
 /**
  * Capability requirement matching `route_guard::READ_PROWLER_IMPORTS` in `apps/api/crates/core/src/route_guard.rs`
@@ -694,11 +691,6 @@ export function reportedVerdictLabel(verdict: ProwlerReportedVerdict): string {
     case "insufficient_evidence":
       return translate("prowler.insufficient");
   }
-}
-
-export function prowlerScanPath(scanId: string, search = ""): string {
-  const base = prowlerScanRecordHref(scanId);
-  return search ? `${base}${search.startsWith("?") ? search : `?${search}`}` : base;
 }
 
 export function prowlerScansRegisterHref(from: string | null): string {

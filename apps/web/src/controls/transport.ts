@@ -84,7 +84,6 @@ export type ControlWriteResult = { status: 200 | 201; control: Control };
 type CreateControl = ControlsEndpoint["post"]["requestBody"]["content"]["application/json"];
 type ReviseControl = RevisionsEndpoint["post"]["requestBody"]["content"]["application/json"];
 type BulkReassignControlOwner = ReassignOwnerEndpoint["post"]["requestBody"]["content"]["application/json"];
-export type ControlOwnerSkipReason = components["schemas"]["ControlOwnerSkipReason"];
 export type ReassignedControl = components["schemas"]["ReassignedControl"];
 export type SkippedControlOwner = components["schemas"]["SkippedControlOwner"];
 export type BulkControlOwnerOutcome = components["schemas"]["BulkControlOwnerOutcome"];
