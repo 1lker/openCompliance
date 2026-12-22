@@ -1736,7 +1736,8 @@
         "deel.roster-complete@1",
         "aws-identity-center-leavers-deactivated@1",
         "snowflake.leavers-disabled@1",
-        "personio.roster-complete@1"
+        "personio.roster-complete@1",
+        "okta.inactive-accounts@1"
       ],
       "mappings": [
         {
@@ -2381,7 +2382,9 @@
         "mongodb-atlas-org-users-allowed-domains@1",
         "notion.members-allowed-domains@1",
         "mongodb-atlas-inactive-users-and-stale-invites@1",
-        "mongodb-atlas-service-account-secret-hygiene@1"
+        "mongodb-atlas-service-account-secret-hygiene@1",
+        "okta.inactive-accounts@1",
+        "okta.super-admin-count@1"
       ],
       "mappings": [
         {
@@ -2575,7 +2578,8 @@
         "mongodb-atlas-service-account-secret-hygiene@1",
         "ado-collection-admins-approved@1",
         "bitbucket-workspace-admins-approved@1",
-        "aws-identity-center-privileged-access-approved@1"
+        "aws-identity-center-privileged-access-approved@1",
+        "okta.super-admin-count@1"
       ],
       "mappings": [
         {
@@ -2925,7 +2929,10 @@
         "snowflake.users-mfa-or-sso@1",
         "tailscale.device-key-expiry-enabled@1",
         "auth0.mfa-required@1",
-        "doppler.service-account-tokens@1"
+        "doppler.service-account-tokens@1",
+        "okta.users-mfa-required@1",
+        "okta.password-policy@1",
+        "okta.session-limits@1"
       ],
       "mappings": [
         {

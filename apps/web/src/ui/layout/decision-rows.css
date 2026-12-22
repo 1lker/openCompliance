@@ -1,0 +1,219 @@
+/*
+ * Records grouped by the attention a decision on them needs (DecisionRows). The rows follow the room the group has, not
+ * the window: a sidebar and a facts column leave much less of it.
+ */
+.oc-decision-group {
+  container: oc-decision-group / inline-size;
+}
+
+.oc-decision-group > ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+:where(.oc-decision-group) + .oc-decision-group {
+  margin-block-start: var(--spacing-8);
+}
+
+.oc-decision-group-head {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  min-block-size: 2.25rem;
+  margin-block-end: var(--spacing-2);
+}
+
+.oc-decision-group-head h2 {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: 1.0625rem;
+  line-height: 1.5rem;
+  font-weight: var(--font-weight-semibold);
+}
+
+.oc-decision-count {
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.oc-decision-group-action {
+  margin-inline-start: auto;
+}
+
+.oc-decision-group > .oc-decision-empty {
+  margin: 0;
+  color: var(--color-text-secondary);
+}
+
+.oc-decision-more {
+  padding-inline-start: calc(1.75rem + var(--spacing-4) - var(--spacing-3));
+}
+
+.oc-decision-row {
+  display: grid;
+  grid-template-columns: 1.75rem minmax(0, 6fr) minmax(0, 8fr) minmax(0, 6fr);
+  align-items: center;
+  column-gap: var(--spacing-4);
+  min-block-size: 3.75rem;
+  margin-inline: calc(-1 * var(--spacing-3));
+  padding: var(--spacing-2) var(--spacing-3);
+  border-radius: var(--oc-radius-control);
+  overflow-wrap: anywhere;
+}
+
+.oc-decision-row:has(> .oc-decision-facts) {
+  grid-template-columns: 1.75rem minmax(0, 5fr) minmax(0, 6fr) minmax(0, 4fr) minmax(0, 6fr);
+  align-items: start;
+}
+
+/* With a decision to make, the last column holds its buttons. */
+.oc-decision-row:has(> .oc-decision-end) {
+  grid-template-columns: 1.75rem minmax(0, 5fr) minmax(0, 4fr) minmax(0, 4fr) minmax(16rem, max-content);
+}
+
+.oc-decision-row:hover {
+  background-color: var(--color-overlay-hover);
+}
+
+.oc-decision-row[aria-busy="true"] {
+  opacity: 0.6;
+}
+
+.oc-decision-mark .oc-avatar {
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+}
+
+.oc-decision-mark > svg {
+  box-sizing: border-box;
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  padding: 0.375rem;
+  border-radius: 50%;
+  color: var(--color-text-secondary);
+  background-color: var(--color-background-muted);
+}
+
+.oc-decision-who,
+.oc-decision-holds,
+.oc-decision-facts,
+.oc-decision-note {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  min-inline-size: 0;
+}
+
+.oc-decision-title {
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-medium);
+}
+
+.oc-decision-aside {
+  margin-inline-start: var(--spacing-1);
+}
+
+.oc-decision-aside,
+.oc-decision-detail,
+.oc-decision-facts,
+.oc-decision-note {
+  color: var(--color-text-secondary);
+  font-size: var(--text-supporting-size);
+  line-height: var(--text-supporting-leading);
+}
+
+.oc-decision-note > strong {
+  color: var(--color-text-primary);
+  font-size: var(--text-body-size, 0.875rem);
+  font-weight: var(--font-weight-medium);
+}
+
+.oc-decision-flag {
+  color: var(--oc-amber-11);
+  font-weight: var(--font-weight-medium);
+}
+
+.oc-decision-end {
+  display: flex;
+  align-items: center;
+  justify-content: end;
+  gap: var(--spacing-2);
+  color: var(--color-text-secondary);
+}
+
+@container oc-decision-group (width < 52rem) {
+  .oc-decision-row:has(> .oc-decision-facts) {
+    grid-template-columns: 1.75rem minmax(0, 1fr) minmax(0, 1fr);
+    row-gap: var(--spacing-1);
+  }
+
+  .oc-decision-row:has(> .oc-decision-facts) > :is(.oc-decision-note, .oc-decision-facts) {
+    grid-row: 2;
+  }
+
+  .oc-decision-row:has(> .oc-decision-facts) > .oc-decision-note {
+    grid-column: 2;
+  }
+
+  .oc-decision-row:has(> .oc-decision-facts) > .oc-decision-facts {
+    grid-column: 3;
+  }
+
+  .oc-decision-row:has(> .oc-decision-end) {
+    grid-template-columns: 1.75rem minmax(0, 1fr) minmax(0, 1fr);
+    row-gap: var(--spacing-1);
+    align-items: start;
+    padding-block: var(--spacing-3);
+  }
+
+  .oc-decision-row:has(> .oc-decision-end) > .oc-decision-who {
+    grid-column: 2 / -1;
+  }
+
+  .oc-decision-row:has(> .oc-decision-end) > .oc-decision-holds {
+    grid-column: 2;
+  }
+
+  .oc-decision-end {
+    grid-column: 2 / -1;
+    justify-content: start;
+    margin-block-start: var(--spacing-1);
+  }
+}
+
+@container oc-decision-group (width < 34rem) {
+  .oc-decision-row,
+  .oc-decision-row:has(> .oc-decision-facts),
+  .oc-decision-row:has(> .oc-decision-end) {
+    grid-template-columns: 1.75rem minmax(0, 1fr);
+    align-items: start;
+    row-gap: var(--spacing-1);
+    padding-block: var(--spacing-3);
+  }
+
+  .oc-decision-row:has(> .oc-decision-facts) > :nth-child(n + 2) {
+    grid-area: auto / 2;
+  }
+
+  .oc-decision-facts {
+    flex-flow: row wrap;
+    column-gap: var(--spacing-3);
+  }
+
+  .oc-decision-row > :nth-child(n + 2),
+  .oc-decision-row:has(> .oc-decision-end) > :nth-child(n + 2) {
+    grid-column: 2;
+  }
+
+  .oc-decision-end:empty,
+  .oc-decision-note:empty,
+  .oc-decision-facts:empty,
+  .oc-decision-holds:empty {
+    display: none;
+  }
+
+  .oc-decision-group-head {
+    flex-wrap: wrap;
+  }
+}

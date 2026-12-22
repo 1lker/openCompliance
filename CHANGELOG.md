@@ -33,6 +33,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   how many or who when the question asks it. It runs on the server and needs no AI. With
   [AI drafting](docs/ai-drafting.md) on, **Draft with AI** writes the remaining open answers one after another.
   Every answer still waits for a person's approval.
+- Okta connector: five more checks on every run. They cover the password policies, how long a session lasts,
+  whether every user (not only administrators) is asked for a second factor, accounts nobody has signed in with
+  for 45 days, and the number of super administrators. They need no new Okta scope. The limits are settings with
+  published defaults, except the number of super administrators, which you set before that check gives a result.
+  A policy, account or role the connector could not read in full is insufficient evidence, never a pass.
 - Access reviews reach the reviewer: an open review is in their My work and work digest, they are told when it is
   assigned to them and when it is overdue, and a finished review asks the program managers who may sign it off.
   Upgrade applies migration `0579_access_review_notices`.
