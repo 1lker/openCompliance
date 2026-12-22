@@ -33,7 +33,8 @@ import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { policyRecordHref } from "./policyRoute";
 import type { PolicySectionKey } from "./policySections";
-import PolicyStatus, { PolicyNextReview } from "./PolicyStatus";
+import { DateText } from "../ui/DateText";
+import PolicyStatus, { acknowledgementText, PolicyNextReview } from "./PolicyStatus";
 import type { Policy, PolicyReviewFilter, PolicyState } from "./transport";
 
 /** The mark each group's heading carries. */
@@ -169,6 +170,16 @@ function inForceText(policy: Policy) {
     : translate("policies.inForceRevision", { value: formatInlineCount(policy.inForceRevision) });
 }
 
+/** Since when the revision in force applies. */
+function effectiveDate(policy: Policy) {
+  return policy.inForceRevision !== null && policy.effectiveFrom ? <DateText value={policy.effectiveFrom} /> : undefined;
+}
+
+/** How many of the people a policy is assigned to acknowledged it; a policy assigned to no one says nothing. */
+function assignedText({ acknowledgements }: Policy) {
+  return acknowledgements && acknowledgements.assigned > 0 ? acknowledgementText(acknowledgements) : undefined;
+}
+
 /**
  * One policy as a list row: the title, its state at the end of the title line, and one muted line with the owner,
  * the revision in force and the next review. The title link is described by the state and that line.
@@ -176,14 +187,20 @@ function inForceText(policy: Policy) {
 /** The state a group's heading already names, so its rows in that state show no status of their own. */
 const GROUP_STATE: Partial<Record<PolicySectionKey, PolicyState>> = { drafts: "draft", in_force: "in_force", retired: "retired" };
 
-function PolicyRow({ policy, commentCounts, hasThreadsColumn, hasRevisionColumn, disabled, isCurrent, onSelect, linkRef, groupState }: {
+function PolicyRow({ policy, commentCounts, hasThreadsColumn, hasStatus, hasRevisionColumn, hasEffectiveColumn, hasAcknowledgementsColumn, disabled, isCurrent, onSelect, linkRef, groupState }: {
   commentCounts: CommentCounts | undefined;
   /** The state the row's group heading names: a row in that state shows no status. */
   groupState?: PolicyState;
   /** Whether a policy of the list has an open thread: the place for it exists only then. */
   hasThreadsColumn: boolean;
+  /** Whether a row of the list shows a state its group does not name: the place for it exists only then. */
+  hasStatus: boolean;
   /** Whether a policy of the list names a revision: the column exists only then. */
   hasRevisionColumn: boolean;
+  /** Whether a policy of the list is in force with a date it took effect: the column exists only then. */
+  hasEffectiveColumn: boolean;
+  /** Whether a policy of the list is assigned to anyone: the column exists only then. */
+  hasAcknowledgementsColumn: boolean;
   policy: Policy;
   disabled: boolean;
   isCurrent: boolean;
@@ -203,6 +220,8 @@ function PolicyRow({ policy, commentCounts, hasThreadsColumn, hasRevisionColumn,
         ? <PolicyNextReview policy={policy} prefix={t("policies.nextReview")} size="supporting" />
         : undefined,
     },
+    ...(hasEffectiveColumn ? [{ key: "effective", size: "text" as const, content: effectiveDate(policy) }] : []),
+    ...(hasAcknowledgementsColumn ? [{ key: "acknowledgements", size: "text" as const, content: assignedText(policy) }] : []),
     ...(hasThreadsColumn ? [commentColumn(commentCounts, "short")] : []),
   ];
   return (
@@ -227,13 +246,14 @@ function PolicyRow({ policy, commentCounts, hasThreadsColumn, hasRevisionColumn,
             inForceText(policy),
             policy.inForceRevision !== null
               && <PolicyNextReview key="review" policy={policy} prefix={t("policies.nextReview")} size="supporting" />,
+            assignedText(policy),
           ]}
         />
       )}
       metaId={factsId}
       columns={columns}
       // A draft's status names its revision beside the chip.
-      statusSize="long"
+      statusSize={hasStatus ? "long" : "none"}
       // The end slot, not the meta line: a phone cuts that line's end, and an open thread waits on someone.
       date={commentFact(commentCounts)}
     />
@@ -274,6 +294,9 @@ export default function PolicyRegister({
   // One row per policy (list-row spec): the title, its state at the end of the title line, and one muted line with
   // the owner, the revision in force and the next review. Wide screens open the peek; phones open the record.
   const hasRevisionColumn = policies.some((policy) => inForceText(policy) !== undefined);
+  const hasStatus = !sections || sections.some(({ key, rows }) => rows.some(({ currentState }) => currentState !== GROUP_STATE[key]));
+  const hasEffectiveColumn = policies.some((policy) => effectiveDate(policy) !== undefined);
+  const hasAcknowledgementsColumn = policies.some((policy) => assignedText(policy) !== undefined);
   const columnsFor = (section?: PolicySectionKey): TableColumn<Policy>[] => [
     {
       key: "title", header: t("policies.policy"), width: proportional(1, { minWidth: 0 }),
@@ -282,7 +305,10 @@ export default function PolicyRegister({
           groupState={section === undefined ? undefined : GROUP_STATE[section]}
           commentCounts={commentCounts?.get(policy.id)}
           hasThreadsColumn={Boolean(commentCounts && commentCounts.size > 0)}
+          hasStatus={hasStatus}
           hasRevisionColumn={hasRevisionColumn}
+          hasEffectiveColumn={hasEffectiveColumn}
+          hasAcknowledgementsColumn={hasAcknowledgementsColumn}
           policy={policy}
           disabled={!canOpen}
           isCurrent={peekId === policy.id}
@@ -297,6 +323,8 @@ export default function PolicyRegister({
     ...(hasRevisionColumn ? [{ key: "revision", label: t("policies.revision") }] : []),
     { key: "owner", label: t("policies.owner") },
     { key: "review", label: t("policies.reviewDate") },
+    ...(hasEffectiveColumn ? [{ key: "effective", label: t("policies.effectiveFrom") }] : []),
+    ...(hasAcknowledgementsColumn ? [{ key: "acknowledgements", label: t("policies.acknowledgements") }] : []),
   ];
   const firstOpen = sections?.find((section) => section.isOpen);
 
