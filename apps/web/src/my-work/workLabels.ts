@@ -46,6 +46,14 @@ export function generatedDetail(item: WorkItem, detail: string): string {
       return translate(key, { count, value: formatInlineCount(count) });
     }
   }
+  if (item.kind === "access_review") {
+    if (detail === "Ready to sign off") return translate("myWork.accessReviewReady");
+    const left = /^(\d+) accounts? left$/.exec(detail);
+    if (left) {
+      const count = Number(left[1]);
+      return translate("myWork.accessReviewLeft", { count, value: formatInlineCount(count) });
+    }
+  }
   if (item.kind !== "setup_step") return detail;
   const key = setupKey(item);
   if (!key) return detail;

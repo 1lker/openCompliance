@@ -8,7 +8,7 @@ import {
   AtSign, Building2, Bug, CalendarCheck, CircleAlert, CircleCheck, ClipboardCheck, ClipboardList, FileText, FileUp,
   Gavel, GitPullRequest, GraduationCap, IdCard, ListChecks, Plug, ShieldAlert, ShieldCheck, Siren, Target, Wrench,
   type LucideIcon,
-  UserMinus,
+  UserCheck, UserMinus,
 } from "lucide-react";
 import { useId, type ReactNode } from "react";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
@@ -38,7 +38,7 @@ const WORK_GLYPHS: Record<string, LucideIcon> = {
   management_review: CalendarCheck, internal_audit: ClipboardCheck, setup_step: ListChecks,
   processing_activity: IdCard, data_subject_request: IdCard, vulnerability: ShieldAlert,
   change_record: GitPullRequest, security_incident: Siren, incident_follow_up: Siren,
-  training: GraduationCap, mention: AtSign, ad_hoc_task: CircleCheck, offboarding_overdue: UserMinus,
+  training: GraduationCap, mention: AtSign, ad_hoc_task: CircleCheck, offboarding_overdue: UserMinus, access_review: UserCheck,
 };
 
 /** Use the same work-kind mark in the Home queue and My work. */

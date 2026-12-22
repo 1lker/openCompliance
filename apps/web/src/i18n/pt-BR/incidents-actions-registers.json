@@ -101,7 +101,6 @@
   "awsRegion": "Região",
   "awsResourceType": "Tipo de recurso",
   "awsOwnerValue": "Tag Owner: {{owner}}",
-  "awsUnowned": "Sem responsável",
   "awsOwnerTag": "Tag Owner",
   "awsTags": "Tags da AWS",
   "awsResourceId": "ID do recurso",

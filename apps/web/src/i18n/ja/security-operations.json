@@ -1470,6 +1470,7 @@
     "approver": "承認者",
     "rejectedBy": "却下者",
     "noOtherApprover": "このワークスペースに他の承認者はいません",
+    "addApprover": "この変更を承認できるように、<members>メンバー</members>で承認者を追加してください。",
     "waitingForApprover": "別の承認者の対応待ち",
     "notApproved": "未承認",
     "preApproved": "事前承認済み",

@@ -788,7 +788,9 @@
       "hintMicrosoft": "Microsoft desactiva por defecto el inicio de sesión con contraseña para SMTP a partir de finales de diciembre de 2026; un administrador debe permitir SMTP AUTH para este buzón.",
       "hintSes": "Use las credenciales SMTP de la consola de SES, no sus claves de acceso de AWS."
     },
-    "offboardingOverdue": "Baja vencida"
+    "offboardingOverdue": "Baja vencida",
+    "accessReviewAssigned": "Revisión de accesos asignada",
+    "accessReviewOverdue": "Revisión de accesos vencida"
   },
   "inbox": {
     "selectNotification": "Seleccione una notificación para leerla aquí.",
@@ -1939,7 +1941,9 @@
     "approval_decided": "Se registró una decisión sobre {{title}}",
     "policy_acknowledgement_reminder": "Confirme la recepción de {{title}}",
     "work_digest": "Resumen de su trabajo: {{title}}",
-    "offboarding_overdue": "Ha vencido el plazo para la baja de {{title}}"
+    "offboarding_overdue": "Ha vencido el plazo para la baja de {{title}}",
+    "access_review_assigned": "Revisión de accesos asignada a usted: {{title}}",
+    "access_review_overdue": "Revisión de accesos vencida: {{title}}"
   },
   "mention": {
     "control": "{{author}} le mencionó en un comentario sobre el control {{title}}.",

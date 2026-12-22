@@ -82,10 +82,12 @@ pub enum WorkKind {
     AdHocTask,
     /// A leaver whose access removal or offboarding task is past its deadline.
     OffboardingOverdue,
+    /// An access review with accounts to finish, or that waits for its sign-off.
+    AccessReview,
 }
 
 impl WorkKind {
-    const ALL: [Self; 39] = [
+    const ALL: [Self; 40] = [
         Self::ControlReview,
         Self::EvidenceRequest,
         Self::RemediationTask,
@@ -125,6 +127,7 @@ impl WorkKind {
         Self::Mention,
         Self::AdHocTask,
         Self::OffboardingOverdue,
+        Self::AccessReview,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -168,6 +171,7 @@ impl WorkKind {
             Self::Mention => "mention",
             Self::AdHocTask => "ad_hoc_task",
             Self::OffboardingOverdue => "offboarding_overdue",
+            Self::AccessReview => "access_review",
         }
     }
 
@@ -234,6 +238,10 @@ pub(crate) enum WorkAction {
     CompleteTask,
     /// Open the leaver's offboarding record and confirm what was removed.
     OpenOffboarding,
+    /// Decide the accounts of an access review and record what was removed or changed.
+    ReviewAccess,
+    /// Sign a finished access review off.
+    SignOffAccessReview,
 }
 
 impl WorkAction {
@@ -275,6 +283,8 @@ impl WorkAction {
             Self::CompleteTraining => "complete_training",
             Self::CompleteTask => "complete_task",
             Self::OpenOffboarding => "open_offboarding",
+            Self::ReviewAccess => "review_access",
+            Self::SignOffAccessReview => "sign_off_access_review",
         }
     }
 }

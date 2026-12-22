@@ -523,6 +523,8 @@
     "scheduledCollectionIncomplete": "Zamanlanmış toplama tamamlanmadı",
     "policyAcknowledgementReminder": "Politika okuma hatırlatması",
     "offboardingOverdue": "İşten ayrılma işlemi gecikti",
+    "accessReviewAssigned": "Erişim incelemesi atandı",
+    "accessReviewOverdue": "Erişim incelemesi gecikti",
     "connectorNeedsAttention": "Entegrasyonla ilgilenilmesi gerekiyor",
     "auditorFollowUp": "Denetçi takip sorusu",
     "replyToAFollowUp": "Takip sorusuna yanıt",
@@ -1903,6 +1905,8 @@
     "approval_decided": "Karar kaydedildi: {{title}}",
     "policy_acknowledgement_reminder": "Lütfen okuduğunuzu bildirin: {{title}}",
     "offboarding_overdue": "İşten ayrılma işlemleri gecikti: {{title}}",
+    "access_review_assigned": "Erişim incelemesi size atandı: {{title}}",
+    "access_review_overdue": "Erişim incelemesi gecikti: {{title}}",
     "work_digest": "İş özetiniz: {{title}}"
   },
   "mention": {
