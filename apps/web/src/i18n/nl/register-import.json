@@ -1,0 +1,110 @@
+{
+  "title": {
+    "risks": "Risico’s importeren",
+    "vendors": "Leveranciers importeren",
+    "assets": "Systemen importeren"
+  },
+  "add": {
+    "risks_one": "{{number}} risico toevoegen",
+    "risks_other": "{{number}} risico’s toevoegen",
+    "vendors_one": "{{number}} leverancier toevoegen",
+    "vendors_other": "{{number}} leveranciers toevoegen",
+    "assets_one": "{{number}} systeem toevoegen",
+    "assets_other": "{{number}} systemen toevoegen"
+  },
+  "done": {
+    "risks_one": "{{number}} risico toegevoegd",
+    "risks_other": "{{number}} risico’s toegevoegd",
+    "vendors_one": "{{number}} leverancier toegevoegd",
+    "vendors_other": "{{number}} leveranciers toegevoegd",
+    "assets_one": "{{number}} systeem toegevoegd",
+    "assets_other": "{{number}} systemen toegevoegd"
+  },
+  "addFailed": {
+    "risks": "De risico’s konden niet worden toegevoegd. Probeer het opnieuw; niets wordt dubbel toegevoegd.",
+    "vendors": "De leveranciers konden niet worden toegevoegd. Probeer het opnieuw; niets wordt dubbel toegevoegd.",
+    "assets": "De systemen konden niet worden toegevoegd. Probeer het opnieuw; niets wordt dubbel toegevoegd."
+  },
+  "file": {
+    "missing": "Kies een CSV-bestand.",
+    "unreadable": "Dit is geen CSV-bestand in UTF-8. Sla het in je spreadsheet op als ‘CSV UTF-8’ en kies het opnieuw.",
+    "tooLarge": "Kies een bestand van maximaal {{limit}} MB.",
+    "empty": "Het bestand bevat geen rijen onder de kop.",
+    "unclosed_quote": "De tekst tussen aanhalingstekens die begint op regel {{line}}, heeft geen sluitend aanhalingsteken.",
+    "malformed_quote": "Op regel {{line}} staat tekst na een sluitend aanhalingsteken. Schrijf een aanhalingsteken in de tekst dubbel.",
+    "repeated_column": "Twee kolommen worden als dezelfde gelezen. Verwijder ‘{{columns}}’ of geef de kolom een andere naam.",
+    "too_many_rows": "Het bestand heeft meer dan {{limit}} rijen. Splits het in kleinere bestanden.",
+    "missing_columns_one": "De kolom {{columns}} ontbreekt in het bestand. De eerste regel moet de kolommen benoemen.",
+    "missing_columns_other": "De kolommen {{columns}} ontbreken in het bestand. De eerste regel moet de kolommen benoemen."
+  },
+  "issue": {
+    "required": "{{column}} is leeg.",
+    "too_long": "{{column}} is langer dan {{limit}} tekens.",
+    "too_many": "{{column}} heeft meer dan {{limit}} waarden.",
+    "not_allowed": "{{column}} kan niet ‘{{value}}’ zijn. Gebruik {{allowed}}.",
+    "invalid_characters": "{{column}} bevat tekens die niet kunnen worden opgeslagen.",
+    "invalid_date": "{{column}} is geen datum: ‘{{value}}’. Schrijf de datum als 2026-12-31.",
+    "invalid_link": "{{column}} is geen link die begint met https://: ‘{{value}}’.",
+    "unknown": "{{column}} noemt ‘{{value}}’, maar dat bestaat niet.",
+    "ambiguous": "{{column}} noemt ‘{{value}}’, maar dat past bij meer dan één item.",
+    "needs_other": "{{column}} heeft ook {{other}} nodig.",
+    "repeated_in_file": "Regel {{line}} heeft dezelfde naam.",
+    "extra_cells": "Deze rij heeft meer cellen dan de kop. Zet tekst met een scheidingsteken tussen aanhalingstekens.",
+    "owner_unknown": "‘{{value}}’ is geen teamlid; {{owner}} wordt de eigenaar.",
+    "owner_unknown_none": "‘{{value}}’ is geen teamlid; het record krijgt geen eigenaar.",
+    "owner_ambiguous": "Meer dan één teamlid heet ‘{{value}}’; {{owner}} wordt de eigenaar.",
+    "owner_ambiguous_none": "Meer dan één teamlid heet ‘{{value}}’; het record krijgt geen eigenaar."
+  },
+  "cell": {
+    "date": "Een datum zoals 2026-12-31",
+    "link": "Een link die begint met https://",
+    "list": "Meerdere, gescheiden door komma’s",
+    "owner": "De naam of het e-mailadres van een teamlid",
+    "scope": "De naam van een item in het programmabereik"
+  },
+  "example": {
+    "riskTitle": "Voorbeeld: gelekt wachtwoord",
+    "riskStatement": "Met een gelekt wachtwoord krijgt iemand toegang tot klantgegevens.",
+    "riskPlan": "Meervoudige verificatie verplicht stellen voor elk account.",
+    "vendorName": "Voorbeeldhosting",
+    "vendorService": "Host de productieapplicatie",
+    "vendorCountry": "Duitsland",
+    "assetName": "Voorbeeld: facturatiedatabase",
+    "assetDescription": "Bevat facturen en betalingsgegevens."
+  },
+  "unused_one": "Deze kolom uit het bestand wordt niet geïmporteerd: {{columns}}.",
+  "unused_other": "Deze kolommen uit het bestand worden niet geïmporteerd: {{columns}}.",
+  "check": "Bestand controleren",
+  "addNone": "Rijen toevoegen",
+  "nothingNew": "Het bestand bevat geen nieuwe rij.",
+  "checkFailed": "Het bestand kon niet worden gecontroleerd. Probeer het opnieuw.",
+  "fileTitle": "Bestand",
+  "fileLabel": "CSV-bestand",
+  "filePlaceholder": "Kies een CSV-bestand of sleep het hierheen",
+  "template": "Sjabloon downloaden",
+  "columns": "Kolommen in het bestand",
+  "required": "Verplicht",
+  "optional": "Optioneel",
+  "gapsTitle": "Als een rij het niet vermeldt",
+  "owner": "Standaardeigenaar",
+  "ownerMissing": "Kies wie eigenaar is van records waarvan de rij geen eigenaar noemt.",
+  "reviewOn": "Volgende beoordeling",
+  "reviewMissing": "Kies wanneer de systemen opnieuw worden beoordeeld.",
+  "toCorrect": "Rijen om te corrigeren",
+  "toCorrectHelp": "Deze rijen worden overgeslagen. Corrigeer ze in het bestand en importeer het opnieuw: rijen die al zijn toegevoegd, worden niet dubbel toegevoegd.",
+  "toAdd": "Nieuw",
+  "vendorsHelp": "Elke leverancier begint als Voorgesteld en moet nog worden goedgekeurd.",
+  "existing": "Al in het register",
+  "existingHelp": "Deze records blijven zoals ze zijn.",
+  "unnamed": "Geen naam",
+  "line": "Regel {{line}}",
+  "nowCalled": "Heet nu {{name}}",
+  "showAll": "Alle {{number}} tonen",
+  "changed": "Het register is gewijzigd nadat het bestand was gecontroleerd.",
+  "changedHelp": "Er is niets toegevoegd. Bekijk de rijen opnieuw voordat je ze toevoegt.",
+  "open": "Importeren uit CSV",
+  "more": {
+    "vendors": "Meer acties voor leveranciersregister",
+    "assets": "Meer acties voor de inventaris van bedrijfsmiddelen"
+  }
+}

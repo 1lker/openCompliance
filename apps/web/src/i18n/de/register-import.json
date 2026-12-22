@@ -1,0 +1,110 @@
+{
+  "title": {
+    "risks": "Risiken importieren",
+    "vendors": "Anbieter importieren",
+    "assets": "Systeme importieren"
+  },
+  "add": {
+    "risks_one": "{{number}} Risiko hinzufügen",
+    "risks_other": "{{number}} Risiken hinzufügen",
+    "vendors_one": "{{number}} Anbieter hinzufügen",
+    "vendors_other": "{{number}} Anbieter hinzufügen",
+    "assets_one": "{{number}} System hinzufügen",
+    "assets_other": "{{number}} Systeme hinzufügen"
+  },
+  "done": {
+    "risks_one": "{{number}} Risiko hinzugefügt",
+    "risks_other": "{{number}} Risiken hinzugefügt",
+    "vendors_one": "{{number}} Anbieter hinzugefügt",
+    "vendors_other": "{{number}} Anbieter hinzugefügt",
+    "assets_one": "{{number}} System hinzugefügt",
+    "assets_other": "{{number}} Systeme hinzugefügt"
+  },
+  "addFailed": {
+    "risks": "Die Risiken konnten nicht hinzugefügt werden. Versuchen Sie es erneut; nichts wird doppelt hinzugefügt.",
+    "vendors": "Die Anbieter konnten nicht hinzugefügt werden. Versuchen Sie es erneut; nichts wird doppelt hinzugefügt.",
+    "assets": "Die Systeme konnten nicht hinzugefügt werden. Versuchen Sie es erneut; nichts wird doppelt hinzugefügt."
+  },
+  "file": {
+    "missing": "Wählen Sie eine CSV-Datei.",
+    "unreadable": "Dies ist keine CSV-Datei in UTF-8. Speichern Sie sie in der Tabellenkalkulation als „CSV UTF-8“ und wählen Sie sie erneut.",
+    "tooLarge": "Wählen Sie eine Datei mit höchstens {{limit}} MB.",
+    "empty": "Die Datei enthält keine Zeilen unter der Kopfzeile.",
+    "unclosed_quote": "Dem Text in Anführungszeichen, der in Zeile {{line}} beginnt, fehlt das schließende Anführungszeichen.",
+    "malformed_quote": "In Zeile {{line}} folgt Text auf ein schließendes Anführungszeichen. Schreiben Sie ein Anführungszeichen im Text doppelt.",
+    "repeated_column": "Zwei Spalten werden als dieselbe gelesen. Entfernen Sie „{{columns}}“ oder benennen Sie die Spalte um.",
+    "too_many_rows": "Die Datei hat mehr als {{limit}} Zeilen. Teilen Sie sie in kleinere Dateien auf.",
+    "missing_columns_one": "In der Datei fehlt die Spalte {{columns}}. Die erste Zeile muss die Spalten benennen.",
+    "missing_columns_other": "In der Datei fehlen die Spalten {{columns}}. Die erste Zeile muss die Spalten benennen."
+  },
+  "issue": {
+    "required": "{{column}} ist leer.",
+    "too_long": "{{column}} ist länger als {{limit}} Zeichen.",
+    "too_many": "{{column}} enthält mehr als {{limit}} Werte.",
+    "not_allowed": "{{column}} kann nicht „{{value}}“ sein. Verwenden Sie {{allowed}}.",
+    "invalid_characters": "{{column}} enthält Zeichen, die nicht gespeichert werden können.",
+    "invalid_date": "{{column}} ist kein Datum: „{{value}}“. Schreiben Sie es als 2026-12-31.",
+    "invalid_link": "{{column}} ist kein Link, der mit https:// beginnt: „{{value}}“.",
+    "unknown": "{{column}} nennt „{{value}}“. Das gibt es nicht.",
+    "ambiguous": "{{column}} nennt „{{value}}“. Das passt auf mehrere Einträge.",
+    "needs_other": "{{column}} braucht auch {{other}}.",
+    "repeated_in_file": "Zeile {{line}} hat denselben Namen.",
+    "extra_cells": "Diese Zeile hat mehr Zellen als die Kopfzeile. Setzen Sie Text mit einem Trennzeichen in Anführungszeichen.",
+    "owner_unknown": "„{{value}}“ gehört nicht zum Team. Verantwortlich wird {{owner}}.",
+    "owner_unknown_none": "„{{value}}“ gehört nicht zum Team. Der Eintrag bleibt ohne Zuständigkeit.",
+    "owner_ambiguous": "Mehrere Teammitglieder heißen „{{value}}“. Verantwortlich wird {{owner}}.",
+    "owner_ambiguous_none": "Mehrere Teammitglieder heißen „{{value}}“. Der Eintrag bleibt ohne Zuständigkeit."
+  },
+  "cell": {
+    "date": "Ein Datum wie 2026-12-31",
+    "link": "Ein Link, der mit https:// beginnt",
+    "list": "Mehrere, durch Kommas getrennt",
+    "owner": "Name oder E-Mail-Adresse eines Teammitglieds",
+    "scope": "Der Name eines Eintrags im Programmumfang"
+  },
+  "example": {
+    "riskTitle": "Beispiel: durchgesickertes Passwort",
+    "riskStatement": "Mit einem durchgesickerten Passwort gelangt jemand an Kundendaten.",
+    "riskPlan": "Multi-Faktor-Authentifizierung für jedes Konto verlangen.",
+    "vendorName": "Beispiel-Hosting",
+    "vendorService": "Hostet die Produktivanwendung",
+    "vendorCountry": "Deutschland",
+    "assetName": "Beispiel: Rechnungsdatenbank",
+    "assetDescription": "Enthält Rechnungen und Zahlungsdaten."
+  },
+  "unused_one": "Diese Spalte der Datei wird nicht importiert: {{columns}}.",
+  "unused_other": "Diese Spalten der Datei werden nicht importiert: {{columns}}.",
+  "check": "Datei prüfen",
+  "addNone": "Zeilen hinzufügen",
+  "nothingNew": "Die Datei enthält keine neue Zeile.",
+  "checkFailed": "Die Datei konnte nicht geprüft werden. Versuchen Sie es erneut.",
+  "fileTitle": "Datei",
+  "fileLabel": "CSV-Datei",
+  "filePlaceholder": "CSV-Datei auswählen oder hier ablegen",
+  "template": "Vorlage herunterladen",
+  "columns": "Spalten der Datei",
+  "required": "Erforderlich",
+  "optional": "Optional",
+  "gapsTitle": "Wenn eine Zeile nichts angibt",
+  "owner": "Standardmäßig verantwortlich",
+  "ownerMissing": "Wählen Sie, wer für Einträge ohne Angabe verantwortlich ist.",
+  "reviewOn": "Nächste Überprüfung",
+  "reviewMissing": "Wählen Sie, wann die Systeme als Nächstes überprüft werden.",
+  "toCorrect": "Zu korrigierende Zeilen",
+  "toCorrectHelp": "Diese Zeilen werden ausgelassen. Korrigieren Sie sie in der Datei und importieren Sie sie erneut: Bereits hinzugefügte Zeilen werden nicht doppelt hinzugefügt.",
+  "toAdd": "Neu",
+  "vendorsHelp": "Jeder Anbieter beginnt als Vorgeschlagen und muss noch genehmigt werden.",
+  "existing": "Bereits im Register",
+  "existingHelp": "Diese Einträge bleiben unverändert.",
+  "unnamed": "Kein Name",
+  "line": "Zeile {{line}}",
+  "nowCalled": "Heißt jetzt {{name}}",
+  "showAll": "Alle {{number}} anzeigen",
+  "changed": "Das Register hat sich seit der Prüfung der Datei geändert.",
+  "changedHelp": "Es wurde nichts hinzugefügt. Sehen Sie sich die Zeilen noch einmal an, bevor Sie sie hinzufügen.",
+  "open": "Aus CSV importieren",
+  "more": {
+    "vendors": "Weitere Aktionen im Anbieterregister",
+    "assets": "Weitere Aktionen im Asset-Inventar"
+  }
+}

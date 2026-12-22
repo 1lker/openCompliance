@@ -7,6 +7,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- Import from CSV on Risks, Vendors and Assets: each register has a template and reads files of up to 1,000 rows.
+  Before anything is saved, a review names each problem by its line and shows which records are already there.
+  An import only adds records: one with the same name stays as it is, so the same file can be imported again.
 - Access reviews reach the reviewer: an open review is in their My work and work digest, they are told when it is
   assigned to them and when it is overdue, and a finished review asks the program managers who may sign it off.
   Upgrade applies migration `0579_access_review_notices`.

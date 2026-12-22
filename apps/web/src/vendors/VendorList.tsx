@@ -75,6 +75,7 @@ export function VendorList({
   canManage,
   isReviewer,
   primaryAction,
+  secondaryActions,
   overlays,
   recentlySavedRowId,
   onRecentlySavedEnd,
@@ -95,6 +96,7 @@ export function VendorList({
   canManage: boolean;
   isReviewer: boolean;
   primaryAction?: ReactNode;
+  secondaryActions?: ReactNode;
   overlays?: ReactNode;
   recentlySavedRowId?: string | number | null;
   onRecentlySavedEnd?: () => void;
@@ -377,6 +379,7 @@ export function VendorList({
     <Page
       type="register"
       primaryAction={primaryAction}
+      secondaryActions={secondaryActions}
       toolbar={listToolbar}
       notice={notice}
       overlays={overlays}

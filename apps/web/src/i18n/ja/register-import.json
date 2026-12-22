@@ -1,0 +1,110 @@
+{
+  "title": {
+    "risks": "リスクをインポート",
+    "vendors": "ベンダーをインポート",
+    "assets": "システムをインポート"
+  },
+  "add": {
+    "risks_one": "リスクを {{number}} 件追加",
+    "risks_other": "リスクを {{number}} 件追加",
+    "vendors_one": "ベンダーを {{number}} 件追加",
+    "vendors_other": "ベンダーを {{number}} 件追加",
+    "assets_one": "システムを {{number}} 件追加",
+    "assets_other": "システムを {{number}} 件追加"
+  },
+  "done": {
+    "risks_one": "リスクを {{number}} 件追加しました",
+    "risks_other": "リスクを {{number}} 件追加しました",
+    "vendors_one": "ベンダーを {{number}} 件追加しました",
+    "vendors_other": "ベンダーを {{number}} 件追加しました",
+    "assets_one": "システムを {{number}} 件追加しました",
+    "assets_other": "システムを {{number}} 件追加しました"
+  },
+  "addFailed": {
+    "risks": "リスクを追加できませんでした。もう一度お試しください。二重に追加されることはありません。",
+    "vendors": "ベンダーを追加できませんでした。もう一度お試しください。二重に追加されることはありません。",
+    "assets": "システムを追加できませんでした。もう一度お試しください。二重に追加されることはありません。"
+  },
+  "file": {
+    "missing": "CSV ファイルを選択してください。",
+    "unreadable": "このファイルは UTF-8 の CSV ではありません。表計算ソフトで「CSV UTF-8」として保存し、もう一度選択してください。",
+    "tooLarge": "{{limit}} MB 以下のファイルを選択してください。",
+    "empty": "ファイルの見出しの下に行がありません。",
+    "unclosed_quote": "{{line}} 行目から始まる引用符付きテキストが閉じられていません。",
+    "malformed_quote": "{{line}} 行目で閉じ引用符の後に文字があります。テキスト内の引用符は 2 つ続けて入力してください。",
+    "repeated_column": "2 つの列が同じ列として読み取られます。「{{columns}}」を削除するか名前を変更してください。",
+    "too_many_rows": "ファイルの行数が {{limit}} 行を超えています。小さいファイルに分割してください。",
+    "missing_columns_one": "ファイルに {{columns}} の列がありません。1 行目に列名を入れてください。",
+    "missing_columns_other": "ファイルに {{columns}} の列がありません。1 行目に列名を入れてください。"
+  },
+  "issue": {
+    "required": "{{column}} が空です。",
+    "too_long": "{{column}} が {{limit}} 文字を超えています。",
+    "too_many": "{{column}} の値が {{limit}} 個を超えています。",
+    "not_allowed": "{{column}} に「{{value}}」は使えません。{{allowed}} のいずれかを入力してください。",
+    "invalid_characters": "{{column}} に保存できない文字が含まれています。",
+    "invalid_date": "{{column}} の「{{value}}」は日付ではありません。2026-12-31 の形式で入力してください。",
+    "invalid_link": "{{column}} の「{{value}}」は https:// で始まるリンクではありません。",
+    "unknown": "{{column}} の「{{value}}」は存在しません。",
+    "ambiguous": "{{column}} の「{{value}}」に当てはまる項目が複数あります。",
+    "needs_other": "{{column}} には {{other}} も必要です。",
+    "repeated_in_file": "{{line}} 行目に同じ名前があります。",
+    "extra_cells": "この行のセルが見出しより多くなっています。区切り文字を含むテキストは引用符で囲んでください。",
+    "owner_unknown": "「{{value}}」はチームメンバーではないため、責任者は {{owner}} になります。",
+    "owner_unknown_none": "「{{value}}」はチームメンバーではないため、責任者なしになります。",
+    "owner_ambiguous": "「{{value}}」という名前のチームメンバーが複数いるため、責任者は {{owner}} になります。",
+    "owner_ambiguous_none": "「{{value}}」という名前のチームメンバーが複数いるため、責任者なしになります。"
+  },
+  "cell": {
+    "date": "2026-12-31 のような日付",
+    "link": "https:// で始まるリンク",
+    "list": "カンマで区切った複数の値",
+    "owner": "チームメンバーの名前またはメールアドレス",
+    "scope": "プログラム範囲の項目名"
+  },
+  "example": {
+    "riskTitle": "例: パスワードの漏えい",
+    "riskStatement": "漏えいしたパスワードで顧客データに侵入される。",
+    "riskPlan": "すべてのアカウントで多要素認証を必須にする。",
+    "vendorName": "サンプルホスティング",
+    "vendorService": "本番アプリケーションをホストする",
+    "vendorCountry": "ドイツ",
+    "assetName": "例: 請求データベース",
+    "assetDescription": "請求書と支払いの記録を保管する。"
+  },
+  "unused_one": "ファイルの次の列はインポートされません: {{columns}}。",
+  "unused_other": "ファイルの次の列はインポートされません: {{columns}}。",
+  "check": "ファイルを確認",
+  "addNone": "行を追加",
+  "nothingNew": "追加する新しい行がファイルにありません。",
+  "checkFailed": "ファイルを確認できませんでした。もう一度お試しください。",
+  "fileTitle": "ファイル",
+  "fileLabel": "CSV ファイル",
+  "filePlaceholder": "CSV ファイルを選択またはドロップ",
+  "template": "テンプレートをダウンロード",
+  "columns": "ファイルの列",
+  "required": "必須",
+  "optional": "任意",
+  "gapsTitle": "行に記載がない場合",
+  "owner": "既定の責任者",
+  "ownerMissing": "行に責任者がない記録の責任者を選択してください。",
+  "reviewOn": "次回レビュー",
+  "reviewMissing": "システムの次回レビュー日を選択してください。",
+  "toCorrect": "修正が必要な行",
+  "toCorrectHelp": "これらの行は追加されません。ファイルで修正してもう一度インポートしてください。追加済みの行が二重に追加されることはありません。",
+  "toAdd": "新規",
+  "vendorsHelp": "ベンダーは「提案中」から始まり、別途承認が必要です。",
+  "existing": "登録済み",
+  "existingHelp": "これらの記録は変更されません。",
+  "unnamed": "名前なし",
+  "line": "{{line}} 行目",
+  "nowCalled": "現在の名前: {{name}}",
+  "showAll": "{{number}} 件すべて表示",
+  "changed": "ファイルの確認後に台帳が変更されました。",
+  "changedHelp": "何も追加されていません。追加する前に行をもう一度確認してください。",
+  "open": "CSV からインポート",
+  "more": {
+    "vendors": "ベンダー台帳のその他の操作",
+    "assets": "資産台帳のその他の操作"
+  }
+}

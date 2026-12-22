@@ -48,11 +48,12 @@ import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { reachesSection } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
-import { riskRegisterKeys } from "./queries";
+import { invalidateIso27001Readiness, riskRegisterKeys } from "./queries";
 import RiskClosureDialog, { type RiskClosureMode } from "./RiskClosureDialog";
 import RiskControlPeek from "./RiskControlPeek";
 import StarterRisksDrawer from "../starter-risks/StarterRisksDrawer";
 import { PageHeaderActions, PageHeaderMenu } from "../ui/PageHeader";
+import { RegisterImportDrawer } from "../register-import/RegisterImportDrawer";
 import RiskForm from "./RiskForm";
 import RiskMatrix, { riskRating, readMatrixCell, riskCells, withMatrix, type MatrixCell } from "./RiskMatrix";
 import RiskPeek from "./RiskPeek";
@@ -127,6 +128,7 @@ export default function RiskRegister(props: RegisterProps) {
 
 function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessChange }: RegisterProps) {
   const { t } = useTranslation("policies-risks-checks");
+  const queryClient = useQueryClient();
   const [choosingDate, setChoosingDate] = useState(false);
   const commentCounts = useCommentCounts(access, "risk").data;
   const route = useMemo(() => parseRiskRoute(search), [search]);
@@ -208,6 +210,7 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
   const isAutoHeight = useIsAutoHeightViewport();
   const toast = useActionToast();
   const [starterOpen, setStarterOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const previouslyOpen = useRef(false);
   const savedHeading = useRef<HTMLHeadingElement>(null);
   const risksTableRef = useRef<HTMLTableElement>(null);
@@ -228,7 +231,7 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
   const [peekControlRevision, setPeekControlRevision] = useState<{ controlId: string; revision?: number } | null>(null);
   const loading = records.status === "loading";
   // Use the same scoped, ordered pages as the register. Never report partial counts as totals.
-  const cache = useQueryClient().getQueryState<InfiniteData<RiskListPage>>(riskRegisterKeys.risks(access, listFilters));
+  const cache = queryClient.getQueryState<InfiniteData<RiskListPage>>(riskRegisterKeys.risks(access, listFilters));
   const pages = records.page ? cache?.data?.pages : undefined;
   const morePages = pages?.at(-1)?.hasMore;
   const [requestedMatrix, setRequestedMatrix] = useState(false);
@@ -966,6 +969,20 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
           }}
         />
       )}
+      {canManage && (
+        <RegisterImportDrawer
+          access={access}
+          register="risks"
+          isOpen={importOpen}
+          onClose={() => setImportOpen(false)}
+          onAccessChange={onAccessChange}
+          onImported={() => {
+            void queryClient.invalidateQueries({ queryKey: riskRegisterKeys.riskLists(access) });
+            void invalidateIso27001Readiness(queryClient, access);
+            if (list !== "open") selectList("open");
+          }}
+        />
+      )}
     </>
   );
 
@@ -985,7 +1002,10 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
           {hasHistory && <Button label={t("translation:riskHistory.past")} variant="secondary" onClick={() => setChoosingDate(true)} />}
           <PageHeaderMenu
             label={t("risks.registerActions")}
-            items={[{ label: t("risks.addCommon"), onClick: () => setStarterOpen(true) }]}
+            items={[
+              { label: t("risks.addCommon"), onClick: () => setStarterOpen(true) },
+              { label: t("register-import:open"), onClick: () => setImportOpen(true) },
+            ]}
           />
         </PageHeaderActions>
       )}

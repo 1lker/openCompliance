@@ -1,0 +1,789 @@
+//! What every register's CSV import shares: the preview that names each problem by line before
+//! anything is saved, how a row is matched with a record that is already there, and the checks an
+//! import runs before it writes. Each register keeps its own columns, its own reading of a row
+//! and its own write (`control_register::program_risks::import`, and `import` in vendors and
+//! assets).
+//!
+//! An import only adds records. A row whose name is on the register is left out and shown with
+//! the record it matched, so the same file can be imported again and nothing is overwritten.
+
+use std::collections::{HashMap, HashSet};
+
+use chrono::{Datelike, NaiveDate};
+use open_compliance_core::canonical_json::sha256_hex;
+pub use open_compliance_parsers::register_csv::Column;
+use open_compliance_parsers::register_csv::{self, FileProblem, Row, Table};
+use serde::{Deserialize, Serialize};
+use sqlx::PgConnection;
+use utoipa::ToSchema;
+
+use crate::{
+    AppError, ErrorCode,
+    access::{self, Member, Role},
+    errors::{self, conflict, forbidden, invalid, not_found},
+    people::PersonRef,
+    valid_id,
+};
+
+/// The column that names a record's owner, in every register.
+pub const OWNER: &str = "owner";
+/// How much of a refused cell an answer repeats, in characters: enough to find it in the file.
+const SHOWN_VALUE_MAX: usize = 80;
+/// The dates that read one way everywhere: year first, and the dotted form with the day first, into
+/// which spreadsheets turn the first in many countries. A date with slashes could be either order.
+const DATE_FORMATS: [&str; 2] = ["%Y-%m-%d", "%d.%m.%Y"];
+/// What separates the values of a cell that holds a list, beside a line break.
+const LIST_SEPARATORS: [char; 4] = [',', ';', '|', '\n'];
+
+/// The file, and what stands in where a row leaves a value out.
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RegisterImportFile {
+    pub workspace_id: String,
+    pub member_id: String,
+    /// The file's text: a header, then up to 1,000 records.
+    csv: String,
+    /// Owns each record whose row names no owner, or one who cannot own it. Required for risks
+    /// and vendors; an asset may have no owner.
+    #[serde(default)]
+    default_owner_member_id: Option<String>,
+    /// The review date of each asset whose row has none. Required for assets, unused elsewhere.
+    #[serde(default)]
+    pub default_review_due_on: Option<NaiveDate>,
+}
+
+impl RegisterImportFile {
+    fn bind(&self, member: &Member) -> Result<(), AppError> {
+        if self.workspace_id != member.workspace_id {
+            return Err(not_found());
+        }
+        if self.member_id != member.member_id {
+            return Err(forbidden(ErrorCode::SessionBindingMismatch));
+        }
+        Ok(())
+    }
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ApplyRegisterImport {
+    pub file: RegisterImportFile,
+    /// Makes a retry import the file once.
+    #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
+    request_id: String,
+    /// The `digest` of the preview the member confirmed.
+    preview_digest: String,
+}
+
+/// What an import does with a row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ImportOutcome {
+    /// Added as a new record.
+    New,
+    /// Left out: a record with this name is on the register, and stays as it is.
+    Existing,
+    /// Left out until the row is corrected.
+    Problem,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ImportIssueCode {
+    /// The cell is blank.
+    Required,
+    /// Longer than `limit` characters.
+    TooLong,
+    /// More than `limit` values.
+    TooMany,
+    /// Not one of `allowed`.
+    NotAllowed,
+    /// Holds a character that cannot be stored or shown.
+    InvalidCharacters,
+    /// Not a date written as 2026-12-31 or 31.12.2026.
+    InvalidDate,
+    /// Not an https link.
+    InvalidLink,
+    /// Names nothing that exists.
+    Unknown,
+    /// Names more than one thing.
+    Ambiguous,
+    /// Given without the column named in `other`.
+    NeedsOther,
+    /// The same name stands on the line in `line`.
+    RepeatedInFile,
+    /// The row has more cells than the header.
+    ExtraCells,
+    /// The named owner is not a team member; the default owner is used.
+    OwnerUnknown,
+    /// More than one team member has this name; the default owner is used.
+    OwnerAmbiguous,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportIssue {
+    pub code: ImportIssueCode,
+    /// The column's header as the file writes it. Absent when the issue is about the whole row.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    column: Option<String>,
+    /// The start of the cell.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    value: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    limit: Option<usize>,
+    /// The values the column takes.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schema(required = false)]
+    allowed: Vec<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    other: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    line: Option<u32>,
+}
+
+impl ImportIssue {
+    fn new(code: ImportIssueCode) -> Self {
+        Self {
+            code,
+            column: None,
+            value: None,
+            limit: None,
+            allowed: Vec::new(),
+            other: None,
+            line: None,
+        }
+    }
+}
+
+/// The record on the register that a row's name matches.
+#[derive(Clone, Debug, Serialize, ToSchema)]
+pub struct ImportMatch {
+    pub id: String,
+    /// Its name now, which may have changed since it had the row's name.
+    pub name: String,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RegisterImportRow {
+    /// The line in the file, counted from 1 with the header.
+    line: u32,
+    #[schema(required = true)]
+    name: Option<String>,
+    outcome: ImportOutcome,
+    /// Who will own the new record.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    owner: Option<PersonRef>,
+    /// The record that is already there, for an `existing` row.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    existing: Option<ImportMatch>,
+    /// What to correct; empty unless the outcome is `problem`.
+    problems: Vec<ImportIssue>,
+    /// What the import settles itself and the member should know.
+    notes: Vec<ImportIssue>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ImportFileProblemCode {
+    Empty,
+    UnclosedQuote,
+    MalformedQuote,
+    MissingColumns,
+    RepeatedColumn,
+    TooManyRows,
+}
+
+/// Why nothing in the file could be read.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ImportFileProblem {
+    code: ImportFileProblemCode,
+    /// The columns the problem is about.
+    columns: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    line: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    limit: Option<usize>,
+}
+
+impl From<FileProblem> for ImportFileProblem {
+    fn from(problem: FileProblem) -> Self {
+        let (code, columns, line, limit) = match problem {
+            FileProblem::Empty => (ImportFileProblemCode::Empty, vec![], None, None),
+            FileProblem::UnclosedQuote { line } => (
+                ImportFileProblemCode::UnclosedQuote,
+                vec![],
+                Some(line),
+                None,
+            ),
+            FileProblem::MalformedQuote { line } => (
+                ImportFileProblemCode::MalformedQuote,
+                vec![],
+                Some(line),
+                None,
+            ),
+            FileProblem::MissingColumns(keys) => (
+                ImportFileProblemCode::MissingColumns,
+                keys.into_iter().map(str::to_owned).collect(),
+                None,
+                None,
+            ),
+            FileProblem::RepeatedColumn(header) => (
+                ImportFileProblemCode::RepeatedColumn,
+                vec![shown(&header)],
+                None,
+                None,
+            ),
+            FileProblem::TooManyRows => (
+                ImportFileProblemCode::TooManyRows,
+                vec![],
+                None,
+                Some(register_csv::MAX_ROWS),
+            ),
+        };
+        Self {
+            code,
+            columns,
+            line,
+            limit,
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RegisterImportPreview {
+    pub access: Member,
+    /// Names this preview when it is applied: another file, another default or a register that
+    /// changed since gives another digest.
+    digest: String,
+    /// Set when the file could not be read; there are no rows then.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    file_problem: Option<ImportFileProblem>,
+    /// Headers of the file that no column of the register reads.
+    unused_columns: Vec<String>,
+    /// Every record of the file, in its order.
+    rows: Vec<RegisterImportRow>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct RegisterImportResult {
+    pub access: Member,
+    /// How many records this request added; the same answer for a retry.
+    pub created: usize,
+}
+
+/// A row that will be added.
+pub struct NewRecord<D> {
+    pub line: u32,
+    pub draft: D,
+}
+
+/// What importing the file would do to the register as it is now.
+pub struct Plan<D> {
+    digest: String,
+    file_problem: Option<ImportFileProblem>,
+    unused_columns: Vec<String>,
+    rows: Vec<RegisterImportRow>,
+    new: Vec<NewRecord<D>>,
+}
+
+impl<D> Plan<D> {
+    pub fn preview(self, access: Member) -> RegisterImportPreview {
+        RegisterImportPreview {
+            access,
+            digest: self.digest,
+            file_problem: self.file_problem,
+            unused_columns: self.unused_columns,
+            rows: self.rows,
+        }
+    }
+
+    /// The rows to add, when this is still what the member confirmed.
+    pub fn confirmed(self, input: &ApplyRegisterImport) -> Result<Vec<NewRecord<D>>, AppError> {
+        if self.digest != input.preview_digest {
+            return Err(conflict(ErrorCode::ImportPreviewChanged));
+        }
+        Ok(self.new)
+    }
+}
+
+/// How one register reads a file.
+pub struct Format {
+    pub columns: &'static [Column],
+    /// The column a record is known by.
+    pub name: &'static str,
+    pub name_max: usize,
+    /// Whether a record must have an owner.
+    pub owner_required: bool,
+}
+
+/// A name a record has or had, for finding it again.
+#[derive(sqlx::FromRow)]
+pub struct KnownName {
+    pub id: i64,
+    /// The name it had.
+    pub known_as: String,
+    /// The name it has now.
+    pub name: String,
+}
+
+/// Plans the import of `file`: reads each row with `read`, which reports what is wrong through
+/// the [`RowReader`], and matches its name with `known`.
+///
+/// # Errors
+///
+/// Refuses a file of another session, and a default owner who may not own a record.
+pub async fn plan<D>(
+    connection: &mut PgConnection,
+    member: &Member,
+    file: &RegisterImportFile,
+    format: &Format,
+    known: Vec<KnownName>,
+    mut read: impl FnMut(&mut RowReader<'_>, Option<&str>) -> Option<D>,
+) -> Result<Plan<D>, AppError> {
+    file.bind(member)?;
+    let owners = Owners::load(connection, &member.workspace_id).await?;
+    let default_owner = match &file.default_owner_member_id {
+        Some(id) => Some(owners.by_id(id).ok_or_else(not_found)?),
+        None if format.owner_required => return Err(invalid()),
+        None => None,
+    };
+    let mut plan = Plan {
+        digest: String::new(),
+        file_problem: None,
+        unused_columns: Vec::new(),
+        rows: Vec::new(),
+        new: Vec::new(),
+    };
+    match register_csv::read(&file.csv, format.columns) {
+        Err(problem) => plan.file_problem = Some(problem.into()),
+        Ok(table) => {
+            let mut names = Names::new(known);
+            for row in &table.rows {
+                let mut reader = RowReader::new(&table, row);
+                let owner = owners.for_row(&mut reader, default_owner);
+                let name = reader.name(format.name, format.name_max);
+                let draft = read(&mut reader, owner.map(|owner| owner.id.as_str()));
+                let existing = name.as_deref().and_then(|name| names.on_register(name));
+                if existing.is_none()
+                    && let Some(name) = &name
+                    && let Some(line) = names.repeated(name, row.line)
+                {
+                    reader.problem(ImportIssue {
+                        column: Some(table.header(format.name)),
+                        line: Some(line),
+                        ..ImportIssue::new(ImportIssueCode::RepeatedInFile)
+                    });
+                }
+                // A record that is there already stays as it is, so nothing about its row
+                // needs correcting.
+                let (outcome, problems, notes) = if existing.is_some() {
+                    (ImportOutcome::Existing, vec![], vec![])
+                } else if let (true, Some(draft)) = (reader.problems.is_empty(), draft) {
+                    plan.new.push(NewRecord {
+                        line: row.line,
+                        draft,
+                    });
+                    (ImportOutcome::New, vec![], reader.notes)
+                } else {
+                    (ImportOutcome::Problem, reader.problems, vec![])
+                };
+                plan.rows.push(RegisterImportRow {
+                    line: row.line,
+                    name: name.or_else(|| table.cell(row, format.name).map(shown)),
+                    owner: owner.filter(|_| outcome == ImportOutcome::New).cloned(),
+                    outcome,
+                    existing,
+                    problems,
+                    notes,
+                });
+            }
+            plan.unused_columns = table.unused_headers.iter().map(|h| shown(h)).collect();
+        }
+    }
+    let content = serde_json::to_vec(&(file, &plan.rows)).map_err(|_| invalid())?;
+    plan.digest = sha256_hex(&content);
+    Ok(plan)
+}
+
+/// The names on the register and those the file has used so far.
+struct Names {
+    known: HashMap<String, ImportMatch>,
+    in_file: HashMap<String, u32>,
+}
+
+impl Names {
+    fn new(records: Vec<KnownName>) -> Self {
+        let mut known = HashMap::with_capacity(records.len());
+        // A record that has the name now goes before one that only had it once.
+        let (now, before): (Vec<_>, Vec<_>) = records
+            .into_iter()
+            .partition(|record| record.known_as == record.name);
+        for record in now.into_iter().chain(before) {
+            known
+                .entry(name_key(&record.known_as))
+                .or_insert(ImportMatch {
+                    id: record.id.to_string(),
+                    name: record.name,
+                });
+        }
+        Self {
+            known,
+            in_file: HashMap::new(),
+        }
+    }
+
+    fn on_register(&self, name: &str) -> Option<ImportMatch> {
+        self.known.get(&name_key(name)).cloned()
+    }
+
+    /// The earlier line that has the name, if any.
+    fn repeated(&mut self, name: &str, line: u32) -> Option<u32> {
+        let first = *self.in_file.entry(name_key(name)).or_insert(line);
+        (first != line).then_some(first)
+    }
+}
+
+/// Two names are the same when only case and spacing differ.
+pub fn name_key(name: &str) -> String {
+    name.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+}
+
+/// The start of a cell, as an answer repeats it.
+fn shown(value: &str) -> String {
+    let mut start: String = value.chars().take(SHOWN_VALUE_MAX).collect();
+    if start.len() < value.len() {
+        start.push('…');
+    }
+    start.replace('\0', "")
+}
+
+/// The team members who may own a record, found by member ID, email address or display name.
+struct Owners {
+    people: Vec<PersonRef>,
+    /// Lowercased member IDs, addresses and names, with the place of the one person each names.
+    named: HashMap<String, Option<usize>>,
+}
+
+impl Owners {
+    async fn load(connection: &mut PgConnection, workspace: &str) -> Result<Self, AppError> {
+        let members = sqlx::query_as::<_, (String, Option<String>, Option<String>)>(
+            "SELECT member.member_id, profile.display_name, profile.contact_email
+             FROM workspace_members member
+             LEFT JOIN workspace_member_profiles profile USING (workspace_id, member_id)
+             WHERE member.workspace_id = $1 AND member.role = $2
+             ORDER BY member.member_id",
+        )
+        .bind(workspace)
+        .bind(Role::Operator)
+        .fetch_all(connection)
+        .await
+        .map_err(errors::database_unavailable)?;
+        let mut owners = Self {
+            people: Vec::with_capacity(members.len()),
+            named: HashMap::new(),
+        };
+        for (place, (id, display_name, email)) in members.into_iter().enumerate() {
+            let own: HashSet<String> = [Some(&id), display_name.as_ref(), email.as_ref()]
+                .into_iter()
+                .flatten()
+                .map(|name| name_key(name))
+                .collect();
+            for name in own {
+                owners
+                    .named
+                    .entry(name)
+                    .and_modify(|found| *found = None)
+                    .or_insert(Some(place));
+            }
+            owners.people.push(PersonRef {
+                id,
+                display_name: display_name.or(email).unwrap_or_default(),
+                active: Some(true),
+            });
+        }
+        Ok(owners)
+    }
+
+    fn by_id(&self, id: &str) -> Option<&PersonRef> {
+        self.people.iter().find(|person| person.id == id)
+    }
+
+    /// The owner the row names, or the default one with a note that says why.
+    fn for_row<'a>(
+        &'a self,
+        reader: &mut RowReader<'_>,
+        default: Option<&'a PersonRef>,
+    ) -> Option<&'a PersonRef> {
+        let Some(name) = reader.cell(OWNER) else {
+            return default;
+        };
+        let code = match self.named.get(&name_key(name)) {
+            Some(Some(place)) => return self.people.get(*place),
+            Some(None) => ImportIssueCode::OwnerAmbiguous,
+            None => ImportIssueCode::OwnerUnknown,
+        };
+        let note = reader.issue(code, OWNER);
+        reader.notes.push(note);
+        default
+    }
+}
+
+/// Reads the cells of one row and collects what is wrong with them.
+pub struct RowReader<'a> {
+    table: &'a Table,
+    row: &'a Row,
+    problems: Vec<ImportIssue>,
+    notes: Vec<ImportIssue>,
+}
+
+impl<'a> RowReader<'a> {
+    fn new(table: &'a Table, row: &'a Row) -> Self {
+        let mut reader = Self {
+            table,
+            row,
+            problems: Vec::new(),
+            notes: Vec::new(),
+        };
+        if row.has_extra_cells {
+            reader.problem(ImportIssue::new(ImportIssueCode::ExtraCells));
+        }
+        reader
+    }
+
+    pub fn cell(&self, column: &str) -> Option<&'a str> {
+        self.table.cell(self.row, column)
+    }
+
+    /// An issue with `column`, repeating its cell.
+    fn issue(&self, code: ImportIssueCode, column: &str) -> ImportIssue {
+        ImportIssue {
+            column: Some(self.table.header(column)),
+            value: self.cell(column).map(shown),
+            ..ImportIssue::new(code)
+        }
+    }
+
+    fn problem(&mut self, issue: ImportIssue) {
+        self.problems.push(issue);
+    }
+
+    /// Reports `column` as wrong in the way `code` says.
+    pub fn refuse(&mut self, code: ImportIssueCode, column: &str) {
+        let issue = self.issue(code, column);
+        self.problem(issue);
+    }
+
+    /// Reports `column` as wrong because `value`, one of its values, is.
+    pub fn refuse_value(&mut self, code: ImportIssueCode, column: &str, value: &str) {
+        let issue = ImportIssue {
+            value: Some(shown(value)),
+            ..self.issue(code, column)
+        };
+        self.problem(issue);
+    }
+
+    /// Reports `column` as over `limit` in the way `code` says.
+    pub fn refuse_over(&mut self, code: ImportIssueCode, column: &str, limit: usize) {
+        let issue = ImportIssue {
+            value: None,
+            limit: Some(limit),
+            ..self.issue(code, column)
+        };
+        self.problem(issue);
+    }
+
+    /// Reports each blank column of `pair` whose other one is filled in.
+    pub fn both_or_neither(&mut self, pair: [&str; 2]) {
+        for (column, other) in [(pair[0], pair[1]), (pair[1], pair[0])] {
+            if self.cell(column).is_some() && self.cell(other).is_none() {
+                let issue = ImportIssue {
+                    value: None,
+                    other: Some(self.table.header(other)),
+                    ..self.issue(ImportIssueCode::NeedsOther, column)
+                };
+                self.problem(issue);
+            }
+        }
+    }
+
+    pub fn optional_text(&mut self, column: &str, maximum: usize) -> Option<String> {
+        let value = self.cell(column)?;
+        if value
+            .chars()
+            .any(|c| c.is_control() && !matches!(c, '\n' | '\t'))
+        {
+            self.refuse(ImportIssueCode::InvalidCharacters, column);
+            return None;
+        }
+        if value.chars().count() > maximum {
+            self.refuse_over(ImportIssueCode::TooLong, column, maximum);
+            return None;
+        }
+        Some(value.to_owned())
+    }
+
+    pub fn text(&mut self, column: &str, maximum: usize) -> Option<String> {
+        self.require(column)?;
+        self.optional_text(column, maximum)
+    }
+
+    /// A record's name: one line of text.
+    fn name(&mut self, column: &str, maximum: usize) -> Option<String> {
+        let name = self.text(column, maximum)?;
+        if name.chars().any(char::is_control) {
+            self.refuse(ImportIssueCode::InvalidCharacters, column);
+            return None;
+        }
+        Some(name)
+    }
+
+    fn require(&mut self, column: &str) -> Option<&'a str> {
+        let value = self.cell(column);
+        if value.is_none() {
+            self.refuse(ImportIssueCode::Required, column);
+        }
+        value
+    }
+
+    /// One of `choices`, by the name each has in a file. Case, spaces and hyphens do not count.
+    pub fn optional_choice<T: Copy>(
+        &mut self,
+        column: &str,
+        choices: &[(&'static str, T)],
+    ) -> Option<T> {
+        let value = register_csv::normalize(self.cell(column)?);
+        let found = choices.iter().find(|(name, _)| *name == value);
+        if found.is_none() {
+            let issue = ImportIssue {
+                allowed: choices.iter().map(|(name, _)| *name).collect(),
+                ..self.issue(ImportIssueCode::NotAllowed, column)
+            };
+            self.problem(issue);
+        }
+        found.map(|(_, choice)| *choice)
+    }
+
+    pub fn choice<T: Copy>(&mut self, column: &str, choices: &[(&'static str, T)]) -> Option<T> {
+        self.require(column)?;
+        self.optional_choice(column, choices)
+    }
+
+    /// A date in one of [`DATE_FORMATS`], with its year in full.
+    pub fn optional_date(&mut self, column: &str) -> Option<NaiveDate> {
+        let value = self.cell(column)?;
+        let date = DATE_FORMATS
+            .iter()
+            .find_map(|format| NaiveDate::parse_from_str(value, format).ok())
+            .filter(|date| (1000..=9999).contains(&date.year()));
+        if date.is_none() {
+            self.refuse(ImportIssueCode::InvalidDate, column);
+        }
+        date
+    }
+
+    /// The values of a cell that holds a list, at most `maximum`.
+    pub fn list(&mut self, column: &str, maximum: usize) -> Vec<&'a str> {
+        let values: Vec<_> = self
+            .cell(column)
+            .into_iter()
+            .flat_map(|value| value.split(LIST_SEPARATORS))
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .collect();
+        if values.len() > maximum {
+            self.refuse_over(ImportIssueCode::TooMany, column, maximum);
+            return Vec::new();
+        }
+        values
+    }
+}
+
+/// The register an import writes to.
+#[derive(Clone, Copy)]
+pub enum Register {
+    Risks,
+    Vendors,
+    Assets,
+}
+
+impl Register {
+    /// Its table, whose records keep who created them and with which request.
+    const fn table(self) -> &'static str {
+        match self {
+            Self::Risks => "program_risks",
+            Self::Vendors => "vendors",
+            Self::Assets => "assets",
+        }
+    }
+}
+
+/// The request IDs of the records one confirmed import adds. The colons keep them apart from the
+/// IDs a client can send.
+pub struct RequestIds {
+    prefix: String,
+}
+
+impl RequestIds {
+    pub fn of_line(&self, line: u32) -> String {
+        format!("{}{line}", self.prefix)
+    }
+}
+
+/// Whether the import is still to be written.
+pub enum Begin {
+    /// Write each new row under its ID.
+    Write(RequestIds),
+    /// This request was answered before and added this many records.
+    Done(usize),
+}
+
+/// Starts writing an import: takes the workspace's turn, so two imports never add the same
+/// record, and answers a repeated request from what it already added.
+///
+/// # Errors
+///
+/// Refuses a request of another session, and a request ID that imported another file.
+pub async fn begin(
+    connection: &mut PgConnection,
+    member: &Member,
+    register: Register,
+    input: &ApplyRegisterImport,
+) -> Result<Begin, AppError> {
+    input.file.bind(member)?;
+    if !valid_id(&input.request_id) {
+        return Err(invalid());
+    }
+    access::lock_workspace(connection, &member.workspace_id)
+        .await
+        .map_err(errors::database_unavailable)?;
+    let request = format!("csv:{}:", input.request_id);
+    let content = serde_json::to_vec(&input.file).map_err(|_| invalid())?;
+    let ids = RequestIds {
+        prefix: format!("{request}{}:", sha256_hex(&content)),
+    };
+    let (added, of_this_file) = sqlx::query_as::<_, (i64, i64)>(sqlx::AssertSqlSafe(format!(
+        "SELECT count(*), count(*) FILTER (WHERE starts_with(request_id, $4)) FROM {}
+         WHERE workspace_id = $1 AND created_by_member_id = $2 AND starts_with(request_id, $3)",
+        register.table()
+    )))
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(&request)
+    .bind(&ids.prefix)
+    .fetch_one(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if added != of_this_file {
+        return Err(conflict(ErrorCode::RequestIdReused));
+    }
+    if added > 0 {
+        return Ok(Begin::Done(usize::try_from(added).unwrap_or(usize::MAX)));
+    }
+    Ok(Begin::Write(ids))
+}
