@@ -65,7 +65,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 258] {
+fn writers() -> [Writer; 259] {
     [
         Writer {
             name: "queue workspace recovery export",
@@ -390,6 +390,13 @@ fn writers() -> [Writer; 258] {
             path: "/api/ai-drafting/answer",
             body: |_, _| json!({"question":"Sample"}),
             event: Some("ai_answer_requested"),
+        },
+        Writer {
+            name: "draft a questionnaire answer",
+            method: Method::POST,
+            path: "/api/security-questionnaires/1/questions/1/draft",
+            body: |workspace, member| json!({"workspaceId":workspace,"memberId":member,"revision":1}),
+            event: None,
         },
         Writer {
             name: "drafting policy",
