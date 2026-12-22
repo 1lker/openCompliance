@@ -47,6 +47,8 @@ struct RepositoryMetadata {
     full_name: String,
     #[serde(default)]
     archived: bool,
+    #[serde(default)]
+    visibility: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -336,6 +338,7 @@ impl GitHubTransport {
                     id: metadata.id,
                     full_name: metadata.full_name,
                     archived: metadata.archived,
+                    visibility: metadata.visibility,
                 });
             }
             if !next {

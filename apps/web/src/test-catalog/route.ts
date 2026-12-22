@@ -71,6 +71,8 @@ export type TestsRoute =
   | { kind: "catalog"; tab: CatalogTab | null; filters: CatalogFilters; peekRuleId: string | null };
 
 const PEEK_PREFIX = "test:";
+/** What the server starts the rule of every test built on connected data with. */
+const CUSTOM_TEST_PREFIX = "custom.";
 
 function listParam(params: URLSearchParams, key: string): string[] {
   const seen = new Set<string>();
@@ -130,6 +132,8 @@ export function parseTestsRoute(search: string): TestsRoute {
   // Older links to later pages without a status filter always open a flat list.
   if (page > 1 && !filters.status.length) filters.grouped = false;
   const ruleId = params.get("rule");
+  // A test built on connected data is linked by its rule like any connector's test, and opens its own record.
+  if (ruleId?.startsWith(CUSTOM_TEST_PREFIX)) return { kind: "custom", ruleId };
   if (ruleId) return { kind: "record", ruleId, tab: parseTab(params.get("tab")), filters };
   const customId = params.get("custom");
   if (customId) return { kind: "custom", ruleId: customId };

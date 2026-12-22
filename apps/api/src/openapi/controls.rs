@@ -6,6 +6,7 @@ use crate::{
     offboarding, people_register, people_source, prowler_imports, restore_drills,
     security_questionnaires, training, vulnerabilities,
 };
+use open_compliance_controls::custom_tests;
 use open_compliance_controls::evidence_forms;
 use open_compliance_controls::governance_registers;
 use open_compliance_controls::isms_registers;
@@ -18,6 +19,10 @@ define_openapi! {
         custom_rules::revise,
         custom_rules::retire,
         custom_rules::push,
+        custom_tests::sources,
+        custom_tests::preview,
+        custom_tests::create,
+        custom_tests::revise,
         evidence_upload::control_choices,
         evidence_upload::evidence_request_choices,
         evidence_upload::upload_to_control,

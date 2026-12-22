@@ -275,7 +275,8 @@ pub(crate) async fn run_times(
         // keeps one in `github_collection_runs`, complete only without a failure. A test run from
         // the connector's page or a test's Run keeps only its results, which share the run's start;
         // it is complete only when every result is. Change approvals are recorded per pull request
-        // and belong to the windows above, so they are not runs of their own.
+        // and belong to the windows above, so they are not runs of their own. Neither is a custom
+        // test's result: it judges what an earlier run collected.
         Provider::Github => {
             "WITH recorded_runs AS (
                 SELECT max(checks.checked_at) AS finished_at,
@@ -284,6 +285,9 @@ pub(crate) async fn run_times(
                 JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
                 WHERE record.workspace_id = $1 AND record.provider = 'github'
                   AND record.rule_id <> $2
+                  AND NOT EXISTS (SELECT 1 FROM custom_rule_results custom
+                                  WHERE (custom.workspace_id, custom.check_id)
+                                      = (record.workspace_id, record.check_id))
                 GROUP BY record.record #>> '{run,startedAt}'
              ),
              runs AS (
@@ -313,6 +317,9 @@ pub(crate) async fn run_times(
                 FROM connector_check_records record
                 JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
                 WHERE record.workspace_id = $1 AND record.provider = 'google_workspace'
+                  AND NOT EXISTS (SELECT 1 FROM custom_rule_results custom
+                                  WHERE (custom.workspace_id, custom.check_id)
+                                      = (record.workspace_id, record.check_id))
                 GROUP BY record.record #>> '{run,startedAt}'
              ),
              runs AS (

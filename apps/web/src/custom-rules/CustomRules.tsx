@@ -24,9 +24,10 @@ import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
+import { sourceLabel } from "./conditions";
 import type { useCustomCatalog } from "./queries";
 import {
-  type CustomCatalogEntry, type CustomCatalogPage, type CustomResultCounts,
+  isConnectedTest, type CustomCatalogEntry, type CustomCatalogPage, type CustomResultCounts,
 } from "./transport";
 import { customRuleHref } from "./useDefineCustomRule";
 
@@ -84,8 +85,20 @@ function subjectCount(affected: number, total: number) {
   });
 }
 
+/** Where the results come from: the connected source a test judges, or the workspace's own script. */
+function sourceFact({ rule }: CustomCatalogEntry): string {
+  return isConnectedTest(rule) ? sourceLabel(rule.conditions.source) : translate("rules.selfReported");
+}
+
+/** The identifier a script sends results to. A test on connected data is named from its title, so its row leaves it out. */
+function identifierFact({ rule }: CustomCatalogEntry) {
+  return isConnectedTest(rule) ? undefined : <MachineText key="id" as="span" type="supporting">{rule.id}</MachineText>;
+}
+
 /** How many subjects have the worst result, as one fact of the row's meta line. */
-function subjectsFact(results: CustomResultCounts): string | undefined {
+function subjectsFact({ rule, results }: CustomCatalogEntry): string | undefined {
+  // A test on connected data has one result for its whole source, so there is nothing to count.
+  if (isConnectedTest(rule)) return undefined;
   const worst = WORST_FIRST.find(([, count]) => results[count] > 0);
   if (!worst) return undefined;
   return subjectCount(results[worst[1]], results.subjects);
@@ -97,17 +110,18 @@ function subjectsFact(results: CustomResultCounts): string | undefined {
  */
 function ReportFact({ entry }: { entry: CustomCatalogEntry }) {
   const { t } = useTranslation("policies-risks-checks");
+  const connected = isConnectedTest(entry.rule);
   if (entry.rule.retirement) return <Trans ns="policies-risks-checks" i18nKey="rules.retiredOn" components={{ date: <DateText value={entry.rule.retirement.retiredAt} /> }} />;
   if (entry.state === "reported") {
     return entry.latestReportedAt
-      ? <Trans ns="policies-risks-checks" i18nKey="rules.reportedOn" components={{ date: <DateText value={entry.latestReportedAt} withTime /> }} />
+      ? <Trans ns="policies-risks-checks" i18nKey={connected ? "customTests.ran" : "rules.reportedOn"} components={{ date: <DateText value={entry.latestReportedAt} withTime /> }} />
       : t("rules.reported");
   }
   return (
     <Text type="supporting" color="primary">
       {entry.latestReportedAt
-        ? <Trans ns="policies-risks-checks" i18nKey="rules.notReportedSince" components={{ date: <DateText value={entry.latestReportedAt} withTime /> }} />
-        : t("rules.neverReported")}
+        ? <Trans ns="policies-risks-checks" i18nKey={connected ? "customTests.notRunSince" : "rules.notReportedSince"} components={{ date: <DateText value={entry.latestReportedAt} withTime /> }} />
+        : t(connected ? "customTests.neverRun" : "rules.neverReported")}
     </Text>
   );
 }
@@ -124,8 +138,8 @@ function ruleCount(total: number, searched: boolean) {
 }
 
 /**
- * DESIGN.md 4.1: the catalog's region of custom rules, one server page at a time. Their results come from the
- * workspace's own scripts, so each is labelled self-reported; a rule with no result within its cadence is not
+ * DESIGN.md 4.1: the catalog's region of custom rules, one server page at a time. A result the workspace's own script
+ * reported is labelled self-reported, and a test on connected data names its source; a rule with no result within its cadence is not
  * reported.
  */
 export default function CustomRules({
@@ -175,6 +189,15 @@ export default function CustomRules({
   // One column of two-line rows (list-row spec): the rule with its worst latest result at the end of the title line,
   // over its identifier, that it is self-reported and how many subjects have that result, with whether it reported
   // in the end slot of that line.
+  // A place exists only while a row can fill it: a test on connected data has no identifier to send results to and no
+  // subjects to count.
+  const hasScripts = page?.rules.some(({ rule }) => !isConnectedTest(rule)) ?? false;
+  const factHeaders = [
+    ...(hasScripts ? [{ key: "id", label: t("rules.identifier") }] : []),
+    { key: "source", label: t("rules.source") },
+    ...(hasScripts ? [{ key: "subjects", label: t("rules.subject") }] : []),
+    { key: "report", label: t("customTests.lastResult") },
+  ];
   const columns: TableColumn<CustomRuleRow>[] = [{
     key: "rule",
     header: t("rules.rule"),
@@ -186,17 +209,17 @@ export default function CustomRules({
         meta={(
           <InlineFacts
             items={[
-              <MachineText key="id" as="span" type="supporting">{entry.rule.id}</MachineText>,
-              t("rules.selfReported"),
-              subjectsFact(entry.results),
+              identifierFact(entry),
+              sourceFact(entry),
+              subjectsFact(entry),
             ]}
           />
         )}
         date={<ReportFact entry={entry} />}
         columns={[
-          { key: "id", size: "reference", content: <MachineText as="span" type="supporting">{entry.rule.id}</MachineText> },
-          { key: "source", size: "reference", content: t("rules.selfReported") },
-          { key: "subjects", size: "short", content: subjectsFact(entry.results) },
+          ...(hasScripts ? [{ key: "id", size: "reference" as const, content: identifierFact(entry) }] : []),
+          { key: "source", size: "date", content: sourceFact(entry) },
+          ...(hasScripts ? [{ key: "subjects", size: "short" as const, content: subjectsFact(entry) }] : []),
           { key: "report", size: "time", content: <ReportFact entry={entry} /> },
         ]}
       />
@@ -238,6 +261,7 @@ export default function CustomRules({
           idKey="id"
           aria-label={t("rules.title")}
           columns={columns}
+          factHeaders={factHeaders}
           isOneColumnList
           recentlySavedRowId={recentlySavedRowId ?? null}
           onRecentlySavedEnd={onRecentlySavedEnd}

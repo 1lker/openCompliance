@@ -65,7 +65,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 259] {
+fn writers() -> [Writer; 261] {
     [
         Writer {
             name: "queue workspace recovery export",
@@ -1377,6 +1377,39 @@ fn writers() -> [Writer; 259] {
                     "description": "Restores the latest backup into a scratch environment.",
                     "passesWhen": "The restore finished and the data matched.",
                     "failsWhen": "The restore failed.", "cadenceHours": 48,
+                })
+            },
+            event: Some("custom_rule_revised"),
+        },
+        Writer {
+            name: "create a custom test on connected data",
+            method: Method::POST,
+            path: "/api/custom-tests",
+            body: |_, _| {
+                json!({
+                    "requestId": "custom-test-1", "title": "Repositories are private",
+                    "conditions": {
+                        "source": "github_repositories", "appliesTo": [], "match": "all",
+                        "passesWhen": [{"field": "visibility", "operator": "is", "value": "private"}],
+                    },
+                    "controlIds": [],
+                })
+            },
+            event: Some("custom_rule_created"),
+        },
+        Writer {
+            name: "edit a custom test on connected data",
+            method: Method::POST,
+            path: "/api/custom-tests/custom.repositories-are-private/versions",
+            body: |_, _| {
+                json!({
+                    "requestId": "custom-test-edit-1", "version": 1,
+                    "title": "Repositories are not archived",
+                    "conditions": {
+                        "source": "github_repositories", "appliesTo": [], "match": "all",
+                        "passesWhen": [{"field": "archived", "operator": "is", "value": "false"}],
+                    },
+                    "controlIds": [],
                 })
             },
             event: Some("custom_rule_revised"),

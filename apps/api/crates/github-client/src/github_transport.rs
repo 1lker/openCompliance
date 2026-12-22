@@ -190,6 +190,8 @@ pub struct InstalledRepository {
     pub id: NonZeroU64,
     pub full_name: String,
     pub archived: bool,
+    /// `private`, `internal` or `public`; absent when GitHub did not say.
+    pub visibility: Option<String>,
 }
 
 pub struct WindowCaptures {

@@ -15,6 +15,7 @@ import {
   isTimestamp,
 } from "../shared/decoders";
 import { CUSTOM_RULE_ID_MAX } from "../shared/limits";
+import { isConditionList, isConditions, type CustomTestConditions } from "./conditions";
 
 export type CustomRuleDefinition = components["schemas"]["CustomRuleDefinition"];
 export type CustomCatalogEntry = components["schemas"]["CustomCatalogEntry"];
@@ -28,6 +29,14 @@ export type NewCustomRule = Omit<CreateCustomRuleBody, "requestId">;
 type ReviseCustomRuleBody = components["schemas"]["ReviseCustomRule"];
 /** An edit of a rule's definition: everything but its identifier, which never changes. */
 export type CustomRuleRevision = Omit<ReviseCustomRuleBody, "requestId" | "version">;
+type CreateCustomTestBody = components["schemas"]["CreateCustomTest"];
+export type NewCustomTest = Omit<CreateCustomTestBody, "requestId">;
+type ReviseCustomTestBody = components["schemas"]["ReviseCustomTest"];
+export type CustomTestRevision = Omit<ReviseCustomTestBody, "requestId" | "version">;
+export type CustomTestEvaluation = components["schemas"]["CustomTestEvaluation"];
+export type CustomTestResource = components["schemas"]["CustomTestResource"];
+export type CustomTestSourceChoice = components["schemas"]["CustomTestSourceChoice"];
+export type CustomTestPreview = Pick<components["schemas"]["CustomTestPreview"], "result" | "evaluation">;
 type RetireCustomRuleBody = components["schemas"]["RetireCustomRule"];
 
 /** The largest cadence the API stores: the column is a 32-bit integer. */
@@ -39,6 +48,7 @@ export function isRuleId(value: string) {
 }
 
 const rulesPath = "/api/custom-rules";
+const testsPath = "/api/custom-tests";
 const catalogPath = "/api/test-catalog/custom-rules";
 
 const CHECK_STATUSES: ReadonlySet<unknown> = new Set(["passed", "failed", "insufficient_evidence", "not_applicable"]);
@@ -53,9 +63,29 @@ function isDefinition(value: unknown): value is CustomRuleDefinition {
     && isRecord(value.createdBy) && typeof value.createdBy.id === "string" && isPersonOf(value.createdBy, value.createdBy.id)
     && isTimestamp(value.createdAt)
     && isPositiveSafeInteger(value.version)
+    && (value.conditions === null || isConditions(value.conditions))
+    && Array.isArray(value.controlIds) && value.controlIds.every(isNonEmptyString)
     && (value.retirement === null || (isRecord(value.retirement) && isTimestamp(value.retirement.retiredAt)
       && isRecord(value.retirement.retiredBy) && typeof value.retirement.retiredBy.id === "string"
       && isPersonOf(value.retirement.retiredBy, value.retirement.retiredBy.id)));
+}
+
+/** Whether Open Compliance judges the rule itself on connected data, instead of a script reporting its results. */
+export function isConnectedTest(rule: CustomRuleDefinition): rule is CustomRuleDefinition & { conditions: CustomTestConditions } {
+  return rule.conditions !== null;
+}
+
+function isResource(value: unknown): value is CustomTestResource {
+  return isRecord(value) && isNonEmptyString(value.assetId) && isNonEmptyString(value.name)
+    && (value.verdict === "passed" || value.verdict === "failed" || value.verdict === "undecided")
+    && isConditionList(value.conditions);
+}
+
+function isEvaluation(value: unknown): value is CustomTestEvaluation {
+  return isRecord(value) && isTimestamp(value.collectedAt) && isNullableTimestamp(value.decidedAt)
+    && typeof value.complete === "boolean" && typeof value.outdated === "boolean"
+    && [value.listed, value.applies, value.passed, value.failed, value.undecided].every(isNonNegativeSafeInteger)
+    && Array.isArray(value.resources) && value.resources.every(isResource);
 }
 
 /** Whether a rule is retired: it takes no result and none is expected. */
@@ -82,12 +112,20 @@ function isResult(value: unknown): value is CustomRuleResult {
   return isRecord(value) && isNonEmptyString(value.checkId) && isTimestamp(value.checkedAt)
     && COVERAGES.has(value.coverage) && isNullableString(value.coverageReason)
     && CHECK_STATUSES.has(value.reportedOutcome) && CHECK_STATUSES.has(value.result)
-    && isNonEmptyString(value.subject) && isNonEmptyString(value.tokenName);
+    && isNonEmptyString(value.subject)
+    && (value.tokenName === null || isNonEmptyString(value.tokenName))
+    && isPositiveSafeInteger(value.ruleVersion)
+    && (value.conditions === null || isConditions(value.conditions))
+    && (value.evaluation === null || isEvaluation(value.evaluation));
 }
 
 function isPinnedControl(value: unknown): value is CustomRuleDetail["controls"][number] {
   return isRecord(value) && isNonEmptyString(value.controlId) && isNonEmptyString(value.title) && isNonEmptyString(value.checkId)
     && isPositiveSafeInteger(value.controlRevision);
+}
+
+function isCheckedControl(value: unknown): value is CustomRuleDetail["checkedControls"][number] {
+  return isRecord(value) && isNonEmptyString(value.controlId) && isNonEmptyString(value.title);
 }
 
 function isCursor(value: unknown): value is string | null {
@@ -147,6 +185,56 @@ export async function reviseCustomRule(access: WorkspaceAccess, ruleId: string, 
   return rule;
 }
 
+function sendJson(path: string, access: WorkspaceAccess, body: unknown, signal: AbortSignal) {
+  return requestControlPayload(path, access, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal,
+  });
+}
+
+function isSourceChoice(value: unknown): value is CustomTestSourceChoice {
+  return isRecord(value) && isNonEmptyString(value.source) && isNonNegativeSafeInteger(value.resources)
+    && isTimestamp(value.collectedAt) && typeof value.complete === "boolean"
+    && Array.isArray(value.fields) && value.fields.every((choice) => isRecord(choice)
+      && isNonEmptyString(choice.field) && isNonEmptyString(choice.valueType)
+      && Array.isArray(choice.operators) && choice.operators.length > 0 && Array.isArray(choice.options));
+}
+
+/** The connected sources a custom test can judge, with the facts each one's conditions may read. */
+export async function readCustomTestSources(access: WorkspaceAccess, signal: AbortSignal): Promise<CustomTestSourceChoice[]> {
+  const { sources } = await requestControlPayload(`${testsPath}/sources`, access, { signal });
+  if (!Array.isArray(sources) || !sources.every(isSourceChoice)) throw new Error("Invalid custom test sources");
+  return sources;
+}
+
+/** What the conditions find in the data collected last. Nothing is saved. */
+export async function previewCustomTest(access: WorkspaceAccess, conditions: CustomTestConditions,
+  signal: AbortSignal): Promise<CustomTestPreview> {
+  const { result, evaluation } = await sendJson(`${testsPath}/preview`, access, { conditions }, signal);
+  if (!CHECK_STATUSES.has(result) || !isEvaluation(evaluation)) throw new Error("Invalid preview");
+  return { result: result as CustomTestPreview["result"], evaluation };
+}
+
+/** Turns a test on connected data on; it is judged at once. */
+export async function createCustomTest(access: WorkspaceAccess, input: NewCustomTest, requestId: string,
+  signal: AbortSignal): Promise<CustomRuleDefinition> {
+  const body: CreateCustomTestBody = { ...input, requestId };
+  const { rule } = await sendJson(testsPath, access, body, signal);
+  if (!isDefinition(rule) || !isConnectedTest(rule)) throw new Error("Invalid custom test");
+  return rule;
+}
+
+/** Saves a new version of a test on connected data, made from `version`, its current one. */
+export async function reviseCustomTest(access: WorkspaceAccess, ruleId: string, version: number, input: CustomTestRevision,
+  requestId: string, signal: AbortSignal): Promise<CustomRuleDefinition> {
+  const body: ReviseCustomTestBody = { ...input, version, requestId };
+  const { rule } = await sendJson(`${testsPath}/${encodeURIComponent(ruleId)}/versions`, access, body, signal);
+  if (!isDefinition(rule) || rule.id !== ruleId || !isConnectedTest(rule)) throw new Error("Invalid custom test");
+  return rule;
+}
+
 /** Retires the rule: it takes no result from then on, and its results stay. */
 export async function retireCustomRule(access: WorkspaceAccess, ruleId: string, requestId: string,
   signal: AbortSignal): Promise<CustomRuleDefinition> {
@@ -185,6 +273,8 @@ export async function readCustomRule(access: WorkspaceAccess, ruleId: string, af
   if (!isCustomEntry(payload.entry) || payload.entry.rule.id !== ruleId
     || !Array.isArray(payload.results) || !payload.results.every(isResult)
     || !Array.isArray(payload.controls) || !payload.controls.every(isPinnedControl)
+    || !Array.isArray(payload.checkedControls) || !payload.checkedControls.every(isCheckedControl)
+    || !(payload.owner === null || (isRecord(payload.owner) && isRecord(payload.owner.person)))
     || !isCursor(payload.nextAfter)) {
     throw new ApiError(500);
   }

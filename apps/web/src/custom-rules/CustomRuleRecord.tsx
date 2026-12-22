@@ -14,7 +14,9 @@ import { workspaceHref } from "../routes/paths";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { testHref } from "../test-catalog/display";
+import { TestOwnerFact } from "../test-catalog/TestOwnerFact";
 import { DateText } from "../ui/DateText";
+import { DescriptionTip } from "../ui/DescriptionTip";
 import { useRecordTitle } from "../ui/documentTitle";
 import { Identifier } from "../ui/Identifier";
 import {
@@ -41,10 +43,13 @@ import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { isRouteRestricted } from "../workspace-session/selectors";
+import { conditionsText, joinConditions, sourceLabel } from "./conditions";
 import { ReportStateText, ResultCounts } from "./CustomRules";
+import CustomTestDrawer from "./CustomTestDrawer";
 import DefineCustomRuleDrawer from "./DefineCustomRuleDrawer";
+import { EvaluatedResources, EvaluationCaution, EvaluationTally } from "./EvaluationSummary";
 import { useCustomRule } from "./queries";
-import { cadenceLabel, type CustomRuleResult } from "./transport";
+import { cadenceLabel, isConnectedTest, type CustomRuleResult } from "./transport";
 import { useCustomRuleActions } from "./useCustomRuleActions";
 import { PageUnavailable } from "../routes/ViewUnavailable";
 import { Pager, RecordNotFound } from "../ui/states";
@@ -56,11 +61,24 @@ function ResultCell({ result }: { result: CustomRuleResult }) {
   return (
     <InlineRow>
       <CheckResultBadge result={result.result} />
-      {result.coverage !== "complete" && (
+      {result.evaluation && <EvaluationTally evaluation={result.evaluation} />}
+      {!result.evaluation && result.coverage !== "complete" && (
         <Text type="supporting" color="secondary">
           {result.coverageReason ? t("rules.coverageReason", { coverage, reason: result.coverageReason }) : coverage}
         </Text>
       )}
+    </InlineRow>
+  );
+}
+
+/** The version of the test that produced a result, with that version's conditions behind an (i). */
+function VersionCell({ result }: { result: CustomRuleResult }) {
+  const { t } = useTranslation("policies-risks-checks");
+  const version = formatInlineCount(result.ruleVersion);
+  return result.conditions && (
+    <InlineRow>
+      <Text type="supporting" color="secondary">{t("customTests.version", { version })}</Text>
+      <DescriptionTip title={t("customTests.versionConditions", { version })} description={conditionsText(result.conditions)} />
     </InlineRow>
   );
 }
@@ -75,13 +93,18 @@ function SourceLine({ result, href }: { result: CustomRuleResult; href?: string 
   return (
     <InlineFacts>
       <InlineFact>{href ? <TextLink href={href}>{time}</TextLink> : time}</InlineFact>
-      <InlineFact>{t("rules.selfReported")}</InlineFact>
-      <InlineFact><bdi>{result.tokenName}</bdi></InlineFact>
+      {!result.conditions && (
+        <>
+          <InlineFact>{t("rules.selfReported")}</InlineFact>
+          <InlineFact><bdi>{result.tokenName}</bdi></InlineFact>
+        </>
+      )}
     </InlineFacts>
   );
 }
 
-/** DESIGN.md pattern 1 (record detail): a custom rule, whether it is reported, and its self-reported results. */
+/** DESIGN.md pattern 1 (record detail): a custom rule, whether it is reported, and its results, self-reported
+ * or judged on connected data. */
 export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
   access: WorkspaceAccess;
   ruleId: string;
@@ -151,15 +174,30 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
 
   const { entry, results } = loaded;
   const { rule } = entry;
+  const test = isConnectedTest(rule) ? rule : undefined;
+  // The newest result names the resources to review; page 1 always starts with it.
+  const latest = detail.page === 1 ? results[0]?.evaluation ?? undefined : undefined;
   const { page } = detail;
   // A token that reports for this rule is created where tokens are, by a member who may create them.
-  const tokenHref = !rule.retirement && !isRouteRestricted(access, "api-tokens", false)
+  const tokenHref = !test && !rule.retirement && !isRouteRestricted(access, "api-tokens", false)
     ? workspaceHref("api-tokens", { create: "push_results", rule: rule.id })
     : undefined;
+  const retireLabel = test ? t("customTests.retire") : t("rules.retire");
   const overlays = (
     <>
       <OverlayPresence value={actions.editing}>
-        {(editing) => (
+        {(editing) => (isConnectedTest(editing) ? (
+          <CustomTestDrawer
+            access={access}
+            rule={editing}
+            controls={loaded.checkedControls.map(({ controlId, title }) => ({ id: controlId, title }))}
+            busy={actions.busy}
+            error={actions.error?.message}
+            onClose={actions.close}
+            onSubmit={(input) => void actions.editTest(editing, input)}
+            onAccessChange={onAccessChange}
+          />
+        ) : (
           <DefineCustomRuleDrawer
             rule={editing}
             busy={actions.busy}
@@ -168,16 +206,16 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
             onSubmit={({ title, description, passesWhen, failsWhen, cadenceHours }) =>
               void actions.edit(editing, { title, description, passesWhen, failsWhen, cadenceHours })}
           />
-        )}
+        ))}
       </OverlayPresence>
       <OverlayPresence value={actions.retiring}>
         {(retiring) => (
           <ConfirmDialog
             onClose={actions.close}
             title={t("rules.retireTitle", { title: retiring.title })}
-            description={t("rules.retireHint")}
+            description={test ? t("customTests.retireHint") : t("rules.retireHint")}
             error={actions.error?.message}
-            actionLabel={t("rules.retire")}
+            actionLabel={retireLabel}
             isBusy={actions.busy}
             returnFocusFallbackRef={heading}
             onConfirm={() => void actions.retire(retiring)}
@@ -190,16 +228,24 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
     key: "subject",
     header: t("rules.result"),
     renderCell: (result) => (
-      <ItemLines lead={<MachineText>{result.subject}</MachineText>}>
+      <ItemLines lead={result.evaluation ? undefined : <MachineText>{result.subject}</MachineText>}>
         <ResultCell result={result} />
         <SourceLine result={result} href={runHref(result.checkId)} />
+        <VersionCell result={result} />
       </ItemLines>
     ),
   }];
-  const columns: TableColumn<CustomRuleResult>[] = [
-    { key: "subject", header: t("rules.subject"), renderCell: (result) => <MachineText>{result.subject}</MachineText> },
+  const resultColumns: TableColumn<CustomRuleResult>[] = [
     { key: "result", header: t("rules.result"), renderCell: (result) => <ResultCell result={result} /> },
     { key: "observed", header: t("rules.observed"), renderCell: (result) => <SourceLine result={result} href={runHref(result.checkId)} /> },
+  ];
+  const columns: TableColumn<CustomRuleResult>[] = [
+    { key: "subject", header: t("rules.subject"), renderCell: (result) => <MachineText>{result.subject}</MachineText> },
+    ...resultColumns,
+  ];
+  const testColumns: TableColumn<CustomRuleResult>[] = [
+    ...resultColumns,
+    { key: "version", header: t("rules.version"), renderCell: (result) => <VersionCell result={result} /> },
   ];
 
   return (
@@ -207,10 +253,10 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
       type="record"
       breadcrumbs={crumbs(rule.title)}
       title={rule.title}
-      summary={rule.description}
+      summary={test && rule.description === rule.passesWhen ? undefined : rule.description}
       headingRef={heading}
       primaryAction={actions.canManage
-        ? <Button label={t("rules.edit")} variant="primary" onClick={actions.openEdit} />
+        ? <Button label={test ? t("customTests.editTest") : t("rules.edit")} variant="primary" onClick={actions.openEdit} />
         : undefined}
       secondaryActions={tokenHref || actions.canManage ? (
         <>
@@ -218,7 +264,7 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
           {actions.canManage && (
             <PageHeaderMenu
               label={t("rules.moreActions", { title: rule.title })}
-              items={[{ label: t("rules.retire"), variant: "destructive", onClick: actions.openRetire }]}
+              items={[{ label: retireLabel, variant: "destructive", onClick: actions.openRetire }]}
             />
           )}
         </>
@@ -235,28 +281,58 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
       ) : undefined}
       facts={(
         <Facts placement="page">
-          <MetadataListItem label={t("rules.state")}><ReportStateText entry={entry} /></MetadataListItem>
-          <MetadataListItem label={t("rules.latest")}><ResultCounts results={entry.results} /></MetadataListItem>
-          <MetadataListItem label={t("rules.lastReported")}>
-            {entry.latestReportedAt ? <DateText value={entry.latestReportedAt} withTime /> : t("rules.never")}
+          {(!test || entry.state !== "reported") && (
+            <MetadataListItem label={t("rules.state")}><ReportStateText entry={entry} /></MetadataListItem>
+          )}
+          <MetadataListItem label={t("rules.latest")}>
+            {latest && results[0] ? <ResultCell result={results[0]} /> : <ResultCounts results={entry.results} />}
           </MetadataListItem>
-          {!rule.retirement && <MetadataListItem label={t("rules.expected")}>{cadenceLabel(rule.cadenceHours)}</MetadataListItem>}
-          <MetadataListItem label={t("rules.source")}>{t("rules.throughToken")}</MetadataListItem>
+          {test ? (
+            <>
+              {latest && (
+                <MetadataListItem label={t("customTests.collected")}><DateText value={latest.collectedAt} withTime /></MetadataListItem>
+              )}
+              {!rule.retirement && <MetadataListItem label={t("customTests.runs")}>{t("customTests.runsAfter")}</MetadataListItem>}
+              <MetadataListItem label={t("rules.source")}>{sourceLabel(test.conditions.source)}</MetadataListItem>
+              {access.role === "operator" && !rule.retirement && (
+                <MetadataListItem label={t("customTests.owner")}>
+                  <TestOwnerFact access={access} ruleId={rule.id} owner={loaded.owner} onChanged={detail.retry}
+                    onReload={detail.retry} onAccessChange={onAccessChange} />
+                </MetadataListItem>
+              )}
+            </>
+          ) : (
+            <>
+              <MetadataListItem label={t("rules.lastReported")}>
+                {entry.latestReportedAt ? <DateText value={entry.latestReportedAt} withTime /> : t("rules.never")}
+              </MetadataListItem>
+              {!rule.retirement && <MetadataListItem label={t("rules.expected")}>{cadenceLabel(rule.cadenceHours)}</MetadataListItem>}
+              <MetadataListItem label={t("rules.source")}>{t("rules.throughToken")}</MetadataListItem>
+            </>
+          )}
         </Facts>
       )}
     >
+      {latest && (
+        <Region title={t("customTests.resources")} level={2}>
+          <EvaluationCaution evaluation={latest} />
+          {latest.resources.length > 0
+            ? <EvaluatedResources resources={latest.resources} total={latest.failed + latest.undecided} />
+            : <EmptyState isCompact headingLevel={3} title={t("customTests.noResources")} />}
+        </Region>
+      )}
       <Region title={t("rules.results")} level={2} meta={results.length > 0 ? t("rules.newest") : undefined}>
         {results.length === 0 && page === 1 ? (
           rule.retirement
             ? <EmptyState isCompact headingLevel={3} title={t("rules.noResults")} description={t("rules.noResultsHint")} />
             : <EmptyState isCompact headingLevel={3} title={t("rules.noResult")}
-              description={t("rules.noResultHint")} />
+              description={test ? t("customTests.noResultHint") : t("rules.noResultHint")} />
         ) : (
           <RegisterTable
             kind="log"
             data={results}
             idKey="checkId"
-            columns={columns}
+            columns={test ? testColumns : columns}
             narrowColumns={narrowColumns}
             pagination={(page > 1 || detail.hasMore) ? (
               <Pager page={page} pageSize={REGISTER_PAGE_SIZE} itemCount={results.length} hasMore={detail.hasMore}
@@ -268,11 +344,25 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
       <Region title={t("rules.definition")} level={2}>
         <Facts placement="stack">
           <MetadataListItem label={t("rules.identifier")}><Identifier value={rule.id} label={t("rules.ruleIdentifier")} isWhole /></MetadataListItem>
-          <MetadataListItem label={t("rules.passesWhen")}>{rule.passesWhen}</MetadataListItem>
-          <MetadataListItem label={t("rules.failsWhen")}>{rule.failsWhen}</MetadataListItem>
-          <MetadataListItem label={t("rules.partialCoverage")}>
-            {t("rules.partialHint")}
-          </MetadataListItem>
+          {test ? (
+            <>
+              <MetadataListItem label={t("customTests.appliesTo")}>
+                {test.conditions.appliesTo.length > 0
+                  ? joinConditions(test.conditions.appliesTo, "all") : t("customTests.everyResource")}
+              </MetadataListItem>
+              <MetadataListItem label={t("rules.passesWhen")}>
+                {joinConditions(test.conditions.passesWhen, test.conditions.match)}
+              </MetadataListItem>
+            </>
+          ) : (
+            <>
+              <MetadataListItem label={t("rules.passesWhen")}>{rule.passesWhen}</MetadataListItem>
+              <MetadataListItem label={t("rules.failsWhen")}>{rule.failsWhen}</MetadataListItem>
+              <MetadataListItem label={t("rules.partialCoverage")}>
+                {t("rules.partialHint")}
+              </MetadataListItem>
+            </>
+          )}
           <MetadataListItem label={t("rules.defined")}>
             <Person person={rule.createdBy} secondary={<DateText value={rule.createdAt} />} inline />
           </MetadataListItem>
@@ -284,6 +374,20 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
           )}
         </Facts>
       </Region>
+      {access.role === "operator" && test && (
+        <Region title={t("customTests.controls")} level={2}>
+          {loaded.checkedControls.length === 0 ? (
+            <EmptyState isCompact headingLevel={3} title={t("customTests.noControls")}
+              description={actions.canManage ? t("customTests.noControlsHint") : undefined} />
+          ) : (
+            <TightStack>
+              {loaded.checkedControls.map((control) => (
+                <TextLink key={control.controlId} href={controlHref(control.controlId)}>{control.title}</TextLink>
+              ))}
+            </TightStack>
+          )}
+        </Region>
+      )}
       {access.role === "operator" && (
         <Region title={t("rules.pinned")} level={2}>
           {loaded.controls.length === 0 ? (
