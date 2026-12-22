@@ -1,4 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
+import { Icon } from "@astryxdesign/core/Icon";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
@@ -172,7 +173,7 @@ export default function ProcessingActivityPeek({
               />
             )}
             <Facts placement="peek">
-              <MetadataListItem label={t("processing.owner")}>
+              <MetadataListItem label={t("processing.owner")} icon={<Icon icon="oc:factOwner" size="sm" color="secondary" />}>
                 <OwnerField
                   access={access}
                   owner={activity.ownerActive ? activity.owner : null}
@@ -181,7 +182,7 @@ export default function ProcessingActivityPeek({
                   onReload={() => ownerSave.reload(activity.id)}
                 />
               </MetadataListItem>
-              <MetadataListItem label={t("processing.dpia")}>
+              <MetadataListItem label={t("processing.dpia")} icon={<Icon icon="oc:evidence" size="sm" color="secondary" />}>
                 <InlineFacts
                   tone="body"
                   items={[
@@ -190,26 +191,26 @@ export default function ProcessingActivityPeek({
                   ]}
                 />
               </MetadataListItem>
-              <MetadataListItem label={t("processing.nextReview")}>
+              <MetadataListItem label={t("processing.nextReview")} icon={<Icon icon="oc:factDate" size="sm" color="secondary" />}>
                 <ActivityReviewText activity={activity} />
               </MetadataListItem>
-              <MetadataListItem label={t("processing.reviewInterval")}>
+              <MetadataListItem label={t("processing.reviewInterval")} icon={<Icon icon="oc:activityLog" size="sm" color="secondary" />}>
                 <Text>{formatReviewInterval(activity.reviewIntervalDays)}</Text>
               </MetadataListItem>
               {(activity.legalBasis || activity.role === "controller") && (
-                <MetadataListItem label={t("processing.legalBasis")}>
+                <MetadataListItem label={t("processing.legalBasis")} icon={<Icon icon="oc:inForce" size="sm" color="secondary" />}>
                   {activity.legalBasis
                     ? <Text>{t(legalBasisKeys[activity.legalBasis])}</Text>
                     : <MissingLegalBasisText />}
                 </MetadataListItem>
               )}
               {activity.retentionPeriod && (
-                <MetadataListItem label={t("processing.retention")}>
+                <MetadataListItem label={t("processing.retention")} icon={<Icon icon="oc:evidenceRetention" size="sm" color="secondary" />}>
                   <Text>{activity.retentionPeriod}</Text>
                 </MetadataListItem>
               )}
               {linkedRecords.length > 0 && (
-                <MetadataListItem label={t("processing.linkedRecords")}>
+                <MetadataListItem label={t("processing.linkedRecords")} icon={<Icon icon="oc:personalLink" size="sm" color="secondary" />}>
                   <Text>{linkedRecords.join(" · ")}</Text>
                 </MetadataListItem>
               )}

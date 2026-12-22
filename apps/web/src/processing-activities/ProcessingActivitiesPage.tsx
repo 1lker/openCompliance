@@ -36,7 +36,8 @@ import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PageHeaderMenu } from "../ui/PageHeader";
-import { PersonFact } from "../ui/Person";
+import { personFact, PersonFact } from "../ui/Person";
+import { PersonCell } from "../ui/layout/RowFacts";
 import { Pager } from "../ui/states";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
@@ -125,17 +126,19 @@ function activityCountText(count: number, summary: ProcessingActivitySummary | n
   return translate("processing.activityCount", { count, number });
 }
 
-/** A row's meta line: role, owner and legal basis, with a controller's missing legal basis as an attention mark (max 3 facts). */
+/** The legal basis, or an attention mark where a controller has not named one. */
+function legalBasisFact(activity: ProcessingActivity): ReactNode {
+  if (activity.legalBasis) return translate(legalBasisKeys[activity.legalBasis]);
+  return activity.role === "controller" ? <MissingLegalBasisText key="missing-legal-basis" size="supporting" /> : null;
+}
+
+function ownerFact(activity: ProcessingActivity): ReactNode {
+  return <PersonFact key="owner" person={activity.ownerActive ? activity.owner : null} open={activity.status === "active"} />;
+}
+
+/** A row's meta line: role, owner and legal basis (max 3 facts). */
 function activityMeta(activity: ProcessingActivity): ReactNode[] {
-  return [
-    translate(processingRoleKeys[activity.role]),
-    <PersonFact key="owner" person={activity.ownerActive ? activity.owner : null} open={activity.status === "active"} />,
-    activity.legalBasis
-      ? translate(legalBasisKeys[activity.legalBasis])
-      : activity.role === "controller"
-        ? <MissingLegalBasisText key="missing-legal-basis" size="supporting" />
-        : null,
-  ];
+  return [translate(processingRoleKeys[activity.role]), ownerFact(activity), legalBasisFact(activity)];
 }
 
 /**
@@ -335,6 +338,12 @@ export default function ProcessingActivitiesPage({
   // One column of two-line rows at every width (list-row spec): the name with its DPIA status (or Retired) at the end
   // of the title line, over role, owner and legal basis, with the next review at the end of that line, under the
   // status, and the row's actions in its "…".
+  const factHeaders = [
+    { key: "role", label: t("processing.role") },
+    { key: "owner", label: t("processing.owner") },
+    { key: "legalBasis", label: t("processing.legalBasis") },
+    { key: "review", label: t("processing.nextReview") },
+  ];
   const columns: TableColumn<ProcessingActivity>[] = [{
     key: "activity",
     header: t("processing.activity"),
@@ -347,8 +356,16 @@ export default function ProcessingActivitiesPage({
           : <DpiaStatusText status={activity.dpiaStatus} stale={activity.dpiaScreeningStale} />}
         statusSize="long"
         columns={[
-          { key: "facts", size: "time", content: <InlineFacts items={activityMeta(activity)} /> },
-          { key: "review", size: "time", content: <ActivityReviewFact activity={activity} /> },
+          { key: "role", size: "short", content: translate(processingRoleKeys[activity.role]) },
+          {
+            key: "owner",
+            size: "person",
+            content: activity.ownerActive && activity.owner
+              ? <PersonCell person={activity.owner} label={personFact(activity.owner)} />
+              : ownerFact(activity),
+          },
+          { key: "legalBasis", size: "text", content: legalBasisFact(activity) },
+          { key: "review", size: "time", content: <ActivityReviewFact activity={activity} inColumn /> },
         ]}
         meta={<InlineFacts items={activityMeta(activity)} />}
         date={<ActivityReviewFact activity={activity} />}
@@ -779,6 +796,7 @@ export default function ProcessingActivitiesPage({
             data={activities}
             idKey="id"
             columns={columns}
+            factHeaders={factHeaders}
             isOneColumnList
             recentlySavedRowId={recentlySavedRowId}
             onRecentlySavedEnd={clearSaved}
