@@ -668,5 +668,32 @@
   "impact5": "Grave",
   "tierScopeHint": "O nível define a frequência das análises deste fornecedor e o que cada análise deve examinar.",
   "treatmentAndResidualRisk": "Tratamento e risco residual",
-  "result": "Resultado"
+  "result": "Resultado",
+  "opening": {
+    "reviewOverdue": "A análise deveria ter sido feita até {{date}}.",
+    "reviewDueSoon": "A próxima análise deve ser feita até {{date}}.",
+    "certificateExpired": "O certificado expirou em {{date}}.",
+    "noAgreement": "Recebe dados pessoais e não há acordo de tratamento de dados registrado.",
+    "reviewedContinue": "A última análise, em {{date}}, decidiu continuar com este fornecedor.",
+    "reviewedConditions": "A última análise, em {{date}}, decidiu continuar com condições.",
+    "reviewedEnd": "A última análise, em {{date}}, decidiu encerrar o relacionamento.",
+    "reviewed": "Este fornecedor foi analisado pela última vez em {{date}}.",
+    "notReviewed": "Este fornecedor ainda não foi analisado.",
+    "ended": "O relacionamento com este fornecedor terminou em {{date}}.",
+    "endedUndated": "O relacionamento com este fornecedor terminou.",
+    "dataUnknown": "Não há registro do que aconteceu com os seus dados.",
+    "noTier": "Este fornecedor ainda não tem nível.",
+    "tierWhy": "O nível determina a frequência das análises.",
+    "findingsOverdue_one": "{{value}} constatação das últimas análises está atrasada.",
+    "findingsOverdue_many": "{{value}} constatações das últimas análises estão atrasadas.",
+    "findingsOverdue_other": "{{value}} constatações das últimas análises estão atrasadas.",
+    "findingsOpen_one": "{{value}} constatação das últimas análises ainda está aberta.",
+    "findingsOpen_many": "{{value}} constatações das últimas análises ainda estão abertas.",
+    "findingsOpen_other": "{{value}} constatações das últimas análises ainda estão abertas.",
+    "steps": "Percurso até agora",
+    "overdueFindings": "Constatações atrasadas",
+    "openFindings": "Constatações abertas",
+    "closedFindings": "Constatações encerradas",
+    "late": "Atrasada"
+  }
 }

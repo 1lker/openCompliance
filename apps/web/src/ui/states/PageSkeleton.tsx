@@ -854,6 +854,7 @@ export function PageSkeleton({
   headerActions,
   hasProperties = true,
   hasOutcome = false,
+  hasTabs = !hasOutcome,
   recordBody = "regions",
   isTitleShort = false,
   breadcrumbs,
@@ -885,8 +886,10 @@ export function PageSkeleton({
   headerActions?: readonly HeaderActionSkeleton[];
   /** Whether the record has the Properties panel beside its content. */
   hasProperties?: boolean;
-  /** Whether the record opens with its `OutcomePanel`, with plain facts beside it and no tabs. */
+  /** Whether the record opens with its `OutcomePanel`, with plain facts beside it. */
   hasOutcome?: boolean;
+  /** Whether the record has tabs; one that opens with its `OutcomePanel` has none unless it says so. */
+  hasTabs?: boolean;
   /** A record's content: sections, or the count tiles of a record that opens on its overview (ISO 27001). */
   recordBody?: "regions" | "tiles";
   /** The record's name fits one line even on a phone (a framework's), so the title bar keeps one line there too. */
@@ -962,7 +965,7 @@ export function PageSkeleton({
           ) : undefined,
         }}
         plainFacts={hasOutcome}
-        tabs={hideHeader || hasOutcome ? undefined : <RecordTabsSkeleton />}
+        tabs={hideHeader || !hasTabs ? undefined : <RecordTabsSkeleton />}
         facts={hasProperties ? <PropertiesSkeleton /> : undefined}
         overlays={overlays}
       >
