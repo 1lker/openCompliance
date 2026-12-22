@@ -361,8 +361,7 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
         sqlx::query(
             "INSERT INTO connector_inventory (workspace_id, provider, resources,
                  updated_by_member_id, disconnected_by_member_id, disconnected_at)
-             SELECT $1, 'github', '{fixture/api}', id, id, now()
-             FROM members WHERE workspace_id = $1 ORDER BY id LIMIT 1",
+             VALUES ($1, 'github', '{}', 'operator', 'operator', now())",
         )
         .bind(&workspace)
         .execute(&pool)
