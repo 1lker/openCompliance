@@ -281,7 +281,7 @@ async fn org_checks_fail_on_weak_policies_and_never_pass_on_unread_ones(key: &st
     let session = posture::policies::SESSION.id;
     let inactive = posture::accounts::INACTIVE.id;
     let super_admins = posture::accounts::SUPER_ADMINS.id;
-    let cases: [(&str, Change, Expected<'_>); 27] = [
+    let cases: [(&str, Change, Expected<'_>); 31] = [
         ("sound", |_| {}, &[]),
         (
             "no policy scope",
@@ -323,6 +323,17 @@ async fn org_checks_fail_on_weak_policies_and_never_pass_on_unread_ones(key: &st
                 );
             },
             &[(inactive, Failed, "okta-user/00umarcus0lee0000002")],
+        ),
+        (
+            "an account activated again since its last sign-in",
+            |fake| {
+                fake.set(
+                    USERS,
+                    Page::ok(json!([{"id": MARCUS, "status": "ACTIVE",
+                        "lastLogin": "2020-01-01T00:00:00.000Z", "activated": chrono::Utc::now()}])),
+                );
+            },
+            &[],
         ),
         (
             "an account status not known",
@@ -432,7 +443,7 @@ async fn org_checks_fail_on_weak_policies_and_never_pass_on_unread_ones(key: &st
             &[(super_admins, Failed, "")],
         ),
         (
-            "the only super administrator cannot sign in yet",
+            "the only super administrator never activated the account",
             |fake| {
                 fake.set(
                     &format!("/api/v1/users/{PRIYA}"),
@@ -440,6 +451,26 @@ async fn org_checks_fail_on_weak_policies_and_never_pass_on_unread_ones(key: &st
                 );
             },
             &[(super_admins, Failed, "")],
+        ),
+        (
+            "the only super administrator is locked out",
+            |fake| {
+                fake.set(
+                    &format!("/api/v1/users/{PRIYA}"),
+                    Page::ok(json!({"id": PRIYA, "status": "LOCKED_OUT"})),
+                );
+            },
+            &[(super_admins, Failed, "")],
+        ),
+        (
+            "the only super administrator has a status not known",
+            |fake| {
+                fake.set(
+                    &format!("/api/v1/users/{PRIYA}"),
+                    Page::ok(json!({"id": PRIYA, "status": "FROZEN"})),
+                );
+            },
+            &[(super_admins, Unread, "")],
         ),
         (
             "a directory sets the length of its accounts' passwords",
@@ -467,10 +498,26 @@ async fn org_checks_fail_on_weak_policies_and_never_pass_on_unread_ones(key: &st
             &[(password, Unread, "")],
         ),
         (
-            "a password policy without a priority hides no weak one",
+            "a weak password policy without a priority is not hidden",
             |fake| {
                 let mut policies = password_policy(12, true, 10);
-                policies[0]["priority"] = Value::Null;
+                let mut weak = password_policy(4, true, 10)[0].take();
+                weak["id"] = json!("pwdweak");
+                weak["priority"] = Value::Null;
+                policies.as_array_mut().unwrap().push(weak);
+                fake.set(PASSWORDS, Page::ok(policies));
+                fake.set(
+                    "/api/v1/policies/pwdweak/rules",
+                    Page::ok(json!([{"id": "pwdrule2", "status": "ACTIVE", "priority": 1}])),
+                );
+            },
+            &[(password, Failed, "okta-policy/pwdweak")],
+        ),
+        (
+            "a password policy with a condition not known hides no weak one",
+            |fake| {
+                let mut policies = password_policy(12, true, 10);
+                policies[0]["conditions"]["moonPhase"] = json!({"full": true});
                 let mut weak = password_policy(4, true, 10)[0].take();
                 weak["id"] = json!("pwdweak");
                 weak["priority"] = json!(2);
@@ -594,6 +641,7 @@ async fn org_checks_fail_on_weak_policies_and_never_pass_on_unread_ones(key: &st
             let wanted: Vec<&str> = [resource].into_iter().filter(|id| !id.is_empty()).collect();
             assert_eq!(named, wanted, "{label}: {rule}");
             assert_eq!(replayed(check), outcome, "{label}: {rule}");
+            assert!(portable::fits("northwind", check), "{label}: {rule}");
         }
     }
 

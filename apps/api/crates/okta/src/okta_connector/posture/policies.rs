@@ -54,6 +54,10 @@ const TWO_FACTORS: &str = "2FA";
 const ANY_PROVIDER: &str = "ANY";
 /// The provider of accounts Okta itself keeps, the only ones whose password length it enforces.
 const OKTA_PROVIDER: &str = "OKTA";
+/// The providers whose accounts take their password length from the directory.
+const DIRECTORY_PROVIDERS: [&str; 2] = ["ACTIVE_DIRECTORY", "LDAP"];
+/// The condition of a password policy that names the source of its accounts.
+const AUTH_PROVIDER: &str = "authProvider";
 /// The provider recorded for a password policy that does not state one.
 const UNKNOWN_PROVIDER: &str = "UNKNOWN";
 const MINUTES_PER_HOUR: u64 = 60;
@@ -314,13 +318,19 @@ impl Raw {
         }
     }
 
-    /// Whether the policy names the Everyone group and leaves nobody out.
-    fn covers_everyone(&self, everyone: &str) -> bool {
+    /// Whether the policy names the Everyone group, leaves nobody out and has no other condition
+    /// that could. The caller judges the condition `apart` itself.
+    fn covers_everyone(&self, everyone: &str, apart: Option<&str>) -> bool {
         self.conditions
             .as_ref()
-            .and_then(|conditions| conditions.get("people"))
-            .is_some_and(|people| {
-                includes(&people["groups"], everyone) && neutral("people", people, everyone)
+            .and_then(Value::as_object)
+            .is_some_and(|conditions| {
+                conditions
+                    .get("people")
+                    .is_some_and(|people| includes(&people["groups"], everyone))
+                    && conditions.iter().all(|(key, value)| {
+                        apart == Some(key.as_str()) || neutral(key, value, everyone)
+                    })
             })
     }
 
@@ -382,6 +392,17 @@ fn neutral(key: &str, value: &Value, everyone: &str) -> bool {
         "userType" => empty(&value["include"]) && empty(&value["exclude"]),
         _ => false,
     }
+}
+
+/// Whether an `authProvider` condition holds for every account of its provider: it names no single
+/// directory and says nothing this release does not know.
+fn covers_provider(condition: &Value) -> bool {
+    empty(&condition["include"])
+        && condition.as_object().is_some_and(|condition| {
+            condition
+                .iter()
+                .all(|(key, value)| key == "provider" || key == "include" || value.is_null())
+        })
 }
 
 /// Whether an earlier item, which decides for everyone, keeps every user from this one.
@@ -593,7 +614,7 @@ impl Okta {
             let condition = policy
                 .conditions
                 .as_ref()
-                .map_or(&Value::Null, |conditions| &conditions["authProvider"]);
+                .map_or(&Value::Null, |conditions| &conditions[AUTH_PROVIDER]);
             let provider = condition["provider"]
                 .as_str()
                 .unwrap_or(UNKNOWN_PROVIDER)
@@ -615,8 +636,8 @@ impl Okta {
             if let Some(rank) = rank
                 && closed
                 && provider != UNKNOWN_PROVIDER
-                && policy.covers_everyone(everyone)
-                && empty(&condition["include"])
+                && policy.covers_everyone(everyone, Some(AUTH_PROVIDER))
+                && covers_provider(condition)
             {
                 decided.entry(provider.clone()).or_insert(rank);
             }
@@ -674,7 +695,7 @@ impl Okta {
                         policy: policy.name.clone(),
                     }),
             );
-            if closed && policy.covers_everyone(everyone) {
+            if closed && policy.covers_everyone(everyone, None) {
                 decided = decided.or(rank);
             }
         }
@@ -886,6 +907,11 @@ struct PasswordInputs {
 }
 
 impl PasswordSettings {
+    /// Whether accounts from a directory fall under it, whose length Okta does not enforce.
+    fn covers_directory(&self) -> bool {
+        self.provider == ANY_PROVIDER || DIRECTORY_PROVIDERS.contains(&self.provider.as_str())
+    }
+
     fn parts(&self, (min_length, max_attempts): (u64, u64)) -> [Option<bool>; 3] {
         let long = self.min_length.map(|length| length >= min_length);
         [
@@ -989,6 +1015,16 @@ pub(super) fn password_result(
     );
     if !closed {
         summary.push_str(NOT_CLOSED);
+    }
+    let directory = policies
+        .iter()
+        .filter(|policy| policy.settings.covers_directory())
+        .count();
+    if directory > 0 {
+        summary.push_str(&format!(
+            " {directory} of the policies {} for accounts from Active Directory or LDAP, where the directory decides the password length, not Okta, so this check cannot decide it.",
+            if directory == 1 { "is" } else { "are" }
+        ));
     }
     let items: Vec<_> = worst_first(policies, judge)
         .into_iter()

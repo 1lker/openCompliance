@@ -44,7 +44,7 @@ pub const INACTIVE_CATALOG: CatalogRule = CatalogRule {
         why_it_matters: Some(
             "Nobody notices when an unused account is taken over, and it often belongs to someone who has left.",
         ),
-        checks: "Lists every account of the org and compares its last sign-in to Okta with this test's setting. An account that never signed in is counted from the day it was activated, or created when Okta gives no activation date.",
+        checks: "Lists every account of the org and compares its last sign-in to Okta with this test's setting. An account that never signed in, or was activated again after its last sign-in, is counted from the day it was activated, or created when Okta gives no activation date.",
         passes_when: "Every account that can sign in did so within the set number of days, or was activated within them.",
         fails_when: "At least one account that can sign in has not done so for longer than the set number of days. The record names each one.",
         insufficient_when: "The account listing could not be read in full, the okta.users.read scope was not granted, no account can sign in, or an account has a status or dates this check cannot read.",
@@ -71,9 +71,9 @@ pub const SUPER_ADMINS_CATALOG: CatalogRule = CatalogRule {
         why_it_matters: Some(
             "A super administrator can change every sign-in rule. Too many raise the risk, and only one can lock you out.",
         ),
-        checks: "Reads who holds the super administrator role, directly or through a group, and the status of each account, and compares the count with the range set for this test. An account that cannot sign in yet counts towards the most allowed, not towards the fewest.",
+        checks: "Reads who holds the super administrator role, directly or through a group, and the status of each account, and compares the count with the range set for this test. An account that cannot sign in now, such as a locked one, counts towards the most allowed, not towards the fewest.",
         passes_when: "The roles and accounts were read in full and the number of super administrators is within the range.",
-        fails_when: "More super administrators than allowed were found, or everything was read and fewer of them can sign in than the range asks for.",
+        fails_when: "More super administrators than allowed were found, or everything was read and fewer of them can sign in now than the range asks for.",
         insufficient_when: "No range is set, the role assignments could not be read in full, a scope was not granted, or the account of a super administrator could not be read or has a status this check does not know.",
     }],
 };
@@ -172,6 +172,12 @@ fn can_sign_in(status: &str) -> Option<bool> {
     }
 }
 
+/// Whether someone can sign in with an account of one status now, without waiting for a reset or
+/// for another administrator; `None` for a status this release does not know.
+fn can_sign_in_now(status: &str) -> Option<bool> {
+    can_sign_in(status).map(|_| matches!(status, "ACTIVE" | "PASSWORD_EXPIRED"))
+}
+
 impl Okta {
     /// Every account of the org. Okta leaves deactivated accounts out of this listing.
     pub(super) async fn sign_in_users(
@@ -259,7 +265,7 @@ pub(super) fn inactive_result(
     let mut dated: Vec<(DateTime<Utc>, &User)> = Vec::new();
     let (mut undecided, mut cannot_sign_in) = (Vec::new(), 0_usize);
     for user in users {
-        let since = user.last_login.or(user.activated).or(user.created);
+        let since = user.last_login.max(user.activated).or(user.created);
         match (can_sign_in(&user.status), since) {
             (Some(false), _) => cannot_sign_in += 1,
             (Some(true), Some(since)) => dated.push((since, user)),
@@ -314,10 +320,15 @@ pub(super) fn inactive_result(
             run.fact(
                 format!("account-{}", user.id),
                 shown_login(login, &user.id),
-                if user.last_login.is_some() {
-                    format!("Last signed in on {date}, {idle} ago.")
-                } else {
-                    format!("Never signed in. The account dates from {date}, {idle} ago.")
+                match user.last_login {
+                    Some(last) if last < *since => format!(
+                        "Last signed in on {}. Activated again on {date}, {idle} ago.",
+                        last.date_naive()
+                    ),
+                    Some(_) => format!("Last signed in on {date}, {idle} ago."),
+                    None => {
+                        format!("Never signed in. The account dates from {date}, {idle} ago.")
+                    }
                 },
             )
         }));
@@ -375,7 +386,7 @@ const SUPER_ADMIN: &str = "SUPER_ADMIN";
 struct Holders {
     /// Super administrators whose account is not suspended or deactivated.
     counted: usize,
-    /// Those of them whose account can sign in.
+    /// Those of them whose account can sign in now.
     able: usize,
     /// Those of them whose account has a status this release does not know.
     undecided: usize,
@@ -457,7 +468,7 @@ pub(super) fn super_admins_result(
     let with = |able: Option<bool>| {
         counted
             .iter()
-            .filter(|(_, account)| can_sign_in(&account.status) == able)
+            .filter(|(_, account)| can_sign_in_now(&account.status) == able)
             .count()
     };
     let holders = Holders {
@@ -476,7 +487,7 @@ pub(super) fn super_admins_result(
         None => format!("{} super administrators found.", holders.counted),
     };
     if holders.able < holders.counted {
-        summary.push_str(&format!(" {} of them can sign in.", holders.able));
+        summary.push_str(&format!(" {} of them can sign in now.", holders.able));
     }
     let mut coverage = Coverage::complete();
     if holders.undecided > 0 && outcome != Outcome::Passed {
@@ -510,7 +521,7 @@ pub(super) fn super_admins_result(
             run.fact(
                 format!("account-{}", account.user_id),
                 shown_login(account.login.as_deref(), &account.user_id),
-                match can_sign_in(&account.status) {
+                match can_sign_in_now(&account.status) {
                     Some(true) => held_through(administrator).to_owned(),
                     _ => format!(
                         "{} The account's status is {}, so it does not count towards the fewest allowed.",
