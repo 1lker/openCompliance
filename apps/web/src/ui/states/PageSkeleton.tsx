@@ -447,9 +447,8 @@ function HomeSummarySkeleton() {
 }
 
 /**
- * Companion skeleton for Home (`Page type="dashboard"`): the summary band, then the same two columns from 1024 px
- * (`HomeFocus`), the work as one titled card of rows, beside it the rail of the program's cards (the frameworks, the
- * recent record). Below 1024 px one column in Home's order.
+ * Companion skeleton for Home (`Page type="dashboard"`): the same two columns from 1024 px (`HomeFocus`), the work
+ * as one titled card of rows, beside it the rail: the figures, then the program's cards. Below 1024 px one column in Home's order.
  */
 function DashboardSkeletonBody({ setupPhases }: { setupPhases?: SetupPhases }) {
   const { t } = useTranslation("shell-home");

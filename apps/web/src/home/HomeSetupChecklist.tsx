@@ -358,7 +358,7 @@ function ChecklistRows({ groups, profile, access, byStage }: {
               state={done === rows.length ? "done" : current === phase ? "in_progress" : "not_started"}
               count={`${formatCount(done)}/${formatCount(rows.length)}`}
             />
-            {open.length > 0 && (
+            {current === phase && open.length > 0 && (
               <Rows kind="steps" aria-label={t(`setup.${phase}`)}>
                 {open.map((row) => <StepRow key={row.key} step={row} access={access} compact />)}
               </Rows>
@@ -454,7 +454,6 @@ export default function SetupChecklist({ access, onAccessChange }: {
     <HomeCard
       title={t("setup.setupChecklist")}
       headingId={HEADING_ID}
-      jumpLabel={t("setup.jumpToSetup")}
       meta={data && (failed && loadedAt ? <LoadedAt value={loadedAt} /> : stepCount)}
       footer={stages.length > 0 && (
         <>

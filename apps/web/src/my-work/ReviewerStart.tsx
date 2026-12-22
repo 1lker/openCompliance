@@ -1,0 +1,132 @@
+import { useQuery } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
+import type { WorkspaceAccess } from "../api";
+import { accessEndFacts, EngagementPeriodText } from "../audit-engagements/EngagementList";
+import { assuranceLabel, isAuditTypeStated } from "../audit-engagements/assurance";
+import { engagementHref } from "../audit-engagements/helpers";
+import { auditEngagementKeys } from "../audit-engagements/queries";
+import { listRequests } from "../audit-engagements/requestsTransport";
+import { getAuditEngagement } from "../audit-engagements/transport";
+import { inlineCount, translate as auditText } from "../i18n/auditEngagements";
+import { withRequestTimeout } from "../shared/timeouts";
+import { formatCount } from "../ui/format";
+import {
+  HomeLeadAction, HomeNote, InlineFacts, ListRow, RowGoEnd, Rows, StackedBar, StartCard, StatLegend, type HomeSwatch,
+} from "../ui/layout";
+import { DueText } from "../ui/status/DueText";
+import { WorkGlyph } from "../ui/MyWorkLayout";
+import { workRowHref } from "./transport";
+import type { QueueRow } from "./WorkTable";
+
+/** How many answered requests the card names before one line for the rest. */
+const ANSWERED_LIMIT = 3;
+
+/**
+ * The engagement an auditor's My work opens with (DESIGN.md pattern 6): which audit it is and until when they have
+ * access, how far their review is, and what waits for them, each line a link to where it is done. The queue's row is
+ * enough to draw the card; the facts join once the engagement is read, and a failed read leaves them out.
+ */
+export function ReviewerStart({ access, item }: { access: WorkspaceAccess; item: QueueRow }) {
+  const { t } = useTranslation("workspace-admin");
+  const detail = useQuery({
+    queryKey: [...auditEngagementKeys.all(access), item.id, "start"],
+    queryFn: ({ signal }) => getAuditEngagement(item.id, withRequestTimeout(signal)),
+    meta: { shellBackground: true },
+  });
+  const requests = useQuery({
+    queryKey: auditEngagementKeys.requests(access, item.id),
+    queryFn: ({ signal }) => listRequests(item.id, withRequestTimeout(signal)),
+    meta: { shellBackground: true },
+  });
+  const engagement = detail.data?.engagement;
+  const summary = detail.data?.reviewSummary;
+  const answered = requests.data?.requests.filter((request) => request.state === "submitted") ?? [];
+  const followUps = engagement?.answeredFollowUps ?? 0;
+  const toReview = summary?.waitingForReview ?? 0;
+  const parts: { key: string; label: string; count: number; swatch: HomeSwatch }[] = summary ? [
+    { key: "accepted", label: auditText("accepted"), count: summary.accepted, swatch: "passed" },
+    { key: "flagged", label: auditText("flagged"), count: summary.flagged, swatch: "failed" },
+    { key: "waiting", label: auditText("waitingForReview"), count: summary.waitingForReview, swatch: "neutral" },
+    { key: "notProvided", label: auditText("notProvided"), count: summary.notProvided, swatch: "insufficient" },
+  ] : [];
+  const counted = parts.filter((part) => part.count > 0);
+  const sectionHref = (section: "evidence" | "requests" | "feedback") => engagementHref({ engagementId: item.id, section });
+  const recordHref = workRowHref(item, item.group, access);
+  // The button goes to the first kind of work that waits; with nothing waiting it opens the engagement.
+  const nextHref = toReview > 0 ? sectionHref("evidence")
+    : answered.length > 0 ? sectionHref("requests")
+    : followUps > 0 ? sectionHref("feedback") : null;
+  const isRead = detail.isSuccess && requests.isSuccess;
+  return (
+    <StartCard
+      title={item.title}
+      href={recordHref}
+      facts={engagement && (
+        <InlineFacts
+          items={[
+            isAuditTypeStated(engagement.assuranceType) && assuranceLabel(engagement.assuranceType),
+            <EngagementPeriodText key="period" engagement={engagement} />,
+            ...accessEndFacts(engagement),
+            engagement.invitedByDisplayName
+              && auditText("invitedByInvitedByDisplayName", { invitedByDisplayName: engagement.invitedByDisplayName }),
+            <DueText key="due" date={item.dueOn} state="none" />,
+          ]}
+        />
+      )}
+      action={(
+        <HomeLeadAction
+          label={isRead && !nextHref ? t("myWork.start.openAudit") : t("myWork.step.review_audit")}
+          title={item.title}
+          href={nextHref ?? recordHref}
+        />
+      )}
+      progress={counted.length > 0 && (
+        <>
+          <StackedBar parts={counted} />
+          <StatLegend label={auditText("reviewSummary")} items={counted} />
+        </>
+      )}
+    >
+      {nextHref ? (
+        <Rows aria-label={t("myWork.start.waiting")}>
+          {toReview > 0 && (
+            <ListRow
+              leading={<WorkGlyph kind="setup_evidence" />}
+              title={auditText("quantityToReview", {
+                quantity: auditText("counts.item", { count: toReview, value: inlineCount(toReview) }),
+              })}
+              href={sectionHref("evidence")}
+              status={<RowGoEnd />}
+            />
+          )}
+          {answered.slice(0, ANSWERED_LIMIT).map((request) => (
+            <ListRow
+              key={request.id}
+              leading={<WorkGlyph kind="evidence_request" />}
+              title={request.title}
+              meta={t("myWork.start.answered")}
+              href={sectionHref("requests")}
+              status={<RowGoEnd />}
+            />
+          ))}
+          {answered.length > ANSWERED_LIMIT && (
+            <ListRow
+              leading={<WorkGlyph kind="evidence_request" />}
+              title={t("myWork.start.moreAnswers", { value: formatCount(answered.length - ANSWERED_LIMIT) })}
+              href={sectionHref("requests")}
+              status={<RowGoEnd />}
+            />
+          )}
+          {followUps > 0 && (
+            <ListRow
+              leading={<WorkGlyph kind="review_follow_up" />}
+              title={auditText("counts.answeredFollowUp", { count: followUps, value: inlineCount(followUps) })}
+              href={sectionHref("feedback")}
+              status={<RowGoEnd />}
+            />
+          )}
+        </Rows>
+      ) : isRead && <HomeNote>{t("myWork.start.nothingWaits")}</HomeNote>}
+    </StartCard>
+  );
+}

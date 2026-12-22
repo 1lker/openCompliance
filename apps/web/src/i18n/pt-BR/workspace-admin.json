@@ -1740,7 +1740,19 @@
       "upload_evidence": "Enviar evidência",
       "record_report": "Registrar relatório original",
       "record_retest": "Registrar novo teste",
-      "assign_remediation": "Atribuir correção"
+      "assign_remediation": "Atribuir correção",
+      "review_control": "Revisar controle",
+      "open_check": "Abrir verificação",
+      "review_audit": "Continuar revisão",
+      "record_vendor_review": "Revisar fornecedor",
+      "review_policy": "Revisar política",
+      "assign_owner": "Atribuir responsável",
+      "open_connection": "Verificar conexão",
+      "verify_fix": "Verificar correção",
+      "open_corrective_action": "Abrir ação corretiva",
+      "respond": "Responder",
+      "send_reminders": "Enviar lembretes",
+      "review_access": "Revisar acesso"
     },
     "scheduled": {
       "management_review": "Análise crítica pela direção agendada",
@@ -1855,7 +1867,16 @@
     "accessReviewLeft_other": "{{value}} contas restantes",
     "accessReviewLeft_many": "{{value}} contas restantes",
     "accessReviewReady": "Pronta para assinar",
-    "overdueAcknowledgements": "{{value}} em atraso"
+    "overdueAcknowledgements": "{{value}} em atraso",
+    "start": {
+      "openAudit": "Abrir auditoria",
+      "waiting": "Aguardando você",
+      "answered": "Respondida, para aceitar ou devolver",
+      "moreAnswers": "Mais {{value}} solicitações respondidas",
+      "nothingWaits": "Nada aguarda você nesta auditoria.",
+      "lastTested": "Último teste <date/>",
+      "fixOwner": "Responsável pela correção: {{name}}"
+    }
   },
   "assistants": {
     "permission": {

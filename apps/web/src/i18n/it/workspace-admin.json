@@ -1740,7 +1740,19 @@
       "upload_evidence": "Carica evidenze",
       "record_report": "Registra rapporto originale",
       "record_retest": "Registra nuovo test",
-      "assign_remediation": "Assegna intervento correttivo"
+      "assign_remediation": "Assegna intervento correttivo",
+      "review_control": "Riesamina controllo",
+      "open_check": "Apri verifica",
+      "review_audit": "Continua revisione",
+      "record_vendor_review": "Riesamina fornitore",
+      "review_policy": "Riesamina politica",
+      "assign_owner": "Assegna responsabile",
+      "open_connection": "Controlla connessione",
+      "verify_fix": "Verifica correzione",
+      "open_corrective_action": "Apri azione correttiva",
+      "respond": "Rispondi",
+      "send_reminders": "Invia promemoria",
+      "review_access": "Riesamina accessi"
     },
     "scheduled": {
       "management_review": "Riesame di direzione pianificato",
@@ -1855,7 +1867,16 @@
     "accessReviewLeft_other": "{{value}} account rimasti",
     "accessReviewLeft_many": "{{value}} account rimasti",
     "accessReviewReady": "Pronto per la convalida",
-    "overdueAcknowledgements": "{{value}} in ritardo"
+    "overdueAcknowledgements": "{{value}} in ritardo",
+    "start": {
+      "openAudit": "Apri incarico",
+      "waiting": "In attesa di te",
+      "answered": "Risposta ricevuta, da accettare o restituire",
+      "moreAnswers": "Altre {{value}} richieste con risposta",
+      "nothingWaits": "Nulla ti attende in questo incarico.",
+      "lastTested": "Ultimo test <date/>",
+      "fixOwner": "Responsabile della correzione: {{name}}"
+    }
   },
   "assistants": {
     "permission": {

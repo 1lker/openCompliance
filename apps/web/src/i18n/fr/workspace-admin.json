@@ -1740,7 +1740,19 @@
       "upload_evidence": "Importer une preuve",
       "record_report": "Enregistrer le rapport initial",
       "record_retest": "Enregistrer le nouveau test",
-      "assign_remediation": "Attribuer la remédiation"
+      "assign_remediation": "Attribuer la remédiation",
+      "review_control": "Examiner la mesure",
+      "open_check": "Ouvrir la vérification",
+      "review_audit": "Continuer la revue",
+      "record_vendor_review": "Examiner le fournisseur",
+      "review_policy": "Examiner la politique",
+      "assign_owner": "Attribuer un responsable",
+      "open_connection": "Vérifier la connexion",
+      "verify_fix": "Vérifier la correction",
+      "open_corrective_action": "Ouvrir l’action corrective",
+      "respond": "Répondre",
+      "send_reminders": "Envoyer des rappels",
+      "review_access": "Examiner les accès"
     },
     "scheduled": {
       "management_review": "Revue de direction planifiée",
@@ -1855,7 +1867,16 @@
     "accessReviewLeft_other": "{{value}} comptes restants",
     "accessReviewLeft_many": "{{value}} comptes restants",
     "accessReviewReady": "Prête à valider",
-    "overdueAcknowledgements": "{{value}} en retard"
+    "overdueAcknowledgements": "{{value}} en retard",
+    "start": {
+      "openAudit": "Ouvrir la mission",
+      "waiting": "En attente de votre part",
+      "answered": "Réponse reçue, à accepter ou à renvoyer",
+      "moreAnswers": "{{value}} autres demandes avec réponse",
+      "nothingWaits": "Rien ne vous attend dans cette mission.",
+      "lastTested": "Dernier test <date/>",
+      "fixOwner": "Responsable de la correction : {{name}}"
+    }
   },
   "assistants": {
     "permission": {

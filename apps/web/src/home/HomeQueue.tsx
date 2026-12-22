@@ -310,10 +310,13 @@ export default function HomeQueue({
   useEffect(() => {
     if (data && !loading) rememberQueueRows(access, previewSize);
   }, [access, data, loading, previewSize]);
+  const empty = sections.length === 0;
+  // With nothing else to do, a workspace still setting up starts with its next setup step, not with an empty line.
+  const nextSetup = empty && data && omitSetup ? firstPage(data, false)[0] : undefined;
   const peek = (
     <WorkItemPeek
       access={access}
-      rows={rows}
+      rows={nextSetup ? [nextSetup] : rows}
       unlistedRows={firstRows.filter((row) => !rows.includes(row))}
       ready={Boolean(data)}
       peekKey={peekKey}
@@ -332,7 +335,8 @@ export default function HomeQueue({
   );
   // An action drawer that holds a refused save stays with what was entered when the queue withdraws.
   if (status === "unavailable") return actionItem ? peek : null;
-  const empty = sections.length === 0;
+  // The row to start with: the first one the page shows, in its own place at the top of the first group left open.
+  const leadKey = listed.find((_, index) => sections[index]!.open && groupOpen(sections[index]!.key, true))?.[0]?.rowKey;
   const section = (index: number) => {
     const { key, label, count, open: isOpen } = sections[index]!;
     const sectionListed = listed[index]!;
@@ -357,6 +361,7 @@ export default function HomeQueue({
           onOpen={open}
           activePeekKey={actionItem ? null : peekKey}
           isHome
+          leadKey={leadKey}
         />
       </HomeGroup>
     );
@@ -384,6 +389,18 @@ export default function HomeQueue({
         <HomePanel><QueueSkeleton rowCount={rememberedQueueRows(access)} /></HomePanel>
       ) : !data ? (
         <HomePanel><Text color="secondary">{t("setup.notAvailable")}</Text></HomePanel>
+      ) : nextSetup ? (
+        <HomePanel isFlush>
+          <WorkRows
+            rows={[nextSetup]}
+            headingId={HEADING_ID}
+            asOf={data.asOf}
+            access={access}
+            onOpen={open}
+            isHome
+            leadKey={nextSetup.rowKey}
+          />
+        </HomePanel>
       ) : empty ? (
         <HomePanel><EmptyState variant="first-use" placement="region">{t("home.nothingIsWaitingForYou")}</EmptyState></HomePanel>
       ) : (

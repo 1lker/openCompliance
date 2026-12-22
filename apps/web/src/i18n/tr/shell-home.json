@@ -318,7 +318,6 @@
     "locationCrumb": "Konum"
   },
   "setup": {
-    "jumpToSetup": "Kuruluma git",
     "step": {
       "company_profile": "Şirket profili",
       "frameworks_active": "Etkin çerçeveler",

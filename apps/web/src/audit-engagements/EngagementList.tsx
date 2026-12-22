@@ -62,7 +62,8 @@ export function AccessWindowText({ engagement }: { engagement: AuditEngagement }
   return <><DateText value={engagement.accessStartsOn} /> – <DateText value={engagement.accessEndsOn} /></>;
 }
 
-function EngagementPeriodText({ engagement }: { engagement: AuditEngagement }) {
+/** The dates the engagement's evidence covers, or its one as-of date. */
+export function EngagementPeriodText({ engagement }: { engagement: AuditEngagement }) {
   const { t: auditT } = useTranslation("audit-engagements");
   return engagement.asOfOn
     ? <>{auditT("asOf")} <CalendarDate value={engagement.asOfOn} /></>

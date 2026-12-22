@@ -319,7 +319,6 @@
     "locationCrumb": "Local"
   },
   "setup": {
-    "jumpToSetup": "Ir para a configuração",
     "step": {
       "company_profile": "Perfil da empresa",
       "frameworks_active": "Referenciais ativos",

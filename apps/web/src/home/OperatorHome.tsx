@@ -16,10 +16,10 @@ import HomeSummaryBand from "./HomeSummary";
 import SetupChecklist from "./HomeSetupChecklist";
 
 /**
- * The operator's Home (DESIGN pattern 4): the summary band (the next audit, the failed tests, the open
- * audit requests), then from 1024 px the work that needs attention as one card, the late work first, beside a rail of
- * the program's cards (each active framework's readiness, the people figures, the setup checklist, the recent
- * record). On a phone the band comes first, then the work, then the rest. Then, at full width and only for a member
+ * The operator's Home (DESIGN pattern 4): the work that needs attention leads, the late work first, and its first row
+ * carries the page's one primary action. From 1024 px a rail stands beside it: the figures (the next audit, the failed
+ * tests, the open audit requests), each active framework's readiness with the people figures, then the setup checklist;
+ * recent activity is under the work. On a phone the work comes first, then the rail, then the activity. Then, at full width and only for a member
  * who does not see the setup checklist, the administrator's way into the first sign-in flow while setup is open. The parts that read on their own share one banner
  * under the page header, which names the ones that could not be read. The public demo keeps its checks card and
  * recent checks, with no band.

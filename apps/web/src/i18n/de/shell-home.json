@@ -318,7 +318,6 @@
     "locationCrumb": "Ort"
   },
   "setup": {
-    "jumpToSetup": "Zur Einrichtung",
     "step": {
       "company_profile": "Unternehmensprofil",
       "frameworks_active": "Aktive Rahmenwerke",

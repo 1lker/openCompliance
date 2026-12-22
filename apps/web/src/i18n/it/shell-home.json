@@ -319,7 +319,6 @@
     "locationCrumb": "Posizione"
   },
   "setup": {
-    "jumpToSetup": "Vai alla configurazione",
     "step": {
       "company_profile": "Profilo aziendale",
       "frameworks_active": "Framework attivi",

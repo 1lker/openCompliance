@@ -1707,7 +1707,19 @@
       "upload_evidence": "Upload evidence",
       "record_report": "Record original report",
       "record_retest": "Record retest",
-      "assign_remediation": "Assign remediation"
+      "assign_remediation": "Assign remediation",
+      "review_control": "Review control",
+      "open_check": "Open check",
+      "review_audit": "Continue review",
+      "record_vendor_review": "Review vendor",
+      "review_policy": "Review policy",
+      "assign_owner": "Assign owner",
+      "open_connection": "Check connection",
+      "verify_fix": "Verify fix",
+      "open_corrective_action": "Open corrective action",
+      "respond": "Respond",
+      "send_reminders": "Send reminders",
+      "review_access": "Review access"
     },
     "scheduled": {
       "management_review": "Scheduled management review",
@@ -1817,7 +1829,16 @@
     "accessReviewLeft_one": "{{value}} account left",
     "accessReviewLeft_other": "{{value}} accounts left",
     "accessReviewReady": "Ready to sign off",
-    "overdueAcknowledgements": "{{value}} overdue"
+    "overdueAcknowledgements": "{{value}} overdue",
+    "start": {
+      "openAudit": "Open engagement",
+      "waiting": "Waiting for you",
+      "answered": "Answered, for you to accept or return",
+      "moreAnswers": "{{value}} more answered requests",
+      "nothingWaits": "Nothing is waiting for you in this engagement.",
+      "lastTested": "Last tested <date/>",
+      "fixOwner": "Fix owner: {{name}}"
+    }
   },
   "assistants": {
     "permission": {

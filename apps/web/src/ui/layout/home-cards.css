@@ -69,11 +69,6 @@
   border-block-start: var(--border-width) solid var(--color-border);
 }
 
-.oc-home-card-jump {
-  display: inline-flex;
-  margin-inline-start: auto;
-}
-
 .oc-page-layout-dashboard .oc-page-content-after-header {
   padding-block-start: var(--spacing-2);
 }
@@ -904,9 +899,9 @@
   gap: var(--spacing-5);
 }
 
-.oc-home-focus-summary { order: 0; min-inline-size: 0; }
 .oc-home-focus-rail { display: contents; }
-.oc-home-focus-main { order: 2; min-inline-size: 0; }
+.oc-home-focus-main { order: 1; min-inline-size: 0; }
+.oc-home-focus-summary { order: 2; min-inline-size: 0; }
 .oc-home-focus-coverage { order: 3; }
 .oc-home-focus-setup { order: 4; min-inline-size: 0; }
 .oc-home-focus-activity { order: 5; min-inline-size: 0; }
@@ -924,35 +919,24 @@
     display: grid;
     align-items: start;
     grid-template-columns: minmax(0, 1fr) clamp(300px, 40%, 400px);
-    grid-template-rows: auto auto 1fr;
-    grid-template-areas:
-      "summary summary"
-      "main rail"
-      "activity rail";
-    column-gap: var(--spacing-8);
-    row-gap: var(--spacing-5);
-  }
-  .oc-home-focus:not([data-has-main]) {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "summary" "rail" "activity";
-  }
-  .oc-home-focus:not([data-has-summary]) {
     grid-template-rows: auto 1fr;
     grid-template-areas:
       "main rail"
       "activity rail";
+    column-gap: var(--spacing-10);
+    row-gap: var(--spacing-8);
   }
-  .oc-home-focus:not([data-has-summary]):not([data-has-main]) {
+  .oc-home-focus:not([data-has-main]) {
+    grid-template-columns: minmax(0, 1fr);
     grid-template-areas: "rail" "activity";
   }
-  .oc-home-focus-summary { grid-area: summary; }
   .oc-home-focus-main { grid-area: main; }
   .oc-home-focus-activity { grid-area: activity; }
   .oc-home-focus-rail {
     grid-area: rail;
     display: flex;
     flex-direction: column;
-    gap: var(--spacing-5);
+    gap: var(--spacing-8);
     min-inline-size: 0;
   }
 }
@@ -966,7 +950,7 @@
 
 @media (width < 40rem) {
   .oc-home-focus[data-has-summary] {
-    gap: var(--spacing-3);
+    gap: var(--spacing-8);
   }
 
   .oc-home-focus[data-has-summary] .oc-home-stack {
@@ -1033,4 +1017,84 @@
 .oc-home-summary-label > .oc-kind-tile[data-tone="danger"] {
   background: var(--oc-red-3);
   color: var(--oc-red-11);
+}
+
+/* The row to start with: Home's first piece of work on the soft surface, with its action as the page's one primary. */
+.oc-home-lead-end {
+  display: inline-flex;
+}
+
+.oc-home-focus .oc-list-row-item:has(.oc-home-lead-end) {
+  padding: var(--spacing-4);
+  margin-block-end: var(--spacing-2);
+  border-radius: var(--oc-radius-surface);
+  background: var(--oc-surface-soft);
+}
+
+.oc-home-focus .oc-list-row-item:has(.oc-home-lead-end) .oc-list-row-title {
+  font-size: var(--oc-text-row-size);
+  line-height: var(--oc-text-row-leading, var(--oc-text-meta-leading));
+}
+
+/* ── Start card (an outside role's My work) ── */
+.oc-start-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-6);
+  min-inline-size: 0;
+  padding: var(--spacing-6);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-container);
+  background: var(--color-background-surface);
+}
+
+.oc-start-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--spacing-4) var(--spacing-6);
+}
+
+.oc-start-card-title {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-1-5);
+  min-inline-size: 0;
+}
+
+.oc-start-card-title > h2 {
+  margin: 0;
+  font-size: var(--font-size-xl);
+  line-height: 1.3;
+  font-weight: var(--font-weight-semibold, 600);
+  letter-spacing: -0.015em;
+  overflow-wrap: anywhere;
+}
+
+.oc-start-card-progress {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+}
+
+.oc-start-card-list {
+  --oc-row-inset: var(--spacing-2);
+  --oc-row-reach: 0px;
+}
+
+@media (width < 40rem) {
+  .oc-start-card {
+    gap: var(--spacing-5);
+    padding: var(--spacing-4);
+  }
+
+  /* The button spans the card under the facts, where the thumb is. */
+  .oc-start-card-head {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .oc-start-card-head > .oc-home-lead-end > * {
+    inline-size: 100%;
+  }
 }

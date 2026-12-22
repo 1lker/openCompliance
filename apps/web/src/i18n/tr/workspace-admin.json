@@ -1707,7 +1707,19 @@
       "upload_evidence": "Kanıt yükle",
       "record_report": "İlk raporu kaydet",
       "record_retest": "Tekrar testini kaydet",
-      "assign_remediation": "Düzeltme görevi ata"
+      "assign_remediation": "Düzeltme görevi ata",
+      "review_control": "Kontrolü incele",
+      "open_check": "Doğrulamayı aç",
+      "review_audit": "İncelemeye devam et",
+      "record_vendor_review": "Tedarikçiyi incele",
+      "review_policy": "Politikayı incele",
+      "assign_owner": "Sorumlu ata",
+      "open_connection": "Bağlantıyı kontrol et",
+      "verify_fix": "Düzeltmeyi doğrula",
+      "open_corrective_action": "Düzeltici faaliyeti aç",
+      "respond": "Yanıtla",
+      "send_reminders": "Hatırlatma gönder",
+      "review_access": "Erişimi incele"
     },
     "scheduled": {
       "management_review": "Planlanan yönetimin gözden geçirmesi",
@@ -1817,7 +1829,16 @@
     "accessReviewLeft_one": "{{value}} hesap kaldı",
     "accessReviewLeft_other": "{{value}} hesap kaldı",
     "accessReviewReady": "Onaya hazır",
-    "overdueAcknowledgements": "{{value}} gecikmiş teyit"
+    "overdueAcknowledgements": "{{value}} gecikmiş teyit",
+    "start": {
+      "openAudit": "Denetimi aç",
+      "waiting": "Sizi bekleyenler",
+      "answered": "Yanıtlandı, kabul edin veya geri gönderin",
+      "moreAnswers": "{{value}} yanıtlanmış talep daha",
+      "nothingWaits": "Bu denetimde sizi bekleyen bir şey yok.",
+      "lastTested": "Son test <date/>",
+      "fixOwner": "Düzeltme sorumlusu: {{name}}"
+    }
   },
   "assistants": {
     "permission": {

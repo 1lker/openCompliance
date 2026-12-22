@@ -143,18 +143,17 @@ function FrameworkLine({ access, entry, pack }: { access: WorkspaceAccess; entry
           {name}
         </Link>
       )}
-      inlineCount={figure && hasPercent ? `${formatCount(figure.met)}/${formatCount(figure.applicable)}` : undefined}
+      figure={figure && hasPercent ? t("home.share", { done: formatCount(figure.met), total: formatCount(figure.applicable) }) : undefined}
       bar={figure && values
         ? (
           <SegmentedBar
             total={Math.max(figure.applicable, 1)}
-            tone="muted"
+            tone="solid"
             hasLegend={false}
             valueLabel={t("home.short", values)}
             segments={[
               { label: "met", count: figure.met - figure.dueSoon, variant: "success" },
               { label: "due", count: figure.dueSoon, variant: "warning" },
-              { label: "not-met", count: figure.notMet, variant: "error" },
             ]}
           />
         )

@@ -7,11 +7,11 @@ import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { Mark } from "../marks/Mark";
-import { PageSlot } from "./PageSlot";
 import { GroupBand, ListRow, type ListRowProps } from "./Rows";
 import { useId, useRef, type ReactNode } from "react";
 import type { OcIconName } from "../icons";
 import { GroupMark } from "./GroupMark";
+import { isPlainLinkClick } from "../plainLinkClick";
 import "../ui.css";
 import "./home-cards.css";
 
@@ -31,7 +31,6 @@ export type HomeTone = "danger" | "attention" | "neutral";
 export function HomeCard({
   title,
   headingId,
-  jumpLabel,
   level = 2,
   meta,
   actions,
@@ -40,8 +39,6 @@ export function HomeCard({
 }: {
   title: string;
   headingId?: string;
-  /** Offer keyboard and phone users a shortcut to a card below the work queue. */
-  jumpLabel?: string;
   level?: 2 | 3;
   meta?: ReactNode;
   actions?: ReactNode;
@@ -50,24 +47,8 @@ export function HomeCard({
 }) {
   const generatedId = useId();
   const id = headingId ?? generatedId;
-  const card = useRef<HTMLElement>(null);
   return (
-    <section className="oc-home-card" aria-labelledby={id} ref={card} tabIndex={jumpLabel ? -1 : undefined}>
-      {jumpLabel && (
-        <PageSlot name="status">
-          <span className="oc-home-card-jump">
-            <Button
-              variant="primary"
-              label={jumpLabel}
-              endContent={<Icon icon="arrowDown" color="inherit" />}
-              onClick={() => {
-                card.current?.focus({ preventScroll: true });
-                card.current?.scrollIntoView({ block: "start" });
-              }}
-            />
-          </span>
-        </PageSlot>
-      )}
+    <section className="oc-home-card" aria-labelledby={id}>
       <div className="oc-home-card-head">
         <span className="oc-home-card-title">
           <Text as={level === 2 ? "h2" : "h3"} id={id} type="label" weight="semibold" display="block">{title}</Text>
@@ -325,6 +306,67 @@ export function UrgencyText({ tone = "neutral", children }: { tone?: HomeTone; c
   return <span className="oc-urgency" data-tone={tone}>{children}</span>;
 }
 
+/**
+ * The end of the row Home says to start with: its action as the page's one primary button. The row that holds it stands
+ * on the soft surface (`home-cards.css`), in its place at the top of its own group, so nothing is listed twice.
+ */
+export function HomeLeadAction({ label, title, isPrimary = true, href, onClick }: {
+  label: string;
+  /** The record the button acts on, for its accessible name ("Upload evidence: Access review Q4"). */
+  title: string;
+  /** Off where another row of the page already carries the primary action. */
+  isPrimary?: boolean;
+  href: string;
+  /** Opens the record in place on a plain click; a modified click follows `href`. */
+  onClick?: () => void;
+}) {
+  return (
+    <span className="oc-home-lead-end">
+      <Button
+        variant={isPrimary ? "primary" : "secondary"}
+        label={`${label}: ${title}`}
+        href={href}
+        onClick={onClick && ((event) => {
+          if (!isPlainLinkClick(event)) return;
+          event.preventDefault();
+          onClick();
+        })}
+      >
+        {label}
+      </Button>
+    </span>
+  );
+}
+
+/**
+ * What an outside role's My work opens with (DESIGN.md pattern 6): the one record they were invited for. Its title is
+ * the link, `facts` say what it is and until when, `action` is the page's one primary button, `progress` how far they
+ * are, and `children` the rows of what waits for them.
+ */
+export function StartCard({ title, href, facts, action, progress, children }: {
+  title: string;
+  href: string;
+  facts?: ReactNode;
+  action: ReactNode;
+  progress?: ReactNode;
+  children?: ReactNode;
+}) {
+  const id = useId();
+  return (
+    <section className="oc-start-card" aria-labelledby={id}>
+      <div className="oc-start-card-head">
+        <div className="oc-start-card-title">
+          <h2 id={id}><Link href={href} color="inherit">{title}</Link></h2>
+          {facts}
+        </div>
+        {action}
+      </div>
+      {progress && <div className="oc-start-card-progress">{progress}</div>}
+      {children && <div className="oc-start-card-list">{children}</div>}
+    </section>
+  );
+}
+
 /** What a summary tile's figure says: `danger` for late or failed work, plain otherwise. */
 export type HomeSummaryTone = "danger" | "neutral";
 
@@ -419,16 +461,15 @@ export function HomePanel({ isFlush = false, children }: { isFlush?: boolean; ch
 }
 
 /**
- * Home in focus. The summary band at full width, then from 1024 px two columns: the work, one card, wide at the
- * start, and beside it a rail of the program's cards (the coverage region with the frameworks and people, then
- * `setup`: the setup checklist and the recent record). `activity` puts a part under the work instead. Below 1024 px
- * one column: the band, the work, the coverage region, then the rest.
+ * Home in focus. From 1024 px two columns: the work, wide at the start, because "what do I do now" is answered first,
+ * and beside it a rail: the figures (`summary`), the coverage region with the frameworks and people, then `setup`.
+ * `activity` stands under the work. Below 1024 px one column: the work, the figures, the coverage region, then the rest.
  *
- * Source order is the reading order at every width, so Tab goes down the band, the work and then the rail.
+ * Source order is the reading order at every width, so Tab goes down the work and then the rail.
  * The coverage region's heading (`coverageLabel`) is read, not drawn.
  */
 export function HomeFocus({ summary, main, coverage, coverageLabel, setup, activity }: {
-  /** The summary band, at full width above the two columns. */
+  /** The figures, at the top of the rail beside the work (under it on one column). */
   summary?: ReactNode;
   main?: ReactNode;
   coverage?: ReactNode;
@@ -439,9 +480,9 @@ export function HomeFocus({ summary, main, coverage, coverageLabel, setup, activ
   const id = useId();
   return (
     <div className="oc-home-focus" data-has-main={main ? "true" : undefined} data-has-summary={summary ? "true" : undefined}>
-      {summary && <div className="oc-home-focus-summary">{summary}</div>}
       {main && <div className="oc-home-focus-main">{main}</div>}
       <div className="oc-home-focus-rail">
+        {summary && <div className="oc-home-focus-summary">{summary}</div>}
         <section className="oc-home-focus-coverage" aria-labelledby={id}>
           <VisuallyHidden as="h2" id={id}>{coverageLabel}</VisuallyHidden>
           {coverage}
