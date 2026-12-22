@@ -216,8 +216,13 @@
 }
 
 .oc-home-group-trigger .oc-group-band {
-  grid-template-columns: var(--spacing-4) minmax(0, auto) auto;
+  grid-template-columns: auto minmax(0, auto) auto;
   justify-content: start;
+}
+
+/* The chevron, then the group's mark, side by side with no gap, so the label starts where the rows' titles do. */
+.oc-home-group-trigger .oc-group-band > :first-child {
+  grid-auto-flow: column;
 }
 
 .oc-home-group-trigger {
