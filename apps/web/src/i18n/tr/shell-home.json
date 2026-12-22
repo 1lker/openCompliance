@@ -2051,7 +2051,7 @@
     "page": "Sayfa",
     "browser": "Tarayıcı",
     "language": "Dil",
-    "public": "GitHub’da herkes okuyabilir; müşteri verisi, isim ve gizli bilgi yazmayın. Siz orada göndermeden hiçbir şey gönderilmez.",
+    "public": "GitHub’da herkes okuyabilir; müşteri verisi, isim ve gizli bilgi yazmayın. Siz orada göndermeden hiçbir şey yayımlanmaz.",
     "private": "Bildirimi GitHub’da yazarsınız. Hiçbir alan önceden doldurulmaz ve siz orada göndermeden hiçbir şey gönderilmez.",
     "blocked": "GitHub açılmazsa bağlantıyı kopyalayıp başka bir cihazda veya ağda kullanın.",
     "continue": "GitHub’da devam et",

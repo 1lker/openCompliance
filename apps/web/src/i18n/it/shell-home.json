@@ -2091,7 +2091,7 @@
     "page": "Pagina",
     "browser": "Browser",
     "language": "Lingua",
-    "public": "Su GitHub può leggerlo chiunque: non inserire dati di clienti, nomi o segreti. Non viene inviato nulla finché non si invia da lì.",
+    "public": "Su GitHub può leggerlo chiunque: non inserire dati di clienti, nomi o segreti. Non viene pubblicato nulla finché non si invia da lì.",
     "private": "La segnalazione si scrive su GitHub. Non viene compilato nulla e non viene inviato nulla finché non si invia da lì.",
     "blocked": "Se GitHub non si apre, copiare il link e usarlo su un altro dispositivo o un’altra rete.",
     "continue": "Continua su GitHub",

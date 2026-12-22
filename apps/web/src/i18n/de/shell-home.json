@@ -2051,7 +2051,7 @@
     "page": "Seite",
     "browser": "Browser",
     "language": "Sprache",
-    "public": "Auf GitHub kann das jeder lesen. Geben Sie daher keine Kundendaten, Namen oder Geheimnisse an. Gesendet wird erst, wenn Sie es dort absenden.",
+    "public": "Auf GitHub kann das jeder lesen. Geben Sie daher keine Kundendaten, Namen oder Geheimnisse an. Veröffentlicht wird erst, wenn Sie es dort absenden.",
     "private": "Sie schreiben die Meldung auf GitHub. Es wird nichts ausgefüllt und erst gesendet, wenn Sie es dort absenden.",
     "blocked": "Falls sich GitHub nicht öffnet, kopieren Sie den Link und verwenden Sie ihn auf einem anderen Gerät oder in einem anderen Netzwerk.",
     "continue": "Weiter auf GitHub",

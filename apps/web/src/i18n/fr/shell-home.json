@@ -2091,7 +2091,7 @@
     "page": "Page",
     "browser": "Navigateur",
     "language": "Langue",
-    "public": "Tout le monde peut le lire sur GitHub : n’indiquez ni données de clients, ni noms, ni secrets. Rien n’est envoyé tant que vous ne l’envoyez pas là-bas.",
+    "public": "Tout le monde peut le lire sur GitHub : n’indiquez ni données de clients, ni noms, ni secrets. Rien n’est publié tant que vous ne l’envoyez pas là-bas.",
     "private": "Vous rédigez le signalement sur GitHub. Rien n’est prérempli et rien n’est envoyé tant que vous ne l’envoyez pas là-bas.",
     "blocked": "Si GitHub ne s’ouvre pas, copiez le lien et utilisez-le sur un autre appareil ou réseau.",
     "continue": "Continuer sur GitHub",

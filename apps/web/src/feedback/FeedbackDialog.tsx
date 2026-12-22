@@ -8,13 +8,14 @@ import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { releaseQuery } from "../about/release";
 import { Actions, ContentStack, Facts, MachineText } from "../ui/layout";
+import { TextLink } from "../ui/layout/TextLink";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import type { WorkspaceView } from "../workspace-session/types";
 import { FEEDBACK_KINDS, reportDetails, reportHref, type FeedbackKind } from "./report";
 
 /**
  * Leads to the right page of this project's GitHub: a bug report, a discussion, or the private form for a security
- * problem. The app sends nothing. The dialog shows every value it fills in, and stays open after GitHub opened in a
+ * problem. Nothing is published until the member submits it there. The dialog shows every value it fills in, and stays open after GitHub opened in a
  * new tab, so where GitHub cannot be reached the member still has the link to use elsewhere.
  */
 export default function FeedbackDialog({ view, onClose }: { view?: WorkspaceView; onClose: () => void }) {
@@ -64,7 +65,7 @@ export default function FeedbackDialog({ view, onClose }: { view?: WorkspaceView
       )}
       <ContentStack>
         <Text as="p" color="secondary" role="status">{t(copyFailed ? "feedback.copyFailed" : "feedback.blocked")}</Text>
-        {copyFailed && <MachineText as="p">{href}</MachineText>}
+        {copyFailed && <TextLink href={href} isExternalLink><MachineText>{href}</MachineText></TextLink>}
         <Actions>
           <Button
             variant="secondary"

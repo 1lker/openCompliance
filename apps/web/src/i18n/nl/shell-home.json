@@ -2051,7 +2051,7 @@
     "page": "Pagina",
     "browser": "Browser",
     "language": "Taal",
-    "public": "Iedereen kan het op GitHub lezen, dus laat klantgegevens, namen en geheimen weg. Er wordt niets verstuurd totdat je het daar verstuurt.",
+    "public": "Iedereen kan het op GitHub lezen, dus laat klantgegevens, namen en geheimen weg. Er wordt niets gepubliceerd totdat je het daar verstuurt.",
     "private": "Je schrijft de melding op GitHub. Er wordt niets ingevuld en niets verstuurd totdat je het daar verstuurt.",
     "blocked": "Als GitHub niet opent, kopieer dan de link en gebruik die op een ander apparaat of netwerk.",
     "continue": "Doorgaan op GitHub",

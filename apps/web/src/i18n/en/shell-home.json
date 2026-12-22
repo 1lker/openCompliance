@@ -2051,7 +2051,7 @@
     "page": "Page",
     "browser": "Browser",
     "language": "Language",
-    "public": "Anyone can read it on GitHub, so leave out customer data, names and secrets. Nothing is sent until you send it there.",
+    "public": "Anyone can read it on GitHub, so leave out customer data, names and secrets. Nothing is published until you submit it there.",
     "private": "You write the report on GitHub. Nothing is filled in, and nothing is sent until you send it there.",
     "blocked": "If GitHub does not open, copy the link and use it on another device or network.",
     "continue": "Continue on GitHub",

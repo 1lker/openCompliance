@@ -233,13 +233,13 @@ Set `OPEN_COMPLIANCE_UPDATE_CHECK=off` on a server without internet access, or o
 
 ### Send feedback
 
-**Send feedback** in the account menu opens a page on this project's GitHub repository: a bug report, a discussion for an idea or a question, or the private form for a security problem. The app sends nothing itself. The member sees what is filled in (the version, the page's address without any record, the browser and the language), completes the form and sends it from their own GitHub account. Bug reports and discussions are public, so only internal members are offered this; outside auditors, testers and participants are not.
+**Send feedback** in the account menu opens a page on this project's GitHub repository: a bug report, a discussion for an idea or a question, or the private form for a security problem. The app posts nothing itself. The dialog shows what is filled in (the version, the page's address without any record, the browser and the language), which reaches GitHub in the link when the member opens it. The member completes the form and sends it from their own GitHub account. Bug reports and discussions are public, so only internal members are offered this; outside auditors, testers and participants are not.
 
 `OPEN_COMPLIANCE_FEEDBACK` changes where it leads:
 
 | Value | What happens |
 | --- | --- |
-| unset or `github` | Internal members can write to this project on GitHub. |
+| unset, `on` or `github` | Internal members can write to this project on GitHub. |
 | `https://…` or `mailto:…` | The entry opens your own address, such as a help desk form, and every member sees it, outside auditors and employees included. Nothing is filled in. |
 | `off` | The entry does not show. Use it where GitHub cannot be reached. |
 
