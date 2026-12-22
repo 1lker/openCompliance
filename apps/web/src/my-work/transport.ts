@@ -735,7 +735,7 @@ export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
     case "change_approval":
       return changeRecordHref(item.id);
     case "vulnerability_decision":
-      return item.parentId ? vulnerabilityFullRecordHref(item.parentId) : views.vulnerabilities.href;
+      return item.parentId ? vulnerabilityFullRecordHref(item.parentId, { tab: "closure" }) : views.vulnerabilities.href;
     // The treatment plan is on the risk's first tab.
     case "risk_treatment_item":
       return item.parentId ? riskRecordHref(item.parentId) : views["risk-register"].href;
