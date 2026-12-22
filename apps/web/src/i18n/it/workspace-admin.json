@@ -1712,7 +1712,8 @@
       "mention": "Menzione",
       "ad_hoc_task": "Attività",
       "offboarding_overdue": "Uscita in ritardo",
-      "access_review": "Riesame degli accessi"
+      "access_review": "Riesame degli accessi",
+      "audit_request": "Richiesta di audit"
     },
     "scope": {
       "mine": "Personale",
@@ -1856,7 +1857,13 @@
     "accessReviewLeft_many": "{{value}} account rimasti",
     "accessReviewReady": "Pronto per la convalida",
     "accessReviewNoSigner": "Serve un altro responsabile per la convalida",
-    "overdueAcknowledgements": "{{value}} in ritardo"
+    "overdueAcknowledgements": "{{value}} in ritardo",
+    "auditRequestsUnassigned_one": "{{value}} richiesta da assegnare",
+    "auditRequestsUnassigned_other": "{{value}} richieste da assegnare",
+    "auditRequestsUnassigned_many": "{{value}} richieste da assegnare",
+    "auditRequestReturned": "Restituita · {{engagement}}",
+    "auditRequestReadyToSend": "Pronta per l’invio · {{engagement}}",
+    "auditRequestToReview": "Risposta da esaminare · {{engagement}}"
   },
   "assistants": {
     "permission": {

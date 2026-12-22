@@ -187,6 +187,7 @@ export type ParsedEngagementParams = EngagementListParams & {
   after?: string;
   item?: AuditSelection | "invalid";
   followUpId?: string;
+  requestId?: string;
 };
 
 /** Most selections one engagement can pin; the API refuses more. */

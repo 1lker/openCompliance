@@ -91,7 +91,7 @@ export function NewPassword({ headingLevel, token, secondary, onSuccess, onAskAg
           <Notice status="warning" title={t("signIn.resetLinkGone")} description={t("signIn.resetLinkGoneNext")} />
           <Actions>
             {onAskAgain && <Button ref={goneAction} variant={primary} label={t("signIn.sendNewLink")} onClick={onAskAgain} />}
-            <BackLink ref={onAskAgain ? undefined : goneAction} variant="secondary" label={t("signIn.backToSignIn")} onClick={onSignIn} />
+            <BackLink ref={onAskAgain ? undefined : goneAction} label={t("signIn.backToSignIn")} onClick={onSignIn} />
           </Actions>
         </ContentStack>
       </Region>
@@ -146,7 +146,7 @@ export function NewPassword({ headingLevel, token, secondary, onSuccess, onAskAg
                   setCode("");
                   setError(null);
                 }} />
-              <BackLink variant="secondary" label={t("signIn.backToSignIn")} isDisabled={busy} onClick={onSignIn} />
+              <BackLink label={t("signIn.backToSignIn")} isDisabled={busy} onClick={onSignIn} />
             </Actions>
           </TightStack>
         </ContentStack>

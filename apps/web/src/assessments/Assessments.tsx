@@ -287,7 +287,7 @@ function Register({ access, kind }: { access: WorkspaceAccess; kind: Kind }) {
               }
             />
           ) : (
-            <EmptyState variant="first-use">
+            <EmptyState variant="first-use" headingLevel={2} hint={manager ? t(`assessment.emptyHint_${kind}`) : undefined}>
               {manager ? t(`assessment.empty_${kind}`) : t("assessment.emptyShared")}
             </EmptyState>
           ))
