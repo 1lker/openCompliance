@@ -250,10 +250,14 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   names its address. See [AI drafting](docs/ai-drafting.md#read-new-evidence).
 - Vendors' public signals are now read on a schedule, every day by default. A new breach notice, an expired website
   certificate, lost email protection, or a `security.txt` or security page that disappeared shows under **What
-  changed** on the vendor, in its owner's My work and, collected into one message a day, in their inbox. The first read after the
-  update announces nothing. A vendor without a listed domain gets the one of its website. **Before you update:** the
-  server now contacts vendors' domains and the breach catalogue on its own; set
-  `OPEN_COMPLIANCE_VENDOR_SIGNAL_READS=off` to prevent that, or `weekly` to read less often.
+  changed** on the vendor, in its owner's My work and, collected into one message a day except for a new breach notice,
+  in their inbox. The first read after the update announces nothing. A vendor without a listed domain gets the one of
+  its website. **Before you update:** the server now contacts vendors' domains and the breach catalogue on its own;
+  set `OPEN_COMPLIANCE_VENDOR_SIGNAL_READS=off` to prevent that, or `weekly` to read less often.
+- A vendor's **What changed** names what the last read left out: a security page that could not be read, and a
+  `security.txt` that was not compared because its contact is not shown. A program manager who also owns vendors
+  gets the changes told at the same time as one message instead of two. A new breach notice is sent at once, also to
+  someone who already got a message that day.
 - When a decision in an access review can't be saved because the review changed in the meantime, its dialog stays open
   with the reason that was typed and says what happened. A decision for several accounts drops those that can no longer
   be decided, and the rest can be saved again. The list keys (J, K, X, Enter and Escape) now work on the accounts of a
@@ -408,6 +412,17 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   or followed up. A check linked to a control names the later result of the same test on the same target when it reads
   differently; the link keeps the result it was made with. The list to link a check from has a search and names later
   results too. The Prowler page says before an import when the server has no private evidence storage.
+- An AI assistant whose connection was refreshed but which did not get the answer can ask again within a minute and gets
+  the same tokens. A refresh token that was used longer ago now ends its connection, and the member connects the
+  assistant again.
+- People who read the app in a language other than English no longer download the English texts too, about 350 KB. A
+  text their language lacks still shows in English.
+- Vulnerabilities, incidents and corrective actions show their severity as the same level chip as risks: bars for low,
+  medium and high, and a filled square for critical. Incidents keep their columns when a severity has a long name.
+- Custom rules, HIPAA risk assessments, Prowler scans, security questionnaires, SOC 2 documents, applicability
+  statements, import reports, evidence requests, external findings and a framework's preview show their facts beside
+  the content without a box, as the other records do. A phone shows the two that matter most under the title and the
+  rest after the content.
 
 ## 0.2.0 (2026-12-23)
 
