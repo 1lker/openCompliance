@@ -2123,5 +2123,6 @@
     "kiB": "{{value}} Kio",
     "miB": "{{value}} Mio"
   },
-  "languageFailed": "Impossible de charger la langue {{language}}. Rechargez la page pour réessayer. Les modifications non enregistrées seront perdues."
+  "languageFailed": "Impossible de charger la langue {{language}}. Rechargez la page pour réessayer. Les modifications non enregistrées seront perdues.",
+  "stepDue": "Échéance le <date/>"
 }

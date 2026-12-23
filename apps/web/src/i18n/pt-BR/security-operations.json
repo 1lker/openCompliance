@@ -1315,7 +1315,8 @@
       "closedOnTime": "Ela foi encerrada dentro do prazo.",
       "closedLate": "Ela foi encerrada após o prazo.",
       "stepFixDue": "Prazo da correção"
-    }
+    },
+    "noReferences": "Nenhuma referência registrada para esta vulnerabilidade."
   },
   "changes": {
     "hoursRule": "Digite um número inteiro positivo de horas (1 ou mais).",

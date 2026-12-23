@@ -45,7 +45,7 @@ export function RequestOutcome({ request }: { request: DataSubjectRequestDetail 
         ? { state: "done" as const, date: request.respondedOn, note: request.respondedOn ? by(request.closedBy) : t("dsr.notRecorded") }
         : {
           state: isLate ? "late" as const : needsAnswer ? "now" as const : "todo" as const,
-          date: request.effectiveDueOn, note: isLate ? t("dsr.overdue") : t("dsr.due"),
+          date: request.effectiveDueOn, isDue: true, note: isLate ? t("dsr.overdue") : undefined,
         }),
     },
   ];
