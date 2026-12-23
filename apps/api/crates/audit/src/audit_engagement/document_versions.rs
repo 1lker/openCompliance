@@ -14,7 +14,7 @@ use sqlx::{FromRow, PgConnection, Postgres, Transaction};
 use utoipa::ToSchema;
 
 use super::{
-    AuditEngagement, EngagementActor, MAX_SELECTIONS, engagement_in_scope,
+    AuditEngagement, EngagementActor, MAX_ENGAGEMENT_RECORDS, engagement_in_scope,
     period::{Governing, GoverningDateKind},
     selection_unavailable,
 };
@@ -890,7 +890,7 @@ pub(super) async fn selections(
     )))
     .bind(&engagement.workspace_id)
     .bind(&engagement.id)
-    .bind((MAX_SELECTIONS + 1) as i64)
+    .bind((MAX_ENGAGEMENT_RECORDS + 1) as i64)
     .fetch_all(&mut *connection)
     .await
     .map_err(errors::database_unavailable)?;

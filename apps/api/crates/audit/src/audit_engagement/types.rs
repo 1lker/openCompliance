@@ -453,6 +453,8 @@ pub struct AuditEngagementDetail {
     #[schema(required = false)]
     pub(super) has_feedback: bool,
     pub(super) review_summary: ReviewSummary,
+    /// Where each record stands with the reviewer. The ledger itself is read in pages.
+    pub(super) record_feedback: super::feedback::RecordFeedback,
 }
 
 /// Framework readiness figure attached to an engagement detail for operators.

@@ -1677,6 +1677,7 @@
   "testSettingNotSet": "test setting not set",
   "overlappingTestSettings": "overlapping test settings",
   "noPeopleRoster": "no people roster from an HR system",
+  "notStated": "the source didn’t state enough to decide",
   "selfReported": "Self-reported",
   "subject": "Subject",
   "selfReportedThroughTheAPIToken": "Self-reported through the API token",

@@ -141,7 +141,7 @@ pub const CATALOG_NSG_NO_ALL_PORTS: CatalogRule = CatalogRule {
         "Evaluates every inbound Allow rule of every network security group, including the default rules, whose protocol carries ports (*, Tcp or Udp) for a source in the Internet source prefixes (by default *, Internet and 0.0.0.0/0, case ignored) and destination port ranges covering all ports (* or 1-65535, including 0-65535 and merged split ranges). Rule priority is not modelled: a matching Allow rule is reported even if a higher-priority Deny rule covers the same traffic.",
         "No network security group has an inbound Allow rule from an Internet source covering all ports.",
         "At least one network security group has an inbound Allow rule from an Internet source covering all ports; each group, rule, priority, protocol, sources, ports and attached subnets or network interfaces are listed.",
-        "The internetSourcePrefixes operator parameter is empty, or the subscription could not be read: the identity lacks Reader there (403 AuthorizationFailed), it belongs to another tenant, it is not Enabled, Azure limited requests, or a listing ended before its last page. The result does not pass.",
+        "The internetSourcePrefixes operator parameter is empty, or the subscription could not be read: the identity lacks Reader there (403 AuthorizationFailed), it belongs to another tenant, it is not Enabled, Azure limited requests, a listing ended before its last page, or Azure returned a group without its rules. The result does not pass.",
     )],
 };
 
@@ -1179,6 +1179,7 @@ fn nsg_no_all_ports_from_internet(snapshot: &Snapshot, parameters: &Parameters) 
     let mut failing_rules: usize = 0;
     for (g_idx, group) in listing.items.iter().enumerate() {
         let group_name = resource_name(group);
+        eval.security_rules_unstated(group);
         let group_id = group["id"]
             .as_str()
             .map(str::trim)
@@ -1259,7 +1260,7 @@ fn nsg_no_all_ports_from_internet(snapshot: &Snapshot, parameters: &Parameters) 
     }
 
     eval.not_applicable_when_empty(listing, "network security groups");
-    if !listing.items.is_empty() && failing_rules == 0 && listing.gap.is_none() {
+    if eval.outcome == Outcome::Passed && !listing.items.is_empty() {
         eval.fact(
             "nsg-summary".to_owned(),
             "Network security groups",

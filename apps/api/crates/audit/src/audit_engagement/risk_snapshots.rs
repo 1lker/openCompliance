@@ -12,7 +12,8 @@ use sqlx::PgConnection;
 use utoipa::ToSchema;
 
 use super::{
-    AuditEngagement, EngagementActor, MAX_SELECTIONS, engagement_in_scope, pinned_records, team,
+    AuditEngagement, EngagementActor, MAX_ENGAGEMENT_RECORDS, engagement_in_scope, pinned_records,
+    team,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -217,7 +218,7 @@ pub(super) async fn verify_selected(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, role or actor binding refused", body = ApiError),
         (status = 404, description = "Engagement or snapshot unavailable in this scope", body = ApiError),
-        (status = 409, description = "Engagement is closed/revoked or would exceed 50 selections", body = ApiError),
+        (status = 409, description = "Engagement is closed/revoked or would exceed 300 selections", body = ApiError),
         (status = 500, description = "Selection could not be recorded", body = ApiError)
     )
 )]
@@ -241,7 +242,7 @@ pub async fn select(
     let status = if is_selected(&mut tx, &engagement, snapshot_id).await? {
         StatusCode::OK
     } else {
-        if pinned_records(&mut tx, &engagement).await? + 1 > MAX_SELECTIONS {
+        if pinned_records(&mut tx, &engagement).await? + 1 > MAX_ENGAGEMENT_RECORDS {
             return Err(conflict(ErrorCode::AuditSelectionLimit));
         }
         sqlx::query(

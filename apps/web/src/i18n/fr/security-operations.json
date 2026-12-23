@@ -111,6 +111,7 @@
     "replaceError": "Impossible de remplacer le correctif. Réessayez.",
     "recordError": "Impossible d’enregistrer le correctif. Réessayez.",
     "verifiedClosed": "Correctif vérifié. La tâche est clôturée.",
+    "fixChanged": "Le correctif a été remplacé après l’ouverture de cette tâche. Rien n’a été enregistré. Vérifiez le nouveau correctif, puis décidez à nouveau.",
     "verifyError": "Impossible de vérifier le correctif. Réessayez.",
     "sentBack": "Correctif renvoyé. La tâche revient à la personne qui en est chargée.",
     "sendBackError": "Impossible de renvoyer le correctif. Réessayez.",
@@ -225,6 +226,7 @@
     "gapOverlap": "Corrigez les chevauchements des paramètres et relancez le test.",
     "gapConfirm": "Confirmez la liste des administrateurs et examinez les écarts avant de réessayer.",
     "gapRoster": "Connectez un système RH qui fournit la liste du personnel, puis synchronisez-la.",
+    "gapNotStated": "La connexion fonctionne, mais il manquait dans la réponse une information nécessaire à ce test. L’enregistrement de la vérification indique ce qui manquait.",
     "gapLicense": "Vérifiez que l’abonnement du compte connecté donne accès aux données requises.",
     "gapReconnect": "Reconnectez la source avec des identifiants valides et relancez le test.",
     "gapScope": "Vérifiez les ressources sélectionnées et autorisez le connecteur à les lire.",
@@ -548,6 +550,7 @@
     "overlappingSettings": "Recoupement des paramètres de test",
     "connectHr": "Connecter un système RH",
     "noPeopleRoster": "Aucune liste du personnel d’un système RH",
+    "notStated": "La source n’a pas fourni assez d’informations pour conclure",
     "connect": "Connecter {{provider}}",
     "version": "Version {{version}}",
     "onRequest": "Sur demande",
@@ -559,6 +562,9 @@
     "unsharedAwsAccounts": "Comptes AWS non partagés avec vous",
     "disconnected": "{{provider}} n’est pas connecté",
     "disconnectedSince": "Depuis le <date/>",
+    "noCurrentResult": "Aucun résultat actuel",
+    "resultNoLongerCounts": "{{provider}} n’est pas connecté, le dernier résultat ne compte donc plus.",
+    "resultLapsed": "Le dernier résultat est trop ancien ou date d’avant la reconfiguration de {{provider}}, il ne compte donc plus.",
     "sharedEvidence": "Preuves partagées",
     "openSettings": "Ouvrir les paramètres du test",
     "openCheck": "Ouvrir la vérification",
@@ -1309,7 +1315,8 @@
       "closedOnTime": "Elle a été clôturée dans les délais.",
       "closedLate": "Elle a été clôturée après son échéance.",
       "stepFixDue": "Correction attendue"
-    }
+    },
+    "noReferences": "Aucune référence n’est enregistrée pour cette vulnérabilité."
   },
   "changes": {
     "hoursRule": "Entrez un nombre d’heures entier positif (1 ou plus).",

@@ -155,6 +155,9 @@ async function showLanguage(language: string): Promise<void> {
     await Promise.all(needed.map(loadCatalogues));
     // Another language was asked for meanwhile: the last choice wins, not the last file to arrive.
     if (turn !== asked) return;
+  } else if (i18n.language === language && i18n.resolvedLanguage === language) {
+    // Every screen redraws and hands out new words on a change, so the language already on screen is not set again.
+    return;
   }
   await i18n.changeLanguage(language);
 }

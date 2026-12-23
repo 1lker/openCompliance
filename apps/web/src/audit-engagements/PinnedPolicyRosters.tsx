@@ -7,6 +7,7 @@ import { Region } from "../ui/Region";
 import { DispositionText } from "../ui/status/DispositionText";
 import type { SelectedPolicyRosterSummary } from "./assurance";
 import { policyRosterTargetKey, type TargetDispositionSummary } from "./helpers";
+import { PinnedPages } from "./PinnedPages";
 
 /** Frozen dated policy acknowledgement rosters pinned to the engagement. */
 export default function PinnedPolicyRosters({
@@ -29,39 +30,43 @@ export default function PinnedPolicyRosters({
       headingId="pinned-policy-rosters-heading"
       level={headingLevel}
     >
-      <Rows aria-label={auditT("pinnedPolicyAcknowledgementRosters")}>
-        {items.map((roster) => {
-          const disposition = dispositions?.get(policyRosterTargetKey(roster.id));
-          const selected = activeRosterId === roster.id;
-          const asOfText = formatDate(roster.asOfOn);
-          const metaTitle = auditT("versionRevisionAsOfAsOfTextAcknowledgedOfRequiredTotalAcknowledged", { revision: inlineCount(roster.revision), asOfText, acknowledged: inlineCount(roster.counts.acknowledged), requiredTotal: inlineCount(roster.counts.requiredTotal) });
-          return (
-            <ListRow
-              key={roster.id}
-              title={roster.policyTitle}
-              status={disposition ? (
-                <DispositionText
-                  disposition={disposition.disposition}
-                  reviewer={disposition.reviewerName}
+      <PinnedPages items={items} label={auditT("pinnedPolicyAcknowledgementRosters")} activeIndex={items.findIndex((roster) => roster.id === activeRosterId)}>
+        {(shown) => (
+          <Rows aria-label={auditT("pinnedPolicyAcknowledgementRosters")}>
+            {shown.map((roster) => {
+              const disposition = dispositions?.get(policyRosterTargetKey(roster.id));
+              const selected = activeRosterId === roster.id;
+              const asOfText = formatDate(roster.asOfOn);
+              const metaTitle = auditT("versionRevisionAsOfAsOfTextAcknowledgedOfRequiredTotalAcknowledged", { revision: inlineCount(roster.revision), asOfText, acknowledged: inlineCount(roster.counts.acknowledged), requiredTotal: inlineCount(roster.counts.requiredTotal) });
+              return (
+                <ListRow
+                  key={roster.id}
+                  title={roster.policyTitle}
+                  status={disposition ? (
+                    <DispositionText
+                      disposition={disposition.disposition}
+                      reviewer={disposition.reviewerName}
+                    />
+                  ) : undefined}
+                  meta={(
+                    <InlineFacts
+                      items={[
+                        auditT("versionRevision", { revision: inlineCount(roster.revision) }),
+                        <>{auditT("asOf")} <DateText value={roster.asOfOn} /></>,
+                        auditT("acknowledgedOfRequiredTotalAcknowledged", { acknowledged: inlineCount(roster.counts.acknowledged), requiredTotal: inlineCount(roster.counts.requiredTotal) }),
+                      ]}
+                    />
+                  )}
+                  metaTitle={metaTitle}
+                  onActivate={() => onInspect(roster)}
+                  activateLabel={auditT("inspectPolicyTitleVersionRevisionRosterAsOfAsOfText", { policyTitle: roster.policyTitle, revision: inlineCount(roster.revision), asOfText })}
+                  isCurrent={selected}
                 />
-              ) : undefined}
-              meta={(
-                <InlineFacts
-                  items={[
-                    auditT("versionRevision", { revision: inlineCount(roster.revision) }),
-                    <>{auditT("asOf")} <DateText value={roster.asOfOn} /></>,
-                    auditT("acknowledgedOfRequiredTotalAcknowledged", { acknowledged: inlineCount(roster.counts.acknowledged), requiredTotal: inlineCount(roster.counts.requiredTotal) }),
-                  ]}
-                />
-              )}
-              metaTitle={metaTitle}
-              onActivate={() => onInspect(roster)}
-              activateLabel={auditT("inspectPolicyTitleVersionRevisionRosterAsOfAsOfText", { policyTitle: roster.policyTitle, revision: inlineCount(roster.revision), asOfText })}
-              isCurrent={selected}
-            />
-          );
-        })}
-      </Rows>
+              );
+            })}
+          </Rows>
+        )}
+      </PinnedPages>
     </Region>
   );
 }

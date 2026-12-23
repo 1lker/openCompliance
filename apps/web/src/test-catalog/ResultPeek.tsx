@@ -17,7 +17,7 @@ import type { CheckResult } from "../ui/status/CheckResultBadge";
 import { ResultCard } from "../ui/overlay/ResultCard";
 import { reachesSection } from "../workspace-session/capabilities";
 import { PEEK_FINDING_ITEMS } from "./constants";
-import { enteredSettingsText, firstSentence, reasonText, rosterAction, scopeReason } from "./display";
+import { enteredSettingsText, firstSentence, reasonText, rosterAction, scopeReason, testEntryResult } from "./display";
 import { testRecordHref } from "./route";
 import { runFromPeek } from "./runFromPeek";
 import { changesSettings } from "./TestSettings";
@@ -65,7 +65,10 @@ export function ResultPeek({ access, result, entry, check, lastComplete, setting
   const { t, i18n } = useTranslation("security-operations");
   const { t: connector } = useTranslation("evidence-connectors");
   const scopes = entry?.scopes ?? [];
-  const primary = scopes.find((scope) => scope.result === result && scope.checkId)
+  // A test that ran, but whose last result is only kept: its source is gone, or was connected again or not read since.
+  const lapsed = !check && result === "not_run" && scopes.length > 0 && entry !== undefined && entry.state !== "never_run"
+    && testEntryResult(entry) === null;
+  const primary = scopes.find((scope) => (lapsed || scope.result === result) && scope.checkId)
     ?? scopes.find((scope) => scope.result === result);
   const failed = result === "failed";
   const gap = result === "insufficient_evidence";
@@ -109,12 +112,15 @@ export function ResultPeek({ access, result, entry, check, lastComplete, setting
     ? settingsHref ?? testRecordHref(ruleId, "settings") : undefined;
   const fix = gap && (fixSettings || (missingPermission && setup));
   const roster = gap && reasons.includes("no_people_roster") ? rosterAction(access) : undefined;
-  const limited = reasons.some((reason) =>
+  const sourceGaps = reasons.filter((reason) =>
     reason !== "setting_not_set" && reason !== "overlapping_settings" && reason !== "no_people_roster");
+  const limited = sourceGaps.length > 0;
+  // The connection works when the source only stated too little, so its link promises no fix there.
+  const setupLabel = sourceGaps.every((reason) => reason === "not_stated") ? "tests.openConnector" : "tests.peekFix";
   const limitation = limited && display ? (
     <>
       {missingPermission ? t("tests.peekPermission", { provider: display.label }) : completeSentence(reasonText(reasons), i18n.language)}
-      {setup && !fix && <>{" "}<TextLink href={setup}>{t("tests.peekFix")}</TextLink></>}
+      {setup && !fix && <>{" "}<TextLink href={setup}>{t(setupLabel)}</TextLink></>}
     </>
   ) : undefined;
   const finding = run?.finding;
@@ -139,6 +145,9 @@ export function ResultPeek({ access, result, entry, check, lastComplete, setting
     sentence = run?.selfReported?.coverageReason || (primary ? scopeReason(primary, ruleId ?? undefined)
       : reasonText(reasons, run?.source?.unsetSettings, run?.source?.overlappingSettings));
   }
+  if (lapsed && display) {
+    sentence = t(entry.state === "disabled" ? "tests.resultNoLongerCounts" : "tests.resultLapsed", { provider: display.label });
+  }
   const entered = result === "passed"
     ? enteredSettingsText(run?.source?.enteredSettings ?? primary?.enteredSettings) : undefined;
   const href = mayRead && checkId ? openHref ?? evidenceHref(checkId) : undefined;
@@ -151,6 +160,7 @@ export function ResultPeek({ access, result, entry, check, lastComplete, setting
     <>
       <ResultCard
         result={result}
+        word={lapsed ? t("tests.noCurrentResult") : undefined}
         ran={result === "not_run" ? undefined : check?.checkedAt ?? primary?.checkedAt}
         lastComplete={lastComplete}
         sentence={completeSentence(sentence, i18n.language)}
@@ -162,7 +172,7 @@ export function ResultPeek({ access, result, entry, check, lastComplete, setting
           <>
             {fix && <Button variant="primary" href={fix} label={t(fixSettings ? "tests.peekFixSetting" : "tests.peekFixAccess")} />}
             {roster && <Button variant={fix || hasPrimaryAction ? "secondary" : "primary"} {...roster} />}
-            {href && !openHref && <Button variant={fix || roster || hasPrimaryAction ? "secondary" : "primary"} href={href} label={t("tests.openCheck")} />}
+            {href && !openHref && <Button variant={fix || roster || hasPrimaryAction || (lapsed && mayRun) ? "secondary" : "primary"} href={href} label={t("tests.openCheck")} />}
             {propose && <Button variant="secondary" href={proposalHref(checkId)} label={t("tests.proposeException")} />}
             {mayRun && result !== "not_applicable" && (
               <Button

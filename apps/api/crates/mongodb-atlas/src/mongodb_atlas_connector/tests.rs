@@ -335,6 +335,25 @@ async fn rule_08_service_account_secret_hygiene_pass_fail_and_insufficient() {
         .max_service_account_secret_validity_in_hours = Some(8760);
     assert!(hygiene(&fail).failing_resources().is_empty());
 
+    // A user Atlas returns without a membership status stays in every rule about users.
+    let mut unstated = base.clone();
+    unstated.org_users.push(rules::OrgUser {
+        id: "user-unstated".to_owned(),
+        username: "eve@elsewhere.example".to_owned(),
+        ..Default::default()
+    });
+    for id in [
+        "mongodb-atlas-org-owners-bounded",
+        "mongodb-atlas-leavers-removed",
+        "mongodb-atlas-org-users-allowed-domains",
+        "mongodb-atlas-inactive-users-and-stale-invites",
+    ] {
+        assert_eq!(eval_single(&base, id).outcome(), Outcome::Passed, "{id}");
+        let result = eval_single(&unstated, id);
+        assert_eq!(result.outcome(), Outcome::InsufficientEvidence, "{id}");
+        assert!(has_reason(&result, CoverageReason::NotStated), "{id}");
+    }
+
     // InsufficientEvidence: parameters unset
     let mut unset = base;
     unset.parameters.max_secret_validity_hours = None;

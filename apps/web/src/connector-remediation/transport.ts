@@ -346,28 +346,43 @@ export function closeTask(
   });
 }
 
-/** Verifies the fix a task's assignee recorded, which closes the task; a replay on a verified task answers with it. */
-export function verifyTaskFix(access: WorkspaceAccess, taskId: string, signal?: AbortSignal): Promise<RemediationTask> {
+/**
+ * Verifies the fix shown on `task`, which closes it; a replay on a verified task answers with it. Refused when the fix
+ * was replaced since `task` was read.
+ */
+export function verifyTaskFix(access: WorkspaceAccess, task: RemediationTask, signal?: AbortSignal): Promise<RemediationTask> {
   return withRequestTimeout(signal, REQUEST_TIMEOUT_MS, undefined, async (fetchSignal) => {
-    const body = await json(await fetch(`${tasksPath}/${encodeURIComponent(taskId)}/verify`, {
+    const body = await json(await fetch(`${tasksPath}/${encodeURIComponent(task.id)}/verify`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId }),
+      body: JSON.stringify({
+        workspaceId: access.workspaceId,
+        memberId: access.memberId,
+        expectedFixedAt: task.fixedAt,
+      }),
       signal: fetchSignal,
     }));
     return decodeTask(body);
   });
 }
 
-/** Sends a recorded fix back to its assignee with a required reason; the task reopens and keeps the returned fix in history. */
+/**
+ * Sends the fix shown on `task` back to its assignee with a required reason; the task reopens and keeps the returned
+ * fix in history. Refused when the fix was replaced since `task` was read.
+ */
 export function sendBackTaskFix(
-  access: WorkspaceAccess, taskId: string, reason: string, signal?: AbortSignal,
+  access: WorkspaceAccess, task: RemediationTask, reason: string, signal?: AbortSignal,
 ): Promise<RemediationTask> {
   return withRequestTimeout(signal, REQUEST_TIMEOUT_MS, undefined, async (fetchSignal) => {
-    const body = await json(await fetch(`${tasksPath}/${encodeURIComponent(taskId)}/send-back`, {
+    const body = await json(await fetch(`${tasksPath}/${encodeURIComponent(task.id)}/send-back`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, reason }),
+      body: JSON.stringify({
+        workspaceId: access.workspaceId,
+        memberId: access.memberId,
+        reason,
+        expectedFixedAt: task.fixedAt,
+      }),
       signal: fetchSignal,
     }));
     return decodeTask(body);

@@ -2124,5 +2124,6 @@
     "kiB": "{{value}} KiB",
     "miB": "{{value}} MiB"
   },
-  "languageFailed": "No se pudo cargar el idioma {{language}}. Vuelva a cargar la página para intentarlo de nuevo. Los cambios sin guardar se perderán."
+  "languageFailed": "No se pudo cargar el idioma {{language}}. Vuelva a cargar la página para intentarlo de nuevo. Los cambios sin guardar se perderán.",
+  "stepDue": "Vence el <date/>"
 }

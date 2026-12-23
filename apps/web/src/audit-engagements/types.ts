@@ -47,7 +47,7 @@ export type AuditEngagementPage =
   & { engagements: AuditEngagement[]; counts?: EngagementListCounts };
 export type AuditEngagementDetail =
   Omit<paths["/api/audit-engagements/{id}"]["get"]["responses"][200]["content"]["application/json"],
-    "engagement" | "applicabilityStatement" | "policies" | "policyRosters" | "reviewSummary" | "risks" | "internalAudits" | "managementReviews" | "nonconformities" | "controls" | "iso27001Soa" | "riskSnapshots" | "responsibilitiesShared" | "frameworkReadiness" | "feedbackCount">
+    "engagement" | "applicabilityStatement" | "policies" | "policyRosters" | "reviewSummary" | "risks" | "internalAudits" | "managementReviews" | "nonconformities" | "controls" | "iso27001Soa" | "riskSnapshots" | "responsibilitiesShared" | "frameworkReadiness" | "feedbackCount" | "recordFeedback">
   & {
     engagement: AuditEngagement;
     applicabilityStatement?: Statement;
@@ -64,6 +64,8 @@ export type AuditEngagementDetail =
     /** Every event the feedback ledger lists across its pages; absent from older servers. */
     feedbackCount?: number;
     reviewSummary?: ReviewSummary;
+    /** The newest disposition on every record and each open follow-up, however long the ledger is; absent from older servers. */
+    recordFeedback?: RecordFeedback;
     risks?: SelectedRisk[];
     internalAudits?: SelectedInternalAudit[];
     managementReviews?: SelectedManagementReview[];
@@ -110,6 +112,7 @@ export type CreateAuditEngagement =
     managementReviewIds?: string[];
     nonconformityIds?: string[];
   };
+export type RecordFeedback = { entries: AuditFeedbackEvent[]; followUpStates: Record<string, FollowUpTurnState> };
 export type EngagementActor = components["schemas"]["EngagementActor"];
 export type EngagementState = components["schemas"]["EngagementState"];
 export type EngagementReviewer = components["schemas"]["EngagementReviewer"];
@@ -191,7 +194,7 @@ export type ParsedEngagementParams = EngagementListParams & {
 };
 
 /** Most selections one engagement can pin; the API refuses more. */
-export { SELECTION_LIST_MAX as MAX_ENGAGEMENT_SELECTIONS } from "../shared/limits";
+export { ENGAGEMENT_RECORDS_MAX as MAX_ENGAGEMENT_SELECTIONS } from "../shared/limits";
 
 export type RestrictedExportClass = components["schemas"]["RestrictedExportClass"];
 export type RedactionSummary = components["schemas"]["RedactionSummary"];
