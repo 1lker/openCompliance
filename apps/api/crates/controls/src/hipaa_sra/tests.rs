@@ -101,7 +101,7 @@ async fn risk(pool: &PgPool, workspace: &str) -> String {
     sqlx::query_scalar::<_, i64>(
         "INSERT INTO program_risks
              (workspace_id, title, risk_statement, owner_member_id, created_by_member_id, request_id)
-         VALUES ($1, 'Lost laptop', 'A lost laptop exposes ePHI.', 'priya', 'priya', 'risk-1')
+         VALUES ($1, 'Lost laptop', 'A lost laptop exposes ePHI.', 'priya', 'priya', gen_random_uuid()::text)
          RETURNING id",
     )
     .bind(workspace)
