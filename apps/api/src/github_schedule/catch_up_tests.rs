@@ -501,7 +501,7 @@ async fn a_worker_whose_claim_moved_on_cannot_record_a_split_window() {
     let stale = claim().await.unwrap();
     assert!(claim().await.is_none(), "a leased run is not claimed twice");
     sqlx::query(
-        "UPDATE github_check_schedules SET lease_expires_at = statement_timestamp() - interval '1 second'
+        "UPDATE github_check_schedules SET lease_expires_at = statement_timestamp() - interval '1 hour'
          WHERE workspace_id = $1",
     )
     .bind(&test.workspace)

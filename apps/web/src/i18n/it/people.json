@@ -186,7 +186,6 @@
     "auditSample": "Campione di audit",
     "proof": "Prova",
     "proofHint": "Screenshot o esportazione dalla console di amministrazione del sistema, fino a {{size}}. Il file viene salvato come documento di evidenza riservato.",
-    "proofOptional": "Prova (facoltativa)",
     "proofRefused": "File non accettato per tipo o dimensioni. Scegliere un altro file.",
     "proofTitle": "Prova di uscita: {{person}}, {{item}}",
     "proofTooLarge": "Il file supera {{size}}."
@@ -728,7 +727,7 @@
     "couldNotLoadTrainings": "Impossibile caricare i corsi.",
     "newTraining": "Nuovo corso",
     "emptyTitle": "Ancora nessun corso",
-    "emptyTrainings": "Aggiungere un corso come link, video o file e assegnarlo a tutti o a singoli gruppi. Ciascuno potrà completarlo da Il mio lavoro.",
+    "emptyTrainings": "Scegliere un corso integrato o aggiungere un testo, un link, un video o un file, poi assegnarlo a persone, a gruppi o a tutti. Il corso si completa da «Il mio lavoro».",
     "couldNotRefreshTrainings": "Impossibile aggiornare i corsi.",
     "trainings": "Corsi"
   },
@@ -781,7 +780,6 @@
     "archiveHint": "Il corso non sarà più richiesto e scomparirà da Il mio lavoro. I completamenti già registrati verranno conservati.",
     "archiveTraining": "Archivia corso",
     "proof": "Prova",
-    "proofOptional": "Prova (facoltativa)",
     "proofHint": "Un certificato o un file esportato dallo strumento di formazione, fino a {{size}}. Il file viene conservato come documento di evidenza riservato.",
     "proofTooLarge": "Il file supera {{size}}.",
     "proofRefused": "File non accettato per tipo o dimensioni. Scegliere un altro file.",

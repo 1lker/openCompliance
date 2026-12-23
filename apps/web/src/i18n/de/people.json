@@ -181,7 +181,6 @@
     "auditSample": "Auditstichprobe",
     "proof": "Nachweis",
     "proofHint": "Screenshot oder Export aus der Administrationskonsole des Systems, bis zu {{size}}. Die Datei wird als vertrauliches Nachweisdokument gespeichert.",
-    "proofOptional": "Nachweis (optional)",
     "proofRefused": "Dateityp oder Dateigröße nicht zulässig. Wählen Sie eine andere Datei.",
     "proofTitle": "Offboarding-Nachweis: {{person}}, {{item}}",
     "proofTooLarge": "Die Datei ist größer als {{size}}."
@@ -711,7 +710,7 @@
     "couldNotLoadTrainings": "Schulungen konnten nicht geladen werden.",
     "newTraining": "Neue Schulung",
     "emptyTitle": "Noch keine Schulungen",
-    "emptyTrainings": "Fügen Sie eine Schulung als Link, Video oder Datei hinzu und weisen Sie sie allen oder einzelnen Gruppen zu. Jede Person absolviert die Schulung unter „Meine Aufgaben“.",
+    "emptyTrainings": "Wählen Sie eine integrierte Schulung oder fügen Sie Text, einen Link, ein Video oder eine Datei hinzu. Weisen Sie die Schulung dann Personen, Gruppen oder allen zu. Sie wird unter „Meine Aufgaben“ absolviert.",
     "couldNotRefreshTrainings": "Schulungen konnten nicht aktualisiert werden.",
     "trainings": "Schulungen"
   },
@@ -763,7 +762,6 @@
     "archiveHint": "Niemand muss die Schulung mehr absolvieren. Sie verschwindet aus „Meine Aufgaben“. Bereits erfasste Abschlüsse bleiben erhalten.",
     "archiveTraining": "Schulung archivieren",
     "proof": "Nachweis",
-    "proofOptional": "Nachweis (optional)",
     "proofHint": "Ein Zertifikat oder eine Exportdatei aus dem Schulungstool mit maximal {{size}}. Die Datei wird als vertrauliches Nachweisdokument gespeichert.",
     "proofTooLarge": "Diese Datei ist größer als {{size}}.",
     "proofRefused": "Dateityp oder Dateigröße nicht zulässig. Wählen Sie eine andere Datei.",

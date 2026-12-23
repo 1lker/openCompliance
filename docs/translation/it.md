@@ -119,6 +119,7 @@ check. Reserve judgments about conformity and certification for the auditor.
 | connector | connettore |
 | connection | connessione |
 | permission | autorizzazione |
+| people joins | abbinamento delle persone |
 | access review | riesame degli accessi |
 | SCIM provisioning | provisioning SCIM |
 | SAML sign-in | accesso SAML |

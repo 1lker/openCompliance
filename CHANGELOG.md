@@ -231,12 +231,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   that reads "Compliant" with no document behind it. API clients send the answer as `frameworkStatus`; without it such a
   withdrawal is refused with `framework_status_undecided`. A framework that is not active loses the status with its
   document, so it doesn't read "Compliant" when it is activated again.
-- More people can open Home at the same time. The server opens up to 20 database connections instead of 5 (fewer on a
-  small server: 10 with 2 cores and 2 GB), and a request that still gets none after about 8 seconds answers `503
-  server_busy` instead of `500 access_unavailable`. In a large workspace that can still happen when many people open
-  Home at the same moment. A database that admits fewer than 40 connections gets half of them used, and never fewer
-  than 5. If other applications share your database, set `OPEN_COMPLIANCE_DATABASE_MAX_CONNECTIONS` ([Database
-  connections](docs/self-hosting.md#database-connections)).
+- More people can open Home at the same time. The server opens up to 20 database connections instead of 5, and a
+  request that still gets none after about 8 seconds answers `503 server_busy` instead of `500 access_unavailable`. In a
+  large workspace that can still happen when many people open Home at the same moment. A database that admits fewer
+  than 40 connections gets half of them used, and never fewer than 5. If other applications share your database, set
+  `OPEN_COMPLIANCE_DATABASE_MAX_CONNECTIONS` ([Database connections](docs/self-hosting.md#database-connections)).
 - A "No DPIA needed" screening that waits for approval without a reason leaves My work once its activity becomes large
   scale with special categories, because nobody can approve it any more. The activity then asks to be screened again.
 - In an open access review several accounts can be selected and decided together, with one reason that is recorded on
@@ -395,9 +394,17 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   Workspace, AWS, Slack, Jira and the other connectors that read one account). Before, the last failures of the old one
   stayed on Tests, Home and the controls for good. The old account's results stop counting when the first run on the new
   one is stored, also when that run could not read everything; until then they stay. A custom test keeps its result.
-  Results of an old GitHub, GitLab, Bitbucket or Azure DevOps account and its repositories stay as before. After the
-  update the number of failed tests can go down, a control held back only by such a failure can read differently, and an
-  open task on one offers "Close by decision". Upgrade applies migration `0618_connector_accounts_left_behind`.
+  After the update the number of failed tests can go down, a control held back only by such a failure can read
+  differently, and an open task on one offers "Close by decision". Upgrade applies migration
+  `0618_connector_accounts_left_behind`.
+- The same now holds for code hosts. When a GitLab, Bitbucket or Azure DevOps connection is moved to another host,
+  workspace or organization, no result of the old one counts, its repositories included; for GitHub, that starts when
+  the new account's repositories are listed, by a member or by the next scheduled run. A repository that a listing of
+  the same account leaves out keeps its results, because lost access looks the same. An Azure DevOps project list that
+  could not be read once holds its test back only until the list is read again. When an account, subscription, project,
+  domain or repository is read again and still fails, people are told again. The digest email says when a due task is
+  on a source nothing reads any more, so that it can be closed without proof. After the update the number of failed
+  tests can go down. Upgrade applies migration `0623_code_hosts_left_behind`.
 - Connector pages name what failed and say why. Cloudflare and Okta tests name failing members, zones and
   administrators by email or domain instead of their provider ID, and an Okta administrator the last run could not
   read keeps the login an earlier run saw, or shows its Okta ID. The Cloudflare zone tests say why an account without
@@ -485,6 +492,39 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   answered, a Trust Center with the project's name, two documents about it and the status of SOC 2 (three parts),
   ISO/IEC 27001 and GDPR, and two failing Google Workspace tests. An example that is already running gets them at its
   next start; its two earlier Trust Center documents are withdrawn and stay under Evidence.
+- When the server cannot save a scheduled read of GitHub, GitLab, Google Workspace or an email domain, it waits an hour
+  before it reads the source again. It used to read it again every few minutes for as long as saving failed.
+- A person whose earlier certificate had already lapsed when a training was assigned gets the training's full time,
+  instead of being overdue the same day. A lapsed completion shows its date and can be withdrawn. Upgrade
+  applies migration `0624_training_due_from_assignment`.
+- Members are told when a training is assigned to them, by a change to its audience or because they joined a group that
+  has it, when somebody replies in a comment thread they wrote in, and when the owner of a task they asked for finishes
+  it. Each follows the member's own choice for **Assigned to me**. My work also lists open incidents whose owner left or
+  cannot open them for the members who manage the program. Upgrade applies migration `0625_member_notices`.
+- When a vendor's last review decided to end the relationship, its owner has the vendor in My work until it is
+  offboarded, instead of seeing it again at the next review date. A completed action of a treatment plan shows the
+  day it was completed.
+- The owner of an incident follow-up or of a treatment plan action now has it in My work and can complete it there,
+  whatever their presets. They read only that action, not the incident or the risk register. The owner of a treatment
+  plan action also gets a notice, and completing a follow-up is recorded on the incident's timeline.
+- An update of a large database is no longer reported as failed while it is still running: `docker compose up -d --wait`
+  waits up to 30 minutes for the app to apply its migrations, and returns within seconds once it is ready. A cloud
+  install waits as long, and `opencompliance restore` no longer stops the app while it updates an older backup.
+- A migration that fails says which one and why, where the database stopped, and which copy of the database undoes the
+  update. An older version that refuses a newer database names that copy too. The steps to
+  [undo an update](docs/workspace-recovery.md#undo-an-update) now save the version in `.env`, and the steps to
+  [restore a backup](docs/workspace-recovery.md#restore-a-backup) work as written for a server set up with
+  `scripts/setup.sh`.
+- A customer's security questionnaire goes back in the Excel or Word file it came in. Upload the file, approve the
+- An access review reads more account lists: a CSV may separate columns with semicolons or tabs, call the account
+  "Email" or "Username", and hold other columns, which are left out. A refused file says what is wrong and in which
+  row, and the form offers a sample file. Your own account in a review says who decides on it.
+- More people can open Home at the same time. The server opens up to 20 database connections instead of 5 (fewer on a
+  small server: 10 with 2 cores and 2 GB), and a request that still gets none after about 8 seconds answers `503
+  server_busy` instead of `500 access_unavailable`. In a large workspace that can still happen when many people open
+  Home at the same moment. A database that admits fewer than 40 connections gets half of them used, and never fewer
+  than 5. If other applications share your database, set `OPEN_COMPLIANCE_DATABASE_MAX_CONNECTIONS` ([Database
+  connections](docs/self-hosting.md#database-connections)).
 
 ## 0.2.0 (2026-12-23)
 
