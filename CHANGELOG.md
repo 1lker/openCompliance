@@ -403,6 +403,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   or followed up. A check linked to a control names the later result of the same test on the same target when it reads
   differently; the link keeps the result it was made with. The list to link a check from has a search and names later
   results too. The Prowler page says before an import when the server has no private evidence storage.
+- An AI assistant whose connection was refreshed but which did not get the answer can ask again within a minute and gets
+  the same tokens. A refresh token that was used longer ago now ends its connection, and the member connects the
+  assistant again.
 
 ## 0.2.0 (2026-12-23)
 
