@@ -8,7 +8,7 @@ import {
   type GitlabRunSummary,
 } from "./transport";
 import { latestScope, timestampMs } from "../connectors/latestScope";
-import type { ConnectorTestRow } from "../connectors/ConnectorTestsTable";
+import type { ConnectorTestRow } from "../connectors/connectorTestRow";
 import { connectorText } from "../connectors/connectorText";
 
 export type GitlabCatalogState = "disabled" | "loading" | "error" | "ready";

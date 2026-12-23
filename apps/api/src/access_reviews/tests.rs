@@ -972,6 +972,76 @@ impl<'a> Evidence<'a> {
         let hidden = answer(document).await;
         assert_eq!(hidden.0, StatusCode::NOT_FOUND, "{}", hidden.1);
         assert_eq!(hidden, answer("999999999").await);
+
+        // A manager answers with it, and with the record that made: the owner sees neither file.
+        let today = fixture.today().await;
+        let request = async |id: &str, submission: Value| {
+            let ask = json!({
+                "workspaceId": fixture.workspace, "memberId": "lena", "requestId": id,
+                "expectedRevision": 2, "assigneeMemberId": "lena", "prompt": "Latest access review",
+                "dueOn": "2028-01-01",
+            });
+            let (status, asked) = call(&self.app, &requests, Some(self.cookie), Some(ask)).await;
+            assert_eq!(status, StatusCode::CREATED, "{asked}");
+            let path = format!("{requests}/{}", asked["request"]["id"].as_str().unwrap());
+            let answer = json!({
+                "workspaceId": fixture.workspace, "memberId": "lena", "requestId": id,
+                "submission": submission,
+            });
+            let submit = format!("{path}/submit");
+            let (status, body) = call(&self.app, &submit, Some(self.cookie), Some(answer)).await;
+            assert_eq!(status, StatusCode::CREATED, "{body}");
+            path
+        };
+        let filed = request(
+            "file",
+            json!({
+                "kind": "document", "title": "Access review", "documentId": document,
+                "version": 1, "evidenceOn": today,
+            }),
+        )
+        .await;
+        let accept = json!({
+            "workspaceId": fixture.workspace, "memberId": "priya", "requestId": "accept",
+            "attempt": 1, "review": { "kind": "accepted", "reason": "Complete" },
+        });
+        let (status, accepted) = call(
+            &self.app,
+            &format!("{filed}/review"),
+            Some(&fixture.priya),
+            Some(accept),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{accepted}");
+        let record = &accepted["request"]["review"]["manualEvidenceId"];
+        let chosen = request(
+            "record",
+            json!({ "kind": "existing", "manualEvidenceId": record }),
+        )
+        .await;
+
+        let digest: String = sqlx::query_scalar(
+            "SELECT content_digest FROM evidence_document_versions
+             WHERE workspace_id = $1 AND document_id = $2",
+        )
+        .bind(&fixture.workspace)
+        .bind(document.parse::<i64>().unwrap())
+        .fetch_one(&fixture.pool)
+        .await
+        .unwrap();
+        let records = format!("/api/controls/{}/manual-evidence", self.control);
+        for path in [&requests, &filed, &chosen, &records] {
+            let (status, managed) = call(&self.app, path, Some(self.cookie), None).await;
+            assert_eq!(status, StatusCode::OK, "{managed}");
+            assert!(managed.to_string().contains(&digest), "{path}: {managed}");
+            let (status, owned) = call(&self.app, path, owner, None).await;
+            assert_eq!(status, StatusCode::OK, "{owned}");
+            let owned = owned.to_string();
+            assert!(owned.contains("Access review"), "{path}: {owned}");
+            for hidden in [digest.as_str(), "sizeBytes"] {
+                assert!(!owned.contains(hidden), "{path}: {owned}");
+            }
+        }
     }
 }
 
