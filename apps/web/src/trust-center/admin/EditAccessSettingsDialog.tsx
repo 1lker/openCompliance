@@ -6,10 +6,12 @@ import { useState } from "react";
 import { PUBLIC_MAIL_DOMAINS } from "../../shared/publicMailDomains";
 import { ToggleCard } from "../../ui/layout/SettingRow";
 import { FormDialog } from "../../ui/overlay/Dialogs";
+import { SavedChangesNotice } from "../../ui/forms/SavedChangesNotice";
+import { useOpenedSettings, type SaveOverRead } from "./useOpenedSettings";
 import {
   TRUST_CENTER_ACCESS_DAYS_MAX,
   TRUST_CENTER_NDA_MAX_CHARS,
-  type TrustCenterSettings,
+  type TrustCenterOverview,
 } from "../types";
 
 export interface EditAccessSettingsInput {
@@ -17,6 +19,21 @@ export interface EditAccessSettingsInput {
   accessDays: number;
   autoApproveDomains: string[];
   ndaExempt: string[];
+}
+
+/** The form's values as text; an agreement that is not required is empty. */
+type FormState = { ndaText: string; accessDays: string; autoApproveDomains: string; ndaExempt: string };
+
+/** How long an approval lasts where the workspace has not chosen it. */
+const DEFAULT_ACCESS_DAYS = 30;
+
+function formState({ settings }: TrustCenterOverview): FormState {
+  return {
+    ndaText: settings.ndaText ?? "",
+    accessDays: String(settings.accessDays ?? DEFAULT_ACCESS_DAYS),
+    autoApproveDomains: settings.autoApproveDomains.join("\n"),
+    ndaExempt: settings.ndaExempt.join("\n"),
+  };
 }
 
 // The last label must not be all digits. Checking that with a lookahead keeps the match linear; the
@@ -55,27 +72,45 @@ export function parseDomains(value: string): { domains: string[]; invalid: strin
  * documents shared on request, and how long an approval lasts by default.
  */
 export default function EditAccessSettingsDialog({
-  settings,
+  overview,
   emailAvailable,
   busy,
   error,
   onClose,
   onSubmit,
 }: {
-  settings: TrustCenterSettings;
+  /** The Trust Center as it was when the form opened. */
+  overview: TrustCenterOverview;
   emailAvailable: boolean;
   busy: boolean;
   error: string;
   onClose: () => void;
-  onSubmit: (input: EditAccessSettingsInput) => void;
+  onSubmit: SaveOverRead<EditAccessSettingsInput>;
 }) {
   const { t } = useTranslation("trust-center");
-  const [required, setRequired] = useState(Boolean(settings.ndaText));
-  const [ndaText, setNdaText] = useState(settings.ndaText ?? "");
-  const [days, setDays] = useState(String(settings.accessDays ?? 30));
-  const [domains, setDomains] = useState(settings.autoApproveDomains.join("\n"));
-  const [exempt, setExempt] = useState(settings.ndaExempt.join("\n"));
+  const [initial] = useState(() => formState(overview));
+  const [required, setRequired] = useState(Boolean(initial.ndaText));
+  const [ndaText, setNdaText] = useState(initial.ndaText);
+  const [days, setDays] = useState(initial.accessDays);
+  const [domains, setDomains] = useState(initial.autoApproveDomains);
+  const [exempt, setExempt] = useState(initial.ndaExempt);
   const [problems, setProblems] = useState<{ ndaText?: string; days?: string; domains?: string; exempt?: string }>({});
+  const form = useOpenedSettings<FormState>(overview, {
+    values: formState,
+    fields: () => [
+      { key: "ndaText", label: t("access.nda"), show: (values) => values.ndaText || t("access.unset") },
+      { key: "ndaExempt", label: t("access.exempt"), show: (values) => values.ndaExempt || t("access.everyone") },
+      { key: "accessDays", label: t("access.duration"), show: (values) => values.accessDays },
+      { key: "autoApproveDomains", label: t("access.auto"), show: (values) => values.autoApproveDomains || t("access.all") },
+    ],
+    apply: (merged) => {
+      setRequired(Boolean(merged.ndaText));
+      if (merged.ndaText) setNdaText(merged.ndaText);
+      setExempt(merged.ndaExempt);
+      setDays(merged.accessDays);
+      setDomains(merged.autoApproveDomains);
+    },
+  });
 
   function submit() {
     if (busy) return;
@@ -83,8 +118,8 @@ export default function EditAccessSettingsDialog({
     const parsed = parseDomains(domains);
     // A public mail service that was saved before keeps working; the page marks it. A new one is refused.
     const publicDomains = parsed.domains.filter((domain) =>
-      PUBLIC_MAIL_DOMAINS.has(domain) && !settings.autoApproveDomains.includes(domain));
-    const parsedExempt = required ? parseExempt(exempt) : { entries: settings.ndaExempt, invalid: [] };
+      PUBLIC_MAIL_DOMAINS.has(domain) && !form.read.settings.autoApproveDomains.includes(domain));
+    const parsedExempt = required ? parseExempt(exempt) : { entries: form.read.settings.ndaExempt, invalid: [] };
     const next = {
       ...(parsedExempt.invalid.length > 0
         ? { exempt: t("access.invalidExempt", { invalid: parsedExempt.invalid.join(", ") }) }
@@ -104,13 +139,24 @@ export default function EditAccessSettingsDialog({
         : {}),
     };
     setProblems(next);
+    form.clearChanges();
     if (next.ndaText || next.days || next.domains || next.exempt) return;
-    onSubmit({
+    const input: EditAccessSettingsInput = {
       ndaText: required ? ndaText.trim() : null,
       accessDays: value,
       autoApproveDomains: parsed.domains,
       ndaExempt: parsedExempt.entries,
-    });
+    };
+    void form.save(
+      {
+        ndaText: input.ndaText ?? "",
+        accessDays: String(value),
+        autoApproveDomains: input.autoApproveDomains.join("\n"),
+        ndaExempt: input.ndaExempt.join("\n"),
+      },
+      input,
+      onSubmit,
+    );
   }
 
   return (
@@ -121,10 +167,11 @@ export default function EditAccessSettingsDialog({
       subtitle={t("access.terms")}
       submitLabel={t("save")}
       isSubmitting={busy}
-      error={error || undefined}
+      error={error || form.error || undefined}
       onClose={onClose}
       onSubmit={submit}
     >
+      {form.changes.length > 0 && <SavedChangesNotice changes={form.changes} />}
       <ToggleCard title={t("access.require")} checked={required} disabled={busy} onChange={setRequired}
         description={t("access.before")} />
       {required && <>

@@ -5,7 +5,15 @@ import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
 import { Actions, ContentStack } from "../../ui/layout";
 import { FormDialog } from "../../ui/overlay/Dialogs";
-import type { CustomDomain } from "../types";
+import { SavedChangesNotice } from "../../ui/forms/SavedChangesNotice";
+import { useOpenedSettings, type SaveOverRead } from "./useOpenedSettings";
+import type { TrustCenterOverview } from "../types";
+
+type FormState = { domain: string };
+
+function formState({ settings }: TrustCenterOverview): FormState {
+  return { domain: settings.customDomain?.domain ?? "" };
+}
 
 /** A host name of at least two labels, letters, digits and hyphens only. */
 const HOST_NAME = /^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/;
@@ -44,21 +52,27 @@ export function suggestedDomains(appHost: string): string[] {
  * a new DNS record to publish; leaving the field blank removes the domain.
  */
 export default function EditCustomDomainDialog({
-  customDomain,
+  overview,
   busy,
   error,
   onClose,
   onSubmit,
 }: {
-  customDomain: CustomDomain | null;
+  /** The Trust Center as it was when the form opened. */
+  overview: TrustCenterOverview;
   busy: boolean;
   error: string;
   onClose: () => void;
-  onSubmit: (domain: string | null) => void;
+  onSubmit: SaveOverRead<string | null>;
 }) {
   const { t } = useTranslation("trust-center");
-  const [value, setValue] = useState(customDomain?.domain ?? "");
+  const [value, setValue] = useState(() => formState(overview).domain);
   const [problem, setProblem] = useState<string>();
+  const form = useOpenedSettings<FormState>(overview, {
+    values: formState,
+    fields: () => [{ key: "domain", label: t("domain.name"), show: (values) => values.domain || t("access.unset") }],
+    apply: (merged) => setValue(merged.domain),
+  });
   const suggestions = suggestedDomains(window.location.hostname).filter((name) => name !== value.trim().toLowerCase());
 
   function submit() {
@@ -68,22 +82,23 @@ export default function EditCustomDomainDialog({
       setProblem(t("domain.invalid"));
       return;
     }
-    onSubmit(domain);
+    void form.save({ domain: domain ?? "" }, domain, onSubmit);
   }
 
   return (
     <FormDialog
       cancelLabel={t("cancel")}
       isOpen
-      title={customDomain ? t("domain.edit") : t("domain.add")}
+      title={form.read.settings.customDomain ? t("domain.edit") : t("domain.add")}
       subtitle={t("domain.hint")}
       submitLabel={t("domain.save")}
       isSubmitting={busy}
-      error={error || undefined}
+      error={error || form.error || undefined}
       onClose={onClose}
       onSubmit={submit}
     >
       <ContentStack>
+        {form.changes.length > 0 && <SavedChangesNotice changes={form.changes} />}
         <TextInput
           label={t("domain.name")}
           labelTooltip={t("domain.example")}
