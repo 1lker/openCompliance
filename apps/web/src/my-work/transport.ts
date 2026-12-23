@@ -11,6 +11,7 @@ import { buildFindingsSearch } from "../external-findings/helpers";
 import { packKey, parsePackKey } from "../framework-packs/transport";
 import type { components } from "../generated/schema";
 import { incidentDetailHref } from "../incidents/route";
+import { formatMemberPeekParam } from "../members/links";
 import {
   governanceHref,
   internalAuditHref,
@@ -74,6 +75,7 @@ const workActions: readonly WorkAction[] = [
   "assign_remediation",
   "review_audit",
   "record_vendor_review",
+  "review_vendor_signals",
   "renew_vendor_agreement",
   "review_policy",
   "assign_owner",
@@ -101,6 +103,7 @@ const workActions: readonly WorkAction[] = [
   "complete_task",
   "open_offboarding",
   "open_new_hire",
+  "close_membership",
   "review_access",
   "sign_off_access_review",
   "answer_audit_request",
@@ -147,6 +150,7 @@ export const allWorkKinds: readonly WorkKind[] = [
   "engagement",
   "vendor_review",
   "vendor_certificate",
+  "vendor_signal_change",
   "vendor_agreement_renewal",
   "failed_check",
   "insufficient_evidence",
@@ -177,6 +181,7 @@ export const allWorkKinds: readonly WorkKind[] = [
   "ad_hoc_task",
   "offboarding_overdue",
   "new_hire_step",
+  "leaver_membership",
   "access_review",
   "audit_request",
   "evidence_review",
@@ -670,6 +675,8 @@ export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
       return hrefForViewSearch(buildEngagementsSearch({ engagementId: item.id }));
     case "vendor_agreement_renewal":
       return item.parentId ? vendorHref(item.parentId, null, "agreements") : workspaceHref("vendors");
+    case "vendor_signal_change":
+      return vendorHref(item.id, null, "signals");
     case "vendor_review":
     case "vendor_certificate":
       return vendorHref(item.id);
@@ -751,6 +758,9 @@ export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
     // Open onboarding steps open the new hire's checklist on the New hires tab.
     case "new_hire_step":
       return peopleHref({ tab: "new-hires", peek: item.id });
+    // A leaver who can still sign in opens as a member, where the membership is closed.
+    case "leaver_membership":
+      return workspaceHref("members", { peek: formatMemberPeekParam(item.id) });
     case "access_review":
       return accessReviewsHref({ reviewId: item.id });
     case "evidence_review":

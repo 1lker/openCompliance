@@ -794,6 +794,7 @@
     },
     "offboardingOverdue": "Achterstallige uitdiensttreding",
     "newHireOverdue": "Achterstallige onboardingstap",
+    "vendorSignalChanged": "Leverancierssignalen gewijzigd",
     "accessReviewAssigned": "Toegangsbeoordeling toegewezen",
     "accessReviewOverdue": "Toegangsbeoordeling te laat",
     "accessReviewNotStarted": "Geplande toegangsbeoordeling niet gestart",
@@ -838,6 +839,7 @@
     "providerFailed_other": "{{value}} controles mislukt in {{provider}}",
     "digest": "{{value}} items met een naderende of verstreken deadline in je werkruimte.",
     "assigned": "Er zijn {{value}} items aan u toegewezen",
+    "vendorSignals": "Openbare signalen van {{value}} leveranciers gewijzigd",
     "approvals": "Je goedkeuring is gevraagd voor {{value}} items",
     "updates_one": "{{value}} items met een naderende of verstreken deadline en {{updates}} update in je werkruimte.",
     "updates_other": "{{value}} items met een naderende of verstreken deadline en {{updates}} updates in je werkruimte."
@@ -1576,6 +1578,7 @@
     "people_person_added": "voegde een persoon toe: <target/>",
     "people_person_corrected": "corrigeerde de gegevens van <target/>",
     "people_person_left": "markeerde <target/> als vertrokken",
+    "people_departure_undone": "maakte het vertrek van <target/> ongedaan",
     "people_manager_changed": "wijzigde de leidinggevende van <target/>",
     "scope_entry_added": "voegde toe aan het toepassingsgebied: <target/>",
     "scope_entry_revised": "wijzigde een onderdeel van het toepassingsgebied: <target/>",

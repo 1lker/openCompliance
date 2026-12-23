@@ -53,6 +53,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   document is evidence for and until when, and which uses do not count today: waiting for review, replaced, recorded on
   an earlier revision, a deleted file, or a retired item or control. Scripts can read the same with
   `GET /api/documents/{id}/uses`.
+- Linear change approvals no longer read insufficient evidence because of an issue that is not implemented yet, or was
+  implemented before the audit period, and was approved and assigned in the same step.
 - Home, My work, Controls and Frameworks load much faster in a workspace with many test results.
 - An audit request asks before it is withdrawn, and an auditor can no longer ask for something by a date that has
   passed, alone or in an imported list.
@@ -129,8 +131,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - A person without an account who has several policies to acknowledge gets one mail that lists them, each with its own
   link, instead of one mail per policy.
 - An ISO 27001 register is approved as independent only by someone who wrote none of what the approval covers: every
-  edit since the last approval counts, not only the latest one, and so does retiring a record. A single-operator approval
-  stays possible.
+  edit since the last independent approval counts, not only the latest one, and so does retiring a record. A
+  single-operator approval stays possible, and what its approver wrote still counts as theirs afterwards.
 - A monthly task due at the end of the month returns to its day after a shorter month, the offboarding list and its
   export hold every leaver instead of the first 2,000, and a retired policy no longer waits under Needs attention.
 - An auditor who opens a vulnerability or a data subject request sees what was selected for them: the history no
@@ -246,6 +248,30 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   until an administrator turns it on in Settings, uses the workspace's own AI model, decides nothing, and never sends
   restricted documents. A model on your own network works once the server's `OPEN_COMPLIANCE_AI_PRIVATE_ENDPOINTS`
   names its address. See [AI drafting](docs/ai-drafting.md#read-new-evidence).
+- Vendors' public signals are now read on a schedule, every day by default. A new breach notice, an expired website
+  certificate, lost email protection, or a `security.txt` or security page that disappeared shows under **What
+  changed** on the vendor, in its owner's My work and, collected into one message a day, in their inbox. The first read after the
+  update announces nothing. A vendor without a listed domain gets the one of its website. **Before you update:** the
+  server now contacts vendors' domains and the breach catalogue on its own; set
+  `OPEN_COMPLIANCE_VENDOR_SIGNAL_READS=off` to prevent that, or `weekly` to read less often.
+- When a decision in an access review can't be saved because the review changed in the meantime, its dialog stays open
+  with the reason that was typed and says what happened. A decision for several accounts drops those that can no longer
+  be decided, and the rest can be saved again. The list keys (J, K, X, Enter and Escape) now work on the accounts of a
+  review.
+- An audit engagement opens for a custom role that manages the program without contributing to it. The page leaves out
+  what that role cannot read: corrective actions raised from exceptions, the evidence document picker in answers, and
+  the owner picker of a request with the action that raises a corrective action. Checks that it cannot add say why.
+- When the server has no free database connection, starting an access review says to try again. It could name a system
+  such as Okta as unreadable, although nothing was wrong with it. Policy decisions, policy imports, acknowledgements and
+  changes to evidence requests that the busy server refused now say that nothing was saved.
+- **Mark left** asks, already ticked, whether the person's app membership ends too, so somebody who left can no longer
+  sign in. The form names the account by its email. Without the right to manage members, or when a connected directory
+  reports the leaver, My work asks the administrators to close it. The last administrator, the SAML recovery account and
+  your own membership are never closed this way, and the form says so. **Undo departure** puts back a person marked by
+  mistake, and opens the membership that closed with the departure again with the risks and remediation tasks it owned.
+  The dialog names the role it opens with. API tokens and assistant connections that have not expired work again.
+  Notification choices, places on audits and assigned reviews do not come back. A membership that was ended again since,
+  under Members or by the directory, stays closed, and so does one whose email another member has now.
 
 ## 0.2.0 (2026-12-23)
 

@@ -695,5 +695,42 @@
     "openFindings": "Constats ouverts",
     "closedFindings": "Constats clos",
     "late": "En retard"
+  },
+  "signalChanges": {
+    "title": "Ce qui a changé",
+    "daily": "Relevé chaque jour",
+    "weekly": "Relevé chaque semaine",
+    "unscheduled": "Aucun relevé régulier",
+    "nextRead": "· Prochain relevé",
+    "fromWebsite": "· Repris du site web du fournisseur",
+    "markSeen": "Marquer comme vu",
+    "seenFailed": "Les changements n’ont pas pu être marqués comme vus. Réessayez.",
+    "showAll": "Tout afficher ({{value}})",
+    "noneSince": "Aucun changement confirmé depuis le",
+    "lastRead": "Dernier relevé le",
+    "someUnread": "Certains signaux n’ont pas été relevés.",
+    "notCompared": "Tous les signaux n’ont pas encore de relevé antérieur auquel être comparés.",
+    "breachOn": "Violation du",
+    "expiredOn": "Expiré le",
+    "found": "Constaté le",
+    "ended": "Rétabli depuis le",
+    "seenBy": "Vu par",
+    "publicDns": "Enregistrements DNS publics",
+    "named": "{{title}} : {{change}}",
+    "breachSummary": "Nouvel avis de violation sur Have I Been Pwned",
+    "new_one": "{{value}} nouveau",
+    "new_other": "{{value}} nouveaux",
+    "new_many": "{{value}} nouveaux",
+    "many_one": "{{value}} signal public a changé",
+    "many_other": "{{value}} signaux publics ont changé",
+    "many_many": "{{value}} signaux publics ont changé",
+    "kind": {
+      "breach_listed": "Nouvel avis de violation",
+      "certificate_expired": "Certificat du site web expiré",
+      "tls_lost": "TLS du site web désormais non satisfait",
+      "email_lost": "Un test SPF ou DMARC ne réussit plus",
+      "security_txt_lost": "security.txt désormais non satisfait",
+      "security_page_gone": "Page de sécurité introuvable"
+    }
   }
 }

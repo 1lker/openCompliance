@@ -546,6 +546,7 @@
     "policyAcknowledgementReminder": "Policy acknowledgement reminder",
     "offboardingOverdue": "Offboarding overdue",
     "newHireOverdue": "Onboarding step overdue",
+    "vendorSignalChanged": "Vendor signals changed",
     "accessReviewAssigned": "Access review assigned",
     "accessReviewOverdue": "Access review overdue",
     "connectorNeedsAttention": "Connector needs attention",
@@ -838,6 +839,7 @@
     "providerFailed_other": "{{value}} checks failed in {{provider}}",
     "digest": "{{value}} items due soon or overdue in your workspace.",
     "assigned": "You were assigned {{value}} items",
+    "vendorSignals": "Public signals changed for {{value}} vendors",
     "approvals": "Your approval is asked for {{value}} items",
     "updates_one": "{{value}} items due soon or overdue and {{updates}} update in your workspace.",
     "updates_other": "{{value}} items due soon or overdue and {{updates}} updates in your workspace."
@@ -1576,6 +1578,7 @@
     "people_person_added": "added <target/> to People",
     "people_person_corrected": "corrected the details of <target/>",
     "people_person_left": "marked <target/> as left",
+    "people_departure_undone": "undid the departure of <target/>",
     "people_manager_changed": "changed the manager of <target/>",
     "scope_entry_added": "added <target/> to the program scope",
     "scope_entry_revised": "changed the scope entry <target/>",

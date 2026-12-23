@@ -72,7 +72,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 278] {
+fn writers() -> [Writer; 280] {
     [
         Writer {
             name: "remove the ticket connection",
@@ -222,6 +222,13 @@ fn writers() -> [Writer; 278] {
             method: Method::POST,
             path: "/api/access-reviews",
             body: start_review,
+            event: None,
+        },
+        Writer {
+            name: "mark a vendor's signal changes as seen",
+            method: Method::POST,
+            path: "/api/vendors/1/public-signals/changes/seen",
+            body: |workspace, member| json!({"workspaceId":workspace,"memberId":member,"ids":["1"]}),
             event: None,
         },
         Writer {
@@ -463,6 +470,13 @@ fn writers() -> [Writer; 278] {
                 })
             },
             event: Some("people_person_corrected"),
+        },
+        Writer {
+            name: "undo a person's departure",
+            method: Method::POST,
+            path: "/api/program/people/1/departure/undo",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("people_departure_undone"),
         },
         Writer {
             name: "choose the source of people",

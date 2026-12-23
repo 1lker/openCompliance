@@ -11,7 +11,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { useExampleIdentity } from "../example-roles/useExampleRoster";
-import { ApiError } from "../shared/apiError";
+import { ApiError, apiErrorCode } from "../shared/apiError";
 import { useActionToast } from "../ui/feedback";
 import { SettingsGroup } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
@@ -55,7 +55,7 @@ function DraftingRow({ access, saved }: { access: WorkspaceAccess; saved: Drafti
   const test = useMutation({
     mutationFn: () => testDrafting(access),
     onSuccess: () => toast.done(t("settings.connected")),
-    onError: () => toast.failed(t("settings.testFailed")),
+    onError: (error) => toast.failed(t(apiErrorCode(error) === "collection_paused" ? "settings.testPaused" : "settings.testFailed")),
   });
   const remove = useMutation({
     mutationFn: ({ baseUrl, enabled, model, version }: DraftingSettings) =>

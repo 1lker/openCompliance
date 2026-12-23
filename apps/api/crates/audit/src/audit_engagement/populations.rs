@@ -534,7 +534,8 @@ const HAS_OFFBOARDING_RECORD: &str = "EXISTS (
     SELECT 1 FROM policy_directory_person_departures departure
     WHERE departure.workspace_id = r.workspace_id
       AND 'person:' || departure.person_id = r.item_key
-      AND departure.left_on::text = r.facts->>'date')";
+      AND departure.left_on::text = r.facts->>'date'
+      AND departure.undone_at IS NULL)";
 
 /// Whether a row of this kind is its own evidence. Only a captured pull request is: every other
 /// sample is answered through the evidence request its draw opens. A leaver's offboarding record

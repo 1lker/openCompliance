@@ -546,6 +546,7 @@
     "policyAcknowledgementReminder": "Politika okuma hatırlatması",
     "offboardingOverdue": "İşten ayrılma işlemi gecikti",
     "newHireOverdue": "İşe giriş adımı gecikti",
+    "vendorSignalChanged": "Tedarikçi sinyalleri değişti",
     "accessReviewAssigned": "Erişim incelemesi atandı",
     "accessReviewOverdue": "Erişim incelemesi gecikti",
     "connectorNeedsAttention": "Entegrasyonla ilgilenilmesi gerekiyor",
@@ -838,6 +839,7 @@
     "providerFailed_other": "{{provider}} için {{value}} doğrulama başarısız oldu",
     "digest": "Çalışma alanınızda son tarihi yaklaşan veya geçen {{value}} iş var.",
     "assigned": "Size {{value}} öğe atandı",
+    "vendorSignals": "{{value}} tedarikçinin kamuya açık sinyalleri değişti",
     "approvals": "{{value}} öğe için onayınız istendi",
     "updates_one": "Çalışma alanınızda son tarihi yaklaşan veya geçen {{value}} iş ve {{updates}} güncelleme var.",
     "updates_other": "Çalışma alanınızda son tarihi yaklaşan veya geçen {{value}} iş ve {{updates}} güncelleme var."
@@ -1576,6 +1578,7 @@
     "people_person_added": "kişi ekledi · <target/>",
     "people_person_corrected": "kişinin bilgilerini düzeltti · <target/>",
     "people_person_left": "kişiyi ayrıldı olarak işaretledi · <target/>",
+    "people_departure_undone": "ayrılışı geri aldı · <target/>",
     "people_manager_changed": "kişinin yöneticisini değiştirdi · <target/>",
     "scope_entry_added": "kapsam kaydı ekledi · <target/>",
     "scope_entry_revised": "kapsam kaydını değiştirdi · <target/>",

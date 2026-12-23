@@ -5,7 +5,9 @@ use axum::{
 };
 use open_compliance_controls::evidence_prechecks;
 use open_compliance_core::{
-    evidence_store::EvidenceStore, installation_identity, scratch_database::ScratchDatabase,
+    evidence_store::EvidenceStore,
+    installation_identity,
+    scratch_database::{ScratchDatabase, ScratchPool},
 };
 use serde_json::Value;
 use serde_json::json;
@@ -20,17 +22,18 @@ const ORIGIN: &str = "http://127.0.0.1:3000";
 async fn disabled_calls_are_logged_and_sources_are_workspace_scoped() {
     // Its own database: it pauses the installation, which every other test shares.
     let url = std::env::var(DATABASE).unwrap();
-    ScratchDatabase::run(&url, "oc_ai_drafting", |pool| async move {
+    ScratchDatabase::run_scratch_pool(&url, "oc_ai_drafting", 10, |scratch| async move {
         open_compliance_migrations::MIGRATOR
-            .run(&pool)
+            .run(scratch.pool())
             .await
             .unwrap();
-        drafting_and_prechecks(pool).await;
+        drafting_and_prechecks(scratch).await;
     })
     .await;
 }
 
-async fn drafting_and_prechecks(pool: sqlx::PgPool) {
+async fn drafting_and_prechecks(scratch: ScratchPool) {
+    let pool = scratch.into_pool();
     let app = crate::app(
         AppState {
             pool: pool.clone(),
@@ -502,6 +505,28 @@ async fn drafting_and_prechecks(pool: sqlx::PgPool) {
         .await
         .unwrap();
     drop(db);
+    // The drafts and the connection test send nothing from it either.
+    for path in [
+        "ai-drafting/test",
+        "ai-drafting/policy",
+        "ai-drafting/answer",
+        "security-questionnaires/1/questions/1/draft",
+    ] {
+        let response = app
+            .clone()
+            .oneshot(
+                Request::post(format!("/api/{path}"))
+                    .header(header::ORIGIN, ORIGIN)
+                    .header(header::COOKIE, &cookie)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::CONFLICT, "{path}");
+        let body = to_bytes(response.into_body(), 4096).await.unwrap();
+        assert_eq!(body, r#"{"error":"collection_paused"}"#, "{path}");
+    }
     assert!(
         !evidence_prechecks::check_next(&state, &store)
             .await
@@ -597,9 +622,16 @@ async fn drafting_and_prechecks(pool: sqlx::PgPool) {
     assert_eq!(kept, 0);
     // Removing the key or naming another address turns it off, and each change of it is recorded.
     on["version"] = json!(3);
+    sqlx::query("UPDATE ai_drafting_settings SET sealed_key = $2 WHERE workspace_id = $1")
+        .bind(&workspace)
+        .bind(vec![42u8; 48])
+        .execute(&pool)
+        .await
+        .unwrap();
+    on["apiKey"] = json!("");
+    assert_eq!(save(on.clone()).await.0, StatusCode::BAD_REQUEST);
     let mut keyless = on.clone();
     keyless.as_object_mut().unwrap().remove("evidencePrechecks");
-    keyless["apiKey"] = json!("");
     assert_eq!(save(keyless).await.1["evidencePrechecks"], false);
     on["version"] = json!(4);
     assert_eq!(save(on.clone()).await.1["evidencePrechecks"], true);

@@ -161,6 +161,7 @@
     "accept": "Use draft",
     "cancel": "Cancel",
     "loading": "Preparing a draft from workspace records…",
+    "paused": "This installation is a restored copy, so nothing is sent to the AI provider.",
     "off": "AI drafting is off or its settings have changed. Your text is unchanged.",
     "missing": "No library answers or policies matched this question.",
     "failed": "The AI provider could not return a draft. Your text is unchanged.",

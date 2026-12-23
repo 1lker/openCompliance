@@ -356,6 +356,7 @@ define_openapi! {
         people_register::org_chart,
         people_register::set_manager,
         people_register::details::correct,
+        people_register::departures::undo,
         people_register::training_records,
         people_source::accounts,
         people_source::choose,

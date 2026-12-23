@@ -2488,7 +2488,7 @@
             }
           },
           "409": {
-            "description": "Drafting is off or settings changed",
+            "description": "Drafting is off or settings changed; or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -2610,7 +2610,7 @@
             }
           },
           "409": {
-            "description": "Drafting is off or settings changed",
+            "description": "Drafting is off or settings changed; or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -2801,7 +2801,7 @@
             }
           },
           "409": {
-            "description": "Drafting is off or settings changed",
+            "description": "Drafting is off or settings changed; or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -67366,6 +67366,108 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/program/people/{id}/departure/undo": {
+      "post": {
+        "tags": [
+          "people_register::departures"
+        ],
+        "operationId": "undoPersonDeparture",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Directory person",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UndoPersonDeparture"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The person works here again. A membership that was closed with the departure, and not opened or ended again since, is open again with its old role, or the one its directory groups give now, and owns the risks and remediation tasks it owned, except those somebody else took over. Sign-in methods, notification choices, places on audits and assigned reviews are not restored. A person who stands in the directory twice is put back in both places. Repeating the request changes nothing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UndonePersonDeparture"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required, and member management when the departure closed a membership; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Person unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Somebody else has this person's email now, in People (person_email_taken) or as a member (member_exists), or the custom role holds more than the member may give (custom_role_beyond_member)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Departure could not be undone",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/program/people/{id}/details": {
       "put": {
         "tags": [
@@ -73064,7 +73166,7 @@
             }
           },
           "403": {
-            "description": "Origin or actor binding refused; or the route does not admit the member's role",
+            "description": "Origin or actor binding refused, or closeMembership sent by a member who may not manage members (role_not_allowed); or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -73084,7 +73186,7 @@
             }
           },
           "409": {
-            "description": "requestId reused with a different payload",
+            "description": "requestId reused with a different payload, the person has another account than accountMemberId by now (person_account_changed), or the membership belongs to the last administrator or the SAML recovery account (last_operator)",
             "content": {
               "application/json": {
                 "schema": {
@@ -84369,7 +84471,7 @@
             }
           },
           "409": {
-            "description": "AI drafting is off or its settings changed (drafting_not_configured, draft_unavailable), the questionnaire is completed (questionnaire_completed), or the question changed or already has an answer (stale_revision)",
+            "description": "AI drafting is off or its settings changed (drafting_not_configured, draft_unavailable), the questionnaire is completed (questionnaire_completed), or the question changed or already has an answer (stale_revision); or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -97239,6 +97341,98 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/vendors/{id}/public-signals/changes/seen": {
+      "post": {
+        "tags": [
+          "vendors::signal_changes"
+        ],
+        "operationId": "markVendorSignalChangesSeen",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Vendor ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarkVendorSignalChangesSeen"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The named changes are seen; one seen before keeps who saw it first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorPublicSignals"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid vendor ID or request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vendor not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The changes could not be marked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/vendors/{id}/public-signals/domains": {
       "post": {
         "tags": [
@@ -109689,6 +109883,18 @@
           "revoked"
         ]
       },
+      "AppMembership": {
+        "type": "string",
+        "description": "Where the app membership of a person in the directory stands.",
+        "enum": [
+          "open",
+          "last_administrator",
+          "recovery_account",
+          "closed_with_departure",
+          "closed_since",
+          "several_accounts"
+        ]
+      },
       "AppendTimelineEntry": {
         "type": "object",
         "required": [
@@ -121697,6 +121903,32 @@
           "effectiveness_review",
           "without_proof"
         ]
+      },
+      "ClosedRole": {
+        "type": "object",
+        "description": "The role a membership closed with a departure opens again with.",
+        "required": [
+          "role",
+          "presets",
+          "customRoleName"
+        ],
+        "properties": {
+          "customRoleName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "presets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Preset"
+            }
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          }
+        }
       },
       "ClosedTimeliness": {
         "type": "string",
@@ -141836,6 +142068,7 @@
           "crowdstrike_falcon_run_in_progress",
           "csv_has_invalid_rows",
           "custom_endpoint_not_allowed",
+          "custom_role_beyond_member",
           "custom_rule_retired",
           "custom_rule_unchanged",
           "datadog_run_in_progress",
@@ -141967,6 +142200,7 @@
           "people_source_changed",
           "people_source_not_connected",
           "person_changed",
+          "person_account_changed",
           "person_email_taken",
           "person_managed_elsewhere",
           "personio_run_in_progress",
@@ -157481,7 +157715,7 @@
           },
           "editedByYou": {
             "type": "boolean",
-            "description": "You recorded the current revision of a record the register holds, or one since the latest\napproval: your approval then needs `singleOperator`."
+            "description": "You recorded the current revision of a record the register holds, or one since the latest\nindependent approval: your approval then needs `singleOperator`."
           },
           "kind": {
             "$ref": "#/components/schemas/IsmsRegisterKind"
@@ -165270,6 +165504,20 @@
           "requestId"
         ],
         "properties": {
+          "accountMemberId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The member whose membership ends (`appAccount`), required with `closeMembership`."
+          },
+          "closeMembership": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether their app membership ends too, which only a member who may manage members can say.\nLeft out, the membership stays open and My work asks the administrators to close it."
+          },
           "leftOn": {
             "type": [
               "string",
@@ -165287,6 +165535,31 @@
             ]
           },
           "requestId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "MarkVendorSignalChangesSeen": {
+        "type": "object",
+        "description": "Marks changes of a vendor's public signals as seen.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "ids"
+        ],
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The changes the member had in front of them, at most 50."
+          },
+          "memberId": {
             "type": "string"
           },
           "workspaceId": {
@@ -173546,9 +173819,34 @@
           "state",
           "counts",
           "items",
-          "samples"
+          "samples",
+          "undoable",
+          "appMembership",
+          "closedRole"
         ],
         "properties": {
+          "appMembership": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AppMembership",
+                "description": "The person's app membership. Null when they have none, for a departure they came back\nfrom, and for an audit team's sample."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "closedRole": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ClosedRole",
+                "description": "The role the membership opens again with when the departure is undone, or null when it does not."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "counts": {
             "$ref": "#/components/schemas/OffboardingCounts"
           },
@@ -173594,6 +173892,10 @@
           "state": {
             "$ref": "#/components/schemas/OffboardingState",
             "description": "The worst state of its systems; on time when no system applies."
+          },
+          "undoable": {
+            "type": "boolean",
+            "description": "Whether the departure still stands, so a mistaken one can be undone."
           }
         }
       },
@@ -182463,7 +182765,8 @@
         "required": [
           "access",
           "person",
-          "closedRecipientsCount"
+          "closedRecipientsCount",
+          "membershipClosed"
         ],
         "properties": {
           "access": {
@@ -182472,6 +182775,9 @@
           "closedRecipientsCount": {
             "type": "integer",
             "format": "int64"
+          },
+          "membershipClosed": {
+            "type": "boolean"
           },
           "person": {
             "$ref": "#/components/schemas/PolicyDirectoryPerson"
@@ -182518,6 +182824,10 @@
           "joinedOn",
           "leftOn",
           "leftAt",
+          "appMembership",
+          "appAccount",
+          "appAccountEmail",
+          "closedRole",
           "groups",
           "activeWorkspaceExclusion"
         ],
@@ -182529,6 +182839,46 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/PolicyDirectoryExclusionSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "appAccount": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "The member who holds that membership while it is open, which a person not linked to a\nmember has through their email."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "appAccountEmail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The email of that member."
+          },
+          "appMembership": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AppMembership",
+                "description": "The person's app membership, or null when they have none."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "closedRole": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ClosedRole",
+                "description": "The role the membership opens again with when the departure is undone, or null when it does not."
               },
               {
                 "type": "null"
@@ -201609,7 +201959,7 @@
               "boolean",
               "null"
             ],
-            "description": "Omit to keep the current choice on the same endpoint. On another endpoint it turns off,\nso files never go to an address nobody turned it on for. Removing the key turns it off too,\nand one request cannot remove the key and turn it on."
+            "description": "Omit to keep the current choice on the same endpoint. On another endpoint it turns off,\nso files never go to an address nobody turned it on for. Removing the key turns it off too,\nand one request cannot remove a saved key and turn it on."
           },
           "memberId": {
             "type": "string"
@@ -206330,6 +206680,26 @@
           }
         },
         "additionalProperties": false
+      },
+      "SignalChangeKind": {
+        "type": "string",
+        "description": "What changed.",
+        "enum": [
+          "breach_listed",
+          "certificate_expired",
+          "tls_lost",
+          "email_lost",
+          "security_txt_lost",
+          "security_page_gone"
+        ]
+      },
+      "SignalSchedule": {
+        "type": "string",
+        "description": "How often every listed domain is read.",
+        "enum": [
+          "daily",
+          "weekly"
+        ]
       },
       "SignalState": {
         "type": "string",
@@ -218313,6 +218683,39 @@
           }
         }
       },
+      "UndoPersonDeparture": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "UndonePersonDeparture": {
+        "type": "object",
+        "required": [
+          "membershipOpened",
+          "membershipLost"
+        ],
+        "properties": {
+          "membershipLost": {
+            "type": "boolean",
+            "description": "Whether that membership stays closed: its custom role is gone, its details were erased, or\nit was ended again since, under Members or by the directory."
+          },
+          "membershipOpened": {
+            "type": "boolean",
+            "description": "Whether the membership closed with the departure is open again. The person signs in again\nwith a new sign-in link."
+          }
+        }
+      },
       "UnknownTestRule": {
         "type": "object",
         "description": "Stored results whose rule this release does not describe.",
@@ -221359,17 +221762,37 @@
           "vendorId",
           "domains",
           "trustPage",
-          "summary"
+          "summary",
+          "schedule",
+          "changes"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorSignalChange"
+            },
+            "description": "What reads found changed, the changes nobody has seen yet first, at most 50."
           },
           "domains": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/VendorSignalDomain"
             }
+          },
+          "schedule": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SignalSchedule",
+                "description": "How often the server reads the domains on its own; null when it does not."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "summary": {
             "oneOf": [
@@ -221845,6 +222268,99 @@
         },
         "additionalProperties": false
       },
+      "VendorSignalChange": {
+        "type": "object",
+        "description": "One change found by a read.",
+        "required": [
+          "id",
+          "domain",
+          "kind",
+          "sourceUrl",
+          "title",
+          "accounts",
+          "occurredOn",
+          "foundAt",
+          "endedAt",
+          "seenAt",
+          "seenBy",
+          "open"
+        ],
+        "properties": {
+          "accounts": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How many accounts the catalogue counts in the breach."
+          },
+          "domain": {
+            "type": "string"
+          },
+          "endedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When a later read found the signal in place again."
+          },
+          "foundAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the read that found it was made."
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SignalChangeKind"
+          },
+          "occurredOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The day of the breach, or the day the certificate or file expired."
+          },
+          "open": {
+            "type": "boolean",
+            "description": "Whether it still waits for someone to see it."
+          },
+          "seenAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "seenBy": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sourceUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The public address the change was read from; null for public DNS."
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The breach, as the catalogue names it."
+          }
+        }
+      },
       "VendorSignalDomain": {
         "type": "object",
         "description": "One listed domain and what was last read for it.",
@@ -221852,7 +222368,9 @@
           "domain",
           "addedAt",
           "addedBy",
-          "signals"
+          "signals",
+          "nextReadAt",
+          "comparedSince"
         ],
         "properties": {
           "addedAt": {
@@ -221862,8 +222380,24 @@
           "addedBy": {
             "$ref": "#/components/schemas/PersonRef"
           },
+          "comparedSince": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The read every signal known now has been compared with since; null while the last read is\nthe first of one of them."
+          },
           "domain": {
             "type": "string"
+          },
+          "nextReadAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the schedule reads it next; null when it is not read on a schedule."
           },
           "signals": {
             "oneOf": [
@@ -224212,6 +224746,7 @@
           "review_audit",
           "record_vendor_review",
           "renew_vendor_agreement",
+          "review_vendor_signals",
           "review_policy",
           "assign_owner",
           "open_connection",
@@ -224237,6 +224772,7 @@
           "complete_training",
           "complete_task",
           "open_offboarding",
+          "close_membership",
           "open_new_hire",
           "review_access",
           "sign_off_access_review",
@@ -224528,6 +225064,7 @@
           "vendor_review",
           "vendor_certificate",
           "vendor_agreement_renewal",
+          "vendor_signal_change",
           "failed_check",
           "insufficient_evidence",
           "policy_approval",
@@ -224556,6 +225093,7 @@
           "mention",
           "ad_hoc_task",
           "offboarding_overdue",
+          "leaver_membership",
           "new_hire_step",
           "access_review",
           "audit_request",
