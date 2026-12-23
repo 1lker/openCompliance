@@ -445,6 +445,8 @@
     "updates": "Güncellemeler"
   },
   "failure": {
+    "itemChanged": "Siz açtıktan sonra biri bu girdiyi değiştirdi veya kaldırdı. Hiçbir şey kaydedilmedi. Güncel liste gösteriliyor.",
+    "itemGone": "Siz açtıktan sonra biri bu girdiyi değiştirdi veya kaldırdı. Hiçbir şey kaydedilmedi. Kendi yazdığınızı listenin sonuna eklemek için yeniden kaydedin.",
     "changedSince": "Bu belge siz açtıktan sonra değişti. Hiçbir şey kaydedilmedi. Kontrol edip yeniden deneyin.",
     "decided": "Bu talep hakkında zaten karar verildi. Güncel liste gösteriliyor.",
     "ended": "Bu erişim sona erdi. Yeni bir talebi onaylayın.",

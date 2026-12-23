@@ -58,9 +58,12 @@ function useWrite() {
 }
 
 /** DESIGN.md pattern 11 sibling: a decision dialog with the account’s frozen access details. */
-export function DecideAccountDialog({ access, reviewId, account, label, onClose, onSaved, onAuthFailure, onStale }: DialogProps) {
+export function DecideAccountDialog({ access, reviewId, account, label, initialDecision, onClose, onSaved, onAuthFailure, onStale }: DialogProps & {
+  /** The decision the row's button named; the dialog opens with it chosen. */
+  initialDecision?: AccessDecision;
+}) {
   const { t } = useTranslation("access-reviews");
-  const [decision, setDecision] = useState<AccessDecision | "">(account.decision ?? "");
+  const [decision, setDecision] = useState<AccessDecision | "">(initialDecision ?? account.decision ?? "");
   const [reason, setReason] = useState(account.reason ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -126,7 +129,7 @@ export function DecideAccountDialog({ access, reviewId, account, label, onClose,
             <MetadataListItem label={t("email")}><bdi>{account.email}</bdi></MetadataListItem>
           )}
           <MetadataListItem label={t("groups")}>
-            <bdi>{account.groups?.join(", ") || t("none")}</bdi>
+            <bdi>{[account.role, ...(account.groups ?? [])].filter(Boolean).join(", ") || t("none")}</bdi>
           </MetadataListItem>
           <MetadataListItem label={t("mfa")}>{account.mfa == null ? t("unknown") : account.mfa ? t("enabled") : t("disabled")}</MetadataListItem>
           {account.lastActivity && <MetadataListItem label={t("lastActive")}><DateText value={account.lastActivity} withTime /></MetadataListItem>}

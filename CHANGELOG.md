@@ -116,6 +116,13 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   a change someone else made while it was open. The form keeps what was typed and shows what changed. Scripts that update
   a training through `/api` must send its `updatedAt` as `expectedUpdatedAt`, or get a 400 that names the field.
   The assistant tool `update_training` takes the same value as `expected_updated_at`.
+- An open access review lists the accounts to look at first, then those with high access, those a system left something
+  out about, and those with nothing unusual. Each is decided on its row, and the last group can be kept in one press.
+- On a finished access review, an AWS account kept without a console sign-in for more than 90 days is flagged.
+- Two people who change the Trust Center at the same time no longer undo each other. A form that was open while someone
+  else saved the same part keeps what was typed and shows both values. Scripts that change it with
+  `PUT /api/trust-center/settings` must send the settings' `updatedAt` as `expectedUpdatedAt`, or `null` when they were
+  never saved.
 
 ## 0.2.0 (2026-12-23)
 

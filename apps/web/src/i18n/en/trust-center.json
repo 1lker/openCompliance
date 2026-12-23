@@ -445,6 +445,8 @@
     "updates": "Updates"
   },
   "failure": {
+    "itemChanged": "Someone changed or removed this entry after you opened it. Nothing was saved. Showing the current list.",
+    "itemGone": "Someone changed or removed this entry after you opened it. Nothing was saved. Save again to add yours at the end of the list.",
     "changedSince": "This document changed after you opened it. Nothing was saved. Check it, then try again.",
     "decided": "Someone already decided this request. Showing the current list.",
     "ended": "This access has ended. Approve a new request instead.",

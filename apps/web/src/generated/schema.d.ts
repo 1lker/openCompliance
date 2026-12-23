@@ -48737,6 +48737,12 @@ export interface components {
              */
             customDomain?: string | null;
             design?: components["schemas"]["PageDesign"] | null;
+            /**
+             * Format: date-time
+             * @description `updatedAt` of the settings the change was made on, null while they were never saved. When they changed since,
+             *     the update is refused with `revision_changed`; without it, with `expected_updated_at_required`.
+             */
+            expectedUpdatedAt: string | null;
             /** @description The full list of questions and answers, in order; omitted preserves it. */
             faqs?: components["schemas"]["TrustCenterFaq"][] | null;
             /** @description A PNG or ICO file up to 32 KB, base64-encoded; null removes it, omitted preserves it. */
@@ -122556,7 +122562,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Another workspace already uses this custom domain */
+            /** @description Another workspace already uses this custom domain, or the settings changed since they were read */
             409: {
                 headers: {
                     [name: string]: unknown;

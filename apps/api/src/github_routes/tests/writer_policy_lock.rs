@@ -4354,6 +4354,7 @@ async fn verify_custom_domain_check_held_on_dns(pool: &sqlx::PgPool, failures: &
         "/api/trust-center/settings",
         json!({
             "workspaceId": workspace, "memberId": member, "subprocessorsEnabled": false,
+            "expectedUpdatedAt": null,
             "customDomain": format!("trust-{}.example.test", &workspace[..12]),
         }),
     )

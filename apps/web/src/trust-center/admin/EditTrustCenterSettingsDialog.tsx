@@ -13,6 +13,8 @@ import { publicAccentSwatch } from "../../appearance";
 import { ChoiceCards } from "../../ui/forms/ChoiceCards";
 import { FaviconPreview, InlineRow, PublicDesignThumb } from "../../ui/layout";
 import { FormDialog } from "../../ui/overlay/Dialogs";
+import { SavedChangesNotice } from "../../ui/forms/SavedChangesNotice";
+import { useOpenedSettings, type SaveOverRead } from "./useOpenedSettings";
 import { readFavicon } from "./faviconFile";
 import {
   brandAccentLabels,
@@ -21,7 +23,7 @@ import {
   type PageDesign,
   TRUST_CENTER_SUMMARY_MAX_CHARS,
   TRUST_CENTER_TITLE_MAX_CHARS,
-  type TrustCenterSettings,
+  type TrustCenterOverview,
 } from "../types";
 import { focusFirstInvalid } from "../../shared/formFocus";
 
@@ -44,6 +46,25 @@ export interface EditTrustCenterSettingsInput {
 }
 
 const NEUTRAL = "neutral";
+
+/** The form's values; the favicon as the address it is served at, a file just chosen by its name, or none. */
+type FormState = {
+  title: string;
+  summary: string;
+  accent: string;
+  design: PageDesign;
+  favicon: { url: string } | { file: string } | null;
+};
+
+function formState({ settings }: TrustCenterOverview): FormState {
+  return {
+    title: settings.title,
+    summary: settings.summary ?? "",
+    accent: settings.brandAccent ?? NEUTRAL,
+    design: settings.design,
+    favicon: settings.faviconUrl ? { url: settings.faviconUrl } : null,
+  };
+}
 const ACCENT_OPTIONS = [
   { value: NEUTRAL, label: "accent.neutral" },
   ...(Object.entries(brandAccentLabels) as [BrandAccent, string][]).map(([value, label]) => ({ value, label })),
@@ -82,21 +103,23 @@ function validateSummary(value: string): string | undefined {
  * `PUT /api/trust-center/settings`.
  */
 export default function EditTrustCenterSettingsDialog({
-  settings,
+  overview,
   busy,
   error,
   returnFocusFallbackRef,
   onClose,
   onSubmit,
 }: {
-  settings: TrustCenterSettings;
+  /** The Trust Center as it was when the form opened. */
+  overview: TrustCenterOverview;
   busy: boolean;
   error: string;
   returnFocusFallbackRef?: RefObject<HTMLElement | null>;
   onClose: () => void;
-  onSubmit: (input: EditTrustCenterSettingsInput) => void;
+  onSubmit: SaveOverRead<EditTrustCenterSettingsInput>;
 }) {
   const { t } = useTranslation("trust-center");
+  const { settings } = overview;
   const [title, setTitle] = useState(settings.title);
   const [summary, setSummary] = useState(settings.summary ?? "");
   const [accent, setAccent] = useState<string>(settings.brandAccent ?? NEUTRAL);
@@ -112,12 +135,41 @@ export default function EditTrustCenterSettingsDialog({
   const formRef = useRef<HTMLFormElement>(null);
   const ignoringBlurRef = useRef(false);
 
+  const form = useOpenedSettings<FormState>(overview, {
+    values: formState,
+    fields: () => [
+      { key: "title", label: t("page.heading"), show: (values) => values.title },
+      { key: "summary", label: t("document.summary"), show: (values) => values.summary || t("page.empty") },
+      { key: "design", label: t("page.design"), show: (values) => t(pageDesignLabels[values.design]) },
+      {
+        key: "accent",
+        label: t("page.accent"),
+        show: (values) => t(ACCENT_OPTIONS.find((option) => option.value === values.accent)?.label ?? "accent.neutral"),
+      },
+      {
+        key: "favicon",
+        label: t("page.icon"),
+        show: ({ favicon: icon }) => {
+          if (!icon) return t("page.default");
+          return "file" in icon ? icon.file : <FaviconPreview src={icon.url} alt={t("page.current")} />;
+        },
+      },
+    ],
+    apply: (merged) => {
+      setTitle(merged.title);
+      setSummary(merged.summary);
+      setAccent(merged.accent);
+      setDesign(merged.design);
+    },
+  });
+  const savedFavicon = form.read.settings.faviconUrl;
+
   const firstProblem: FieldProblem<Field> | null = errors.title
     ? { field: "title", message: errors.title }
     : errors.summary
       ? { field: "summary", message: errors.summary }
       : null;
-  const serverError = useServerError(error, firstProblem);
+  const serverError = useServerError(error || form.error, firstProblem);
 
   useEffect(() => {
     const onPointerPress = (event: Event) => {
@@ -151,6 +203,7 @@ export default function EditTrustCenterSettingsDialog({
 
   async function submit() {
     if (busy || reading) return;
+    form.clearChanges();
     const nextTitleError = validateTitle(title);
     const nextSummaryError = validateSummary(summary);
     if (nextTitleError || nextSummaryError) {
@@ -174,13 +227,23 @@ export default function EditTrustCenterSettingsDialog({
       }
       favicon = read.favicon;
     }
-    onSubmit({
-      title: trimmedTitle,
-      summary: trimmedSummary || null,
-      brandAccent,
-      design,
-      ...(favicon !== undefined ? { favicon } : {}),
-    });
+    void form.save(
+      {
+        title: trimmedTitle,
+        summary: trimmedSummary,
+        accent,
+        design,
+        favicon: file ? { file: file.name } : removeFavicon || !savedFavicon ? null : { url: savedFavicon },
+      },
+      {
+        title: trimmedTitle,
+        summary: trimmedSummary || null,
+        brandAccent,
+        design,
+        ...(favicon !== undefined ? { favicon } : {}),
+      },
+      onSubmit,
+    );
   }
 
   return (
@@ -197,6 +260,7 @@ export default function EditTrustCenterSettingsDialog({
       onClose={onClose}
       onSubmit={() => void submit()}
     >
+      {form.changes.length > 0 && <SavedChangesNotice changes={form.changes} />}
       <TextInput
         label={t("page.heading")}
         value={title}
@@ -268,11 +332,11 @@ export default function EditTrustCenterSettingsDialog({
         }}
         status={fileProblem ? { type: "error", message: fileProblem } : undefined}
       />
-      {settings.faviconUrl && !file && (
+      {savedFavicon && !file && (
         <InlineRow>
           {removeFavicon
             ? <Text color="secondary">{t("page.removing")}</Text>
-            : <><FaviconPreview src={settings.faviconUrl} alt={t("page.current")} /><Text color="secondary">{t("page.current")}</Text></>}
+            : <><FaviconPreview src={savedFavicon} alt={t("page.current")} /><Text color="secondary">{t("page.current")}</Text></>}
           <Button
             label={removeFavicon ? t("page.keep") : t("remove")}
             variant="ghost"

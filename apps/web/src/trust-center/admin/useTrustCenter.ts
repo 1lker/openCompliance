@@ -37,15 +37,23 @@ export interface TrustCenterFailure {
   changed?: true;
   /** The publication as it is saved now, when it changed since the operator read it and is still published. */
   saved?: TrustCenterDocument;
+  /** The Trust Center as it is saved now, when its settings changed since the operator read them. */
+  overview?: TrustCenterOverview;
 }
 
-/** An update refused because the publication changed, with the answer for the dialog after the list was read again. */
-class PublicationChangedError extends Error {
+/** A save refused because what it changes was saved meanwhile, with the answer for the dialog after it was read again. */
+class ChangedMeanwhileError extends Error {
   constructor(readonly failure: TrustCenterFailure) {
-    super("The publication changed since the dialog opened");
-    this.name = "PublicationChangedError";
+    super("The Trust Center changed since the dialog opened");
+    this.name = "ChangedMeanwhileError";
   }
 }
+
+/** What a change that needs no form saves, worked out from the settings as saved now; undefined when it no longer applies. */
+export type SettingsChange = (settings: TrustCenterSettings) => UpdateSettingsInput | undefined;
+
+/** How often a change that needs no form goes out again on newer settings. */
+const CHANGE_ATTEMPTS = 3;
 
 function isScopeError(error: unknown): boolean {
   return error instanceof TrustCenterScopeError || isAuthError(error);
@@ -250,6 +258,17 @@ export function useTrustCenter(access: WorkspaceAccess) {
     },
   });
 
+  /**
+   * Reads the Trust Center after a refused save; undefined when the read failed. It is part of the save, so the dialog
+   * stays busy, and nothing is typed or closed, until the newer state is read.
+   */
+  const readAgain = useCallback(async (): Promise<TrustCenterOverview | undefined> => {
+    const readBefore = queryClient.getQueryState(overviewKey)?.dataUpdateCount;
+    await queryClient.invalidateQueries({ queryKey: overviewKey, exact: true });
+    const reading = queryClient.getQueryState<TrustCenterOverview>(overviewKey);
+    return reading?.dataUpdateCount === readBefore ? undefined : reading?.data;
+  }, [overviewKey, queryClient]);
+
   const updateDocumentMutation = useMutation({
     mutationFn: async (input: UpdatePublishedDocumentInput) => {
       const controller = new AbortController();
@@ -258,16 +277,11 @@ export function useTrustCenter(access: WorkspaceAccess) {
       } catch (error) {
         const failure = updateDocumentFailureMessage(error);
         if (!failure.changed) throw error;
-        // Part of the save, so the dialog stays busy, and nothing is typed or closed, until the newer state is read.
-        const readBefore = queryClient.getQueryState(overviewKey)?.dataUpdateCount;
-        await queryClient.invalidateQueries({ queryKey: overviewKey, exact: true });
-        const reading = queryClient.getQueryState<TrustCenterOverview>(overviewKey);
+        const overview = await readAgain();
         // Without the newer state there is nothing to go on with, so the dialog keeps the text and can save again.
-        if (!reading?.data || reading.dataUpdateCount === readBefore) {
-          throw new PublicationChangedError({ message: translate("failure.changedSince") });
-        }
-        const saved = reading.data.documents.find((candidate) => candidate.id === input.id);
-        throw new PublicationChangedError(saved?.status === "published" ? { ...failure, saved } : failure);
+        if (!overview) throw new ChangedMeanwhileError({ message: translate("failure.changedSince") });
+        const saved = overview.documents.find((candidate) => candidate.id === input.id);
+        throw new ChangedMeanwhileError(saved?.status === "published" ? { ...failure, saved } : failure);
       }
     },
     onSuccess: (document) => {
@@ -297,9 +311,14 @@ export function useTrustCenter(access: WorkspaceAccess) {
   });
 
   const settingsMutation = useMutation({
-    mutationFn: (input: UpdateSettingsInput) => {
+    mutationFn: async ({ read, input }: { read: TrustCenterSettings; input: UpdateSettingsInput }) => {
       const controller = new AbortController();
-      return updateTrustCenterSettings(access, input, controller.signal);
+      try {
+        return await updateTrustCenterSettings(access, read, input, controller.signal);
+      } catch (error) {
+        if (!(error instanceof ApiError && error.code === "revision_changed")) throw error;
+        throw new ChangedMeanwhileError({ ...settingsFailureMessage(error), overview: await readAgain() });
+      }
     },
     onSuccess: (settings) => {
       queryClient.setQueryData<TrustCenterOverview>(overviewKey, (current) =>
@@ -341,7 +360,7 @@ export function useTrustCenter(access: WorkspaceAccess) {
       try {
         return await updateDocumentMutation.mutateAsync(input);
       } catch (error) {
-        if (error instanceof PublicationChangedError) return error.failure;
+        if (error instanceof ChangedMeanwhileError) return error.failure;
         if (rejectScope(error)) return { message: "" };
         return updateDocumentFailureMessage(error);
       }
@@ -360,14 +379,37 @@ export function useTrustCenter(access: WorkspaceAccess) {
     }
   }, [overviewKey, queryClient, rejectScope, withdrawMutation]);
 
-  const updateSettings = useCallback(async (input: UpdateSettingsInput): Promise<TrustCenterSettings | TrustCenterFailure> => {
+  /** Saves a form over the settings it was opened with; a refusal carries the Trust Center as it is saved now. */
+  const updateSettings = useCallback(async (
+    read: TrustCenterSettings,
+    input: UpdateSettingsInput,
+  ): Promise<TrustCenterSettings | TrustCenterFailure> => {
     try {
-      return await settingsMutation.mutateAsync(input);
+      return await settingsMutation.mutateAsync({ read, input });
     } catch (error) {
+      if (error instanceof ChangedMeanwhileError) return error.failure;
       if (rejectScope(error)) return { message: "" };
       return settingsFailureMessage(error);
     }
   }, [rejectScope, settingsMutation]);
+
+  /**
+   * Saves a change that needs no form, such as a switch or a place in a list. When the settings changed meanwhile it is
+   * worked out again on the newer ones, so it never undoes a colleague's change to another part.
+   */
+  const changeSettings = useCallback(async (change: SettingsChange): Promise<TrustCenterSettings | TrustCenterFailure> => {
+    let settings = queryClient.getQueryData<TrustCenterOverview>(overviewKey)?.settings;
+    let failure: TrustCenterFailure = { message: translate("failure.settings") };
+    for (let attempt = 1; settings && attempt <= CHANGE_ATTEMPTS; attempt += 1) {
+      const input = change(settings);
+      if (!input) return { message: translate("failure.itemChanged"), changed: true };
+      const result = await updateSettings(settings, input);
+      if (!isTrustCenterFailure(result) || !result.overview) return result;
+      failure = { message: result.message };
+      settings = result.overview.settings;
+    }
+    return failure;
+  }, [overviewKey, queryClient, updateSettings]);
 
   const checkCustomDomain = useCallback(async (): Promise<TrustCenterSettings | TrustCenterFailure> => {
     try {
@@ -415,6 +457,7 @@ export function useTrustCenter(access: WorkspaceAccess) {
     updateDocument,
     withdraw,
     updateSettings,
+    changeSettings,
     checkCustomDomain,
   };
 }
