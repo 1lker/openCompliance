@@ -78723,6 +78723,8 @@ export interface operations {
                 sort?: "newest" | "title_asc" | "title_desc" | "next_review_asc" | "next_review_desc";
                 /** @description 1-based page number; cannot be combined with before */
                 page?: string;
+                /** @description Controls in one page; 30 when omitted */
+                pageSize?: number;
                 /** @description Include retired controls; omitted or false returns active controls only */
                 includeRetired?: boolean;
             };
@@ -78732,7 +78734,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Current definitions for up to 30 controls in the active operator workspace, ordered by sort (newest first by default) */
+            /** @description Current definitions for up to pageSize controls in the active operator workspace, ordered by sort (newest first by default) */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -78741,7 +78743,7 @@ export interface operations {
                     "application/json": components["schemas"]["ControlPage"];
                 };
             };
-            /** @description Invalid page cursor, search, applicability, evidence type, evidence state, framework, owner, review state, sort or page */
+            /** @description Invalid page cursor, search, applicability, evidence type, evidence state, framework, owner, review state, sort, page or page size */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -88166,6 +88168,8 @@ export interface operations {
             query?: {
                 /** @description Use nextBefore from the preceding page */
                 before?: string;
+                /** @description false leaves out readiness and evidenceProgress, which take most of the time; true when omitted */
+                readiness?: boolean;
             };
             header?: never;
             path?: never;
@@ -88182,7 +88186,7 @@ export interface operations {
                     "application/json": components["schemas"]["PackList"];
                 };
             };
-            /** @description Invalid page cursor */
+            /** @description Invalid page cursor or readiness */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -109480,6 +109484,8 @@ export interface operations {
                 sort?: "newest" | "title_asc" | "title_desc" | "rating_desc" | "rating_asc";
                 /** @description 1-based page number; cannot be combined with before */
                 page?: string;
+                /** @description Risks in one page; 30 when omitted */
+                pageSize?: number;
             };
             header?: never;
             path?: never;
@@ -109487,7 +109493,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Up to 30 retained risks readable by the active member, ordered by sort (newest first by default) */
+            /** @description Up to pageSize retained risks readable by the active member, ordered by sort (newest first by default) */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -109496,7 +109502,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProgramRiskPage"];
                 };
             };
-            /** @description Invalid page cursor, search, filter, sort or page */
+            /** @description Invalid page cursor, search, filter, sort, page or page size */
             400: {
                 headers: {
                     [name: string]: unknown;

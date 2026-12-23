@@ -53,6 +53,7 @@ import {
   type NotificationSettings, type WorkspaceReminderSettings,
   readDelivery, retryDelivery, saveReminderSettings,
 } from "./transport";
+import { testRecipientText } from "./NotificationsAction";
 import { recordLabels } from "./recordLabels";
 import { Destinations } from "./Destinations";
 import { EmailChannelActions, emailRelaySummary, setsUpEmailHere, useEmailSettings } from "./EmailSetup";
@@ -219,13 +220,6 @@ function Recipient({
       size={size}
     />
   );
-}
-
-function testRecipientText(settings: NotificationSettings) {
-  if (settings.email && settings.webhook) return t("notifications.yourEmailAndTheWebhook");
-  if (settings.email) return t("notifications.yourEmail");
-  if (settings.webhook) return t("notifications.theWebhook");
-  return t("notifications.configuredChannels");
 }
 
 // The server judges each channel from the newest message attempted on it in the whole log.
@@ -637,26 +631,6 @@ function DeliveryLog({
         )}
       </OverlayPresence>
     </Region>
-  );
-}
-
-export function NotificationsAction({ controller }: { controller: NotificationsController }) {
-  const { state, send, sending, refresh } = controller;
-  if (state.kind === "unavailable" || state.kind === "error") return null;
-  const loaded = state.kind === "ready" ? state.loaded : state.last;
-  return (
-    <>
-      <Button label={t("notifications.refresh")} variant="secondary" isLoading={state.kind === "loading"} onClick={refresh} />
-      {loaded?.settings && (
-        <Button
-          label={t("notifications.sendTest")}
-          variant="secondary"
-          isLoading={sending}
-          tooltip={t("notifications.send", { target: testRecipientText(loaded.settings) })}
-          onClick={send}
-        />
-      )}
-    </>
   );
 }
 
