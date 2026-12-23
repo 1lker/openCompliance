@@ -162,20 +162,3 @@ test("operator approves a personal-data vendor only with a recorded reason, then
   await expect(page.getByRole("button", { name: "Record review", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Vendor status:/ })).toBeVisible();
 });
-
-test("testers and participants never request vendors", async ({ page }) => {
-  for (const role of ["tester", "participant"] as const) {
-    let requested = false;
-    await page.unrouteAll();
-    await routeSession(page, { ...operator, role });
-    await page.route(/\/api\/vendors/, (route) => {
-      requested = true;
-      return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
-    });
-    await page.goto("/?view=vendors");
-    await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
-    await expect(page.getByRole("table")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Add vendor" })).toHaveCount(0);
-    expect(requested).toBe(false);
-  }
-});

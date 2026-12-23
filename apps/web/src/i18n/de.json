@@ -43,7 +43,6 @@
     "proceed": "Übermittlung fortsetzen",
     "suspend": "Übermittlung aussetzen",
     "invalid": "Füllen Sie dieses Feld aus.",
-    "invalidRisk": "Beschreiben Sie das Restrisiko in höchstens 16.000 Zeichen.",
     "failed": "Die Bewertungen der Übermittlungen konnten nicht geladen werden.",
     "savingFailed": "Bewertung konnte nicht gespeichert werden. Versuchen Sie es erneut.",
     "stale": "Die Anbieterdaten haben sich geändert. Öffnen Sie vor der Freigabe den aktuellen Datensatz erneut.",
@@ -657,13 +656,8 @@
     "failed": "Änderungen konnten nicht gespeichert werden. Versuchen Sie es erneut.",
     "load": "Governance-Datensätze konnten nicht geladen werden",
     "missing": "Datensatz in diesem Arbeitsbereich nicht verfügbar",
-    "placeholder": "Risiken suchen",
-    "emptyList": "Fügen Sie zuerst unter „Risiken“ ein Risiko hinzu.",
-    "noMatch": "Keine passenden Risiken.",
-    "moreMatch": "Geben Sie weitere Zeichen des Risikotitels ein, um die Auswahl einzugrenzen.",
     "loadFailed": "Risiken konnten nicht geladen werden.",
-    "basics": "Grundlagen",
-    "ownershipAndLinks": "Verantwortung und Verknüpfungen"
+    "basics": "Grundlagen"
   },
   "cookies": {
     "publicationEvent": "Cookie-Banner veröffentlicht",

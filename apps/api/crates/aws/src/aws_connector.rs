@@ -1273,11 +1273,10 @@ pub async fn schedule(pool: PgPool, config: Arc<Config>) {
     }
 }
 
-/// Every user of every connected account, or none when one account could not be read: a review never
-/// starts from a list that leaves an account out. Added accounts put their own account before the
-/// user, because two accounts can hold a user of the same name.
-/// Every configured account's users: `None` when AWS could not be read, an error when our own
-/// database could not.
+/// Every user of every connected account, or `None` when one account could not be read: a review
+/// never starts from a list that leaves an account out. An error is our own database's. Added
+/// accounts put their own account before the user, because two accounts can hold a user of the same
+/// name.
 pub async fn review_accounts(
     pool: &PgPool,
     config: &Config,
