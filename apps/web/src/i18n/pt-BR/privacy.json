@@ -38,7 +38,7 @@
     "vendor": "Fornecedor importador",
     "owner": "Responsável",
     "status": "Status do fluxo de trabalho",
-    "statusHelp": "Salve um rascunho enquanto trabalha. A aprovação registra uma decisão interna.",
+    "statusHelp": "Salve um rascunho enquanto trabalha. “Em análise” com um aprovador envia a avaliação a essa pessoa.",
     "parties": "Detalhes da transferência",
     "exporter": "Exportador de dados",
     "importer": "Importador de dados",
@@ -130,8 +130,30 @@
       "risksHigh_other": "{{value}} riscos para as pessoas registrados, {{high}} de gravidade alta.",
       "risksNoneHigh_one": "{{value}} risco para as pessoas registrado, sem gravidade alta.",
       "risksNoneHigh_many": "{{value}} riscos para as pessoas registrados, nenhum de gravidade alta.",
-      "risksNoneHigh_other": "{{value}} riscos para as pessoas registrados, nenhum de gravidade alta."
+      "risksNoneHigh_other": "{{value}} riscos para as pessoas registrados, nenhum de gravidade alta.",
+      "waits": "Esta avaliação aguarda a aprovação de {{name}}.",
+      "proposedDecision": "Decisão proposta",
+      "enteredForApprover": "{{name}} registrou a aprovação em nome do aprovador."
     }
+  },
+  "approval": {
+    "approve": "Aprovar",
+    "approved": "Aprovação registrada",
+    "confirmTitle": "Aprovar esta decisão?",
+    "confirmHint": "Sua aprovação de “{{decision}}” é registrada em seu nome com a data de hoje. Se não concordar, salve uma nova versão.",
+    "changed": "Este registro mudou desde que você o abriu. Recarregue a página e leia-o novamente antes de aprovar.",
+    "failed": "Não foi possível registrar sua aprovação. Tente novamente.",
+    "send": "Enviar para aprovação",
+    "sent": "Enviado para aprovação",
+    "sendHint": "Essa pessoa aprova na própria conta. A avaliação precisa estar completa antes do envio.",
+    "submittedBy": "Enviado por",
+    "screeningWaits": "Triagem da DPIA à espera de {{name}}",
+    "dpiaWaits": "DPIA à espera de {{name}}",
+    "screeningSentEvent": "Triagem da DPIA enviada para aprovação · {{outcome}}",
+    "approverHint": "A pessoa aprova pela própria conta. Até lá, o registro fica em espera.",
+    "notRequired": "A atividade passou por nova triagem e não precisa mais de uma DPIA. Não há nada para aprovar.",
+    "screeningChanged": "A atividade passou por nova triagem depois do envio desta DPIA. Registre uma nova DPIA e envie-a para aprovação.",
+    "vendorEnded": "A relação com este fornecedor terminou, então esta avaliação não pode mais ser aprovada."
   },
   "aiDraft": {
     "action": "Redigir resposta",
@@ -369,7 +391,6 @@
     "approveAlone": "Aprovar sem aprovador independente",
     "approveAloneHint": "O registro da DPIA indicará que não houve aprovador independente.",
     "approver": "Aprovador",
-    "approverHint": "Outro operador ativo que assina esta decisão da DPIA.",
     "outcomeHint": {
       "required": "Faça a avaliação completa de impacto à proteção de dados (GDPR Art. 35).",
       "not_required": "Registre por que é improvável que este tratamento gere alto risco."
@@ -395,8 +416,6 @@
     "reasonHint": "Fundamento da decisão de triagem.",
     "askAdminScreening": "Dispensar a DPIA no tratamento de dados sensíveis em larga escala exige aprovação. Peça que um administrador adicione outro operador para aprovação independente ou confirme abaixo.",
     "approveScreeningAloneHint": "O registro da triagem indicará que não houve aprovador independente.",
-    "overrideApproverHint": "Outro operador ativo que aprova a dispensa da DPIA.",
-    "screeningApproverHint": "Outro operador ativo que analisou ou aprovou esta decisão de triagem.",
     "retiredSuccess": "Atividade de tratamento desativada.",
     "reactivatedSuccess": "Atividade de tratamento reativada.",
     "retireFailed": "Não foi possível desativar a atividade de tratamento. Tente novamente.",
@@ -858,6 +877,7 @@
       "stale": "A triagem da DPIA não corresponde mais à atividade.",
       "unscreened": "Falta a triagem da DPIA.",
       "dpiaRequired": "Uma DPIA é necessária e ainda não foi aprovada.",
+      "dpiaWaits": "A decisão da DPIA aguarda a aprovação de {{name}}.",
       "dpiaRejected": "A DPIA foi rejeitada.",
       "dpiaConsult": "A DPIA exige consultar a autoridade supervisora.",
       "noLegalBasis": "Nenhuma base legal está registrada.",

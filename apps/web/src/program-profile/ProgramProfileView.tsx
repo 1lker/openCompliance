@@ -190,7 +190,7 @@ function ProfileSteps({ access, onAccessChange, profile, reloaded, onStale, pack
       }
     },
     onSettled: () => Promise.all([
-      queryClient.invalidateQueries({ queryKey: packKeys.list(access), exact: true }),
+      queryClient.invalidateQueries({ queryKey: packKeys.list(access) }),
       queryClient.invalidateQueries({ queryKey: setupChecklistKeys.read(access), exact: true }),
     ]),
   });

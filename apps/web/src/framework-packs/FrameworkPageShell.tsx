@@ -223,6 +223,7 @@ export default function FrameworkPageShell({
       requests.current.delete(`${packKey(target)}:true`);
       queryClient.setQueryData<PackSummary[]>(packKeys.list(access), (current) =>
         current?.map((candidate) => (packKey(candidate) === packKey(updated) ? updated : candidate)));
+      void queryClient.invalidateQueries({ queryKey: packKeys.activation(access), exact: true });
       void queryClient.invalidateQueries({ queryKey: starterKeys.library(access), exact: true });
       void queryClient.invalidateQueries({ queryKey: connectorCoverageKeys.view(access), exact: true });
       void queryClient.invalidateQueries({ queryKey: testSelectionKeys.read(access), exact: true });

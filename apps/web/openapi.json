@@ -33935,6 +33935,17 @@
             }
           },
           {
+            "name": "pageSize",
+            "in": "query",
+            "description": "Controls in one page; 30 when omitted",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 300,
+              "minimum": 1
+            }
+          },
+          {
             "name": "includeRetired",
             "in": "query",
             "description": "Include retired controls; omitted or false returns active controls only",
@@ -33946,7 +33957,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Current definitions for up to 30 controls in the active operator workspace, ordered by sort (newest first by default)",
+            "description": "Current definitions for up to pageSize controls in the active operator workspace, ordered by sort (newest first by default)",
             "content": {
               "application/json": {
                 "schema": {
@@ -33956,7 +33967,7 @@
             }
           },
           "400": {
-            "description": "Invalid page cursor, search, applicability, evidence type, evidence state, framework, owner, review state, sort or page",
+            "description": "Invalid page cursor, search, applicability, evidence type, evidence state, framework, owner, review state, sort, page or page size",
             "content": {
               "application/json": {
                 "schema": {
@@ -45930,6 +45941,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "readiness",
+            "in": "query",
+            "description": "false leaves out readiness and evidenceProgress, which take most of the time; true when omitted",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -45944,7 +45964,7 @@
             }
           },
           "400": {
-            "description": "Invalid page cursor",
+            "description": "Invalid page cursor or readiness",
             "content": {
               "application/json": {
                 "schema": {
@@ -62202,6 +62222,87 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/privacy-assessments/approval": {
+      "post": {
+        "tags": [
+          "processing_activities::approvals"
+        ],
+        "operationId": "approvePrivacyAssessment",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovePrivacyAssessment"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Approved version, also for an identical retry",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The member is not the named approver (not_named_approver); or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The version no longer waits for approval (revision_changed), its activity was screened again (dpia_screening_changed, dpia_not_required) or its vendor relationship ended (vendor_ended)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The activity now needs a recorded reason for skipping a DPIA",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/privacy-assessments/options": {
       "get": {
         "tags": [
@@ -73284,11 +73385,22 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "description": "Risks in one page; 30 when omitted",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 300,
+              "minimum": 1
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Up to 30 retained risks readable by the active member, ordered by sort (newest first by default)",
+            "description": "Up to pageSize retained risks readable by the active member, ordered by sort (newest first by default)",
             "content": {
               "application/json": {
                 "schema": {
@@ -73298,7 +73410,7 @@
             }
           },
           "400": {
-            "description": "Invalid page cursor, search, filter, sort or page",
+            "description": "Invalid page cursor, search, filter, sort, page or page size",
             "content": {
               "application/json": {
                 "schema": {
@@ -109470,6 +109582,14 @@
         },
         "additionalProperties": false
       },
+      "ApprovalKind": {
+        "type": "string",
+        "enum": [
+          "dpia",
+          "transfer",
+          "screening"
+        ]
+      },
       "ApproveAccessRequest": {
         "type": "object",
         "description": "Request body to approve a waiting access request.",
@@ -109632,6 +109752,35 @@
           "singleOperator": {
             "type": "boolean",
             "description": "Required when the approver created or edited the draft; rejected when the approver is independent."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ApprovePrivacyAssessment": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "kind",
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The version that waits for the member's approval."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ApprovalKind"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
           },
           "workspaceId": {
             "type": "string"
@@ -110111,6 +110260,8 @@
           "activityIds",
           "fields",
           "owner",
+          "recordedBy",
+          "awaitingApproval",
           "recordedAt",
           "legacy",
           "superseded",
@@ -110133,6 +110284,10 @@
               }
             ]
           },
+          "awaitingApproval": {
+            "type": "boolean",
+            "description": "The version waits for its approver and carries no decision yet."
+          },
           "fields": {
             "$ref": "#/components/schemas/AssessmentFields"
           },
@@ -110149,11 +110304,34 @@
             "type": "string",
             "format": "date-time"
           },
+          "recordedBy": {
+            "$ref": "#/components/schemas/PersonRef",
+            "description": "Who recorded this version. On an approval by the named person that is the approver."
+          },
           "selections": {
             "type": "array",
             "items": {
               "type": "string"
             }
+          },
+          "submittedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When they submitted it."
+          },
+          "submittedBy": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "Who submitted the version that the approver approved."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "superseded": {
             "type": "boolean"
@@ -137205,6 +137383,9 @@
           "approverMemberId",
           "approver",
           "singleOperator",
+          "awaitingApproval",
+          "submittedBy",
+          "submittedAt",
           "decidedAt",
           "recordedByMemberId",
           "recordedBy",
@@ -137220,12 +137401,21 @@
           "approverMemberId": {
             "type": "string"
           },
+          "awaitingApproval": {
+            "type": "boolean",
+            "description": "Sent to its approver, whose approval is the next version. It carries no decision."
+          },
           "decidedAt": {
-            "type": "string",
-            "format": "date-time"
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Null while the version waits for its approver."
           },
           "decision": {
-            "$ref": "#/components/schemas/DpiaDecision"
+            "$ref": "#/components/schemas/DpiaDecision",
+            "description": "The decision, or the proposed one while the version waits for its approver."
           },
           "description": {
             "type": "string"
@@ -137274,6 +137464,25 @@
           "singleOperator": {
             "type": "boolean",
             "description": "Approved without an independent approver in a workspace with one active operator."
+          },
+          "submittedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When they submitted it."
+          },
+          "submittedBy": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "Who submitted the version that the approver approved."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "version": {
             "type": "integer",
@@ -137338,6 +137547,9 @@
           "approverMemberId",
           "approver",
           "singleOperator",
+          "awaitingApproval",
+          "submittedBy",
+          "submittedAt",
           "screenedByMemberId",
           "screenedBy",
           "screenedAt"
@@ -137369,6 +137581,10 @@
               "null"
             ]
           },
+          "awaitingApproval": {
+            "type": "boolean",
+            "description": "Sent to its approver, whose approval is a later screening. It changes nothing by itself."
+          },
           "id": {
             "type": "string"
           },
@@ -137394,6 +137610,25 @@
           "singleOperator": {
             "type": "boolean",
             "description": "Approved without an independent approver in a workspace with one active operator."
+          },
+          "submittedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When they submitted it."
+          },
+          "submittedBy": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "Who submitted the screening that the approver approved."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -141193,6 +141428,7 @@
           "dpia_already_exists",
           "dpia_not_required",
           "dpia_override_requires_reason_and_approver",
+          "dpia_screening_changed",
           "draft_changed",
           "draft_citations_unverified",
           "draft_closed",
@@ -141532,6 +141768,7 @@
           "not_acceptance_proposer",
           "not_exception_proposer",
           "not_found",
+          "not_named_approver",
           "not_risk_owner",
           "note_required",
           "notification_delivery_not_failed",
@@ -185083,7 +185320,9 @@
           "access",
           "activity",
           "latestScreening",
-          "latestDpia"
+          "latestDpia",
+          "waitingScreening",
+          "waitingDpia"
         ],
         "properties": {
           "access": {
@@ -185106,6 +185345,28 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/DpiaScreening"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "waitingDpia": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DpiaRecord",
+                "description": "The newest DPIA version while it waits for its approver."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "waitingScreening": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DpiaScreening",
+                "description": "The newest screening while it waits for its approver."
               },
               {
                 "type": "null"
@@ -223048,6 +223309,7 @@
           "sign_document",
           "review_governance_record",
           "review_privacy_assessment",
+          "approve_privacy_assessment",
           "complete_management_review_action"
         ]
       },
@@ -223361,6 +223623,7 @@
           "policy_publication",
           "policy_changes",
           "document_signature",
+          "privacy_approval",
           "ai_system_review",
           "obligation_review",
           "dpia_review",
