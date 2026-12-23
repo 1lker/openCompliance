@@ -9,9 +9,11 @@ use sqlx::{FromRow, types::Json as DbJson};
 use utoipa::ToSchema;
 
 use super::{
-    LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, PAGE_SIZE, document_pin_evidence_on, evidence_on,
+    LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, PAGE_SIZE, document_pin_evidence_on,
+    evidence_items::required_item_lacking_sql,
+    evidence_on,
     evidence_schedule::{
-        Freshness, freshness_join,
+        Freshness, freshness_join, own_tests_not_passing,
         periods::{PersonRef, person},
     },
     manual_evidence_on,
@@ -69,8 +71,9 @@ struct ScopeEvidenceControl {
     current_check_outcomes: ScopeCheckOutcomes,
     /// How recent the evidence on the current revision is under the control's schedule.
     freshness: Freshness,
-    /// Fresh (current or due soon) and no pinned check on the current revision failed, lacked
-    /// evidence or passed for a custom rule that is not reported.
+    /// Fresh (current or due soon), no required evidence item missing or stale, and no check fails,
+    /// lacks evidence or passed for a custom rule that is not reported: neither one pinned to the
+    /// current revision nor one of the control's own connector tests today.
     evidenced: bool,
 }
 
@@ -114,11 +117,11 @@ struct FreshnessCounts {
     due_soon: i64,
     stale: i64,
     never_provided: i64,
-    /// Controls counted as evidenced: fresh, with no failed, incomplete or not reported pinned
-    /// check.
+    /// Controls counted as evidenced: fresh, with every required evidence item current and no
+    /// failed, incomplete or not reported check.
     evidenced: i64,
-    /// Fresh controls held back from evidenced by a failed, incomplete or not reported pinned
-    /// check.
+    /// Fresh controls held back from evidenced by a failed, incomplete or not reported check,
+    /// pinned or of the control's own connector tests.
     check_not_passing: i64,
 }
 
@@ -203,8 +206,9 @@ pub async fn list(
                    pinned.not_reported,
                    freshness.freshness,freshness.freshness_on,
                    freshness.freshness IN ('current','due_soon')
-                       AND pinned.failed=0 AND pinned.insufficient_evidence=0
-                       AND pinned.not_reported=0 AS evidenced
+                       AND NOT checks.not_passing
+                       AND NOT {required_item_lacking} AS evidenced,
+                   checks.not_passing AS check_not_passing
             FROM applicable control
             {freshness}
             CROSS JOIN LATERAL (
@@ -219,6 +223,10 @@ pub async fn list(
                 WHERE control.linked_current AND (link.workspace_id,link.control_id,link.control_revision)=
                     (control.workspace_id,control.id,control.revision)
             ) pinned
+            CROSS JOIN LATERAL (
+                SELECT pinned.failed>0 OR pinned.insufficient_evidence>0 OR pinned.not_reported>0
+                       OR {own_tests_not_passing}>0 AS not_passing
+            ) checks
          ), classified AS MATERIALIZED (
             SELECT control.*,
                    CASE
@@ -260,7 +268,7 @@ pub async fn list(
                         'neverProvided',count(*) FILTER (WHERE linked_current AND freshness='never_provided'),
                         'evidenced',count(*) FILTER (WHERE linked_current AND evidenced),
                         'checkNotPassing',count(*) FILTER (
-                            WHERE linked_current AND freshness IN ('current','due_soon') AND NOT evidenced
+                            WHERE linked_current AND freshness IN ('current','due_soon') AND check_not_passing
                         )
                     )
                  ) FROM classified) AS counts,
@@ -299,6 +307,13 @@ pub async fn list(
             "control.id",
             "control.revision",
             "control.definition"
+        ),
+        own_tests_not_passing = own_tests_not_passing("control.workspace_id", "control.id"),
+        required_item_lacking = required_item_lacking_sql(
+            "control.workspace_id",
+            "control.id",
+            "control.revision",
+            "control.definition->>'evidenceInterval'",
         ),
         not_reported = check_not_reported(
             "link.workspace_id",

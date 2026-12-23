@@ -174,28 +174,48 @@ pub const SHIPPED: &[CatalogRule] = &[
     CatalogRule {
         rule: gcp::NO_PUBLIC_SSH,
         resource_scope: "Firewall rules of each Google Cloud project the connector reads.",
-        how_to_fix: "Narrow the source ranges or remove the rule, and reach instances through Identity-Aware Proxy or a bastion. When evidence is insufficient, enable the Compute Engine API or grant the connector's service account Security Reviewer on the project and run the tests again.",
-        versions: &[RuleVersion {
-            version: gcp::NO_PUBLIC_SSH.version,
-            checks: "Reads every enabled ingress firewall rule and looks for an allow entry covering TCP or SCTP port 22 from a public source range (by default 0.0.0.0/0). An entry with no ports covers every port of its protocol, and port ranges are expanded.",
-            passes_when: "No enabled ingress rule allows TCP or SCTP port 22 from a public source range.",
-            fails_when: "At least one such rule exists; each rule, network, matching port and target is listed.",
-            insufficient_when: "A project could not be read: the API is not enabled, the service account lacks a permission, Google limited requests or a listing could not be read to its last page. The result names what was not read and does not pass.",
-            ..RuleVersion::BASE
-        }],
+        how_to_fix: "Narrow the source ranges or remove the rule, and reach instances through Identity-Aware Proxy or a bastion. When evidence is insufficient, enable the Compute Engine API or grant the connector's service account Security Reviewer on the project and run the tests again. An attached firewall policy also leaves a passing result insufficient, whatever is granted, until policy rules are judged.",
+        versions: &[
+            RuleVersion {
+                version: gcp::NO_PUBLIC_SSH.version,
+                checks: "Reads every enabled ingress VPC firewall rule and looks for an allow entry covering TCP or SCTP port 22 from a public source range (by default 0.0.0.0/0). An entry with no ports covers every port of its protocol, and port ranges are expanded. Also lists firewall policies; their rules are not judged yet. With a list of projects hierarchical policies are not looked for.",
+                passes_when: "No enabled ingress rule allows TCP or SCTP port 22 from a public source range, and no firewall policy found is attached.",
+                fails_when: "At least one such rule exists; each rule, network, matching port and target is listed.",
+                insufficient_when: "A project could not be read: the API is not enabled, the service account lacks a permission, Google limited requests or a listing could not be read to its last page. The result names what was not read and does not pass. Also when no VPC rule fails and a firewall policy is attached, or policies could not be listed (compute.firewallPolicies.list).",
+                ..RuleVersion::BASE
+            },
+            RuleVersion {
+                version: gcp::NO_PUBLIC_SSH_V1.version,
+                checks: "Reads every enabled ingress firewall rule and looks for an allow entry covering TCP or SCTP port 22 from a public source range (by default 0.0.0.0/0). An entry with no ports covers every port of its protocol, and port ranges are expanded.",
+                passes_when: "No enabled ingress rule allows TCP or SCTP port 22 from a public source range.",
+                fails_when: "At least one such rule exists; each rule, network, matching port and target is listed.",
+                insufficient_when: "A project could not be read: the API is not enabled, the service account lacks a permission, Google limited requests or a listing could not be read to its last page. The result names what was not read and does not pass.",
+                ..RuleVersion::BASE
+            },
+        ],
     },
     CatalogRule {
         rule: gcp::NO_PUBLIC_RDP,
         resource_scope: "Firewall rules of each Google Cloud project the connector reads.",
-        how_to_fix: "Narrow the source ranges or remove the rule. When evidence is insufficient, enable the Compute Engine API or grant the connector's service account Security Reviewer on the project and run the tests again.",
-        versions: &[RuleVersion {
-            version: gcp::NO_PUBLIC_RDP.version,
-            checks: "Reads every enabled ingress firewall rule and looks for an allow entry covering TCP or UDP port 3389 from a public source range (by default 0.0.0.0/0). An entry with no ports covers every port of its protocol, and port ranges are expanded.",
-            passes_when: "No enabled ingress rule allows TCP or UDP port 3389 from a public source range.",
-            fails_when: "At least one such rule exists; each rule, network, matching port and target is listed.",
-            insufficient_when: "A project could not be read: the API is not enabled, the service account lacks a permission, Google limited requests or a listing could not be read to its last page. The result names what was not read and does not pass.",
-            ..RuleVersion::BASE
-        }],
+        how_to_fix: "Narrow the source ranges or remove the rule. When evidence is insufficient, enable the Compute Engine API or grant the connector's service account Security Reviewer on the project and run the tests again. An attached firewall policy also leaves a passing result insufficient, whatever is granted, until policy rules are judged.",
+        versions: &[
+            RuleVersion {
+                version: gcp::NO_PUBLIC_RDP.version,
+                checks: "Reads every enabled ingress VPC firewall rule and looks for an allow entry covering TCP or UDP port 3389 from a public source range (by default 0.0.0.0/0). An entry with no ports covers every port of its protocol, and port ranges are expanded. Also lists firewall policies; their rules are not judged yet. With a list of projects hierarchical policies are not looked for.",
+                passes_when: "No enabled ingress rule allows TCP or UDP port 3389 from a public source range, and no firewall policy found is attached.",
+                fails_when: "At least one such rule exists; each rule, network, matching port and target is listed.",
+                insufficient_when: "A project could not be read: the API is not enabled, the service account lacks a permission, Google limited requests or a listing could not be read to its last page. The result names what was not read and does not pass. Also when no VPC rule fails and a firewall policy is attached, or policies could not be listed (compute.firewallPolicies.list).",
+                ..RuleVersion::BASE
+            },
+            RuleVersion {
+                version: gcp::NO_PUBLIC_RDP_V1.version,
+                checks: "Reads every enabled ingress firewall rule and looks for an allow entry covering TCP or UDP port 3389 from a public source range (by default 0.0.0.0/0). An entry with no ports covers every port of its protocol, and port ranges are expanded.",
+                passes_when: "No enabled ingress rule allows TCP or UDP port 3389 from a public source range.",
+                fails_when: "At least one such rule exists; each rule, network, matching port and target is listed.",
+                insufficient_when: "A project could not be read: the API is not enabled, the service account lacks a permission, Google limited requests or a listing could not be read to its last page. The result names what was not read and does not pass.",
+                ..RuleVersion::BASE
+            },
+        ],
     },
     CatalogRule {
         rule: gcp::SQL_NOT_OPEN,
@@ -733,6 +753,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     rules.extend(azure::V2_RULES);
     rules.extend(gcp::RULES.iter().copied());
     rules.extend(gcp::V1_RULES);
+    rules.extend(gcp::FIREWALL_V1_RULES);
     rules.extend(aws::ALL);
     rules.extend(aws::ESSENTIAL_EIGHT_V1);
     rules.extend(aws::identity_center_history());
@@ -743,6 +764,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
         crate::okta_connector::log_streams::RULE,
     ]);
     rules.extend(crate::okta_connector::posture::RULES);
+    rules.extend(crate::okta_connector::posture::HISTORICAL_RULES);
     rules.extend([
         crate::rippling::rules::RULE,
         crate::rippling::rules::RULE_V1,

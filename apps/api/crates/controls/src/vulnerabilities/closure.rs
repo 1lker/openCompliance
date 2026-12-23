@@ -28,7 +28,7 @@ use crate::{
     ApiError, AppError, AppState, ErrorCode, access,
     config::DueSoonWindow,
     errors::{self, conflict, forbidden, invalid, invalid_code, not_found},
-    valid_id,
+    route_guard, valid_id,
     validation::positive_id,
 };
 
@@ -461,6 +461,7 @@ pub async fn decide_acceptance(
     let id = positive_id(&id)?;
     let acceptance_id = positive_id(&acceptance_id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
+    let reader = Reader::of(&member).ok_or_else(route_guard::wrong_role_error)?;
     bind_session(
         &member,
         &input.workspace_id,
@@ -503,14 +504,7 @@ pub async fn decide_acceptance(
         {
             return Err(conflict(ErrorCode::RequestIdReused));
         }
-        let detail = load_detail(
-            &mut tx,
-            &member,
-            Reader::Operator,
-            id,
-            due_soon_days(window),
-        )
-        .await?;
+        let detail = load_detail(&mut tx, &member, reader, id, due_soon_days(window)).await?;
         tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok(Json(detail));
     }
@@ -589,14 +583,7 @@ pub async fn decide_acceptance(
     record_history(&mut tx, &member, id, history_kind, &summary, None, None).await?;
     record_event(&mut tx, &member, event_kind, Some(id)).await?;
 
-    let detail = load_detail(
-        &mut tx,
-        &member,
-        Reader::Operator,
-        id,
-        due_soon_days(window),
-    )
-    .await?;
+    let detail = load_detail(&mut tx, &member, reader, id, due_soon_days(window)).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(detail))
 }

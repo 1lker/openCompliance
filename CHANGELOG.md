@@ -10,6 +10,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Two people editing the same policy draft no longer overwrite each other without notice: the second save is
   refused, says that the policy changed and keeps the typed text. An entry of the Statement of Applicability closes
   after it is saved, and the name and description of a program scope entry can be changed again.
+- The Google Cloud firewall tests (no public SSH, RDP or other ports) now look for firewall policies. After the
+  update they can turn from passed to insufficient evidence: where a firewall policy is attached, because the rules
+  inside it are not judged yet, or where the policies cannot be listed. If you made the custom role with the
+  commands shown in the app, add `compute.firewallPolicies.list` to it; Security Reviewer already has it. In
+  organization scope the Compute Engine API must also be on in the service account's own project.
 - Changing the server address of a connector asks for its token or key again: the saved one is kept only for the
   address it was entered for.
 - A file attached to an answer in an open audit is no longer deleted when its retention period ends.
@@ -20,6 +25,18 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   the member reads it and sends it from their own GitHub account. Internal members see it.
   `OPEN_COMPLIANCE_FEEDBACK` points it at your own address, for every member, or turns it off
   ([Send feedback](docs/self-hosting.md#send-feedback)).
+- Checks no longer pass on what a source did not show. This covers Tenable servers scanned more than 30 days ago,
+  DigitalOcean and Render checks whose chosen scope matches nothing, CrowdStrike hosts that never state whether they
+  face the internet and were not seen lately, AWS Windows servers without a role or application inventory, Azure
+  servers whose last update assessment did not finish, Azure storage that never states its anonymous access setting,
+  and Snowflake users without an email address when someone has left. Some of these can now read as insufficient
+  evidence.
+- Controls, scope and ISO 27001 traceability no longer count a control as evidenced while its own connector test
+  fails, or while a required evidence item is missing, out of date or its document was deleted.
+- Manual evidence for a period that ends in the future is refused.
+- In an audit, the time after a member disconnected GitHub reads as not connected, in the continuity of its checks and
+  in the gaps of a change population.
+- A connector that a member disconnected no longer asks to be repaired.
 - Backups work again on a server where retention or an erasure has deleted an uploaded file: the backup script no
   longer expects the deleted file. It now also checks that training materials, redacted copies and signed files are
   in the backup.
@@ -52,6 +69,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   whether every user (not only administrators) is asked for a second factor, accounts nobody has signed in with
   for 45 days, and the number of super administrators. They need no new Okta scope. The limits are settings with
   published defaults, except the number of super administrators, which you set before that check gives a result.
+  When accounts come from Active Directory or LDAP, enter the shortest password your directory allows, because
+  Okta does not enforce the length for them. A pass that rests on it says that it was entered and not checked.
   A policy, account or role the connector could not read in full is insufficient evidence, never a pass.
 - Access reviews reach the reviewer: an open review is in their My work and work digest, they are told when it is
   assigned to them and when it is overdue, and a finished review asks the program managers who may sign it off.
@@ -83,6 +102,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Shared installations (`OPEN_COMPLIANCE_DEPLOYMENT_MODE=multi`): each workspace can also connect its own Render
   account from Connectors, with its own organization audit log key if it has one, its own MongoDB Atlas
   organization and its own Cloudflare account.
+- The Trust Center's public forms limit each visitor as well as the whole workspace, so one visitor cannot use up
+  a form for everyone else, and a repeated access request counts like a new one. The cookie banner's consent
+  records have a daily limit for each visitor, and the banner sends a choice again when the server could not take
+  it. Upgrade applies migration `0587_trust_access_intake`.
 
 ## 0.1.5 (2026-12-20)
 

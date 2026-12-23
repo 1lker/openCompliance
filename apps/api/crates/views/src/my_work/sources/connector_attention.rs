@@ -96,6 +96,8 @@ fn items() -> String {
              WHERE workspace_id=$1
              ORDER BY provider,id DESC
          ) latest
-         WHERE latest.state IN ('degraded','revoked')"
+         WHERE latest.state IN ('degraded','revoked')
+           -- One a member disconnected waits for nobody.
+           AND connector_disconnected_at($1,latest.provider) IS NULL"
     )
 }
