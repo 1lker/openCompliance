@@ -9,6 +9,12 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
 
+use open_compliance_connectors::{
+    connector_contract::Provider,
+    connector_inventory::store::set_connected,
+    saved_settings::{Scope, switch},
+};
+
 use super::seed_demo;
 use crate::{
     AppState,
@@ -49,6 +55,40 @@ async fn sign_in(
         .to_owned()
 }
 
+/// How many results each reader counts now: current runs, totals, Tests and a control's own test.
+async fn counted_everywhere(
+    app: &Router,
+    operator: &str,
+    reviewer: &str,
+) -> Vec<(&'static str, i64)> {
+    let mut counted = Vec::new();
+    for cookie in [operator, reviewer] {
+        let current = get(app, "/api/check-summaries?current=true", Some(cookie)).await;
+        counted.push((
+            "current runs",
+            current.1["checks"].as_array().unwrap().len() as i64,
+        ));
+        let totals = get(app, "/api/overview", Some(cookie)).await.1;
+        counted.push(("overview", totals["total"].as_i64().unwrap()));
+        let tests = get(app, "/api/test-catalog", Some(cookie)).await.1;
+        let entries = tests["entries"].as_array().unwrap().iter();
+        counted.push((
+            "tests",
+            entries
+                .flat_map(|rule| rule["scopes"].as_array().unwrap())
+                .filter(|scope| scope["lapsed"] != true)
+                .count() as i64,
+        ));
+    }
+    let controls = get(app, "/api/controls", Some(operator)).await.1;
+    let health = &controls["controls"][0]["health"];
+    counted.push((
+        "control",
+        health["passedChecks"].as_i64().unwrap() + health["failedChecks"].as_i64().unwrap(),
+    ));
+    counted
+}
+
 async fn get(app: &Router, path: &str, cookie: Option<&str>) -> (StatusCode, Value) {
     let mut request = Request::get(path);
     if let Some(cookie) = cookie {
@@ -61,7 +101,10 @@ async fn get(app: &Router, path: &str, cookie: Option<&str>) -> (StatusCode, Val
         .unwrap();
     assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
     let status = response.status();
-    let bytes = to_bytes(response.into_body(), 128 * 1024).await.unwrap();
+    // The test catalog is the largest of the responses read here.
+    let bytes = to_bytes(response.into_body(), 8 * 1024 * 1024)
+        .await
+        .unwrap();
     (status, serde_json::from_slice(&bytes).unwrap())
 }
 
@@ -323,14 +366,25 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
     sqlx::query(
         "WITH runs AS (
              INSERT INTO checks (workspace_id, id, title, description, repository, checked_at, status, rule)
-             SELECT $1, id, id, 'Fixture', 'fixture/api', '2026-02-01', status::check_status, 'Fixture'
+             SELECT $1, id, id, 'Fixture', 'fixture/api', now(), status::check_status, 'Fixture'
              FROM (VALUES ('run-a', 'failed'), ('run-b', 'passed')) AS data(id, status)
              RETURNING workspace_id, id
          )
          INSERT INTO connector_check_records (workspace_id, check_id, provider, rule_id,
              rule_version, target_id, target_name, coverage, coverage_reasons, record)
-         SELECT workspace_id, id, 'github', 'fixture', '1', 'target', 'Target', 'complete', '{}', '{}'
+         SELECT workspace_id, id, 'aws', 'aws-s3-account-public-access-block', '1', 'target', 'Target', 'complete', '{}', '{}'
          FROM runs",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO program_controls (workspace_id, title, objective, scope, owner_member_id,
+             applicability, next_review_on, created_by_member_id, request_id, evidence_cadence,
+             automated_rule)
+         VALUES ($1, 'Tested control', 'Fixture', 'Fixture', 'operator', 'applicable', '2027-03-01',
+                 'operator', 'tested-control', 'continuous_automated', 'aws-s3-account-public-access-block@1')",
     )
     .bind(&workspace)
     .execute(&pool)
@@ -356,6 +410,114 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
         assert_eq!(current["checks"].as_array().unwrap().len(), 8);
         assert_eq!(totals["total"], current["checks"].as_array().unwrap().len());
         assert_eq!(totals["passed"], passed);
+
+        // Once a member disconnects its source, turns it off or removes its settings, or it is too
+        // old, a pass counts nowhere, for an auditor as for the operator; a failure stays.
+        sqlx::query(
+            "INSERT INTO review_grants (workspace_id, member_id, check_id)
+             VALUES ($1, 'ungranted', $2)",
+        )
+        .bind(&workspace)
+        .bind(winner)
+        .execute(&pool)
+        .await
+        .unwrap();
+        // The Tests page shows an auditor what an engagement of theirs selects.
+        crate::test_catalog::tests::select_for_reviewer(&pool, &workspace, "ungranted", winner)
+            .await;
+        let removals = "DELETE FROM connector_settings_removals WHERE workspace_id = $1";
+        for (lose, restore) in [
+            (
+                "INSERT INTO connector_inventory (workspace_id, provider, resources,
+                     updated_by_member_id, disconnected_by_member_id, disconnected_at)
+                 VALUES ($1, 'aws', '{account}', 'operator', 'operator', now())",
+                "DELETE FROM connector_inventory WHERE workspace_id = $1",
+            ),
+            (
+                "INSERT INTO connector_switches (workspace_id, provider, updated_by_member_id)
+                 VALUES ($1, 'aws', 'operator')",
+                "DELETE FROM connector_switches WHERE workspace_id = $1",
+            ),
+            // A run that ends after the removal read with settings that are gone.
+            (
+                "INSERT INTO connector_settings_removals
+                     (workspace_id, provider, removed_at, removed_by_member_id)
+                 VALUES ($1, 'aws', now() - interval '1 day', 'operator')",
+                removals,
+            ),
+            // Saving settings again does not bring back what the removed ones read.
+            (
+                "INSERT INTO connector_settings_removals
+                     (workspace_id, provider, removed_at, removed_by_member_id, restored_at)
+                 VALUES ($1, 'aws', now() - interval '1 day', 'operator', now())",
+                removals,
+            ),
+            (
+                "UPDATE checks SET checked_at = now() - interval '9 days'
+                 WHERE workspace_id = $1 AND id LIKE 'run-_'",
+                "UPDATE checks SET checked_at = now() WHERE workspace_id = $1 AND id LIKE 'run-_'",
+            ),
+        ] {
+            let before = counted_everywhere(&app, &operator, &ungranted).await;
+            assert!(before.iter().all(|(_, count)| *count > 0), "{before:?}");
+            sqlx::query(lose)
+                .bind(&workspace)
+                .execute(&pool)
+                .await
+                .unwrap();
+            let after = counted_everywhere(&app, &operator, &ungranted).await;
+            let lost = i64::from(winner == "run-b");
+            for ((reader, count), (_, left)) in before.iter().zip(&after) {
+                assert_eq!(*left, count - lost, "{reader} after {lose}");
+            }
+            sqlx::query(restore)
+                .bind(&workspace)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+
+        // Connecting or turning on again does not bring old passes back: it may be another account.
+        let before = counted_everywhere(&app, &operator, &ungranted).await;
+        let (scope, aws) = (Scope::Workspace(&workspace), Provider::Aws);
+        for reconnects in [true, false] {
+            if reconnects {
+                sqlx::query(
+                    "INSERT INTO connector_inventory (workspace_id, provider, resources,
+                         updated_by_member_id, disconnected_by_member_id, disconnected_at)
+                     VALUES ($1, 'aws', '{account}', 'operator', 'operator', now())",
+                )
+                .bind(&workspace)
+                .execute(&pool)
+                .await
+                .unwrap();
+                let mut tx = pool.begin().await.unwrap();
+                set_connected(&mut tx, &workspace, aws, true, "operator")
+                    .await
+                    .unwrap();
+                tx.commit().await.unwrap();
+            } else {
+                for on in [false, true] {
+                    let mut tx = pool.begin().await.unwrap();
+                    assert!(switch(&mut tx, scope, aws, on, "operator").await.unwrap());
+                    tx.commit().await.unwrap();
+                }
+            }
+            let after = counted_everywhere(&app, &operator, &ungranted).await;
+            let lost = i64::from(winner == "run-b");
+            for ((reader, count), (_, left)) in before.iter().zip(&after) {
+                assert_eq!(*left, count - lost, "{reader}, reconnects: {reconnects}");
+            }
+            for table in ["connector_settings_removals", "connector_inventory"] {
+                sqlx::query(sqlx::AssertSqlSafe(format!(
+                    "DELETE FROM {table} WHERE workspace_id = $1"
+                )))
+                .bind(&workspace)
+                .execute(&pool)
+                .await
+                .unwrap();
+            }
+        }
     }
 
     let finding = json!({"unit":"consoleUser","failing":1,"total":2,"itemLabels":["alex"]});

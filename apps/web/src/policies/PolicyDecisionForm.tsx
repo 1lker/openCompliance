@@ -22,6 +22,8 @@ type Errors = { decision?: string; reason?: string; effectiveFrom?: string; next
 const DISMISS_CONFIRM_CODES = new Set([
   "effective_date_before_scheduled_revision",
   "invalid_request",
+  "revision_already_reviewed",
+  "revision_changed",
 ]);
 
 export function PolicyReviewForm({ revision, busy, error, errorCode, refusal, onSave, onCancel, memberId }: DecisionProps & {

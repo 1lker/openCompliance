@@ -1686,6 +1686,7 @@
   "testSettingNotSet": "paramètre de test non défini",
   "overlappingTestSettings": "chevauchement des paramètres de test",
   "noPeopleRoster": "aucune liste du personnel d’un système RH",
+  "notStated": "la source n’a pas fourni assez d’informations pour conclure",
   "selfReported": "Autodéclaration",
   "subject": "Objet",
   "selfReportedThroughTheAPIToken": "Autodéclaration via le jeton d’API",

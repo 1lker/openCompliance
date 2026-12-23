@@ -806,6 +806,27 @@ async fn private_sources_and_deny_rules_do_not_fail_and_the_sources_are_a_parame
         ),
         Outcome::Failed
     );
+
+    // A group without its rule list is undecided; one that lists no rules passes.
+    for (rules_stated, expected) in [
+        (false, Outcome::InsufficientEvidence),
+        (true, Outcome::Passed),
+    ] {
+        let mut group = nsg(json!([]));
+        if !rules_stated {
+            let properties = group["properties"].as_object_mut().unwrap();
+            properties.remove("securityRules");
+        }
+        recorded.list(NSGS, collect::NETWORK_API, json!([group]));
+        let found = results(&recorded, parameters()).await;
+        for rule in [
+            rules::NSG_NO_RDP,
+            rules::NSG_NO_SSH,
+            rules::critical::NSG_NO_ALL_PORTS,
+        ] {
+            assert_eq!(outcome(&found, rule), expected, "{}", rule.id);
+        }
+    }
 }
 
 #[tokio::test]

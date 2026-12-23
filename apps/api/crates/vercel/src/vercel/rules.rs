@@ -212,7 +212,7 @@ pub const CATALOG: [CatalogRule; 10] = [
             checks: "Reads team metadata and every page of team members, counts confirmed members with the OWNER role, and compares the count against the operator's allowed range.",
             passes_when: "The team is on Pro or Enterprise, the full member list was read, Allowed team Owners is set, and the confirmed OWNER count is within the configured minimum and maximum inclusive.",
             fails_when: "The confirmed OWNER count is below the configured minimum or above the configured maximum.",
-            insufficient_when: "The team is on the Hobby plan, Allowed team Owners is not set, team metadata or member pagination could not be read in full, or a permission was denied.",
+            insufficient_when: "The team is on the Hobby plan, Allowed team Owners is not set, team metadata or member pagination could not be read in full, Vercel did not state whether an Owner's membership is confirmed, or a permission was denied.",
             ..RuleVersion::BASE
         }],
     },
@@ -779,7 +779,8 @@ pub struct TeamMember {
     pub username: Option<String>,
     pub name: Option<String>,
     pub role: String,
-    pub confirmed: bool,
+    /// `None` when Vercel left the field out, so the membership may or may not be in force.
+    pub confirmed: Option<bool>,
     pub membership_source: Option<String>,
 }
 
@@ -1427,12 +1428,19 @@ struct OwnerCountInputs {
     readable: bool,
     plan_supported: bool,
     owner_count: u32,
+    /// Owners whose membership Vercel stated neither as confirmed nor as pending.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    undecided_owners: u32,
+}
+
+fn is_zero(count: &u32) -> bool {
+    *count == 0
 }
 
 impl OwnerCountInputs {
     fn consistent(&self) -> bool {
         if !self.readable || !self.plan_supported {
-            self.owner_count == 0
+            self.owner_count == 0 && self.undecided_owners == 0
         } else {
             true
         }
@@ -1445,7 +1453,9 @@ impl OwnerCountInputs {
         let Some((min, max)) = settings.range(OWNER_COUNT_RANGE.key) else {
             return ContractOutcome::InsufficientEvidence;
         };
-        if (u32::from(min)..=u32::from(max)).contains(&self.owner_count) {
+        if self.owner_count <= u32::from(max) && self.undecided_owners > 0 {
+            ContractOutcome::InsufficientEvidence
+        } else if (u32::from(min)..=u32::from(max)).contains(&self.owner_count) {
             ContractOutcome::Passed
         } else {
             ContractOutcome::Failed
@@ -1514,6 +1524,7 @@ fn eval_team_owner_count(
             readable: true,
             plan_supported: false,
             owner_count: 0,
+            undecided_owners: 0,
         };
         return CheckResult::new(
             ctx.collection(
@@ -1576,9 +1587,14 @@ fn eval_team_owner_count(
         .with_judged(serde_json::to_value(judged).unwrap_or_default())
         .with_settings(settings.clone());
     }
+    let undecided: Vec<&TeamMember> = members
+        .iter()
+        .copied()
+        .filter(|member| member.confirmed.is_none() && member.role.eq_ignore_ascii_case("OWNER"))
+        .collect();
     let confirmed: Vec<&TeamMember> = members
         .into_iter()
-        .filter(|member| member.confirmed)
+        .filter(|member| member.confirmed == Some(true))
         .collect();
     let owners: Vec<&TeamMember> = confirmed
         .iter()
@@ -1590,6 +1606,7 @@ fn eval_team_owner_count(
         readable: true,
         plan_supported: true,
         owner_count,
+        undecided_owners: u32::try_from(undecided.len()).unwrap_or(u32::MAX),
     };
     let outcome = judged.outcome(settings);
     let mut base = vec![ctx.observation(
@@ -1603,6 +1620,18 @@ fn eval_team_owner_count(
         SOURCE,
     )];
     let mut coverage = Coverage::complete();
+    if !undecided.is_empty() {
+        coverage = coverage.and(true, CoverageReason::NotStated);
+        base.push(ctx.observation(
+            "evidence-gap-owner-confirmation",
+            "Evidence gap",
+            format!(
+                "Vercel did not state whether {} OWNER member(s) have a confirmed membership, so they could not be counted.",
+                undecided.len()
+            ),
+            SOURCE,
+        ));
+    }
     if settings.range(OWNER_COUNT_RANGE.key).is_none() {
         coverage = coverage.and(true, CoverageReason::SettingNotSet);
         base.push(ctx.observation(

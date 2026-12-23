@@ -111,6 +111,7 @@
     "replaceError": "Could not replace the fix. Try again.",
     "recordError": "Could not record the fix. Try again.",
     "verifiedClosed": "Fix verified. The task is closed.",
+    "fixChanged": "The fix was replaced after you opened this task. Nothing was recorded. Check the new fix, then decide again.",
     "verifyError": "Could not verify the fix. Try again.",
     "sentBack": "Fix sent back. The task returned to its assignee.",
     "sendBackError": "Could not send the fix back. Try again.",
@@ -225,6 +226,7 @@
     "gapOverlap": "Resolve the overlapping settings and run the test again.",
     "gapConfirm": "Confirm the administrator roster and review any differences before retrying.",
     "gapRoster": "Connect an HR system that supplies the people roster, then sync it.",
+    "gapNotStated": "The connection works, but the answer left out something this test needs. The check’s record shows what was missing.",
     "gapLicense": "Check whether the connected account’s plan includes access to the required data.",
     "gapReconnect": "Reconnect the source with valid credentials and run the test again.",
     "gapScope": "Check the selected resources and authorize the connector to read them.",
@@ -548,6 +550,7 @@
     "overlappingSettings": "Test settings overlap",
     "connectHr": "Connect an HR system",
     "noPeopleRoster": "No people roster from an HR system",
+    "notStated": "The source didn’t state enough to decide",
     "connect": "Connect {{provider}}",
     "version": "Version {{version}}",
     "onRequest": "On request",
@@ -559,6 +562,9 @@
     "unsharedAwsAccounts": "AWS accounts not shared with you",
     "disconnected": "{{provider}} is not connected",
     "disconnectedSince": "Since <date/>",
+    "noCurrentResult": "No current result",
+    "resultNoLongerCounts": "{{provider}} is not connected, so the last result no longer counts.",
+    "resultLapsed": "The last result is too old, or was read before {{provider}} was set up again, so it no longer counts.",
     "sharedEvidence": "Shared evidence",
     "openSettings": "Open test settings",
     "range": "{{min}} to {{max}}",
@@ -1282,7 +1288,8 @@
       "closedOnTime": "It was closed within its deadline.",
       "closedLate": "It was closed after its deadline.",
       "stepFixDue": "Fix due"
-    }
+    },
+    "noReferences": "No references are recorded for this vulnerability."
   },
   "changes": {
     "hoursRule": "Enter a positive whole number of hours (1 or more).",

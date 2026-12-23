@@ -5,16 +5,17 @@ use axum::{
     extract::{Path, State, rejection::JsonRejection},
     http::{HeaderMap, StatusCode},
 };
-use chrono::NaiveDate;
+use chrono::{DateTime, NaiveDate, Utc};
 use open_compliance_connectors::vulnerability_primitives::{closure_timeliness, format_human_date};
 use sqlx::{FromRow, PgConnection};
 
 use super::{
     constants::{EVIDENCE_NOTE_MAX, EVIDENCE_REFERENCE_MAX},
     store::{
-        Reader, bind_session, check_history_replay, due_soon_days, load_detail, load_vulnerability,
-        lock_vulnerability, materialize_expired_acceptance_if_needed, record_event, record_history,
-        request_digest, require_evidence_document, today_utc,
+        LockedVulnerability, Reader, bind_session, check_history_replay, due_soon_days,
+        load_detail, load_vulnerability, lock_vulnerability,
+        materialize_expired_acceptance_if_needed, record_event, record_history, request_digest,
+        require_evidence_document, today_utc,
     },
     types::{
         AcceptanceDecisionKind, DecideFalsePositive, DecideVulnerabilityAcceptance,
@@ -35,6 +36,19 @@ use crate::{
     valid_id,
     validation::positive_id,
 };
+
+/// Refuses a decision that names no version of the vulnerability, or one that a scan or a colleague has changed since.
+fn require_version_read(
+    locked: &LockedVulnerability,
+    expected_updated_at: Option<DateTime<Utc>>,
+) -> Result<(), AppError> {
+    let read =
+        expected_updated_at.ok_or_else(|| invalid_code(ErrorCode::ExpectedUpdatedAtRequired))?;
+    if read != locked.updated_at {
+        return Err(conflict(ErrorCode::RevisionChanged));
+    }
+    Ok(())
+}
 
 async fn title(
     connection: &mut PgConnection,
@@ -601,6 +615,7 @@ pub async fn decide_acceptance(
     if target.expires_on < today {
         return Err(conflict(ErrorCode::AcceptanceLapsed));
     }
+    require_version_read(&locked, input.expected_updated_at)?;
     materialize_expired_acceptance_if_needed(&mut tx, &member, &mut locked, today).await?;
     if locked.status != "open" && locked.status != "in_progress" {
         return Err(conflict(ErrorCode::VulnerabilityNotOpen));
@@ -907,6 +922,7 @@ pub async fn decide_false_positive(
         return Err(conflict(ErrorCode::FalsePositiveAlreadyDecided));
     }
     let today = today_utc(&mut tx).await?;
+    require_version_read(&locked, input.expected_updated_at)?;
     materialize_expired_acceptance_if_needed(&mut tx, &member, &mut locked, today).await?;
     if locked.status != "open" && locked.status != "in_progress" {
         return Err(conflict(ErrorCode::VulnerabilityNotOpen));

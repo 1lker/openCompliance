@@ -26,7 +26,9 @@ use super::{
     },
 };
 use crate::{
-    connector_contract::{CoverageReason, Provider, health::HealthState, portable},
+    connector_contract::{
+        CoverageReason, Outcome as ContractOutcome, Provider, health::HealthState, portable,
+    },
     hr_roster::{Person, Recorded, Roster, Status},
 };
 
@@ -209,6 +211,43 @@ async fn passing_pro_account_passes_all_ten_checks_replays_offline_and_never_wri
 
     // Offline portable check export + verify_judged for all 10 rules.
     verify_all_portable(&collected.receipt.inputs);
+
+    // A member returned without a status is neither absent nor active, and a zone returned
+    // without one stays in the checks, because only active zones are asked for.
+    let mut unstated = collected.receipt.inputs.clone();
+    let mut member = unstated.members[0].clone();
+    member.id = "mem-cleo".into();
+    member.status = String::new();
+    member.email = Some("cleo@northwind.example".into());
+    member.user_email = None;
+    member.two_factor_enabled = Some(false);
+    unstated.members.push(member);
+    unstated.zones[0].zone.status = String::new();
+    unstated.zones[0].ssl.as_mut().unwrap().value = Some("full".into());
+    verify_all_portable(&unstated);
+    for check in rules::results(WORKSPACE, &unstated) {
+        let id = check.collection().rule.id;
+        let expected = if [
+            ADMINS_2FA.id,
+            ALL_MEMBERS_2FA.id,
+            SUPER_ADMIN_COUNT.id,
+            LEAVERS_REMOVED.id,
+        ]
+        .contains(&id)
+        {
+            assert_eq!(
+                check.collection().coverage.reasons(),
+                &[CoverageReason::NotStated],
+                "{id}"
+            );
+            ContractOutcome::InsufficientEvidence
+        } else if id == rules::SSL_MODE_FULL_STRICT.id {
+            ContractOutcome::Failed
+        } else {
+            ContractOutcome::Passed
+        };
+        assert_eq!(check.outcome(), expected, "{id}");
+    }
 
     // Resource scope must follow the complete evaluation, including inherited admins.
     let mut inputs = collected.receipt.inputs.clone();

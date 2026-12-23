@@ -630,6 +630,10 @@ async fn participant_can_request_and_submit_but_cannot_approve_implement_import_
     )
     .await;
     let part_change = format!("{CHANGES}/{part_id}");
+    let proposed_id = proposed.body["vulnerability"]["acceptance"]["id"]
+        .as_str()
+        .unwrap();
+    let decision = format!("{}/acceptances/{proposed_id}/decision", vulnerabilities[0]);
     for (register, rows, readable, hidden) in [
         (
             CHANGES,
@@ -703,6 +707,116 @@ async fn participant_can_request_and_submit_but_cannot_approve_implement_import_
             );
         }
     }
+
+    // The vulnerability changes after the approver and a second operator read it: a decision that names no
+    // version, or the one from before the change, is refused.
+    let false_positive = send(
+        &app,
+        Method::POST,
+        &format!("{}/false-positive", vulnerabilities[1]),
+        Auth::Session(&operator),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "op", "requestId": "propose-fp",
+            "reason": "The affected module is not installed.",
+        })),
+    )
+    .await;
+    assert!(
+        false_positive.status.is_success(),
+        "{}",
+        false_positive.text
+    );
+    let false_positive_id = false_positive.body["vulnerability"]["falsePositiveProposal"]["id"]
+        .as_str()
+        .unwrap();
+    let confirmation = format!(
+        "{}/false-positive/{false_positive_id}/decision",
+        vulnerabilities[1]
+    );
+    for (vulnerability, read, path, member, cookie, choice) in [
+        (
+            &vulnerabilities[0],
+            &proposed,
+            &decision,
+            "approver",
+            &approver,
+            "approved",
+        ),
+        (
+            &vulnerabilities[1],
+            &false_positive,
+            &confirmation,
+            "op",
+            &operator,
+            "confirmed",
+        ),
+    ] {
+        let raised = send(
+            &app,
+            Method::POST,
+            vulnerability,
+            Auth::Session(&operator),
+            Some(json!({
+                "workspaceId": workspace, "memberId": "op", "requestId": format!("raise-{member}"),
+                "title": "Now exploited", "ownerMemberId": "op",
+                "severityScale": "qualitative", "status": "open",
+            })),
+        )
+        .await;
+        assert_eq!(raised.status, StatusCode::OK, "{}", raised.text);
+        for (version, status, code) in [
+            (
+                Value::Null,
+                StatusCode::BAD_REQUEST,
+                "expected_updated_at_required",
+            ),
+            (
+                read.body["vulnerability"]["updatedAt"].clone(),
+                StatusCode::CONFLICT,
+                "revision_changed",
+            ),
+        ] {
+            let refused = send(
+                &app,
+                Method::POST,
+                path,
+                Auth::Session(cookie),
+                Some(json!({
+                    "workspaceId": workspace, "memberId": member, "requestId": format!("stale-{member}"),
+                    "decision": choice, "reason": "Read an older version.", "expectedUpdatedAt": version,
+                })),
+            )
+            .await;
+            assert_eq!(
+                (refused.status, refused.error()),
+                (status, code),
+                "{}",
+                refused.text
+            );
+        }
+    }
+    let current = send(
+        &app,
+        Method::GET,
+        &vulnerabilities[0],
+        Auth::Session(&approver),
+        None,
+    )
+    .await;
+    let accepted = send(
+        &app,
+        Method::POST,
+        &decision,
+        Auth::Session(&approver),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "approver", "requestId": "accept-1",
+            "decision": "approved", "reason": "Read the newer version.",
+            "expectedUpdatedAt": current.body["vulnerability"]["updatedAt"],
+        })),
+    )
+    .await;
+    assert_eq!(accepted.status, StatusCode::OK, "{}", accepted.text);
+    assert_eq!(accepted.body["vulnerability"]["status"], "accepted");
 
     // The approver decides the participant's submitted change, and still reads it afterwards.
     let approved = send(
