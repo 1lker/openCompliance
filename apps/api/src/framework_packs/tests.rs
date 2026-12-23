@@ -224,9 +224,9 @@ async fn framework_packs_activate_map_import_and_refuse_other_roles() {
         .collect();
     assert_eq!(annex.len(), 93);
     assert!(annex.iter().all(|item| item["state"] == "no_control"));
-    assert_eq!(view["counts"], json!({"noControl":100,"mapped":0}));
+    assert_eq!(view["counts"], json!({"noControl":118,"mapped":0}));
     // The catalogue counts requirements, not sections, so it agrees with the gap view.
-    assert_eq!(view["pack"]["requirementCount"], 100);
+    assert_eq!(view["pack"]["requirementCount"], 118);
     assert!(view.to_string().find('%').is_none());
     assert_eq!(
         view["unmappedCitations"],
@@ -291,7 +291,7 @@ async fn framework_packs_activate_map_import_and_refuse_other_roles() {
         mapped_requirement["controls"][0]["ownerMemberId"],
         "operator"
     );
-    assert_eq!(view["counts"], json!({"noControl":99,"mapped":1}));
+    assert_eq!(view["counts"], json!({"noControl":117,"mapped":1}));
     assert_eq!(view["unmappedCitations"], json!([]));
     // The list a Frameworks page shows carries the gap view's `mapped` as the pack's coverage count, and
     // a second control on the same requirement does not count it twice.

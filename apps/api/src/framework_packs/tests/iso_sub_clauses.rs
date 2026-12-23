@@ -77,7 +77,7 @@ pub(super) async fn seed(pool: &PgPool) -> Controls {
     .unwrap();
 
     let mut controls = [0; 2];
-    for (index, clause) in ["4", "8"].into_iter().enumerate() {
+    for (index, clause) in ["4", "10"].into_iter().enumerate() {
         controls[index] = sqlx::query_scalar(
             "INSERT INTO program_controls
                 (workspace_id, title, objective, scope, owner_member_id, applicability,
@@ -172,8 +172,8 @@ pub(super) async fn check(app: &axum::Router, operator: &str, [starter, own]: Co
             .collect()
     };
     assert_eq!(holders(starter), ["4.1", "4.2", "4.3"]);
-    assert_eq!(holders(own), ["8"]);
-    assert_eq!(requirement(&view, "8")["state"], "section");
+    assert_eq!(holders(own), ["10"]);
+    assert_eq!(requirement(&view, "10")["state"], "section");
 
     // The control left on the clause counts for none of its sub-clauses today, but both clauses
     // stay met on the closed audit's last day.
@@ -198,7 +198,7 @@ pub(super) async fn check(app: &axum::Router, operator: &str, [starter, own]: Co
     }
 
     let (status, removed) =
-        delete_call(app, &format!("{ISO}/mappings/8/{own}"), Some(operator)).await;
+        delete_call(app, &format!("{ISO}/mappings/10/{own}"), Some(operator)).await;
     assert_eq!(status, StatusCode::OK, "{removed}");
     let restore = |request: &str, clause: &str| {
         json!({
@@ -207,7 +207,8 @@ pub(super) async fn check(app: &axum::Router, operator: &str, [starter, own]: Co
         })
     };
     let mappings = format!("{ISO}/mappings");
-    let (status, restored) = call(app, &mappings, Some(operator), Some(restore("undo", "8"))).await;
+    let (status, restored) =
+        call(app, &mappings, Some(operator), Some(restore("undo", "10"))).await;
     assert_eq!(status, StatusCode::CREATED, "{restored}");
     let (status, refused) = call(app, &mappings, Some(operator), Some(restore("new", "9"))).await;
     assert_eq!(
