@@ -318,7 +318,7 @@
     "ownerError": "Impossibile cambiare il responsabile.",
     "noControls": "Nessun controllo indica questo test",
     "useControlOwner": "Usa il responsabile del controllo",
-    "rosterSetup": "Collegare un sistema HR in Connettori, caricare i record di selezione o formazione ed eseguire le verifiche people-joins.",
+    "rosterSetup": "Collegare un sistema HR in Connettori, caricare i record di selezione o formazione ed eseguire le verifiche di abbinamento delle persone.",
     "pullRequest": "Pull request #{{number}}",
     "testUnavailable": "Test non disponibile",
     "accessChanged": "L’accesso all’area di lavoro è cambiato mentre la pagina era aperta.",
@@ -548,7 +548,7 @@
     "notInUse": "La funzionalità letta da questo test non è in uso nella fonte",
     "tooEarly": "È troppo presto per decidere",
     "contradictory": "La risposta della fonte si contraddice",
-    "connect": "Collega {{provider}}",
+    "connect": "Connetti {{provider}}",
     "version": "Versione {{version}}",
     "onRequest": "Su richiesta",
     "byOperator": "Quando un operatore lo esegue",
@@ -770,6 +770,7 @@
     "groupItems": "Elementi di {{group}}"
   },
   "assignment": {
+    "noEligibleMatch": "Nessuno con l’autorizzazione necessaria corrisponde a questo nome",
     "noOwner": "Nessun responsabile",
     "updated": "{{label}} aggiornato.",
     "changed": "Il record è cambiato dall’apertura.",

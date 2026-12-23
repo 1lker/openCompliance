@@ -1387,7 +1387,71 @@ async fn a_review_is_signed_off_only_when_complete_and_then_never_changes() {
     .await;
     assert_eq!(sqlstate(refused), "55000");
 
+    a_held_overdue_notice_does_not_stop_the_next(&fixture).await;
     connected_identities_cannot_decide_or_complete_their_own_access().await;
+}
+
+/// The notice of the first of two overdue reviews cannot be stored while another session holds its
+/// key: the second review is announced all the same, and the next sweep announces the first.
+async fn a_held_overdue_notice_does_not_stop_the_next(fixture: &Fixture) {
+    let mut reviews = Vec::new();
+    for request in ["held", "next"] {
+        let detail = fixture.start_members(request).await;
+        reviews.push(detail["review"]["id"].as_str().unwrap().to_owned());
+    }
+    sqlx::query(
+        "UPDATE access_reviews SET due_on = (statement_timestamp() AT TIME ZONE 'UTC')::date - 1
+         WHERE workspace_id = $1 AND id::text = ANY($2)",
+    )
+    .bind(&fixture.workspace)
+    .bind(&reviews)
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
+    let announced = async || -> Vec<String> {
+        sqlx::query_scalar(
+            "SELECT target_id FROM notification_events
+             WHERE workspace_id = $1 AND event_kind = 'access_review_overdue' AND target_id = ANY($2)
+             ORDER BY id",
+        )
+        .bind(&fixture.workspace)
+        .bind(&reviews)
+        .fetch_all(&fixture.pool)
+        .await
+        .unwrap()
+    };
+
+    let mut holder = fixture.pool.begin().await.unwrap();
+    sqlx::query(
+        "INSERT INTO notification_events (workspace_id, event_kind, category, dedupe_key,
+             target_kind, target_id, target_title, link_path, recipient_scope)
+         VALUES ($1, 'access_review_overdue', 'due_reminders', 'access_review_overdue:' || $2,
+             'access_review', $2, 'Held', '/access-reviews', '{\"kind\":\"members\",\"ids\":[\"dana\"]}')",
+    )
+    .bind(&fixture.workspace)
+    .bind(&reviews[0])
+    .execute(&mut *holder)
+    .await
+    .unwrap();
+    // The sweep gives up on the held key after a second instead of the suite's lock timeout.
+    let impatient = fixture
+        .pool
+        .connect_options()
+        .as_ref()
+        .clone()
+        .options([("lock_timeout", "1s")]);
+    let impatient = PgPool::connect_with(impatient).await.unwrap();
+    super::work::sweep_overdue(&impatient, Some(&fixture.workspace))
+        .await
+        .unwrap();
+    impatient.close().await;
+    holder.rollback().await.unwrap();
+    assert_eq!(announced().await, reviews[1..]);
+
+    super::work::sweep_overdue(&fixture.pool, Some(&fixture.workspace))
+        .await
+        .unwrap();
+    assert_eq!(announced().await, [reviews[1].clone(), reviews[0].clone()]);
 }
 
 #[tokio::test]

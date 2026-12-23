@@ -5,13 +5,16 @@ import { ProgressBar } from "@astryxdesign/core/ProgressBar";
 import { useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
+import { isScopeFailure } from "../framework-packs/useFrameworkPacks";
 import { trainingsQuery } from "../people-register/queries";
 import { peopleHref } from "../people-register/route";
 import { workspaceHref } from "../routes/paths";
 import { HomeCard, MeterLine, MeterList } from "../ui/layout";
 import { reachesSection } from "../workspace-session/capabilities";
 import { isRoleRestricted } from "../workspace-session/selectors";
+import { useProfileStep } from "./HomeSetupChecklist";
 import { setupChecklistQuery } from "./setupChecklist";
+import { openPhase, phaseSteps } from "./setupPhases";
 
 const t = i18n.getFixedT(null, "shell-home");
 
@@ -23,26 +26,46 @@ function countOf(done: number, total: number) {
   return t("home.share", { done: formatCount(done), total: formatCount(total) });
 }
 
+/**
+ * A people step of the setup checklist, with whether the checklist above shows its count now: Home says a figure once,
+ * so it stays here whenever the checklist does not list the step: it is complete, or its compact view shows another
+ * phase or leaves the finished step out.
+ */
+function usePeopleStep(access: WorkspaceAccess, key: "policies_acknowledged" | "training_completed") {
+  const byStage = useRouterState({ select: (state) => state.location.hash === "setup-stages" });
+  const isRead = access.workspaceId !== "demo" && reachesSection(access, "setupChecklist");
+  const checklist = useQuery({ ...setupChecklistQuery(access), enabled: isRead });
+  const profile = useProfileStep(access, isRead);
+  const steps = checklist.data?.stages.flatMap((stage) => stage.steps) ?? [];
+  const step = steps.find((entry) => entry.key === key);
+  const counted = step && step.state !== "not_available" ? step : undefined;
+  const phase = openPhase(
+    (other) => steps.some((entry) => entry.key === other && entry.state === "to_do"),
+    Boolean(profile.step?.action),
+  );
+  const isListed = byStage || (counted?.state === "to_do" && phase !== undefined && phaseSteps(phase).includes(key));
+  return {
+    step: counted,
+    // A failed refresh keeps the checklist's last figures on the page; only a refused read takes them away.
+    isInChecklist: Boolean(counted) && !isScopeFailure(checklist.error) && !checklist.data?.complete && isListed,
+  };
+}
+
 /** Acknowledgements recorded, out of those assigned for a policy revision in force, as the setup checklist counts them. */
 function useAcknowledgements(access: WorkspaceAccess) {
-  const byStage = useRouterState({ select: (state) => state.location.hash === "setup-stages" });
-  const checklist = useQuery({
-    ...setupChecklistQuery(access),
-    enabled: access.workspaceId !== "demo" && reachesSection(access, "setupChecklist"),
-  });
-  const step = checklist.data?.stages.flatMap((stage) => stage.steps).find((entry) => entry.key === "policies_acknowledged");
-  if (!step || step.state === "not_available") return undefined;
-  // Keep the figure here when the checklist is complete or its completed row is outside the compact view.
-  if (!checklist.isError && !checklist.data?.complete && (step.state !== "done" || byStage)) return undefined;
+  const { step, isInChecklist } = usePeopleStep(access, "policies_acknowledged");
+  if (!step || isInChecklist) return undefined;
   return step.counts.reduce((sum, count) => ({ done: sum.done + count.done, total: sum.total + count.total }), { done: 0, total: 0 });
 }
 
 /** Completions out of the people each training is assigned to, excluded people left out. */
 function useTrainingCompletion(access: WorkspaceAccess) {
+  const { isInChecklist } = usePeopleStep(access, "training_completed");
   const trainings = useQuery({
     ...trainingsQuery(access),
     enabled: access.workspaceId !== "demo" && reachesSection(access, "frameworkCounts") && !isRoleRestricted(access, "people"),
   });
+  if (isInChecklist) return undefined;
   return trainings.data?.trainings.reduce((sum, training) => ({
     done: sum.done + training.counts.complete,
     total: sum.total + training.counts.assigned - training.counts.excluded,

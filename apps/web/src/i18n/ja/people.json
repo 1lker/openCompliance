@@ -179,10 +179,8 @@
     "withdrawItem": "{{name}}の確認記録は残りますが集計から外れます。項目は未完了に戻ります。",
     "withdrawRemoval": "{{name}}の確認記録は残りますが集計から外れます。解除は未完了に戻ります。",
     "auditSample": "監査サンプル",
-    "chooseASmallerFile": "サイズ制限内のファイルを選択するか、添付を外してください。",
     "proof": "証拠",
     "proofHint": "システムの管理コンソールのスクリーンショットまたはエクスポートファイル（上限{{size}}）。機密の証拠文書として保存されます。",
-    "proofOptional": "証拠（任意）",
     "proofRefused": "このファイルの種類またはサイズは許可されていません。別のファイルを選択してください。",
     "proofTitle": "退職手続きの証拠：{{person}}、{{item}}",
     "proofTooLarge": "ファイルが{{size}}を超えています。"
@@ -328,6 +326,7 @@
     "ownChecklist": "自分のチェックリストは外せません。別の人に依頼してください。",
     "dismissReason": "理由",
     "dismissReasonExample": "数年前に入社、誤って追加",
+    "reasonNeeded": "理由を入力してください。",
     "trackOffHint": "未完了の項目は終了します。該当するチェックリストには、あなたが外したことが表示されます。"
   },
   "managerDialog": {
@@ -711,7 +710,7 @@
     "couldNotLoadTrainings": "研修を読み込めませんでした。",
     "newTraining": "新規研修",
     "emptyTitle": "研修はまだありません",
-    "emptyTrainings": "研修をリンク、動画、ファイルとして追加し、全員またはグループに割り当てます。各人が「自分の作業」から受講して修了します。",
+    "emptyTrainings": "組み込みの研修を選ぶか、テキスト、リンク、動画、ファイルを追加し、個人、グループ、または全員に割り当てます。対象者は「自分の作業」で修了します。",
     "couldNotRefreshTrainings": "研修を更新できませんでした。",
     "trainings": "研修"
   },
@@ -763,10 +762,8 @@
     "archiveHint": "受講の依頼をすべて取り下げ、「自分の作業」から削除します。修了記録は残ります。",
     "archiveTraining": "研修をアーカイブ",
     "proof": "証明書類",
-    "proofOptional": "証明書類（任意）",
     "proofHint": "修了証または研修ツールからエクスポートしたファイル（最大{{size}}）。機密の証拠文書として保存されます。",
     "proofTooLarge": "ファイルが{{size}}を超えています。",
-    "chooseASmallerFile": "より小さいファイルを選択してください。",
     "proofRefused": "このファイルの種類またはサイズは許可されていません。別のファイルを選択してください。",
     "proofTitle": "研修修了：{{person}}、{{title}}",
     "activity": "アクティビティ",
@@ -1218,6 +1215,7 @@
     "worksHereHint": "休職中の人などです。アカウントが変わったらもう一度確認します。",
     "notAPerson": "この会社の人ではない",
     "notAPersonHint": "共有メールボックス、サービスアカウント、ゲストなどです。一覧には含めません。",
+    "chooseAnswer": "回答を選択してください。",
     "lastDay": "最終日",
     "lastDayEach": "それぞれの最終日は、すでに記録されている日、またはアカウントが停止または削除された日になります。",
     "reviewAccounts": "アカウントを確認",

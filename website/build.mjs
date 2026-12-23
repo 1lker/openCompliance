@@ -8,7 +8,6 @@ import { buildDocs } from "./lib/docs.mjs";
 import { site } from "./site.config.mjs";
 import { markup } from "./lib/html.mjs";
 import { absolute, layout } from "./lib/layout.mjs";
-import { markFiles } from "./lib/marks.mjs";
 
 const root = dirname(fileURLToPath(import.meta.url));
 const dist = join(root, "dist");
@@ -40,9 +39,6 @@ rmSync(dist, { recursive: true, force: true });
 mkdirSync(join(dist, "assets"), { recursive: true });
 cpSync(join(root, "assets", "fonts"), join(dist, "assets", "fonts"), { recursive: true });
 cpSync(join(root, "assets", "images"), join(dist, "assets", "images"), { recursive: true });
-for (const file of markFiles) {
-  cpSync(join(root, "../apps/web/src/ui/marks/assets", file), join(dist, "assets", "marks", file));
-}
 cpSync(join(root, "public"), dist, { recursive: true });
 
 const css = hashed("site.css", "theme.css");

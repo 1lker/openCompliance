@@ -600,8 +600,8 @@ fn bound_to_session(workspace_id: &str, member_id: &str, member: &Member) -> Res
     Ok(())
 }
 
-/// How a member's role reads in the frozen list.
-fn role_label(role: Role, presets: &[Preset]) -> String {
+/// How a member's role reads in the frozen list and in the Activity export.
+pub fn role_label(role: Role, presets: &[Preset]) -> String {
     match role {
         Role::Operator => presets
             .iter()

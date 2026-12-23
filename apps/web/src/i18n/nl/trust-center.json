@@ -129,10 +129,10 @@
     "invalid": "Voer een hostnaam in, zoals trust.example.com.",
     "edit": "Eigen domein bewerken",
     "add": "Eigen domein toevoegen",
-    "hint": "Publiceer na het opslaan de getoonde DNS-records en controleer ze daarna.",
+    "hint": "Publiceer na het opslaan de getoonde DNS-records en controleer ze daarna. De server haalt vervolgens zelf het HTTPS-certificaat op en toont de pagina op dat adres.",
     "save": "Domein opslaan",
     "name": "Domein",
-    "example": "Een subdomein dat je beheert, zoals trust.example.com. Laat het veld leeg om het te verwijderen.",
+    "example": "Elk adres op een domein dat je beheert, zoals trust.example.com of security.example.com. Laat het veld leeg om het te verwijderen.",
     "title": "Eigen domein",
     "create": "Domein toevoegen",
     "served": "hier gehost",
@@ -190,6 +190,11 @@
     "in_progress": "In uitvoering"
   },
   "document": {
+    "column": {
+      "access": "Toegang",
+      "published": "Gepubliceerd",
+      "downloads": "Downloads"
+    },
     "edit": "Gepubliceerd document bewerken",
     "subtitle": "{{title}} · Versie {{version}}",
     "title": "Openbare titel",
@@ -263,11 +268,9 @@
     "reload": "Laad de bewijsdocumenten opnieuw om er een te kiezen.",
     "upload": "Upload een bewijsdocument voordat je iets publiceert in het Trust Center.",
     "searchAgain": "Doorzoek de bewijsdocumenten opnieuw om er een te kiezen.",
-    "choose": "Kies een bewijsdocument voordat je publiceert.",
     "waitVersions": "Wacht tot de documentversies zijn geladen.",
     "reloadVersions": "Laad de documentversies opnieuw voordat je publiceert.",
     "noVersions": "Dit document heeft geen geüploade versies om te publiceren.",
-    "selectVersion": "Kies een versie voordat je publiceert.",
     "select": "Kies een bewijsdocument.",
     "versionRequired": "Kies een versie.",
     "action": "Document publiceren",

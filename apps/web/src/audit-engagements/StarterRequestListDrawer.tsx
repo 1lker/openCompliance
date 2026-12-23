@@ -23,6 +23,7 @@ import {
   type ReadyRequest,
 } from "./requestsTransport";
 import type { AuditEngagement } from "./types";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 function kindLabels(): Record<ReadyRequest["kind"], string> {
   return {
@@ -120,6 +121,7 @@ export function StarterRequestListDrawer({ access, engagement, existingKeys, isO
   }
 
   const alreadyAdded = (list.data?.requests.length ?? 0) - offered.length;
+  const { showMissing, missingStatus } = useMissingInput(list.data && offered.length > 0 && chosen.length === 0 ? ["requests", auditT("selectAtLeastOneRequest")] : null, isOpen);
   const content = failure ? (
     <PageFailure kind="load" title={auditT("theStarterListCouldNotBeLoaded")}
       onRetry={() => void (lists.isError ? lists.refetch() : list.refetch())} />
@@ -153,7 +155,7 @@ export function StarterRequestListDrawer({ access, engagement, existingKeys, isO
             <Button label={auditT("clear")} variant="ghost" isDisabled={busy || chosen.length === 0}
               onClick={() => setSelected([])} />
           </InlineRow>
-          <CheckboxList label={auditT("nameRequests", { name: list.data.name })} isLabelHidden isDisabled={busy}
+          <CheckboxList label={auditT("nameRequests", { name: list.data.name })} status={missingStatus("requests")} isLabelHidden isDisabled={busy}
             value={chosen} onChange={(value) => { setSelected(value); setError(""); }}>
             {offered.map((request) => (
               <CheckboxListItem key={request.key} value={request.key} align="first-line"
@@ -188,7 +190,7 @@ export function StarterRequestListDrawer({ access, engagement, existingKeys, isO
       isSubmitting={busy}
       isSubmitDisabled={!list.data}
       isDirty={selected !== null}
-      disabledReason={list.data && offered.length > 0 && chosen.length === 0 ? auditT("selectAtLeastOneRequest") : undefined}
+      onMissing={showMissing}
       error={error || undefined}
     >
       {content}

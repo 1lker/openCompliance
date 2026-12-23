@@ -548,7 +548,7 @@
     "notInUse": "このテストが読み取る機能は取得元で使われていません",
     "tooEarly": "判定するにはまだ早すぎます",
     "contradictory": "取得元の回答に矛盾があります",
-    "connect": "{{provider}}を接続",
+    "connect": "{{provider}}に接続",
     "version": "バージョン{{version}}",
     "onRequest": "リクエスト時",
     "byOperator": "運用担当者の実行時",
@@ -758,6 +758,7 @@
     "groupItems": "{{group}}の項目"
   },
   "assignment": {
+    "noEligibleMatch": "必要な権限を持つ人の中に、この名前に一致する人はいません",
     "noOwner": "責任者なし",
     "updated": "{{label}}を更新しました。",
     "changed": "開いた後に記録が変更されました。",

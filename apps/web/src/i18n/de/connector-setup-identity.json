@@ -12,13 +12,13 @@
     "permissions": "Berechtigungen"
   },
   "googleWorkspace": {
-    "apis": "Aktivieren Sie im Google-Cloud-Projekt, in dem Sie den OAuth-Client anlegen, fünf APIs: Admin SDK, Cloud Identity, Chrome Policy, Chrome Management und Alert Center. Der Link aktiviert alle; oder ersetzen Sie PROJECT_ID und fügen Sie dies in Cloud Shell ein.",
+    "apis": "Aktivieren Sie im Google-Cloud-Projekt Ihrer Organisation die APIs Admin SDK, Cloud Identity, Chrome Policy und Chrome Management. Link und Befehl aktivieren auch die optionale Alert Center API, die ein separates Dienstkonto braucht. Ersetzen Sie in Cloud Shell zuerst PROJECT_ID.",
     "enableApis": "Die fünf APIs aktivieren",
-    "consentScreen": "Legen Sie in Google Auth Platform den Zustimmungsbildschirm mit der Zielgruppe Internal an. Fügen Sie unter Data Access diese neun schreibgeschützten Bereiche hinzu.",
+    "consentScreen": "Wählen Sie in Google Auth Platform > Branding bei entsprechender Aufforderung Get Started. Setzen Sie Audience auf Internal. Fügen Sie unter Data Access > Add or Remove Scopes diese neun schreibgeschützten Scopes hinzu.",
     "openAuthPlatform": "Google Auth Platform öffnen",
-    "client": "Erstellen Sie unter Clients einen Client vom Typ Web application. Tragen Sie die Weiterleitungsadresse aus dem Verbindungsformular als autorisierte Weiterleitungs-URI ein und kopieren Sie Client-ID und Secret.",
+    "client": "Öffnen Sie Clients > Create Client und wählen Sie Web application. Wählen Sie unter Authorized redirect URIs Add URI und fügen Sie die Weiterleitungsadresse aus dem Verbindungsformular ein. Wählen Sie Create und kopieren Sie Client-ID und Secret sofort. Google zeigt das Secret nur einmal an.",
     "openClients": "Clients öffnen",
-    "customerId": "Öffnen Sie als Super Admin die Google Admin-Konsole, gehen Sie zu Kontoeinstellungen > Profil und kopieren Sie die Kundennummer, etwa C01234567.",
+    "customerId": "Öffnen Sie in der Google Admin-Konsole Account > Account settings > Profile und kopieren Sie die Customer ID, zum Beispiel C01234567. Sie brauchen die Berechtigung Domain settings.",
     "openAdminConsole": "Google Admin-Konsole öffnen",
     "connect": "Wählen Sie {{button}}, fügen Sie Kundennummer, Client-ID und Secret ein und speichern Sie. Wählen Sie dann erneut {{pageButton}} und erlauben Sie den Zugriff als Super Admin."
   },
@@ -28,51 +28,51 @@
     "secret": "Erstellen Sie unter Certificates & secrets einen geheimen Clientschlüssel und kopieren Sie sofort seinen Value, nicht seine ID: er wird nur einmal angezeigt. Oder laden Sie ein RSA-Zertifikat hoch und verwenden Sie dessen PEM mit dem privaten Schlüssel."
   },
   "entra": {
-    "register": "Wählen Sie unter App registrations New registration nur für diese Organisation. Kopieren Sie unter Overview die Anwendungs-ID (Client) und die Verzeichnis-ID (Mandant).",
-    "permissions": "Fügen Sie unter API permissions diese Microsoft-Graph-Anwendungsberechtigungen hinzu. Die Anleitung nennt weitere, die die übrigen Prüfungen freischalten.",
-    "connect": "Wählen Sie {{button}}, tragen Sie die Werte ein und speichern Sie. Führen Sie es dann aus und bestätigen oder schließen Sie jeden Administrator aus."
+    "register": "Öffnen Sie im Microsoft Entra Admin Center Entra ID > App registrations > New registration. Geben Sie der App einen Namen, wählen Sie Single tenant only für Ihren Mandanten und dann Register. Kopieren Sie unter Overview die Application (client) ID und die Directory (tenant) ID.",
+    "permissions": "Wählen Sie API permissions > Add a permission > Microsoft Graph > Application permissions. Wählen Sie diese für die MFA der Administratoren. Fügen Sie für andere Prüfungen nur die Berechtigungen hinzu, die die Anleitung dafür nennt. Wählen Sie Add permissions.",
+    "connect": "Wählen Sie {{button}}. Geben Sie Mandanten-ID und Client-ID sowie entweder den Wert des Geheimnisses oder das PEM-Zertifikat mit seinem privaten RSA-Schlüssel ein. Speichern Sie, führen Sie die Prüfung aus und bestätigen Sie jeden Administrator oder schließen Sie ihn aus."
   },
   "intune": {
-    "register": "Wählen Sie unter App registrations New registration nur für diese Organisation. Kopieren Sie unter Overview die Anwendungs-ID (Client) und die Verzeichnis-ID (Mandant).",
-    "permissions": "Fügen Sie unter API permissions diese zwei Microsoft-Graph-Anwendungsberechtigungen hinzu.",
+    "register": "Verwenden Sie einen Mandanten mit aktiver Intune-Lizenz und ein Konto, das Apps registrieren kann. Öffnen Sie Entra ID > App registrations > New registration, geben Sie der App einen Namen, wählen Sie Single tenant only für Ihren Mandanten und dann Register. Kopieren Sie unter Overview die Application (client) ID und die Directory (tenant) ID.",
+    "permissions": "Wählen Sie API permissions > Add a permission > Microsoft Graph > Application permissions. Wählen Sie die beiden folgenden Berechtigungen und dann Add permissions.",
     "connect": "Wählen Sie {{button}}, tragen Sie die Werte ein und speichern Sie."
   },
   "defender": {
-    "register": "Registrieren Sie unter App registrations eine eigene App nur für diese Organisation. Kopieren Sie unter Overview die Anwendungs-ID (Client) und die Verzeichnis-ID (Mandant).",
-    "permissions": "Fügen Sie unter API permissions diese Anwendungsberechtigungen hinzu. WindowsDefenderATP finden Sie unter APIs my organization uses. Machine.Read.All ist Pflicht; jede weitere schaltet eine Prüfung frei.",
+    "register": "Verwenden Sie ein Konto, das Apps registrieren kann. Öffnen Sie Entra ID > App registrations > New registration, geben Sie einer separaten App einen Namen, wählen Sie Single tenant only für Ihren Mandanten und dann Register. Kopieren Sie unter Overview die Application (client) ID und die Directory (tenant) ID.",
+    "permissions": "Wählen Sie API permissions > Add a permission > APIs my organization uses > WindowsDefenderATP > Application permissions. Wählen Sie Machine.Read.All für Geräte und Scans und zusätzlich Vulnerability.Read.All für Schwachstellenprüfungen. Wählen Sie Add permissions. Wiederholen Sie das unter Microsoft Graph > Application permissions für Warnungen und Vorfälle aus Defender XDR. Fügen Sie ThreatHunting.Read.All nur für optionale erweiterte Suchabfragen (Advanced Hunting) hinzu.",
     "connect": "Wählen Sie {{button}}, tragen Sie die Werte ein und speichern Sie."
   },
   "okta": {
-    "app": "Gehen Sie als Super-Administrator in der Okta Admin Console zu Applications > Create App Integration und wählen Sie API Services. Kopieren Sie die Client ID.",
-    "key": "Stellen Sie Client authentication auf Public key / Private key, fügen Sie mit Generate new key einen Schlüssel hinzu und kopieren Sie ihn als PEM: Okta zeigt ihn nur einmal. Deaktivieren Sie die DPoP-Anforderung.",
+    "app": "Öffnen Sie als Super Admin in der Okta Admin Console Applications and Resources > Applications > Create App Integration. Außerhalb des Integrator Free Plan wählen Sie Classic experience. Wählen Sie API Services und dann Next, geben Sie der App einen Namen und wählen Sie Save. Kopieren Sie unter General die Client ID.",
+    "key": "Wählen Sie unter General bei Client Credentials Edit > Public key/Private key. Behalten Sie Save keys in Okta bei. Wählen Sie Add key > Generate new key > PEM. Kopieren Sie den privaten Schlüssel sofort. Okta zeigt ihn nur einmal an. Wählen Sie Done, dann Save, und bestätigen Sie. Deaktivieren Sie die DPoP-Anforderung, falls sie aktiviert ist.",
     "scopes": "Gewähren Sie unter Okta API Scopes diese vier. Fügen Sie okta.logStreams.read für die Log-Streaming-Prüfung hinzu.",
-    "roles": "Weisen Sie unter Admin roles Read-only Administrator und eine eigene Rolle mit View roles, resources, and admin assignments zu.",
+    "roles": "Weisen Sie unter Admin Roles > Edit assignments Read-only Administrator und eine benutzerdefinierte Rolle mit View roles, resources, and admin assignments zu. Wählen Sie Save Changes.",
     "connect": "Wählen Sie {{button}}, geben Sie Ihre Okta-Adresse ohne -admin, die Client-ID und den PEM-Schlüssel ein und speichern Sie. Führen Sie es dann aus und bestätigen oder schließen Sie jeden Administrator aus."
   },
   "auth0": {
-    "app": "Gehen Sie im Auth0-Dashboard zu Applications > Create Application und wählen Sie Machine to Machine Applications.",
+    "app": "Öffnen Sie im Auth0 Dashboard Applications > Applications > Create Application. Geben Sie der App einen Namen, wählen Sie Machine to Machine Applications und dann Create.",
     "openDashboard": "Auth0-Dashboard öffnen",
-    "scopes": "Autorisieren Sie sie für die Auth0 Management API mit nur diesen zwei Berechtigungen.",
-    "values": "Kopieren Sie auf dem Tab Settings der Anwendung Domain, Client ID und Client Secret. Verwenden Sie die eigene Domain des Mandanten, keine benutzerdefinierte Domain.",
+    "scopes": "Wählen Sie Auth0 Management API. Wählen Sie unter Permissions nur die beiden folgenden Scopes und dann Authorize.",
+    "values": "Kopieren Sie auf dem Tab Settings der Anwendung Domain und Client ID. Wählen Sie Reveal Client Secret und kopieren Sie Client Secret. Geben Sie die Domain des Mandanten ohne https:// und ohne Pfad ein.",
     "connect": "Wählen Sie {{button}}, tragen Sie die Werte ein und speichern Sie."
   },
   "jumpcloud": {
-    "admin": "Gehen Sie im JumpCloud Admin Portal zu Settings > Administrators und fügen Sie einen Administrator mit der Rolle Read Only und aktiviertem Enable API access hinzu.",
+    "admin": "Bitten Sie einen Administrator with Billing, im JumpCloud Admin Portal Settings > Administrators > + Admin > As New zu öffnen. Wählen Sie unter Permissions Read Only und aktivieren Sie Enable API access.",
     "openAdminPortal": "JumpCloud Admin Portal öffnen",
-    "key": "Melden Sie sich als dieser Administrator an, öffnen Sie unten links das Kontomenü > My API Key und erzeugen Sie einen Schlüssel. Er beginnt mit jca_ und läuft standardmäßig nach 90 Tagen ab.",
+    "key": "Melden Sie sich als der neue Administrator an. Wählen Sie im Kontomenü unten links My API Key > Generate New API Key. Kopieren Sie den Schlüssel (jca_…) und notieren Sie sein Ablaufdatum. Standardmäßig ist er 90 Tage gültig.",
     "connect": "Wählen Sie {{button}}, fügen Sie den Schlüssel ein, setzen Sie Region auf eu oder in, wenn Ihre Organisation in der EU oder in Indien ist, und speichern Sie.",
     "finish": "Wählen Sie auf dieser Seite noch einmal {{pageButton}}. Ein mandantenübergreifender Administrator wählt dort die Organisation."
   },
   "onepassword": {
-    "app": "Gehen Sie in 1Password Business oder Enterprise zu Integrations > Directory > OAuth Application, wählen Sie Client credentials und geben Sie nur View users und View audit events.",
+    "app": "Sie brauchen die Berechtigung, Integrationen in 1Password Business oder Enterprise zu verwalten. Die Users API unterstützt keine automatische Bereitstellung. Öffnen Sie Integrations und dann Directory, falls Sie bereits Integrationen haben. Wählen Sie OAuth Application > Client credentials > Next.",
     "openAdminConsole": "1Password öffnen",
-    "values": "Kopieren Sie Client-ID und Secret (das Secret wird nur einmal angezeigt) und notieren Sie Ihre 26-stellige Account ID und die API-Adresse Ihrer Region.",
+    "values": "Geben Sie der Anwendung einen Namen, wählen Sie nur View users und View audit events und dann Next. Kopieren Sie Client-ID und Secret (wird nur einmal angezeigt). Notieren Sie Ihre 26-stellige Account ID und die API-Adresse Ihrer Region.",
     "connect": "Wählen Sie {{button}}, tragen Sie die Werte ein und speichern Sie."
   },
   "tailscale": {
-    "tailnet": "Kopieren Sie in der Tailscale-Adminkonsole unter Settings > General den Tailnet-Namen, etwa example.com.",
+    "tailnet": "Öffnen Sie in der Tailscale-Adminkonsole Settings > General und kopieren Sie die Tailnet ID. Verwenden Sie die ID, nicht den Anzeigenamen oder die Legacy ID.",
     "openGeneral": "Settings > General öffnen",
-    "credential": "Wählen Sie unter Settings > Trust credentials Credential > OAuth, wählen Sie nur Devices: Core mit Read und erzeugen Sie es. Kopieren Sie Client-ID und Secret: das Secret wird nur einmal angezeigt.",
+    "credential": "Öffnen Sie als Owner, Admin oder IT admin Settings > Trust credentials und wählen Sie Credential > OAuth. Wählen Sie nur Devices: Core mit Read und dann Generate credential. Kopieren Sie Client-ID und Secret. Das Secret wird nur einmal angezeigt.",
     "openTrustCredentials": "Trust credentials öffnen",
     "connect": "Wählen Sie {{button}}, tragen Sie die Werte ein und speichern Sie."
   }

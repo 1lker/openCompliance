@@ -623,7 +623,7 @@
       "label": "rótulo não vazio sem caracteres de controle"
     },
     "openConnector": "Abrir conector",
-    "notNeeded": "Não exigidos pelos seus frameworks",
+    "notNeeded": "Não exigidos pelos seus referenciais",
     "notCounted": "Não conta",
     "reason": "Motivo",
     "result": "Resultado",
@@ -770,6 +770,7 @@
     "groupItems": "Itens de {{group}}"
   },
   "assignment": {
+    "noEligibleMatch": "Ninguém com a permissão necessária corresponde a esse nome",
     "noOwner": "Sem responsável",
     "updated": "Atualização de {{label}} concluída.",
     "changed": "O registro mudou desde que você o abriu.",

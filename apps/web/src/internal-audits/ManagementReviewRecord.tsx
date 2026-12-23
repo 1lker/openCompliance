@@ -56,7 +56,6 @@ import { reachesSection } from "../workspace-session/capabilities";
 import { engagementBackLink } from "./EngagementBackLink";
 import { ManagementReviewRevisionItem } from "./RevisionHistoryEntries";
 import {
-  governanceHref,
   internalAuditHref,
   managementReviewHref,
   nonconformityHref,
@@ -328,7 +327,6 @@ export default function ManagementReviewRecord({
 
   const crumbs = (
     <Breadcrumbs label={t("managementReviewNavigation")}>
-      <BreadcrumbItem href={governanceHref({ section: "audits" })}>{t("internalAudits")}</BreadcrumbItem>
       <BreadcrumbItem
         href={listHref}
         onClick={(event) => {

@@ -167,7 +167,6 @@ function ReasonDialog({ isOpen, engagementId, title, description, submitLabel, b
         : currentEnd && !isOpenEnded(currentEnd) && endsOn <= currentEnd
           ? auditT("chooseADayAfterCurrentEnd", { currentEnd: formatDate(currentEnd) })
           : "";
-  const disabledReason = endError || reasonError || undefined;
 
   function submit() {
     setSubmitted(true);
@@ -183,7 +182,6 @@ function ReasonDialog({ isOpen, engagementId, title, description, submitLabel, b
       onSubmit={submit}
       submitLabel={submitLabel}
       isSubmitting={busy}
-      disabledReason={disabledReason}
       error={error || undefined}
       returnFocusFallbackRef={returnFocusFallbackRef}
     >
@@ -316,7 +314,7 @@ export function EngagementCommandDialogs({ access, open, engagement, reviewers, 
         busy={busy} error={open === "extend" ? error : ""} returnFocusFallbackRef={menuTriggerRef}
         onSubmit={onExtend} onClose={onClose} />
       <ReasonDialog isOpen={open === "reopen"} engagementId={engagement.id} title={auditT("reopenTitle", { title: engagement.title })} submitLabel={auditT("reopen")} withEndDate={false}
-        description={auditT("selectionsAndDispositionsCanChangeAgainExtendAccessIf")}
+        description={`${auditT("selectionsAndDispositionsCanChangeAgainExtendAccessIf")} ${auditT("reviewersMayNeedANewLink")}`}
         busy={busy} error={open === "reopen" ? error : ""} returnFocusFallbackRef={menuTriggerRef}
         onSubmit={onReopen} onClose={onClose} />
       <ConfirmDialog

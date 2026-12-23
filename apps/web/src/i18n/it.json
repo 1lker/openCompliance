@@ -1,11 +1,11 @@
 {
   "impact": {
-    "title": "Valutazioni d’impatto sui trasferimenti",
+    "title": "Cronologia delle decisioni sui trasferimenti",
     "new": "Nuova TIA",
     "form": "Nuova valutazione d’impatto sul trasferimento",
     "save": "Registra decisione",
     "saved": "Valutazione del trasferimento registrata.",
-    "empty": "Nessun trasferimento al di fuori del SEE valutato.",
+    "empty": "Nessuna decisione registrata per trasferimenti al di fuori del SEE.",
     "destination": "Destinazione fuori dal SEE",
     "choose": "Scegli una destinazione",
     "description": "Dati e finalità",
@@ -67,6 +67,8 @@
     "passwordLoadError": "Impossibile caricare i metodi di accesso.",
     "passwordLoading": "Caricamento dei metodi di accesso",
     "setPassword": "Imposta password",
+    "setPasswordNotice": "Impostare una password prima di uscire",
+    "setPasswordNoticeDetail": "Il link usato per accedere funziona una sola volta: senza password ne serve uno nuovo per rientrare.",
     "replacePassword": "Imposta una nuova password",
     "replaceEffect": "La password dimenticata smette di funzionare, insieme all’app di autenticazione e ai codici di recupero. Le altre sessioni vengono disconnesse.",
     "changePassword": "Modifica password",
@@ -156,7 +158,7 @@
   },
   "setupCheck": {
     "result": "Verifiche del server e dei connettori",
-    "coverage": "L’elenco raggruppa le verifiche del server per connettore. Per Slack, Domini email e People joins non è prevista la verifica della configurazione del server. Prowler figura qui perché le importazioni richiedono un’area di lavoro."
+    "coverage": "L’elenco raggruppa le verifiche del server per connettore. Per Slack, Domini email e Abbinamento delle persone non è prevista la verifica della configurazione del server. Prowler figura qui perché le importazioni richiedono un’area di lavoro."
   },
   "headings": {
     "overview": "Accedi a Open Compliance",
@@ -246,7 +248,7 @@
     "snowflake": "Accedi per visualizzare Snowflake",
     "tenable-vm": "Accedi per visualizzare Tenable VM",
     "qualys-vmdr": "Accedi per visualizzare Qualys VMDR",
-    "people-joins": "Accedi per visualizzare People joins",
+    "people-joins": "Accedi per visualizzare Abbinamento delle persone",
     "setup-check": "Accedi per aprire le impostazioni dell’area di lavoro",
     "migrations": "Accedi per importare dati",
     "connectors": "Accedi per gestire i connettori",
@@ -281,6 +283,9 @@
     "link": "Accedi con un link",
     "filled": "Il link è già inserito. Accedere per continuare. Dopo l’accesso il link non sarà più valido.",
     "paste": "Aprire il link di invito o di accesso inviato dall’amministratore oppure incollarlo qui.",
+    "onlyAdministrator": "Se non ci sono altri amministratori, ottenere un codice eseguendo <command/> sul server.",
+    "codeCommand": "docker compose exec app open-compliance-api sign-in-code",
+    "hostCodeCommand": "sudo opencompliance sign-in-code",
     "code": "Link o codice di accesso",
     "blocked": "Incollare il link di accesso per continuare.",
     "submit": "Accedi",

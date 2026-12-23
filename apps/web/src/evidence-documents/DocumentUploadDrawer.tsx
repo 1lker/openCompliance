@@ -241,7 +241,6 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
         || ownerMemberId !== access.memberId
         || selectedControlIds.length > 0
       }
-      disabledReason={submitted && missing ? missing : undefined}
       error={error ?? (pinAction.error || undefined)}
     >
       <FormSection title={t("evidence.document")}>

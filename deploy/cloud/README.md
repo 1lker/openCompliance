@@ -198,10 +198,13 @@ reads its install values only once, on its first start.
   copy of the repository to the commit the image was built from, and restarts.
   `sudo opencompliance update 1.3.0` moves to another release.
 - An update may skip releases: the new version applies every database migration since the server's
-  own in one start. 0.1.0 to `main` (89 migrations) took about a minute with its backup; see the
+  own in one start. A large database can take minutes: the command waits up to 30. 0.1.0 to `main`
+  (89 migrations) took about a minute with its backup; see the
   [recovery drill](../../docs/recovery-drill.md).
 - With `auto_update` on, the server does the same every Sunday at about 04:00 UTC. It is off by
   default, so the server never changes on its own.
+- After an update has started, it removes the Open Compliance images that earlier updates replaced, except
+  the last one, so they do not fill the disk. A failed update removes nothing.
 - `sudo opencompliance update --verify` first checks, with `gh attestation verify`, that the image was
   built by this repository's Image workflow, and changes nothing when it was not. It installs the GitHub
   CLI from cli.github.com on first use. `OC_VERIFY_IMAGE='true'` in `deploy.env` checks every update,

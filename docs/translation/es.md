@@ -82,6 +82,8 @@ check. Only the independent auditor can issue an audit opinion.
 | data protection impact assessment (DPIA) | evaluación de impacto relativa a la protección de datos (EIPD) |
 | supervisory authority | autoridad de control |
 | retention period | plazo de conservación |
+| people joins | vínculos de personas |
+| email domains | dominios de correo |
 | access review | revisión de accesos |
 | sign-off | visto bueno |
 | onboarding (workspace) | configuración inicial |

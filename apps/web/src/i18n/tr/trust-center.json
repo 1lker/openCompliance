@@ -190,6 +190,11 @@
     "in_progress": "Devam ediyor"
   },
   "document": {
+    "column": {
+      "access": "Erişim",
+      "published": "Yayımlandı",
+      "downloads": "İndirmeler"
+    },
     "edit": "Yayımlanan belgeyi düzenle",
     "subtitle": "{{title}} · Sürüm {{version}}",
     "title": "Herkese açık başlık",
@@ -263,11 +268,9 @@
     "reload": "Belge seçmek için Kanıtlar bölümündeki belgeleri yeniden yüklemeyi deneyin.",
     "upload": "Güven Merkezi’nde yayımlamadan önce bir kanıt belgesi yükleyin.",
     "searchAgain": "Belge seçmek için Kanıtlar bölümündeki belgelerde tekrar arama yapın.",
-    "choose": "Yayımlamadan önce bir kanıt belgesi seçin.",
     "waitVersions": "Belge sürümlerinin yüklenmesini bekleyin.",
     "reloadVersions": "Yayımlamadan önce belge sürümlerini yeniden yüklemeyi deneyin.",
     "noVersions": "Bu belgenin yayımlanabilecek bir sürümü yüklenmemiş.",
-    "selectVersion": "Yayımlamadan önce bir sürüm seçin.",
     "select": "Bir kanıt belgesi seçin.",
     "versionRequired": "Bir sürüm seçin.",
     "action": "Belge yayımla",
@@ -342,7 +345,7 @@
     "list": "Güven Merkezi belgeleri"
   },
   "ready": {
-    "publish": "Trust Center’ı yayımla",
+    "publish": "Güven Merkezi’ni yayımla",
     "summary": "Başlığın altında bir özet",
     "addSummary": "Özet ekle",
     "document": "Yayımlanmış bir belge",

@@ -21,7 +21,7 @@ import {
   type ActivityQueryFilters,
   type ActivityRecordType,
 } from "./filters";
-import { ActivityScopeError, listActivity, type ActivityEvent } from "./transport";
+import { ActivityScopeError, listActivity, readActivityEvent, type ActivityEvent } from "./transport";
 import { STALE_TIME } from "../shared/queryTiming";
 
 export type ActivityPageData = {
@@ -42,6 +42,7 @@ export const activityKeys = {
     before: string | null,
     filters: ActivityQueryFilters = DEFAULT_ACTIVITY_FILTERS,
   ) => [...activityKeys.all(access), activityFilterScopeKey(filters), before] as const,
+  event: (access: WorkspaceAccess, id: string | null) => [...activityKeys.all(access), "event", id] as const,
   actors: (access: WorkspaceAccess) => ["workspace-activity-actors", ...sessionScopeKey(access)] as const,
   record: (access: WorkspaceAccess, recordType: ActivityRecordType | null, recordId: string | null) =>
     ["workspace-activity-record", ...sessionScopeKey(access), recordType, recordId] as const,
@@ -149,6 +150,29 @@ export function useWorkspaceActivity(
     unavailable: outOfScope,
     retry,
   };
+}
+
+/**
+ * The event a link opens when the page of the list on screen does not hold it, so that the link keeps working once
+ * newer events have pushed it to a later page. `listed` is the event as the list holds it: it is kept here, so an open
+ * event stays open when the next read of the list no longer has it.
+ */
+export function useLinkedActivityEvent(
+  access: WorkspaceAccess,
+  id: string | null,
+  listed: ActivityEvent | undefined,
+  listRead: boolean,
+) {
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    if (listed !== undefined) queryClient.setQueryData(activityKeys.event(access, listed.id), listed);
+  }, [access, listed, queryClient]);
+  return useQuery({
+    queryKey: activityKeys.event(access, id),
+    queryFn: ({ signal }) => readActivityEvent(access, id!, withRequestTimeout(signal)),
+    enabled: id !== null && listed === undefined && listRead,
+    staleTime: STALE_TIME.standard,
+  });
 }
 
 /**
