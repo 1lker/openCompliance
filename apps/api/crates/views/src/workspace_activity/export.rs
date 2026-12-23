@@ -860,6 +860,7 @@ fn event_summary(event: &ActivityEvent) -> String {
                 TrustCenterDocumentChangedField::Summary => "summary",
                 TrustCenterDocumentChangedField::Version => "version",
                 TrustCenterDocumentChangedField::Access => "access",
+                TrustCenterDocumentChangedField::ValidUntil => "valid until",
             })
             .collect();
         if let Some(prev) = update.previous_document_version {
@@ -870,6 +871,16 @@ fn event_summary(event: &ActivityEvent) -> String {
         } else {
             parts.push(format!("Updated: {}", fields.join(", ")));
         }
+    }
+    if let Some(status) = &event.trust_center_unproven_status {
+        parts.push(format!(
+            "Visitors read about its frameworks: {}",
+            match status.as_str() {
+                "keep" => "still compliant, without a document",
+                "in_progress" => "in progress",
+                _ => "the name only",
+            }
+        ));
     }
     if let Some(ack) = &event.disclosure_acknowledgement {
         let confirmer = csv_person_name(&ack.confirmed_by.id, &ack.confirmed_by.display_name);

@@ -467,6 +467,11 @@ pub(crate) struct ActivityEvent {
     #[schema(required = false)]
     #[sqlx(json(nullable))]
     pub(crate) trust_center_document_update: Option<ActivityTrustCenterDocumentUpdate>,
+    /// What visitors read about the frameworks a withdrawn Trust Center document proved: still compliant (`keep`),
+    /// `in_progress`, or the name only (`unset`). Absent when it proved none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) trust_center_unproven_status: Option<String>,
     /// True when this server could not read the details recorded with the event, for example a value a newer
     /// version wrote. The event then carries only its kind, time, people and control.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -507,12 +512,14 @@ pub(crate) enum TrustCenterDocumentChangedField {
     Summary,
     Version,
     Access,
+    ValidUntil,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ActivityTrustCenterDocumentUpdate {
-    /// Which fields changed in the in-place update (`title`, `summary`, `version`, or `access`).
+    /// Which fields changed in the in-place update (`title`, `summary`, `version`, `access` or
+    /// `valid_until`).
     pub(crate) changed_fields: Vec<TrustCenterDocumentChangedField>,
     /// The previously published evidence document version when `version` changed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -753,6 +760,7 @@ impl ActivityEvent {
             scope_first_day_reason: None,
             disclosure_acknowledgement: None,
             trust_center_document_update: None,
+            trust_center_unproven_status: None,
             details_unreadable: false,
         }
     }
@@ -1112,7 +1120,8 @@ fn select_prefix() -> String {
                 scope_correction.in_scope_from,
                 scope_correction.reason AS scope_first_day_reason,
                 {disclosure_acknowledgement},
-                {trust_center_document_update}
+                {trust_center_document_update},
+                a.trust_center_unproven_status
          FROM access_events a
          LEFT JOIN policy_distribution_recipients receipt
            ON (receipt.workspace_id,receipt.id)=(a.workspace_id,a.policy_recipient_id)

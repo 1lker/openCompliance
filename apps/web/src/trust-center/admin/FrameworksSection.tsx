@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Text } from "@astryxdesign/core/Text";
+import { formatDate } from "../../ui/format";
 import { DividerRows, EmptyState as SearchEmpty, FilterBar, InlineFact, InlineFacts, ItemLines } from "../../ui/layout";
 import { Mark } from "../../ui/marks/Mark";
 import { Region } from "../../ui/Region";
@@ -29,7 +30,8 @@ export default function FrameworksSection({
   onEdit: () => void;
 }) {
   const { t } = useTranslation("trust-center");
-  const titleOf = (id: string | null) => documents.find((doc) => doc.id === id && doc.status === "published")?.publicTitle;
+  const proofOf = (id: string | null) => documents.find((doc) => doc.id === id && doc.status === "published");
+  const titleOf = (id: string | null) => proofOf(id)?.publicTitle;
   const search = useListSearch(t("searchFrameworks"));
   const visible = groupTrustFrameworks(frameworks).filter((group) =>
     search.matches(group.name, ...group.parts, titleOf(group.certificateId)));
@@ -53,7 +55,13 @@ export default function FrameworksSection({
       ) : (
         <DividerRows as="ul" aria-label={t("framework.active")}>
           {visible.map((framework) => {
-            const certificate = titleOf(framework.certificateId);
+            // One ended proof takes "Compliant" from the whole framework, also when another part's proof still holds.
+            const ended = frameworks
+              .filter((part) => framework.packIds.includes(part.packId) && part.status === "compliant")
+              .map((part) => proofOf(part.certificateId))
+              .find((part) => part?.expired);
+            const proof = ended ?? proofOf(framework.certificateId);
+            const certificate = proof?.publicTitle;
             const parts = framework.parts.length > 0 ? framework.parts.join(", ") : undefined;
             return (
               <Mark key={framework.key} kind="framework" id={framework.mark} size="lg">
@@ -64,6 +72,11 @@ export default function FrameworksSection({
                       {parts && <InlineFact>{parts}</InlineFact>}
                       {framework.status && <InlineFact><FrameworkStatusText state={framework.status} /></InlineFact>}
                       {certificate && <InlineFact><bdi>{certificate}</bdi></InlineFact>}
+                      {framework.status === "compliant" && ended?.validUntil && (
+                        <InlineFact>
+                          <StatusMark form="attention" label={t("framework.proofExpired", { date: formatDate(ended.validUntil) })} />
+                        </InlineFact>
+                      )}
                       {framework.status === "compliant" && !certificate && (
                         <InlineFact><StatusMark form="attention" label={t("framework.noProof")} /></InlineFact>
                       )}
