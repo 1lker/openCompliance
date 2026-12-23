@@ -684,6 +684,7 @@ pub(super) const TOOLS: &[WriteTool] = &[
             optional("csf_function", "csfFunction", CSF_FUNCTION),
             required("description", "description", Text(TEXT_MAX)),
             required("detected_at", "detectedAt", Line(LINE_MAX)),
+            required("expected_updated_at", "expectedUpdatedAt", Line(LINE_MAX)),
             required("is_exercise", "isExercise", Flag),
             required("kind", "kind", INCIDENT_KIND),
             optional(
@@ -1312,6 +1313,7 @@ pub(super) const EXTENDED: &[WriteTool] = &[
         arguments: &[
             optional("requester_details", "requesterDetails", REQUESTER_DETAILS),
             path("data_subject_request_id"),
+            required("expected_updated_at", "expectedUpdatedAt", Line(LINE_MAX)),
             optional(
                 "affected_system_ids",
                 "affectedSystemIds",

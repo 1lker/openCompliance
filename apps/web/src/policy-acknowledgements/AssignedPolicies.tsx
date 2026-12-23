@@ -37,6 +37,8 @@ import { PageSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { LifecycleText } from "../ui/status/LifecycleText";
+import { MarkdownText } from "../ui/forms/MarkdownEditorPreview";
+import { withoutTitleHeading } from "../ui/forms/markdownSource";
 import { WrittenText } from "../ui/WrittenText";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
@@ -178,9 +180,7 @@ function AssignmentDetail({
         ]}
       />
 
-      <WrittenText as="p" dir="auto">
-        {policy.content}
-      </WrittenText>
+      <MarkdownText text={withoutTitleHeading(policy.content, policy.title)} />
 
       {model.error && <Banner role="alert" status="error" title={model.error} />}
 

@@ -13,6 +13,17 @@
     "back": "Kayıt reddedildiği için geri dönemezsiniz. Tekrar denemek için “{{submit}}”, paneli kapatmak için “{{cancel}}” düğmesini kullanın.",
     "saving": "Kaydet"
   },
+  "savedChanges": {
+    "title": "Siz açtıktan sonra bu kayıt değişti",
+    "keepBoth": "Henüz bir şey kaydedilmedi. Değişiklikleriniz duruyor ve aşağıdaki yeni değerler artık formda. İkisini de korumak için yeniden kaydedin.",
+    "replaces": "Henüz bir şey kaydedilmedi. Değişiklikleriniz duruyor. Yeniden kaydederseniz ilk sıradaki yeni değerlerin yerine sizinkiler geçer.",
+    "alsoYours": "Bunları siz de değiştirdiniz",
+    "updated": "Bu formda güncellendi",
+    "savedValue": "Kayıtlı değer",
+    "yourValue": "Sizinki",
+    "inField": "Aşağıdaki alandaki seçiminiz",
+    "lastChangedBy": "Son değiştiren"
+  },
   "nav": {
     "operator": "Operatör",
     "reviewer": "Denetçi",
