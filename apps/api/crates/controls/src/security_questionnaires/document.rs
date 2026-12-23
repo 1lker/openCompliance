@@ -552,7 +552,8 @@ impl<'n> Document<'n> {
         };
         let mut names = HashSet::new();
         let mut line = String::new();
-        let mut heading: Option<String> = None;
+        // The open headings and their levels, the closest one last.
+        let mut headings: Vec<(u32, String)> = Vec::new();
         let mut closing = Closing::default();
         // How many fields are open: a table of contents is one field over many paragraphs.
         let mut fields = 0_i32;
@@ -567,6 +568,9 @@ impl<'n> Document<'n> {
                     }
                     let level = source.heading(block.node);
                     closing.pass(&text, level);
+                    if let Some(level) = level {
+                        headings.retain(|(above, _)| *above < level);
+                    }
                     if asks(&text) {
                         let below = if closing.is_closed() {
                             Below::Unclear
@@ -576,10 +580,11 @@ impl<'n> Document<'n> {
                         document.questions.push(Written {
                             block: *block,
                             below,
-                            heading: heading.clone(),
+                            heading: headings.last().map(|(_, heading)| heading.clone()),
                         });
-                    } else if level.is_some() {
-                        heading = Some(shortened(&text));
+                    }
+                    if let Some(level) = level {
+                        headings.push((level, shortened(&text)));
                     }
                     line = text;
                 }
