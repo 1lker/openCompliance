@@ -16,7 +16,10 @@ use super::{
 use crate::{
     AppError, ErrorCode,
     errors::{self, conflict, invalid},
-    framework_packs::{Origin, families::family_of},
+    framework_packs::{
+        Origin,
+        families::{family_of, same_family_sql},
+    },
     limits::TITLE_MAX,
     validation::{parse_positive_id, single_line_text, valid_email},
     vendors::catalog::is_https_link,
@@ -668,7 +671,8 @@ pub(crate) async fn restate_unproven(
 /// Gives the parts of the frameworks that packs `proven` belong to the status `next`: the member gave one
 /// answer for the whole framework, so no part may keep "Compliant" with nothing behind it. A part that names
 /// another published document keeps its status, unless the withdrawn proof had `ended`. The page had then
-/// dropped "Compliant" for the framework, and the answer covers every part, also one "In progress".
+/// dropped "Compliant" for the framework, and the answer covers every part, also one "In progress". A part
+/// that is not active is on no page: with nothing behind it, its row goes, or it would bring the word back.
 async fn restate_families(
     connection: &mut PgConnection,
     workspace_id: &str,
@@ -676,6 +680,25 @@ async fn restate_families(
     next: Option<&str>,
     ended: bool,
 ) -> Result<(), AppError> {
+    let same_family = same_family_sql("own", "other");
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "DELETE FROM trust_center_frameworks stated
+         USING framework_packs own, framework_packs other
+         WHERE stated.workspace_id = $1 AND stated.status = 'compliant'
+           AND (own.workspace_id, own.id) = (stated.workspace_id, stated.pack_id)
+           AND other.workspace_id = $1 AND other.id = ANY($2) AND {same_family}
+           AND stated.pack_id NOT IN (SELECT p.id FROM {ACTIVE_FRAMEWORKS} WHERE p.workspace_id = $1)
+           AND NOT EXISTS (
+               SELECT 1 FROM trust_center_documents t
+               WHERE (t.workspace_id, t.id) = (stated.workspace_id, stated.certificate_publication_id)
+                 AND t.withdrawn_at IS NULL
+           )"
+    )))
+    .bind(workspace_id)
+    .bind(proven)
+    .execute(&mut *connection)
+    .await
+    .map_err(errors::database_input)?;
     let mut packs = framework_parts(&mut *connection, workspace_id, proven).await?;
     if !ended {
         packs = sqlx::query_scalar(

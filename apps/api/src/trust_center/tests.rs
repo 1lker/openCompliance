@@ -1680,18 +1680,24 @@ async fn update_published_document_preserves_publisher_and_post_idempotency_acro
         "{activity}"
     );
 
-    // Before its last day too, the answer covers a part that is compliant without a document.
+    // Before its last day too, the answer covers a part that is compliant without a document, also one
+    // that is switched off now and may come back.
     sqlx::query(
         "WITH renewed AS (
              UPDATE trust_center_documents
              SET withdrawn_at = NULL, withdrawn_by_member_id = NULL, valid_until = NULL
              WHERE workspace_id = $1 AND id = $2
+         ), dormant AS (
+             INSERT INTO framework_pack_activations
+                 (workspace_id, pack_id, active, recorded_by_member_id, request_id)
+             SELECT $1, id, false, 'priya', 'off-privacy' FROM framework_packs
+             WHERE workspace_id = $1 AND framework = 'aicpa-soc2-privacy'
          )
          INSERT INTO trust_center_frameworks
              (workspace_id, pack_id, status, certificate_publication_id)
          SELECT $1, id, 'compliant', CASE framework WHEN 'aicpa-soc2-security' THEN $2 END
          FROM framework_packs
-         WHERE workspace_id = $1 AND framework IN ('aicpa-soc2-security', 'aicpa-soc2-availability')
+         WHERE workspace_id = $1 AND framework LIKE 'aicpa-soc2-%'
          ON CONFLICT (workspace_id, pack_id) DO UPDATE SET status = 'compliant'",
     )
     .bind(&fx.workspace)
@@ -1711,6 +1717,14 @@ async fn update_published_document_preserves_publisher_and_post_idempotency_acro
             .all(|entry| entry["status"].is_null()),
         "{page}"
     );
+    let left: i64 = sqlx::query_scalar(
+        "SELECT count(status) FROM trust_center_frameworks WHERE workspace_id = $1",
+    )
+    .bind(&fx.workspace)
+    .fetch_one(&fx.pool)
+    .await
+    .unwrap();
+    assert_eq!(left, 0);
 
     // A deactivated framework asks nothing, and doesn't come back as compliant without its proof.
     for statement in [

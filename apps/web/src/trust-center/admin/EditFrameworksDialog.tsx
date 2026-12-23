@@ -34,19 +34,21 @@ function formState(overview: TrustCenterOverview): FormState {
 
 /**
  * What `entered` saves over `read`. A framework shipped in parts (SOC 2) is one row: a changed field goes to every
- * active part, and an untouched one leaves each part with what it has.
+ * active part, and an untouched one leaves each part with what it has. A new status rests on the document shown, so a
+ * part without one names it too.
  */
 function settingsToSave(read: TrustCenterOverview, entered: FormState): FrameworkSetting[] {
   const opened = formState(read);
   return groupTrustFrameworks(read.frameworks).flatMap((group) => {
     const before = opened[group.key]!;
     const now = entered[group.key] ?? before;
+    const chosen = now.certificateId === NONE ? null : now.certificateId;
+    const restated = now.status !== before.status;
     return read.frameworks.filter((part) => group.packIds.includes(part.packId)).map((part) => ({
       packId: part.packId,
-      status: now.status === before.status ? part.status
-        : now.status === NONE ? null : now.status as FrameworkStatus,
-      certificateId: now.certificateId === before.certificateId ? part.certificateId
-        : now.certificateId === NONE ? null : now.certificateId,
+      status: !restated ? part.status : now.status === NONE ? null : now.status as FrameworkStatus,
+      certificateId: now.certificateId !== before.certificateId ? chosen
+        : part.certificateId ?? (restated ? chosen : null),
     }));
   });
 }
