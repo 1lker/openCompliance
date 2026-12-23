@@ -973,6 +973,7 @@
   "enterAWrittenReasonForThisChange": "Motivare per iscritto la modifica.",
   "awarenessRequired": "Inserire il momento della presa di conoscenza prima di registrare la notifica all’autorità di controllo.",
   "notificationTimeCannotBeEarlierThanAwareness": "La notifica non può precedere la presa di conoscenza.",
+  "notificationTimeCannotBeInTheFuture": "L'ora della notifica non può essere futura (UTC).",
   "whetherARecordIsAnExerciseCannot": "Dopo la creazione non è possibile cambiare la classificazione di un record come esercitazione.",
   "thisFollowUpItemIsAlreadyCompleted": "Questo approfondimento è già completato.",
   "theRequestConflictedWithAnEarlierSave": "La richiesta è in conflitto con un salvataggio precedente. Riesaminare le modifiche e riprovare.",

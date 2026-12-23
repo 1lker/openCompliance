@@ -806,7 +806,7 @@ pub async fn reassign_system_task_owner(
     request_body = RecordDsrResponse,
     responses(
         (status = 200, description = "Outcome and response recorded; answeredLate permanently locked if respondedOn > effectiveDueOn", body = DataSubjectRequestDetailResponse),
-        (status = 400, description = "Invalid response date or missing refusal reason", body = ApiError),
+        (status = 400, description = "Response date before the receipt or after today, or missing refusal reason", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Privacy capability required", body = ApiError),
         (status = 404, description = "Data subject request not found", body = ApiError),

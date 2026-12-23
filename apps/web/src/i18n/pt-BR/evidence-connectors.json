@@ -922,6 +922,7 @@
     "configuredNotSelected": "O repositório configurado não está selecionado",
     "leftOut": "ficou fora da seleção em Conectores. Não há execução agendada e a coleta manual está bloqueada.",
     "theServerSetsOneOfTheseSettings": "Uma dessas configurações é definida pelo servidor e deve ser alterada nele.",
+    "enterTheSecretAgainForTheNewAddress": "O endereço mudou. Insira novamente o token ou a chave para o novo endereço.",
     "theServerHasNoEncryptionSecretSo": "O servidor não tem um segredo de criptografia e não pode armazenar chaves. Primeiro, defina um segredo no servidor.",
     "thisServerDoesNotConnectRealAccounts": "Este servidor não permite conectar contas reais.",
     "aValueIsEmptyTooLongOr": "Há um valor vazio, muito longo ou com mais de uma linha.",
