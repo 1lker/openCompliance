@@ -631,7 +631,7 @@
         "not_sent": "この文書は「取扱制限」のため、AIモデルに送信していません。"
       },
       "needsALook": "要確認",
-      "nothingToLookAt": "このメモに、詳しく確認すべき点はありません。",
+      "nothingToLookAt": "このメモは、詳しい確認が必要な点を挙げていません。",
       "moreLines_one": "ほか{{length}}行",
       "moreLines_other": "ほか{{length}}行",
       "aspect": {
