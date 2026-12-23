@@ -2058,6 +2058,7 @@
       "notRun_one": "{{value}} test henüz çalışmadı.",
       "notRun_other": "{{value}} test henüz çalışmadı.",
       "disconnected": "{{name}} bağlantısı kesik, bu yüzden yeni bir şey okunmuyor.",
+      "attemptFailed": "Son deneme {{name}} verilerini okuyamadı.",
       "runFailed": "Son çalıştırma {{name}} verilerini okuyamadı.",
       "resultsFrom": "Aşağıdaki sonuçların tarihi: {{date}}.",
       "noResults": "Henüz sonuç yok.",

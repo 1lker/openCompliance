@@ -2103,6 +2103,7 @@
       "notRun_many": "{{value}} tests n’ont pas encore été exécutés.",
       "notRun_other": "{{value}} tests n’ont pas encore été exécutés.",
       "disconnected": "{{name}} est déconnecté : rien de nouveau n’est lu.",
+      "attemptFailed": "La dernière tentative n’a pas pu lire {{name}}.",
       "runFailed": "La dernière exécution n’a pas pu lire {{name}}.",
       "resultsFrom": "Les résultats ci-dessous datent du {{date}}.",
       "noResults": "Il n’y a pas encore de résultats.",

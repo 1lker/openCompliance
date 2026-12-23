@@ -28,6 +28,8 @@ export type ConnectorReads = {
   running: boolean;
   /** The last run ended without reading anything. */
   lastRunFailed: boolean;
+  /** What failed may have been a verification or a single capture, not a run. */
+  isAnyAttempt?: boolean;
   /** Why it read nothing, where no notice on the page says it. */
   failureReason?: string | null;
   /** What a run that did read left out, such as one account of several: it leads, and the tests follow. */
@@ -45,7 +47,8 @@ export type ConnectorPageResults = {
     disconnected: boolean;
     running: boolean;
     nextRunAt?: string | null;
-    latestRun: { failure?: unknown } | null;
+    /** `isAnyAttempt`: the page knows that the last attempt failed, which may not have been a run. */
+    latestRun: { failure?: unknown; isAnyAttempt?: boolean } | null;
   };
   /** What a run that did read left out. */
   gap?: string | null;
@@ -95,7 +98,7 @@ function sentence(reads: ConnectorReads, rows: readonly ConnectorTestRow[]): { l
     // run can't tell whether an earlier one had results: it says only that nothing was read.
     const hasOlder = failed + passed > 0;
     return {
-      lead: say("runFailed", { name: reads.name }),
+      lead: say(reads.isAnyAttempt ? "attemptFailed" : "runFailed", { name: reads.name }),
       rest: join(
         reads.failureReason && asSentence(reads.failureReason),
         hasOlder && newest ? say("resultsFrom", { date: formatDate(newest) }) : null,
@@ -230,7 +233,7 @@ export function ConnectorResults({ name, rows, reasonOf, settingsNamed, connecti
     <>
       <ConnectorOutcome
         rows={rows}
-        reads={{ name, disconnected, running, gap, lastRunFailed: Boolean(latestRun?.failure), nextRunAt }}
+        reads={{ name, disconnected, running, gap, lastRunFailed: Boolean(latestRun?.failure), isAnyAttempt: latestRun?.isAnyAttempt, nextRunAt }}
       />
       <OutcomeBody>
         <ConnectorTestGroups rows={rows} reasonOf={reasonOf} settingsNamed={settingsNamed} />

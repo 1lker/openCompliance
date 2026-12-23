@@ -2058,6 +2058,7 @@
       "notRun_one": "{{value}}件はまだ実行されていません。",
       "notRun_other": "{{value}}件はまだ実行されていません。",
       "disconnected": "{{name}}は接続が解除されているため、新しいデータは読み取られません。",
+      "attemptFailed": "前回の試行で{{name}}を読み取れませんでした。",
       "runFailed": "前回の実行で{{name}}を読み取れませんでした。",
       "resultsFrom": "以下は{{date}}時点の結果です。",
       "noResults": "結果はまだありません。",

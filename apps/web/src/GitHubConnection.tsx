@@ -434,7 +434,7 @@ function ConfiguredView({
           disconnected,
           running: settingsTests.running,
           nextRunAt,
-          latestRun: connector?.health === "failing" ? { failure: connector.healthReason } : null,
+          latestRun: connector?.health === "failing" ? { failure: true, isAnyAttempt: true } : null,
         },
       } : undefined}
     >

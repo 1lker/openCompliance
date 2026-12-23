@@ -2058,6 +2058,7 @@
       "notRun_one": "{{value}} Test wurde noch nicht ausgeführt.",
       "notRun_other": "{{value}} Tests wurden noch nicht ausgeführt.",
       "disconnected": "{{name}} ist getrennt, daher wird nichts Neues gelesen.",
+      "attemptFailed": "Der letzte Versuch konnte {{name}} nicht lesen.",
       "runFailed": "Der letzte Lauf konnte {{name}} nicht lesen.",
       "resultsFrom": "Die Ergebnisse unten sind vom {{date}}.",
       "noResults": "Es gibt noch keine Ergebnisse.",

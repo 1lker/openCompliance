@@ -2058,6 +2058,7 @@
       "notRun_one": "{{value}} has not run yet.",
       "notRun_other": "{{value}} have not run yet.",
       "disconnected": "{{name}} is disconnected, so nothing new is read.",
+      "attemptFailed": "The last attempt could not read {{name}}.",
       "runFailed": "The last run could not read {{name}}.",
       "resultsFrom": "The results below are from {{date}}.",
       "noResults": "There are no results yet.",
