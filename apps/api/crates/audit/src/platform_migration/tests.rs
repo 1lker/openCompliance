@@ -895,7 +895,7 @@ fn staged_parser_accepts_compressible_ciso_and_drata_backups_exceeding_two_x_exp
 fn staged_parser_rejects_gzip_bombs_exceeding_per_entry_bounds() {
     use super::{
         archive::parse_ciso_backup_file,
-        constants::{MAX_BACKUP_JSON_BYTES, MAX_MANIFEST_BYTES},
+        constants::{HELD_BYTES_FLOOR, MAX_BACKUP_JSON_BYTES, MAX_MANIFEST_BYTES},
         drata_snapshot::{DRATA_SNAPSHOT_JSON_NAME, parse_drata_snapshot_file},
         test_support::build_tar_gz,
     };
@@ -985,6 +985,25 @@ fn staged_parser_rejects_gzip_bombs_exceeding_per_entry_bounds() {
     std::fs::write(&drata_entry_path, &drata_entry_bomb).unwrap();
     assert_eq!(
         parse_drata_snapshot_file(&drata_entry_path).unwrap_err(),
+        ArchiveError::TooLarge
+    );
+
+    // Entries that are each allowed, but together more than one archive may hold.
+    let entry = vec![0_u8; crate::evidence_store::MAX_OBJECT_BYTES];
+    let count = usize::try_from(HELD_BYTES_FLOOR).unwrap() / entry.len() + 1;
+    let names: Vec<String> = (0..count).map(|n| format!("files/{n}.txt")).collect();
+    let entries: Vec<(&str, &[u8])> = names
+        .iter()
+        .map(|name| (name.as_str(), entry.as_slice()))
+        .collect();
+    let together_path = dir.path().join("together.tar.gz");
+    std::fs::write(&together_path, build_tar_gz(&entries)).unwrap();
+    assert_eq!(
+        parse_ciso_backup_file(&together_path).unwrap_err(),
+        ArchiveError::TooLarge
+    );
+    assert_eq!(
+        parse_drata_snapshot_file(&together_path).unwrap_err(),
         ArchiveError::TooLarge
     );
 

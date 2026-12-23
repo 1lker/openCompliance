@@ -2,7 +2,7 @@ import { i18n } from "../i18n";
 import { translate } from "../i18n/accessReviews";
 import { ApiError } from "../shared/apiError";
 import { isRecord } from "../shared/decoders";
-import { saveBlob } from "../shared/download";
+import { saveCsv } from "../shared/download";
 import { formatCount } from "../ui/format";
 
 /** The first row of a CSV with every column the server reads (`access_reviews/list_file.rs`), then one account. */
@@ -15,7 +15,7 @@ const SAMPLE_ROWS = [["account", "name", "role"], ["alex@example.com", "Alex Exa
 export function downloadSampleAccounts() {
   const separator = new Intl.NumberFormat(i18n.language).format(1.5).includes(",") ? ";" : ",";
   const text = SAMPLE_ROWS.map((row) => `${row.join(separator)}\r\n`).join("");
-  saveBlob(new Blob([text], { type: "text/csv;charset=utf-8" }), "access-review-accounts.csv");
+  saveCsv(text, "access-review-accounts.csv");
 }
 
 /** What is wrong with the uploaded file and in which row, or null when the refusal is about something else. */

@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, type ReactElement } from "react";
 import { useTranslation } from "react-i18next";
 import { translate } from "../i18n/controlsFrameworks";
+import { testTitle } from "../i18n/testTitles";
 import type { WorkspaceAccess } from "../api";
 import { evidenceItemKeys } from "../evidence-items/queryKeys";
 import { isAuthError } from "../shared/apiError";
@@ -39,7 +40,7 @@ export function checkReading(result: ControlCheckStatus) {
 export function controlTestRow(test: ControlTest) {
   return (
     <ProofRow key={`test:${test.provider}:${test.ruleId}`} {...checkReading(test.result)}
-      title={test.title} detail={testSourceName(test.provider)}
+      title={testTitle(test.title)} detail={testSourceName(test.provider)}
       date={test.checkedAt} href={testHref(test.ruleId)} />
   );
 }
