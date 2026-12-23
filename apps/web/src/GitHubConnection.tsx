@@ -484,7 +484,7 @@ function ConfiguredView({
         disconnected={disconnected}
         onSelectRepository={setDecidingRepositoryId}
       />
-      <SettingsTests tests={settingsTests} repositories={repositoryResults} blocked={blocked} />
+      <SettingsTests tests={settingsTests} repositories={repositoryResults} isReadingResults={catalog.isPending} blocked={blocked} />
       <GitHubRunHistory state={schedule} />
       <RecordedGitHubCoverage access={access} onAccessChange={onAccessChange} placement="connector" />
       <ConnectionVerification

@@ -303,6 +303,7 @@ function AssignDrawer({ access, engagementId, request, isOpen, onClose, onSaved,
   onAuthFailure: (error?: ApiError) => void;
 }) {
   const { t: auditT } = useTranslation("audit-engagements");
+  const choosesOwner = reachesSection(access, "assignableMembers");
   const [owner, setOwner] = useState(request.owner?.id ?? "");
   const [dueOn, setDueOn] = useState(request.internalDueOn ?? "");
   const write = useWrite(onAuthFailure);
@@ -330,8 +331,8 @@ function AssignDrawer({ access, engagementId, request, isOpen, onClose, onSaved,
       isDirty={owner !== (request.owner?.id ?? "") || dueOn !== (request.internalDueOn ?? "")}
       error={write.error || undefined}
     >
-      <Text as="p" color="secondary">{auditT("theOwnerPreparesTheAnswerTheAuditTeamSees")}</Text>
-      {reachesSection(access, "assignableMembers") && <PersonPicker access={access} role="operator" capability="program_management" reach="workspace" label={auditT("owner")} value={owner} isOptional
+      <Text as="p" color="secondary">{auditT(choosesOwner ? "theOwnerPreparesTheAnswerTheAuditTeamSees" : "theAuditTeamDoesNotSeeThisDate")}</Text>
+      {choosesOwner && <PersonPicker access={access} role="operator" capability="program_management" reach="workspace" label={auditT("owner")} value={owner} isOptional
         knownPeople={request.owner ? [request.owner] : undefined}
         onChange={setOwner} onAuthFailure={onAuthFailure} isDisabled={write.busy} />}
       <DateField label={auditT("internalDueDate")} value={toDateValue(dueOn)} isOptional isDisabled={write.busy}

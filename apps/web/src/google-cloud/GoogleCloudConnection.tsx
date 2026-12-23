@@ -46,16 +46,19 @@ import { summarizeTargets } from "../connectors/targetResults";
 const consequenceText = () => connectorText("providers.googleCloud.googleCloudTestsCannotRunUntilAnAdministrator");
 const scheduleSubtitleText = () => connectorText("providers.googleCloud.eachScheduledRunReadsEveryProjectWithThe");
 
+/** A project's own result of a test; one that no longer counts keeps its day and its check. */
 function projectTest(test: Connection["tests"][number], project: GoogleCloudProject): ConnectorTestRow {
   const result = project.tests.find((item) => item.ruleId === test.ruleId);
+  const counted = result?.lapsed ? undefined : result;
   return {
     ruleId: test.ruleId,
     title: test.title,
-    result: result?.result ?? "not_run",
+    result: counted?.result ?? "not_run",
+    isLapsed: result?.lapsed,
     checkedAt: result?.checkedAt ?? null,
     checkId: result?.checkId ?? null,
-    coverage: result?.coverage === "partial" ? "partial" : null,
-    coverageReasons: result?.coverageReasons,
+    coverage: counted?.coverage === "partial" ? "partial" : null,
+    coverageReasons: counted?.coverageReasons,
   };
 }
 
@@ -74,19 +77,6 @@ const CREDENTIAL_LABELS: Record<NonNullable<Connection["credentialSource"]>, str
 function scopeText(connection: Connection) {
   if (connection.scopeKind === "organization") return connectorText("providers.googleCloud.everyProjectInTheOrganization");
   return connectorText("providers.googleCloud.projectsCount", { count: connection.scope.length, amount: connectorCount(connection.scope.length) });
-}
-
-/**
- * Every project to read; a configured one that was never read has its ID for a name and no tests. An organization's
- * projects are the ones its last complete walk listed and a run recorded: the server names no others.
- */
-function configuredProjects(connection: Connection): GoogleCloudProject[] {
-  if (connection.scopeKind !== "projects") return connection.projects;
-  const read = new Set(connection.projects.map((project) => project.projectId));
-  return [
-    ...connection.projects,
-    ...connection.scope.filter((id) => !read.has(id)).map((id) => ({ projectId: id, projectName: id, tests: [] })),
-  ];
 }
 
 /** One project's own results; with several, each test's worst one. */
@@ -258,7 +248,7 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
     );
   }
 
-  const projects = configuredProjects(connection);
+  const { projects } = connection;
   const schedule = connection.schedule;
   const scheduleOn = schedule?.enabled ?? false;
   const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
@@ -352,7 +342,7 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
           ? t("providers.googleCloud.notEveryProjectOrTestCouldBeRead") : null,
       }}
     >
-      {connection.projects.length > 0 && projects.length > 1 && <ConnectorFindingScope rows={connection.projects.flatMap((project) => project.tests)}>
+      {projects.length > 1 && projects.some((project) => project.tests.length > 0) && <ConnectorFindingScope rows={projects.flatMap((project) => project.tests)}>
         <Region
           title={t("providers.googleCloud.projects2")}
           meta={t("providers.googleCloud.projectsCount", { count: projects.length, amount: connectorCount(projects.length) })}

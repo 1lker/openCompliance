@@ -5,7 +5,7 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { providerDisplay } from "../connectors/providerDisplay";
+import { canOpenProviderSetup, providerDisplay } from "../connectors/providerDisplay";
 import { reasonText } from "../test-catalog/display";
 import { DateText } from "../ui/DateText";
 import { ContentStack, DividerRows, InlineRow, PageFailure, TightStack, TokenList } from "../ui/layout";
@@ -61,10 +61,10 @@ function CheckIntervals({ check, position }: { check: CheckContinuity; position:
 }
 
 /** What the section shows when no repository was in scope: why, and what happens next. */
-function NoRepository({ continuity, periodState, canConnect }: {
+function NoRepository({ continuity, periodState, access }: {
   continuity: Continuity;
   periodState: PeriodState;
-  canConnect: boolean;
+  access: WorkspaceAccess;
 }) {
   const { t: auditT } = useTranslation("audit-engagements");
   if (periodState === "not_started") {
@@ -72,11 +72,14 @@ function NoRepository({ continuity, periodState, canConnect }: {
   }
   if (!continuity.githubConnected) {
     const githubSetup = providerDisplay.github.setup;
+    const canConnect = canOpenProviderSetup(access, "github");
     return (
       <EmptyState
         isCompact
         title={auditT("githubIsNotConnected")}
-        description={auditT("onceGitHubIsConnectedAndRepositoriesAreSelectedTheir")}
+        description={auditT(access.role === "operator" && !canConnect
+          ? "askAnAdministratorToConnectGitHub"
+          : "onceGitHubIsConnectedAndRepositoriesAreSelectedTheir")}
         headingLevel={3}
         actions={canConnect && githubSetup.href !== null
           ? <Button label={githubSetup.label} variant="secondary" href={githubSetup.href} />
@@ -145,7 +148,7 @@ export default function EngagementContinuity({
           />
         )}
         {load.status === "ready" && (load.continuity.checks.length === 0
-          ? <NoRepository continuity={load.continuity} periodState={periodState} canConnect={access.role === "operator"} />
+          ? <NoRepository continuity={load.continuity} periodState={periodState} access={access} />
           : (
             <DividerRows aria-label={auditT("githubRepositories")}>
               {load.continuity.checks.map((check, index) => (

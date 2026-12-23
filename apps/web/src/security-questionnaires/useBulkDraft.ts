@@ -12,7 +12,7 @@ export type BulkDraftEnd =
   | { kind: "done"; filled: number; failed: number }
   | { kind: "stopped" }
   | { kind: "off" }
-  /** A restored copy of an installation sends nothing to the model. */
+  /** A paused installation, such as a restored copy, sends nothing to the model. */
   | { kind: "paused" }
   | { kind: "failed"; error: unknown };
 
