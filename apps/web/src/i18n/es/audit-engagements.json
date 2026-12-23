@@ -438,6 +438,7 @@
   "unrated": "Sin valorar",
   "complete": "Completa",
   "alreadyInThisEngagement": "Ya está en este encargo.",
+  "yourRoleCannotOpenChecksSoItCannotAdd": "Tu rol no puede abrir comprobaciones, así que no puede añadirlas.",
   "thisDocumentVersionIsAlreadySelected": "Esta versión del documento ya está seleccionada.",
   "thisEngagementAlreadyHoldsAnApplicabilityStatement": "Este encargo ya tiene una declaración de aplicabilidad.",
   "anEngagementCanIncludeOnlyOneApplicabilityStatement": "Un encargo solo puede incluir una declaración de aplicabilidad.",

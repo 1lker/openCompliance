@@ -438,6 +438,7 @@
   "unrated": "Non évalué",
   "complete": "Complète",
   "alreadyInThisEngagement": "Déjà dans cette mission.",
+  "yourRoleCannotOpenChecksSoItCannotAdd": "Votre rôle ne permet pas d’ouvrir les vérifications, ni donc de les ajouter.",
   "thisDocumentVersionIsAlreadySelected": "Cette version de document est déjà sélectionnée.",
   "thisEngagementAlreadyHoldsAnApplicabilityStatement": "Cette mission contient déjà une déclaration d’applicabilité.",
   "anEngagementCanIncludeOnlyOneApplicabilityStatement": "Une mission ne peut comporter qu’une seule déclaration d’applicabilité.",

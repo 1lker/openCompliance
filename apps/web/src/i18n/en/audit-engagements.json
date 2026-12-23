@@ -438,6 +438,7 @@
   "unrated": "Unrated",
   "complete": "Complete",
   "alreadyInThisEngagement": "Already in this engagement.",
+  "yourRoleCannotOpenChecksSoItCannotAdd": "Your role can't open checks, so it can't add them.",
   "thisDocumentVersionIsAlreadySelected": "This document version is already selected.",
   "thisEngagementAlreadyHoldsAnApplicabilityStatement": "This engagement already holds an applicability statement.",
   "anEngagementCanIncludeOnlyOneApplicabilityStatement": "An engagement can include only one applicability statement.",

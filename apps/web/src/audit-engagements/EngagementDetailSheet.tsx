@@ -63,7 +63,7 @@ import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { Region } from "../ui/Region";
 import { useEngagementProcessingExportsQuery } from "../processing-activities/queries";
 import { DispositionText } from "../ui/status/DispositionText";
-import { meets } from "../workspace-session/capabilities";
+import { lacksViewCapability, meets, reachesSection } from "../workspace-session/capabilities";
 import OneTimeCodeDialog from "../members/OneTimeCodeDialog";
 import type { OneTimeCode } from "../members/transport";
 import { HandoffExportPanel } from "../handoff-package/HandoffExportPanel";
@@ -673,10 +673,12 @@ export function EngagementDetailSheet({
       })),
     [access, engagementId],
   );
+  // Program management opens this page; internal audits and their corrective actions ask for more.
+  const readsCorrectiveActions = !lacksViewCapability(access, "internal-audits");
   const engagementNonconformities = useEveryGovernanceRecord(
     governanceKeys.engagementNonconformities(access, engagementId),
     readEngagementNonconformities,
-    access.role === "operator" && hasExceptionDispositions,
+    access.role === "operator" && readsCorrectiveActions && hasExceptionDispositions,
   );
   const nonconformitiesByFeedbackId = useMemo(() => {
     const map = new Map<string, string>();
@@ -1472,7 +1474,7 @@ export function EngagementDetailSheet({
               void queryClient.invalidateQueries({ queryKey: governanceKeys.selectorNonconformities(access), exact: true });
               void queryClient.invalidateQueries({ queryKey: myWorkKeys.queue(access), exact: true });
               void queryClient.invalidateQueries({ queryKey: setupChecklistKeys.read(access), exact: true });
-              toast.done(auditT("nonconformityRaised"), { href: nonconformityHref(created.nonconformity.id) });
+              toast.done(auditT("nonconformityRaised"), readsCorrectiveActions ? { href: nonconformityHref(created.nonconformity.id) } : undefined);
             }}
             onClose={() => setRaisingException(null)}
             onAccessChange={onAuthFailure}
@@ -2453,6 +2455,7 @@ export function EngagementDetailSheet({
             internalAudits={detail.internalAudits ?? []}
             managementReviews={detail.managementReviews ?? []}
             nonconformities={detail.nonconformities ?? []}
+            opensInternalAudits={readsCorrectiveActions}
           />
         )}
 
@@ -2487,15 +2490,15 @@ export function EngagementDetailSheet({
             loadingMore={feedbackLoadingMore}
             error={feedbackError}
             operator={operator}
-            nonconformitiesByFeedbackId={nonconformitiesByFeedbackId}
+            nonconformitiesByFeedbackId={readsCorrectiveActions ? nonconformitiesByFeedbackId : undefined}
             onRetry={refreshLedger}
             onLoadOlder={() => void loadOlderFeedback()}
             onInspectSelection={inspectFeedbackTarget}
             onOpenFollowUp={onOpenFollowUp}
-            onRaiseNonconformity={(entry) => {
+            onRaiseNonconformity={reachesSection(access, "assignableMembers") ? (entry) => {
               clearActiveDrawers();
               setRaisingException(entry);
-            }}
+            } : undefined}
           />
         )}
 

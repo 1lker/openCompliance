@@ -209,6 +209,7 @@ export const sectionRequirements = {
   checkDrafts: { route: "GET /api/checks/{id}/drafts", requires: "program_management:workspace" },
   assignRemediation: { route: "POST /api/remediations", requires: "program_management:workspace" },
   verifyRemediation: { route: "POST /api/remediations/{id}/verify", requires: "program_management:workspace" },
+  assignableMembers: { route: "GET /api/workspace/members", requires: "contribution:own_controls" },
   evidenceDocuments: { route: "GET /api/documents", requires: "contribution:own_controls" },
   exportCheck: { route: "POST /api/checks/{id}/export", requires: "contribution:own_controls | reviewer | tester" },
   connectorRecord: { route: "POST /api/checks/{id}/connector-record", requires: "contribution:own_controls | reviewer | tester" },
