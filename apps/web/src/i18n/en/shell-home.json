@@ -13,6 +13,17 @@
     "back": "Back is unavailable while this save is refused. {{submit}} tries again, and {{cancel}} closes the drawer.",
     "saving": "Saving"
   },
+  "savedChanges": {
+    "title": "The record changed since you opened it",
+    "keepBoth": "Nothing was saved yet. Your changes are still here, and the newer values below are now in the form. Save again to keep both.",
+    "replaces": "Nothing was saved yet. Your changes are still here. Saving again replaces the newer values listed first.",
+    "alsoYours": "You changed these too",
+    "updated": "Updated in this form",
+    "savedValue": "Saved now",
+    "yourValue": "Yours",
+    "inField": "Your choice in the field below",
+    "lastChangedBy": "Last changed by"
+  },
   "nav": {
     "operator": "Operator",
     "reviewer": "Reviewer",
@@ -2042,5 +2053,6 @@
     "kiB": "{{value}} KiB",
     "miB": "{{value}} MiB"
   },
-  "languageFailed": "Could not load {{language}}. Reload the page to try again. Unsaved changes will be lost."
+  "languageFailed": "Could not load {{language}}. Reload the page to try again. Unsaved changes will be lost.",
+  "rowDetails": "Details"
 }

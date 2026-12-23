@@ -14,6 +14,17 @@
     "back": "Volver no está disponible mientras se rechace este guardado. {{submit}} lo intenta de nuevo y {{cancel}} cierra el panel.",
     "saving": "Guardando"
   },
+  "savedChanges": {
+    "title": "El registro cambió desde que lo abrió",
+    "keepBoth": "Aún no se ha guardado nada. Sus cambios siguen aquí y los valores más recientes de abajo ya están en el formulario. Vuelva a guardar para conservar ambos.",
+    "replaces": "Aún no se ha guardado nada. Sus cambios siguen aquí. Si vuelve a guardar, se reemplazan los valores más recientes que aparecen primero.",
+    "alsoYours": "También modificado por usted",
+    "updated": "Actualizado en este formulario",
+    "savedValue": "Valor guardado",
+    "yourValue": "Su valor",
+    "inField": "Su elección en el campo de abajo",
+    "lastChangedBy": "Último cambio de"
+  },
   "nav": {
     "operator": "Operador",
     "reviewer": "Revisor",
@@ -2082,5 +2093,6 @@
     "kiB": "{{value}} KiB",
     "miB": "{{value}} MiB"
   },
-  "languageFailed": "No se pudo cargar el idioma {{language}}. Vuelva a cargar la página para intentarlo de nuevo. Los cambios sin guardar se perderán."
+  "languageFailed": "No se pudo cargar el idioma {{language}}. Vuelva a cargar la página para intentarlo de nuevo. Los cambios sin guardar se perderán.",
+  "rowDetails": "Detalles"
 }

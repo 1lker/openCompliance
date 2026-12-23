@@ -52,13 +52,19 @@ function checkFirstStyles(): Plugin {
     apply: "build",
     buildEnd(failure) {
       if (failure) return;
+      const webRoot = fileURLToPath(new URL(".", import.meta.url));
+      const missing: string[] = [];
       const seen = new Set<string>();
       const queue = [...this.getModuleIds()].filter((id) => /\/src\/(?:App|PublicApp)\.tsx$/.test(id));
       for (let id = queue.pop(); id; id = queue.pop()) {
         if (seen.has(id)) continue;
         seen.add(id);
-        if (id.endsWith(".css") && !firstStyles(id, this)) this.error(`Add ${id} to src/ui/styles.ts, in its place in the cascade.`);
+        if (id.endsWith(".css") && !firstStyles(id, this)) missing.push(posix.relative(webRoot, id));
         queue.push(...(this.getModuleInfo(id)?.importedIds ?? []));
+      }
+      if (missing.length > 0) {
+        this.error(`The first page now loads ${missing.join(", ")}, which src/ui/styles.ts does not list. Import it there: `
+          + "after every stylesheet whose rules it overrides, and before motion.css and states/states.css.");
       }
     },
   };

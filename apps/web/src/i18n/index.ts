@@ -167,9 +167,15 @@ export function onLanguageFailure(listener: (language: string) => void): () => v
   return () => { failureListeners.delete(listener); };
 }
 
-/** A language whose words could not be read leaves the page in the language it is in, and says so. */
+/**
+ * A language whose words could not be read leaves the page in the language it is in, and says so, unless the reader
+ * has picked another one since.
+ */
 function switchLanguage(language: string) {
-  showLanguage(language).catch(() => {
+  const shown = showLanguage(language);
+  const turn = asked;
+  shown.catch(() => {
+    if (turn !== asked) return;
     for (const listener of failureListeners) listener(language);
   });
 }
