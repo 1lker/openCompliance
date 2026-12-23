@@ -4,7 +4,7 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useRef, useState } from "react";
 import { useFileTitle } from "../controls/fileTitle";
-import { allowedTypesText } from "../evidence-documents/DocumentUploadDrawer";
+import { allowedTypesText } from "../evidence-documents/uploadText";
 import {
   acceptedFiles,
   classificationLabels,

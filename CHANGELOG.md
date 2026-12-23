@@ -185,6 +185,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   `update_incident_exercise` takes it as `expected_updated_at`.
 - A vendor's and an audit's sections are tabs under its title, no longer a second menu inside the sidebar. The button
   that switches to another vendor or audit stands at the end of the tabs.
+- Custom rules, HIPAA risk assessments, Prowler scans, security questionnaires, SOC 2 documents, applicability
+  statements, import reports, evidence requests, external findings and a framework's preview show their facts beside
+  the content without a box, as the other records do. A phone shows the two that matter most under the title and the
+  rest after the content.
 - A connector's page opens with one sentence and a bar: how many tests failed or have insufficient evidence, what the last
   run could not read, and when the next run is. The tests follow by result, those that need work first, and a failed
   test names what failed. The list of connectors opens with a bar that filters it.
@@ -313,8 +317,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   confirmed as a drill they expire. On a clone, invitations still to be sent again wait up to 24 hours.
 - Marking a management review complete asks first: it says what can no longer be changed, and when no decision is
   recorded yet.
-- A requirement that waits only for a policy says "Policy not in force" beside "Not met", in its panel and, on wider
-  screens, in the list.
+- A requirement that waits only for a policy says "Policy not in force" beside "Not met", or "No policy linked" when none
+  is linked yet, in its panel and, on wider screens, in the list.
 - An active information security objective whose target date has passed shows as overdue, and the form says so when
   such a date is chosen.
 - The Vulnerabilities list keeps its named columns on a wide screen for people who can change an owner. The owner
@@ -362,10 +366,29 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   exported as CSV. **Download email draft** attaches the answered file, and the CSV when something did not fit.
   Workspaces that receive questionnaires through the Trust Center keep the visitor's workbook until it is declined or
   the contact details are erased.
-- Custom rules, HIPAA risk assessments, Prowler scans, security questionnaires, SOC 2 documents, applicability
-  statements, import reports, evidence requests, external findings and a framework's preview show their facts beside
-  the content without a box, as the other records do. A phone shows the two that matter most under the title and the
-  rest after the content.
+- A test reads "Insufficient evidence" while a selected repository or project of GitHub, GitLab, Bitbucket or Azure
+  DevOps was never read, instead of "Passed" on the strength of the others. An AWS account already worked that way.
+  Tests names the repository and says that the next run reads it. After the update, passed tests, control figures and
+  framework progress can drop until that run, and past days in Trends too. A control's change approval test
+  waits for such a repository only while its schedule runs. Azure subscriptions and Google Cloud projects are not covered
+  yet.
+- A control whose test reads "Insufficient evidence" no longer counts as passing because a check of that test that passed
+  is attached to it. The attached check stays, and the test counts beside it.
+- A check shared with an auditor opens as a page of its own, laid out like the check page your team sees: the result
+  and what it means first, then the observations and the rule, with the facts of the shared revision beside them. It
+  says how much was read and whether the check still needs review, and leads to the previous and the next shared check.
+- The app opens faster. The server no longer holds back small answers on a connection that is already in use, about
+  40 ms for each one. The code most screens share is one file that arrives after the first page's own code, a screen
+  loads ahead when you point at its link, and the sidebar's screens load while the browser is idle (not when the
+  browser saves data or the connection is slow).
+- No result counts any more for an email domain a member removed, for a project of an Azure DevOps organization the
+  connection left, and for the account a connector read before it was set to another one (Okta, Entra ID, Google
+  Workspace, AWS, Slack, Jira and the other connectors that read one account). Before, the last failures of the old one
+  stayed on Tests, Home and the controls for good. The old account's results stop counting when the first run on the new
+  one is stored, also when that run could not read everything; until then they stay. A custom test keeps its result.
+  Results of an old GitHub, GitLab, Bitbucket or Azure DevOps account and its repositories stay as before. After the
+  update the number of failed tests can go down, a control held back only by such a failure can read differently, and an
+  open task on one offers "Close by decision". Upgrade applies migration `0618_connector_accounts_left_behind`.
 
 ## 0.2.0 (2026-12-23)
 
