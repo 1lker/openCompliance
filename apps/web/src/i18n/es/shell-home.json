@@ -791,7 +791,7 @@
     "trustCenterProofExpired": "Documento de respaldo del Trust Center vencido"
   },
   "inbox": {
-    "accessEnded": "Ya no tienes acceso a este registro",
+    "accessEnded": "Ya no tiene acceso a este registro",
     "selectNotification": "Seleccione una notificación para leerla aquí.",
     "unavailable": "Esta notificación ya no está disponible.",
     "resizePane": "Cambiar el tamaño del panel de notificaciones",

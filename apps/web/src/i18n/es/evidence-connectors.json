@@ -577,7 +577,7 @@
       "title": "Vista previa",
       "loading": "Cargando {{fileName}}",
       "couldNotLoad": "No se pudo cargar el archivo",
-      "tryAgainOrDownload": "Inténtalo de nuevo o descarga el archivo.",
+      "tryAgainOrDownload": "Inténtelo de nuevo o descargue el archivo.",
       "fullScreen": "Pantalla completa",
       "fullScreenOf": "Abrir {{fileName}} en pantalla completa",
       "open": "Vista previa",
@@ -1562,7 +1562,7 @@
       },
       "CONFLUENCE_SITE": {
         "label": "Sitio",
-        "hint": "La primera parte de tu dirección de Confluence, como example para example.atlassian.net. También sirve pegar la dirección."
+        "hint": "La primera parte de su dirección de Confluence, como example para example.atlassian.net. También sirve pegar la dirección."
       },
       "CONFLUENCE_EMAIL": {
         "label": "Correo de la cuenta",
@@ -1998,7 +1998,7 @@
       },
       "DOPPLER_WORKPLACE_ID": {
         "label": "ID del workplace",
-        "hint": "La parte después de dashboard.doppler.com/workplace/ en tu dirección de Doppler."
+        "hint": "La parte después de dashboard.doppler.com/workplace/ en su dirección de Doppler."
       },
       "DOPPLER_AUDIT_TOKEN_FILE": {
         "label": "Token de auditoría",
@@ -4965,7 +4965,7 @@
       "assignee": "Persona asignada",
       "assigneeAtApproval": "Responsable al aprobar",
       "assigneeAtImplementation": "Responsable al implementar",
-      "historyGap": "El historial no permite verificar una aprobación independiente. Revisa los cambios de estado y asignación en Linear y vuelve a ejecutar la prueba.",
+      "historyGap": "El historial no permite verificar una aprobación independiente. Revise los cambios de estado y asignación en Linear y vuelva a ejecutar la prueba.",
       "approverOwnedAtApproval": "Al aprobarse el cambio, estaba asignado a quien lo aprobó.",
       "approverOwnedAtImplementation": "Al implementarse el cambio, estaba asignado a quien lo aprobó.",
       "unassigned": "Sin asignar",
@@ -5957,7 +5957,7 @@
       "slackTestsDidNotRunTryAgain": "No se ejecutaron las pruebas de Slack. Inténtelo de nuevo",
       "slackTestsRan": "Se ejecutaron las pruebas de Slack",
       "testsRead": "Datos que leen las pruebas",
-      "testsNotReadRecordInsufficientEvidence": "Las pruebas que no pudieron leer lo que necesitan registran evidencia insuficiente. Vuelve a ejecutar las pruebas.",
+      "testsNotReadRecordInsufficientEvidence": "Las pruebas que no pudieron leer lo que necesitan registran evidencia insuficiente. Vuelva a ejecutar las pruebas.",
       "testsThatNeedMissingScopesRecordInsufficientEvidence": "Las pruebas que requieren permisos pendientes registran evidencia insuficiente hasta que Slack los conceda.",
       "theConnectionCouldNotBeReadTryAgain": "No se pudo leer la conexión. Inténtelo de nuevo.",
       "theConnectorSSlackTokenIsRevokedAnd": "Se revoca y elimina el token de Slack del conector. Las pruebas programadas de Slack se detienen hasta que vuelva a conectar. Se conservan los resultados registrados.",
@@ -6269,7 +6269,7 @@
     "rowWritesOnly": "Solo escribe responsable y finalización"
   },
   "setupSteps": {
-    "intro": "Conecta {{name}} para recopilar evidencias y ejecutar pruebas.",
+    "intro": "Conecte {{name}} para recopilar evidencias y ejecutar pruebas.",
     "title": "Cómo conectar",
     "openSetupGuide": "Abrir la guía de configuración"
   },

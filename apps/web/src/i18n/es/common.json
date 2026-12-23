@@ -497,7 +497,7 @@
   },
   "preview": {
     "loading": "Cargando el archivo",
-    "downloadToOpen": "Descarga el archivo para abrirlo en tu dispositivo.",
+    "downloadToOpen": "Descargue el archivo para abrirlo en su dispositivo.",
     "unsupported": "Este tipo de archivo no se puede mostrar aquí",
     "couldNotRead": "No se pudo leer este archivo para la vista previa",
     "passwordProtected": "Este PDF está protegido con contraseña",
@@ -536,6 +536,6 @@
     "description": "El PDF imprime una marca en lugar de cada carácter que no puede mostrar: {{characters}}",
     "download": "Descargar de todos modos",
     "refused": "El PDF no puede mostrar algunos caracteres. Sustitúyelos e inténtalo de nuevo: {{characters}}",
-    "nameRefused": "El PDF firmado no puede mostrar estos caracteres de tu nombre: {{characters}}. Escribe tu nombre en letras latinas."
+    "nameRefused": "El PDF firmado no puede mostrar estos caracteres de su nombre: {{characters}}. Escriba su nombre en letras latinas."
   }
 }

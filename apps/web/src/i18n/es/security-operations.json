@@ -369,7 +369,7 @@
       "aws-sqs-queue-policy-not-public@1": "Una cola abierta permite a terceros leer mensajes o introducir solicitudes falsas.",
       "aws-sns-topic-policy-not-public@1": "Un canal abierto permite a terceros enviar mensajes engañosos a los suscriptores.",
       "aws-kms-keys-not-public@1": "Los permisos excesivos pueden dejar que terceros usen las claves que protegen datos privados.",
-      "aws-lambda-not-public@1": "Un tercero puede ejecutar una función pública a tu costa.",
+      "aws-lambda-not-public@1": "Un tercero puede ejecutar una función pública a su costa.",
       "aws-lambda-function-url-auth@1": "Una dirección desprotegida permite ejecutar la función sin iniciar sesión.",
       "aws-ecr-no-public-repository-policy@1": "Los permisos públicos pueden exponer imágenes de software privadas.",
       "aws-ssm-documents-not-public@1": "Los documentos de automatización compartidos pueden revelar comandos internos y detalles del sistema.",
@@ -622,7 +622,7 @@
       "label": "etiqueta no vacía sin caracteres de control"
     },
     "openConnector": "Abrir conector",
-    "notNeeded": "No las necesitan tus marcos",
+    "notNeeded": "No las necesitan sus marcos",
     "notCounted": "No cuenta",
     "reason": "Motivo",
     "result": "Resultado",

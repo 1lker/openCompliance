@@ -154,7 +154,7 @@
   "alsoSavesRevisions_one": "También guarda {{value}} revisión de control",
   "alsoSavesRevisions_other": "También guarda {{value}} revisiones de controles",
   "statementTooLarge": "La declaración supera los 3 MiB. Acorta las notas o selecciona menos controles y vuelve a intentarlo.",
-  "statementControlChanged": "Un control ha cambiado. Vuelve a abrir la declaración y comprueba su última revisión.",
+  "statementControlChanged": "Un control ha cambiado. Vuelva a abrir la declaración y compruebe su última revisión.",
   "newStatement": "Nueva declaración",
   "loadingApplicabilityStatements": "Cargando declaraciones de aplicabilidad",
   "statement": "Declaración",
