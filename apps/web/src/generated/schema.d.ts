@@ -16265,6 +16265,11 @@ export interface components {
             customRuleId?: string | null;
             /** @description Title of the custom rule the event is about. */
             customRuleTitle?: string | null;
+            /**
+             * @description True when this server could not read the details recorded with the event, for example a value a newer
+             *     version wrote. The event then carries only its kind, time, people and control.
+             */
+            detailsUnreadable?: boolean;
             disclosureAcknowledgement?: components["schemas"]["ActivityDisclosureAcknowledgement"] | null;
             documentId?: string | null;
             /** @description Title of the evidence document or Trust Center publication the event is about. */

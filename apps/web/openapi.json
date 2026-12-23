@@ -104208,6 +104208,10 @@
             ],
             "description": "Title of the custom rule the event is about."
           },
+          "detailsUnreadable": {
+            "type": "boolean",
+            "description": "True when this server could not read the details recorded with the event, for example a value a newer\nversion wrote. The event then carries only its kind, time, people and control."
+          },
           "disclosureAcknowledgement": {
             "oneOf": [
               {
