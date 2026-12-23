@@ -1,4 +1,4 @@
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { useCallback, useEffect, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -14,7 +14,7 @@ import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { changesControl } from "../workspace-session/capabilities";
 import { CheckLinkDrawer } from "./CheckLinkDrawer";
 import type { CheckSummary } from "./evidenceTransport";
-import { newerResultFact } from "./NewerResult";
+import { newerResultFact, replacingFailure } from "./NewerResult";
 import { useControlSectionLevel, useControlSubsectionLevel } from "./outline";
 import PinnedEvidenceReceiptReader from "./PinnedEvidenceReceiptReader";
 import type { Control } from "./transport";
@@ -135,8 +135,9 @@ export default function ControlEvidence({
       {vm.page?.links.length ? (
         <ProofList label={t("evidenceLinkedToThisControl")}>
           {vm.page.links.map((link) => {
-            const reading = checkReading(link.result);
-            const newer = newerResultFact(link.result, link.newerResult);
+            const failure = replacingFailure(link.result, link.newerResult);
+            const reading = checkReading(failure ? failure.result : link.result);
+            const newer = !failure && newerResultFact(link.result, link.newerResult);
             return <ProofRow
               key={link.id}
               tone={reading.tone}
@@ -146,7 +147,11 @@ export default function ControlEvidence({
               detail={(
                 <InlineFacts
                   items={[
-                    <>{t("checked")} <DateText value={link.checkedAt} withTime /></>,
+                    <>{t("checked")} <DateText value={failure ? failure.checkedAt : link.checkedAt} withTime /></>,
+                    failure && (
+                      <Trans ns="controls-frameworks" i18nKey="linkedResultPassed"
+                        components={{ date: <DateText value={link.checkedAt} withTime /> }} />
+                    ),
                     link.controlRevision < latestControlRevision
                       && t("revision1Current2", { value: link.controlRevision, second: latestControlRevision }),
                     link.selfReported && t("selfReported"),

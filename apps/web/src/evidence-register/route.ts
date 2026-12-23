@@ -5,7 +5,7 @@ import { TITLE_MAX } from "../shared/limits";
 
 export type RegisterState = components["schemas"]["RegisterState"];
 
-export const REGISTER_STATES: readonly RegisterState[] = ["overdue", "stale", "due_soon", "never_provided", "collected"];
+export const REGISTER_STATES: readonly RegisterState[] = ["overdue", "stale", "due_soon", "not_accepted", "never_provided", "collected"];
 
 /** The owner filter value for requests whose assignee may no longer be asked for evidence. */
 export const NO_OWNER = "none";

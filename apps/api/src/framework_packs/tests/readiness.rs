@@ -691,6 +691,83 @@ async fn a_failure_attached_later_holds_the_days_before_it_was_attached() {
             "{run}"
         );
     }
+
+    // A linked pass stops counting from the day a later run on its target failed, and a run that
+    // gives no answer does not bring it back. A closed audit period keeps what was linked.
+    let f = fixture().await;
+    let control = f.evidenced_control("synthetic-rule-without-runs").await;
+    let today = f.today().await;
+    let closed = f
+        .engagement("closed", today - Days::new(90), today, true)
+        .await;
+    f.connector_run("pinned", RULE, "passed", RUN_DAYS_AGO)
+        .await;
+    let (_, review) = call(&f.app, "/api/checks/pinned/review", Some(&f.operator), None).await;
+    let path = format!("/api/controls/{control}/evidence-links");
+    let link = json!({
+        "workspaceId":f.workspace,"memberId":"operator","expectedRevision":1,"checkId":"pinned",
+        "evidenceRevisionDigest":review["evidenceRevisionDigest"]
+    });
+    let (status, linked) = call(&f.app, &path, Some(&f.operator), Some(link)).await;
+    assert_eq!(status, StatusCode::CREATED, "{linked}");
+    f.backdate("control_evidence_links", "linked_at", RUN_DAYS_AGO, "TRUE")
+        .await;
+    assert_eq!(f.met_by_day().await, [Some(1); 4]);
+    for (run, days_ago, state, failed, met) in [
+        (
+            "failed",
+            2,
+            "check_failed",
+            1,
+            [Some(1), Some(0), Some(0), Some(0)],
+        ),
+        (
+            "insufficient_evidence",
+            1,
+            "check_failed",
+            1,
+            [Some(1), Some(0), Some(0), Some(0)],
+        ),
+        (
+            "passed",
+            0,
+            "current",
+            0,
+            [Some(1), Some(0), Some(0), Some(1)],
+        ),
+    ] {
+        f.connector_run(run, RULE, run, days_ago).await;
+        for sql in [
+            "DELETE FROM live_connector_heads WHERE workspace_id=$1 AND target_id='pinned' AND check_id<>$2",
+            "WITH heads AS (UPDATE live_connector_heads SET target_id='pinned'
+                            WHERE workspace_id=$1 AND check_id=$2)
+             UPDATE connector_check_records SET target_id='pinned' WHERE workspace_id=$1 AND check_id=$2",
+        ] {
+            sqlx::query(sql)
+                .bind(&f.workspace)
+                .bind(run)
+                .execute(&f.pool)
+                .await
+                .unwrap();
+        }
+        assert_eq!(f.met_by_day().await, met, "{run}");
+        let (_, read) = call(
+            &f.app,
+            &format!("/api/controls/{control}/tests"),
+            Some(&f.operator),
+            None,
+        )
+        .await;
+        let health = &read["health"];
+        assert_eq!(health["state"], state, "{run}: {health}");
+        assert_eq!(health["failedChecks"], failed, "{run}: {health}");
+        let (_, links) = call(&f.app, &path, Some(&f.operator), None).await;
+        let newer = &links["links"][0]["newerResult"];
+        assert_eq!(newer["replacesPass"], failed == 1, "{run}: {newer}");
+        let (status, then) = f.read_period(&closed).await;
+        assert_eq!(status, StatusCode::OK, "{then}");
+        assert_eq!(then["readiness"]["checks"]["met"], 1, "{run}: {then}");
+    }
 }
 
 /// A custom test somebody maps to a control today did not check it on the days before.
