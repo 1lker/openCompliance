@@ -7,6 +7,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- The Activity page opens again after somebody changes who can download a published Trust Center document, sends a
+  document for signature or signs in through an embedded link. When the browser cannot read the details of a record,
+  the page now lists it with its label, person and time and says so, instead of not opening.
 - One workspace can read several AWS accounts, each through its own read-only role. A test passes only when every
   connected account was read and passed, an account that could not be read is named, and each check says which
   account it came from. Custom tests and access reviews cover every account. A workspace with one account keeps
