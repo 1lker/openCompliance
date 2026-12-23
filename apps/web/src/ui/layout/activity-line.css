@@ -21,6 +21,12 @@
   min-inline-size: 0;
 }
 
+.oc-activity-event .oc-person-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-inline-size: 0;
+}
+
 .oc-activity-event a {
   min-inline-size: 0;
 }
@@ -35,4 +41,12 @@
 
 .oc-activity-line :focus-visible {
   outline-color: var(--color-accent);
+}
+
+/* On phones whom the event was done to takes a second line, so neither the action nor the name is cut. */
+@media (width < 40rem) {
+  .oc-activity-line .oc-activity-event {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
 }
