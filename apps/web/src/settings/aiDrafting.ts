@@ -45,9 +45,6 @@ export async function testDrafting(access: WorkspaceAccess) {
   if (payload.text !== "OK") throw new Error("Connection failed");
 }
 
-/** Most files the server has one workspace's model read in 24 hours (`CHECKS_PER_DAY` in the API). */
-export const PRECHECKS_PER_DAY = 100;
-
 /**
  * Hosted providers whose OpenAI-compatible address is fixed, so nobody has to look it up. The server holds no
  * provider list: choosing one only fills the address that is saved.

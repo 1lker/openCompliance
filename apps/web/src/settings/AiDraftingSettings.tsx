@@ -17,9 +17,10 @@ import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { useWorkspaceRead } from "./workspaceReads";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
+import { PRECHECKS_PER_DAY } from "../shared/limits";
 import { reachesSection } from "../workspace-session/capabilities";
 import {
-  draftingKey, draftingProviderOf, draftingProviders, PRECHECKS_PER_DAY, readDrafting, saveDrafting, testDrafting, type DraftingSettings,
+  draftingKey, draftingProviderOf, draftingProviders, readDrafting, saveDrafting, testDrafting, type DraftingSettings,
 } from "./aiDrafting";
 
 export default function AiDraftingSettings({ access }: { access: WorkspaceAccess }) {

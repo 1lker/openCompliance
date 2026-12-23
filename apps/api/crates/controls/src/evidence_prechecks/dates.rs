@@ -205,6 +205,10 @@ impl Tokens {
         Some((year, span, next))
     }
 
+    fn is_fiscal(&self) -> bool {
+        (0..self.0.len()).any(|at| self.word(at).is_some_and(|word| FISCAL.contains(&word)))
+    }
+
     /// `Q3 2026` or `2026 Q3`. A quarter of a fiscal year starts on a day the words do not say.
     fn quarter(&self, at: usize) -> Option<(Option<u32>, Span, usize)> {
         if self.word(at)? != "q" {
@@ -217,9 +221,7 @@ impl Tokens {
         let before = at.checked_sub(1).and_then(|before| self.year(before));
         let after = self.year(at + 2);
         let next = at + 2 + usize::from(after.is_some());
-        let is_fiscal =
-            (0..self.0.len()).any(|at| self.word(at).is_some_and(|word| FISCAL.contains(&word)));
-        let span = if is_fiscal {
+        let span = if self.is_fiscal() {
             Span::Unclear
         } else {
             Span::Months(quarter * 3 - 2, quarter * 3)
@@ -279,9 +281,32 @@ fn days(year: u32, span: Span) -> Option<(NaiveDate, NaiveDate)> {
     }
 }
 
-/// Whether the text names any date.
+/// Whether the text names any date, or a month and a year in numbers, such as `10/2026`. Those are
+/// not read as a period, because they can also be a version or a reference.
 pub(super) fn has_date(text: &str) -> bool {
-    !named(text).is_empty()
+    let tokens = Tokens(tokens(text));
+    let has_month_and_year = (1..tokens.0.len()).any(|at| {
+        let is_month = |at| {
+            tokens
+                .number(at)
+                .is_some_and(|(month, digits)| digits <= 2 && (1..=12).contains(&month))
+        };
+        matches!(tokens.0[at].gap.as_str(), "-" | "/" | ".")
+            && ((is_month(at - 1) && tokens.year(at).is_some())
+                || (tokens.year(at - 1).is_some() && is_month(at)))
+    });
+    has_month_and_year || !named(text).is_empty()
+}
+
+/// Whether the text speaks of a fiscal year, whose quarters start on days it may not say.
+pub(super) fn is_fiscal(text: &str) -> bool {
+    Tokens(tokens(text)).is_fiscal()
+}
+
+/// Whether the text names a quarter, as in `Q3 2026`.
+pub(super) fn has_quarter(text: &str) -> bool {
+    let tokens = Tokens(tokens(text));
+    (0..tokens.0.len()).any(|at| tokens.quarter(at).is_some())
 }
 
 /// Whether the text names this very day.

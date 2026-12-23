@@ -307,7 +307,9 @@ fn is_edge(text: &str, at: usize) -> bool {
         return true;
     };
     let is_spaced = |letter: char| letter.is_alphabetic() && letter < '\u{2e80}';
-    !(before.is_ascii_digit() && after.is_ascii_digit()) && !(is_spaced(before) && is_spaced(after))
+    let is_number = before.is_ascii_digit() && after.is_ascii_digit();
+    let is_word = is_spaced(before) && is_spaced(after);
+    !is_number && !is_word
 }
 
 struct Pages<'a> {
@@ -509,7 +511,11 @@ fn period_finding(period: Option<&Period>, pages: &Pages, asked: &Asked) -> Find
         let from = day(period.from.as_deref())?;
         let to = day(period.to.as_deref())?;
         let source = pages.find(period.quote.as_deref())?;
-        (dates::period(&source.quote) == Some((from, to))).then_some((from, to, source))
+        // The file may say anywhere that its quarters are those of a fiscal year.
+        let is_unclear = dates::has_quarter(&source.quote)
+            && (pages.text.parts.iter()).any(|part| dates::is_fiscal(&part.text));
+        (!is_unclear && dates::period(&source.quote) == Some((from, to)))
+            .then_some((from, to, source))
     });
     let Some((from, to, source)) = read else {
         return Finding::new(Aspect::Period, Outcome::CannotTell, Reason::PeriodNotStated);
@@ -531,21 +537,24 @@ fn period_finding(period: Option<&Period>, pages: &Pages, asked: &Asked) -> Find
     }
 }
 
-/// Each missing part as words of the request, so a file cannot put its own words here.
+/// Each missing part as the request writes it, so a file cannot put its own words here.
 fn missing_findings(missing: &[Value], asked: &Asked) -> Vec<Finding> {
-    let texts: Vec<Words> = asked.texts().map(Words::new).collect();
+    let texts: Vec<_> = asked.texts().map(|text| (text, Words::new(text))).collect();
     let mut named = Vec::new();
     missing
         .iter()
         .filter_map(Value::as_str)
-        .map(shown)
-        .filter(|part| {
-            let words = Words::new(part).plain;
-            let is_new = !named.contains(&words);
-            let is_asked = words.chars().count() >= QUOTE_MIN_CHARS
-                && texts.iter().any(|text| text.find(&words).is_some());
+        .filter_map(|part| {
+            let words = Words::new(&shown(part)).plain;
+            if words.chars().count() < QUOTE_MIN_CHARS || named.contains(&words) {
+                return None;
+            }
+            let part = texts
+                .iter()
+                .find_map(|(text, held)| text.get(held.find(&words)?))
+                .map(shown);
             named.push(words);
-            is_new && is_asked
+            part
         })
         .take(MISSING_MAX)
         .map(|part| Finding {

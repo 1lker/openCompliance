@@ -120,7 +120,9 @@ async fn claim(state: &AppState) -> Result<Option<Claimed>, AppError> {
              LEFT JOIN (
                  SELECT workspace_id, sum(tries) AS checks FROM evidence_prechecks
                  WHERE started_at > now() - interval '24 hours'
-                   AND (state = 'running' OR model IS NOT NULL)
+                   -- One that outlived its lease may have reached the model before its server stopped.
+                   AND (state = 'running' OR model IS NOT NULL
+                        OR finished_at >= started_at + make_interval(mins => $4))
                  GROUP BY workspace_id
              ) today ON today.workspace_id = settings.workspace_id
              WHERE {IS_DUE}

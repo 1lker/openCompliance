@@ -32,6 +32,9 @@ pub(crate) struct Workbook {
     is_cut: bool,
 }
 
+/// The day count after 31 December 9999, the last day Excel shows.
+const DAYS_END: f64 = 2_958_466.0;
+
 /// How a workbook stores a date: a day count, shown as a date by the style of its cell.
 struct Dates {
     /// For each cell style, in order, whether it shows a date.
@@ -47,7 +50,7 @@ impl Dates {
         }
         let days: f64 = value.trim().parse().ok()?;
         // A share of one day is a time, and past the year 9999 Excel shows no date.
-        if !(1.0..2_958_466.0).contains(&days) {
+        if !(1.0..DAYS_END).contains(&days) {
             return None;
         }
         let day = self
