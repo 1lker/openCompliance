@@ -385,6 +385,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   Results of an old GitHub, GitLab, Bitbucket or Azure DevOps account and its repositories stay as before. After the
   update the number of failed tests can go down, a control held back only by such a failure can read differently, and an
   open task on one offers "Close by decision". Upgrade applies migration `0618_connector_accounts_left_behind`.
+- When a vendor's last review decided to end the relationship, its owner has the vendor in My work until it is
+  offboarded, instead of seeing it again at the next review date. A completed action of a treatment plan shows the
+  day it was completed.
 
 ## 0.2.0 (2026-12-23)
 

@@ -1862,6 +1862,7 @@
     "accessReviewLeft_other": "Noch {{value}} Konten",
     "accessReviewReady": "Bereit zum Abzeichnen",
     "accessReviewNoSigner": "Weiterer Programmmanager zum Abzeichnen nötig",
+    "vendorRelationshipToEnd": "Zusammenarbeit zu beenden",
     "overdueAcknowledgements": "{{value}} überfällig",
     "auditRequestsUnassigned_one": "{{value}} Anfrage zuzuweisen",
     "auditRequestsUnassigned_other": "{{value}} Anfragen zuzuweisen",

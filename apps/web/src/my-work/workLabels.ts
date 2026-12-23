@@ -62,6 +62,9 @@ export function generatedDetail(item: WorkItem, detail: string): string {
       return translate(key, { count, value: formatInlineCount(count) });
     }
   }
+  if (item.kind === "vendor_review" && detail === "Relationship to end") {
+    return translate("myWork.vendorRelationshipToEnd");
+  }
   if (item.kind === "vendor_signal_change") return vendorSignalSummary(detail);
   if (item.kind === "new_hire_step") {
     const steps = /^(\d+) steps$/.exec(detail);
