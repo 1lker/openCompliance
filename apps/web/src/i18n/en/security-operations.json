@@ -561,6 +561,8 @@
     "notReadYet": "Not read yet: the next run reads it",
     "gapNextRun": "To read it now, run {{provider}} from its page.",
     "gapNextScheduledRun": "Only a scheduled run reads it, not a run for dates you choose.",
+    "gapUnreadRun": "To read what was not read yet, run {{provider}} from its page.",
+    "gapUnreadScheduledRun": "Only a scheduled run reads what was not read yet, not a run for dates you choose.",
     "disconnected": "{{provider}} is not connected",
     "disconnectedSince": "Since <date/>",
     "noCurrentResult": "No current result",

@@ -561,6 +561,8 @@
     "notReadYet": "Non ancora letto: la prossima esecuzione lo leggerà",
     "gapNextRun": "Per leggerlo subito, avvii {{provider}} dalla sua pagina.",
     "gapNextScheduledRun": "Lo legge solo un'esecuzione pianificata, non una per le date che sceglie.",
+    "gapUnreadRun": "Per leggere ciò che non è ancora stato letto, avvii {{provider}} dalla sua pagina.",
+    "gapUnreadScheduledRun": "Solo un’esecuzione pianificata legge ciò che non è ancora stato letto, non una per le date che sceglie.",
     "disconnected": "{{provider}} non è collegato",
     "disconnectedSince": "Dal <date/>",
     "noCurrentResult": "Nessun risultato attuale",

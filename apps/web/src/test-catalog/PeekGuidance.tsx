@@ -44,15 +44,20 @@ export function PeekGuidance({ entry, result }: {
   );
 }
 
-/** The steps that settle a test's gaps, as text keys: only steps for a gap the collector named. */
-export function gapActions(entry: TestCatalogEntry): ReadonlySet<string> {
+/**
+ * The steps that settle a test's gaps, as text keys: only steps for a gap the collector named. Where nothing beside
+ * them says which target was not read (`standsAlone`), the step for it says so itself.
+ */
+export function gapActions(entry: TestCatalogEntry, standsAlone = false): ReadonlySet<string> {
   const actions = new Set<string>();
+  const [nextRun, nextScheduledRun] = standsAlone
+    ? ["tests.gapUnreadRun", "tests.gapUnreadScheduledRun"] : ["tests.gapNextRun", "tests.gapNextScheduledRun"];
   for (const scope of entry.scopes) {
     if (scope.lapsed || scope.result !== "insufficient_evidence") continue;
     const scheduled = scheduledStep(scope.runReason);
     if (scheduled) actions.add(scheduled);
     if (isUnreadTarget(scope)) {
-      actions.add(entry.ruleId === CHANGE_APPROVAL_TEST ? "tests.gapNextScheduledRun" : "tests.gapNextRun");
+      actions.add(entry.ruleId === CHANGE_APPROVAL_TEST ? nextScheduledRun : nextRun);
       continue;
     }
     for (const reason of scope.coverageReasons) actions.add(steps[reason]);
@@ -67,7 +72,8 @@ export function GapGuidance({ entry, showScope = false, stepsSaid = false }: {
   stepsSaid?: boolean;
 }) {
   const { t } = useTranslation("security-operations");
-  const actions = gapActions(entry);
+  // The page counts several targets above the steps, and a panel names the one it speaks of.
+  const actions = gapActions(entry, !showScope && entry.scopes.length > 1);
   const provider = providerDisplay[entry.provider].label;
   const permissions = actions.has(steps.missing_permission) ? entry.permissions : [];
   const scope = entry.resourceScope.trim() || entry.current.checks.trim();

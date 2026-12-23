@@ -138,7 +138,7 @@ function useRunOpening({ access, entry, reviewer, hasRuns }: {
   }
   if (result === "insufficient_evidence") {
     if (heldBackByUnsharedAccounts(entry)) return { lead: unsharedReason(entry) };
-    const steps = reviewer ? [] : [...gapActions(entry)];
+    const steps = reviewer ? [] : [...gapActions(entry, several)];
     const isStepsSaid = steps.length > 0 && steps.length <= STEPS_IN_SENTENCE;
     const reason = resultReason(entry);
     return {

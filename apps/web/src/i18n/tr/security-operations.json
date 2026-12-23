@@ -561,6 +561,8 @@
     "notReadYet": "Henüz okunmadı: sonraki çalıştırma okuyacak",
     "gapNextRun": "Şimdi okumak için {{provider}} bağlantısını kendi sayfasından çalıştırın.",
     "gapNextScheduledRun": "Bunu yalnızca zamanlanmış çalıştırma okur, seçtiğiniz tarihler için yapılan çalıştırma okumaz.",
+    "gapUnreadRun": "Henüz okunmayanı okumak için {{provider}} bağlantısını kendi sayfasından çalıştırın.",
+    "gapUnreadScheduledRun": "Henüz okunmayanı yalnızca zamanlanmış çalıştırma okur, seçtiğiniz tarihler için yapılan çalıştırma okumaz.",
     "disconnected": "{{provider}} bağlı değil",
     "disconnectedSince": "<date/> tarihinden beri",
     "noCurrentResult": "Güncel sonuç yok",

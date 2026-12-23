@@ -561,6 +561,8 @@
     "notReadYet": "Noch nicht gelesen: der nächste Lauf liest es",
     "gapNextRun": "Um es sofort zu lesen, starten Sie {{provider}} auf der Seite des Konnektors.",
     "gapNextScheduledRun": "Nur ein geplanter Lauf liest es, kein Lauf für einen gewählten Zeitraum.",
+    "gapUnreadRun": "Um zu lesen, was noch nicht gelesen wurde, starten Sie {{provider}} auf der Seite des Konnektors.",
+    "gapUnreadScheduledRun": "Was noch nicht gelesen wurde, liest nur ein geplanter Lauf, kein Lauf für einen gewählten Zeitraum.",
     "disconnected": "{{provider}} ist nicht verbunden",
     "disconnectedSince": "Seit <date/>",
     "noCurrentResult": "Kein aktuelles Ergebnis",
