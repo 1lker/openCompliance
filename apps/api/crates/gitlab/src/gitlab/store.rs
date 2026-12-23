@@ -165,11 +165,16 @@ pub(crate) enum RunError {
     RunInProgress,
     InvalidWindow,
     Database,
+    /// No free database connection within the request's time.
+    ServerBusy,
     Refused(StatusCode, ErrorCode),
 }
 
 impl From<sqlx::Error> for RunError {
-    fn from(_: sqlx::Error) -> Self {
+    fn from(error: sqlx::Error) -> Self {
+        if crate::errors::no_free_connection(&error) {
+            return Self::ServerBusy;
+        }
         Self::Database
     }
 }

@@ -1,5 +1,5 @@
 import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
-import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
+import { ConnectorTestList, rowReason } from "../connectors/ConnectorResults";
 import { connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -10,24 +10,20 @@ import { Text } from "@astryxdesign/core/Text";
 import { connectorSetupGuide } from "../connector-coverage/display";
 import { GuideTextLinks } from "../ui/GuideLinks";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
-import { featureOffReason } from "../test-catalog/display";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { Actions, EmptyState, InlineRow, MachineText, PageFailure, RegisterTable, TightStack } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
-import { CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import {
   installationUrl,
   permissionName,
-  tally,
-  type CoverageReason,
   type MissingPermission,
   type SettingsReport,
-  type SettingsTest,
-  type TestTarget,
 } from "./testResults";
+import type { RepositoryTestRow, TestedRepository } from "./testRows";
 import type { SettingsTests as SettingsTestsHook } from "./useSettingsTests";
 
 /** The setup guide section describing how to update a self-hosted GitHub App's permissions and accept the request. */
@@ -44,104 +40,64 @@ function withOpenTests(search: string, targetId: string | undefined): string {
   return `?${params.toString()}`;
 }
 
-const reasonText: Record<CoverageReason, string> = {
-  get missing_permission() { return connectorText("providers.github.githubRefusedTheRead"); },
-  get pagination_gap() { return connectorText("providers.github.githubDidNotReturnEveryPage"); },
-  get rate_limit() { return connectorText("providers.github.githubLimitedRequests"); },
-  get source_unavailable() { return connectorText("providers.github.githubCouldNotBeReadOrDidNot"); },
-  get credential_refused() { return connectorText("connectors.savedCredentialRefused"); },
-  get out_of_licence() { return connectorText("providers.github.theSettingIsNotAvailableOnThePlan"); },
-  get unconfirmed_roster() { return connectorText("providers.github.aRosterDifferenceIsNotYetDecided"); },
-  get setting_not_set() { return connectorText("providers.github.aTestSettingIsNotSetSetIt"); },
-  get overlapping_settings() { return connectorText("providers.github.testSettingsOverlapMakeThemDisjointOnThis"); },
-  get no_people_roster() { return connectorText("connectors.noPeopleRoster"); },
-  get not_stated() { return connectorText("connectors.notStated"); },
-  get not_in_use() { return connectorText("connectors.notInUse"); },
-  get too_early() { return connectorText("connectors.tooEarly"); },
-  get contradictory() { return connectorText("connectors.contradictory"); },
-};
+/** A selected repository with its settings tests; without rows while the results that count are not known. */
+export type RepositoryResults = TestedRepository & { rows: readonly RepositoryTestRow[] | undefined };
 
-/** Why a result is insufficient, in the words the person acts on. */
-function testGap(test: SettingsTest) {
-  if (test.missingPermissions.length > 0) {
-    return connectorText("providers.github.acceptPermissions", {
-      permissions: test.missingPermissions.map(permissionName).join(connectorText("providers.github.andJoin")),
-    });
-  }
-  const reason = test.coverageReasons.find((item) => item !== "missing_permission") ?? test.coverageReasons[0];
-  if (reason) return reasonText[reason];
-  const offReason = test.outcome === "insufficient_evidence" && test.coverage === "complete"
-    ? featureOffReason(test.ruleId)
-    : undefined;
-  return offReason ? `${offReason}.` : null;
-}
-
-function SettingsChecks({ tests, label }: { tests: SettingsTest[]; label: string }) {
-  const { t } = useTranslation("evidence-connectors");
-  return (
-    <ConnectorTestsTable
-      label={label}
-      labels={{ openCheck: t("providers.common.openCheck2") }}
-      running={false}
-      checkAction="always"
-      rows={tests.map((test) => ({
-        ...test,
-        coverage: null,
-        result: test.outcome,
-        checkLabel: t("providers.github.openTheCheck", { v0: test.title }),
-        summary: testGap(test),
-      }))}
-      reasonOf={() => null}
-    />
-  );
-}
+const RESULT_ORDER: readonly CheckResult[] = ["failed", "insufficient_evidence", "not_run", "passed", "not_applicable"];
 
 /** The outcome counts of one repository, most urgent first; never a percentage. */
-function Summary({ tests }: { tests: SettingsTest[] }) {
+function Summary({ rows }: { rows: RepositoryResults["rows"] }) {
   const { t } = useTranslation("evidence-connectors");
-  if (tests.length === 0) return <Text type="supporting">{t("providers.common.notRunYet")}</Text>;
+  if (!rows) return <Text type="supporting">{t("providers.common.notAvailable")}</Text>;
+  if (rows.every((row) => row.checkedAt === null)) return <Text type="supporting">{t("providers.common.notRunYet")}</Text>;
+  const counted = rows.filter((row) => !row.isUncounted);
+  const lapsed = counted.filter((row) => row.isLapsed).length;
   return (
     <InlineRow>
-      {tally(tests).map(({ outcome, count }) => (
-        <InlineRow key={outcome}>
-          <CheckResultBadge result={outcome} />
-          <Text hasTabularNumbers>{count}</Text>
-        </InlineRow>
-      ))}
+      {RESULT_ORDER
+        .map((result) => ({ result, count: counted.filter((row) => row.result === result && !row.isLapsed).length }))
+        .filter(({ count }) => count > 0)
+        .map(({ result, count }) => (
+          <InlineRow key={result}>
+            <CheckResultBadge result={result} />
+            <Text hasTabularNumbers>{count}</Text>
+          </InlineRow>
+        ))}
+      {lapsed > 0 && <Text>{t("providers.common.outOfDate", { v0: lapsed })}</Text>}
     </InlineRow>
   );
 }
 
-function RepositoryTests({ repositories, onOpen }: { repositories: TestTarget[]; onOpen: (target: TestTarget) => void }) {
+function RepositoryTests({ repositories, onOpen }: { repositories: RepositoryResults[]; onOpen: (target: RepositoryResults) => void }) {
   const { t } = useTranslation("evidence-connectors");
-  const name = (target: TestTarget) => <MachineText>{target.name}</MachineText>;
-  const open = (target: TestTarget) => (
+  const name = (target: RepositoryResults) => <MachineText>{target.name}</MachineText>;
+  const open = (target: RepositoryResults) => (
     <Button label={t("providers.github.viewTests")} aria-label={t("providers.github.viewTestsFor", { v0: target.name })} variant="ghost"
-      isDisabled={target.tests.length === 0} onClick={() => onOpen(target)} />
+      isDisabled={!target.rows?.length} onClick={() => onOpen(target)} />
   );
-  const latest = (target: TestTarget) => {
-    const times = target.tests.map((test) => test.checkedAt).sort();
-    const last = times[times.length - 1];
+  const latest = (target: RepositoryResults) => {
+    if (!target.rows) return <Text type="supporting">{t("providers.common.notAvailable")}</Text>;
+    const last = target.rows.map((row) => row.checkedAt).filter((date) => date !== null).sort().at(-1);
     return last ? <DateText value={last} withTime /> : <Text type="supporting">{t("providers.common.notRunYet")}</Text>;
   };
-  const narrowColumns: TableColumn<TestTarget>[] = [{
+  const narrowColumns: TableColumn<RepositoryResults>[] = [{
     key: "repository",
     header: t("providers.common.repository"),
     width: proportional(1),
     renderCell: (target) => (
       <TightStack>
         {name(target)}
-        <Summary tests={target.tests} />
+        <Summary rows={target.rows} />
         <Actions stretchBelow="narrow">{open(target)}</Actions>
       </TightStack>
     ),
   }];
-  const columns: TableColumn<TestTarget>[] = [
-    { key: "repository", header: t("providers.common.repository"), width: proportional(1.2), renderCell: name },
-    { key: "results", header: t("providers.github.results"), width: proportional(1.5),
-      renderCell: (target) => <Summary tests={target.tests} /> },
+  const columns: TableColumn<RepositoryResults>[] = [
+    { key: "repository", header: t("providers.common.repository"), width: proportional(1.1), renderCell: name },
+    { key: "results", header: t("providers.github.results"), width: proportional(1.4),
+      renderCell: (target) => <Summary rows={target.rows} /> },
     { key: "checked", header: t("providers.github.lastChecked"), width: proportional(1), renderCell: latest },
-    { key: "actions", header: t("providers.common.actions"), width: proportional(0.75), align: "end", renderCell: (target) => open(target) },
+    { key: "actions", header: t("providers.common.actions"), width: proportional(1), align: "end", renderCell: (target) => open(target) },
   ];
   return (
     <RegisterTable
@@ -193,18 +149,17 @@ function PermissionsBanner({ report, missing }: { report: SettingsReport; missin
 }
 
 /** The side panel for one repository's settings tests, mounted in the page's `overlays` slot. */
-export function SettingsTestsDrawer({ tests }: { tests: SettingsTestsHook }) {
+export function SettingsTestsDrawer({ repositories }: { repositories: readonly RepositoryResults[] }) {
   const { t } = useTranslation("evidence-connectors");
   const { search, onNavigateSearch } = useWorkspaceRoute();
   const open = new URLSearchParams(search).get(OPEN_TESTS_PARAM) ?? undefined;
   const setOpen = (targetId: string | undefined) => onNavigateSearch(withOpenTests(search, targetId));
-  const report = tests.state.kind === "ready" ? tests.state.report : undefined;
-  const target = report?.repositories.find((item) => item.targetId === open);
-  if (!target) return null;
+  const target = repositories.find((item) => item.targetId === open);
+  if (!target?.rows) return null;
   return (
     <InfoDrawer title={target.name} subtitle={t("providers.github.repositorySettingsTests")} isOpen onClose={() => setOpen(undefined)}>
       <PeekBlock title={t("providers.common.tests")}>
-        <SettingsChecks tests={target.tests} label={t("providers.github.repositorySettingsTests")} />
+        <ConnectorTestList label={t("providers.github.repositorySettingsTests")} rows={target.rows} reasonOf={rowReason} withTime />
       </PeekBlock>
     </InfoDrawer>
   );
@@ -215,7 +170,11 @@ export function SettingsTestsDrawer({ tests }: { tests: SettingsTestsHook }) {
  * Dependabot alerts, secret scanning, code scanning) and of the organization, each with its latest result. A repository's
  * tests open in a side panel; a permission the installation has not accepted is named with the step to take.
  */
-export default function SettingsTests({ tests, blocked = false }: { tests: SettingsTestsHook; blocked?: boolean }) {
+export default function SettingsTests({ tests, repositories, blocked = false }: {
+  tests: SettingsTestsHook;
+  repositories: RepositoryResults[];
+  blocked?: boolean;
+}) {
   const { t } = useTranslation("evidence-connectors");
   const { search, onNavigateSearch } = useWorkspaceRoute();
   const setOpen = (targetId: string | undefined) => onNavigateSearch(withOpenTests(search, targetId));
@@ -232,7 +191,7 @@ export default function SettingsTests({ tests, blocked = false }: { tests: Setti
             label={t("providers.github.runTests")}
             variant="secondary"
             isLoading={running}
-            isDisabled={blocked || state.kind !== "ready" || report?.repositories.length === 0}
+            isDisabled={blocked || state.kind !== "ready" || repositories.length === 0}
             onClick={() => void run()}
           />
         )}
@@ -248,9 +207,9 @@ export default function SettingsTests({ tests, blocked = false }: { tests: Setti
         {report && report.missingPermissions.length > 0 && (
           <PermissionsBanner report={report} missing={report.missingPermissions} />
         )}
-        {report && (report.repositories.length > 0
+        {report && (repositories.length > 0
           ? (
-            <RepositoryTests repositories={report.repositories} onOpen={(item) => setOpen(item.targetId)} />
+            <RepositoryTests repositories={repositories} onOpen={(item) => setOpen(item.targetId)} />
           )
           : (
             <EmptyState
@@ -262,20 +221,15 @@ export default function SettingsTests({ tests, blocked = false }: { tests: Setti
             </EmptyState>
           ))}
       </ConnectorTestsRegion>
-      {report && (
+      {/* With results, the organization's tests stand among the page's other tests. */}
+      {report && !report.organization?.tests.length && (
         <ConnectorTestsRegion
           title={t("providers.github.organizationTests")}
           meta={report.organization ? <MachineText as="span" type="supporting" color="secondary">{report.organization.name}</MachineText> : undefined}
         >
-          {report.organization && report.organization.tests.length > 0
-            ? (
-              <SettingsChecks tests={report.organization.tests} label={t("providers.github.organizationTests")} />
-            )
-            : (
-              <Text as="p" color="secondary">
-                {t("providers.github.notRunYetOrganizationTestsRunForAn")}
-              </Text>
-            )}
+          <Text as="p" color="secondary">
+            {t("providers.github.notRunYetOrganizationTestsRunForAn")}
+          </Text>
         </ConnectorTestsRegion>
       )}
     </>

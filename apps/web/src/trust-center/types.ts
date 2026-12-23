@@ -11,6 +11,7 @@ export type UpdateTrustCenterSettingsBody = components["schemas"]["UpdateTrustCe
 export type TrustCenterSettingsResponse = components["schemas"]["TrustCenterSettingsResponse"];
 export type PublishTrustCenterDocumentBody = components["schemas"]["PublishTrustCenterDocument"];
 export type TrustCenterDocumentResponse = components["schemas"]["TrustCenterDocumentResponse"];
+export type UnprovenStatus = components["schemas"]["UnprovenStatus"];
 export type WithdrawTrustCenterDocumentBody = components["schemas"]["WithdrawTrustCenterDocument"];
 
 export type UpdateTrustCenterDocumentBody = components["schemas"]["UpdateTrustCenterDocument"];
