@@ -308,8 +308,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   confirmed as a drill they expire. On a clone, invitations still to be sent again wait up to 24 hours.
 - Marking a management review complete asks first: it says what can no longer be changed, and when no decision is
   recorded yet.
-- A requirement that waits only for a policy says "Policy not in force" beside "Not met", in its panel and, on wider
-  screens, in the list.
+- A requirement that waits only for a policy says "Policy not in force" beside "Not met", or "No policy linked" when none
+  is linked yet, in its panel and, on wider screens, in the list.
 - An active information security objective whose target date has passed shows as overdue, and the form says so when
   such a date is chosen.
 - The Vulnerabilities list keeps its named columns on a wide screen for people who can change an owner. The owner
