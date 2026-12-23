@@ -3,8 +3,9 @@ import { Button } from "@astryxdesign/core/Button";
 import { useCallback, useEffect, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
+import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
-import { EmptyState, InlineFacts, PageFailure, RecordPages, Region } from "../ui/layout";
+import { EmptyState, InlineFacts, PageFailure, RecordPages, Region, TightStack } from "../ui/layout";
 import { ProofList, ProofRow } from "../ui/layout/ProofRows";
 import { checkReading } from "./useControlProof";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -46,6 +47,7 @@ export default function ControlEvidence({
   const { t } = useTranslation("controls-frameworks");
   const sectionLevel = useControlSectionLevel();
   const subsectionLevel = useControlSubsectionLevel();
+  const narrow = useIsNarrow();
   const vm = useControlEvidence(access, control, onAccessError, onReloadControl, onEvidenceChange, refreshToken);
   const receipt = usePinnedEvidenceReceipt(access, control.id, onAccessError);
   const canChange = !control.retirement && changesControl(access, control);
@@ -134,10 +136,14 @@ export default function ControlEvidence({
       )}
       {vm.page?.links.length ? (
         <ProofList label={t("evidenceLinkedToThisControl")}>
-          {vm.page.links.map((link) => (
-            <ProofRow
+          {vm.page.links.map((link) => {
+            const reading = checkReading(link.result);
+            const newer = newerResultFact(link.result, link.newerResult);
+            return <ProofRow
               key={link.id}
-              {...checkReading(link.result)}
+              tone={reading.tone}
+              // On a phone the state stands under the facts, so the later result follows it there.
+              state={narrow && newer ? <TightStack>{reading.state}{newer}</TightStack> : reading.state}
               title={link.checkTitle}
               detail={(
                 <InlineFacts
@@ -146,14 +152,14 @@ export default function ControlEvidence({
                     link.controlRevision < latestControlRevision
                       && t("revision1Current2", { value: link.controlRevision, second: latestControlRevision }),
                     link.selfReported && t("selfReported"),
-                    newerResultFact(link.result, link.newerResult),
+                    !narrow && newer,
                   ]}
                 />
               )}
               openHint={t("inspectReceipt")}
               onOpen={() => void receipt.openReceipt(link)}
-            />
-          ))}
+            />;
+          })}
         </ProofList>
       ) : vm.page && (
         <EmptyState

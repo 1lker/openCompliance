@@ -15,7 +15,6 @@ import {
   useTableSelectionState,
   type TableColumn,
 } from "@astryxdesign/core/Table";
-import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -70,9 +69,7 @@ import { noOwnerLabel, PersonFact } from "../ui/Person";
 import { personName } from "../ui/personName";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
-import { DispositionText } from "../ui/status/DispositionText";
-import { LifecycleText } from "../ui/status/LifecycleText";
-import { EVIDENCE_REQUEST_STATE_LABELS, EvidenceRequestStateText } from "../ui/status/EvidenceRequestStateText";
+import { EVIDENCE_REQUEST_STATE_LABELS, EvidenceRequestStateText, EvidenceReviewStageText } from "../ui/status/EvidenceRequestStateText";
 import { MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import CreateRegisterRequestDrawer from "./CreateRegisterRequestDrawer";
@@ -123,17 +120,11 @@ function requestCount(count: number) {
 }
 
 /**
- * Where the latest submission stands with the reviewer; null before the first one, and for a returned one nobody has to
- * send again because other evidence covers the request.
+ * Whether the row says where the last submission stands with its reviewer: not before the first one, nor for a returned
+ * one nobody has to send again because other evidence covers the request.
  */
-function reviewStage(request: RegisterRequest) {
-  if (!request.lastSubmittedAt || (request.lastDecision === "returned" && !request.awaitingSubmission)) return null;
-  switch (request.lastDecision) {
-    case null: return <LifecycleText key="review" kind="evidence_request" state="awaiting_review" size="supporting" />;
-    case "returned":
-    case "rejected": return <LifecycleText key="review" kind="evidence_request" state={request.lastDecision} size="supporting" />;
-    default: return <DispositionText key="review" disposition={request.lastDecision} size="supporting" />;
-  }
+function showsReviewStage(request: RegisterRequest) {
+  return Boolean(request.lastSubmittedAt) && (request.lastDecision !== "returned" || request.awaitingSubmission);
 }
 
 /** The row's muted line: control, owner, and the requirement codes short (the peek lists them in full). */
@@ -692,7 +683,6 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
         const target = { controlId: request.controlId, id: request.id };
         const items = rowMenuItems(request);
         const facts = requestMetaItems(request, commentCounts?.get(request.id));
-        const stage = reviewStage(request);
         const [control, owner, requirements, threads] = facts;
         return (
           <RowSummary
@@ -710,8 +700,13 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
                 {request.prompt}
               </Link>
             )}
-            status={<EvidenceRequestStateText state={request.state} />}
-            meta={<InlineFacts items={[stage, ...(narrow ? [control, owner, requirements] : facts)]} />}
+            status={(
+              <TightStack>
+                <EvidenceRequestStateText state={request.state} />
+                {showsReviewStage(request) && <EvidenceReviewStageText decision={request.lastDecision} />}
+              </TightStack>
+            )}
+            meta={<InlineFacts items={narrow ? [control, owner, requirements] : facts} />}
             note={narrow ? threads : undefined}
             metaTitle={requestMetaTitle(request, commentCounts?.get(request.id))}
             date={<DueFact request={request} />}
@@ -730,13 +725,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
               },
               { key: "requirements", size: "reference", content: <CodeTags codes={request.requirements.map(({ identifier }) => identifier)} /> },
               ...(showThreads ? [commentColumn(commentCounts?.get(request.id), "short")] : []),
-              {
-                key: "due",
-                size: hasSubmissions ? "detail" : "person",
-                content: stage
-                  ? <TightStack>{stage}<Text as="span" type="supporting" color="secondary"><DueFact request={request} underHeader /></Text></TightStack>
-                  : <DueFact request={request} underHeader />,
-              },
+              { key: "due", size: hasSubmissions ? "detail" : "person", content: <DueFact request={request} underHeader /> },
             ]}
           />
         );
