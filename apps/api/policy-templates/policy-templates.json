@@ -5434,6 +5434,7 @@
         "[Breach Exercise Cadence - set by the operator]"
       ],
       "guidance": [
+        "This text is a starting point, not legal advice. Have a lawyer who knows the KVKK read it before you put it in force.",
         "Use the same reporting channel and response team as your incident response policy; this plan adds the KVKK decisions and deadlines.",
         "The Board reads 'the shortest time' in Article 12(5) as 72 hours from when you learn of the breach. File what you know within that time and add the rest later.",
         "Record every breach and the reasons for your notification decision, including breaches you decide not to notify.",
@@ -5530,6 +5531,7 @@
         "[Approver Role]"
       ],
       "guidance": [
+        "This text is a starting point, not legal advice. Have a lawyer who knows the KVKK read it before you put it in force.",
         "The Regulation requires this policy from data controllers that must register with VERBIS. Others still have to dispose of data on time, so the policy is useful for them too.",
         "Build the retention table from your personal data processing inventory, one row per processing activity, so the two never disagree.",
         "Choose a periodic disposal interval you can keep; the Regulation allows at most six months.",
@@ -5627,6 +5629,7 @@
         "[Breach / Incident Reporting Channel]"
       ],
       "guidance": [
+        "This text is a starting point, not legal advice. Have a lawyer who knows the KVKK read it before you put it in force.",
         "List every process that touches special categories of personal data first; many teams find health reports in HR and biometric data in door access.",
         "The Board's measures are specific: encrypted storage with keys kept apart, two-factor remote access, logged actions and encrypted transfers. Check each one against your systems.",
         "Keep the number of people with access small and review it on a schedule.",
