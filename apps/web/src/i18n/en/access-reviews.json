@@ -50,7 +50,7 @@
   "completedToast": "Change completed.",
   "removedToast": "Removal recorded.",
   "ownCompletion": "Another member must confirm completion for your account.",
-  "secondPersonRecords": "Nobody could sign the review off after this. Somebody other than who decided on this account has to decide on it first.",
+  "secondPersonRecords": "Nobody could sign the review off after this. Somebody other than the person who decided on this account has to decide on it first.",
   "dateRange": "Choose a date between the day the review started and today (UTC).",
   "completionFailed": "Could not record completion. Try again.",
   "requestedChange": "Requested change",
