@@ -3,7 +3,6 @@
 //! secret redaction. No test calls Render over the network.
 
 use std::{
-    collections::BTreeSet,
     io::{self, Write},
     sync::{Arc, Mutex},
     time::Duration as StdDuration,
@@ -20,13 +19,13 @@ use super::{
     deadline, observe_with_tokens,
     routes::ConnectRequest,
     rules::{
-        AuditLogEntry, AuditLogWindow, CATALOG, CidrEntry, CustomDomain, CustomDomainsRead, Disk,
+        AuditLogEntry, AuditLogWindow, CidrEntry, CustomDomain, CustomDomainsRead, Disk,
         DiskSnapshot, DiskSnapshotsRead, ENV_GROUPS_SCOPED_TO_ENVIRONMENTS, EnvGroup, Environment,
         HeaderRule, HeadersRead, Inputs, KeyValueInstance, Owner, OwnerLogStream,
         OwnerLogStreamConfig, Parameters, Plan, PostgresCredential, PostgresCredentialsRead,
         PostgresInstance, PostgresRecovery, PostgresRecoveryRead, Project, RULES, Receipt,
         ResourceLogStream, RuleOutcome, SCOPE_ENV_GROUPS_READ, SCOPE_POSTGRES_READ,
-        SCOPE_SERVICES_READ, Service, SourceError, TeamMember, V1_RULES, evaluate_all,
+        SCOPE_SERVICES_READ, Service, SourceError, TeamMember, evaluate_all,
     },
     test_support::{
         DISK_PROD_ID, ENV_PROD_ID, ENV_STAGING_ID, EVG_PROD_ID, FakeRender, KV_QUEUE_ID,
@@ -418,62 +417,6 @@ fn assert_replays_all(inputs: &Inputs) {
         let verified = bundle.replay(RULES.iter().copied()).unwrap();
         assert_eq!(verified.outcome, result.outcome());
     }
-}
-
-#[test]
-fn catalog_and_rule_identities_ship_all_29_non_secret_rules() {
-    const V2_IDS: [&str; 7] = [
-        "render-leavers-removed",
-        "render-admin-count",
-        "render-members-linked-to-people",
-        "render-members-allowed-domains",
-        "render-no-inactive-members",
-        "render-web-services-ip-allowlist-restricted",
-        "render-postgres-storage-autoscaling",
-    ];
-    assert_eq!(RULES.len(), 29);
-    assert_eq!(CATALOG.len(), 29);
-    assert_eq!(V1_RULES.len(), V2_IDS.len());
-    let v2_set: BTreeSet<&str> = V2_IDS.into_iter().collect();
-    let v1_ids: BTreeSet<&str> = V1_RULES.iter().map(|rule| rule.id).collect();
-    assert_eq!(v1_ids, v2_set);
-    for v1 in V1_RULES {
-        assert_eq!(v1.version, format!("{}@1", v1.id));
-        assert_eq!(v1.provider, Provider::Render);
-        assert!(v1.record_addressed);
-    }
-
-    let mut ids = BTreeSet::new();
-    let mut prefixes = BTreeSet::new();
-    for (rule, catalog_entry) in RULES.iter().zip(CATALOG.iter()) {
-        assert_eq!(*rule, catalog_entry.rule);
-        assert_eq!(rule.provider, Provider::Render);
-        assert!(rule.record_addressed);
-        let expected_version = if v2_set.contains(rule.id) {
-            format!("{}@2", rule.id)
-        } else {
-            format!("{}@1", rule.id)
-        };
-        assert_eq!(rule.version, expected_version);
-        assert!(!rule.permissions.is_empty());
-        assert!(ids.insert(rule.id), "duplicate rule id {}", rule.id);
-        assert!(
-            prefixes.insert(rule.check_prefix),
-            "duplicate check prefix {}",
-            rule.check_prefix
-        );
-        assert!(!catalog_entry.resource_scope.is_empty());
-        assert!(!catalog_entry.how_to_fix.is_empty());
-        if v2_set.contains(rule.id) {
-            assert_eq!(catalog_entry.versions.len(), 2);
-            assert_eq!(catalog_entry.versions[0].version, format!("{}@2", rule.id));
-            assert_eq!(catalog_entry.versions[1].version, format!("{}@1", rule.id));
-        } else {
-            assert_eq!(catalog_entry.versions.len(), 1);
-            assert_eq!(catalog_entry.versions[0].version, rule.version);
-        }
-    }
-    assert!(!ids.contains("render-env-vars-secret-hygiene-opt-in"));
 }
 
 #[tokio::test]

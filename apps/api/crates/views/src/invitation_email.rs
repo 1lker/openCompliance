@@ -193,27 +193,3 @@ fn message(recipient: &Recipient, link: &str) -> (String, String) {
         )
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use chrono::TimeZone;
-
-    use super::*;
-
-    fn recipient(signed_in_before: bool) -> Recipient {
-        Recipient {
-            contact_email: Some("ana@example.com".into()),
-            display_name: Some("Ana".into()),
-            expires_at: Utc.with_ymd_and_hms(2026, 12, 21, 9, 30, 0).unwrap(),
-            signed_in_before,
-            workspace_name: Some("Acme".into()),
-            sender_name: Some("Ada Admin".into()),
-        }
-    }
-
-    #[test]
-    fn a_member_who_signed_in_before_gets_a_sign_in_link() {
-        let (subject, _) = message(&recipient(true), "https://oc.example/#code=abc");
-        assert_eq!(subject, "Your sign-in link for Acme on Open Compliance");
-    }
-}

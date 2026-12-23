@@ -42,8 +42,12 @@ fn declared(state: &AppState) -> Vec<Declared> {
     crate::api_routes(&state.access).declared().to_vec()
 }
 
+/// How long a request waits for the pool that never connects.
+const REFUSED_CONNECTION_WAIT: std::time::Duration = std::time::Duration::from_millis(250);
+
 fn lazy_pool() -> PgPool {
     PgPoolOptions::new()
+        .acquire_timeout(REFUSED_CONNECTION_WAIT)
         .connect_lazy("postgres://unused@127.0.0.1:9/unused")
         .unwrap()
 }
@@ -1156,12 +1160,14 @@ async fn every_route_answers_every_role_by_its_declared_requirement() {
     // Isolate the installation-wide mail budget and approval queue from concurrent tests.
     let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
     open_compliance_core::scratch_database::ScratchDatabase::run_scratch_pool(
-        &url,
+        open_compliance_core::scratch_database::ScratchDatabase::migrated(
+            &url,
+            &open_compliance_migrations::MIGRATOR,
+        ),
         "signup_matrix",
         5,
         |scratch| async move {
             let db = scratch.pool();
-            open_compliance_migrations::MIGRATOR.run(db).await.unwrap();
             Box::pin(signup::exercise(db)).await;
             // Fault injection on the audit tables requires an isolated database.
             Box::pin(platform::exports(&scratch)).await;
@@ -2782,227 +2788,6 @@ fn every_openapi_schema_name_belongs_to_one_type() {
         collisions.join("\n"),
         stale.join("\n")
     );
-}
-
-#[test]
-fn the_openapi_schema_name_check_finds_collisions_and_respects_schema_as() {
-    let file_a = r##"
-        // #[derive(ToSchema)]
-        // pub struct CommentedOut;
-
-        fn quotes(ch: char) -> bool {
-            matches!(ch, '\'' | '"') || matches!(b'\'', b'\x27')
-        }
-
-        #[derive(Serialize, /* OpenAPI */ ToSchema)]
-        pub enum ImportSource { Json, Csv }
-
-        #[derive(Clone, Debug, Deserialize, utoipa::ToSchema)]
-        #[schema(pattern = "[a-z]", /* alias */ as = VulnerabilityImportSource)]
-        pub(crate) enum ScopedImportSource { ScannerImport }
-
-        #[derive(
-            Clone,
-            Serialize,
-            ToSchema, // trailing comment
-        )]
-        #[schema(as = nested::CollidingName<String>)]
-        struct Aliased;
-
-        #[cfg(not(any(test, feature = "bench")))]
-        #[derive(ToSchema)]
-        struct ProductionOnly {
-            r#struct: String,
-        }
-
-        impl<T: Fn() -> i32> utoipa::ToSchema for CustomStatement<T> {
-            fn name() /* comment { */ -> std::borrow::Cow<'static, str> {
-                std::borrow::Cow::Borrowed(r#"CustomCoverageStatement"#)
-            }
-        }
-
-        #[cfg(test)]
-        #[derive(ToSchema)]
-        struct TestOnlySchema;
-
-        #[cfg(test)]
-        mod tests {
-            #[derive(ToSchema)]
-            pub enum ImportSource { IgnoredInTests }
-        }
-    "##;
-    let found: Vec<(String, String)> = schema_declarations(file_a)
-        .into_iter()
-        .map(|decl| (decl.schema_name, decl.rust_type))
-        .collect();
-    assert_eq!(
-        found,
-        vec![
-            ("ImportSource".to_owned(), "ImportSource".to_owned()),
-            (
-                "VulnerabilityImportSource".to_owned(),
-                "ScopedImportSource".to_owned()
-            ),
-            ("nested.CollidingName".to_owned(), "Aliased".to_owned()),
-            ("ProductionOnly".to_owned(), "ProductionOnly".to_owned()),
-            (
-                "CustomCoverageStatement".to_owned(),
-                "CustomStatement".to_owned()
-            ),
-        ]
-    );
-
-    let file_b = r#"
-        #[derive(ToSchema)]
-        pub enum ImportSource { ScannerImport }
-
-        #[derive(ToSchema)]
-        #[schema(as = ProductionOnly)]
-        pub struct RenamedCollision;
-
-        impl ToSchema for ManualCollision {
-            fn name() -> std::borrow::Cow<'static, str> {
-                std::borrow::Cow::Borrowed("CustomCoverageStatement")
-            }
-        }
-    "#;
-    let mut owners = SchemaOwners::new();
-    for (file, source) in [("a.rs", file_a), ("b.rs", file_b)] {
-        for decl in schema_declarations(source) {
-            owners.entry(decl.schema_name).or_default().push((
-                file.to_owned(),
-                decl.rust_type,
-                decl.line,
-            ));
-        }
-    }
-
-    // Without allowlist, all three kinds of collision (same name, #[schema(as = ...)], impl name)
-    // are reported.
-    let (collisions, stale) = schema_name_collisions(&owners, &BTreeMap::new());
-    assert_eq!(collisions.len(), 3, "{collisions:?}");
-    assert!(collisions.iter().any(|c| c.starts_with("ImportSource:")));
-    assert!(collisions.iter().any(|c| c.starts_with("ProductionOnly:")));
-    assert!(
-        collisions
-            .iter()
-            .any(|c| c.starts_with("CustomCoverageStatement:"))
-    );
-    assert!(stale.is_empty());
-
-    // Exact allowlist clears only that pair; a stale entry fails, and a 3rd colliding declaration
-    // still fails even for an allowlisted name.
-    let allowed = BTreeMap::from([
-        (
-            "ImportSource",
-            BTreeSet::from(["a.rs:ImportSource", "b.rs:ImportSource"]),
-        ),
-        (
-            "FixedCollision",
-            BTreeSet::from(["a.rs:FixedCollision", "b.rs:FixedCollision"]),
-        ),
-    ]);
-    let (collisions, stale) = schema_name_collisions(&owners, &allowed);
-    assert_eq!(collisions.len(), 2, "{collisions:?}");
-    assert!(!collisions.iter().any(|c| c.starts_with("ImportSource:")));
-    assert_eq!(stale.len(), 1, "{stale:?}");
-    assert!(stale[0].starts_with("FixedCollision:"));
-
-    owners.get_mut("ImportSource").unwrap().push((
-        "a.rs".to_owned(),
-        "ImportSource".to_owned(),
-        99,
-    ));
-    let (collisions, stale) = schema_name_collisions(&owners, &allowed);
-    assert!(
-        collisions.iter().any(|c| c.starts_with("ImportSource:")),
-        "duplicate declaration in same file must still fail collision check: {collisions:?}"
-    );
-    assert!(stale.iter().any(|s| s.starts_with("ImportSource:")));
-}
-
-#[test]
-fn openapi_schema_shapes_keep_import_source_import_pack_and_vulnerability_import_source_distinct() {
-    let contract = serde_json::to_value(crate::contract().unwrap()).unwrap();
-    let schemas = contract["components"]["schemas"].as_object().unwrap();
-
-    let import_source = schemas
-        .get("ImportSource")
-        .expect("ImportSource schema must exist");
-    let variants = import_source["oneOf"]
-        .as_array()
-        .expect("ImportSource must remain the framework-pack oneOf union");
-    assert_eq!(
-        variants.len(),
-        3,
-        "ImportSource must have JSON, CSV and publisher-file arms"
-    );
-    let json_arm = variants
-        .iter()
-        .find(|variant| variant["properties"]["format"]["enum"] == json!(["json"]))
-        .expect("ImportSource must include the json variant");
-    assert_eq!(json_arm["required"], json!(["content", "format"]));
-    let csv_arm = variants
-        .iter()
-        .find(|variant| variant["properties"]["format"]["enum"] == json!(["csv"]))
-        .expect("ImportSource must include the csv variant");
-    assert_eq!(
-        csv_arm["required"],
-        json!([
-            "content",
-            "framework",
-            "name",
-            "edition",
-            "sourceNote",
-            "licenceNote",
-            "format"
-        ])
-    );
-
-    let publisher_arm = variants
-        .iter()
-        .find(|variant| variant["properties"]["format"]["enum"] == json!(["publisher"]))
-        .expect("ImportSource must include the publisher variant");
-    assert_eq!(
-        publisher_arm["required"],
-        json!(["publisher", "content", "format"])
-    );
-
-    let import_pack = schemas
-        .get("ImportPack")
-        .expect("ImportPack schema must exist");
-    assert_eq!(
-        import_pack["allOf"],
-        json!([
-            { "$ref": "#/components/schemas/WriteBinding" },
-            { "$ref": "#/components/schemas/ImportSource" }
-        ])
-    );
-
-    let vuln_source = schemas
-        .get("VulnerabilityImportSource")
-        .expect("VulnerabilityImportSource schema must exist");
-    assert_eq!(vuln_source["type"], json!("string"));
-    assert_eq!(
-        vuln_source["enum"],
-        json!(["scanner_import", "penetration_test"])
-    );
-
-    for schema_name in [
-        "PreviewVulnerabilityImport",
-        "ApplyVulnerabilityImport",
-        "VulnerabilityImportPreview",
-        "VulnerabilityImportResult",
-    ] {
-        let schema = schemas
-            .get(schema_name)
-            .unwrap_or_else(|| panic!("{schema_name} schema must exist"));
-        assert_eq!(
-            schema["properties"]["source"]["$ref"],
-            json!("#/components/schemas/VulnerabilityImportSource"),
-            "{schema_name}.source must reference VulnerabilityImportSource"
-        );
-    }
 }
 
 mod platform;

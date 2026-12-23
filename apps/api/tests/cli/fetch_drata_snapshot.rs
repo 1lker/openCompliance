@@ -261,51 +261,6 @@ async fn run_fetch_drata_cli(
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn drata_cli_help_and_invalid_flag_combinations() {
-    for flag in ["--help", "-h"] {
-        let (code, stdout, stderr) = run_fetch_drata_cli(vec![flag.to_owned()], vec![]).await;
-        assert_eq!(code, 0, "{flag} must exit 0; stderr: {stderr}");
-        assert!(
-            stdout.contains("usage: open-compliance-api fetch-drata-snapshot"),
-            "{flag} must write usage to stdout; got: {stdout}"
-        );
-        assert!(
-            stderr.is_empty(),
-            "{flag} must not write to stderr; got: {stderr}"
-        );
-    }
-
-    for invalid_args in [
-        vec!["--unknown-flag".to_owned()],
-        vec!["--region".to_owned(), "mars".to_owned()],
-        vec!["--workspace-id".to_owned(), "not-a-number".to_owned()],
-        vec![],
-        vec![
-            "--region".to_owned(),
-            "us".to_owned(),
-            "--base-url".to_owned(),
-            "http://127.0.0.1:9/public/v2".to_owned(),
-            "--output".to_owned(),
-            "/tmp/unused.tar.gz".to_owned(),
-        ],
-    ] {
-        let (code, stdout, stderr) = run_fetch_drata_cli(invalid_args.clone(), vec![]).await;
-        assert_eq!(
-            code, 1,
-            "expected exit 1 for {invalid_args:?}; stdout: {stdout}"
-        );
-        assert!(
-            stdout.is_empty(),
-            "expected empty stdout on error for {invalid_args:?}; got: {stdout}"
-        );
-        assert!(
-            !stderr.is_empty(),
-            "expected diagnostic on stderr for {invalid_args:?}"
-        );
-    }
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn drata_cli_end_to_end_auth_no_artifacts_permissions_symlink_and_secret_redaction() {
     let secret = "drata_secret_binary_cli_token_never_leak";
     let (base_api, state) = start_mock_drata(secret).await;

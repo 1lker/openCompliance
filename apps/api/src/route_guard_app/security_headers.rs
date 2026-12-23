@@ -24,8 +24,12 @@ const PERMISSIONS_POLICY: HeaderName = HeaderName::from_static("permissions-poli
 const SANDBOX_CSP: &str = "sandbox; default-src 'none'";
 const OAUTH_CALLBACK_CSP: &str = "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
 
+/// How long a request waits for the pool that never connects.
+const REFUSED_CONNECTION_WAIT: std::time::Duration = std::time::Duration::from_millis(250);
+
 fn lazy_pool() -> PgPool {
     PgPoolOptions::new()
+        .acquire_timeout(REFUSED_CONNECTION_WAIT)
         .connect_lazy("postgres://unused@127.0.0.1:9/unused")
         .unwrap()
 }

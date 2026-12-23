@@ -104,10 +104,9 @@ async fn boot(database: &Url, directory: &Path, name: &str, connector: &[(&str, 
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
 async fn a_refused_connector_setting_leaves_the_server_running_and_names_the_connector() {
     let base = Url::parse(&std::env::var(TEST_DATABASE).unwrap()).unwrap();
-    let mut admin = base.clone();
-    admin.set_path("/postgres");
+    let admin = base.clone();
     ScratchDatabase::run_with_options(
-        admin.as_str(),
+        ScratchDatabase::migrated(admin.as_str(), &open_compliance_migrations::MIGRATOR),
         "ian757_refused",
         2,
         |pool, options| async move {
@@ -182,10 +181,9 @@ async fn a_refused_connector_setting_leaves_the_server_running_and_names_the_con
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
 async fn a_refused_tenable_vm_or_qualys_vmdr_setting_leaves_the_server_running() {
     let base = Url::parse(&std::env::var(TEST_DATABASE).unwrap()).unwrap();
-    let mut admin = base.clone();
-    admin.set_path("/postgres");
+    let admin = base.clone();
     ScratchDatabase::run_with_options(
-        admin.as_str(),
+        ScratchDatabase::migrated(admin.as_str(), &open_compliance_migrations::MIGRATOR),
         "ian560_refused",
         2,
         |_pool, options| async move {

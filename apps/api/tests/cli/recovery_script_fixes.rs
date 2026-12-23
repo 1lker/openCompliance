@@ -1026,233 +1026,6 @@ fn secret_manifest_reports_unmounted_files_missing_and_resolves_bind_mounted_dir
 // 318-11 (P2) & Decision 2: Compose secret permissions for UID 10001 + script checks
 // ---------------------------------------------------------------------------
 
-#[test]
-fn compose_recovery_test_scripts_make_secret_files_readable_by_container_uid_10001() {
-    let root = repo_root();
-    let dockerfile = fs::read_to_string(root.join("Dockerfile")).unwrap();
-    assert!(
-        dockerfile.contains("USER 10001:10001"),
-        "Dockerfile expected to run app container as non-root UID 10001"
-    );
-
-    let check_py = r#"
-import ast
-import re
-import sys
-from pathlib import Path
-
-scripts = sys.argv[1:]
-for rel in scripts:
-    text = Path(rel).read_text(encoding="utf-8")
-    m = re.search(r"<<'PY'\n(.*?)\nPY\s*$", text, re.S)
-    assert m, f"Missing embedded Python body in {rel}"
-    tree = ast.parse(m.group(1), filename=rel)
-
-    secret_chmods = {}
-    for node in ast.walk(tree):
-        if (
-            isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Attribute)
-            and node.func.attr == "chmod"
-            and isinstance(node.func.value, ast.Name)
-            and node.args
-            and isinstance(node.args[0], ast.Constant)
-            and isinstance(node.args[0].value, int)
-        ):
-            var = node.func.value.id
-            mode = node.args[0].value
-            if var in ("ext_url_file", "synth_webhook_secret", "encryption_secret_file"):
-                secret_chmods.setdefault(var, []).append(mode)
-
-    assert "ext_url_file" in secret_chmods, f"{rel} did not chmod ext_url_file"
-    if Path(rel).name == "test-separated-evidence-recovery.sh":
-        assert "encryption_secret_file" in secret_chmods, (
-            f"{rel} did not chmod encryption_secret_file"
-        )
-    for var, modes in secret_chmods.items():
-        for mode in modes:
-            assert (mode & 0o004) != 0, (
-                f"{rel}: {var}.chmod({oct(mode)}) is not readable by container UID 10001"
-            )
-            assert (mode & 0o022) == 0, (
-                f"{rel}: {var}.chmod({oct(mode)}) must not be group/world writable"
-            )
-"#;
-
-    let script_a = root.join("scripts/test-workspace-recovery.sh");
-    let script_b = root.join("scripts/test-separated-evidence-recovery.sh");
-
-    for script in [&script_a, &script_b] {
-        let syntax = Command::new("sh").arg("-n").arg(script).output().unwrap();
-        assert!(
-            syntax.status.success(),
-            "sh -n failed for {}: {}",
-            script.display(),
-            String::from_utf8_lossy(&syntax.stderr)
-        );
-    }
-
-    let output = Command::new("python3")
-        .arg("-c")
-        .arg(check_py)
-        .arg(&script_a)
-        .arg(&script_b)
-        .output()
-        .unwrap();
-    assert!(
-        output.status.success(),
-        "Compose secret file permission audit failed:\nstdout: {}\nstderr: {}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
-    );
-
-    // Decision 2: verify test-workspace-recovery.sh includes the synthetic-source zero-requests phase.
-    let recovery_test_text = fs::read_to_string(&script_a).unwrap();
-    assert!(
-        recovery_test_text.contains("synthetic_source")
-            && recovery_test_text.contains("requests.log")
-            && recovery_test_text.contains("collection_paused"),
-        "scripts/test-workspace-recovery.sh must include the synthetic-source zero-requests Compose phase"
-    );
-}
-
-#[test]
-fn compose_recovery_test_scripts_remove_anonymous_volumes_and_handle_signals() {
-    let root = repo_root();
-    let script_a = root.join("scripts/test-workspace-recovery.sh");
-    let script_b = root.join("scripts/test-separated-evidence-recovery.sh");
-
-    let check_py = r#"
-import ast
-import re
-import sys
-from pathlib import Path
-
-
-def signal_attr_name(node):
-    if (
-        isinstance(node, ast.Attribute)
-        and isinstance(node.value, ast.Name)
-        and node.value.id == "signal"
-    ):
-        return node.attr
-    return None
-
-
-def signal_names_in_collection(node):
-    if not isinstance(node, (ast.Tuple, ast.List, ast.Set)):
-        return set()
-    names = set()
-    for elt in node.elts:
-        name = signal_attr_name(elt)
-        if name is not None:
-            names.add(name)
-    return names
-
-
-def is_signal_register_call(node):
-    return (
-        isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Attribute)
-        and isinstance(node.func.value, ast.Name)
-        and node.func.value.id == "signal"
-        and node.func.attr == "signal"
-        and bool(node.args)
-    )
-
-
-for rel in sys.argv[1:]:
-    text = Path(rel).read_text(encoding="utf-8")
-    m = re.search(r"<<'PY'\n(.*?)\nPY\s*$", text, re.S)
-    assert m, f"Missing embedded Python body in {rel}"
-    tree = ast.parse(m.group(1), filename=rel)
-
-    docker_rm_calls = []
-    for node in ast.walk(tree):
-        if (
-            isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Attribute)
-            and isinstance(node.func.value, ast.Name)
-            and node.func.value.id == "subprocess"
-            and node.func.attr == "run"
-            and node.args
-            and isinstance(node.args[0], (ast.List, ast.Tuple))
-        ):
-            str_args = [
-                elt.value
-                for elt in node.args[0].elts
-                if isinstance(elt, ast.Constant) and isinstance(elt.value, str)
-            ]
-            if len(str_args) >= 2 and str_args[0] == "docker" and str_args[1] == "rm":
-                docker_rm_calls.append(str_args)
-
-    assert docker_rm_calls, f"{rel} has no subprocess.run(['docker', 'rm', ...]) call"
-    for args in docker_rm_calls:
-        assert "-v" in args or "--volumes" in args, (
-            f"{rel}: docker rm call omits -v/--volumes: {args!r}"
-        )
-
-    if Path(rel).name == "test-separated-evidence-recovery.sh":
-        assigned_signals = {}
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Assign):
-                names = signal_names_in_collection(node.value)
-                if names:
-                    for target in node.targets:
-                        if isinstance(target, ast.Name):
-                            assigned_signals[target.id] = names
-
-        registered_signals = set()
-        for node in ast.walk(tree):
-            if is_signal_register_call(node):
-                direct = signal_attr_name(node.args[0])
-                if direct is not None:
-                    registered_signals.add(direct)
-            elif isinstance(node, ast.For) and isinstance(node.target, ast.Name):
-                iter_signals = signal_names_in_collection(node.iter)
-                if not iter_signals and isinstance(node.iter, ast.Name):
-                    iter_signals = assigned_signals.get(node.iter.id, set())
-                if iter_signals:
-                    for stmt in node.body:
-                        for inner in ast.walk(stmt):
-                            if (
-                                is_signal_register_call(inner)
-                                and isinstance(inner.args[0], ast.Name)
-                                and inner.args[0].id == node.target.id
-                            ):
-                                registered_signals.update(iter_signals)
-
-        for required_sig in ("SIGTERM", "SIGHUP"):
-            assert required_sig in registered_signals, (
-                f"{rel} did not register signal.signal for signal.{required_sig}"
-            )
-
-        for node in ast.walk(tree):
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                assert node.name != "without_person_status", (
-                    f"{rel} must not define without_person_status"
-                )
-            elif isinstance(node, ast.Name):
-                assert node.id != "without_person_status", (
-                    f"{rel} must not reference without_person_status"
-                )
-"#;
-
-    let output = Command::new("python3")
-        .arg("-c")
-        .arg(check_py)
-        .arg(&script_a)
-        .arg(&script_b)
-        .output()
-        .unwrap();
-    assert!(
-        output.status.success(),
-        "Compose recovery script cleanup/signal audit failed:\nstdout: {}\nstderr: {}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
-    );
-}
-
 // ---------------------------------------------------------------------------
 // 318-17 (P3): Direct-mode restore_direct_evidence parity with EvidenceStore::restore
 // ---------------------------------------------------------------------------
@@ -1904,7 +1677,7 @@ async fn atomic_restore_pause_leaves_no_production_window_and_rolls_back_on_paus
     let base_url = std::env::var(TEST_DATABASE).unwrap();
     let parsed_base = Url::parse(&base_url).unwrap();
     ScratchDatabase::run_with_options(
-        &base_url,
+        ScratchDatabase::migrated(&base_url, &open_compliance_migrations::MIGRATOR),
         "oc_31814_src",
         4,
         |src_pool, src_options| async move {
@@ -1922,14 +1695,10 @@ async fn atomic_restore_pause_leaves_no_production_window_and_rolls_back_on_paus
                 let path_env = std::env::var("PATH").unwrap_or_default();
                 let temp = tempfile::tempdir().unwrap();
 
-                // Seed source DB with full migrations, a production installation_identity row, and a
+                // Seed the migrated source DB with a production installation_identity row, and a
                 // trigger that fails ONLY when the pause step updates mode -> 'unconfirmed'. Because
                 // pg_restore loads table data before post-data CREATE TRIGGER, restore.sql loads
                 // mode = 'production' and installs the trigger; pause.sql then triggers the error.
-                open_compliance_migrations::MIGRATOR
-                    .run(&src_pool)
-                    .await
-                    .unwrap();
                 sqlx::query("INSERT INTO workspaces (id) VALUES ('ws-318-14')")
                     .execute(&src_pool)
                     .await

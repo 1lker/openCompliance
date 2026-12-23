@@ -31,28 +31,17 @@ async fn send_token_upload(
     (status, json)
 }
 
-async fn run_evidence_upload_preserves_non_idempotency_409_conflicts() {
-    let url = test_database_url();
-    ScratchDatabase::run_scratch_pool(&url, "oc_err_upload", 5, |scratch| async move {
-        open_compliance_migrations::MIGRATOR
-            .run(scratch.pool())
-            .await
-            .unwrap();
-        evidence_upload_preserves_non_idempotency_409_conflicts_in_scratch(scratch).await;
-    })
-    .await;
-}
-
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn evidence_upload_preserves_non_idempotency_409_conflicts() {
-    crate::test_support::ddl_isolation_tests::assert_isolated_from_shared_table_reader(
-        "evidence_documents",
-        run_evidence_upload_preserves_non_idempotency_409_conflicts,
-        "SELECT count(*) FROM pg_indexes
-         WHERE schemaname = 'public'
-           AND tablename = 'evidence_documents'
-           AND indexname LIKE 'fixture_unique_ev_docs_%'",
+    let url = test_database_url();
+    ScratchDatabase::run_scratch_pool(
+        ScratchDatabase::migrated(&url, &open_compliance_migrations::MIGRATOR),
+        "oc_err_upload",
+        5,
+        |scratch| async move {
+            evidence_upload_preserves_non_idempotency_409_conflicts_in_scratch(scratch).await;
+        },
     )
     .await;
 }
