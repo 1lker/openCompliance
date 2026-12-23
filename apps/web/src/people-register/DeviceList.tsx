@@ -38,7 +38,8 @@ import { Person, personFact } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { StatusMark } from "../ui/status/StatusMark";
-import { DEVICE_FILTERS, deviceKey, type DeviceFilter, type DeviceSource, type PostureDevice } from "./devicesTransport";
+import { deviceKey, type DeviceFilter, type DeviceSource, type PostureDevice } from "./devicesTransport";
+import { DEVICE_FILTERS } from "./listFilters";
 import { devicesPageQuery } from "./queries";
 import { peopleHref, type PeopleRoute } from "./route";
 import { TextLink } from "../ui/layout/TextLink";
@@ -252,9 +253,11 @@ export default function DeviceList({
             {t("deviceList.noDevicesMatchTheFilters")}
           </EmptyState>
         ) : (
-          <EmptyState variant="first-use">
+          <EmptyState variant="first-use" hint={(
             <Trans ns="people" i18nKey="deviceList.connectDevices"
               components={{ connection: <TextLink href={workspaceHref("connectors")}>{null}</TextLink> }} />
+          )}>
+            {t("deviceList.emptyTitle")}
           </EmptyState>
         )
       ) : (
