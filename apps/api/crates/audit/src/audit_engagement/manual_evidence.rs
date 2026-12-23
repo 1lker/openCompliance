@@ -9,7 +9,7 @@ use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
 use super::{
-    AuditEngagement, AuditTarget, MAX_SELECTIONS, engagement_in_scope, event,
+    AuditEngagement, AuditTarget, MAX_ENGAGEMENT_RECORDS, engagement_in_scope, event,
     period::{Governing, GoverningDateKind},
     selection_unavailable,
 };
@@ -121,7 +121,7 @@ pub(super) async fn selections(
     )
     .bind(&engagement.workspace_id)
     .bind(&engagement.id)
-    .bind((MAX_SELECTIONS + 1) as i64)
+    .bind((MAX_ENGAGEMENT_RECORDS + 1) as i64)
     .fetch_all(connection)
     .await
     .map_err(errors::database_unavailable)
@@ -149,7 +149,7 @@ pub(super) async fn pinned(
     )
     .bind(&engagement.workspace_id)
     .bind(&engagement.id)
-    .bind((MAX_SELECTIONS + 1) as i64)
+    .bind((MAX_ENGAGEMENT_RECORDS + 1) as i64)
     .fetch_all(connection)
     .await
     .map_err(errors::database_unavailable)

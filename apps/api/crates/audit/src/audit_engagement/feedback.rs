@@ -47,7 +47,8 @@ mod types;
 pub(super) use store::parent_selection_withdrawn;
 pub use types::{
     AuditFeedbackCursor, AuditFeedbackEvent, AuditFeedbackPage, AuditFeedbackThread,
-    FeedbackDocumentAttachment, FollowUpTurnState as AuditFollowUpTurnState, WriteAuditFeedback,
+    FeedbackDocumentAttachment, FollowUpTurnState as AuditFollowUpTurnState, RecordFeedback,
+    WriteAuditFeedback,
 };
 
 #[utoipa::path(
@@ -572,6 +573,22 @@ pub async fn download_attachment(
         query.variant,
     )
     .await
+}
+
+/// Where every record of the engagement stands, for the engagement's own page.
+pub(super) async fn record_feedback(
+    tx: &mut Transaction<'_, Postgres>,
+    member: &Member,
+    engagement: &AuditEngagement,
+) -> Result<RecordFeedback, AppError> {
+    let mut entries = store::of_records(tx, member, &engagement.id).await?;
+    resolve_attachments(tx, member, engagement, &mut entries).await?;
+    let follow_up_states = follow_up_states_for(tx, member, &engagement.id, &entries).await?;
+    people::as_seen_by(member.role, &mut entries);
+    Ok(RecordFeedback {
+        entries,
+        follow_up_states,
+    })
 }
 
 pub(super) async fn handoff_history(

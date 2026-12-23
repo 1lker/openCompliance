@@ -351,10 +351,10 @@ test("operator creates engagement with period checks, stable requestId retry, im
   await drawer.getByLabel("Check", { exact: true }).fill("check-manual");
   await drawer.getByLabel(/^Evidence revision fingerprint/i).fill(digestB);
   await drawer.getByRole("button", { name: "Add exact selection" }).click();
-  await expect(trayCount(page)).toHaveText("3 of 50 selected");
+  await expect(trayCount(page)).toHaveText("3 of 300 selected");
   await showTrayItems(page);
   await page.getByRole("button", { name: "Remove Check check-manual" }).click();
-  await expect(trayCount(page)).toHaveText("2 of 50 selected");
+  await expect(trayCount(page)).toHaveText("2 of 300 selected");
 
   // First attempt fails -> retry sends identical requestId
   await page.getByRole("dialog", { name: "Create audit engagement" }).getByRole("button", { name: "Create engagement" }).click();

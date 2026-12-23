@@ -132,6 +132,42 @@ fn a_save_refuses_what_the_form_does_not_hold() {
         SaveError::InvalidValue("OPEN_COMPLIANCE_DATADOG_API_KEY_FILE".into())
     );
 
+    // Without a secret it needs, a connector has lost its settings, also when every field of its
+    // form is optional or the server's environment still sets the rest.
+    let has = |provider, set: &[&str]| {
+        let fields: Vec<Current> = connection(provider)
+            .expect("connects from the app")
+            .fields
+            .iter()
+            .map(|field| Current {
+                field,
+                source: if set.contains(&field.key) {
+                    Source::Environment
+                } else {
+                    Source::Unset
+                },
+                value: None,
+            })
+            .collect();
+        configured(&fields)
+    };
+    let client = "OPEN_COMPLIANCE_AZURE_DEVOPS_CLIENT_ID";
+    let pat = "OPEN_COMPLIANCE_AZURE_DEVOPS_PAT_FILE";
+    assert!(has(Provider::AzureDevops, &[pat]) && !has(Provider::AzureDevops, &[client]));
+    // The server's own identity connects Azure DevOps without any field of the form.
+    for (value, connects) in [("true", true), ("1", true), ("false", false), ("0", false)] {
+        let identity = |key: &str| key.ends_with("_MANAGED_IDENTITY").then(|| value.to_owned());
+        assert_eq!(
+            environment_credential(Provider::AzureDevops, &identity),
+            connects
+        );
+        assert!(!environment_credential(Provider::Bamboohr, &identity));
+    }
+    let subdomain = "OPEN_COMPLIANCE_BAMBOOHR_SUBDOMAIN";
+    let api_key = "OPEN_COMPLIANCE_BAMBOOHR_API_KEY_FILE";
+    assert!(has(Provider::Bamboohr, &[subdomain, api_key]));
+    assert!(!has(Provider::Bamboohr, &[subdomain]) && !has(Provider::Bamboohr, &[api_key]));
+
     // A secret saved for one address is not sent to another: it is entered again.
     let url = "OPEN_COMPLIANCE_FLEET_URL";
     let token = "OPEN_COMPLIANCE_FLEET_API_TOKEN_FILE";

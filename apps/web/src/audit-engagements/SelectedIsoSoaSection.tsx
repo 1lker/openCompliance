@@ -12,7 +12,7 @@ import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
-import { SELECTION_LIST_MAX } from "../shared/limits";
+import { ENGAGEMENT_RECORDS_MAX } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
@@ -59,7 +59,7 @@ function selectionErrorMessage(error: unknown, fallback: string): string {
     case "iso27001_soa_not_approved":
       return translate("onlyAnApprovedISO27001StatementOfApplicabilityVersion2");
     case "audit_selection_limit":
-      return translate("thisEngagementAlreadyHoldsTheMaximumOfLimitSelected", { limit: inlineCount(SELECTION_LIST_MAX) });
+      return translate("thisEngagementAlreadyHoldsTheMaximumOfLimitSelected", { limit: inlineCount(ENGAGEMENT_RECORDS_MAX) });
     case "engagement_completed":
     case "engagement_revoked":
       return translate("thisEngagementIsClosedSoItsSelectionsCannotBe");

@@ -223,6 +223,33 @@ async fn pinned_engagement_snapshots_and_handoff_stay_frozen_after_post_pin_writ
         2
     );
 
+    // A review that names no revision, or another one than the current, is refused and records nothing.
+    for (read, status, error) in [
+        (
+            Value::Null,
+            StatusCode::BAD_REQUEST,
+            "expected_revision_required",
+        ),
+        (json!(2), StatusCode::CONFLICT, "revision_changed"),
+    ] {
+        let refused = post(
+            &app,
+            &format!("/api/nonconformities/{nc_id}/effectiveness-reviews"),
+            &op_b,
+            json!({
+                "workspaceId": workspace,
+                "memberId": "op-b",
+                "requestId": "freeze-nc-stale-eff",
+                "expectedRevision": read,
+                "reviewedOn": today,
+                "outcome": "effective",
+                "notes": "Read another revision."
+            }),
+        )
+        .await;
+        assert_eq!(refused, (status, json!({ "error": error })));
+    }
+
     // Post-pin write (c): record a not_effective effectiveness review on NC by operator B.
     let (status, nc_after_review) = post(
         &app,
@@ -232,6 +259,7 @@ async fn pinned_engagement_snapshots_and_handoff_stay_frozen_after_post_pin_writ
             "workspaceId": workspace,
             "memberId": "op-b",
             "requestId": "freeze-nc-post-pin-eff",
+            "expectedRevision": 1,
             "reviewedOn": today,
             "outcome": "not_effective",
             "notes": "Post-pin verification failed; must stay hidden from pinned snapshot."

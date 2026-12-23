@@ -82,7 +82,9 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
   const toast = useActionToast();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [fixDrawerOpen, setFixDrawerOpen] = useState(false);
-  const [sendBackOpen, setSendBackOpen] = useState(false);
+  /** The task as it was when its send back dialog opened, so the reason is given on the fix that was read. */
+  const [sendBackTask, setSendBackTask] = useState<RemediationTask | null>(null);
+  const [fixOutdated, setFixOutdated] = useState(false);
   const [sendBackError, setSendBackError] = useState("");
   const [closeDecisionOpen, setCloseDecisionOpen] = useState(false);
   const [closeDecisionError, setCloseDecisionError] = useState("");
@@ -92,7 +94,8 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
 
   useEffect(() => {
     setFixDrawerOpen(false);
-    setSendBackOpen(false);
+    setSendBackTask(null);
+    setFixOutdated(false);
     setSendBackError("");
     setCloseDecisionOpen(false);
     setCloseDecisionError("");
@@ -141,19 +144,28 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
 
   function closeSendBack() {
     if (sendingBack) return;
-    setSendBackOpen(false);
+    setSendBackTask(null);
     setSendBackError("");
+    if (fixOutdated) {
+      setFixOutdated(false);
+      reload();
+    }
   }
 
   async function submitSendBack(reason: string) {
-    if (!task) return;
+    if (!sendBackTask) return;
     setSendBackError("");
-    const result = await sendBack(task.id, reason);
+    const result = await sendBack(sendBackTask, reason);
+    if (result === "outdated") {
+      setFixOutdated(true);
+      setSendBackError(t("shell-home:savedChanges.decideAgain"));
+      return;
+    }
     if (result === "failed") {
       setSendBackError(t("connectors.couldNotSendTheFixBackTry"));
       return;
     }
-    setSendBackOpen(false);
+    setSendBackTask(null);
     setSendBackError("");
   }
 
@@ -212,12 +224,12 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
       )}
       {mayVerify && task && (
         <Button label={t("connectors.verifyFix")} variant="secondary"
-          isLoading={verifying} isDisabled={verifying || sendingBack} onClick={() => void verify(task.id)} />
+          isLoading={verifying} isDisabled={verifying || sendingBack} onClick={() => void verify(task)} />
       )}
       {maySendBack && task && (
         <Button label={t("connectors.sendBack")} variant="secondary"
           isDisabled={verifying || sendingBack}
-          onClick={() => { setSendBackError(""); setSendBackOpen(true); }} />
+          onClick={() => { setSendBackError(""); setSendBackTask(task); }} />
       )}
     </>
   );
@@ -361,7 +373,7 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
         />
       )}
 
-      <OverlayPresence value={sendBackOpen && maySendBack && task ? task : null}>
+      <OverlayPresence value={maySendBack ? sendBackTask : null}>
         {(activeTask) => (
           <SendBackFixDialog
             taskTitle={activeTask.title}

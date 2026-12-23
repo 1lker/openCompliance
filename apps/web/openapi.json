@@ -4486,7 +4486,7 @@
             }
           },
           "422": {
-            "description": "The engagement exceeds 50 selections",
+            "description": "The engagement exceeds 300 selections",
             "content": {
               "application/json": {
                 "schema": {
@@ -4781,7 +4781,7 @@
             }
           },
           "409": {
-            "description": "The engagement is closed or revoked, the type does not take the engagement's dates (assurance_type_dates_mismatch), a scope entry is not in scope on the engagement's dates (scope_entry_not_in_scope, listed in scopeEntries), or the scope entries would take the engagement past 50 pinned records (audit_selection_limit)",
+            "description": "The engagement is closed or revoked, the type does not take the engagement's dates (assurance_type_dates_mismatch), a scope entry is not in scope on the engagement's dates (scope_entry_not_in_scope, listed in scopeEntries), or the scope entries would take the engagement past 300 pinned records (audit_selection_limit)",
             "content": {
               "application/json": {
                 "schema": {
@@ -5600,7 +5600,7 @@
             }
           },
           "409": {
-            "description": "An item is unavailable in this scope or falls outside the engagement's period (selection_unavailable, listed in refused), an item was tombstoned under retention (evidence_tombstoned), the engagement is completed or revoked, or it would hold more than 50 records",
+            "description": "An item is unavailable in this scope or falls outside the engagement's period (selection_unavailable, listed in refused), an item was tombstoned under retention (evidence_tombstoned), the engagement is completed or revoked, or it would hold more than 300 records",
             "content": {
               "application/json": {
                 "schema": {
@@ -5717,7 +5717,7 @@
             }
           },
           "422": {
-            "description": "Handoff exceeds 12 MiB of uncompressed PostgreSQL receipt text, 8 MiB of serialized JSON besides the selected document contents or 1,000 feedback events, or a selected document's file name is longer than a ZIP entry name can be",
+            "description": "Handoff exceeds 12 MiB of uncompressed PostgreSQL receipt text, 8 MiB of serialized JSON besides the selected document contents or 6,000 feedback events, or a selected document's file name is longer than a ZIP entry name can be",
             "content": {
               "application/json": {
                 "schema": {
@@ -5799,7 +5799,7 @@
             }
           },
           "422": {
-            "description": "Handoff exceeds 50 selections, 12 MiB of uncompressed PostgreSQL receipt text, or 1,000 feedback events",
+            "description": "The package would be refused as too large: more than 300 selections, 12 MiB of uncompressed PostgreSQL receipt text, 8 MiB of serialized JSON besides the selected document contents, or 6,000 feedback events",
             "content": {
               "application/json": {
                 "schema": {
@@ -7108,7 +7108,7 @@
             }
           },
           "409": {
-            "description": "SoA version is a draft, engagement is closed/revoked, selection already has feedback, or engagement exceeds 50 selections",
+            "description": "SoA version is a draft, engagement is closed/revoked, selection already has feedback, or engagement exceeds 300 selections",
             "content": {
               "application/json": {
                 "schema": {
@@ -10628,7 +10628,7 @@
             }
           },
           "409": {
-            "description": "Engagement is closed/revoked or would exceed 50 selections",
+            "description": "Engagement is closed/revoked or would exceed 300 selections",
             "content": {
               "application/json": {
                 "schema": {
@@ -12683,7 +12683,7 @@
           {
             "name": "current",
             "in": "query",
-            "description": "true keeps only current checks, which the overview totals count: the latest run of each rule on each target and every self-reported check. Absent or false keeps earlier runs too.",
+            "description": "true keeps only current checks, which the overview totals count: the latest run of each rule on each target, without a pass that is over 8 days old or whose source is disconnected, and every self-reported check. Absent or false keeps earlier runs too.",
             "required": false,
             "schema": {
               "type": "boolean"
@@ -59789,7 +59789,7 @@
         "operationId": "getWorkspaceOverview",
         "responses": {
           "200": {
-            "description": "Totals for the authorized current checks (the latest run of each rule on each target and every self-reported check), up to five recent check summaries, and the nearest open audit engagement milestone",
+            "description": "Totals for the authorized current checks (the latest run of each rule on each target, without a pass that is over 8 days old or whose source is disconnected, and every self-reported check), up to five recent check summaries, and the nearest open audit engagement milestone",
             "content": {
               "application/json": {
                 "schema": {
@@ -91888,7 +91888,7 @@
         "operationId": "getWorkspaceStatus",
         "responses": {
           "200": {
-            "description": "How many of the token's workspace's current checks (the latest run of each rule on each target and every self-reported check) have each result, and when the latest was checked. Recorded in Activity under the token's name",
+            "description": "How many of the token's workspace's current checks (the latest run of each rule on each target, without a pass that is over 8 days old or whose source is disconnected, and every self-reported check) have each result, and when the latest was checked. Recorded in Activity under the token's name",
             "content": {
               "application/json": {
                 "schema": {
@@ -109447,7 +109447,8 @@
           "selections",
           "responsibilitiesShared",
           "feedbackCount",
-          "reviewSummary"
+          "reviewSummary",
+          "recordFeedback"
         ],
         "properties": {
           "access": {
@@ -109572,6 +109573,10 @@
             "items": {
               "$ref": "#/components/schemas/SelectedProwlerEvidence"
             }
+          },
+          "recordFeedback": {
+            "$ref": "#/components/schemas/RecordFeedback",
+            "description": "Where each record stands with the reviewer. The ledger itself is read in pages."
           },
           "responsibilitiesShared": {
             "type": "boolean",
@@ -123670,21 +123675,21 @@
                 "items": {
                   "type": "string"
                 },
-                "description": "Control register records pinned at their current revision, included in the shared 50-item limit."
+                "description": "Control register records pinned at their current revision, included in the shared 300-item limit."
               },
               "documentVersionSelections": {
                 "type": "array",
                 "items": {
                   "$ref": "#/components/schemas/DocumentVersionSelection"
                 },
-                "description": "Document versions pinned to controls, frozen with their digest and included in the shared 50-item limit."
+                "description": "Document versions pinned to controls, frozen with their digest and included in the shared 300-item limit."
               },
               "evidenceRequestUploadSelections": {
                 "type": "array",
                 "items": {
                   "$ref": "#/components/schemas/EvidenceRequestUploadSelection"
                 },
-                "description": "Document versions uploaded on evidence requests, frozen with their digest and included in the shared 50-item limit."
+                "description": "Document versions uploaded on evidence requests, frozen with their digest and included in the shared 300-item limit."
               },
               "frameworkPack": {
                 "oneOf": [
@@ -123718,7 +123723,7 @@
                 "items": {
                   "type": "string"
                 },
-                "description": "Internal audits pinned at their current revision, included in the shared 50-item limit."
+                "description": "Internal audits pinned at their current revision, included in the shared 300-item limit."
               },
               "iso27001SoaVersionId": {
                 "type": [
@@ -123732,21 +123737,21 @@
                 "items": {
                   "type": "string"
                 },
-                "description": "Management reviews pinned at their current revision, included in the shared 50-item limit."
+                "description": "Management reviews pinned at their current revision, included in the shared 300-item limit."
               },
               "manualEvidenceSelections": {
                 "type": "array",
                 "items": {
                   "$ref": "#/components/schemas/ManualEvidenceSelection"
                 },
-                "description": "Manual metadata selections share the 50-item limit with selections."
+                "description": "Manual metadata selections share the 300-item limit with selections."
               },
               "nonconformityIds": {
                 "type": "array",
                 "items": {
                   "type": "string"
                 },
-                "description": "Nonconformities and corrective actions pinned at their current revision, included in the\nshared 50-item limit."
+                "description": "Nonconformities and corrective actions pinned at their current revision, included in the\nshared 300-item limit."
               },
               "periodFrom": {
                 "type": [
@@ -123769,28 +123774,28 @@
                 "items": {
                   "type": "string"
                 },
-                "description": "Policies, each pinned to the published revisions in force on the as-of date or during the\nperiod, and included in the shared 50-item limit."
+                "description": "Policies, each pinned to the published revisions in force on the as-of date or during the\nperiod, and included in the shared 300-item limit."
               },
               "policyRosterSelections": {
                 "type": "array",
                 "items": {
                   "$ref": "#/components/schemas/PolicyRosterSelection"
                 },
-                "description": "Dated policy acknowledgement rosters frozen immediately at selection, included in the shared 50-item limit."
+                "description": "Dated policy acknowledgement rosters frozen immediately at selection, included in the shared 300-item limit."
               },
               "policyVersionSelections": {
                 "type": "array",
                 "items": {
                   "$ref": "#/components/schemas/PolicyVersionSelection"
                 },
-                "description": "Published policy revisions frozen immediately at selection, included in the shared 50-item limit."
+                "description": "Published policy revisions frozen immediately at selection, included in the shared 300-item limit."
               },
               "prowlerEvidenceSelections": {
                 "type": "array",
                 "items": {
                   "$ref": "#/components/schemas/ProwlerEvidenceSelection"
                 },
-                "description": "Retained Prowler results, selected by exact control revision and included in the shared 50-item limit."
+                "description": "Retained Prowler results, selected by exact control revision and included in the shared 300-item limit."
               },
               "requestId": {
                 "type": "string"
@@ -123814,21 +123819,21 @@
                 "items": {
                   "type": "string"
                 },
-                "description": "Risk register records pinned at their current revision, included in the shared 50-item limit."
+                "description": "Risk register records pinned at their current revision, included in the shared 300-item limit."
               },
               "riskSnapshotIds": {
                 "type": "array",
                 "items": {
                   "type": "string"
                 },
-                "description": "Frozen Risk Assessment Snapshot IDs, included in the shared 50-item limit."
+                "description": "Frozen Risk Assessment Snapshot IDs, included in the shared 300-item limit."
               },
               "scopeEntryIds": {
                 "type": "array",
                 "items": {
                   "type": "string"
                 },
-                "description": "Program scope entries of this workspace, included in the shared 50-item limit."
+                "description": "Program scope entries of this workspace, included in the shared 300-item limit."
               },
               "selections": {
                 "type": "array",
@@ -123846,7 +123851,7 @@
                 "items": {
                   "type": "string"
                 },
-                "description": "Vendors the reviewer may read, included in the shared 50-item limit."
+                "description": "Vendors the reviewer may read, included in the shared 300-item limit."
               }
             }
           }
@@ -127651,7 +127656,7 @@
               "null"
             ],
             "format": "date-time",
-            "description": "Since when the source of a test on connected data is disconnected, so that its results are\nfrom before then; null while it is connected; operators only."
+            "description": "Since when the source of a test on connected data is disconnected, so that its results are\nfrom before then; null while it is connected."
           }
         }
       },
@@ -129514,11 +129519,17 @@
           "memberId",
           "requestId",
           "decision",
-          "reason"
+          "reason",
+          "expectedUpdatedAt"
         ],
         "properties": {
           "decision": {
             "$ref": "#/components/schemas/FalsePositiveDecisionKind"
+          },
+          "expectedUpdatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The vulnerability's `updatedAt` as the decider read it; a decision on a record that changed since is refused."
           },
           "memberId": {
             "type": "string"
@@ -129697,11 +129708,17 @@
           "memberId",
           "requestId",
           "decision",
-          "reason"
+          "reason",
+          "expectedUpdatedAt"
         ],
         "properties": {
           "decision": {
             "$ref": "#/components/schemas/AcceptanceDecisionKind"
+          },
+          "expectedUpdatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The vulnerability's `updatedAt` as the decider read it; a decision on a record that changed since is refused."
           },
           "memberId": {
             "type": "string"
@@ -138604,7 +138621,9 @@
           "exercise_not_closed",
           "exercise_results_required",
           "expected_draft_edits_required",
+          "expected_fixed_at_required",
           "expected_latest_decision_at_required",
+          "expected_revision_required",
           "expected_updated_at_required",
           "expiry_beyond_maximum",
           "expiry_too_late",
@@ -186629,6 +186648,7 @@
           "workspaceId",
           "memberId",
           "requestId",
+          "expectedRevision",
           "reviewedOn",
           "outcome",
           "notes"
@@ -186646,6 +186666,12 @@
               "null"
             ],
             "format": "int32"
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The revision the reviewer read; a review of a corrective action that was revised since is refused.",
+            "minimum": 1
           },
           "memberId": {
             "type": "string"
@@ -186671,6 +186697,32 @@
           }
         },
         "additionalProperties": false
+      },
+      "RecordFeedback": {
+        "type": "object",
+        "description": "The newest disposition on each record and every open follow-up, whichever ledger page holds them.",
+        "required": [
+          "entries",
+          "followUpStates"
+        ],
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditFeedbackEvent"
+            }
+          },
+          "followUpStates": {
+            "type": "object",
+            "description": "Turn state of each open follow-up in `entries`, by its ID.",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FollowUpTurnState"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          }
+        }
       },
       "RecordKind": {
         "type": "string",
@@ -199503,9 +199555,15 @@
         "required": [
           "workspaceId",
           "memberId",
+          "expectedFixedAt",
           "reason"
         ],
         "properties": {
+          "expectedFixedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The task's `fixedAt` as it was read; a decision on a fix that was replaced since is refused."
+          },
           "memberId": {
             "type": "string"
           },
@@ -208449,7 +208507,7 @@
               "null"
             ],
             "format": "date-time",
-            "description": "Since when the rule's source is disconnected, so that its runs are from before then; absent\nwhile it is connected or when it never was, and for a reviewer."
+            "description": "Since when the rule's source is disconnected, so that its runs are from before then; absent\nwhile it is connected or when it never was."
           },
           "starterControls": {
             "type": "array",
@@ -208625,6 +208683,10 @@
               "type": "string"
             },
             "description": "Labels of the settings a pass rests on although the source does not report their value:\nthey were entered in the workspace and are not checked."
+          },
+          "lapsed": {
+            "type": "boolean",
+            "description": "Present and true when the result no longer counts: it is not a failure, and it is too old or\nits source was disconnected, turned off or set up again since. It counts under no result."
           },
           "lastCompleteRunAt": {
             "type": [
@@ -216491,9 +216553,15 @@
         "type": "object",
         "required": [
           "workspaceId",
-          "memberId"
+          "memberId",
+          "expectedFixedAt"
         ],
         "properties": {
+          "expectedFixedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The task's `fixedAt` as it was read; a decision on a fix that was replaced since is refused."
+          },
           "memberId": {
             "type": "string"
           },
