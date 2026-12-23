@@ -146,6 +146,9 @@ pub struct DigestLine {
     /// Whether the title is a new hire's name.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     new_hire: bool,
+    /// Whether nothing reads what the task is about any more, so it can be closed without proof.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    source_gone: bool,
 }
 
 impl DigestLine {
@@ -166,6 +169,9 @@ impl DigestLine {
         }
     }
 }
+
+/// What a digest adds to a task on a source that is disconnected or no longer read.
+const SOURCE_GONE: &str = ". Its source is no longer read, so it can be closed without proof";
 
 /// How a message about an overdue leaver starts; the leaver's name follows.
 pub(crate) const OFFBOARDING_OVERDUE: &str = "Offboarding is overdue";
@@ -333,6 +339,7 @@ impl Message {
                     overdue: item.overdue,
                     leaver: Some(item.leaver),
                     new_hire: item.new_hire,
+                    source_gone: item.source_gone,
                 })
                 .collect(),
             more: work.more,
@@ -643,8 +650,9 @@ impl Message {
                     body.push_str("Work assigned to you that is due soon or overdue:\n\n");
                     for line in lines {
                         let state = if line.overdue { "Overdue" } else { "Due soon" };
+                        let gone = if line.source_gone { SOURCE_GONE } else { "" };
                         body.push_str(&format!(
-                            "- {} ({state}, due {})\n",
+                            "- {} ({state}, due {}){gone}\n",
                             line.title,
                             format_date(line.due_on)
                         ));
@@ -775,11 +783,15 @@ impl Message {
                 payload["items"] = lines
                     .iter()
                     .map(|line| {
-                        json!({
+                        let mut item = json!({
                             "title": line.title,
                             "dueOn": line.due_on,
                             "overdue": line.overdue,
-                        })
+                        });
+                        if line.source_gone {
+                            item["sourceGone"] = json!(true);
+                        }
+                        item
                     })
                     .collect();
                 payload["more"] = json!(more);

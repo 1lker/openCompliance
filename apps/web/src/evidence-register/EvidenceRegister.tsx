@@ -917,7 +917,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
     <Page
       type="register"
       toolbar={filterToolbar}
-      primaryAction={canManage ? <Button label={t("evidence.requestEvidence")} variant="primary" onClick={() => setCreating(true)} /> : undefined}
+      primaryAction={canManage ? <Button data-create-action="true" label={t("evidence.requestEvidence")} variant="primary" onClick={() => setCreating(true)} /> : undefined}
       notice={notice}
       overlays={overlays}
     >
@@ -942,7 +942,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
               </EmptyState>
             ) : (
               <EmptyState variant="first-use"
-                action={canManage ? <Button label={t("evidence.requestEvidence")} variant="secondary" onClick={() => setCreating(true)} /> : undefined}>
+                action={canManage ? <Button data-create-action="true" label={t("evidence.requestEvidence")} variant="secondary" onClick={() => setCreating(true)} /> : undefined}>
                 {t("evidence.noEvidenceRequestsYet")}
               </EmptyState>
             )

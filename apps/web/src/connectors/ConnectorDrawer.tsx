@@ -6,6 +6,7 @@ import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { providerDisplay } from "./providerDisplay";
 import { parseRepositories, type Connector } from "./transport";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 export type DrawerTask = "scope" | "rotate";
 
@@ -40,20 +41,22 @@ export default function ConnectorDrawer({ task, connector, busy, error, onScope,
 
   const title = isScope ? t("connectors.changeScope") : t("connectors.rotateSecret");
 
+  const { showMissing, missingStatus } = useMissingInput(valid ? null
+    : ["value", isScope ? t("connectors.enterEachRepositoryAsOwnerNameOne") : t("connectors.enterAFileNameOrPathInside")]);
   return (
     <FormDrawer title={title}
       onClose={onClose} onSubmit={submit} submitLabel={isScope ? t("connectors.saveScope") : t("connectors.rotateSecret")} isSubmitting={busy}
       isDirty={text !== opened}
-      disabledReason={valid ? undefined : isScope ? t("connectors.enterEachRepositoryAsOwnerNameOne") : t("connectors.enterAFileNameOrPathInside")} error={error || undefined}>
+      onMissing={showMissing} error={error || undefined}>
       <FormSection title={isScope ? t("providers.common.scope") : t("providers.common.credentials")}
         description={isScope
           ? t("connectors.readsOnlyTheRepositoriesSelectedHereEarlier", { name: provider })
           : t("connectors.checksTheNewCredentialWithADry", { name: provider })}>
       {isScope ? (
-        <TextArea label={t("connectors.repositories")} labelTooltip={t("connectors.enterEachRepositoryAsOwnerNameOne")} value={text} onChange={setText}
+        <TextArea label={t("connectors.repositories")} status={missingStatus("value")} labelTooltip={t("connectors.enterEachRepositoryAsOwnerNameOne")} value={text} onChange={setText}
           isDisabled={busy} />
       ) : (
-        <TextInput label={t("connectors.secretReference")} labelTooltip={t("connectors.enterAFileNameOrPathInside")} value={text} onChange={setText}
+        <TextInput label={t("connectors.secretReference")} status={missingStatus("value")} labelTooltip={t("connectors.enterAFileNameOrPathInside")} value={text} onChange={setText}
           isDisabled={busy} autoComplete="off" hasSpellCheck={false} />
       )}
       </FormSection>

@@ -317,10 +317,25 @@ async fn today(db: &mut PgConnection) -> Result<NaiveDate, AppError> {
         .map_err(database_unavailable)
 }
 
-async fn record_event(db: &mut PgConnection, member: &Member, kind: &str) -> Result<(), AppError> {
-    access::event(db, &member.workspace_id, &member.member_id, kind, None)
-        .await
-        .map_err(database_unavailable)
+/// Records what happened to the task `id`, which the event names as a connected tool's does.
+async fn record_event(
+    db: &mut PgConnection,
+    member: &Member,
+    kind: &str,
+    id: i64,
+) -> Result<(), AppError> {
+    sqlx::query(
+        "INSERT INTO access_events (workspace_id, member_id, kind, sync_record)
+         VALUES ($1, $2, $3, $4)",
+    )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(kind)
+    .bind(format!("task {id}"))
+    .execute(db)
+    .await
+    .map_err(database_unavailable)?;
+    Ok(())
 }
 
 #[utoipa::path(
@@ -470,7 +485,7 @@ pub async fn create(
     .map_err(errors::database_input)?;
     let (status, id) = match inserted {
         Some(id) => {
-            record_event(&mut tx, &member, "ad_hoc_task_recorded").await?;
+            record_event(&mut tx, &member, "ad_hoc_task_created", id).await?;
             tell_owner(&mut tx, &member, id, &fields).await?;
             (StatusCode::CREATED, id)
         }
@@ -607,7 +622,7 @@ pub async fn update(
     .await
     .map_err(errors::database_input)?;
     if changed.is_some() {
-        record_event(&mut tx, &member, "ad_hoc_task_recorded").await?;
+        record_event(&mut tx, &member, "ad_hoc_task_updated", id).await?;
         if previous_owner != fields.owner_member_id {
             tell_owner(&mut tx, &member, id, &fields).await?;
         }
@@ -742,7 +757,7 @@ pub async fn complete_owned(
                 .await
                 .map_err(errors::database_input)?;
             }
-            record_event(tx, member, "ad_hoc_task_recorded").await?;
+            record_event(tx, member, "ad_hoc_task_completed", id).await?;
         }
     }
     Ok(true)
@@ -793,7 +808,7 @@ pub async fn not_relevant(
                 Some(&justification),
             )
             .await?;
-            record_event(&mut tx, &member, "work_marked_not_relevant").await?;
+            record_event(&mut tx, &member, "work_marked_not_relevant", id).await?;
         }
     }
     let task = task(&mut tx, &member, id).await?;

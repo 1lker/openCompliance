@@ -17,6 +17,7 @@ import {
   importPack, previewImport, type ImportPreview, type ImportSource, type PackProblem, type PackSummary,
 } from "./transport";
 import { Notice } from "../ui/states";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 /** Matches `PackFile` / `RequirementEntry` in `framework_packs/format.rs`. */
 const jsonPackExample = () => [
@@ -200,17 +201,19 @@ export default function ImportPackDrawer({ access, isOpen, onClose, onImported, 
     }
   }
 
-  const missing = !file ? t("chooseAFileToCheck")
-    : format === "iso_iec_42001" && file.size >= 1.5 * 1024 * 1024 ? t("chooseAnEPUBSmallerThan15MiB")
-    : format === "csv" && (!framework || !name || !edition || !sourceNote || !licenceNote)
-    ? t("fillInTheFrameworkDetails") : "";
   const valid = preview && preview.problems.length === 0;
 
+  const { showMissing, missingStatus } = useMissingInput(valid ? null
+    : !file ? ["file", t("chooseAFileToCheck")]
+      : format === "iso_iec_42001" && file.size >= 1.5 * 1024 * 1024 ? ["file", t("chooseAnEPUBSmallerThan15MiB")]
+        : format === "csv" && !(name && framework && edition && sourceNote && licenceNote)
+          ? [!name ? "name" : !framework ? "framework" : !edition ? "edition" : !sourceNote ? "sourceNote" : "licenceNote", t("fillInTheFrameworkDetails")]
+          : null, isOpen);
   return (
     <FormDrawer isOpen={isOpen} title={t("importCustomPack")} size="wide"
       onClose={onClose}
       onSubmit={() => void run(valid ? "import" : "check")} submitLabel={valid ? t("importAndActivate") : t("checkFile")}
-      isSubmitting={busy} disabledReason={valid ? undefined : missing || undefined} error={error || undefined}
+      isSubmitting={busy} onMissing={showMissing} error={error || undefined}
       isDirty={file !== null || framework !== "" || name !== "" || edition !== "" || sourceNote !== "" || licenceNote !== ""}>
       <FormSection title={t("packFile")} description={t("customPacksAreLabelledCustomAndAreNever")}>
         <Selector label={t("fileFormat")} value={format} isDisabled={busy}
@@ -227,7 +230,7 @@ export default function ImportPackDrawer({ access, isOpen, onClose, onImported, 
             setFile(null);
             changed();
           }} />
-        <FileInput key={openSession} label={t("file")} value={file} isDisabled={busy}
+        <FileInput key={openSession} label={t("file")} status={missingStatus("file")} value={file} isDisabled={busy}
           accept={isPublisherFormat(format) ? publisherFiles[format].accept : format === "csv" ? ".csv,text/csv" : ".json,application/json"}
           labelTooltip={isPublisherFormat(format) ? publisherFiles[format].description
             : format === "csv" ? t("columnsIdentifierTitleParentAHeaderRowIs")
@@ -244,19 +247,19 @@ export default function ImportPackDrawer({ access, isOpen, onClose, onImported, 
       </FormSection>
       {format === "csv" && (
         <FormSection title={t("details")}>
-          <TextInput label={t("frameworkName")} value={name} isDisabled={busy}
+          <TextInput label={t("frameworkName")} status={missingStatus("name")} value={name} isDisabled={busy}
             onChange={(value) => { setName(value); changed(); }} />
           <FieldPair>
-            <TextInput label={t("frameworkIdentifier")} labelTooltip={t("lowercaseLettersDigitsAnd")}
+            <TextInput label={t("frameworkIdentifier")} status={missingStatus("framework")} labelTooltip={t("lowercaseLettersDigitsAnd")}
               value={framework}
               isDisabled={busy} onChange={(value) => { setFramework(value); changed(); }} />
-            <TextInput label={t("edition")} labelTooltip={t("lowercaseLettersDigitsAnd")}
+            <TextInput label={t("edition")} status={missingStatus("edition")} labelTooltip={t("lowercaseLettersDigitsAnd")}
               value={edition}
               isDisabled={busy} onChange={(value) => { setEdition(value); changed(); }} />
           </FieldPair>
-          <TextInput label={t("sourceNote")} value={sourceNote} isDisabled={busy}
+          <TextInput label={t("sourceNote")} status={missingStatus("sourceNote")} value={sourceNote} isDisabled={busy}
             onChange={(value) => { setSourceNote(value); changed(); }} />
-          <TextInput label={t("licenceNote")} value={licenceNote} isDisabled={busy}
+          <TextInput label={t("licenceNote")} status={missingStatus("licenceNote")} value={licenceNote} isDisabled={busy}
             onChange={(value) => { setLicenceNote(value); changed(); }} />
         </FormSection>
       )}

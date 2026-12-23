@@ -171,7 +171,7 @@ export default function TrainingList({
           </EmptyState>
         ) : trainings.length === 0 ? (
           <EmptyState variant="first-use" hint={t("trainingList.emptyTrainings")}
-            action={<Button label={t("trainingList.newTraining")} variant="secondary" onClick={onCreate} />}>
+            action={<Button data-create-action="true" label={t("trainingList.newTraining")} variant="secondary" onClick={onCreate} />}>
             {t("trainingList.emptyTitle")}
           </EmptyState>
         ) : (

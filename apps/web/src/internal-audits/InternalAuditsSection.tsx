@@ -438,7 +438,7 @@ export default function InternalAuditsSection({
                 hint={operator
                   ? t("planYourFirstInternalAuditToRecordScope")
                   : t("internalAuditsSelectedInYourAuditEngagementsAppear")}
-                action={operator ? <Button label={t("planInternalAudit")} variant="secondary" onClick={onPlanAudit} /> : undefined}>
+                action={operator ? <Button data-create-action="true" label={t("planInternalAudit")} variant="secondary" onClick={onPlanAudit} /> : undefined}>
                 {operator ? t("noInternalAuditsRecorded") : t("noInternalAuditsShared")}
               </OcEmptyState>
             ) : null}
