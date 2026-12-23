@@ -16,6 +16,7 @@ export type PastedAccount = components["schemas"]["PastedAccount"];
 export type AccessReviewSchedule = components["schemas"]["AccessReviewSchedule"];
 export type EvidenceInterval = components["schemas"]["EvidenceInterval"];
 type AccessReviewEvidence = components["schemas"]["AccessReviewEvidence"];
+type AccessReviewFormerManager = components["schemas"]["AccessReviewFormerManager"];
 type AccessReviewControl = components["schemas"]["AccessReviewControl"];
 type StartBody = components["schemas"]["StartAccessReview"];
 type DecisionBody = components["schemas"]["RecordAccessDecision"];
@@ -33,6 +34,12 @@ export type AccessReviewDetail = {
   canSignOff: boolean;
   signsAsParticipant: boolean;
   lacksSigner: boolean;
+  /** It lacks a signer only because one program manager decided every account. */
+  hasSoleDecider: boolean;
+  /** Everybody who may still sign the open review off took part in it. */
+  participantSigns: boolean;
+  /** Program managers who could have signed instead of somebody who took part, but lost the role while it was open. */
+  formerManagers: AccessReviewFormerManager[];
   /** Where program management added the signed-off review as evidence, and the control to offer first. */
   evidence: AccessReviewEvidence | null;
   suggestedControl: AccessReviewControl | null;
@@ -131,20 +138,27 @@ function isControl(value: unknown): value is AccessReviewControl {
   return isRecord(value) && isId(value.id) && isNonBlankString(value.title);
 }
 
+function isFormerManager(value: unknown): value is AccessReviewFormerManager {
+  return isRecord(value) && isPerson(value.person) && isTimestamp(value.endedAt);
+}
+
 function isEvidence(value: unknown): value is AccessReviewEvidence {
   return isRecord(value) && isId(value.documentId) && Array.isArray(value.controls) && value.controls.every(isControl);
 }
 
 function decodeDetail(payload: Record<string, unknown>): AccessReviewDetail {
-  const { review, accounts, latestDecisionAt, allAccounts, canDecide, canSignOff, signsAsParticipant, lacksSigner, evidence, suggestedControl } = payload;
+  const { review, accounts, latestDecisionAt, allAccounts, canDecide, canSignOff, signsAsParticipant, lacksSigner, hasSoleDecider,
+    participantSigns, formerManagers, evidence, suggestedControl } = payload;
   if (!isAccessReview(review) || !Array.isArray(accounts) || !accounts.every(isAccessReviewAccount)
     || !(latestDecisionAt === null || isTimestamp(latestDecisionAt))
     || typeof allAccounts !== "boolean" || typeof canDecide !== "boolean" || typeof canSignOff !== "boolean" || typeof signsAsParticipant !== "boolean"
-    || typeof lacksSigner !== "boolean"
+    || typeof lacksSigner !== "boolean" || typeof hasSoleDecider !== "boolean" || typeof participantSigns !== "boolean"
+    || !Array.isArray(formerManagers) || !formerManagers.every(isFormerManager)
     || (evidence !== null && !isEvidence(evidence)) || (suggestedControl !== null && !isControl(suggestedControl))) {
     throw new Error("Invalid access review");
   }
-  return { review, accounts, latestDecisionAt, allAccounts, canDecide, canSignOff, signsAsParticipant, lacksSigner, evidence, suggestedControl };
+  return { review, accounts, latestDecisionAt, allAccounts, canDecide, canSignOff, signsAsParticipant, lacksSigner, hasSoleDecider,
+    participantSigns, formerManagers, evidence, suggestedControl };
 }
 
 type System = components["schemas"]["AccountSource"];

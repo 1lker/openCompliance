@@ -106184,6 +106184,9 @@
           "canSignOff",
           "signsAsParticipant",
           "lacksSigner",
+          "hasSoleDecider",
+          "participantSigns",
+          "formerManagers",
           "evidence",
           "suggestedControl"
         ],
@@ -106221,6 +106224,17 @@
               }
             ]
           },
+          "formerManagers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccessReviewFormerManager"
+            },
+            "description": "When somebody who took part signs or signed: the program managers who could have signed\ninstead, but lost that role or left the workspace after the review started."
+          },
+          "hasSoleDecider": {
+            "type": "boolean",
+            "description": "Whether it lacks a signer only because one program manager decided every account: it is\nenough that somebody else decides one of them."
+          },
           "lacksSigner": {
             "type": "boolean",
             "description": "Whether the open review has nobody in the workspace who may sign it off."
@@ -106232,6 +106246,10 @@
             ],
             "format": "date-time",
             "description": "When the newest decision on one of these accounts was recorded."
+          },
+          "participantSigns": {
+            "type": "boolean",
+            "description": "Whether everybody who may sign the open review off took part in it, so that the signed-off\nreview will say so. The same for every viewer."
           },
           "review": {
             "$ref": "#/components/schemas/AccessReview"
@@ -106305,6 +106323,23 @@
           },
           "documentId": {
             "type": "string"
+          }
+        }
+      },
+      "AccessReviewFormerManager": {
+        "type": "object",
+        "description": "A program manager who lost that role, or left the workspace, while a review was open.",
+        "required": [
+          "person",
+          "endedAt"
+        ],
+        "properties": {
+          "endedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "person": {
+            "$ref": "#/components/schemas/PersonRef"
           }
         }
       },

@@ -261,6 +261,21 @@ impl NamesPeople for AccessReviewAccount {
     }
 }
 
+/// A program manager who lost that role, or left the workspace, while a review was open.
+#[derive(Clone, Debug, FromRow, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AccessReviewFormerManager {
+    #[sqlx(json)]
+    pub person: PersonRef,
+    pub ended_at: DateTime<Utc>,
+}
+
+impl NamesPeople for AccessReviewFormerManager {
+    fn people(&mut self) -> Vec<&mut PersonRef> {
+        vec![&mut self.person]
+    }
+}
+
 /// A page of access reviews, newest first.
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -295,6 +310,15 @@ pub struct AccessReviewDetail {
     pub signs_as_participant: bool,
     /// Whether the open review has nobody in the workspace who may sign it off.
     pub lacks_signer: bool,
+    /// Whether it lacks a signer only because one program manager decided every account: it is
+    /// enough that somebody else decides one of them.
+    pub has_sole_decider: bool,
+    /// Whether everybody who may sign the open review off took part in it, so that the signed-off
+    /// review will say so. The same for every viewer.
+    pub participant_signs: bool,
+    /// When somebody who took part signs or signed: the program managers who could have signed
+    /// instead, but lost that role or left the workspace after the review started.
+    pub former_managers: Vec<AccessReviewFormerManager>,
     /// For program management, where a signed-off review was added as evidence; null while it was not.
     #[schema(required = true)]
     pub evidence: Option<evidence::AccessReviewEvidence>,
@@ -783,10 +807,20 @@ async fn read_detail(
             independent: false,
         }
     };
-    let lacks_signer = open
-        && work::read_lacks_signer(&mut *connection, &member.workspace_id, id)
+    let signers = if open {
+        work::read_signers_left(&mut *connection, &member.workspace_id, id)
             .await
-            .map_err(errors::database_unavailable)?;
+            .map_err(errors::database_unavailable)?
+    } else {
+        work::SignersLeft::default()
+    };
+    let mut former_managers = if signers.participants_only || review.signer_took_part {
+        work::read_former_managers(&mut *connection, &member.workspace_id, id)
+            .await
+            .map_err(errors::database_unavailable)?
+    } else {
+        Vec::new()
+    };
     let (added, suggested_control) = if open || !manages_program(member) {
         (None, None)
     } else {
@@ -797,6 +831,7 @@ async fn read_detail(
     };
     people::as_seen_by(member.role, [&mut review]);
     people::as_seen_by(member.role, &mut accounts);
+    people::as_seen_by(member.role, &mut former_managers);
     let is_reviewer = review.reviewer.id == member.member_id
         || review
             .system_reviewers
@@ -806,7 +841,10 @@ async fn read_detail(
         can_decide: open && (manages_program(member) || is_reviewer),
         can_sign_off: signing.allowed,
         signs_as_participant: signing.allowed && !signing.independent,
-        lacks_signer,
+        lacks_signer: signers.nobody,
+        has_sole_decider: signers.sole_decider,
+        participant_signs: signers.participants_only,
+        former_managers,
         evidence: added,
         suggested_control,
         access: member.clone(),
@@ -1821,7 +1859,11 @@ pub async fn sign_off(
     .execute(&mut *tx)
     .await
     .map_err(errors::database_input)?;
-    let kind = "access_review_signed_off";
+    let kind = if signing.independent {
+        "access_review_signed_off"
+    } else {
+        "access_review_signed_off_by_participant"
+    };
     record_activity(&mut tx, &member.workspace_id, &member.member_id, kind, id).await?;
     let detail = read_detail(&mut tx, &member, id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;

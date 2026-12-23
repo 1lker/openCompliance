@@ -10,12 +10,14 @@ use std::time::Duration;
 use open_compliance_controls::offboarding::ANNOUNCE_WITHIN_DAYS;
 use sqlx::{PgConnection, PgPool};
 
+use super::AccessReviewFormerManager;
 use crate::{
     capabilities::Capability,
     limits::TITLE_MAX,
     notification_events::{
         self, NewNotificationEvent, NotificationEventKind, NotificationTarget, RecipientScope,
     },
+    people::person_sql,
     route_guard::{ANY_INTERNAL_MEMBER, MANAGE_PROGRAM},
 };
 
@@ -46,14 +48,12 @@ fn linked(member: &str) -> String {
     )
 }
 
-/// SQL: whether the member is still an active internal member of the workspace of `review`.
+/// SQL: whether the member is still an active internal member of the workspace of `review`. Ending a
+/// membership deletes its row, whatever the member's profile says.
 pub fn active(member: &str) -> String {
     format!(
         "EXISTS (SELECT 1 FROM workspace_members member
-                 LEFT JOIN workspace_member_profiles profile
-                   ON (profile.workspace_id,profile.member_id)=(member.workspace_id,member.member_id)
-                 WHERE (member.workspace_id,member.member_id)=(review.workspace_id,{member})
-                   AND profile.deactivated_at IS NULL AND {})",
+                 WHERE (member.workspace_id,member.member_id)=(review.workspace_id,{member}) AND {})",
         ANY_INTERNAL_MEMBER.member_sql("member")
     )
 }
@@ -110,13 +110,48 @@ fn manages_program(member: &str) -> String {
 /// it: active program management, without its reviewers and whoever decided one of its accounts.
 fn signs_independently(member: &str) -> String {
     format!(
-        "({manages} AND {active} AND NOT {reviews} AND NOT EXISTS (
+        "({manages} AND {active} AND NOT {took_part})",
+        manages = manages_program(member),
+        active = active(member),
+        took_part = took_part(member),
+    )
+}
+
+/// SQL: whether the member reviews `review` or one of its systems, or decided one of its accounts.
+fn took_part(member: &str) -> String {
+    format!(
+        "({reviews} OR EXISTS (
              SELECT 1 FROM access_review_accounts account
              WHERE (account.workspace_id,account.review_id)=(review.workspace_id,review.id)
                AND account.decided_by_member_id={member}))",
+        reviews = reviews(member),
+    )
+}
+
+/// SQL: whether the workspace has somebody who may sign `review` off and took no part in it.
+fn has_independent_signer() -> String {
+    format!(
+        "EXISTS (SELECT 1 FROM workspace_members independent
+                 WHERE independent.workspace_id=review.workspace_id AND {})",
+        signs_independently("independent.member_id")
+    )
+}
+
+/// SQL: whether the member manages the program and is not the reviewer of the whole `review`.
+fn manages_beside_reviewer(member: &str) -> String {
+    format!(
+        "({manages} AND {active} AND review.reviewer_member_id<>{member})",
         manages = manages_program(member),
         active = active(member),
-        reviews = reviews(member),
+    )
+}
+
+/// SQL: whether somebody else than the member decided an account of `review`, or still has to.
+fn shares_decisions(member: &str) -> String {
+    format!(
+        "EXISTS (SELECT 1 FROM access_review_accounts account
+                 WHERE (account.workspace_id,account.review_id)=(review.workspace_id,review.id)
+                   AND account.decided_by_member_id IS DISTINCT FROM {member})"
     )
 }
 
@@ -125,19 +160,11 @@ fn signs_independently(member: &str) -> String {
 /// long as they did not decide every account alone. The review keeps that such a signer took part.
 pub fn may_sign_off(member: &str) -> String {
     format!(
-        "({independent} OR (
-             {manages} AND {active} AND review.reviewer_member_id<>{member}
-             AND EXISTS (
-                 SELECT 1 FROM access_review_accounts account
-                 WHERE (account.workspace_id,account.review_id)=(review.workspace_id,review.id)
-                   AND account.decided_by_member_id IS DISTINCT FROM {member})
-             AND NOT EXISTS (
-                 SELECT 1 FROM workspace_members independent
-                 WHERE independent.workspace_id=review.workspace_id AND {anybody})))",
+        "({independent} OR ({manages} AND {shares} AND NOT {anybody}))",
         independent = signs_independently(member),
-        manages = manages_program(member),
-        active = active(member),
-        anybody = signs_independently("independent.member_id"),
+        manages = manages_beside_reviewer(member),
+        shares = shares_decisions(member),
+        anybody = has_independent_signer(),
     )
 }
 
@@ -182,19 +209,66 @@ pub(super) async fn read_signing(
     .await
 }
 
-/// Whether the workspace has nobody who may sign the review off, so that somebody has to be added.
-pub(super) async fn read_lacks_signer(
+/// Who is left to sign an open review off.
+#[derive(Clone, Copy, Debug, Default, sqlx::FromRow)]
+pub(super) struct SignersLeft {
+    /// Nobody may, so somebody has to be added or decide an account.
+    pub nobody: bool,
+    /// Only somebody who took part may.
+    pub participants_only: bool,
+    /// Nobody may, only because one program manager decided every account.
+    pub sole_decider: bool,
+}
+
+pub(super) async fn read_signers_left(
     connection: &mut PgConnection,
     workspace: &str,
     review: i64,
-) -> Result<bool, sqlx::Error> {
-    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-        "SELECT {} FROM access_reviews review WHERE review.workspace_id=$1 AND review.id=$2",
-        lacks_signer()
+) -> Result<SignersLeft, sqlx::Error> {
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT {lacks} AS nobody, NOT {lacks} AND NOT {independent} AS participants_only,
+                {lacks} AND EXISTS (SELECT 1 FROM workspace_members sole
+                                    WHERE sole.workspace_id=review.workspace_id AND {manages}) AS sole_decider
+         FROM access_reviews review WHERE review.workspace_id=$1 AND review.id=$2",
+        lacks = lacks_signer(),
+        independent = has_independent_signer(),
+        manages = manages_beside_reviewer("sole.member_id"),
     )))
     .bind(workspace)
     .bind(review)
     .fetch_one(connection)
+    .await
+}
+
+/// The program managers who could have signed the review off without having taken part, but lost
+/// that role or left the workspace after it started, each with the last time. For an open review,
+/// without those who are back.
+pub(super) async fn read_former_managers(
+    connection: &mut PgConnection,
+    workspace: &str,
+    review: i64,
+) -> Result<Vec<AccessReviewFormerManager>, sqlx::Error> {
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT {person} AS person, former.ended_at
+         FROM (SELECT DISTINCT ON (former.member_id) review.workspace_id, former.member_id, former.ended_at
+               FROM access_reviews review
+               JOIN access_review_former_roles former
+                 ON (former.workspace_id,former.review_id)=(review.workspace_id,review.id)
+               WHERE review.workspace_id=$1 AND review.id=$2 AND {managed}
+                 AND former.ended_at<=COALESCE(review.signed_off_at,'infinity')
+                 AND former.member_id IS DISTINCT FROM review.signed_off_by_member_id
+                 AND NOT {took_part}
+                 AND (review.signed_off_at IS NOT NULL OR NOT {back})
+               ORDER BY former.member_id, former.ended_at DESC) former
+         ORDER BY former.ended_at, former.member_id",
+        person = person_sql!("former.workspace_id", "former.member_id"),
+        managed = MANAGE_PROGRAM.member_sql_with_grants("former", "former.grants"),
+        took_part = took_part("former.member_id"),
+        back = signs_independently("former.member_id"),
+    )))
+    .bind(workspace)
+    .bind(review)
+    .fetch_all(connection)
     .await
 }
 

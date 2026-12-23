@@ -16418,6 +16418,16 @@ export interface components {
              */
             canSignOff: boolean;
             evidence: components["schemas"]["AccessReviewEvidence"] | null;
+            /**
+             * @description When somebody who took part signs or signed: the program managers who could have signed
+             *     instead, but lost that role or left the workspace after the review started.
+             */
+            formerManagers: components["schemas"]["AccessReviewFormerManager"][];
+            /**
+             * @description Whether it lacks a signer only because one program manager decided every account: it is
+             *     enough that somebody else decides one of them.
+             */
+            hasSoleDecider: boolean;
             /** @description Whether the open review has nobody in the workspace who may sign it off. */
             lacksSigner: boolean;
             /**
@@ -16425,6 +16435,11 @@ export interface components {
              * @description When the newest decision on one of these accounts was recorded.
              */
             latestDecisionAt: string | null;
+            /**
+             * @description Whether everybody who may sign the open review off took part in it, so that the signed-off
+             *     review will say so. The same for every viewer.
+             */
+            participantSigns: boolean;
             review: components["schemas"]["AccessReview"];
             /**
              * @description Whether the viewer may sign off only because nobody else can, although they took part.
@@ -16446,6 +16461,12 @@ export interface components {
         AccessReviewEvidence: {
             controls: components["schemas"]["AccessReviewControl"][];
             documentId: string;
+        };
+        /** @description A program manager who lost that role, or left the workspace, while a review was open. */
+        AccessReviewFormerManager: {
+            /** Format: date-time */
+            endedAt: string;
+            person: components["schemas"]["PersonRef"];
         };
         /** @description A page of access reviews, newest first. */
         AccessReviewPage: {

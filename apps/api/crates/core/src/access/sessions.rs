@@ -735,6 +735,17 @@ pub async fn grant(
             io::Error::other("existing membership has a different role; revoke it first").into(),
         );
     }
+    // Somebody whose membership had ended is back, as when they are added again under Members.
+    sqlx::query(
+        "UPDATE workspace_member_profiles
+         SET deactivated_by_member_id = NULL, deactivated_at = NULL, retention_due_at = NULL,
+             tombstoned_at = NULL
+         WHERE workspace_id = $1 AND member_id = $2 AND deactivated_at IS NOT NULL",
+    )
+    .bind(workspace)
+    .bind(member)
+    .execute(&mut *connection)
+    .await?;
     if let Some(check_id) = check {
         sqlx::query(
             "INSERT INTO review_grants (workspace_id, member_id, check_id)

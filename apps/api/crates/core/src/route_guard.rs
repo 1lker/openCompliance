@@ -138,6 +138,15 @@ impl Admits {
     /// SQL predicate: the `workspace_members` row `alias` is a member this admits, by the same
     /// matrix as [`Admits::admits`], for a query that asks who may hold or answer a record.
     pub fn member_sql(&self, alias: &str) -> String {
+        self.member_sql_with_grants(
+            alias,
+            &format!("custom_role_grants({alias}.workspace_id, {alias}.custom_role_id)"),
+        )
+    }
+
+    /// The same for a row `alias` that keeps a `role` and `presets` as they once were, with the SQL
+    /// expression `grants` for what its custom role granted then.
+    pub fn member_sql_with_grants(&self, alias: &str, grants: &str) -> String {
         let mut alternatives = Vec::new();
         // Derive the acceptable custom cells from the same matrix as the preset list.
         let holds = |capability: Capability, reach: Reach| {
@@ -162,7 +171,7 @@ impl Admits {
                 presets.join(",")
             )];
             for cell in cells {
-                clauses.push(format!("COALESCE(custom_role_grants({alias}.workspace_id, {alias}.custom_role_id) @> '{cell}'::jsonb, FALSE)"));
+                clauses.push(format!("COALESCE({grants} @> '{cell}'::jsonb, FALSE)"));
             }
             format!("({})", clauses.join(" OR "))
         };

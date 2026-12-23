@@ -33,6 +33,7 @@ import { accountLabel } from "./accountText";
 import { DecideAccounts, type AccountAction } from "./DecideAccounts";
 import { FinishedReview, FinishedReviewFacts } from "./FinishedReview";
 import { accessReviewKeys, accessReviewQuery, rememberAccessReview } from "./queries";
+import { formerManagersText } from "./reviewSentence";
 import { accessReviewsHref, type AccessReviewRoute } from "./route";
 import { systemLabel } from "./systems";
 import { exportAccessReview, signOffAccessReview, type AccessReviewDetail } from "./transport";
@@ -43,8 +44,11 @@ type Opened = AccountAction | { kind: "sign_off"; read: AccessReviewDetail } | {
 /** What still has to happen once every account is decided. */
 function allDecidedText(ready: boolean, detail: AccessReviewDetail): string {
   if (!ready) return translate("pendingHint");
-  if (detail.lacksSigner) return translate("noSigner");
-  if (detail.signsAsParticipant) return translate("signTookPart");
+  if (detail.lacksSigner) return translate(detail.hasSoleDecider ? "soleDecider" : "noSigner");
+  if (detail.participantSigns) {
+    return [translate(detail.signsAsParticipant ? "signTookPart" : "participantSigns"), formerManagersText(detail)]
+      .filter(Boolean).join(" ");
+  }
   return detail.canSignOff ? translate("signHint") : translate("signerHint");
 }
 
@@ -291,6 +295,7 @@ export default function AccessReviewRecord({
             title={t("confirmSign")}
             description={[
               detail.signsAsParticipant && t("signTookPart"),
+              detail.signsAsParticipant && formerManagersText(detail),
               unlinked.length
                 ? t("unlinked", { accounts: unlinked.map((row) => t("namedAccount", { name: systemLabel(row.provider ?? ""), account: row.account })).join(", ") })
                 : t("locks"),

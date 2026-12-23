@@ -19,8 +19,9 @@ pub(super) const SOURCE: Source = Source {
 };
 
 /// Finished access reviews that wait for their sign-off, asked of the members who may sign: program
-/// management, without the reviewers and whoever decided one of the accounts. When that leaves
-/// nobody, all of program management is asked, because one of them has to bring a signer in.
+/// management without the reviewers and whoever decided one of the accounts, or when that leaves
+/// nobody, the program managers beside the review's reviewer. When nobody at all may sign, all of
+/// program management is asked, because one of them has to bring a signer in.
 pub(super) const SIGN_OFFS: Source = Source {
     kind: WorkKind::AccessReview,
     action: WorkAction::SignOffAccessReview,

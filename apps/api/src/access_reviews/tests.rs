@@ -1405,20 +1405,27 @@ async fn nobody_signs_off_a_review_whose_accounts_they_decided() {
         .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["canSignOff"], false);
+    assert_eq!(body["lacksSigner"], true);
+    assert_eq!(body["hasSoleDecider"], true);
     let (status, body) = fixture.sign_off(&fixture.priya, "priya", &review).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
     assert_eq!(body["error"], "access_review_signer_decided");
     let id: i64 = review.parse().unwrap();
-    let refused = sqlx::query(
-        "UPDATE access_reviews
-         SET signed_off_by_member_id = 'priya', signed_off_at = statement_timestamp()
-         WHERE workspace_id = $1 AND id = $2",
-    )
-    .bind(&fixture.workspace)
-    .bind(id)
-    .execute(&fixture.pool)
-    .await;
-    assert_eq!(sqlstate(refused), "23514");
+    // Nor in the database, also when the review would keep that they took part.
+    for took_part in [false, true] {
+        let refused = sqlx::query(
+            "UPDATE access_reviews
+             SET signed_off_by_member_id = 'priya', signed_off_at = statement_timestamp(),
+                 signer_took_part = $3
+             WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(&fixture.workspace)
+        .bind(id)
+        .bind(took_part)
+        .execute(&fixture.pool)
+        .await;
+        assert_eq!(sqlstate(refused), "23514", "{took_part}");
+    }
 
     // Where two people decided and nobody else could sign, the one who is not the reviewer does,
     // and the review keeps that they took part.
@@ -1448,9 +1455,30 @@ async fn nobody_signs_off_a_review_whose_accounts_they_decided() {
         review
     };
     let pair = shared("pair").await;
+    // The reviewer, who may not sign, reads that somebody who took part will.
+    let (_, read) = call(
+        &fixture.app,
+        &format!("{REVIEWS}/{pair}"),
+        Some(&fixture.dana),
+        None,
+    )
+    .await;
+    assert_eq!(read["canSignOff"], false, "{read}");
+    assert_eq!(read["participantSigns"], true);
     let (status, body) = fixture.sign_off(&fixture.priya, "priya", &pair).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["review"]["signerTookPart"], true);
+    assert_eq!(body["formerManagers"], json!([]));
+    let kinds: Vec<String> = sqlx::query_scalar(
+        "SELECT kind FROM access_events
+         WHERE workspace_id = $1 AND access_review_id = $2 AND kind LIKE 'access_review_signed_off%'",
+    )
+    .bind(&fixture.workspace)
+    .bind(pair.parse::<i64>().unwrap())
+    .fetch_all(&fixture.pool)
+    .await
+    .unwrap();
+    assert_eq!(kinds, ["access_review_signed_off_by_participant"]);
     let waiting = shared("waiting").await;
 
     let lena = member(
@@ -1480,6 +1508,88 @@ async fn nobody_signs_off_a_review_whose_accounts_they_decided() {
     let (status, body) = fixture.sign_off(&fixture.priya, "priya", &waiting).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
     assert_eq!(body["error"], "access_review_signer_decided");
+
+    // Taking that role away lets a participant sign, and the review names who lost it, also once
+    // they have it back.
+    let give = async |preset: Preset| {
+        sqlx::query(
+            "UPDATE workspace_members SET presets = $2 WHERE workspace_id = $1 AND member_id = 'lena'",
+        )
+        .bind(&fixture.workspace)
+        .bind(&[preset][..])
+        .execute(&fixture.pool)
+        .await
+        .unwrap();
+    };
+    give(Preset::Contributor).await;
+    let (status, body) = fixture.sign_off(&fixture.priya, "priya", &waiting).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    give(Preset::ComplianceManager).await;
+    let evidence = Evidence::new(&fixture, &waiting, &lena).await;
+    let (status, body) = evidence.add(evidence.control).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["review"]["signerTookPart"], true);
+    let former = body["formerManagers"].as_array().unwrap();
+    assert_eq!(former.len(), 1, "{former:?}");
+    assert_eq!(former[0]["person"]["id"], "lena");
+    let day = &former[0]["endedAt"].as_str().unwrap()[..10];
+    let digest: String = sqlx::query_scalar(
+        "SELECT content_digest FROM evidence_document_versions
+         WHERE workspace_id = $1 AND document_id = $2",
+    )
+    .bind(&fixture.workspace)
+    .bind(
+        body["evidence"]["documentId"]
+            .as_str()
+            .unwrap()
+            .parse::<i64>()
+            .unwrap(),
+    )
+    .fetch_one(&fixture.pool)
+    .await
+    .unwrap();
+    let stored = crate::evidence_store::EvidenceStore::open(evidence._root.path().to_path_buf())
+        .unwrap()
+        .read(&digest)
+        .await
+        .unwrap();
+    let stored = String::from_utf8(stored.to_vec()).unwrap();
+    let lines: Vec<&str> = stored.lines().collect();
+    assert!(
+        lines[0].ends_with(
+            ",signer_took_part,decided_by_signer,managers_who_lost_the_role_during_the_review"
+        ),
+        "{stored}"
+    );
+    for (account, decided_by_signer) in [("build-bot", "no"), ("deploy-bot", "yes")] {
+        let line = lines.iter().find(|line| line.contains(account)).unwrap();
+        assert!(
+            line.ends_with(&format!(",yes,{decided_by_signer},Lena Brandt ({day})")),
+            "{line}"
+        );
+    }
+
+    // A manager whose membership ended and who is let in again on the host signs independently.
+    let readmitted = shared("readmitted").await;
+    let mut tx = fixture.pool.begin().await.unwrap();
+    for ended in [
+        "UPDATE workspace_member_profiles SET deactivated_at = now()
+         WHERE workspace_id = $1 AND member_id = 'lena'",
+        "DELETE FROM workspace_members WHERE workspace_id = $1 AND member_id = 'lena'",
+    ] {
+        sqlx::query(ended)
+            .bind(&fixture.workspace)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+    }
+    access::grant(&mut tx, &fixture.workspace, "lena", Role::Operator, None)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    give(Preset::ComplianceManager).await;
+    let (status, body) = fixture.sign_off(&fixture.priya, "priya", &readmitted).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
 }
 
 #[tokio::test]
