@@ -23,6 +23,4 @@ tracing.workspace = true
 utoipa.workspace = true
 open-compliance-core.workspace = true
 open-compliance-connectors.workspace = true
-
-[dev-dependencies]
 open-compliance-google-workspace.workspace = true
