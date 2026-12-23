@@ -7,8 +7,6 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
-- **Edit framework status** no longer saves "Compliant" for a framework whose document is taken off after its last valid
-  day. Choose a valid document or another status.
 - When a member account of an AWS Organization lists no IAM Identity Center instance in any Region, the three Identity
   Center tests can now read "Not applicable" for it instead of insufficient evidence. That needs another connected
   account of the same organization that read the organization's instance in full in the same run. It follows AWS's
@@ -291,6 +289,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   is entered. Withdrawing a document past its day covers every part of the framework and can no longer leave
   "Compliant" behind. Documents published before have no such day and stay as they are. API clients set it as
   `validUntil`. Activity also records what a member chose for the public page when they withdrew such a proof.
+- **Edit framework status** no longer saves "Compliant" for a framework whose document is taken off after its last valid
+  day. Choose a valid document or another status.
 
 ## 0.2.0 (2026-12-23)
 
