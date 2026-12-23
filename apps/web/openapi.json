@@ -104156,6 +104156,13 @@
             "format": "date",
             "description": "New last UTC date of audit team access, for an extension."
           },
+          "accessReviewId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The access review the event is about, by its number only."
+          },
           "acknowledgedRevisionDigest": {
             "type": [
               "string",
@@ -104639,6 +104646,17 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/Role"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "programRecord": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProgramRecord",
+                "description": "The framework or person a program change is about."
               },
               {
                 "type": "null"
@@ -138626,6 +138644,7 @@
           "connector_disconnected",
           "connector_export_unavailable",
           "connector_repository_not_selected",
+          "connector_private_key_unusable",
           "connector_scope_changed",
           "connector_scope_set_by_repository_selection",
           "connector_secret_required",
@@ -181944,6 +181963,36 @@
               {
                 "type": "null"
               }
+            ]
+          }
+        }
+      },
+      "ProgramRecord": {
+        "type": "object",
+        "description": "The framework or person an event is about, named as it was then, and what changed when the event\nsays so.",
+        "required": [
+          "id",
+          "displayName",
+          "previousName",
+          "currentName"
+        ],
+        "properties": {
+          "currentName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "previousName": {
+            "type": [
+              "string",
+              "null"
             ]
           }
         }

@@ -7,6 +7,9 @@ import { activityRecordTypeSingular, type ActivityRecordType } from "./filters";
 import type { ActivityEvent, ActivityRecordCommentDetail } from "./transport";
 import { vendorReadEventLabels } from "./vendorEventLabels";
 
+/** A record that no activity filter covers: the page it opens on, and no record identity. */
+export type ActivityPageLink = { href: string; recordType?: undefined; recordId?: undefined };
+
 export type ActivityRecordLink = {
   href: string;
   recordType: ActivityRecordType;

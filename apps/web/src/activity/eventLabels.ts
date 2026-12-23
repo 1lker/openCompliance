@@ -24,6 +24,7 @@ import {
   recordCommentLink,
   recordCommentNoun,
   recordLinkFor,
+  type ActivityPageLink,
   type ActivityRecordLink,
 } from "./recordLinks";
 import {
@@ -820,7 +821,7 @@ export type NamedTarget = {
   isKindSaid?: boolean;
   supporting?: boolean;
   machine?: boolean;
-  link?: Pick<ActivityRecordLink, "href"> | null;
+  link?: ActivityRecordLink | ActivityPageLink | null;
 };
 
 const trustCenterChangedFieldLabels = {
