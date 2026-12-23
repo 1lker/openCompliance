@@ -693,7 +693,10 @@ cmd_update() {
     if [ -n "$version" ]; then
         [[ "$version" =~ ^[A-Za-z0-9._-]+$ ]] || fail "not an image tag: $version"
     fi
-    # Check the new image before anything on the server changes.
+    # Back up before a new image is pulled: the pull moves the version's tag, and a restart starts what it
+    # names. The demo holds only fictional records.
+    [ "$OC_DEMO" = true ] || cmd_backup
+    # Check the new image before the server's version changes.
     if wants_verification; then
         OC_VERSION=${version:-$OC_VERSION} pull_image
         verify_image "${version:-$OC_VERSION}"
@@ -702,8 +705,6 @@ cmd_update() {
         sed -i "s/^OC_VERSION=.*/OC_VERSION='$version'/" "$CONFIG"
         log "switching to version $version"
     fi
-    # The demo holds only fictional records.
-    [ "$OC_DEMO" = true ] || cmd_backup
     exec "$SRC/deploy/cloud/host/install.sh"
 }
 

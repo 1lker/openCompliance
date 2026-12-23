@@ -533,6 +533,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   says it once.
 - When you add checks to an existing audit engagement, the Add evidence panel says that unredacted checks can show names
   and email addresses of people. An engagement limited to redacted check copies does not show it.
+- `opencompliance update` on a cloud install that checks who built the image takes its backup before it downloads the
+  new one. A server that restarts after a failed backup then still starts the version it had.
 
 ## 0.2.0 (2026-12-23)
 
