@@ -1,34 +1,28 @@
 import { useTranslation } from "react-i18next";
-import { inlineCount, translate } from "../i18n/people";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Fragment, useState, type ReactNode } from "react";
+import { useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { engagementHref } from "../audit-engagements/helpers";
 import { ControlScopeError } from "../controls/transport";
-import { documentSearch } from "../evidence-documents/route";
 import { acceptedFiles, formatBytes } from "../evidence-documents/transport";
-import { hrefForViewSearch } from "../routes/paths";
 import { apiErrorCode, isAuthError, isNotFoundError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { Facts, InlineFacts, ListRow, PageFailure, Rows } from "../ui/layout";
+import { Facts, InlineFacts, PageFailure } from "../ui/layout";
 import { ConfirmDialog, ReasonDialog } from "../ui/overlay/Dialogs";
-import { formatDate } from "../ui/format";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { personFact } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
-import { SetupStepMark } from "../ui/status/SetupStageText";
 import { DISMISS_REASON_MAX, REFERENCE_MAX } from "./constants";
 import {
   confirmStep,
@@ -44,106 +38,11 @@ import { PeopleStatus } from "./PeopleStatus";
 import { peopleKeys, rememberNewHires } from "./queries";
 import { peopleHref } from "./route";
 import { todayUtc } from "./today";
+import { NewHireChanges } from "./NewHireChanges";
+import NewHireChecklist from "./NewHireChecklist";
 import { useProofDocument } from "./useProofDocument";
 
-/** The length of `YYYY-MM-DD`, which a UTC timestamp starts with. */
-const ISO_DAY_LENGTH = 10;
-
 type Opened = { kind: "confirm" | "withdraw"; step: NewHireStep } | { kind: "dismiss" };
-
-function isDone(step: NewHireStep): boolean {
-  return step.state === "on_time" || step.state === "late" || step.state === "done";
-}
-
-/** What proves the step, or what is missing, in a few words. */
-function proof(step: NewHireStep, linksDocuments: boolean): ReactNode[] {
-  const { confirmation } = step;
-  const counts = { done: inlineCount(step.done), total: inlineCount(step.total) };
-  const counted = step.kind === "policies" ? translate("newHires.acknowledgedCount", counts)
-    : step.kind === "trainings" ? translate("newHires.completedCount", counts) : null;
-  switch (step.evidence) {
-    case "recorded":
-      return [
-        counted ?? step.detail ?? translate("newHires.fromImport"),
-        // The device's read says when it was seen, not when it was handed over.
-        ...(step.state === "done" ? [translate("newHires.firstSeen")] : []),
-      ];
-    case "confirmed":
-      return confirmation ? [
-        translate("leaverPeek.confirmedBy", { person: personFact(confirmation.confirmedBy) }),
-        // A day typed in later than it was done says when it was typed.
-        ...(confirmation.confirmedAt.slice(0, ISO_DAY_LENGTH) !== confirmation.completedOn
-          ? [<Fragment key="marked">{translate("newHires.markedDone")} <DateText value={confirmation.confirmedAt} /></Fragment>] : []),
-        ...(confirmation.reference ? [translate("leaverPeek.referenceNumber", { reference: confirmation.reference })] : []),
-        ...confirmation.documents.map((document) => (
-          <Fragment key={`proof-${document.id}`}>
-            {linksDocuments
-              ? <Link href={hrefForViewSearch(documentSearch(document.id))} type="supporting" color="inherit">{translate("leaverPeek.proof")}</Link>
-              : <>{translate("leaverPeek.proof")} <bdi>{document.title}</bdi></>}
-          </Fragment>
-        )),
-      ] : [];
-    case "partial":
-      return [counted];
-    case "not_recorded":
-      return [counted ?? (step.kind === "screening" ? translate("newHires.noScreening")
-        : step.kind === "device" ? translate("newHires.noDevice") : null)];
-    case "needs_attention":
-      return [step.detail, translate("newHires.deviceSettings")];
-    case "nothing_assigned":
-      return [step.kind === "policies" ? translate("newHires.noPolicySent") : translate("newHires.noTrainingAssigned")];
-    case "removed":
-      return step.removal ? [
-        <Fragment key="removed">
-          {translate("newHires.removedBy", { person: personFact(step.removal.removedBy) })}, <DateText value={step.removal.removedAt} />
-        </Fragment>,
-      ] : [];
-    case "not_set_up":
-      // A step somebody marks done by hand needs no record to read.
-      return step.confirmable ? [] : [translate("newHires.evidence.not_set_up")];
-    default:
-      return [translate(`newHires.evidence.${step.evidence}`)];
-  }
-}
-
-/** What was changed after it was given: dates, and an earlier or present removal from the list. Oldest first. */
-function changesOf(record: NewHireRecord): { key: string; at: string; title: string; facts: ReactNode[] }[] {
-  const nameOf = (key: string) => {
-    const step = record.steps.find((item) => item.key === key);
-    return step ? stepName(step) : key;
-  };
-  return [
-    ...record.dateChanges.map((change, index) => ({
-      key: `date-${index}`,
-      at: change.changedAt,
-      title: change.stepKey === null ? translate("newHires.startChanged")
-        : translate("newHires.dueChanged", { item: nameOf(change.stepKey) }),
-      facts: [
-        translate("newHires.fromTo", { from: formatDate(change.fromDay), to: formatDate(change.toDay) }),
-        change.changedBy ? personFact(change.changedBy) : translate("newHires.bySource"),
-      ],
-    })),
-    ...record.dismissals.map((dismissal) => ({
-      key: `dismissal-${dismissal.dismissedAt}`,
-      at: dismissal.dismissedAt,
-      title: translate("newHires.takenOff"),
-      // The source of people corrected the start to one before it was connected.
-      facts: dismissal.dismissedBy
-        ? [<bdi key="reason">{dismissal.reason}</bdi>, personFact(dismissal.dismissedBy)]
-        : [translate("newHires.startedBefore"), translate("newHires.bySource")],
-    })),
-  ].sort((a, b) => a.at.localeCompare(b.at));
-}
-
-/** Who is asked for the step: its owner, the person themself for policies and trainings, else nobody yet. */
-function askedOf(step: NewHireStep): ReactNode {
-  if (step.removal) return null;
-  if (step.kind === "policies" || step.kind === "trainings") return null;
-  if (!step.owner) return translate("newHires.noOwner");
-  return step.ownerEligible
-    ? translate("offboardingSetupDrawer.ownedBy", { person: personFact(step.owner) })
-    : translate("offboardingSetupDrawer.ownerNoLongerEligible");
-}
 
 /**
  * A new hire over the New hires tab (DESIGN.md section 1.2, peek): when they started, then their whole checklist as one
@@ -243,12 +142,6 @@ export default function NewHirePeek({
     rememberNewHires(queryClient, access, { record: saved });
   }
 
-  // What is not done leads, the most urgent first, each group by due date.
-  const order: Record<NewHireStep["state"], number> = { overdue: 0, open: 1, left_open: 1, late: 2, on_time: 2, done: 2, not_required: 3 };
-  const steps = record ? [...record.steps].sort((a, b) => order[a.state] - order[b.state]
-    || a.deadlineOn.localeCompare(b.deadlineOn)) : [];
-  const changes = record ? changesOf(record) : [];
-
   return (
     <>
       <PeekPanel
@@ -291,51 +184,11 @@ export default function NewHirePeek({
               },
             ]} />
             <PeekBlock title={t("newHires.checklist")}>
-              {steps.length === 0 ? (
-                <Text color="secondary">{t("newHires.noStepsHint")}</Text>
-              ) : (
-                <Rows aria-label={t("newHires.checklist")}>
-                  {steps.map((step) => {
-                    const name = stepName(step);
-                    const done = isDone(step);
-                    const canConfirm = !readOnly && step.confirmable;
-                    return (
-                      <ListRow
-                        key={step.key}
-                        leading={<SetupStepMark state={done ? "done" : step.evidence === "partial" ? "in_progress" : "not_started"} />}
-                        title={<bdi>{name}</bdi>}
-                        status={<PeopleStatus kind="new_hire_step" state={step.state} />}
-                        wrapMeta
-                        meta={<InlineFacts items={done
-                          ? proof(step, !readOnly)
-                          : [(step.state !== "not_required" || step.removal) && <Fragment key="due">{t("leaverPeek.due")} <DateText value={step.deadlineOn} /></Fragment>, askedOf(step), ...proof(step, !readOnly)]} />}
-                        date={step.completedOn ? <DateText value={step.completedOn} /> : undefined}
-                        {...(canConfirm
-                          ? { onActivate: () => start({ kind: "confirm", step }), activateHint: t("newHires.markDone") }
-                          : {})}
-                        menu={canConfirm
-                          ? <MoreMenu alignment="end" label={t("offboardingSetupDrawer.actions", { name })}
-                            items={[{ label: t("newHires.markDone"), onClick: () => start({ kind: "confirm", step }) }]} />
-                          : !readOnly && step.confirmation
-                            ? <MoreMenu alignment="end" label={t("offboardingSetupDrawer.actions", { name })}
-                              items={[{ label: t("leaverPeek.withdrawConfirmation"), onClick: () => start({ kind: "withdraw", step }) }]} />
-                            : undefined}
-                        keepsMenuSlot={!readOnly}
-                      />
-                    );
-                  })}
-                </Rows>
-              )}
+              <NewHireChecklist record={record} readOnly={readOnly}
+                onConfirm={(step) => start({ kind: "confirm", step })} onWithdraw={(step) => start({ kind: "withdraw", step })} />
             </PeekBlock>
-            {changes.length > 0 && (
-              <PeekBlock title={t("newHires.changes")}>
-                <Rows aria-label={t("newHires.changes")}>
-                  {changes.map((change) => (
-                    <ListRow key={change.key} title={<bdi>{change.title}</bdi>} wrapMeta
-                      meta={<InlineFacts items={change.facts} />} date={<DateText value={change.at} />} />
-                  ))}
-                </Rows>
-              </PeekBlock>
+            {record.dateChanges.length + record.dismissals.length > 0 && (
+              <PeekBlock title={t("newHires.changes")}><NewHireChanges record={record} /></PeekBlock>
             )}
           </>
         )}

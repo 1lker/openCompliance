@@ -7,6 +7,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- A person in People has their own page, opened with "Open full record" in the side panel. It says which policies and
+  trainings they still owe and which accounts the newest access review of each system lists for them, also after they
+  left, and shows a new hire's onboarding steps. It says so when their accounts are not known. Scripts can read the
+  same with `GET /api/program/people/{id}`.
 - When a member account of an AWS Organization lists no IAM Identity Center instance in any Region, the three Identity
   Center tests can now read "Not applicable" for it instead of insufficient evidence. That needs another connected
   account of the same organization that read the organization's instance in full in the same run. It follows AWS's
