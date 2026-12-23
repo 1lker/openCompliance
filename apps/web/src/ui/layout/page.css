@@ -114,9 +114,9 @@
  * matched nothing shows "no results" instead and keeps them. Inside the Settings dialog only dialogs opened from the
  * pane count as "elsewhere", so the second rule repeats the first with that narrower list.
  */
-.oc-page-layout:not(.oc-detail-page):has(.oc-empty-state[data-oc-empty-state="first-use"]:not(:is(.oc-region:not([data-title-hidden="true"]), dialog, [role="dialog"], [role="complementary"], [popover], .oc-panel, .oc-panel-card, .oc-home-card, .oc-home-panel, .oc-detail-pane, .oc-record-properties, .astryx-card, .oc-form-section) *))
+.oc-page-layout:not(.oc-detail-page):has(.oc-empty-state[data-oc-empty-state="first-use"]:not(:is(.oc-region:not([data-title-hidden="true"]), dialog, [role="dialog"], [role="complementary"], [popover], .oc-panel, .oc-panel-card, .oc-home-card, .oc-home-panel, .oc-record-properties, .astryx-card, .oc-form-section) *))
   .oc-filter-bar:not(:is(dialog, [role="dialog"], [role="complementary"], [popover]) *) :is([data-oc-filter-slot="filter"]:not([data-oc-view-switch="true"]), .oc-filter-bar-item:has(input:is([type="search"], [enterkeyhint="search"]):not(.oc-filter-bar-controls [popover] *)), [data-oc-filter-slot="overflow"]:not([data-oc-view-switch="true"]), .oc-filter-overflow-trigger:not([data-oc-view-switch="true"], [data-oc-view-switch="true"] *), .oc-filter-bar-end),
-.oc-settings-dialog-pane .oc-page-layout:not(.oc-detail-page):has(.oc-empty-state[data-oc-empty-state="first-use"]:not(:is(.oc-region:not([data-title-hidden="true"]), .oc-settings-dialog-pane :is(dialog, [role="dialog"]), [role="complementary"], [popover], .oc-panel, .oc-panel-card, .oc-home-card, .oc-home-panel, .oc-detail-pane, .oc-record-properties, .astryx-card, .oc-form-section) *))
+.oc-settings-dialog-pane .oc-page-layout:not(.oc-detail-page):has(.oc-empty-state[data-oc-empty-state="first-use"]:not(:is(.oc-region:not([data-title-hidden="true"]), .oc-settings-dialog-pane :is(dialog, [role="dialog"]), [role="complementary"], [popover], .oc-panel, .oc-panel-card, .oc-home-card, .oc-home-panel, .oc-record-properties, .astryx-card, .oc-form-section) *))
   .oc-filter-bar:not(:is(.oc-settings-dialog-pane :is(dialog, [role="dialog"]), [role="complementary"], [popover]) *) :is([data-oc-filter-slot="filter"]:not([data-oc-view-switch="true"]), .oc-filter-bar-item:has(input:is([type="search"], [enterkeyhint="search"]):not(.oc-filter-bar-controls [popover] *)), [data-oc-filter-slot="overflow"]:not([data-oc-view-switch="true"]), .oc-filter-overflow-trigger:not([data-oc-view-switch="true"], [data-oc-view-switch="true"] *), .oc-filter-bar-end) {
   display: none;
 }
@@ -888,9 +888,8 @@
  * 22 Dec 2026) titles, rows, group headings and prose share the page title's edge too.
  */
 .oc-page-regions,
-/* The cards and sections: a record page's and a reading pane's sections (12 px inset, `record-page.css`) and Properties, and Home's cards. */
-:is(.oc-detail-page .oc-page-regions, .oc-detail-pane) .oc-region:not([data-title-hidden="true"]),
-.oc-detail-pane > :is(section, .astryx-collapsible),
+/* The cards and sections: a record page's sections (12 px inset, `record-page.css`) and Properties, and Home's cards. */
+.oc-detail-page .oc-page-regions .oc-region:not([data-title-hidden="true"]),
 .oc-record-properties,
 .oc-home-card,
 .oc-home-panel,

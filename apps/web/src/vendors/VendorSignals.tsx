@@ -48,6 +48,7 @@ import { ActionLink } from "../ui/layout/ActionLink";
 
 const failureMessages: Record<string, string> = {
   get vendor_domain_limit() { return translate("domainLimit", { number: formatInlineCount(MAX_SIGNAL_DOMAINS) }); },
+  get collection_paused() { return translate("collectionPaused"); },
   get vendor_ended() { return translate("endedSignals"); },
   get invalid_request() { return translate("domainExample"); },
 };
@@ -352,7 +353,10 @@ function SignalRows({ domain, signals }: { domain: string; signals: DomainSignal
         meta={(
           <InlineFacts items={signals.breaches
             ? [
-              signals.breaches.length === 0 && t("breachesNone"),
+              signals.breaches.length === 0 && !signals.breachesUnreadable && t("breachesNone"),
+              !!signals.breachesUnreadable && t("breachesUnreadable", {
+                count: signals.breachesUnreadable, number: formatCount(signals.breachesUnreadable),
+              }),
               <>{t("source")} <TextLink type="supporting" href={BREACH_SOURCE} isExternalLink>{BREACH_SOURCE_NAME}</TextLink></>,
               signals.breachesReadAt && <>{tVendor("read")} <DateText value={signals.breachesReadAt} withTime /></>,
             ]

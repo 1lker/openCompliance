@@ -535,7 +535,7 @@ export default function JamfProConnection({ access }: {
       notice={<JamfProNotice connection={connection} dataFailure={dataFailure} />}
       facts={facts}
       overlays={overlays}
-      results={{ rows: testRows, connection }}
+      results={{ rows: testRows.map((row) => ({ ...row, targetId: connection.serverHost ?? undefined })), connection }}
     >
       <JamfProManagedMacs
         filevaultParameters={connection.filevaultParameters}

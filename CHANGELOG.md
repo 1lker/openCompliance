@@ -296,6 +296,13 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   is entered. Withdrawing a document past its day covers every part of the framework and can no longer leave
   "Compliant" behind. Documents published before have no such day and stay as they are. API clients set it as
   `validUntil`. Activity also records what a member chose for the public page when they withdrew such a proof.
+- **Edit framework status** no longer saves "Compliant" for a framework whose document is taken off after its last valid
+  day. Choose a valid document or another status.
+- On a restored or drill copy whose collection is paused, **Add domain**, **Read again** and **Check website** on a
+  vendor are refused, so the copy contacts no vendor. Reviews are still recorded, with the signals read before.
+- A connector's page counts a result only where the Tests screen counts it, so its totals can be lower after the update.
+  Tests that no active framework needs are listed in a group of their own. The Google Workspace page still shows one of
+  its tests only; Tests shows them all. Email domains now counts its tests, not one row for each domain.
 
 ## 0.2.0 (2026-12-23)
 

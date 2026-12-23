@@ -168,8 +168,11 @@ pub(super) fn routes() -> ApiRoutes {
         )
         .route(
             "/vendors/{id}/public-signals/domains",
-            route_guard::post(Members(MANAGE_PROGRAM), vendors::public_signals::add_domain)
-                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+            route_guard::post_collecting(
+                Members(MANAGE_PROGRAM),
+                vendors::public_signals::add_domain,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/vendors/{id}/public-signals/domains/{domain}",
@@ -180,8 +183,11 @@ pub(super) fn routes() -> ApiRoutes {
         )
         .route(
             "/vendors/{id}/public-signals/read",
-            route_guard::post(Members(MANAGE_PROGRAM), vendors::public_signals::read_again)
-                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+            route_guard::post_collecting(
+                Members(MANAGE_PROGRAM),
+                vendors::public_signals::read_again,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/vendors/{id}/public-signals/changes/seen",

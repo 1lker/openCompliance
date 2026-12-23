@@ -206,6 +206,7 @@ export type AzureDevOpsTestRow = {
   targetCount: number;
   finishedAt: string | null;
   checkId: string | null;
+  checks?: readonly { checkId: string; result: CheckResult }[];
 };
 
 const OUTCOME_PRIORITY: readonly CheckResult[] = [
@@ -270,6 +271,7 @@ export function buildAzureDevOpsTestRows(
       targetCount: checks.length,
       finishedAt: run.finishedAt,
       checkId: summary.checkId,
+      checks: checks.map((check) => ({ checkId: check.checkId, result: normalizeCheckResult(check.outcome) })),
     };
   });
 }

@@ -5,11 +5,12 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { readCatalog } from "../test-catalog/transport";
 import type { EntraConnection } from "./transport";
 import { REVALIDATE_INTERVAL_MS } from "../shared/queryTiming";
+import { testCatalogKey } from "../test-catalog/queries";
 
 /** Query keys of the Microsoft Entra ID connection, all scoped to the signed-in session. */
 export const entraConnectionKeys = {
   connection: (access: WorkspaceAccess) => ["entra-connection", ...sessionScopeKey(access)] as const,
-  tests: (access: WorkspaceAccess) => ["entra-tests", ...sessionScopeKey(access)] as const,
+  tests: testCatalogKey,
 };
 
 /** While a run holds the lease the connection is read again, so its result appears when it ends. */

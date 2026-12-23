@@ -177,6 +177,7 @@
     "none": "Sin documento",
     "noProof": "Sin documento que lo respalde",
     "proofExpired": "Fue válido hasta el {{date}}. Los visitantes solo ven el nombre.",
+    "proofNeeded": "«Cumplimiento declarado» necesita aquí un documento vigente, porque el que ha quitado ya venció.",
     "edit": "Editar estado de los marcos",
     "hint": "Se muestra junto a cada marco en el Centro de confianza público.",
     "status": "Estado de {{name}}",
