@@ -385,6 +385,13 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   Results of an old GitHub, GitLab, Bitbucket or Azure DevOps account and its repositories stay as before. After the
   update the number of failed tests can go down, a control held back only by such a failure can read differently, and an
   open task on one offers "Close by decision". Upgrade applies migration `0618_connector_accounts_left_behind`.
+- Connector pages name what failed and say why. Cloudflare and Okta tests name failing members, zones and
+  administrators by email or domain instead of their provider ID, and an Okta administrator the last run could not
+  read keeps the login an earlier run saw, or shows its Okta ID. The Cloudflare zone tests say why an account without
+  active zones gives no result. A pull request number GitHub does not know is reported as not found. A test setting that
+  cannot be saved says which values it takes, and an empty list can be confirmed in its dialog. An Okta address
+  copied from the Admin Console is saved without its "-admin" part, the form that replaces a key says how to change
+  the account, and turning a connector back on waits until its connection is loaded.
 
 ## 0.2.0 (2026-12-23)
 

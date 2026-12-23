@@ -501,7 +501,7 @@
     "chooseBoolean": "Elija verdadero o falso.",
     "requireChoice": "Elija una opción.",
     "requireSelections": "Seleccione al menos una opción o elija Confirmar que no hay ninguna en el menú del ajuste.",
-    "requireNames": "Introduzca al menos un nombre o elija Confirmar que no hay ninguna en el menú del ajuste.",
+    "requireNames": "Introduzca al menos un nombre o elija Confirmar que no hay ninguna.",
     "enterSetting": "Introduzca el valor de {{label}}.",
     "changeSetting": "Cambiar {{label}}",
     "saveSetting": "Guardar ajuste",

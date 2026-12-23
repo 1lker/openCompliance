@@ -501,7 +501,7 @@
     "chooseBoolean": "Doğru veya yanlış seçeneğini belirleyin.",
     "requireChoice": "Bir seçenek seçin.",
     "requireSelections": "En az bir seçenek belirleyin veya ayar menüsünden Yok seçimini onayla’yı seçin.",
-    "requireNames": "En az bir ad girin veya ayar menüsünden Yok seçimini onayla’yı seçin.",
+    "requireNames": "En az bir ad girin veya Yok seçimini onayla’yı seçin.",
     "enterSetting": "“{{label}}” için bir değer girin.",
     "changeSetting": "“{{label}}” ayarını değiştir",
     "saveSetting": "Ayarı kaydet",

@@ -501,7 +501,7 @@
     "chooseBoolean": "真または偽を選択してください。",
     "requireChoice": "選択肢を選んでください。",
     "requireSelections": "1つ以上選ぶか、設定メニューで「なしと確認」を選択してください。",
-    "requireNames": "名前を1つ以上入力するか、設定メニューで「なしと確認」を選択してください。",
+    "requireNames": "名前を1つ以上入力するか、「なしと確認」を選択してください。",
     "enterSetting": "{{label}}を入力してください。",
     "changeSetting": "{{label}}を変更",
     "saveSetting": "設定を保存",

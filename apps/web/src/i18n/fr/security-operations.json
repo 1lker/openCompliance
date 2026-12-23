@@ -501,7 +501,7 @@
     "chooseBoolean": "Choisissez vrai ou faux.",
     "requireChoice": "Choisissez une option.",
     "requireSelections": "Sélectionnez au moins une option ou choisissez « Confirmer l’absence » dans le menu du paramètre.",
-    "requireNames": "Saisissez au moins un nom ou choisissez « Confirmer l’absence » dans le menu du paramètre.",
+    "requireNames": "Saisissez au moins un nom ou choisissez « Confirmer l’absence ».",
     "enterSetting": "Entrez le {{label}}.",
     "changeSetting": "Modifier {{label}}",
     "saveSetting": "Enregistrer le paramètre",

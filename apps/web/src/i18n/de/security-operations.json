@@ -501,7 +501,7 @@
     "chooseBoolean": "Wählen Sie „Wahr“ oder „Falsch“.",
     "requireChoice": "Wählen Sie eine Option aus.",
     "requireSelections": "Wählen Sie mindestens eine Option aus oder im Einstellungsmenü „Leere Auswahl bestätigen“.",
-    "requireNames": "Geben Sie mindestens einen Namen ein oder wählen Sie im Einstellungsmenü „Leere Auswahl bestätigen“.",
+    "requireNames": "Geben Sie mindestens einen Namen ein oder wählen Sie „Leere Auswahl bestätigen“.",
     "enterSetting": "Geben Sie {{label}} ein.",
     "changeSetting": "{{label}} ändern",
     "saveSetting": "Einstellung speichern",
