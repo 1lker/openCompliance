@@ -377,6 +377,14 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   40 ms for each one. The code most screens share is one file that arrives after the first page's own code, a screen
   loads ahead when you point at its link, and the sidebar's screens load while the browser is idle (not when the
   browser saves data or the connection is slow).
+- No result counts any more for an email domain a member removed, for a project of an Azure DevOps organization the
+  connection left, and for the account a connector read before it was set to another one (Okta, Entra ID, Google
+  Workspace, AWS, Slack, Jira and the other connectors that read one account). Before, the last failures of the old one
+  stayed on Tests, Home and the controls for good. The old account's results stop counting when the first run on the new
+  one is stored, also when that run could not read everything; until then they stay. A custom test keeps its result.
+  Results of an old GitHub, GitLab, Bitbucket or Azure DevOps account and its repositories stay as before. After the
+  update the number of failed tests can go down, a control held back only by such a failure can read differently, and an
+  open task on one offers "Close by decision". Upgrade applies migration `0618_connector_accounts_left_behind`.
 
 ## 0.2.0 (2026-12-23)
 

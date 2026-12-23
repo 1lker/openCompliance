@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Text } from "@astryxdesign/core/Text";
 import { frameworkGroup } from "../framework-packs/frameworkFamilies";
 import { RUN_REASONS } from "../collection-coverage/coverageText";
-import { providerDisplay, readsCloudTargets } from "../connectors/providerDisplay";
+import { providerDisplay } from "../connectors/providerDisplay";
 import { workspaceHref } from "../routes/paths";
 import { InlineRow, MachineText, TightStack } from "../ui/layout";
 import { CHECK_RESULT_FORMS, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
@@ -351,8 +351,7 @@ const REPOSITORY_PROVIDERS: ReadonlySet<TestCatalogEntry["provider"]> = new Set(
 
 /** Why a connected test's last result no longer counts. */
 export function lapsedText(provider: TestCatalogEntry["provider"]): string {
-  const key = REPOSITORY_PROVIDERS.has(provider) ? "tests.repositoryResultLapsed"
-    : readsCloudTargets(provider) ? "tests.sourceResultLapsed" : "tests.resultLapsed";
+  const key = REPOSITORY_PROVIDERS.has(provider) ? "tests.repositoryResultLapsed" : "tests.sourceResultLapsed";
   return translate(key, { provider: providerDisplay[provider].label });
 }
 
