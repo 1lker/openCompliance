@@ -877,6 +877,3 @@ fn parse_utc_day(raw: &str) -> Result<NaiveDate, AppError> {
     }
     Ok(date)
 }
-
-#[cfg(test)]
-mod tests {}

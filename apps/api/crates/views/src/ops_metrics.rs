@@ -361,6 +361,3 @@ fn format_non_negative_float(value: f64) -> String {
             .to_owned()
     }
 }
-
-#[cfg(test)]
-mod tests {}

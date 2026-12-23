@@ -2873,6 +2873,3 @@ fn monitoring_test_source_label(raw: Option<&str>) -> Option<String> {
         Some(distinct.to_owned())
     }
 }
-
-#[cfg(test)]
-mod tests {}

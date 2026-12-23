@@ -375,6 +375,16 @@ async fn operators_add_change_reissue_and_deactivate_members_from_the_app() {
     }
     let (_, foreign_directory) = call(&app, "GET", "/api/members", &foreign, None).await;
     assert_eq!(foreign_directory["members"].as_array().unwrap().len(), 1);
+    // A search and a lookup by ID find a member of the caller's own workspace only.
+    for path in ["/api/members?search=ana", "/api/members?ids=ana%2Ctess"] {
+        let (status, own) = call(&app, "GET", path, &operator, None).await;
+        assert_eq!(status, StatusCode::OK, "{path}: {own}");
+        assert!(!own["members"].as_array().unwrap().is_empty(), "{path}");
+        let (status, foreign_members) = call(&app, "GET", path, &foreign, None).await;
+        assert_eq!(status, StatusCode::OK, "{path}: {foreign_members}");
+        assert_eq!(foreign_members["members"], json!([]), "{path}");
+        assert!(foreign_members["nextAfter"].is_null(), "{path}");
+    }
     assert_eq!(
         call(
             &app,
