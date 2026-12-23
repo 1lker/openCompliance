@@ -19,6 +19,7 @@ use base64::{
 use chrono::{Duration as ChronoDuration, Utc};
 use jsonwebtoken::{Algorithm, EncodingKey, Header};
 use open_compliance_connectors::http::retry_after_header;
+use open_compliance_connectors::microsoft_graph::auth::pem_block;
 use open_compliance_core::http_defaults::BACKOFF_DOUBLINGS;
 use reqwest::{StatusCode, header};
 use serde::{Deserialize, Serialize};
@@ -167,24 +168,6 @@ pub fn token_endpoint(login_origin: &Url, tenant_id: &str) -> Url {
     url.set_query(None);
     url.set_fragment(None);
     url
-}
-
-/// The PEM block of the first item whose label ends with `suffix`, such as `PRIVATE KEY`.
-fn pem_block<'a>(pem: &'a str, suffix: &str) -> Option<&'a str> {
-    const BEGIN: &str = "-----BEGIN ";
-    let mut search = 0;
-    loop {
-        let start = search + pem[search..].find(BEGIN)?;
-        let label_start = start + BEGIN.len();
-        let label_end = label_start + pem[label_start..].find("-----")?;
-        let label = &pem[label_start..label_end];
-        let end_marker = format!("-----END {label}-----");
-        let end = label_end + pem[label_end..].find(&end_marker)? + end_marker.len();
-        if label.ends_with(suffix) {
-            return Some(&pem[start..end]);
-        }
-        search = end;
-    }
 }
 
 /// The base64url SHA-256 thumbprint of the certificate's DER encoding (`x5t#S256`).

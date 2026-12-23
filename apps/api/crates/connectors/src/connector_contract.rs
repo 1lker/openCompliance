@@ -18,11 +18,28 @@ pub mod portable;
 pub mod schedule;
 pub mod store;
 
+use std::collections::BTreeMap;
+
 use chrono::{DateTime, Utc};
 use open_compliance_core::canonical_json::hex_lower;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
+
+/// One record per ID, ordered by ID. The last occurrence wins, so a record that a paged listing
+/// served twice counts once.
+pub fn latest_by_id<T>(items: &[T], id: impl Fn(&T) -> &str) -> Vec<&T> {
+    let mut latest = BTreeMap::new();
+    for item in items {
+        latest.insert(id(item), item);
+    }
+    latest.into_values().collect()
+}
+
+/// How many `items` match `predicate`, or `None` when the count does not fit the observation field.
+pub fn checked_count<T>(items: &[T], predicate: impl Fn(&T) -> bool) -> Option<u32> {
+    u32::try_from(items.iter().filter(|item| predicate(item)).count()).ok()
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
