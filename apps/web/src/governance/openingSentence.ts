@@ -19,7 +19,10 @@ export type GovernanceOpening = {
 
 const say = (key: string, values: Record<string, string> = {}) => translate(`registers.opening.${key}`, values);
 
-/** A record shared with an auditor comes without its links, so the page never says there that one is missing. */
+/**
+ * A record shared with an auditor comes without its links and without whether its review is late, so the page never says
+ * there that a link is missing or that a review still lies ahead.
+ */
 export function governanceOpening(record: Revision, isShared: boolean): GovernanceOpening {
   const { details, kind } = record;
   const isObligation = kind === "obligation";
@@ -27,7 +30,7 @@ export function governanceOpening(record: Revision, isShared: boolean): Governan
   if (details.status === "retired") return { strong: say(isObligation ? "retiredObligation" : "retiredSystem"), calm: [] };
 
   const { nextReview } = details;
-  const review = nextReview ? say("nextReview", { date: formatInlineDate(nextReview) }) : say("noReview");
+  const review = nextReview ? say(isShared ? "nextReviewShared" : "nextReview", { date: formatInlineDate(nextReview) }) : say("noReview");
   const gaps = details.status === "not_applicable" ? [details.exclusionReason?.trim() ? null : say("noReason")]
     : isObligation ? [!isShared && initialLinks(record).controls.length === 0 ? say("noControl") : null]
       : [

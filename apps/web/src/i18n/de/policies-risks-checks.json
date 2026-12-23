@@ -126,7 +126,8 @@
       "noControl": "Mit dieser Verpflichtung ist keine Maßnahme verknüpft.",
       "notAssessed": "Die Risikostufe ist nicht bewertet.",
       "noOversight": "Es sind keine Maßnahmen der menschlichen Aufsicht erfasst.",
-      "steps": "Überprüfungen dieses Eintrags"
+      "steps": "Überprüfungen dieses Eintrags",
+      "nextReviewShared": "In dieser Revision ist die nächste Überprüfung für den {{date}} vorgesehen."
     }
   },
   "aiDraft": {

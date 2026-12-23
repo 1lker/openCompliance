@@ -126,7 +126,8 @@
       "noControl": "Bu yükümlülüğe bağlı kontrol yok.",
       "notAssessed": "Risk düzeyi değerlendirilmedi.",
       "noOversight": "İnsan gözetimi önlemi kaydedilmedi.",
-      "steps": "Bu kaydın gözden geçirmeleri"
+      "steps": "Bu kaydın gözden geçirmeleri",
+      "nextReviewShared": "Bu revizyonda sonraki gözden geçirme tarihi {{date}}."
     }
   },
   "aiDraft": {

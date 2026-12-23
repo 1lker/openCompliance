@@ -126,7 +126,8 @@
       "noControl": "Er is geen maatregel aan deze verplichting gekoppeld.",
       "notAssessed": "Het risiconiveau is niet beoordeeld.",
       "noOversight": "Er zijn geen maatregelen voor menselijk toezicht vastgelegd.",
-      "steps": "Beoordelingen van dit record"
+      "steps": "Beoordelingen van dit record",
+      "nextReviewShared": "In deze revisie staat de volgende beoordeling gepland voor {{date}}."
     }
   },
   "aiDraft": {

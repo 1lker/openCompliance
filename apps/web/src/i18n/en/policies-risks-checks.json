@@ -126,7 +126,8 @@
       "noControl": "No control is linked to this obligation.",
       "notAssessed": "Its risk level has not been assessed.",
       "noOversight": "No human oversight measures are recorded.",
-      "steps": "Reviews of this record"
+      "steps": "Reviews of this record",
+      "nextReviewShared": "In this revision, the next review is set for {{date}}."
     }
   },
   "aiDraft": {

@@ -126,7 +126,8 @@
       "noControl": "Aucune mesure n’est associée à cette obligation.",
       "notAssessed": "Le niveau de risque n’est pas évalué.",
       "noOversight": "Aucune mesure de contrôle humain n’est renseignée.",
-      "steps": "Examens de cet enregistrement"
+      "steps": "Examens de cet enregistrement",
+      "nextReviewShared": "Dans cette révision, le prochain examen est fixé au {{date}}."
     }
   },
   "aiDraft": {

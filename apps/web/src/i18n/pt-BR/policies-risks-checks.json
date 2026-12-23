@@ -126,7 +126,8 @@
       "noControl": "Nenhum controle está vinculado a esta obrigação.",
       "notAssessed": "O nível de risco não foi avaliado.",
       "noOversight": "Nenhuma medida de supervisão humana está registrada.",
-      "steps": "Análises deste registro"
+      "steps": "Análises deste registro",
+      "nextReviewShared": "Nesta revisão do registro, a próxima análise está marcada para {{date}}."
     }
   },
   "aiDraft": {
