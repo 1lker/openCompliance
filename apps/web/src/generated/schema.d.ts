@@ -36704,6 +36704,19 @@ export interface components {
         /** @enum {string} */
         Origin: "shipped" | "custom";
         /**
+         * @description A kind of record a member can own that a handover does not move: its owner is changed on its own
+         *     page. Work whose owner cannot be changed, an incident's follow-up or a management review's
+         *     action, is not one: once its owner left it waits in the program managers' work queue.
+         * @enum {string}
+         */
+        OtherOwnedKind: "vendor" | "processing_activity" | "data_subject_request" | "incident" | "vulnerability" | "risk_treatment_action" | "audit_request" | "task" | "asset";
+        /** @description How many records of a kind that a handover does not move a member owns. */
+        OtherOwnedWork: {
+            kind: components["schemas"]["OtherOwnedKind"];
+            /** Format: int64 */
+            total: number;
+        };
+        /**
          * @description Evidence records that cover a period but were recorded on another control revision than the
          *     one the period is judged by. Records on a later revision count for the period; records on an
          *     earlier revision never do.
@@ -36810,6 +36823,11 @@ export interface components {
             access: components["schemas"]["Member"];
             groups: components["schemas"]["OwnedWorkGroup"][];
             memberId: string;
+            /**
+             * @description What else in use or open the member owns that a handover does not move, by kind; only kinds
+             *     they own something of. Empty when the request names one kind.
+             */
+            otherWork: components["schemas"]["OtherOwnedWork"][];
         };
         /**
          * @description The items of one kind a member owns: how many, whether the member may own this kind (with
@@ -58333,6 +58351,15 @@ export interface operations {
             };
         };
         responses: {
+            /** @description The same request sent again within two minutes: the first is returned and nothing is recorded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditRequestDetail"];
+                };
+            };
             /** @description Request recorded */
             201: {
                 headers: {
@@ -96870,7 +96897,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Per kind: how many controls, open risks, evidence requests waiting for a submission, open remediation tasks, open corrective actions and policies in use the member owns, whether the member may own that kind, and up to 30 of them in ID order */
+            /** @description Per kind: how many controls, open risks, evidence requests waiting for a submission, open remediation tasks, open corrective actions and policies in use the member owns, whether the member may own that kind, and up to 30 of them in ID order; and how many other records in use or open, which a handover does not move, the member owns */
             200: {
                 headers: {
                     [name: string]: unknown;
