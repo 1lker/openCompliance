@@ -9876,7 +9876,7 @@
             }
           },
           "403": {
-            "description": "Actor binding refused, or the preparer sending without saying they are the only operator; or the route does not admit the member's role",
+            "description": "Actor binding refused, or the preparer sending without saying they are the only operator, or while another member may send it; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -102620,6 +102620,15 @@
             }
           },
           {
+            "name": "id",
+            "in": "query",
+            "description": "One event by its ID. Read/\"viewed\" events are then included unless `reads` says otherwise.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "actor",
             "in": "query",
             "description": "Comma-separated actor member IDs (matches the actor who performed the event).",
@@ -105155,7 +105164,7 @@
         "operationId": "readSetupChecklist",
         "responses": {
           "200": {
-            "description": "Each stage of a first audit with its steps, every step counted from the workspace's records: done out of total, for the workspace or for each active framework, and whether it is done, to do or not available yet",
+            "description": "Each stage of a first audit with its steps, every step counted from the workspace's records: done out of total, for the workspace or for each active framework, and whether it is done, to do or asks nothing of the workspace (not available)",
             "content": {
               "application/json": {
                 "schema": {
@@ -107294,6 +107303,17 @@
               "null"
             ]
           },
+          "controlReviewOutcome": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ControlReviewOutcome",
+                "description": "What a `control_reviewed` event's review found."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "controlRevision": {
             "type": [
               "integer",
@@ -107307,6 +107327,13 @@
               "null"
             ],
             "description": "Title of the control the event is about, in the revision the event names."
+          },
+          "customRoleName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The custom role an event created, deleted, assigned or removed, by the name it had then."
           },
           "customRuleId": {
             "type": [
@@ -107558,6 +107585,17 @@
             "type": "string",
             "description": "Recorded member. For access issuance and revocation this is the affected member."
           },
+          "nameChange": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ActivityNameChange",
+                "description": "A member's or the workspace's name before and after `member_name_changed` or\n`workspace_name_changed`. Absent when it was not kept, or once the member was erased."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "newHireName": {
             "type": [
               "string",
@@ -107631,6 +107669,15 @@
             ],
             "description": "Title of the policy the event is about, in the revision the event names (or the latest\nrevision when the event targets the policy without a specific revision)."
           },
+          "presets": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/Preset"
+            }
+          },
           "previousDueOn": {
             "type": [
               "string",
@@ -107664,6 +107711,16 @@
               "null"
             ],
             "description": "Member whose session an example role switch ended."
+          },
+          "previousPresets": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/Preset"
+            },
+            "description": "What the member could do beside the role, before and after a membership change."
           },
           "previousRole": {
             "oneOf": [
@@ -107856,6 +107913,13 @@
               "null"
             ]
           },
+          "taskTitle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The title now of the task `syncRecord` names."
+          },
           "testRuleId": {
             "type": [
               "string",
@@ -107970,6 +108034,25 @@
           "singleOperator": {
             "type": "boolean",
             "description": "The proposer or owner approved it without an independent approver."
+          }
+        }
+      },
+      "ActivityNameChange": {
+        "type": "object",
+        "description": "A name before and after it was changed. AI assistants never receive either.",
+        "required": [
+          "previousName",
+          "currentName"
+        ],
+        "properties": {
+          "currentName": {
+            "type": "string"
+          },
+          "previousName": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -113804,6 +113887,13 @@
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "anotherSender": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Operators only: whether another member may send an answer the reader prepared, so the\nreader may not send it themselves."
           },
           "answers": {
             "type": "array",
@@ -141322,6 +141412,13 @@
           "signedIn": {
             "type": "boolean",
             "description": "Whether the reviewer has signed in at least once. In OIDC mode the invitation completes then."
+          },
+          "signsInWithProvider": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the reviewer signs in through the identity provider, and so cannot get a sign-in link. Only in the\nengagement that an operator reads."
           }
         }
       },
@@ -205708,7 +205805,7 @@
           },
           "singleOperator": {
             "type": "boolean",
-            "description": "The preparer sends it themselves and says they are the only operator."
+            "description": "The preparer sends it themselves, as the only member who may answer audit requests."
           },
           "workspaceId": {
             "type": "string"

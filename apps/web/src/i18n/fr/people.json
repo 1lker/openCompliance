@@ -184,7 +184,6 @@
     "withdrawRemoval": "La confirmation pour {{name}} reste enregistrée mais ne compte plus. Le retrait est à nouveau en attente.",
     "daysAfter_many": " · {{value}} jours après",
     "auditSample": "Échantillon d’audit",
-    "chooseASmallerFile": "Choisissez un fichier respectant la taille limite ou retirez le fichier.",
     "proof": "Preuve",
     "proofHint": "Capture d’écran ou export de la console d’administration du système, jusqu’à {{size}}. Le fichier est enregistré comme document de preuve confidentiel.",
     "proofOptional": "Preuve (facultative)",
@@ -335,6 +334,7 @@
     "ownChecklist": "Vous ne pouvez pas retirer votre propre liste. Demandez à quelqu’un d’autre.",
     "dismissReason": "Motif",
     "dismissReasonExample": "Présent depuis des années, ajouté par erreur",
+    "reasonNeeded": "Saisissez un motif.",
     "trackOffHint": "L’étape est fermée là où elle reste ouverte. Ces listes indiquent que vous l’avez retirée."
   },
   "managerDialog": {
@@ -784,7 +784,6 @@
     "proofOptional": "Preuve (facultative)",
     "proofHint": "Un certificat ou un export de l’outil de formation, jusqu’à {{size}}. Le fichier est enregistré comme document de preuve confidentiel.",
     "proofTooLarge": "La taille du fichier dépasse {{size}}.",
-    "chooseASmallerFile": "Choisissez un fichier plus petit.",
     "proofRefused": "Ce fichier est refusé en raison de son type ou de sa taille. Choisissez un autre fichier.",
     "proofTitle": "Formation terminée : {{person}}, {{title}}",
     "activity": "Activité",
@@ -1244,6 +1243,7 @@
     "worksHereHint": "Par exemple, une personne en congé. Nous redemandons si le compte change.",
     "notAPerson": "Pas une personne de cette entreprise",
     "notAPersonHint": "Une boîte partagée, un compte de service ou un invité. Il reste hors de la liste.",
+    "chooseAnswer": "Choisissez une réponse.",
     "lastDay": "Dernier jour",
     "lastDayEach": "Le dernier jour de chaque personne est celui déjà enregistré, ou celui où son compte a été suspendu ou supprimé.",
     "reviewAccounts": "Examiner les comptes",

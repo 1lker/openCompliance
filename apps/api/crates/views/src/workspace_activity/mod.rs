@@ -8,10 +8,14 @@ use axum::{
 };
 use chrono::{DateTime, NaiveDate, Utc};
 use open_compliance_audit::{audit_engagement::phases::AuditPhaseChange, trust_center::privacy};
-use open_compliance_controls::people_register::details::{PersonDetail, PersonDetails};
+use open_compliance_controls::{
+    control_register::reviews::ControlReviewOutcome,
+    people_register::details::{PersonDetail, PersonDetails},
+};
 use open_compliance_core::{
     ApiError, AppError, AppState,
     access::{self, Member, Role},
+    capabilities::Preset,
     errors,
     evidence_store::MAX_OBJECT_BYTES,
     people::{PersonRef, person_json},
@@ -43,6 +47,15 @@ use open_compliance_core::limits::PAGE_SIZE;
 /// How many events an export reads at a time: PostgreSQL plans the long event query again for each
 /// batch, and the server holds one batch in memory.
 const EXPORT_BATCH_SIZE: i64 = 5000;
+
+/// A name before and after it was changed. AI assistants never receive either.
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ActivityNameChange {
+    #[schema(required = true)]
+    pub(crate) previous_name: Option<String>,
+    pub(crate) current_name: String,
+}
 
 /// The framework an event is about, named as it was then, or the person, by the name they have now.
 /// The three names can be people's names, which AI assistants never receive. A person has none for a
@@ -149,6 +162,31 @@ pub(crate) struct ActivityEvent {
     pub(crate) previous_role: Option<Role>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) role: Option<Role>,
+    /// What the member could do beside the role, before and after a membership change.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) previous_presets: Option<Vec<Preset>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) presets: Option<Vec<Preset>>,
+    /// The custom role an event created, deleted, assigned or removed, by the name it had then.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) custom_role_name: Option<String>,
+    /// A member's or the workspace's name before and after `member_name_changed` or
+    /// `workspace_name_changed`. Absent when it was not kept, or once the member was erased.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    #[sqlx(json(nullable))]
+    pub(crate) name_change: Option<ActivityNameChange>,
+    /// The title now of the task `syncRecord` names.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) task_title: Option<String>,
+    /// What a `control_reviewed` event's review found.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) control_review_outcome: Option<ControlReviewOutcome>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) document_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -679,6 +717,12 @@ impl ActivityEvent {
             acknowledged_revision_digest: None,
             previous_role: None,
             role: None,
+            previous_presets: None,
+            presets: None,
+            custom_role_name: None,
+            name_change: None,
+            task_title: None,
+            control_review_outcome: None,
             document_id: None,
             document_version: None,
             previous_member_id: None,
@@ -1033,6 +1077,8 @@ fn select_prefix() -> String {
                 a.applicability_statement_id::text AS applicability_statement_id,
                 a.policy_id::text AS policy_id, a.policy_revision, receipt.typed_name, receipt.acknowledged_revision_digest,
                 a.actor_member_id, a.previous_role, a.role, a.previous_member_id,
+                a.previous_presets, a.presets, a.custom_role_change->>'name' AS custom_role_name,
+                {name_change}, resolved.task_title, resolved.control_review_outcome,
                 a.document_id::text AS document_id, a.document_version,
                 a.report_file_id::text AS report_file_id,
                 engagement.title AS audit_engagement_title, a.audit_phase_change, {people},
@@ -1341,6 +1387,16 @@ fn select_prefix() -> String {
                              ON (person.workspace_id, person.id) = (hire.workspace_id, hire.person_id)
                            WHERE (hire.workspace_id, hire.id) = (a.workspace_id, a.audit_item_id::bigint))
                 END AS new_hire_name,
+                CASE WHEN a.sync_record ~ '^task [1-9][0-9]{{0,17}}$'
+                     THEN (SELECT task.title FROM ad_hoc_tasks task
+                           WHERE (task.workspace_id, task.id)
+                               = (a.workspace_id, substr(a.sync_record, 6)::bigint))
+                END AS task_title,
+                CASE WHEN a.kind = 'control_reviewed'
+                     THEN (SELECT review.outcome FROM program_control_reviews review
+                           WHERE (review.workspace_id, review.control_id, review.id)
+                               = (a.workspace_id, a.control_id, a.audit_item_id::bigint))
+                END AS control_review_outcome,
                 CASE WHEN a.kind IN ('audit_feedback_recorded', 'audit_feedback_read')
                       AND a.audit_engagement_id IS NOT NULL
                       AND a.audit_item_id ~ '^[1-9][0-9]*$'
@@ -1354,6 +1410,11 @@ fn select_prefix() -> String {
          ) resolved ON true
          WHERE a.workspace_id = ",
         people = people_sql(),
+        name_change = "CASE WHEN COALESCE(a.member_name_change, a.workspace_name_change) IS NOT NULL
+                  THEN jsonb_build_object(
+                        'previousName', COALESCE(a.member_name_change, a.workspace_name_change)->>'previous',
+                        'currentName', COALESCE(a.member_name_change, a.workspace_name_change)->>'new')
+             END AS name_change",
         member = format_args!("{} AS member", person_json("a.workspace_id", "a.member_id")),
         commented_record = commented_record_sql(),
         actor = format_args!(
@@ -1401,11 +1462,14 @@ fn select_prefix() -> String {
                   'verifyRecoveryPassed', restore_drill.verify_recovery_passed,
                   'durationSeconds', restore_drill.duration_seconds,
                   'notes', restore_drill.notes) END AS restore_drill",
+        // Earlier versions stored one of these two sentences when nobody wrote a reason.
         lifecycle_event = "CASE WHEN led.id IS NOT NULL THEN jsonb_build_object(
                   'evidenceClass', led.evidence_class::text,
                   'targetKind', led.target_kind,
                   'targetRef', led.target_ref,
-                  'reason', led.reason,
+                  'reason', CASE WHEN a.kind = 'retention_rule_updated'
+                                      AND led.reason IN ('Retention period configured', 'Retention period cleared')
+                                 THEN NULL ELSE led.reason END,
                   'metadata', led.metadata) END AS lifecycle_event",
         sign_in_throttle = "CASE WHEN a.kind = 'sign_in_throttled' AND a.sign_in_throttle_scope IS NOT NULL THEN jsonb_build_object(
                   'scope', a.sign_in_throttle_scope,
@@ -1498,6 +1562,7 @@ pub async fn list(
     let before = query.before.as_deref().map(positive_id).transpose()?;
     let filters = ParsedActivityFilters::parse(RawActivityFilterParams {
         multi_workspace: state.access.multi_workspace,
+        id: query.id.as_deref(),
         actor: query.actor.as_deref(),
         record_type: query.record_type.as_deref(),
         record_id: query.record_id.as_deref(),

@@ -145,13 +145,6 @@ function FreezeSnapshotDialog({
       submitLabel={t("freezeSnapshot")}
       isSubmitting={busy}
       error={error || undefined}
-      disabledReason={
-        titleTooLong
-          ? t("keepTheTitleWithinCharacters", { limit: formatCount(TITLE_MAX) })
-          : notesTooLong
-            ? t("keepNotesWithinCharacters", { limit: formatCount(TEXT_MAX) })
-            : undefined
-      }
     >
       <Text color="secondary">
         {t("laterEditsToLiveRisksTreatmentPlan")}</Text>

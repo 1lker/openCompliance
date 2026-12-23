@@ -49,6 +49,7 @@ export default function SignedCopyDrawer({ access, document, revision: liveRevis
       isSubmitting={isBusy}
       isSubmitDisabled={picker.isSubmitDisabled}
       disabledReason={picker.disabledReason}
+      onMissing={picker.showMissing}
       isDirty={picker.isDirty}
       error={write.error || picker.uploadError || undefined}
     >

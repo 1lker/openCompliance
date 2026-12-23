@@ -21,6 +21,7 @@ import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { lifecycleEntry } from "../ui/status/LifecycleText";
 import { reviewOutcomes, type ControlReviewOutcome, type ControlReviewSchedule } from "./transport";
 import { TASK_OWNER } from "../shared/ownerEligibility";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 const OUTCOME_DESCRIPTION: Record<ControlReviewOutcome, string> = {
   get confirmed_unchanged() { return translate("stillAccurateNoNewRevision"); },
@@ -84,17 +85,9 @@ export function RecordReviewDrawer({ access, control, schedule, busy, error, onC
   const [severity, setSeverity] = useState<Severity | null>(null);
   const needsWork = outcome === "needs_work";
   const trimmed = note.trim();
-  const missing = outcome === null ? t("chooseTheOutcomeOfThisReview")
-    : !trimmed
-      ? outcome === "not_applicable" ? t("enterWhyTheControlNoLongerApplies") : t("enterWhatTheReviewFound")
-      : codePointLength(trimmed) > TEXT_MAX ? t("useUpTo1Characters", { value: formatCount(TEXT_MAX) })
-        : asksForDate && !noNextReview && dateRejected ? t("correctTheNextReviewDateOrClearIt")
-          : asksForDecision && !noNextReview && !nextReview ? t("setTheNextReviewOrChooseNone")
-            : needsWork && !owner ? t("chooseWhoOwnsTheFix")
-              : needsWork && !severity ? t("chooseHowUrgentTheFixIs") : undefined;
 
   function submit() {
-    if (missing || outcome === null) return;
+    if (outcome === null) return;
     onSubmit({
       outcome,
       note: trimmed,
@@ -103,22 +96,29 @@ export function RecordReviewDrawer({ access, control, schedule, busy, error, onC
     });
   }
 
+  const { showMissing, missingStatus } = useMissingInput(outcome === null ? ["outcome", t("chooseTheOutcomeOfThisReview")]
+    : !trimmed ? ["note", outcome === "not_applicable" ? t("enterWhyTheControlNoLongerApplies") : t("enterWhatTheReviewFound")]
+      : codePointLength(trimmed) > TEXT_MAX ? ["note", t("useUpTo1Characters", { value: formatCount(TEXT_MAX) })]
+        : asksForDate && !noNextReview && dateRejected ? ["nextReview", t("correctTheNextReviewDateOrClearIt")]
+          : asksForDecision && !noNextReview && !nextReview ? ["nextReview", t("setTheNextReviewOrChooseNone")]
+            : needsWork && !owner ? ["owner", t("chooseWhoOwnsTheFix")]
+              : needsWork && !severity ? ["severity", t("chooseHowUrgentTheFixIs")] : null);
   return (
     <FormDrawer title={t("recordReview")} subtitle={control.title} size="wide" onClose={onClose} onSubmit={submit}
       submitLabel={outcome === "changed" ? t("continue") : t("recordReview")} isSubmitting={busy} error={error || undefined}
-      disabledReason={missing}
+      onMissing={showMissing}
       isDirty={Boolean(note) || outcome !== null || noNextReview || nextReview !== offeredDate(schedule)}>
       <FormSection title={t("review")}>
-      <RadioList label={t("outcome")} value={outcome ?? ""} isRequired isDisabled={busy}
+      <RadioList label={t("outcome")} status={missingStatus("outcome")} value={outcome ?? ""} isRequired isDisabled={busy}
         onChange={(value) => { if ((OUTCOMES as readonly string[]).includes(value)) setOutcome(value as ControlReviewOutcome); }}>
         {OUTCOMES.map((item) => (
           <RadioListItem key={item} value={item} label={item === "not_applicable" ? t("excludeControl") : lifecycleEntry("control_review", item).label} description={OUTCOME_DESCRIPTION[item]} />
         ))}
       </RadioList>
-      <TextArea label={outcome === "not_applicable" ? t("reason") : t("note")} value={note} onChange={setNote} rows={3}
+      <TextArea label={outcome === "not_applicable" ? t("reason") : t("note")} status={missingStatus("note")} value={note} onChange={setNote} rows={3}
         maxLength={TEXT_MAX} isRequired isDisabled={busy} />
       {asksForDate && (
-        <DateField label={t("nextReview")} value={nextReview} onChange={(value) => setNextReview(value ?? undefined)}
+        <DateField label={t("nextReview")} status={missingStatus("nextReview")} value={nextReview} onChange={(value) => setNextReview(value ?? undefined)}
           onEntryErrorChange={(entry) => setDateRejected(entry !== null)}
           isOptional={!asksForDecision} isRequired={asksForDecision && !noNextReview} isDisabled={busy || noNextReview} />
       )}
@@ -128,10 +128,10 @@ export function RecordReviewDrawer({ access, control, schedule, busy, error, onC
       </FormSection>
       {needsWork && (
         <FormSection title={t("remediation")}>
-          <PersonPicker access={access} role="operator" {...TASK_OWNER} label={t("fixOwner")} value={owner}
+          <PersonPicker access={access} role="operator" {...TASK_OWNER} label={t("fixOwner")} status={missingStatus("owner")} value={owner}
             onChange={setOwner} onAuthFailure={onAccessChange} isRequired isDisabled={busy}
             knownPeople={control.owner ? [control.owner] : undefined} />
-          <RadioList label={t("severity")} value={severity ?? ""} isRequired isDisabled={busy}
+          <RadioList label={t("severity")} status={missingStatus("severity")} value={severity ?? ""} isRequired isDisabled={busy}
             onChange={(value) => { if ((severities as readonly string[]).includes(value)) setSeverity(value as Severity); }}>
             {severities.map((item) => (
               <RadioListItem key={item} value={item} label={t("reviewDays", { severity: t(item), days: formatCount(SEVERITY_SLA_DAYS[item]) })} />

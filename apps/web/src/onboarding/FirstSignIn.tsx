@@ -19,6 +19,7 @@ import { setupChecklistKeys } from "../home/setupChecklist";
 import BulkInviteResultsDialog, { type BulkInviteOutcome } from "../members/BulkInviteResultsDialog";
 import { readInvitationList, type InvitedPerson } from "../members/bulkInvite";
 import { invitationEmailFailureKey, sendInvitationEmail, useInvitationEmailAvailable } from "../members/invitationEmail";
+import { isLocalAddress } from "../members/LocalAddressBanner";
 import { memberKeys } from "../members/queries";
 import { addMember, type MemberPreset } from "../members/transport";
 import {
@@ -475,7 +476,7 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
             options={[{ key: "contributor", label: t("team.contributor") }, { key: "administrator", label: t("team.administrator") }]}
             value={[asAdministrator ? "administrator" : "contributor"]}
             onToggle={(key) => setAsAdministrator(key === "administrator")} />
-          <OnboardingNote>{t(emailAvailable ? "team.emailed" : "team.links")}</OnboardingNote>
+          <OnboardingNote>{t(emailAvailable ? "team.emailed" : isLocalAddress() ? "team.localLinks" : "team.links")}</OnboardingNote>
           {failed && (
             <Notice status="error" title={t("saving.failed")}
               description={t(isExampleReadOnlyError(finish.error) ? "saving.readOnly" : "saving.failedDetail")} />
