@@ -754,7 +754,7 @@ pub async fn export(
             let (approval, records) = read_approval(&mut tx, &member, kind, Some(id))
                 .await?
                 .ok_or_else(not_found)?;
-            overtaken = overtaken_by(&mut tx, &member, kind, &approval).await?;
+            overtaken = overtaken_by(&mut tx, &member, kind, &approval, &records).await?;
             (Some(approval), records)
         }
         None => (
@@ -851,12 +851,14 @@ enum Overtaken {
     Changed,
 }
 
-/// Whether the register moved on since `approval`: a later approval, or changed records.
+/// Whether the register moved on since `approval` of the `approved` records: a later approval, or
+/// changes the register's own page lists.
 async fn overtaken_by(
     db: &mut PgConnection,
     member: &Member,
     kind: IsmsRegisterKind,
     approval: &IsmsRegisterApproval,
+    approved: &[FrozenRecord],
 ) -> Result<Option<Overtaken>, AppError> {
     if let Some((latest, _)) = read_approval(db, member, kind, None).await?
         && latest.sequence > approval.sequence
@@ -866,9 +868,9 @@ async fn overtaken_by(
             at: latest.approved_at,
         }));
     }
-    let current = in_register(&current_records(db, &member.workspace_id, kind).await?);
-    let changed = content_digest(kind, &current)? != approval.content_digest;
-    Ok(changed.then_some(Overtaken::Changed))
+    let current = current_records(db, &member.workspace_id, kind).await?;
+    let changes = changes_since(approved, &current);
+    Ok((!changes.is_empty()).then_some(Overtaken::Changed))
 }
 
 /// Each member's display name in the workspace, with a note when they left it.
