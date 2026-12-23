@@ -2004,9 +2004,9 @@ ol.oc-rows {
   --oc-row-column-size: 10.5rem;
 }
 
-/* One word on a scale (High). Its sortable heading is the longer text, so the place never shrinks: `Schweregrad` and the sort arrows. */
+/* One word on a scale (High). Its sortable heading is the longer text, so the place never shrinks: `Önem derecesi` and the sort arrows. */
 .oc-list-row-column[data-size="level"] {
-  --oc-row-column-size: 8rem;
+  --oc-row-column-size: 9rem;
 
   flex-shrink: 0;
 }
@@ -2018,6 +2018,16 @@ ol.oc-rows {
 
 .oc-list-row-column[data-size="text"] {
   --oc-row-column-size: 9rem;
+}
+
+/* A few words of any length (a source, a system's name): they wrap in the place and are never cut. */
+.oc-list-row-column[data-size="phrase"] {
+  --oc-row-column-size: 9rem;
+}
+
+.oc-list-row-column[data-size="phrase"] > * {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* Keep a rating chip and both inputs together, including the icon and its padding. */
@@ -2032,7 +2042,7 @@ ol.oc-rows {
 
 /* A day with its state, `Overdue · due 14 Dec 2026`: the day takes a second line in the place, and is never cut. */
 .oc-list-row-column[data-size="due"] {
-  --oc-row-column-size: 9.5rem;
+  --oc-row-column-size: 9.75rem;
 
   flex-shrink: 0;
 }

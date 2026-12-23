@@ -615,7 +615,7 @@ export default function VulnerabilitiesView({
         columns={([
           { key: "owner", size: operator ? "owner" : "person", content: canChangeOwner(item) ? ownerField(item, true) : personFact(item.owner, [], item.ownerActive) },
           { key: "severity", size: "level", content: <VulnerabilitySeverityFact severity={item.severity} /> },
-          { key: "source", size: "text", content: foundIn(item) },
+          { key: "source", size: "phrase", content: foundIn(item) },
           { key: "deadline", size: "due", content: <VulnerabilityDeadlineFact vulnerability={item} /> },
         ] satisfies RowColumn[]).filter(({ key }) => shownProperty(key))}
         meta={canChangeOwner(item) ? (
