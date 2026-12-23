@@ -23,9 +23,15 @@ function onlyWithdrawn(request: TrustCenterAccessRequest): boolean {
 function RequestDetails({ request }: { request: TrustCenterAccessRequest }) {
   const { t } = useTranslation("trust-center");
   const titles = request.documents.map((doc) => doc.title).join(", ");
+  const unstamped = request.documents.filter((doc) => doc.unstamped);
+  // The line above already names every document, so this one names them only when some of them are stamped.
+  const unstampedText = unstamped.length < request.documents.length
+    ? t("requests.unstamped", { titles: unstamped.map((doc) => doc.title).join(", ") })
+    : t(unstamped.length === 1 ? "requests.unstampedOne" : "requests.unstampedAll");
   return (
     <>
       <Text color="secondary">{t("requests.titles", { titles })}</Text>
+      {unstamped.length > 0 && <Text color="secondary">{unstampedText}</Text>}
       {onlyWithdrawn(request) && <Text>{t("requests.withdrawn")}</Text>}
       {request.purpose && <WrittenText color="secondary">{request.purpose}</WrittenText>}
       {(request.status === "approved" || request.status === "expired" || request.status === "revoked") && (

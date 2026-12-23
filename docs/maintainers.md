@@ -79,7 +79,7 @@ gh attestation verify oci://ghcr.io/1lker/opencompliance:0.4.0 --repo 1lker/open
 
 Image tags have no `v`; the Git tag in the second line has one. The command fails if the image was not built by the image workflow for that release. Pin the digest it prints (`ghcr.io/1lker/opencompliance@sha256:…`) in your Compose file to run exactly that image.
 
-Files on the releases page after 0.2.0 are signed the same way. For example, to check the dependency list you downloaded:
+Files on the releases page after 0.3.0 are signed the same way. For example, to check the dependency list you downloaded:
 
 ```sh
 gh attestation verify open-compliance-0.4.0-sbom.cdx.json --repo 1lker/openCompliance \

@@ -33,14 +33,14 @@ Run `scripts/test-evidence-access.sh` to verify both roles in Chromium and WebKi
 
 ## When somebody leaves
 
-**Mark left**, under **People > Groups & exclusions**, records a departure and asks, already ticked, whether the person's app membership ends too. The form names the account it closes. Closing it ends their sessions and takes them off audits, assigned reviews, risks and remediation tasks, like removing them under **Settings > Members**. Leaving the box unticked keeps the account open, and Activity shows who decided that. Four cases differ:
+**Mark left**, on the person's page and under **People > Groups & exclusions**, records a departure and asks, already ticked, whether the person's app membership ends too. The form names the account it closes. Closing it ends their sessions and takes them off audits, assigned reviews, risks and remediation tasks, like removing them under **Settings > Members**. Leaving the box unticked keeps the account open, and Activity shows who decided that. Four cases differ:
 
 - Only an administrator can close a membership. When somebody else records the departure, or a connected directory reports it, the administrators find it in **My work**.
 - The last administrator, the SAML recovery account and the person recording the departure are never closed this way.
 - When several accounts share the person's email, the form closes none of them. End the right one under **Settings > Members**.
 - A departure recorded before the app could close memberships reaches **My work** only when the person is linked to a member.
 
-**Undo departure**, in the person's menu under **People > Groups & exclusions** and on their offboarding record, puts back somebody who was marked by mistake. Their open policies return with the due date they had, and the membership that closed with the departure opens again with its old role, risks and remediation tasks. A role that came from directory groups follows what those groups give now. API tokens and assistant connections that have not expired work again; audit places, assigned reviews and notification choices do not come back, and the person needs a new sign-in link.
+**Undo departure**, on the person's page, in their menu under **People > Groups & exclusions** and on their offboarding record, puts back somebody who was marked by mistake. Their open policies return with the due date they had, and the membership that closed with the departure opens again with its old role, risks and remediation tasks. A role that came from directory groups follows what those groups give now. API tokens and assistant connections that have not expired work again; audit places, assigned reviews and notification choices do not come back, and the person needs a new sign-in link.
 
 The membership stays closed when it was ended separately under **Settings > Members** or by the directory, or when its custom role no longer exists. When the departure closed no membership, undoing it changes none. The membership also stays closed when a person returns through **Still works here** in the source of people: whoever answers there may not manage members, so an administrator adds the account again.
 
@@ -132,6 +132,8 @@ To connect one, create an OAuth client of the type "web application" at the prov
 A session ends after a time without use, and at the latest a fixed time after sign-in, however it was started (a sign-in link, the identity provider, SAML or an embedded sign-in). Out of the box that is 24 hours without use and 7 days in all. A workspace administrator changes both under **Settings > Workspace**: **Sign out after no use for** (1 hour to 7 days) and **Sign in again at least every** (1 day to 30 days). Through the API (`PUT /api/workspace/session-settings`) the time without use can be anything from 15 minutes and the longest session anything from 1 hour, both up to 30 days. A shorter limit applies to open sessions at once; a longer one applies to an open session from its next use. Activity records the change.
 
 Only a press, a key or a scroll counts as use. Opening the app, or a tab left open, does not keep a session alive. Five minutes before a session ends the app says when; before the idle limit, **Stay signed in** or any use of the page keeps it.
+
+If the session ends while a form holds something you typed, the app hides the whole page and keeps the text in the open tab. Choose **Sign in**, sign in as the same person in the new tab and come back: the form is as you left it. The text is never written to the browser's storage, and it is dropped when someone else signs in or when you sign out yourself. A form that holds a password, a token, a key, a webhook address or a sign-in code is not kept.
 
 ## Shared sign-in with OIDC
 

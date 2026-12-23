@@ -87,6 +87,7 @@
   "noChecksAvailableToLink": "Keine Prüfungen zum Verknüpfen verfügbar.",
   "noChecksMatch": "Keine passenden Prüfungen",
   "searchChecks": "Prüfungen suchen",
+  "linkedResultPassed": "Verknüpftes Ergebnis: bestanden, <date/>",
   "newerResult": "Neueres Ergebnis, <date/>",
   "waitingForReview": "Wartet auf Prüfung",
   "loadOlderChecks": "Ältere Prüfungen laden",

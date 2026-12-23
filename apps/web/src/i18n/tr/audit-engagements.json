@@ -81,6 +81,7 @@
   "thisEngagementAlreadyHoldsLimitRecords": "Bu çalışmada zaten {{limit}} kayıt var",
   "eachRefusedRowIsMarkedWithTheDateThat": "Reddedilen her satırda kaydı dönem dışında bırakan tarih veya kayda erişilemediği belirtilir. İlgili satırı kaldırıp tekrar deneyin.",
   "goToFirstRefusedRow": "Reddedilen ilk satıra git",
+  "unredactedChecksCanNamePeople": "Maskelenmemiş doğrulamalarda kişilerin adları ve e-posta adresleri görünebilir",
   "soaReplacementUsesExistingSlot": "SoA değişikliği ek yer kaplamaz",
   "noAdditionalRecordsCanBeAddedButYouCan": "Başka kayıt eklenemez ancak aşağıdaki seçili ISO 27001 Uygulanabilirlik Bildirgesini değiştirebilirsiniz.",
   "heldcountAlreadyInThisEngagementReplacingExistingSoA": "Bu çalışmada zaten {{heldCount}} kayıt var · mevcut SoA değiştiriliyor",

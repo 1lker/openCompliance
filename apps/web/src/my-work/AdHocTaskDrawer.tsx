@@ -33,6 +33,7 @@ import {
 } from "./adHocTasks";
 import { NotRelevantDialog } from "./NotRelevantDialog";
 import { adHocTaskKey, myWorkQueuesListing } from "./queries";
+import { stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
 
 function taskState(task: AdHocTask): "open" | "done" | "not_relevant" {
   return task.outcome ?? "open";
@@ -94,8 +95,8 @@ export function AdHocTaskDrawer({ access, taskId, originLabel, onClose, onEdit, 
     },
     onError: (failure: unknown) => {
       if (isAuthError(failure)) {
-        setNotRelevantOpen(false);
         onAccessError(failure);
+        stopUnlessDeferred(() => setNotRelevantOpen(false));
       } else if (failure instanceof ApiError && failure.code === "remediation_self_verification") {
         setNotRelevantError("myWork.task.otherManager");
       } else if (failure instanceof ApiError && failure.status === 409) {

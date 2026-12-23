@@ -7854,7 +7854,7 @@
         "file": "tests-confluence.json",
         "test": "confluence-no-anonymous-space-access"
       },
-      "review": "Evidences that no current Confluence Cloud space (GET /wiki/api/v2/spaces, outside the operator's excluded spaces) grants a permission to anonymous users (GET /wiki/api/v2/spaces/{id}/permissions), so pages are not readable without signing in. Blocking anonymous access to private documents directly evidences GDPR and UK GDPR Article 32, KVKK Article 12(1), NIS2 access restriction (CIR-11.2.2), DORA access control and data-leakage prevention, and UK Cyber Essentials CE-2.5.",
+      "review": "Evidences that no current Confluence Cloud space (GET /wiki/api/v2/spaces, outside the operator's excluded spaces) grants a permission or a role to anonymous users (GET /wiki/api/v2/spaces/{id}/permissions and /role-assignments), so pages are not readable without signing in. Blocking anonymous access to private documents directly evidences GDPR and UK GDPR Article 32, KVKK Article 12(1), NIS2 access restriction (CIR-11.2.2), DORA access control and data-leakage prevention, and UK Cyber Essentials CE-2.5.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -16382,13 +16382,6 @@
           ]
         },
         {
-          "framework": "tr-big-rehberi",
-          "edition": "1.1-2026-03",
-          "requirements": [
-            "3.1.12.15"
-          ]
-        },
-        {
           "framework": "au-essential-eight",
           "edition": "2023-11-ism-2026.09.4",
           "requirements": [
@@ -21530,7 +21523,7 @@
         "file": "tests-supabase.json",
         "test": "supabase-org-members-mfa"
       },
-      "review": "Evidences that every member of the Supabase organization has multi-factor authentication enabled. Organization-wide member MFA directly evidences SOC 2 CC6.1, ISO/IEC 27001 A.8.5, EU GDPR Article 32, KVKK MADDE-12-1, UK GDPR Article 32, Turkish guide MFA enrolment (3.1.12.15), Essential Eight online-service user MFA (ISM-1679), NIS2 MFA (ART-21(2)(j), CIR-11.7.1), DORA access control (RTS-1774-ART-21, RTS-1774-ART-33) and UK Cyber Essentials cloud MFA (CE-4.4).",
+      "review": "Evidences that every member of the Supabase organization has multi-factor authentication enabled. Organization-wide member MFA directly evidences SOC 2 CC6.1, ISO/IEC 27001 A.8.5, EU GDPR Article 32, KVKK MADDE-12-1, UK GDPR Article 32, Essential Eight online-service user MFA (ISM-1679), NIS2 MFA (ART-21(2)(j), CIR-11.7.1), DORA access control (RTS-1774-ART-21, RTS-1774-ART-33) and UK Cyber Essentials cloud MFA (CE-4.4).",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -21558,13 +21551,6 @@
           "edition": "6698-2024",
           "requirements": [
             "MADDE-12-1"
-          ]
-        },
-        {
-          "framework": "tr-big-rehberi",
-          "edition": "1.1-2026-03",
-          "requirements": [
-            "3.1.12.15"
           ]
         },
         {

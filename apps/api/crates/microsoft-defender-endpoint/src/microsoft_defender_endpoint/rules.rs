@@ -1815,24 +1815,26 @@ pub fn result(
             .iter()
             .filter(|c| c.standing.is_failing())
             .map(|c| {
-                if c.standing == Standing::Unmatched {
+                let resource = if c.standing == Standing::Unmatched {
                     roster_device(inputs.roster.as_ref(), &c.device_id)
                 } else {
                     (
                         "machine",
                         c.matched_machine_id.as_deref().unwrap_or_default(),
                     )
-                }
+                };
+                (resource, c.name.as_deref())
             }),
     )
 }
 
+/// Each failure is matched by its kind and ID and named as the evidence names it.
 /// Attach only a complete set, without displacing any of the existing portable evidence.
 pub(super) fn name_failures<'a>(
     workspace: &str,
     result: CheckResult,
     decided: bool,
-    failures: impl Iterator<Item = (&'a str, &'a str)>,
+    failures: impl Iterator<Item = ((&'a str, &'a str), Option<&'a str>)>,
 ) -> CheckResult {
     use crate::connector_contract::FailingResource;
     if !decided
@@ -1842,13 +1844,13 @@ pub(super) fn name_failures<'a>(
         return result;
     }
     let resources = failures
-        .map(|(kind, id)| {
+        .map(|((kind, id), name)| {
             (!id.is_empty()
                 && id.len() <= 256
                 && id
                     .bytes()
                     .all(|b| b.is_ascii_alphanumeric() || b"-_.:".contains(&b)))
-            .then(|| FailingResource::new(format!("{kind}/{id}"), id))
+            .then(|| FailingResource::named_or_id(format!("{kind}/{id}"), name, id))
         })
         .collect();
     portable::without_unfit_resources(workspace, result.with_failing_resources(resources))

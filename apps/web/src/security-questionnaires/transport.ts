@@ -21,6 +21,16 @@ export type SheetPreview = Schemas["QuestionnaireSheetPreview"];
 export type FormPreview = Schemas["QuestionnaireFormPreview"];
 export type SheetChoice = Schemas["QuestionnaireSheetChoice"];
 
+/** Whether the text beside a dropdown's choice has a place of its own. */
+export function hasCommentPlace(place: SecurityQuestion["answerPlace"]): boolean {
+  return place?.kind === "cell" ? place.commentCell !== null : place?.kind === "table_cell" && place.commentColumn !== null;
+}
+
+/** The number of a Word table that has no line above it, from the name it goes by. */
+export function tableNumber(name: string): string | undefined {
+  return /^#(\d+)$/.exec(name)?.[1];
+}
+
 export type QuestionnaireDetail = { questionnaire: SecurityQuestionnaire; questions: SecurityQuestion[] };
 export type QuestionnairePage = { items: SecurityQuestionnaire[]; nextBefore: string | null };
 export type AnswerPage = { items: QuestionnaireAnswer[]; nextBefore: string | null };
@@ -35,11 +45,6 @@ const SOURCES = ["library", "policy", "draft"] as const satisfies readonly NonNu
 
 /** The type of the customer's file when it is a PDF. */
 export const PDF_TYPE = "application/pdf";
-
-/** Whether the text beside a choice has a place of its own in the customer's file. */
-export function hasCommentPlace(place: SecurityQuestion["answerPlace"]): boolean {
-  return place?.kind === "cell" && place.commentCell !== null;
-}
 
 function isId(value: unknown): value is string {
   return typeof value === "string" && /^[1-9][0-9]{0,18}$/.test(value);
@@ -76,18 +81,24 @@ function isCustomerText(value: unknown): value is string {
   return typeof value === "string" && value !== "";
 }
 
-function isHeader(value: unknown): value is string | null {
+function isShownText(value: unknown): value is string | null {
   return value === null || isCustomerText(value);
 }
 
 function isAnswerPlace(value: unknown): value is SecurityQuestion["answerPlace"] {
   if (value === null) return true;
-  if (!isRecord(value) || !(value.replaces === null || isCustomerText(value.replaces))) return false;
+  if (!isRecord(value)) return false;
+  if (value.kind === "below") return isPositiveSafeInteger(value.question) && isShownText(value.heading);
+  if (!isShownText(value.replaces)) return false;
   if (value.kind === "field") {
     return isCustomerText(value.name) && isPositiveSafeInteger(value.page) && (value.maxLength === null || isPositiveSafeInteger(value.maxLength));
   }
-  return value.kind === "cell" && isCustomerText(value.sheet) && isNonBlankString(value.cell) && isOptionalText(value.commentCell)
-    && isHeader(value.header) && isHeader(value.commentHeader) && typeof value.hidden === "boolean";
+  if (!isShownText(value.header) || !isShownText(value.commentHeader)) return false;
+  if (value.kind === "cell") {
+    return isCustomerText(value.sheet) && isNonBlankString(value.cell) && isOptionalText(value.commentCell) && typeof value.hidden === "boolean";
+  }
+  return value.kind === "table_cell" && isCustomerText(value.table) && isPositiveSafeInteger(value.row) && isColumn(value.column)
+    && (value.commentColumn === null || isColumn(value.commentColumn));
 }
 
 function isQuestion(value: unknown): value is SecurityQuestion {
@@ -127,6 +138,7 @@ function isOptionalText(value: unknown) {
 
 function isSheetPreview(value: unknown): value is SheetPreview {
   return isRecord(value) && typeof value.name === "string"
+    && (value.tableNumber === null || isPositiveSafeInteger(value.tableNumber))
     && (value.headerRow === null || isPositiveSafeInteger(value.headerRow))
     && (value.questionColumn === null || isColumn(value.questionColumn))
     && (value.sectionColumn === null || isColumn(value.sectionColumn))
@@ -243,7 +255,7 @@ export async function exportQuestionnaire(access: WorkspaceAccess, id: string, f
   }
   const blob = await response.blob();
   return { blob, filename: parseContentDispositionFilename(response.headers.get("Content-Disposition"), format === "file"
-    ? translate("questionnaires.answeredFilename", { id, extension: blob.type === PDF_TYPE ? "pdf" : "xlsx" })
+    ? translate("questionnaires.answeredFilename", { id, extension: blob.type === PDF_TYPE ? "pdf" : blob.type.includes("wordprocessingml") ? "docx" : "xlsx" })
     : translate("questionnaires.filename", { id })) };
 }
 

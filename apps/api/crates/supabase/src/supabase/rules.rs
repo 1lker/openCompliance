@@ -11,6 +11,7 @@ use utoipa::ToSchema;
 
 use crate::connector_contract::leavers::leaver_key;
 use crate::{
+    address_ranges,
     connector_contract::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
         FailingResource, Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
@@ -2486,11 +2487,6 @@ fn aggregate_project_rule(
     )
 }
 
-fn is_unrestricted_cidr(cidr: &str) -> bool {
-    let trimmed = cidr.trim();
-    trimmed == "0.0.0.0/0" || trimmed == "::/0" || trimmed.ends_with("/0")
-}
-
 fn evaluate_network_restrictions(workspace: &str, inputs: &Inputs) -> CheckResult {
     let description = format!(
         "Database network restrictions across non-branch projects in Supabase organization {}.",
@@ -2560,13 +2556,14 @@ fn evaluate_network_restrictions(workspace: &str, inputs: &Inputs) -> CheckResul
                     "Network restrictions reported applied without a config object.".to_owned(),
                 );
             }
-            let open_cidrs: Vec<&str> = nr
+            let allowed_cidrs: Vec<&str> = nr
                 .db_allowed_cidrs
                 .iter()
                 .chain(&nr.db_allowed_cidrs_v6)
                 .map(String::as_str)
-                .filter(|cidr| is_unrestricted_cidr(cidr))
                 .collect();
+            let open_cidrs =
+                address_ranges::public_sources(&allowed_cidrs, &address_ranges::EVERY_ADDRESS);
             if !open_cidrs.is_empty() {
                 return ProjectVerdict::Failed(format!(
                     "Network restrictions allow unrestricted internet access ({}).",
