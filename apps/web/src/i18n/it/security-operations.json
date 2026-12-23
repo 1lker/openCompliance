@@ -2362,6 +2362,7 @@
     "readIdentityRiskDetections": "Leggi rilevamenti di rischi per le identità",
     "readDefenderDevices": "Leggi dispositivi Defender",
     "readTenantSecurityPolicies": "Leggi policy di sicurezza del tenant",
+    "readPrivilegedGroupEligibilitySchedules": "Leggi pianificazioni di idoneità ai gruppi privilegiati",
     "readPrivilegedRoleEligibilitySchedules": "Leggi pianificazioni di idoneità ai ruoli privilegiati",
     "readDirectoryRoleAssignments": "Leggi assegnazioni dei ruoli della directory",
     "readSecurityAlerts": "Leggi avvisi di sicurezza",

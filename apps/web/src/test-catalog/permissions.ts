@@ -95,6 +95,7 @@ const EXACT_PERMISSION_KEYS: Record<string, string> = {
   "Machine.Read.All": "permissions.readDefenderDevices",
   "Policy.Read.All": "permissions.readTenantSecurityPolicies",
   "RoleEligibilitySchedule.Read.Directory": "permissions.readPrivilegedRoleEligibilitySchedules",
+  "PrivilegedEligibilitySchedule.Read.AzureADGroup": "permissions.readPrivilegedGroupEligibilitySchedules",
   "RoleManagement.Read.Directory": "permissions.readDirectoryRoleAssignments",
   "SecurityAlert.Read.All": "permissions.readSecurityAlerts",
   "SecurityEvents.Read.All": "permissions.readSecurityScoresAndEvents",

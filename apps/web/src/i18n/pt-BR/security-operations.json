@@ -2362,6 +2362,7 @@
     "readIdentityRiskDetections": "Ler detecções de risco de identidade",
     "readDefenderDevices": "Ler dispositivos do Defender",
     "readTenantSecurityPolicies": "Ler políticas de segurança do locatário",
+    "readPrivilegedGroupEligibilitySchedules": "Ler agendamentos de elegibilidade para grupos privilegiados",
     "readPrivilegedRoleEligibilitySchedules": "Ler agendamentos de elegibilidade para funções privilegiadas",
     "readDirectoryRoleAssignments": "Ler atribuições de funções do diretório",
     "readSecurityAlerts": "Ler alertas de segurança",

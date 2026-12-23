@@ -207,7 +207,31 @@ fn service_state<'a>(snapshot: &'a Snapshot, service: &str) -> Option<&'a Value>
 
 /// The display names of the threat detectors whose effective state is `ENABLED`.
 pub(crate) fn enabled_threat_detectors(snapshot: &Snapshot) -> Vec<&'static str> {
-    THREAT_DETECTORS
+    enabled_services(snapshot, THREAT_DETECTORS)
+}
+
+/// The services that report vulnerability findings.
+/// Source: <https://cloud.google.com/sdk/gcloud/reference/scc/manage/services/list>
+const VULNERABILITY_SCANNERS: [(&str, &str); 4] = [
+    ("web-security-scanner", "Web Security Scanner"),
+    ("vm-manager", "VM Manager"),
+    (
+        "gce-vulnerability-assessment",
+        "Vulnerability Assessment for Google Cloud",
+    ),
+    ("notebook-security-scanner", "Notebook Security Scanner"),
+];
+
+/// The display names of the vulnerability scanners whose effective state is `ENABLED`.
+pub(crate) fn enabled_vulnerability_scanners(snapshot: &Snapshot) -> Vec<&'static str> {
+    enabled_services(snapshot, &VULNERABILITY_SCANNERS)
+}
+
+fn enabled_services(
+    snapshot: &Snapshot,
+    services: &[(&'static str, &'static str)],
+) -> Vec<&'static str> {
+    services
         .iter()
         .filter(|(service, _)| {
             service_state(snapshot, service).is_some_and(|item| {

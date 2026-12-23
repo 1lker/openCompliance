@@ -911,7 +911,7 @@ pub async fn run_now(
             .await
             .map_err(errors::database_unavailable)?
             .ok_or_else(errors::not_found)?;
-        let roster = hr_roster::latest(&mut claim_tx, &member.workspace_id)
+        let roster = hr_roster::latest_for_checks(&mut claim_tx, &member.workspace_id, Utc::now())
             .await
             .map_err(errors::database_unavailable)?;
         let claim = store::claim_now(&mut claim_tx, &member.workspace_id)

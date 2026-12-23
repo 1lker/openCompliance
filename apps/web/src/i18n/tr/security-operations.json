@@ -2311,6 +2311,7 @@
     "readIdentityRiskDetections": "Kimlik riski tespitlerini oku",
     "readDefenderDevices": "Defender cihazlarını oku",
     "readTenantSecurityPolicies": "Kiracının güvenlik politikalarını oku",
+    "readPrivilegedGroupEligibilitySchedules": "Ayrıcalıklı gruplara uygunluk zamanlamalarını oku",
     "readPrivilegedRoleEligibilitySchedules": "Ayrıcalıklı rollere uygunluk zamanlamalarını oku",
     "readDirectoryRoleAssignments": "Dizindeki rol atamalarını oku",
     "readSecurityAlerts": "Güvenlik uyarılarını oku",

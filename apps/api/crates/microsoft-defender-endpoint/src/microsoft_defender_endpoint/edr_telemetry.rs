@@ -1783,18 +1783,10 @@ fn summary_detail(inputs: &Inputs, assessment: &Assessment) -> String {
     if let Some(recorded) = &inputs.roster
         && !recorded.roster.complete
     {
-        let all = recorded.source_label();
-        return match recorded.incomplete_source_label() {
-            Some(incomplete) if incomplete != all => format!(
-                "The latest device roster from {incomplete} is incomplete (active device connectors: {all}), so workstation and server EDR telemetry coverage is undecided."
-            ),
-            Some(incomplete) => format!(
-                "The latest device roster from {incomplete} is incomplete, so workstation and server EDR telemetry coverage is undecided."
-            ),
-            None => format!(
-                "The latest device roster from {all} is incomplete, so workstation and server EDR telemetry coverage is undecided."
-            ),
-        };
+        return format!(
+            "{}, so workstation and server EDR telemetry coverage is undecided.",
+            recorded.shortfall()
+        );
     }
     format!(
         "{} of {} in-scope machines are Onboarded with Active sensor health and fresh lastSeen (workstations ISM-0109: {}/{}; internet-facing servers ISM-1906: {}/{}; non-internet-facing servers ISM-1907: {}/{}; unsegmented servers: {}/{}); {} not onboarded, {} unhealthy sensor, {} stale, {} unmatched, {} undecided.",

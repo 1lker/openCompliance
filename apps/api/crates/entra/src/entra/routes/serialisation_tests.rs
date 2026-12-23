@@ -288,6 +288,7 @@ fn fixture_snapshot() -> Snapshot {
         active: read_ok(active),
         eligible: read_ok(eligible),
         via_groups: read_ok(Vec::new()),
+        eligible_via_groups: read_ok(Vec::new()),
         unfinished: Vec::new(),
         users,
         registration,
@@ -411,6 +412,7 @@ fn empty_roster_all_refused_run_never_blames_audit_log_or_claims_read() {
     snapshot.active = refused();
     snapshot.eligible = refused();
     snapshot.via_groups = refused();
+    snapshot.eligible_via_groups = refused();
     snapshot.unfinished.clear();
     snapshot.users.clear();
     snapshot.registration.clear();

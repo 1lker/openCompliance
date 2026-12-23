@@ -3494,6 +3494,7 @@
       "coverageStaysPartialUntilEachDifferenceIsDecided": "Coverage stays partial until each difference is decided. Decisions apply from the next run.",
       "disconnectMicrosoftEntraID": "Disconnect Microsoft Entra ID?",
       "eachFactShowsWhenItWasReadRegistration": "Each fact shows when it was read. Registration details can lag a change by up to {{v0}} hours, as Microsoft documents, so a recent change may not show yet.",
+      "eligibleGroupMembers": "Eligible members of groups that hold a role",
       "eligibleRoleAssignments": "Eligible role assignments",
       "eligibleThroughPIM": "Eligible through PIM",
       "eligibleThroughPIM2": "eligible through PIM",
