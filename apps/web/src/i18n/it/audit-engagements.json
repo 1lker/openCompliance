@@ -250,6 +250,7 @@
   "everyReviewerOnTheAuditTeamCanOpenThe": "Ogni revisore del gruppo di audit può aprire le evidenze selezionate e registrare decisioni{{when}}. La pubblicazione è irreversibile. Per terminare l’accesso occorre revocare l’incarico.",
   "releaseWithoutReviewer": "{{consequence}} Nel gruppo di audit non c’è ancora nessuno: nessuno potrà aprirlo finché non si invita un revisore.",
   "thisEngagementStillHasOutstanding": "Nell’incarico rimangono ancora {{outstanding}}. ",
+  "openRequestsUnknown": "Non è stato possibile caricare le richieste, quindi qui possono mancare richieste aperte. ",
   "warningCompletingEndsYourAccessImmediatelyAndMakesSelections": "{{warning}}Il completamento termina subito l’accesso e rende selezioni e decisioni di sola lettura. Solo un operatore può riaprire l’incarico motivando la scelta.",
   "warningSelectionsAndDispositionsBecomeReadOnlyForEveryone": "{{warning}}Selezioni e decisioni diventano di sola lettura per tutti e l’accesso del gruppo di audit termina subito. Un operatore può riaprire l’incarico motivando la scelta.",
   "releaseTitleToTheAuditTeam": "Pubblicare {{title}} per il gruppo di audit?",

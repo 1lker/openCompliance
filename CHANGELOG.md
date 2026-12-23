@@ -24,8 +24,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   the approved exclusions and justifications are not carried over.
 - Audits ask before a typed reply, message or note is thrown away, and name open requests before an engagement is
   completed and a missing audit team before it is released.
-- An auditor who completes an audit is told why the access ended, and an auditor's account no longer counts as a new
-  joiner in the People register sample.
+- An auditor who completes an audit is told why the access ended, and the People register samples
+  leave out an auditor whom the register knows only from signing in, and say how many were left out.
 - The offline check of a handoff package prints the last day of the period, not the day after it.
 - Changing the server address of a connector asks for its token or key again: the saved one is kept only for the
   address it was entered for.

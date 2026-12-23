@@ -72,7 +72,6 @@ function filterOf(request: AuditRequest): Exclude<Filter, "all"> {
   return request.state === "submitted" ? "answered" : "closed";
 }
 
-/** Accepted and withdrawn requests are settled: no owner to chase and nothing more to post. */
 /**
  * The auditor's date. It always reads "Needed by"; only a missed date becomes a badge, and today
  * reads "Due today".

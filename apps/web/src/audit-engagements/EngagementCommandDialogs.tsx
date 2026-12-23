@@ -237,7 +237,8 @@ function releaseConsequence({ accessStartsOn, accessEndsOn }: AuditEngagement, r
 function completeConsequence(
   engagement: AuditEngagement,
   reviewSummary: ReviewSummary | undefined,
-  openRequests: number,
+  /** `undefined` when the requests could not be read. */
+  openRequests: number | undefined,
   isReviewer: boolean,
 ): string {
   const flagged = reviewSummary?.flagged ?? engagement.flaggedItems ?? 0;
@@ -250,15 +251,15 @@ function completeConsequence(
   if (openFollowUps > 0) {
     outstanding.push(translate("counts.openFollowUp", { count: openFollowUps, value: inlineCount(openFollowUps) }));
   }
-  if (openRequests > 0) {
+  if (openRequests) {
     outstanding.push(translate("counts.openRequest", { count: openRequests, value: inlineCount(openRequests) }));
   }
   if (unreviewed > 0) {
     outstanding.push(translate("counts.unreviewedItem", { count: unreviewed, value: inlineCount(unreviewed) }));
   }
-  const warning = outstanding.length > 0
+  const warning = (outstanding.length > 0
     ? translate("thisEngagementStillHasOutstanding", { outstanding: joinNames(outstanding) })
-    : "";
+    : "") + (openRequests === undefined ? translate("openRequestsUnknown") : "");
   if (isReviewer) {
     return translate("warningCompletingEndsYourAccessImmediatelyAndMakesSelections", { warning });
   }
@@ -292,6 +293,7 @@ export function EngagementCommandDialogs({ access, open, engagement, reviewers, 
     queryFn: ({ signal }) => listRequests(engagement.id, withRequestTimeout(signal)),
     enabled: open === "complete",
   });
+  const openRequests = requests.data?.requests.filter(isActive).length ?? 0;
   useEffect(() => {
     if (open) clearToasts();
   }, [open]);
@@ -321,7 +323,8 @@ export function EngagementCommandDialogs({ access, open, engagement, reviewers, 
         isOpen={open === "complete"}
         onClose={onClose}
         title={auditT("completeTitle", { title: engagement.title })}
-        description={completeConsequence(engagement, reviewSummary, requests.data?.requests.filter(isActive).length ?? 0, isReviewer)}
+        description={completeConsequence(engagement, reviewSummary, requests.isError ? undefined : openRequests, isReviewer)}
+        isChecking={requests.isFetching}
         error={open === "complete" && error ? error : undefined}
         actionLabel={auditT("completeEngagement")}
         actionVariant="primary"

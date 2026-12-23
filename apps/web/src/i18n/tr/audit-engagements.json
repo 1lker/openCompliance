@@ -250,6 +250,7 @@
   "everyReviewerOnTheAuditTeamCanOpenThe": "Denetim ekibindeki tüm denetçiler{{when}} seçili kanıtları açıp karar kaydedebilir. Yayımlama geri alınamaz. Erişimi sonlandırmak için çalışmayı iptal edin.",
   "releaseWithoutReviewer": "{{consequence}} Denetim ekibinde henüz kimse yok; siz birini davet edene kadar kimse açamaz.",
   "thisEngagementStillHasOutstanding": "Bu çalışmada hâlâ {{outstanding}} var. ",
+  "openRequestsUnknown": "Talepler yüklenemedi, bu yüzden açık talepler burada eksik olabilir. ",
   "warningCompletingEndsYourAccessImmediatelyAndMakesSelections": "{{warning}}Çalışmayı tamamladığınızda erişiminiz hemen sona erer, seçimler ve kararlar salt okunur hale gelir. Yalnızca bir yönetici gerekçe belirterek çalışmayı yeniden açabilir.",
   "warningSelectionsAndDispositionsBecomeReadOnlyForEveryone": "{{warning}}Seçimler ve kararlar herkes için salt okunur hale gelir, denetim ekibinin erişimi hemen sona erer. Bir yönetici gerekçe belirterek çalışmayı yeniden açabilir.",
   "releaseTitleToTheAuditTeam": "{{title}} denetim ekibine yayımlansın mı?",

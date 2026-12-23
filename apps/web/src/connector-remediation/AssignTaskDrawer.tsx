@@ -62,11 +62,6 @@ const CHECK_COPY: AssignCopy = {
 type Defaults = { phase: "loading" } | { phase: "error" } | { phase: "ready"; value: DueDateDefaults };
 
 /**
- * Who may own a remediation task: a member who may contribute to the work assigned to them. The server refuses
- * anyone else with `invalid_remediation_owner`, so the picker offers only them.
- */
-
-/**
  * Whether the person a record names may still own its task, read from the same member list the picker offers.
  * `undefined` while it is being read; a failed read counts as not eligible, so the owner is left to choose.
  */

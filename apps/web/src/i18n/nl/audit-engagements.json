@@ -250,6 +250,7 @@
   "everyReviewerOnTheAuditTeamCanOpenThe": "Elke beoordelaar van het auditteam kan het gekozen bewijs openen en oordelen vastleggen{{when}}. Vrijgave is definitief. Trek de opdracht in om de toegang te beëindigen.",
   "releaseWithoutReviewer": "{{consequence}} Het auditteam heeft nog geen leden. Niemand kan de opdracht openen totdat u iemand uitnodigt.",
   "thisEngagementStillHasOutstanding": "Deze opdracht heeft nog {{outstanding}}. ",
+  "openRequestsUnknown": "De verzoeken konden niet worden geladen, dus open verzoeken kunnen hier ontbreken. ",
   "warningCompletingEndsYourAccessImmediatelyAndMakesSelections": "{{warning}}Bij voltooiing eindigt je toegang direct en worden selecties en oordelen alleen-lezen. Alleen een operator kan de opdracht met opgave van reden heropenen.",
   "warningSelectionsAndDispositionsBecomeReadOnlyForEveryone": "{{warning}}Selecties en oordelen worden voor iedereen alleen-lezen en de toegang voor het auditteam eindigt nu. Een operator kan de opdracht met opgave van reden heropenen.",
   "releaseTitleToTheAuditTeam": "{{title}} vrijgeven aan het auditteam?",

@@ -250,6 +250,7 @@
   "everyReviewerOnTheAuditTeamCanOpenThe": "Todos los revisores del equipo de auditoría podrán abrir la evidencia seleccionada y registrar decisiones{{when}}. La publicación es irreversible. Revoque el encargo para finalizar el acceso.",
   "releaseWithoutReviewer": "{{consequence}} Aún no hay nadie en el equipo de auditoría: nadie podrá abrirlo hasta que invite a alguien.",
   "thisEngagementStillHasOutstanding": "Este encargo aún tiene {{outstanding}}. ",
+  "openRequestsUnknown": "No se pudieron cargar las solicitudes, por lo que aquí pueden faltar solicitudes abiertas. ",
   "warningCompletingEndsYourAccessImmediatelyAndMakesSelections": "{{warning}}Al completar el encargo, perderá el acceso de inmediato y las selecciones y decisiones quedarán en modo de solo lectura. Solo un operador podrá reabrirlo indicando el motivo.",
   "warningSelectionsAndDispositionsBecomeReadOnlyForEveryone": "{{warning}}Las selecciones y decisiones quedarán en modo de solo lectura para todos y el acceso del equipo de auditoría terminará ahora. Un operador podrá reabrir el encargo indicando el motivo.",
   "releaseTitleToTheAuditTeam": "¿Publicar {{title}} para el equipo de auditoría?",

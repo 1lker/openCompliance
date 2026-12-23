@@ -250,6 +250,7 @@
   "everyReviewerOnTheAuditTeamCanOpenThe": "Chaque examinateur de l’équipe d’audit pourra ouvrir les preuves sélectionnées et enregistrer ses décisions{{when}}. La publication est irréversible. Révoquez la mission pour mettre fin à l’accès.",
   "releaseWithoutReviewer": "{{consequence}} L’équipe d’audit ne compte encore personne : nul ne pourra y accéder avant une invitation.",
   "thisEngagementStillHasOutstanding": "Il reste {{outstanding}} pour cette mission. ",
+  "openRequestsUnknown": "Les demandes n’ont pas pu être chargées ; des demandes ouvertes peuvent donc manquer ici. ",
   "warningCompletingEndsYourAccessImmediatelyAndMakesSelections": "{{warning}}Terminer la mission met immédiatement fin à votre accès et rend les sélections et les décisions accessibles en lecture seule. Seul un opérateur peut la rouvrir en indiquant un motif.",
   "warningSelectionsAndDispositionsBecomeReadOnlyForEveryone": "{{warning}}Les sélections et les décisions passent en lecture seule pour tous et l’accès de l’équipe d’audit prend fin immédiatement. Un opérateur peut rouvrir la mission en indiquant un motif.",
   "releaseTitleToTheAuditTeam": "Publier {{title}} pour l’équipe d’audit ?",

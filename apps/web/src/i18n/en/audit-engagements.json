@@ -250,6 +250,7 @@
   "everyReviewerOnTheAuditTeamCanOpenThe": "Every reviewer on the audit team can open the selected evidence and record dispositions{{when}}. A release cannot be undone; revoke the engagement to end access.",
   "releaseWithoutReviewer": "{{consequence}} No reviewer is on the audit team yet, so nobody can open it until you invite one.",
   "thisEngagementStillHasOutstanding": "This engagement still has {{outstanding}}. ",
+  "openRequestsUnknown": "The requests could not be loaded, so open ones may be missing here. ",
   "warningCompletingEndsYourAccessImmediatelyAndMakesSelections": "{{warning}}Completing ends your access immediately and makes selections and dispositions read-only. Only an operator can reopen it with a reason.",
   "warningSelectionsAndDispositionsBecomeReadOnlyForEveryone": "{{warning}}Selections and dispositions become read-only for everyone, and the audit team's access ends now. An operator can reopen it with a reason.",
   "releaseTitleToTheAuditTeam": "Release {{title}} to the audit team?",

@@ -250,6 +250,7 @@
   "everyReviewerOnTheAuditTeamCanOpenThe": "Alle Prüfer im Auditteam können{{when}} die ausgewählten Nachweise öffnen und Bewertungen erfassen. Die Freigabe ist endgültig. Widerrufen Sie den Auditauftrag, um den Zugriff zu beenden.",
   "releaseWithoutReviewer": "{{consequence}} Im Auditteam ist noch niemand. Bis Sie jemanden einladen, kann niemand darauf zugreifen.",
   "thisEngagementStillHasOutstanding": "Dieser Auditauftrag enthält noch {{outstanding}}. ",
+  "openRequestsUnknown": "Die Anfragen konnten nicht geladen werden, daher können offene hier fehlen. ",
   "warningCompletingEndsYourAccessImmediatelyAndMakesSelections": "{{warning}}Der Abschluss beendet Ihren Zugriff sofort und schützt Auswahl und Bewertungen vor Änderungen. Nur ein Operator kann den Auditauftrag mit Begründung erneut öffnen.",
   "warningSelectionsAndDispositionsBecomeReadOnlyForEveryone": "{{warning}}Auswahl und Bewertungen werden für alle schreibgeschützt. Der Zugriff des Auditteams endet sofort. Ein Operator kann den Auditauftrag mit Begründung erneut öffnen.",
   "releaseTitleToTheAuditTeam": "{{title}} für das Auditteam freigeben?",

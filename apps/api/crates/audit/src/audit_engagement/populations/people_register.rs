@@ -26,46 +26,62 @@ pub(super) async fn build(
             "Every person in the People register whose first day falls in the period.",
         ),
     };
-    // A reviewer is the outside auditor: signing in put them in the register, not joining the company.
+    // Signing in puts every member in the register. For a reviewer whom the register knows from nothing
+    // else that says that the outside auditor got an account, not that somebody joined. Anything the
+    // workspace recorded about them (a roster or directory entry, a department, a manager) keeps them
+    // in: they may be an employee who audits internally.
     // Dates are whole UTC days: a day belongs to the period when it starts inside it.
-    let rows = sqlx::query_as::<_, (i64, String, Option<String>, NaiveDate)>(sqlx::AssertSqlSafe(
-        format!(
-            "SELECT id, display_name, department, {column}
+    let people = sqlx::query_as::<_, (i64, String, Option<String>, NaiveDate, bool)>(
+        sqlx::AssertSqlSafe(format!(
+            "SELECT person.id, person.display_name, person.department, person.{column},
+                    person.external_ref IS NULL AND person.department IS NULL
+                    AND person.manager_id IS NULL
+                    AND EXISTS (
+                        SELECT 1 FROM workspace_members member
+                        WHERE (member.workspace_id, member.member_id)
+                            = (person.workspace_id, person.member_id)
+                          AND member.role = 'reviewer')
+                    AND NOT EXISTS (
+                        SELECT 1 FROM scim_users provisioned
+                        WHERE (provisioned.workspace_id, provisioned.member_id)
+                            = (person.workspace_id, person.member_id))
              FROM policy_directory_people person
-             WHERE workspace_id = $1 AND {column} IS NOT NULL
-               AND NOT EXISTS (
-                   SELECT 1 FROM workspace_members member
-                   WHERE (member.workspace_id, member.member_id)
-                       = (person.workspace_id, person.member_id)
-                     AND member.role = 'reviewer')
-               AND {column}::timestamp AT TIME ZONE 'UTC' >= $2
-               AND {column}::timestamp AT TIME ZONE 'UTC' < $3
-             ORDER BY {column}, id"
-        ),
-    ))
+             WHERE person.workspace_id = $1 AND person.{column} IS NOT NULL
+               AND person.{column}::timestamp AT TIME ZONE 'UTC' >= $2
+               AND person.{column}::timestamp AT TIME ZONE 'UTC' < $3
+             ORDER BY person.{column}, person.id"
+        )),
+    )
     .bind(workspace)
     .bind(from)
     .bind(until)
     .fetch_all(connection)
     .await
-    .map_err(errors::database_unavailable)?
-    .into_iter()
-    .map(|(id, name, department, day)| NewRow {
-        item_key: format!("person:{id}"),
-        label: name.chars().take(300).collect(),
-        occurred_at: day.and_time(NaiveTime::MIN).and_utc(),
-        facts: json!({
-            "personId": id.to_string(),
-            "department": department,
-            "date": day,
-        }),
-    })
-    .collect();
+    .map_err(errors::database_unavailable)?;
+    let found = people.len();
+    let rows: Vec<NewRow> = people
+        .into_iter()
+        .filter(|(.., is_only_a_reviewer_account)| !is_only_a_reviewer_account)
+        .map(|(id, name, department, day, _)| NewRow {
+            item_key: format!("person:{id}"),
+            label: name.chars().take(300).collect(),
+            occurred_at: day.and_time(NaiveTime::MIN).and_utc(),
+            facts: json!({
+                "personId": id.to_string(),
+                "department": department,
+                "date": day,
+            }),
+        })
+        .collect();
+    let left_out = found - rows.len();
     Ok(Built {
         until,
         source_key: "people_register".to_owned(),
         source_label: "People register".to_owned(),
-        rule: rule.to_owned(),
+        rule: format!(
+            "{rule} Reviewer accounts about whom the register holds nothing but the sign-in are left \
+             out: {left_out} in this period."
+        ),
         rows,
         completeness: PopulationCompleteness::Unverified,
         gaps: Vec::new(),
