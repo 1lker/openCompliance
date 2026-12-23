@@ -1627,7 +1627,7 @@ pub fn result<'a>(
             target.clone(),
             Evaluation {
                 outcome: Outcome::InsufficientEvidence,
-                gaps: vec![Gap::because(CoverageReason::SourceUnavailable)],
+                gaps: vec![Gap::because(CoverageReason::NotStated)],
                 facts,
                 named: None,
             },

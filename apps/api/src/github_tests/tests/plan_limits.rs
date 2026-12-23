@@ -489,7 +489,7 @@ async fn alert_listing_and_code_security_403_bodies_classify_disabled_and_permis
     }
 
     // 2. Dependabot alerts disabled 403 on /dependabot/alerts (when /vulnerability-alerts cannot
-    //    determine status) records not_stated instead of missing_permission.
+    //    determine status) records both that failed read and not_stated, instead of missing_permission.
     {
         let source = Synthetic::new(&EVERY);
         source.with(|github| {
@@ -523,7 +523,7 @@ async fn alert_listing_and_code_security_403_bodies_classify_disabled_and_permis
             assert_eq!(entry["outcome"], "insufficient_evidence", "{rule_id}");
             assert_eq!(
                 entry["coverageReasons"],
-                json!(["not_stated"]),
+                json!(["source_unavailable", "not_stated"]),
                 "{rule_id}: {entry}"
             );
             let obs = observations_of(&test, entry["checkId"].as_str().unwrap()).await;
