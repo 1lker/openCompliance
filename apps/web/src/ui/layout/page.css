@@ -2322,6 +2322,13 @@ button.oc-list-row-trigger {
   align-self: baseline;
 }
 
+/* As a grid the chip keeps its icon and words in its middle while the words still give it its baseline. */
+.oc-list-row-meta .oc-facts-line .oc-status-badge {
+  display: inline-grid;
+  grid-auto-flow: column;
+  align-content: center;
+}
+
 .oc-list-row-meta .oc-facts-line .oc-fact:not(:has(> .oc-fact-mark))::before {
   content: "· ";
   content: "· " / "";

@@ -418,6 +418,15 @@
   block-size: 0.5rem;
 }
 
+/* A checkbox stands on the first line of its words, also when they wrap or a description follows them. */
+.astryx-checkbox-input > :first-child:has(.astryx-checkbox-label) {
+  align-items: flex-start;
+}
+
+.astryx-checkbox-input[data-size="md"] > :first-child:has(.astryx-checkbox-label) > :first-child {
+  margin-block-start: calc((var(--spacing-5) - 1.125rem) / 2);
+}
+
 /* A checkbox's own words are what the reader agrees to, so they take the value's ink, not a field label's. */
 .oc-form-section-fields .astryx-checkbox-label.astryx-field-label {
   font-size: var(--text-body-size);
