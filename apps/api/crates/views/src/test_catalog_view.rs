@@ -794,6 +794,21 @@ async fn latest_results(
     .await
 }
 
+/// The latest results as the workspace's own members read them. For a reviewer they only decide
+/// whether [`add_unshared_accounts`] holds a test back; nothing of them is shown.
+async fn workspace_results(
+    connection: &mut PgConnection,
+    viewer: Viewer<'_>,
+    sources: &Sources,
+    rule_id: Option<&str>,
+) -> Result<Vec<ResultRow>, sqlx::Error> {
+    let workspace = Viewer {
+        reviewer: None,
+        ..viewer
+    };
+    latest_results(connection, workspace, sources.github_installation, rule_id).await
+}
+
 /// Lists each connected AWS account the test has not read yet as insufficient evidence, once
 /// another account has a result, so the test does not pass on the accounts read so far.
 fn add_unread_accounts(
@@ -824,6 +839,56 @@ fn add_unread_accounts(
             checked_at: added_at,
             coverage: CoverageState::Unknown,
             coverage_reasons: vec![CoverageReason::SourceUnavailable],
+            unset_settings: Vec::new(),
+            overlapping_settings: Vec::new(),
+            run_reason: None,
+            last_complete_run_at: None,
+        });
+    }
+}
+
+/// What a reviewer sees in place of the AWS accounts that hold a test back and are not shared.
+const UNSHARED_ACCOUNTS: &str = "AWS accounts not shared with you";
+
+/// Holds a reviewer's test back while the workspace's own view of it (`all`) does not pass: an
+/// account none of whose results is shared with them failed, or was not read. The row names no
+/// account and does not say which of the two it is.
+fn add_unshared_accounts(
+    scopes: &mut Vec<ScopeState>,
+    mut all: Vec<ScopeState>,
+    sources: &Sources,
+    catalog_rule: &CatalogRule,
+) {
+    let holds_back = |scope: &ScopeState| {
+        matches!(
+            scope.result,
+            CheckStatus::Failed | CheckStatus::InsufficientEvidence
+        )
+    };
+    let Some(checked_at) = scopes.iter().map(|scope| scope.checked_at).max() else {
+        return;
+    };
+    if catalog_rule.provider() != Provider::Aws || scopes.iter().any(holds_back) {
+        return;
+    }
+    add_unread_accounts(&mut all, sources, catalog_rule);
+    let held_back = all.iter().any(|scope| {
+        holds_back(scope)
+            && !scopes
+                .iter()
+                .any(|shared| shared.target_id == scope.target_id)
+    });
+    if held_back {
+        scopes.push(ScopeState {
+            target_id: "not-shared".to_owned(),
+            target_name: UNSHARED_ACCOUNTS.to_owned(),
+            result: CheckStatus::InsufficientEvidence,
+            rule_version: catalog_rule.rule.version.to_owned(),
+            version_known: true,
+            check_id: None,
+            checked_at,
+            coverage: CoverageState::Unknown,
+            coverage_reasons: Vec::new(),
             unset_settings: Vec::new(),
             overlapping_settings: Vec::new(),
             run_reason: None,
@@ -1015,6 +1080,15 @@ pub(crate) async fn results<'r>(
         Some(_) => visible_rules(connection, viewer).await?,
         None => BTreeSet::new(),
     };
+    let mut every_account: BTreeMap<String, Vec<ScopeState>> = BTreeMap::new();
+    if viewer.reviewer.is_some() {
+        for row in workspace_results(connection, viewer, sources, None).await? {
+            every_account
+                .entry(row.rule_id.clone())
+                .or_default()
+                .push(row.scope(rules));
+        }
+    }
     let mut entries = Vec::with_capacity(rules.len());
     for catalog_rule in rules {
         let rows = by_rule.remove(catalog_rule.rule.id).unwrap_or_default();
@@ -1024,6 +1098,11 @@ pub(crate) async fn results<'r>(
             let mut scopes = rows.into_iter().map(|row| row.scope(rules)).collect();
             if viewer.reviewer.is_none() {
                 add_unread_accounts(&mut scopes, sources, catalog_rule);
+            } else {
+                let all = every_account
+                    .remove(catalog_rule.rule.id)
+                    .unwrap_or_default();
+                add_unshared_accounts(&mut scopes, all, sources, catalog_rule);
             }
             scopes
         };
@@ -1288,6 +1367,13 @@ pub async fn rule(
         .collect();
         if viewer.reviewer.is_none() {
             add_unread_accounts(&mut scopes, sources, catalog_rule);
+        } else {
+            let all = workspace_results(connection, viewer, sources, Some(rule_id))
+                .await?
+                .into_iter()
+                .map(|row| row.scope(rules))
+                .collect();
+            add_unshared_accounts(&mut scopes, all, sources, catalog_rule);
         }
         scopes
     };

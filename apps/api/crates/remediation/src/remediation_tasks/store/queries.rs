@@ -139,6 +139,19 @@ pub(super) async fn source(
     github_installation: Option<NonZeroU64>,
 ) -> Result<Source, Error> {
     if kind == SourceKind::ConnectorCheck {
+        // Removing an AWS account marks its open tasks. Hold the account, so that a task being
+        // opened is either seen by the removal or refused after it.
+        sqlx::query(
+            "SELECT 1 FROM aws_accounts account
+             JOIN connector_check_records record
+               ON (record.workspace_id, record.target_id) = (account.workspace_id, account.account_id)
+             WHERE (record.workspace_id, record.check_id) = ($1, $2) AND record.provider = 'aws'
+             FOR SHARE OF account",
+        )
+        .bind(workspace)
+        .bind(source)
+        .execute(&mut **tx)
+        .await?;
         let organization_rules = github_inventory::organization_rule_ids();
         let subject_sql = "COALESCE(connector_check_subject($1, c.id), jsonb_build_array('github', 'github.change-approval', c.id)::text)";
         let current_closed = github_inventory::current_organization_check(

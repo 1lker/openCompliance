@@ -410,15 +410,18 @@ pub(super) fn status(outcome: Outcome) -> CheckStatus {
     }
 }
 
-/// What the latest collection left unread, naming each AWS account it did not read whole.
+/// The most accounts [`not_whole`] names, so the sentence fits
+/// `custom_rule_results.coverage_reason` however many accounts were not read.
+const UNREAD_ACCOUNTS_NAMED: usize = 3;
+
+/// What the latest collection left unread, naming the first AWS accounts it did not read whole.
 fn not_whole(evaluation: &Evaluation) -> String {
-    if evaluation.unread_accounts.is_empty() {
-        "The latest collection did not read the whole source.".to_owned()
-    } else {
-        format!(
-            "The latest collection did not read all of {}.",
-            evaluation.unread_accounts.join(", ")
-        )
+    let unread = &evaluation.unread_accounts;
+    let named = unread[..unread.len().min(UNREAD_ACCOUNTS_NAMED)].join(", ");
+    match unread.len().saturating_sub(UNREAD_ACCOUNTS_NAMED) {
+        _ if unread.is_empty() => "The latest collection did not read the whole source.".to_owned(),
+        0 => format!("The latest collection did not read all of {named}."),
+        more => format!("The latest collection did not read all of {named} and {more} more."),
     }
 }
 

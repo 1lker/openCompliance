@@ -1513,17 +1513,7 @@ async fn save_account(
     .bind(&member.member_id)
     .execute(&mut *connection)
     .await?;
-    sqlx::query(
-        "DELETE FROM removed_connector_check_records marker
-         USING connector_check_records record
-         WHERE marker.workspace_id = $1 AND marker.provider = 'aws' AND marker.record IS NULL
-           AND (record.workspace_id, record.check_id) = (marker.workspace_id, marker.check_id)
-           AND record.target_id = $2",
-    )
-    .bind(&member.workspace_id)
-    .bind(&account.account_id)
-    .execute(&mut *connection)
-    .await?;
+    accounts::forget_removal(connection, &member.workspace_id, &account.account_id).await?;
     sqlx::query(
         "INSERT INTO asset_syncs (workspace_id, provider, source, kind, attempted_at, complete)
          SELECT $1, 'aws', $2, 'system',

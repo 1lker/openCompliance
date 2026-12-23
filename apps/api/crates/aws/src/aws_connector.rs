@@ -927,11 +927,17 @@ async fn record(
 ) -> Result<i64, store::StoreError> {
     let started_at = collected.started_at;
     // The AWS settings now name this account, so what was added or removed under it is over.
-    sqlx::query("DELETE FROM aws_accounts WHERE workspace_id = $1 AND account_id = $2")
-        .bind(&config.workspace)
-        .bind(&config.account_id)
-        .execute(&mut *connection)
-        .await?;
+    let taken_over =
+        sqlx::query("DELETE FROM aws_accounts WHERE workspace_id = $1 AND account_id = $2")
+            .bind(&config.workspace)
+            .bind(&config.account_id)
+            .execute(&mut *connection)
+            .await?
+            .rows_affected()
+            > 0;
+    if taken_over {
+        accounts::forget_removal(connection, &config.workspace, &config.account_id).await?;
+    }
     let connected = accounts::connected(connection, config).await?;
     let connected_ids: Vec<&str> = connected
         .iter()

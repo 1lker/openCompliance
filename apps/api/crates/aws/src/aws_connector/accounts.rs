@@ -146,6 +146,27 @@ pub(crate) async fn added(
     .await
 }
 
+/// Ends the removal of an account the workspace reads again: a task on one of its results needs
+/// proof to close once more.
+pub(crate) async fn forget_removal(
+    connection: &mut PgConnection,
+    workspace: &str,
+    account_id: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "DELETE FROM removed_connector_check_records marker
+         USING connector_check_records record
+         WHERE marker.workspace_id = $1 AND marker.provider = 'aws' AND marker.record IS NULL
+           AND (record.workspace_id, record.check_id) = (marker.workspace_id, marker.check_id)
+           AND record.target_id = $2",
+    )
+    .bind(workspace)
+    .bind(account_id)
+    .execute(connection)
+    .await?;
+    Ok(())
+}
+
 /// An account a workspace reads, as other screens list it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Connected {

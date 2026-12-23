@@ -429,6 +429,31 @@ async fn an_aws_test_counts_only_while_its_configured_account_read_every_region(
         )
     };
     assert_eq!(judged().await, (json!("current"), json!(1)));
+    let auditor = sign_in(&pool, &deployment, &workspace, "auditor", Role::Reviewer).await;
+    let shared: String = sqlx::query_scalar(
+        "SELECT check_id FROM connector_check_records
+         WHERE workspace_id = $1 AND rule_id = $2 AND target_id = $3",
+    )
+    .bind(&workspace)
+    .bind(root.id)
+    .bind(OLD_ACCOUNT)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    select_for_reviewer(&pool, &workspace, "auditor", &shared).await;
+    let audited = async || {
+        let (_, catalog) = get(&deployment, "/api/test-catalog", &auditor).await;
+        let path = format!("/api/test-catalog/{}", root.id);
+        let (_, detail) = get(&deployment, &path, &auditor).await;
+        assert!(!format!("{catalog}{detail}").contains(NEW_ACCOUNT));
+        assert_eq!(catalog["entries"][0]["scopes"], detail["entry"]["scopes"]);
+        let scopes = detail["entry"]["scopes"].as_array().unwrap();
+        scopes
+            .iter()
+            .map(|scope| scope["result"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(audited().await, ["passed"]);
 
     // An account connected after the results is read by none of them, so neither the control nor
     // the requirement stands on the account that was read.
@@ -444,6 +469,8 @@ async fn an_aws_test_counts_only_while_its_configured_account_read_every_region(
     .await
     .unwrap();
     assert_eq!(judged().await, (json!("check_insufficient"), json!(0)));
+    // The auditor, who is shared only the account that passed, is not told a pass either.
+    assert_eq!(audited().await, ["passed", "insufficient_evidence"]);
     let view = aws_coverage(&pool, &operator, &workspace, OLD_ACCOUNT).await;
     assert_eq!(test(&view, root)["covers"], false);
     assert_eq!(test(&view, root)["unreadScopes"][0]["hasRun"], false);
