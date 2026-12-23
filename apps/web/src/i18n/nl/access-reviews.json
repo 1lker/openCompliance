@@ -50,7 +50,7 @@
   "completedToast": "Wijziging voltooid.",
   "removedToast": "Verwijdering vastgelegd.",
   "ownCompletion": "Een ander lid moet de voltooiing voor je account bevestigen.",
-  "secondPersonRecords": "Dit account hoort bij geen enkel lid en kan dus van jou zijn. Iemand anders legt de wijziging vast of beslist over het account.",
+  "secondPersonRecords": "Daarna zou niemand de beoordeling kunnen aftekenen. Eerst moet iemand anders dan wie over dit account besliste erover beslissen.",
   "dateRange": "Kies een datum vanaf de start van de beoordeling tot en met vandaag (UTC).",
   "completionFailed": "Kan de voltooiing niet vastleggen. Probeer het opnieuw.",
   "requestedChange": "Aangevraagde wijziging",

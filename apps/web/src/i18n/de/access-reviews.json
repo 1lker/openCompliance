@@ -50,7 +50,7 @@
   "completedToast": "Änderung abgeschlossen.",
   "removedToast": "Entfernung dokumentiert.",
   "ownCompletion": "Ein anderes Mitglied muss den Abschluss für Ihr Konto bestätigen.",
-  "secondPersonRecords": "Dieses Konto gehört zu keinem Mitglied und könnte daher Ihr eigenes sein. Jemand anderes erfasst die Änderung oder entscheidet über das Konto.",
+  "secondPersonRecords": "Danach könnte niemand die Überprüfung abzeichnen. Zuerst muss jemand anderes als die Person, die über dieses Konto entschieden hat, darüber entscheiden.",
   "dateRange": "Wählen Sie ein Datum zwischen dem Beginn der Überprüfung und heute (UTC).",
   "completionFailed": "Abschluss konnte nicht dokumentiert werden. Versuchen Sie es erneut.",
   "requestedChange": "Angeforderte Änderung",

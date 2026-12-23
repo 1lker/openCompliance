@@ -50,7 +50,7 @@
   "completedToast": "Değişiklik tamamlandı.",
   "removedToast": "Kaldırma işlemi kaydedildi.",
   "ownCompletion": "Hesabınızdaki işlemin tamamlandığını başka bir üye doğrulamalı.",
-  "secondPersonRecords": "Bu hesap hiçbir üyeyle eşleşmiyor, bu yüzden size ait olabilir. Değişikliği başka biri kaydetmeli veya hesap için başka biri karar vermeli.",
+  "secondPersonRecords": "Bu kaydedilirse incelemeyi kimse onaylayamaz. Önce bu hesaba, karar veren kişiden başka biri de karar vermeli.",
   "dateRange": "İncelemenin başladığı gün ile bugün arasında bir tarih seçin (UTC).",
   "completionFailed": "İşlemin tamamlandığı kaydedilemedi. Tekrar deneyin.",
   "requestedChange": "İstenen değişiklik",

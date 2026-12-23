@@ -371,7 +371,7 @@ async fn idempotency_backdated_leaver_sync_draft_roster_dedup_csv_and_cross_work
     assert_eq!((due_on, closed), (today - Days::new(15), None));
 
     // Somebody who really left and came back gets a new one, also when a later mistake is undone.
-    let entry = async |statement: &str| {
+    let entry = async |statement: &'static str| {
         sqlx::query(statement)
             .bind(&f.workspace)
             .bind(p2_person_id.parse::<i64>().unwrap())
