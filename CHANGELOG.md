@@ -295,7 +295,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   vendor are refused, so the copy contacts no vendor. Reviews are still recorded, with the signals read before.
 - A connector's page counts a result only where the Tests screen counts it, so its totals can be lower after the update.
   Tests that no active framework needs are listed in a group of their own. The Google Workspace page shows all of its
-  tests now, where it showed one. Email domains now counts its tests, not one row for each domain.
+  tests now, where it showed one, and a refused read that its notice explains is not repeated under each test.
+  Email domains now counts its tests, not one row for each domain.
 - A test reads "Insufficient evidence" while a selected repository or project of GitHub, GitLab, Bitbucket or Azure
   DevOps was never read, instead of "Passed" on the strength of the others. An AWS account already worked that way.
   Tests names the repository and says that the next run reads it. After the update, passed tests, control figures and
