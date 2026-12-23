@@ -1,6 +1,5 @@
 import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
 import type { ConnectorActions } from "../connector-screen/ConnectorActions";
-import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
 import { failingFinding } from "../evidence/checkFinding";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorText } from "../connectors/connectorText";
@@ -47,6 +46,7 @@ import { dnssecText } from "./text";
 import { isFailure, useEmailDomains } from "./useEmailDomains";
 import { setupGuide } from "../connector-coverage/display";
 import { SetupGuideLinks } from "../ui/GuideLinks";
+import type { ConnectorTestRow } from "../connectors/ConnectorTestsTable";
 
 export const ADD_DOMAIN_BUTTON_ID = "add-email-domain";
 
@@ -123,12 +123,13 @@ function emailDomainsHeaderStatus(state: EmailDomainsState) {
 function PageNotice({
   loadError,
   actionError,
-  lastRun,
+  isExample,
   onRetry,
 }: {
   loadError: boolean;
   actionError: string;
-  lastRun: EmailDomainsState["lastRun"];
+  /** Every result is example data, which is said once for them all. */
+  isExample: boolean;
   onRetry: () => void;
 }) {
   const { t } = useTranslation("evidence-connectors");
@@ -146,65 +147,39 @@ function PageNotice({
   if (actionError) {
     return <Banner status="error" role="alert" title={actionError} />;
   }
-  if (lastRun && !lastRun.complete) {
-    return (
-      <Text as="p" color="secondary" role="status">
-        {t("providers.emailDomains.someLookupsOfTheLastRunFailedOr")}
-      </Text>
-    );
-  }
-  return null;
+  return isExample ? <Text as="p" color="secondary">{t("providers.emailDomains.exampleRun")}</Text> : null;
 }
 
-function TestsTable({
-  rows,
-  multipleDomains,
-  onOpen,
-}: {
-  rows: readonly TestRow[];
-  multipleDomains: boolean;
-  onOpen: (domain: string, result: EmailDomainResult) => void;
-}) {
-  const { t } = useTranslation("evidence-connectors");
-  const rowMenu = (row: TestRow) => (
-    <RowHoverActions>
+/** Each domain's tests; a row opens the DNS records its result was read from. */
+function domainTestRows(
+  rows: readonly TestRow[],
+  hasManyDomains: boolean,
+  onOpen: (domain: string, result: EmailDomainResult) => void,
+): ConnectorTestRow[] {
+  return rows.map(({ id, domain, result }) => ({
+    id,
+    ruleId: result.ruleId,
+    title: result.title,
+    facts: hasManyDomains ? [domain] : [],
+    result: result.outcome as CheckResult,
+    coverage: result.coverage === "partial" ? "partial" : null,
+    checkedAt: result.checkedAt,
+    checkId: null,
+    openRecords: () => onOpen(domain, result),
+    finding: result.outcome === "failed" && !result.description.endsWith(result.statement)
+      ? failingFinding({ ...result, rule: result.statement })?.text
+      : undefined,
+    menu: (
       <MoreMenu
-        label={t("providers.emailDomains.actionsForOn", { v0: row.result.title, v1: row.domain })}
+        label={connectorText("providers.emailDomains.actionsForOn", { v0: result.title, v1: domain })}
         alignment="end"
         items={[
-          { label: t("providers.emailDomains.viewRecords"), onClick: () => onOpen(row.domain, row.result) },
-          { label: t("providers.emailDomains.openTestInCatalog"), href: testHref(row.result.ruleId) },
+          { label: connectorText("providers.emailDomains.viewRecords"), onClick: () => onOpen(domain, result) },
+          { label: connectorText("providers.emailDomains.openTestInCatalog"), href: testHref(result.ruleId) },
         ]}
       />
-    </RowHoverActions>
-  );
-  return (
-    <ConnectorTestsTable
-      relativeTime
-      checkAction="date"
-      label={t("providers.emailDomains.emailDomainTests")}
-      running={false}
-      rows={rows.map((row) => {
-        const { result, domain, id } = row;
-        return {
-          id,
-          source: row,
-          ruleId: result.ruleId,
-          title: result.title,
-          facts: multipleDomains ? [domain] : [],
-          result: result.outcome as CheckResult,
-          coverage: result.coverage === "partial" ? "partial" as const : null,
-          checkedAt: result.checkedAt,
-          checkId: null,
-          openRecords: () => onOpen(domain, result),
-          finding: result.outcome === "failed" && !result.description.endsWith(result.statement)
-            ? failingFinding({ ...result, rule: result.statement })?.text
-            : undefined,
-        };
-      })}
-      actions={({ source }) => rowMenu(source)}
-    />
-  );
+    ),
+  }));
 }
 
 function DomainsTable({
@@ -566,19 +541,20 @@ export default function EmailDomains({ access }: {
         <PageNotice
           loadError={vm.status === "error"}
           actionError={error}
-          lastRun={lastRun}
+          isExample={exampleRun}
           onRetry={() => void vm.reload()}
         />
       )}
       facts={facts}
       overlays={overlays}
+      results={testRows.length > 0 ? {
+        rows: domainTestRows(testRows, state.domains.length > 1, (domain, result) => setOpened({ domain, result })),
+        connection: { disconnected: false, running, nextRunAt: schedule?.nextRunAt ?? null, latestRun: null },
+        gap: lastRun && !lastRun.complete ? t("providers.emailDomains.someLookupsOfTheLastRunFailedOr") : null,
+      } : undefined}
     >
-      <ConnectorTestsRegion
-        isDescriptionShown
-        description={exampleRun ? t("providers.emailDomains.exampleRun") : undefined}
-        running={running}
-      >
-        {testRows.length === 0 ? (
+      {testRows.length === 0 && (
+        <ConnectorTestsRegion running={running}>
           <EmptyState
             variant="first-use"
             placement="region"
@@ -588,14 +564,8 @@ export default function EmailDomains({ access }: {
           >
             {t("providers.common.notCheckedYet2")}
           </EmptyState>
-        ) : (
-          <TestsTable
-            rows={testRows}
-            multipleDomains={state.domains.length > 1}
-            onOpen={(domain, result) => setOpened({ domain, result })}
-          />
-        )}
-      </ConnectorTestsRegion>
+        </ConnectorTestsRegion>
+      )}
 
       <Region
         title={t("providers.emailDomains.domains2")}

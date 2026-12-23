@@ -28,6 +28,7 @@ import {
   Page,
   PageFailure,
 } from "../ui/layout";
+import { SegmentedBar, type BarSegment } from "../ui/SegmentedBar";
 import { PageHostProvider } from "../ui/layout/PageHostContext";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -59,19 +60,12 @@ import { useConnectorRows, type ConnectorListRow } from "./useConnectorRows";
 import { isFailure, useConnectorInventory, type Failure } from "./useConnectorInventory";
 import { PageUnavailable } from "../routes/ViewUnavailable";
 
-type StatusFilter = "all" | "connected" | "attention" | "not_connected";
+/** The group the bar above the list shows alone. */
+type StatusFilter = "all" | SectionId;
 type CategoryFilter = "all" | ConnectorCategory;
 
-/** The list's connection states, as the quiet Status filter: every connector, then by connection state. */
-const STATUS_OPTIONS: { value: StatusFilter; label: string }[] = [
-  { value: "all", get label() { return connectorText("connectors.allStatuses"); } },
-  { value: "connected", get label() { return connectorText("connectors.connected"); } },
-  { value: "attention", get label() { return connectorText("connectors.needsAttention"); } },
-  { value: "not_connected", get label() { return connectorText("connectors.notConnected"); } },
-];
-
 function parseStatus(value: string | null | undefined): StatusFilter {
-  return STATUS_OPTIONS.some((option) => option.value === value) ? (value as StatusFilter) : "all";
+  return SECTIONS.find((section) => section.id === value)?.id ?? "all";
 }
 
 function parseCategory(value: string | null | undefined) {
@@ -120,24 +114,14 @@ function rowBucket(row: ConnectorListRow): RowBucket {
   return "ready";
 }
 
-function matchesStatusFilter(row: ConnectorListRow, filter: StatusFilter): boolean {
-  if (filter === "all") return true;
-  if (filter === "attention") return needsAttention(row);
-  const health = connectorRowHealth(row);
-  if (filter === "connected") {
-    return health === "verified" || health === "failing" || health === "degraded" || health === "revoked";
-  }
-  // Saved settings that never reached the source are not a connection yet.
-  return health === "not_configured" || health === "configured" || health === "loading";
-}
-
 type SectionId = "attention" | "unfinished" | "connected" | "not_connected";
 
-/** Without a Status filter the list is grouped by connection state, in the order a reader acts on it. */
+/** The list is grouped by connection state, in the order a reader acts on it. */
 const SECTIONS: readonly { id: SectionId; label: string }[] = [
   { id: "attention", get label() { return connectorText("connectors.needsAttention"); } },
   { id: "unfinished", get label() { return connectorText("connectors.finishConnecting"); } },
-  { id: "connected", get label() { return connectorText("connectors.connected"); } },
+  // The rows carry the connection's own badge, so the group says what sets them apart: nothing in them needs a look.
+  { id: "connected", get label() { return connectorText("connectors.working"); } },
   { id: "not_connected", get label() { return connectorText("connectors.notConnected"); } },
 ];
 
@@ -155,13 +139,21 @@ function sectionOf(row: ConnectorListRow): SectionId {
 
 type SectionGroup = { id: SectionId; label: string; rows: ConnectorListRow[]; startsOpen: boolean; foldKey: string };
 
+/** Connected rows start open while they are few enough to read at a glance. */
+const OPEN_CONNECTED_ROWS = 12;
+
+const SECTION_VARIANTS = {
+  attention: "warning", unfinished: "accent", connected: "success", not_connected: "neutral",
+} as const satisfies Record<SectionId, BarSegment["variant"]>;
+
 function sectionGroups(rows: readonly ConnectorListRow[], searching: boolean): SectionGroup[] {
   const groups = SECTIONS
     .map(({ id, label }) => ({ id, label, rows: rows.filter((row) => sectionOf(row) === id) }))
     .filter((group) => group.rows.length > 0);
   return groups.map((group) => ({
     ...group,
-    startsOpen: searching || group.id === "attention" || group.id === "unfinished",
+    startsOpen: searching || group.id === "attention" || group.id === "unfinished"
+      || (group.id === "connected" && group.rows.length <= OPEN_CONNECTED_ROWS),
     foldKey: searching ? `search:${group.id}` : group.id,
   }));
 }
@@ -234,23 +226,25 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
   const needle = searchText(query.trim(), language);
 
   const sortedRows = useMemo(() => sortConnectorRows(listRows), [listRows]);
-  const filteredRows = useMemo(() => sortedRows.filter((row) => {
-    if (!matchesStatusFilter(row, statusFilter)) return false;
+  const matchingRows = useMemo(() => sortedRows.filter((row) => {
     const display = listRowDisplay(row.provider);
     if (categoryFilter !== "all" && display.category !== categoryFilter) return false;
     if (!needle) return true;
     const categoryLabel = CONNECTOR_CATEGORY_LABELS[display.category];
     const kind = row.kind === "file_import" ? connectorText("connectors.fileImport") : row.kind === "task_sync" ? connectorText("taskSync.rowKind") : "";
     return searchText(`${display.label} ${display.resources} ${categoryLabel} ${row.provider.replaceAll("_", " ")} ${kind}`, language).includes(needle);
-  }), [sortedRows, statusFilter, categoryFilter, needle, language]);
+  }), [sortedRows, categoryFilter, needle, language]);
 
+  const allGroups = useMemo(() => sectionGroups(matchingRows, needle.length > 0 || categoryFilter !== "all"), [matchingRows, needle, categoryFilter]);
   const groups = useMemo(
-    () => (statusFilter === "all" ? sectionGroups(filteredRows, needle.length > 0 || categoryFilter !== "all") : undefined),
-    [statusFilter, filteredRows, needle, categoryFilter],
+    () => (statusFilter === "all" ? allGroups : allGroups.filter((group) => group.id === statusFilter)
+      .map((group) => ({ ...group, startsOpen: true, foldKey: `only:${group.id}` }))),
+    [allGroups, statusFilter],
   );
+  const filteredRows = useMemo(() => groups.flatMap((group) => group.rows), [groups]);
   const { groupOpen, toggle: toggleGroup } = usePageGroups(access, "connectors");
-  const sections = useMemo<ConnectorSection[] | undefined>(
-    () => groups?.map(({ id, label, rows: groupRows, startsOpen, foldKey }) => ({
+  const sections = useMemo<ConnectorSection[]>(
+    () => groups.map(({ id, label, rows: groupRows, startsOpen, foldKey }) => ({
       id,
       label,
       rows: groupRows,
@@ -270,10 +264,10 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
     },
   }), []);
   // Every row the list shows, in its order; the peek steps through the rows of the open groups only.
-  const listedRows = useMemo(() => sections?.flatMap((section) => section.rows) ?? filteredRows, [sections, filteredRows]);
+  const listedRows = useMemo(() => sections.flatMap((section) => section.rows), [sections]);
   const shownRows = useMemo(
-    () => sections?.flatMap((section) => (section.isOpen ? section.rows : [])) ?? filteredRows,
-    [sections, filteredRows],
+    () => sections.flatMap((section) => (section.isOpen ? section.rows : [])),
+    [sections],
   );
 
   const coverageConnectorByProvider = useMemo(() => {
@@ -496,14 +490,6 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
         onChange={(value) => updateFilters(value, statusFilter, categoryFilter)}
       />
       <FilterSelector
-        label={t("connectors.status")}
-        isLabelHidden
-        value={statusFilter}
-        defaultValue="all"
-        options={STATUS_OPTIONS}
-        onChange={(value) => updateFilters(query, parseStatus(value), categoryFilter)}
-      />
-      <FilterSelector
         label={t("connectors.category")}
         isLabelHidden
         value={categoryFilter}
@@ -539,6 +525,20 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
             onFilter={updateCatalogue}
             onReconnect={(connector) => void reconnect(connector)} />
         ) : (
+          <ContentStack>
+          {allGroups.length > 1 && (
+            <SegmentedBar
+              isLead
+              tone="solid"
+              total={matchingRows.length}
+              segments={allGroups.map((group) => ({ key: group.id, label: group.label, count: group.rows.length, variant: SECTION_VARIANTS[group.id] }))}
+              filter={{
+                label: t("connectors.showOnly"),
+                selected: statusFilter === "all" ? null : statusFilter,
+                onSelect: (key) => updateFilters(query, parseStatus(key), categoryFilter),
+              }}
+            />
+          )}
           <ConnectorTable
             rows={listedRows}
             sections={sections}
@@ -569,6 +569,7 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
               </EmptyState>
             )}
           />
+          </ContentStack>
         )}
         {!adding && hasFilters && (
           <FilterFooter total={listRows.length} matching={filteredRows.length}

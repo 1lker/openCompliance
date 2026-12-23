@@ -1,8 +1,7 @@
-import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
-import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
 import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorText } from "../connectors/connectorText";
+import { Text } from "@astryxdesign/core/Text";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -42,6 +41,7 @@ import {
   type SlackSchedule,
   type SlackTestResult,
 } from "./transport";
+import type { ConnectorTestRow } from "../connectors/ConnectorTestsTable";
 
 const TEST_NAMES: Record<string, string> = {
   get "slack.admins-2fa-or-sso"() { return connectorText("providers.slack.ownersAndAdminsUseTwoFactorAuthentication"); },
@@ -208,22 +208,14 @@ function buildTestRows(results: readonly SlackTestResult[]): TestRow[] {
   }));
 }
 
-function ResultsTable({
-  results,
-  finishedAt,
-}: {
-  results: readonly SlackTestResult[];
-  finishedAt: string | null;
-}) {
-  const { t } = useTranslation("evidence-connectors");
-  const rows = buildTestRows(results).map(({ ruleId, title, result }) => ({
+function slackTestRows(results: readonly SlackTestResult[], finishedAt: string | null): ConnectorTestRow[] {
+  return buildTestRows(results).map(({ ruleId, title, result }) => ({
     ruleId, title,
     result: (result?.outcome ?? "not_run") as CheckResult,
     checkedAt: result ? finishedAt : null,
     checkId: result?.checkId ?? null,
     summary: result?.description,
   }));
-  return <ConnectorTestsTable label={t("providers.slack.slackTests")} rows={rows} running={false} checkAction="always" />;
 }
 
 /** What each action says when it succeeds, and when it fails in place. */
@@ -455,6 +447,10 @@ export default function SlackConnection({ access, installError, onInstallErrorSh
       notice={notice}
       facts={facts}
       overlays={overlays}
+      results={connected ? {
+        rows: slackTestRows(results, connection.latestRun?.finishedAt ?? null),
+        connection: { disconnected: false, running: busy === "run", nextRunAt: connected.nextRunAt, latestRun: null },
+      } : undefined}
     >
       {connected?.enterpriseScopeMissing && !enterpriseOffered && (
         <NotSetUp
@@ -468,17 +464,9 @@ export default function SlackConnection({ access, installError, onInstallErrorSh
 
       {connected ? (
         <>
-          <ConnectorTestsRegion
-            isDescriptionShown
-            description={!connected.enterpriseInstall && !(connected.ssoNotUsed && connected.plan !== "enterprise")
-              ? t("providers.slack.slackShowsSSOSignInOnlyToAn")
-              : undefined}
-          >
-            <ResultsTable
-              results={results}
-              finishedAt={connection.latestRun?.finishedAt ?? null}
-            />
-          </ConnectorTestsRegion>
+          {!connected.enterpriseInstall && !(connected.ssoNotUsed && connected.plan !== "enterprise") && (
+            <Text as="p" color="secondary">{t("providers.slack.slackShowsSSOSignInOnlyToAn")}</Text>
+          )}
 
           <Region
             title={t("providers.common.access")}

@@ -1,5 +1,4 @@
 import { PermissionLabel } from "../ui/layout/ConnectorHelp";
-import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
 import { connectorCount } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -47,6 +46,8 @@ import type {
   AzureDevopsRepository,
   AzureDevopsScopePurpose,
 } from "./transport";
+import type { ConnectorTestRow } from "../connectors/ConnectorTestsTable";
+import { connectorText } from "../connectors/connectorText";
 
 function SupportingLine({ facts }: { facts: readonly (ReactNode | false | null | undefined)[] }) {
   const shown = facts.filter((fact): fact is ReactNode => Boolean(fact));
@@ -72,15 +73,11 @@ export function PageNotice({
   failure,
   notCoveredCount,
   refreshFailure,
-  canReconnect,
-  onReconnect,
 }: {
   connection: AzureDevopsConnectionDetails;
   failure: { title: string; description: string } | null;
   notCoveredCount: number;
   refreshFailure: { loadedAt: string; retry: () => void } | null;
-  canReconnect: boolean;
-  onReconnect: () => void;
 }) {
   const { t } = useTranslation("evidence-connectors");
   if (refreshFailure) {
@@ -93,17 +90,8 @@ export function PageNotice({
       />
     );
   }
-  if (connection.disconnected) {
-    return (
-      <Banner
-        status="warning"
-        role="status"
-        title={t("providers.azureDevops.azureDevOpsIsDisconnected2")}
-        description={t("providers.azureDevops.scheduledRunsAreStoppedAndEarlierResultsStay2")}
-        endContent={canReconnect ? <Button label={t("providers.common.reconnect")} onClick={onReconnect} /> : undefined}
-      />
-    );
-  }
+  // The page's opening sentence says that nothing is read any more.
+  if (connection.disconnected) return null;
   if (failure) {
     return <Banner status="error" role="alert" title={failure.title} description={failure.description} />;
   }
@@ -120,28 +108,13 @@ export function PageNotice({
   return null;
 }
 
-/** Every Azure DevOps compliance test the API lists, each linking to its test record and latest check. */
-export function TestsTable({
-  rows,
-  running,
-}: {
-  rows: readonly AzureDevOpsTestRow[];
-  running: boolean;
-}) {
-  const { t } = useTranslation("evidence-connectors");
-  return (
-    <ConnectorTestsTable
-      label={t("providers.azureDevops.azureDevOpsTests")}
-      labels={{ openCheck: t("providers.common.openCheck2") }}
-      rows={rows.map(({ finishedAt, targetCount, ...row }) => ({
-        ...row,
-        checkedAt: finishedAt,
-        explicitCoverage: { detail: targetCount > 1 ? t("providers.common.targets", { v0: targetCount }) : undefined },
-      }))}
-      running={running}
-      checkAction="always"
-    />
-  );
+/** Every Azure DevOps test the API lists, as the page shows it. */
+export function azureDevOpsRows(rows: readonly AzureDevOpsTestRow[]): ConnectorTestRow[] {
+  return rows.map(({ finishedAt, targetCount, ...row }) => ({
+    ...row,
+    checkedAt: finishedAt,
+    facts: [targetCount > 1 ? connectorText("providers.common.targets", { v0: targetCount }) : null],
+  }));
 }
 
 /** Discovered repositories grouped across projects, with scope decisions and production branch settings. */

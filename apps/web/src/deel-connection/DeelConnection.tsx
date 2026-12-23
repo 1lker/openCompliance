@@ -1,8 +1,6 @@
-import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { useScheduledActions } from "../connector-screen/useScheduledActions";
 import { connectorText } from "../connectors/connectorText";
-import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
 import { useTranslation } from "react-i18next";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -177,18 +175,6 @@ function buildTestRows(
     }
   }
   return rows;
-}
-
-function DeelTestsTable({ rows, running }: { rows: readonly DeelTestRow[]; running: boolean }) {
-  const { t } = useTranslation("evidence-connectors");
-  return (
-    <ConnectorTestsTable
-      label={t("providers.deel.deelTests")}
-      rows={rows.map((row) => ({ ...row, facts: [row.relation] }))}
-      running={running}
-      runningFor={(ruleId) => ruleId === ROSTER_COMPLETE_RULE_ID}
-    />
-  );
 }
 
 function scheduleErrorMessage(error: unknown, enabled: boolean): string {
@@ -392,14 +378,8 @@ export default function DeelConnection({ access }: {
       notice={<DeelNotice connection={connection} dataFailure={dataFailure} />}
       facts={facts}
       overlays={overlays}
+      results={{ rows: testRows.map((row) => ({ ...row, facts: [row.relation] })), connection }}
     >
-      <ConnectorTestsRegion
-        running={running}
-        description={t("providers.deel.theDeelRosterTestAndRelatedOffboardingTests")}
-      >
-        <DeelTestsTable rows={testRows} running={running} />
-      </ConnectorTestsRegion>
-
       <HrRosterRegion
         providerName="Deel"
         peopleNoun="people"

@@ -6,7 +6,6 @@ import type { ReactNode } from "react";
 import { testRecordHref } from "../test-catalog/route";
 import { DateText } from "../ui/DateText";
 import { PageFailure, SettingCode } from "../ui/layout";
-import { views } from "../workspace-nav";
 import {
   FILEVAULT_RULE_ID,
   type KandjiConnection,
@@ -126,21 +125,8 @@ export default function KandjiNotice({ connection, dataFailure }: {
     }
   }
 
-  if (connection.disconnected) {
-    return (
-      <Banner
-        status="warning"
-        role="status"
-        title={t("providers.kandji.kandjiIruIsDisconnected2")}
-        description={(
-          <>
-            {t("providers.kandji.scheduledRunsAreStoppedAndEarlierResultsStay4")}{" "}
-            <TextLink href={views.connectors.href}>{views.connectors.label}</TextLink> {t("providers.common.toRunTheCheckAgain")}
-          </>
-        )}
-      />
-    );
-  }
+  // The page's opening sentence says that nothing is read any more.
+  if (connection.disconnected) return null;
 
   const run = connection.latestRun;
   const diagnostic = connection.healthReason?.trim() || null;
