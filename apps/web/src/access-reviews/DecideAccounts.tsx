@@ -3,7 +3,7 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
@@ -48,14 +48,16 @@ function accountTab(account: AccessReviewAccount): Tab {
  * An account keeps its access in one press only when its system reported everything about it and nothing stands out;
  * any other opens the decision dialog. A fact no system reported is named as unknown, never counted as fine.
  */
-export function DecideAccounts({ access, detail, emptyState, tabHref, onAction, onSaved, onStale, onAuthFailure }: {
+export function DecideAccounts({ access, detail, emptyState, tabHref, decidedHere, onAction, onSaved, onStale, onAuthFailure }: {
   access: WorkspaceAccess;
   detail: AccessReviewDetail;
   /** What To decide says once every account is decided. */
   emptyState: ReactNode;
   tabHref: string;
+  /** The accounts whose decision was just saved on this page; the list empties it once the focus has moved on. */
+  decidedHere: RefObject<readonly string[]>;
   onAction: (action: AccountAction) => void;
-  onSaved: (detail: AccessReviewDetail) => void;
+  onSaved: (detail: AccessReviewDetail, accountIds: readonly string[]) => void;
   onStale: () => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
@@ -93,13 +95,17 @@ export function DecideAccounts({ access, detail, emptyState, tabHref, onAction, 
   const listed = tab === "to_decide" ? groups.flatMap((group) => group.rows.map((account) => account.id)) : shown.map((account) => account.id);
   const lastListed = useRef(listed);
   useEffect(() => {
+    // A colleague's decision arrives with a background read and leaves the focus where the member is working.
+    const saved = decidedHere.current;
+    decidedHere.current = [];
     const before = lastListed.current;
-    const decided = before.filter((id) => !listed.includes(id)).at(-1);
-    if (decided === undefined) return;
+    const decided = before.filter((id) => saved.includes(id) && !listed.includes(id)).at(-1);
+    // Nor does the member's own decision interrupt a search begun while it was being saved.
+    if (decided === undefined || (document.activeElement instanceof HTMLInputElement && area.current?.contains(document.activeElement))) return;
     const last = before.indexOf(decided);
     const next = before.slice(last + 1).find((id) => listed.includes(id)) ?? listed.at(-1);
     return focusAfterClosingModals(() => (next && document.getElementById(rowId(next))?.querySelector<HTMLElement>("a, button")) || area.current);
-    // Only a saved decision moves the focus; a search, a filter or another tab changes the list without it.
+    // A search, a filter or another tab changes the list without moving the focus.
   }, [detail]);
   useEffect(() => {
     lastListed.current = listed;
@@ -115,7 +121,7 @@ export function DecideAccounts({ access, detail, emptyState, tabHref, onAction, 
       const next = await keepAccessAccounts(access, review.id, rows.map((row) => row.id), withRequestTimeout(controller.signal));
       if (controller.signal.aborted) return;
       toast.done(rows.length === 1 ? t("keptToast") : t("keptMany", { count: rows.length, formattedCount: formatCount(rows.length) }));
-      onSaved(next);
+      onSaved(next, rows.map((row) => row.id));
     } catch (error) {
       if (controller.signal.aborted) return;
       const code = apiErrorCode(error);

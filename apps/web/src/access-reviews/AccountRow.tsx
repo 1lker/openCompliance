@@ -50,6 +50,9 @@ export function AccountRow({ account, detail, gaps, end, likelyKept, isBusy, row
   const isWaiting = isOpenReview && isUndecided;
   const unknown = (key: (typeof risk.missing)[number]["key"]) => risk.missing.find((fact) => fact.key === key)?.text;
   const lastUse = account.lastActivity && <>{lastActivityLabel(account)} <DateText value={account.lastActivity} /></>;
+  const mfa = unknown("mfa") ?? (account.mfa != null && t(account.mfa ? "enabledMfa" : "noMfa"));
+  // A decided account of an open review keeps the facts its decision rested on in sight.
+  const decidedOn = isOpenReview && !isUndecided && <DecisionLines lines={[mfa, unknown("activity") ?? lastUse]} />;
   const missing = gaps
     ? risk.missing.filter(({ key }) => key !== "reach" && (!system || !gaps.get(system)?.has(key)))
     : risk.missing;
@@ -87,24 +90,29 @@ export function AccountRow({ account, detail, gaps, end, likelyKept, isBusy, row
         </>
       )}
       note={isDone ? (
-        <DecisionDone reference={reference && <bdi>{reference}</bdi>}>
-          {account.state === "removed" ? t("removed") : t("changed")} <DateText value={(account.removedOn ?? account.changedOn)!} />
-        </DecisionDone>
+        <>
+          <DecisionDone reference={reference && <bdi>{reference}</bdi>}>
+            {account.state === "removed" ? t("removed") : t("changed")} <DateText value={(account.removedOn ?? account.changedOn)!} />
+          </DecisionDone>
+          {decidedOn}
+        </>
       ) : isPending ? (
         <>
           <DecisionFlags reasons={[t(account.state === "changed" ? "changeRequested" : "removalOpen")]} />
           <DecisionLines lines={[decided]} />
+          {decidedOn}
         </>
       ) : isOpenReview && account.state === "kept" ? (
         <>
           <DecisionValue>{t("kept")}</DecisionValue>
           <DecisionLines lines={[decided, system && !account.isMember && t("needsConfirmation")]} />
+          {decidedOn}
         </>
       ) : isWaiting ? (
         // Always the same two facts in the same order, so a list of accounts is scanned and not read.
         <>
           <DecisionFlags reasons={risk.isHighAccess && risk.flags.length > 0 ? [t("highAccess")] : []} />
-          {account.mfa === false ? <DecisionFlags reasons={[t("noMfa")]} /> : <DecisionLines lines={[unknown("mfa") ?? (account.mfa && t("enabledMfa"))]} />}
+          {account.mfa === false ? <DecisionFlags reasons={[t("noMfa")]} /> : <DecisionLines lines={[mfa]} />}
           {risk.isIdle ? <DecisionFlags reasons={risk.flags.slice(-1)} /> : <DecisionLines lines={[unknown("activity") ?? lastUse]} />}
           <DecisionLines lines={[unknown("role"), account.own && t(account.serviceAccount ? "ownService" : "own")]} />
         </>

@@ -71,6 +71,8 @@ export default function AccessReviewRecord({
   const heading = useRef<HTMLHeadingElement>(null);
   const [exporting, setExporting] = useState(false);
   const [opened, setOpened] = useState<Opened>(null);
+  /** The accounts of the last decision saved on this page, until the list has moved the focus on from them. */
+  const decidedHere = useRef<readonly string[]>([]);
   const [signing, setSigning] = useState(false);
   const [signError, setSignError] = useState("");
   const detail = query.data;
@@ -126,7 +128,8 @@ export default function AccessReviewRecord({
   const undecided = review.accountCount - review.decidedCount;
   const toCarryOut = review.openRemovalCount + review.openChangeCount;
 
-  const saved = (next: AccessReviewDetail) => {
+  const saved = (next: AccessReviewDetail, accountIds: readonly string[] = []) => {
+    decidedHere.current = accountIds;
     rememberAccessReview(queryClient, access, next);
     setOpened(null);
   };
@@ -233,7 +236,7 @@ export default function AccessReviewRecord({
                 label={accountLabel(review, active.account)}
                 initialDecision={active.decision}
                 onClose={() => setOpened(null)}
-                onSaved={saved}
+                onSaved={(next) => saved(next, [active.account.id])}
                 onAuthFailure={onAccessChange}
                 onStale={stale}
               />
@@ -247,7 +250,7 @@ export default function AccessReviewRecord({
                 account={active.account}
                 label={accountLabel(review, active.account)}
                 onClose={() => setOpened(null)}
-                onSaved={saved}
+                onSaved={(next) => saved(next, [active.account.id])}
                 onAuthFailure={onAccessChange}
                 onStale={stale}
               />
@@ -283,6 +286,7 @@ export default function AccessReviewRecord({
           detail={detail}
           tabHref={accessReviewsHref(route)}
           onAction={setOpened}
+          decidedHere={decidedHere}
           onSaved={saved}
           onStale={stale}
           onAuthFailure={onAccessChange}
