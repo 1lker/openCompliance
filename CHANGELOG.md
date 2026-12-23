@@ -399,6 +399,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   the account, and turning a connector back on waits until its connection is loaded.
 - Deactivating a member names what else they still own and a handover does not move: vendors, processing activities,
   data subject requests, incidents, vulnerabilities, risk treatment actions, audit requests, tasks and assets.
+- Evidence requests say where the last submission stands: waiting for review, returned for changes, accepted, rejected
+  or followed up. A check linked to a control names the later result of the same test on the same target when it reads
+  differently; the link keeps the result it was made with. The list to link a check from has a search and names later
+  results too. The Prowler page says before an import when the server has no private evidence storage.
 
 ## 0.2.0 (2026-12-23)
 
