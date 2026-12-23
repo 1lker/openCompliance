@@ -2056,7 +2056,7 @@
     "listFailed": "Could not load exceptions",
     "listRetry": "Try loading exceptions again.",
     "openHint": "An exception proposed on a failed check appears here until it is decided and while it is in force.",
-    "closedHint": "Exceptions that expired, were rejected or withdrawn, or were never decided appear here.",
+    "closedHint": "Exceptions that expired, were rejected or withdrawn, were never decided, or whose test has passed since appear here.",
     "noOpen": "No open exceptions",
     "noClosed": "No closed exceptions",
     "openList": "Open exceptions",

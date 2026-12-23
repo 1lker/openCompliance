@@ -2139,7 +2139,7 @@
     "listFailed": "Impossibile caricare le eccezioni",
     "listRetry": "Riprovare a caricare le eccezioni.",
     "openHint": "Un’eccezione proposta per una verifica non superata compare qui fino alla decisione e finché rimane in vigore.",
-    "closedHint": "Qui compaiono le eccezioni scadute, respinte, ritirate o mai decise.",
+    "closedHint": "Qui compaiono le eccezioni scadute, respinte, ritirate, mai decise o il cui test è stato poi superato.",
     "noOpen": "Nessuna eccezione aperta",
     "noClosed": "Nessuna eccezione chiusa",
     "openList": "Eccezioni aperte",

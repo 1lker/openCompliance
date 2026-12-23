@@ -2056,7 +2056,7 @@
     "listFailed": "Kan uitzonderingen niet laden",
     "listRetry": "Probeer de uitzonderingen opnieuw te laden.",
     "openHint": "Een voorgestelde uitzondering op een mislukte controle verschijnt hier totdat er een besluit is en zolang de uitzondering van kracht is.",
-    "closedHint": "Hier zie je uitzonderingen die zijn verlopen, afgewezen of teruggetrokken of waarover nooit is beslist.",
+    "closedHint": "Hier zie je uitzonderingen die zijn verlopen, afgewezen of teruggetrokken, waarover nooit is beslist of waarvan de test daarna is geslaagd.",
     "noOpen": "Geen open uitzonderingen",
     "noClosed": "Geen gesloten uitzonderingen",
     "openList": "Open uitzonderingen",

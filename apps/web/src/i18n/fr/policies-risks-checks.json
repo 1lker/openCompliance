@@ -2137,7 +2137,7 @@
     "listFailed": "Impossible de charger les dérogations",
     "listRetry": "Relancez le chargement des dérogations.",
     "openHint": "Les dérogations proposées après l’échec d’une vérification figurent ici en attente de décision et pendant leur durée de validité.",
-    "closedHint": "Les dérogations expirées, rejetées, retirées ou restées sans décision figurent ici.",
+    "closedHint": "Les dérogations expirées, rejetées, retirées, restées sans décision ou dont le test a réussi depuis figurent ici.",
     "noOpen": "Aucune dérogation ouverte",
     "noClosed": "Aucune dérogation close",
     "openList": "Dérogations ouvertes",

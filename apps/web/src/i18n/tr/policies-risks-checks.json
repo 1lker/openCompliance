@@ -2056,7 +2056,7 @@
     "listFailed": "İstisnalar yüklenemedi",
     "listRetry": "İstisnaları tekrar yüklemeyi deneyin.",
     "openHint": "Başarısız bir doğrulama için önerilen istisna, karar verilene kadar ve yürürlükte olduğu sürece burada görünür.",
-    "closedHint": "Süresi dolan, reddedilen, geri çekilen veya karara bağlanmayan istisnalar burada görünür.",
+    "closedHint": "Süresi dolan, reddedilen, geri çekilen, karara bağlanmayan veya testi sonradan geçen istisnalar burada görünür.",
     "noOpen": "Açık istisna yok",
     "noClosed": "Kapalı istisna yok",
     "openList": "Açık istisnalar",

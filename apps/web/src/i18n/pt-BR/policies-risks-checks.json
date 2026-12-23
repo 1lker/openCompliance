@@ -2139,7 +2139,7 @@
     "listFailed": "Não foi possível carregar as exceções",
     "listRetry": "Tente carregar exceções novamente.",
     "openHint": "As exceções propostas para verificações com falha aparecem aqui enquanto aguardam decisão ou estão em vigor.",
-    "closedHint": "Aqui aparecem as exceções vencidas, rejeitadas, retiradas ou sem decisão.",
+    "closedHint": "Aqui aparecem as exceções vencidas, rejeitadas, retiradas, sem decisão ou cujo teste passou depois.",
     "noOpen": "Nenhuma exceção em aberto",
     "noClosed": "Nenhuma exceção encerrada",
     "openList": "Exceções em aberto",

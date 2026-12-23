@@ -162,6 +162,11 @@ const SECTIONS: readonly CatalogSection[] = [
 ];
 
 /** The rows a group lists: a result group its first page (its own filter shows the rest), a group no filter names every row. */
+/** Whether the row fills the reason column. An exception that covers a failure stands under the title instead: few rows have one. */
+function hasReasonColumn(entry: TestCatalogEntry) {
+  return testEntryResult(entry) !== "failed" && resultReason(entry) !== undefined;
+}
+
 function sectionRows({ section, rows }: { section: CatalogSection; rows: TestCatalogEntry[] }): TestCatalogEntry[] {
   return section === NOT_NEEDED || section === LAPSED ? rows : rows.slice(0, CATALOG_PAGE_SIZE);
 }
@@ -533,7 +538,7 @@ function CatalogList({
       ...(!reviewer && rows.some((entry) => entry.state === "disabled") ? [{ key: "source", label: t("tests.source") }] : []),
       ...(shown("owner") && rows.some((entry) => entry.owner) ? [{ key: "owner", label: t("common.owner") }] : []),
       ...(shown("supports") ? [{ key: "supports", label: t("tests.requirements") }] : []),
-      ...(rows.some((entry) => resultReason(entry) !== undefined) ? [{ key: "cadence", label: t("tests.reason") }] : []),
+      ...(rows.some(hasReasonColumn) ? [{ key: "cadence", label: t("tests.reason") }] : []),
       ...(shown("run") ? [{ key: "run", label: t("tests.lastCompleteRun") }] : []),
       ...(inResultGroup ? [] : [{ key: "status", label: t("tests.result") }]),
     ];
@@ -549,7 +554,7 @@ function CatalogList({
     const columnsFor = (inResultGroup: boolean, rows: readonly TestCatalogEntry[]): TableColumn<TestCatalogEntry>[] => {
       const hasDisabledRows = !reviewer && rows.some((entry) => entry.state === "disabled");
       const hasOwners = shown("owner") && rows.some((entry) => entry.owner);
-      const hasReasons = rows.some((entry) => resultReason(entry) !== undefined);
+      const hasReasons = rows.some(hasReasonColumn);
       return [{
       key: "title",
       header: t("tests.test"),
@@ -558,6 +563,7 @@ function CatalogList({
         const isCurrent = peekRuleId === entry.ruleId;
         const disabled = entry.state === "disabled" && !reviewer;
         const reason = resultReason(entry);
+        const covered = testEntryResult(entry) === "failed";
         const source = disabled ? disabledReason(entry) : undefined;
         const supports = shown("supports") ? supportsFact(entry, activeFrameworks, filters.allFrameworks, filters.framework) : undefined;
         const owner = shown("owner") ? ownerText(entry) : undefined;
@@ -596,11 +602,12 @@ function CatalogList({
               ...(hasOwners ? [{ key: "owner", size: "person" as const, content: entry.owner && owner ? <PersonCell person={entry.owner.person} label={owner} /> : owner }] : []),
               ...(shown("supports") ? [{ key: "supports", size: "reference" as const, content: <CodeTags codes={supportsCodes(entry, activeFrameworks, filters.allFrameworks, filters.framework)} /> }] : []),
               // Why a test waits gets a place only in a table where some test waits, so no table keeps an empty column.
-              ...(hasReasons ? [{ key: "cadence", size: "reason" as const, content: reason }] : []),
+              ...(hasReasons ? [{ key: "cadence", size: "reason" as const, content: covered ? undefined : reason }] : []),
               ...(shown("run") ? [{ key: "run", size: "detail" as const, content: run }] : []),
             ]}
             factsUnderTitle
             stackedDetail={reason}
+            columnsDetail={covered ? reason : undefined}
             meta={source || owner || supports ? <InlineFacts items={[source, owner, supports]} /> : undefined}
             date={run}
           />
