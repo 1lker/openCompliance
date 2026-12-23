@@ -212,7 +212,7 @@ function buildTree(requirements: Requirement[], keep: Set<string>, selected: str
     const status = requirement.state === "no_control"
       ? <CoverageText coverage="no_control" />
       : requirement.state === "section" && requirement.readiness
-        ? <ReadinessText state={requirement.readiness} detail={controlCount > 0 && !narrow ? toPlaceLabel : undefined} />
+        ? <ReadinessText state={requirement.readiness} detail={controlCount > 0 ? toPlaceLabel : undefined} />
       : requirement.state === "mapped" && requirement.readiness
         ? (
           <ReadinessText
