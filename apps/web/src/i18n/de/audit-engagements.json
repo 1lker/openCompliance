@@ -81,6 +81,7 @@
   "thisEngagementAlreadyHoldsLimitRecords": "Dieser Auditauftrag enthält bereits {{limit}} Datensätze",
   "eachRefusedRowIsMarkedWithTheDateThat": "Abgelehnte Zeilen sind mit dem Datum außerhalb des Zeitraums oder als nicht verfügbar gekennzeichnet. Entfernen Sie sie und versuchen Sie es erneut.",
   "goToFirstRefusedRow": "Zur ersten abgelehnten Zeile",
+  "unredactedChecksCanNamePeople": "Nicht geschwärzte Prüfungen können Namen und E-Mail-Adressen von Personen zeigen",
   "soaReplacementUsesExistingSlot": "SoA wird am bisherigen Platz ersetzt",
   "noAdditionalRecordsCanBeAddedButYouCan": "Sie können keine weiteren Datensätze hinzufügen, aber unten noch die ausgewählte Erklärung zur Anwendbarkeit nach ISO 27001 ersetzen.",
   "heldcountAlreadyInThisEngagementReplacingExistingSoA": "{{heldCount}} bereits im Auditauftrag · bisherige SoA wird ersetzt",
