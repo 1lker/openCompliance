@@ -22,11 +22,12 @@ import { WorkspacePending } from "../WorkspaceFeedback";
 import { EntraAccounts, EntraOtherHolders } from "./EntraAccounts";
 import EntraNotice from "./EntraNotice";
 import EntraPermissions from "./EntraPermissions";
-import EntraResultRegion, { EntraAccountCounts } from "./EntraResultRegion";
+import { EntraAccountCounts, entraTestRows } from "./EntraResultRegion";
 import { useEntraRosterPanel } from "./EntraRosterRegion";
 import { notObservedReads } from "./notObserved";
 import type { EntraConnection as Connection, EntraRun } from "./transport";
 import { useEntraConnection } from "./useEntraConnection";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 
 function LatestRun({ connection }: { connection: Connection }) {
   const { t } = useTranslation("evidence-connectors");
@@ -255,12 +256,19 @@ export default function EntraConnection({ access }: {
       notice={<EntraNotice connection={connection} dataFailure={dataFailure} />}
       facts={<EntraFacts connection={connection} />}
       overlays={<>{overlays}{rosterPanel.overlays}</>}
+      results={{
+        rows: entraTestRows(connection, catalogEntries),
+        connection: {
+          disconnected: connection.disconnected,
+          running,
+          nextRunAt: connection.nextRunAt,
+          latestRun: connection.lastRun && { failure: connection.lastRun.signInFailure },
+        },
+      }}
     >
-      <EntraResultRegion
-        connection={connection}
-        catalogEntries={catalogEntries}
-        catalogState={catalogState}
-      />
+      {catalogState === "loading" && (
+        <RegionSkeleton label={t("providers.entra.loadingAdditionalMicrosoftEntraIDAndMicrosoft365")} />
+      )}
       {rosterPanel.region}
       {connection.result?.evidence && (
         <>

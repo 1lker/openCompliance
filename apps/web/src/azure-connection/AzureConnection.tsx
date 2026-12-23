@@ -1,6 +1,5 @@
 import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
 import { ConnectorFindingScope } from "../connectors/rowFindings";
-import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
 import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
@@ -23,7 +22,6 @@ import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
 import {
   ContentStack,
-  EmptyState,
   Facts,
   MachineText,
   PageFailure,
@@ -35,7 +33,6 @@ import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { ConnectorHealthText, type ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import { CoverageText, type Coverage } from "../ui/status/CoverageText";
-import { views } from "../workspace-nav";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import type {
   AzureConnection as Connection,
@@ -46,7 +43,9 @@ import type {
   AzureVerification,
 } from "./transport";
 import { useAzureConnection, type AzureVerificationState } from "./useAzureConnection";
-import { ActionLink } from "../ui/layout/ActionLink";
+import { ConnectorTestList } from "../connectors/ConnectorResults";
+import type { ConnectorTestRow } from "../connectors/ConnectorTestsTable";
+import { summarizeTargets } from "../connectors/targetResults";
 
 const credentialLabels: Record<AzureCredentialSource, string> = {
   get client_secret() { return connectorText("providers.common.clientSecretFile"); },
@@ -104,7 +103,7 @@ function AzureFacts({ connection }: { connection: Connection }) {
     <ContentStack as="section" aria-label={t("providers.common.connection")}>
       <Facts placement="page">
         <MetadataListItem label={t("providers.azure.subscriptions")}>
-          {t("providers.azure.subscriptions2Count", { count, amount: connectorCount(count) })}
+          {count === 1 && connection.results[0]?.subscriptionName || t("providers.azure.subscriptions2Count", { count, amount: connectorCount(count) })}
         </MetadataListItem>
         <MetadataListItem label={t("providers.common.schedule")}>
           {schedule?.enabled ? intervalText(schedule.intervalHours) : t("providers.common.off")}
@@ -180,6 +179,21 @@ function VerificationPanel({ verification }: { verification: AzureVerificationSt
   return <VerificationResult result={verification.result} />;
 }
 
+function subscriptionRows(subscription: AzureSubscriptionResults): ConnectorTestRow[] {
+  return subscription.tests.map((test) => ({ ...test, coverage: coverageKinds[test.coverage] }));
+}
+
+/** One subscription's own results; with several, each test's worst one. */
+function azureTestRows(connection: Connection): ConnectorTestRow[] {
+  const [only, ...others] = connection.results;
+  if (only && others.length === 0) return subscriptionRows(only);
+  return connection.tests.map((test) => summarizeTargets(
+    test,
+    connection.results.flatMap((subscription) => subscription.tests.filter((item) => item.ruleId === test.ruleId)),
+    connection.results.length,
+  ));
+}
+
 function SubscriptionResults({ subscription }: { subscription: AzureSubscriptionResults }) {
   const { t } = useTranslation("evidence-connectors");
   return (
@@ -188,13 +202,7 @@ function SubscriptionResults({ subscription }: { subscription: AzureSubscription
       title={subscription.subscriptionName}
       meta={<MachineText type="supporting" color="secondary">{subscription.subscriptionId}</MachineText>}
     >
-      <ConnectorTestsTable
-        detailColumn="coverage"
-        checkAction="date"
-        label={t("providers.azure.testsIn", { v0: subscription.subscriptionName })}
-        rows={subscription.tests.map((test) => ({ ...test, coverage: coverageKinds[test.coverage] }))}
-        running={false}
-      />
+      <ConnectorTestList label={t("providers.azure.testsIn", { v0: subscription.subscriptionName })} rows={subscriptionRows(subscription)} />
     </Region>
   );
 }
@@ -317,15 +325,6 @@ export default function AzureConnection({ access }: {
     },
   };
 
-  const notice = connection.disconnected ? (
-    <Banner
-      status="warning"
-      title={t("providers.azure.azureIsDisconnected2")}
-      description={t("providers.azure.scheduledRunsAreStoppedAndEarlierResultsStay")}
-      endContent={<ActionLink href={views.connectors.href} label={t("providers.common.openConnectors")} />}
-    />
-  ) : undefined;
-
   const overlays = (
     <>
       {credentials.isOpen && <ConnectorConnect provider="azure" access={access} onReplacementClose={credentials.close} />}
@@ -361,27 +360,16 @@ export default function AzureConnection({ access }: {
       provider="azure"
       health={connection.disconnected ? "not_configured" : connection.health}
       actions={headerActions}
-      notice={notice}
       facts={<AzureFacts connection={connection} />}
       overlays={overlays}
+      results={{
+        rows: azureTestRows(connection),
+        connection: { disconnected: connection.disconnected, running, nextRunAt: connection.nextRunAt, latestRun: null },
+        gap: connection.lastRun?.finishedAt && !connection.lastRun.complete ? t("providers.azure.notEverySubscriptionOrTestCouldBeRead") : null,
+      }}
     >
-      <ConnectorTestsRegion
-        meta={t("providers.azure.subscriptionTests", { count: connection.subscriptions.length, amount: connectorCount(connection.subscriptions.length), tests: connectorCount(connection.tests.length) })}
-        description={t("providers.azure.eachTestSLatestResultPerSubscriptionA")}
-      >
-        {connection.results.length === 0 ? (
-          <EmptyState
-            variant="first-use"
-            placement="region"
-            hint={running
-              ? t("providers.azure.resultsAppearHereWhenTheRunFinishes")
-              : scheduleOn
-                ? t("providers.azure.theFirstScheduledRunRecordsAResultFor")
-                : t("providers.azure.runNowOrEnableTheScheduleToRecord")}
-          >
-            {running ? t("providers.azure.theFirstRunIsInProgress") : t("providers.common.noResultsYet")}
-          </EmptyState>
-        ) : (
+      {connection.results.length > 1 && (
+        <Region title={t("providers.azure.subscriptions")} description={t("providers.azure.eachTestSLatestResultPerSubscriptionA")}>
           <ConnectorFindingScope rows={connection.results.flatMap((subscription) => subscription.tests)}>
             <ContentStack>
               {connection.results.map((subscription) => (
@@ -389,8 +377,8 @@ export default function AzureConnection({ access }: {
               ))}
             </ContentStack>
           </ConnectorFindingScope>
-        )}
-      </ConnectorTestsRegion>
+        </Region>
+      )}
 
       <Region
         title={t("providers.common.access")}

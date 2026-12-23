@@ -6,7 +6,7 @@ import { PageHeaderMenu } from "../ui/layout";
 
 export type ConnectorActions = {
   /** A provider supplies the command and permissions. The page owns its visual priority. */
-  primary?: { label: string; loading?: boolean; disabled?: boolean; start: () => void };
+  primary?: { label: string; loading?: boolean; disabled?: boolean; start: () => void } | { label: string; href: string };
   secondary?: ReactNode;
   schedule?: {
     labels?: { enable: string; edit: string; disable: string };
@@ -46,16 +46,13 @@ export function connectorActions({
   ];
   if (lifecycle) {
     if (menu.length) menu.push({ type: "divider" });
-    menu.push(lifecycle.disconnected ? {
-      label: lifecycle.labels?.reconnect ?? t("providers.common.reconnect"),
-      isDisabled: lifecycle.busy,
-      onClick: lifecycle.reconnect,
-    } : {
+    if (!lifecycle.disconnected) menu.push({
       label: lifecycle.labels?.disconnect ?? t("providers.common.disconnect"),
       variant: "destructive",
       isDisabled: lifecycle.busy,
       onClick: lifecycle.confirmDisconnect,
-    }, ...lifecycle.removal);
+    });
+    menu.push(...lifecycle.removal);
   }
   return (
     <>
@@ -68,7 +65,17 @@ export function connectorActions({
           onClick={schedule.edit}
         />
       )}
-      {primary && (
+      {/* Nothing runs while the connector is disconnected, so the page leads with what changes that. */}
+      {lifecycle?.disconnected ? (
+        <Button
+          label={lifecycle.labels?.reconnect ?? t("providers.common.reconnect")}
+          variant="primary"
+          isLoading={lifecycle.busy}
+          onClick={lifecycle.reconnect}
+        />
+      ) : primary && "href" in primary ? (
+        <Button label={primary.label} variant="primary" href={primary.href} />
+      ) : primary && (
         <Button
           label={primary.label}
           variant="primary"
