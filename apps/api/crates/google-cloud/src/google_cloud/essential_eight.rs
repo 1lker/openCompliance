@@ -32,6 +32,7 @@ use super::{
         COLLECTOR_VERSION, Evaluation, FOLDER_POLICY_PERMISSION, Fact,
         ORGANIZATION_POLICY_PERMISSION, RuleEvaluation, coverage, gap_facts, listed, rule,
     },
+    security_operations::enabled_vulnerability_scanners,
     source::SourceError,
 };
 use crate::{
@@ -169,7 +170,10 @@ pub const VULNERABILITY_SCANNING_CADENCE: RuleIdentity = rule(
 pub const SCC_VULNERABILITY_SLA: RuleIdentity = rule(
     "google-cloud.scc-vulnerability-sla",
     "google-cloud.scc-vulnerability-sla@1",
-    &["securitycenter.findings.list"],
+    &[
+        "securitycenter.findings.list",
+        "securitycentermanagement.securityCenterServices.list",
+    ],
     "gcp-scc-vulnerability-sla",
     "Security Command Center fixable application vulnerabilities are remediated within Essential Eight SLAs",
     "No active, unmuted, fixable vulnerability finding in Security Command Center v2 exceeds 48 hours when critical or exploited, 14 days for non-critical online services, or 30 days for internal applications.",
@@ -455,9 +459,9 @@ pub const CATALOG_SCC_VULNERABILITY_SLA: CatalogRule = CatalogRule {
     versions: &[RuleVersion {
         version: SCC_VULNERABILITY_SLA.version,
         checks: "Lists active, unmuted VULNERABILITY findings in Security Command Center v2 (non-CVE vulnerability findings and CVE findings with an available fix) and evaluates finding age against 48 hours for critical/exploited findings (ISM-1876), 14 days for non-critical online services (ISM-1690), and 30 days for internal applications (ISM-1693).",
-        passes_when: "Security Command Center v2 is readable in full and zero active, unmuted non-CVE or fixable CVE vulnerability findings exceed their Essential Eight SLA.",
+        passes_when: "A vulnerability scanner of Security Command Center is on or has reported a finding, the findings are readable in full and zero active, unmuted non-CVE or fixable CVE vulnerability findings exceed their Essential Eight SLA.",
         fails_when: "Any active, unmuted non-CVE or fixable CVE vulnerability finding exceeds its Essential Eight SLA.",
-        insufficient_when: "Security Command Center v2 is disabled or unreadable, pagination is incomplete, or a finding lacks parseable severity or timestamp fields.",
+        insufficient_when: "Security Command Center v2 is disabled or unreadable, no vulnerability scanner (Web Security Scanner, VM Manager, Vulnerability Assessment or Notebook Security Scanner) is on and none has reported a finding, pagination is incomplete, or a finding lacks parseable severity or timestamp fields.",
         ..RuleVersion::BASE
     }],
 };
@@ -2881,11 +2885,30 @@ fn scc_has_fixed_package(vulnerability: &Value) -> bool {
 }
 
 fn scc_vulnerability_sla(snapshot: &Snapshot, now: DateTime<Utc>) -> Evaluation {
-    let gaps = snapshot.scc_findings.gaps.clone();
+    let mut gaps = snapshot.scc_findings.gaps.clone();
     let mut facts = gap_facts(SCC_SOURCE, &gaps);
     let mut resources = Resources::default();
     let mut failed = false;
     let mut undecided = false;
+    let scanners = enabled_vulnerability_scanners(snapshot);
+    if !scanners.is_empty() {
+        facts.push(Fact {
+            key: "vulnerability-scanners".to_owned(),
+            label: "Vulnerability scanners on",
+            detail: format!("Effectively ENABLED: {}.", scanners.join(", ")),
+            source: SCC_SOURCE,
+        });
+    } else if listed(&snapshot.scc_findings).next().is_none() {
+        // Nothing looked for vulnerabilities, so an empty list proves nothing.
+        undecided = true;
+        push_unique_gaps(&mut gaps, &snapshot.scc_services.gaps);
+        facts.push(Fact {
+            key: "no-vulnerability-scanner".to_owned(),
+            label: "No vulnerability scanner on",
+            detail: "Security Command Center lists no vulnerability finding, and none of its vulnerability scanners (Web Security Scanner, VM Manager, Vulnerability Assessment, Notebook Security Scanner) is known to be ENABLED for the project, so the absence of findings proves nothing.".to_owned(),
+            source: SCC_SOURCE,
+        });
+    }
     let observed_any = !snapshot.scc_findings.items.is_empty();
 
     let critical_sla = hours_to_seconds(CRITICAL_OR_EXPLOITED_REMEDIATION_HOURS);

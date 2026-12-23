@@ -22,7 +22,11 @@ use super::{
     applicability_statement,
     assurance::AssuranceChange,
     controls, document_versions, engagement_in_scope, event, feedback, github_window_sample,
-    governance_records, iso27001_soa, manual_evidence,
+    governance_records,
+    handoff_records::{
+        self, Carried, HandoffRecord, PackagedDocument, PackagedDocuments, SelectedRecords,
+    },
+    iso27001_soa, manual_evidence,
     not_included::{self, NotIncluded},
     policies, policy_rosters, populations, prowler, receipt_error, requests, risk_snapshots, risks,
     selected_check_meta, selected_report, selected_report_withdrawal, selections, team,
@@ -62,6 +66,9 @@ pub(crate) const MAX_DOWNLOAD_BYTES: usize = 8 * 1024 * 1024;
 const MAX_FEEDBACK_EVENTS: i64 = MAX_ENGAGEMENT_RECORDS as i64 * 20;
 /// Bytes of population rows (canonical JSON and CSV together) one package may carry.
 const MAX_POPULATION_BYTES: usize = 32 * 1024 * 1024;
+/// Bytes of the selected vendors, incidents, change records and vulnerabilities one package may
+/// carry. They have their own budget, so a long history never crowds out the evidence.
+const MAX_RECORD_BYTES: usize = 32 * 1024 * 1024;
 /// Response header naming the manifest digest the export history records.
 const PACKAGE_DIGEST_HEADER: header::HeaderName =
     header::HeaderName::from_static("x-package-digest");
@@ -105,6 +112,10 @@ pub struct HandoffPreviewSections {
     pub population_samples: u32,
     /// Requests on the audit team's request list.
     pub requests: u32,
+    pub vendors: u32,
+    pub incidents: u32,
+    pub changes: u32,
+    pub vulnerabilities: u32,
 }
 
 /// Selected records left out of a successful export (payloads/bytes omitted while digest markers stay).
@@ -191,6 +202,7 @@ struct CollectedHandoff {
     audit_team: Vec<team::EngagementReviewer>,
     populations: Vec<populations::PopulationSummary>,
     requests: Vec<requests::HandoffAuditRequest>,
+    records: SelectedRecords,
     not_included: Vec<NotIncluded>,
 }
 
@@ -320,6 +332,11 @@ pub struct Handoff {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[schema(required = false)]
     requests: Vec<requests::HandoffAuditRequest>,
+    /// Selected vendors, incidents, change records and vulnerabilities as they stood when the
+    /// package was exported, each with the package path of its JSON file.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schema(required = false)]
+    records: Vec<HandoffRecord>,
     /// Records selected for this engagement of kinds the package does not carry, by kind. The
     /// signed manifest names them too.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -510,6 +527,7 @@ async fn collect_handoff(
     let risk_snapshots = risk_snapshots::selected_for_handoff(tx, &engagement).await?;
     let populations = populations::released(tx, &engagement).await?;
     let requests = requests::for_handoff(tx, &engagement).await?;
+    let records = handoff_records::selected(tx, &engagement).await?;
     let not_included = not_included::count(tx, &engagement).await?;
     let scope_entry_count = engagement.scope_entries.as_ref().map_or(0, Vec::len);
     if selected.len()
@@ -1065,6 +1083,10 @@ async fn collect_handoff(
     )
     .unwrap_or(u32::MAX);
     sections.requests = count_u32(requests.len());
+    sections.vendors = count_u32(records.vendors());
+    sections.incidents = count_u32(records.incidents());
+    sections.changes = count_u32(records.changes());
+    sections.vulnerabilities = count_u32(records.vulnerabilities());
 
     let blocking = HandoffPreviewBlocking {
         awaiting_redaction: count_u32(missing_redactions.len()),
@@ -1103,8 +1125,29 @@ async fn collect_handoff(
         audit_team,
         populations,
         requests,
+        records,
         not_included,
     })
+}
+
+/// The document versions whose bytes this package carries, with the name and digest they have in it.
+fn packaged_documents(document_versions: &[HandoffDocumentVersion]) -> PackagedDocuments {
+    document_versions
+        .iter()
+        .filter(|version| version.file.is_some())
+        .map(|version| {
+            let digest = version.redacted_digest.clone();
+            let selection = &version.selection;
+            (
+                selection.document_key(),
+                PackagedDocument {
+                    file_name: selection.file_name().to_owned(),
+                    digest: digest
+                        .unwrap_or_else(|| format!("sha256:{}", selection.stored_digest())),
+                },
+            )
+        })
+        .collect()
 }
 
 /// The package's generated files and `handoff.json`, within every size limit of a package.
@@ -1153,6 +1196,7 @@ async fn assemble(
         audit_team,
         populations,
         requests,
+        records,
         not_included,
         ..
     } = collected;
@@ -1287,6 +1331,30 @@ async fn assemble(
         }
         handoff_populations.push(packaged.population);
     }
+    let packaged = packaged_documents(&document_versions);
+    let risk_ids = risks.iter().map(risks::SelectedRisk::id).collect();
+    let mut record_artifacts = Vec::new();
+    let mut handoff_records = Vec::new();
+    for written in handoff_records::files(
+        tx,
+        member,
+        &engagement,
+        &records,
+        &Carried {
+            documents: &packaged,
+            risk_ids: &risk_ids,
+        },
+        MAX_RECORD_BYTES,
+        too_large,
+    )
+    .await?
+    {
+        record_artifacts.push(PackageArtifact {
+            path: written.record.file().to_owned(),
+            bytes: written.bytes,
+        });
+        handoff_records.push(written.record);
+    }
     let handoff = Handoff {
         format_version: 1,
         opinion_notice: OPINION_NOTICE,
@@ -1332,6 +1400,7 @@ async fn assemble(
         risk_snapshots,
         populations: handoff_populations,
         requests,
+        records: handoff_records,
         not_included,
     };
     // Everything but the streamed evidence document bytes shares the 8 MiB download budget
@@ -1346,6 +1415,7 @@ async fn assemble(
         return Err(too_large());
     }
     artifacts.extend(population_artifacts);
+    artifacts.extend(record_artifacts);
     let mut text = BoundedBytes::with_limit(MAX_DOWNLOAD_BYTES - artifacts_bytes);
     serde_json::to_writer(&mut text, &handoff).map_err(|error| {
         if error.io_error_kind() == Some(io::ErrorKind::FileTooLarge) {
@@ -1661,7 +1731,7 @@ fn render_policy_markdown(policy: &policies::SelectedPolicy) -> Vec<u8> {
     out.into_bytes()
 }
 
-fn unavailable() -> AppError {
+pub(super) fn unavailable() -> AppError {
     AppError::internal(ErrorCode::AuditHandoffUnavailable)
 }
 

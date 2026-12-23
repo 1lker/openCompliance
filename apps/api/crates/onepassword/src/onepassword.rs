@@ -513,7 +513,8 @@ pub async fn collect(
         let mfa_settings =
             test_settings::resolve(&mut connection, &config.workspace, &rules::MFA_PARAMETERS)
                 .await?;
-        let roster = hr_roster::latest(&mut connection, &config.workspace).await?;
+        let roster =
+            hr_roster::latest_for_checks(&mut connection, &config.workspace, Utc::now()).await?;
         (settings, mfa_settings, roster)
     };
     Ok(observe_latest(config, roster, &settings, &mfa_settings, deadline).await)

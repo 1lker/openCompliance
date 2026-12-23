@@ -38,7 +38,7 @@ use crate::{
     validation::{multiline_text, positive_id, single_line_text},
 };
 
-mod notices;
+pub(super) mod notices;
 
 use notices::About;
 

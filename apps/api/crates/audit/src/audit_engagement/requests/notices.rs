@@ -135,6 +135,38 @@ pub(super) async fn added(
     emit(connection, actor, event).await
 }
 
+/// The lead auditor completed the engagement, which ends the audit team's access.
+pub(in crate::audit_engagement) async fn completed(
+    connection: &mut PgConnection,
+    actor: &Member,
+    engagement: &AuditEngagement,
+) -> Result<(), AppError> {
+    if actor.is_operator() {
+        return Ok(());
+    }
+    // An engagement can be reopened and completed again, which is news again.
+    let moment: i64 = sqlx::query_scalar(
+        "SELECT (extract(epoch FROM transaction_timestamp()) * 1000000)::bigint",
+    )
+    .fetch_one(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let event = NewNotificationEvent::new(
+        &actor.workspace_id,
+        NotificationEventKind::AuditCompleted,
+        format!("audit_completed:{}:{moment}", engagement.id),
+        NotificationTarget::new(
+            "engagement",
+            &engagement.id,
+            &engagement.title,
+            format!("/audits/engagements?engagement={}", engagement.id),
+        ),
+        RecipientScope::capability(Capability::ProgramManagement),
+    )
+    .with_actor(&actor.member_id);
+    emit(connection, actor, event).await
+}
+
 /// The request got a new owner, who is told each time it becomes theirs.
 pub(super) async fn assigned(
     connection: &mut PgConnection,

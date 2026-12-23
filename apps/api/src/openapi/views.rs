@@ -55,6 +55,7 @@ define_openapi! {
         workspace_activity::list,
         workspace_activity::export,
         workspace_activity::records::list,
+        open_compliance_views::person_record::read,
         policy_reminders::remind_round,
         needs_attention::list,
         setup_checklist::read,

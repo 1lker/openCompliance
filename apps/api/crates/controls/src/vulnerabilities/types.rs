@@ -341,6 +341,11 @@ pub struct Vulnerability {
     #[schema(required = true)]
     pub affected_scope: Option<VulnerabilityScopeRef>,
     pub severity: VulnerabilitySeverity,
+    /// The severity the connected scanner states now, when it differs from the recorded one.
+    #[schema(required = true)]
+    pub source_severity: Option<VulnerabilitySeverity>,
+    #[schema(required = true)]
+    pub source_severity_at: Option<DateTime<Utc>>,
     pub severity_scale: SeverityScale,
     #[schema(required = true)]
     pub cvss_score: Option<f64>,

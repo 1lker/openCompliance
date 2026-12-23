@@ -66966,6 +66966,88 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/program/people/{id}": {
+      "get": {
+        "tags": [
+          "open_compliance_views::person_record"
+        ],
+        "operationId": "getPersonRecord",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Directory person",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The person with each policy and training asked of them, and their accounts in the newest access review of each system",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonRecord"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid person ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Person unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The person could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/program/people/{id}/details": {
       "put": {
         "tags": [
@@ -140163,6 +140245,7 @@
           "enforcement",
           "securityDefaults",
           "eligibleAssignments",
+          "eligibleGroupMembers",
           "registrationDetails",
           "conditionalAccess",
           "accounts",
@@ -140190,6 +140273,17 @@
           },
           "eligibleAssignments": {
             "$ref": "#/components/schemas/EntraReadState"
+          },
+          "eligibleGroupMembers": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EntraReadState",
+                "description": "Who can activate a membership of a role-holding group. Null on a run made before Open\nCompliance read it."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "enforcement": {
             "$ref": "#/components/schemas/EntraPart"
@@ -150900,6 +150994,13 @@
               "$ref": "#/components/schemas/SelectedProwlerEvidence"
             }
           },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HandoffRecord"
+            },
+            "description": "Selected vendors, incidents, change records and vulnerabilities as they stood when the\npackage was exported, each with the package path of its JSON file."
+          },
           "redactions": {
             "type": "array",
             "items": {
@@ -151364,7 +151465,11 @@
           "auditTeam",
           "populations",
           "populationSamples",
-          "requests"
+          "requests",
+          "vendors",
+          "incidents",
+          "changes",
+          "vulnerabilities"
         ],
         "properties": {
           "applicabilityStatement": {
@@ -151373,6 +151478,11 @@
             "minimum": 0
           },
           "auditTeam": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "changes": {
             "type": "integer",
             "format": "int32",
             "minimum": 0
@@ -151408,6 +151518,11 @@
             "minimum": 0
           },
           "governanceRecords": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "incidents": {
             "type": "integer",
             "format": "int32",
             "minimum": 0
@@ -151489,8 +151604,58 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          },
+          "vendors": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "vulnerabilities": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
           }
         }
+      },
+      "HandoffRecord": {
+        "type": "object",
+        "description": "A selected record and the package file that holds it.",
+        "required": [
+          "kind",
+          "id",
+          "title",
+          "digest",
+          "file"
+        ],
+        "properties": {
+          "digest": {
+            "type": "string",
+            "description": "SHA-256 of the record's file."
+          },
+          "file": {
+            "type": "string",
+            "description": "Path of the record's JSON file inside the package."
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/HandoffRecordKind"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "HandoffRecordKind": {
+        "type": "string",
+        "description": "The kind of a record the package carries as a file of its own.",
+        "enum": [
+          "vendor",
+          "incident",
+          "change",
+          "vulnerability"
+        ]
       },
       "HandoffRedactionEntry": {
         "type": "object",
@@ -152715,9 +152880,14 @@
           "event",
           "title",
           "linkPath",
-          "createdAt"
+          "createdAt",
+          "accessEnded"
         ],
         "properties": {
+          "accessEnded": {
+            "type": "boolean",
+            "description": "The member may no longer open the record: the title is empty and the link is the inbox itself."
+          },
           "category": {
             "type": "string"
           },
@@ -170976,11 +171146,7 @@
         "type": "string",
         "description": "A kind of record an engagement can select and a handoff package does not carry.",
         "enum": [
-          "vendors",
           "dataSubjectRequests",
-          "incidents",
-          "changes",
-          "vulnerabilities",
           "processingRecords",
           "impactAssessments",
           "transferAssessments",
@@ -179083,6 +179249,75 @@
           "unavailable"
         ]
       },
+      "PersonAccount": {
+        "type": "object",
+        "description": "An account an access review lists for the person, from the newest review of that system.",
+        "required": [
+          "reviewId",
+          "source",
+          "systemName",
+          "provider",
+          "account",
+          "role",
+          "state",
+          "removedOn",
+          "changedOn",
+          "asOf"
+        ],
+        "properties": {
+          "account": {
+            "type": "string",
+            "description": "The login in that system; for workspace members the member's ID."
+          },
+          "asOf": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the review froze its list of accounts."
+          },
+          "changedOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The day a requested change was made in the system."
+          },
+          "provider": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The connected system; null for a pasted list and for workspace members."
+          },
+          "removedOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The day the access was removed in the system."
+          },
+          "reviewId": {
+            "type": "string"
+          },
+          "role": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "$ref": "#/components/schemas/AccessReviewSource"
+          },
+          "state": {
+            "$ref": "#/components/schemas/AccessReviewAccountState"
+          },
+          "systemName": {
+            "type": "string",
+            "description": "The review's own name for what it covers."
+          }
+        }
+      },
       "PersonChange": {
         "type": "object",
         "description": "What a correction changed about a person added by hand. Everybody who reads Activity sees which\ndetails were corrected; the name and the values only those who may open People, until the person\nis erased.",
@@ -179187,6 +179422,61 @@
           }
         }
       },
+      "PersonRecord": {
+        "type": "object",
+        "required": [
+          "access",
+          "person",
+          "newHireId",
+          "policies",
+          "trainings",
+          "accounts",
+          "reviewedSystems",
+          "sharedEmail"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonAccount"
+            }
+          },
+          "newHireId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The person's newest checklist as a new hire; null when they have none."
+          },
+          "person": {
+            "$ref": "#/components/schemas/RegisterPerson"
+          },
+          "policies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonTask"
+            }
+          },
+          "reviewedSystems": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many systems an access review has covered so far. With none, nothing is known about the\nperson's accounts."
+          },
+          "sharedEmail": {
+            "type": "boolean",
+            "description": "Whether another active person has the same work email, so accounts are not matched by it."
+          },
+          "trainings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonTask"
+            }
+          }
+        }
+      },
       "PersonRef": {
         "type": "object",
         "description": "A person a record names (owner, reviewer, recorder, actor, ...). `displayName` is empty when\nthe member never set one.",
@@ -179231,6 +179521,44 @@
           "manual"
         ]
       },
+      "PersonTask": {
+        "type": "object",
+        "description": "One policy or training asked of a person.",
+        "required": [
+          "id",
+          "title",
+          "state",
+          "dueOn",
+          "doneOn"
+        ],
+        "properties": {
+          "doneOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The day it was acknowledged or completed."
+          },
+          "dueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "id": {
+            "type": "string",
+            "description": "The policy's or the training's ID."
+          },
+          "state": {
+            "$ref": "#/components/schemas/PersonTaskState"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "PersonTaskCounts": {
         "type": "object",
         "description": "Counts of what was asked of a person.",
@@ -179256,6 +179584,15 @@
             "description": "Not done, and the due date has passed."
           }
         }
+      },
+      "PersonTaskState": {
+        "type": "string",
+        "description": "Where one policy or training asked of a person stands.",
+        "enum": [
+          "overdue",
+          "open",
+          "done"
+        ]
       },
       "PersonTrainingRecords": {
         "type": "object",
@@ -220683,6 +221020,8 @@
           "affectedScopeId",
           "affectedScope",
           "severity",
+          "sourceSeverity",
+          "sourceSeverityAt",
           "severityScale",
           "cvssScore",
           "cvssVector",
@@ -220906,6 +221245,24 @@
           },
           "source": {
             "$ref": "#/components/schemas/VulnerabilitySource"
+          },
+          "sourceSeverity": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/VulnerabilitySeverity",
+                "description": "The severity the connected scanner states now, when it differs from the recorded one."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sourceSeverityAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
           },
           "status": {
             "$ref": "#/components/schemas/VulnerabilityStatus"

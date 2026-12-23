@@ -155,6 +155,11 @@ pub struct SourceSummary {
     pub as_of: DateTime<Utc>,
     pub complete: bool,
     pub people_count: usize,
+    /// Whether the list was read in full but too long ago for a test to rely on
+    /// ([`latest_for_checks`]). Only the inputs of a test carry it, never an API answer.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[schema(ignore)]
+    pub outdated: bool,
 }
 
 /// Why one person's records across connected HR systems conflict and cannot be guessed.
@@ -487,6 +492,30 @@ impl Roster {
         }
     }
 
+    /// Why this roster decides nothing, as the end of "Read from BambooHR on 3 Dec 2026, ...". A
+    /// roster of two or more sources names those at fault.
+    pub fn shortfall(&self, fallback: Provider) -> String {
+        let (why, at_fault) = if self.outdated() {
+            ("too long ago to judge by", "too old")
+        } else {
+            ("not in full", "incomplete")
+        };
+        if self.sources.len() < 2 {
+            return why.to_owned();
+        }
+        let names = format_provider_names(&self.incomplete_providers(fallback));
+        format!("{why} ({at_fault}: {names})")
+    }
+
+    /// Whether every source that keeps the roster from deciding was read in full, only too long
+    /// ago.
+    fn outdated(&self) -> bool {
+        let mut missing = self.sources.iter().filter(|source| !source.complete);
+        !self.complete
+            && self.sources.iter().any(|source| !source.complete)
+            && missing.all(|source| source.outdated)
+    }
+
     /// The joiners and leavers from `from` to `to`, both days included. `None` when the roster
     /// was not read in full: a partial list would leave people out of the auditor's sample.
     pub fn joiners_and_leavers(&self, from: NaiveDate, to: NaiveDate) -> Option<JoinersAndLeavers> {
@@ -602,6 +631,31 @@ pub fn conflict_observations(
 /// rosters keep the exact existing wording; multi-source rosters name every incomplete HR source
 /// and its `as_of` timestamp.
 pub fn incomplete_roster_detail(recorded: &Recorded) -> String {
+    if recorded.roster.outdated() {
+        let outdated: Vec<&SourceSummary> = recorded
+            .roster
+            .sources
+            .iter()
+            .filter(|source| source.outdated)
+            .collect();
+        let read: Vec<String> = outdated
+            .iter()
+            .map(|source| {
+                format!(
+                    "{} (last read in full on {})",
+                    source_name(source.provider),
+                    source.as_of.format("%-d %b %Y, %H:%M UTC"),
+                )
+            })
+            .collect();
+        let providers: Vec<Provider> = outdated.iter().map(|source| source.provider).collect();
+        return format!(
+            "The people list is more than {} days old, so people who joined or left since are missing from it: {}. Run {} again, and run this check again.",
+            crate::roster_age::MAX_AGE_DAYS,
+            read.join(", "),
+            format_provider_names(&providers),
+        );
+    }
     if recorded.roster.sources.len() >= 2 {
         let incomplete: Vec<&SourceSummary> = recorded
             .roster
@@ -904,6 +958,7 @@ pub fn compose(rows: Vec<(Provider, bool, Roster)>) -> Latest {
                 as_of: roster.as_of,
                 complete,
                 people_count: if complete { roster.people.len() } else { 0 },
+                outdated: false,
             }
         })
         .collect();
@@ -1472,6 +1527,91 @@ async fn read_hr(
 pub async fn latest(connection: &mut PgConnection, workspace: &str) -> Result<Latest, sqlx::Error> {
     let configured = configured_providers_for(workspace);
     latest_with_configured(connection, workspace, &configured).await
+}
+
+/// [`latest`] as a test reads it at `now`: a list last read in full more than
+/// [`crate::roster_age::MAX_AGE_DAYS`] days ago decides nothing, and a person whose status the HR
+/// system gives in a way nobody can map is a conflict, not someone who is left out in silence.
+pub async fn latest_for_checks(
+    connection: &mut PgConnection,
+    workspace: &str,
+    now: DateTime<Utc>,
+) -> Result<Latest, sqlx::Error> {
+    Ok(without_outdated(
+        latest_for_checks_of_any_age(connection, workspace).await?,
+        now,
+    ))
+}
+
+/// [`latest_for_checks`] for a test that has its own setting for how old the list may be.
+pub async fn latest_for_checks_of_any_age(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<Latest, sqlx::Error> {
+    Ok(with_unmapped_people_as_conflicts(
+        latest(connection, workspace).await?,
+    ))
+}
+
+fn without_outdated(latest: Latest, now: DateTime<Utc>) -> Latest {
+    let Latest::One(mut recorded) = latest else {
+        return latest;
+    };
+    let roster = &mut recorded.roster;
+    if !roster.complete || !crate::roster_age::outdated(roster.as_of, now) {
+        return Latest::One(recorded);
+    }
+    if roster.sources.is_empty() {
+        roster.sources.push(SourceSummary {
+            provider: recorded.provider,
+            as_of: roster.as_of,
+            complete: true,
+            people_count: roster.people.len(),
+            outdated: false,
+        });
+    }
+    for source in &mut roster.sources {
+        if crate::roster_age::outdated(source.as_of, now) {
+            source.outdated = true;
+            source.complete = false;
+            source.people_count = 0;
+        }
+    }
+    roster.complete = false;
+    roster.people.clear();
+    roster.conflicts.clear();
+    Latest::One(recorded)
+}
+
+/// A conflict needs a work email to name; this stands in for a person who has none.
+const NO_WORK_EMAIL: &str = "A person without a work email";
+
+fn with_unmapped_people_as_conflicts(latest: Latest) -> Latest {
+    let Latest::One(mut recorded) = latest else {
+        return latest;
+    };
+    let provider = recorded.provider;
+    let (unmapped, people): (Vec<Person>, Vec<Person>) =
+        std::mem::take(&mut recorded.roster.people)
+            .into_iter()
+            .partition(|person| person.status == Status::Other);
+    recorded.roster.people = people;
+    recorded
+        .roster
+        .conflicts
+        .extend(unmapped.into_iter().map(|person| {
+            PersonConflict {
+                work_email: normalize_email(person.work_email.as_deref())
+                    .unwrap_or_else(|| NO_WORK_EMAIL.to_owned()),
+                kind: ConflictKind::UnmappedStatus,
+                records: if person.sources.is_empty() {
+                    vec![PersonSource::from_person(provider, &person)]
+                } else {
+                    person.sources
+                },
+            }
+        }));
+    Latest::One(recorded)
 }
 
 #[cfg(test)]

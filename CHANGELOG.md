@@ -7,13 +7,6 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
-- The edit forms of a change record, a vulnerability and an impact assessment, and of the owner, scope entry,
-  classification, description and review date of an asset, no longer save over a colleague's change: the newer value is
-  shown beside what was typed. Scripts that change these through `/api` must send the version they read, or get a 400 that names
-  the field: `expectedUpdatedAt` for a change record or a vulnerability, `expectedChangedAt` for an asset, and
-  `expectedVersion` for an impact assessment (0 for the first one).
-  The assistant tools `update_change`, `update_vulnerability` and `update_asset` take the first three as
-  `expected_updated_at` and `expected_changed_at`.
 - When a member account of an AWS Organization lists no IAM Identity Center instance in any Region, the three Identity
   Center tests can now read "Not applicable" for it instead of insufficient evidence. That needs another connected
   account of the same organization that read the organization's instance in full in the same run. It follows AWS's
@@ -133,6 +126,49 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   stays possible.
 - A monthly task due at the end of the month returns to its day after a shorter month, the offboarding list and its
   export hold every leaver instead of the first 2,000, and a retired policy no longer waits under Needs attention.
+- An auditor who opens a vulnerability or a data subject request sees what was selected for them: the history no
+  longer lists selections for audits, and the document that proves a closure shows once their audit selects it.
+- The audit handoff package now holds the vendors, incidents, change records and vulnerabilities selected for the
+  audit, one signed file each under `records/`, with no more than the audit team reads in the app. Data subject
+  requests stay out, and the package says how many were selected. Packages exported earlier stay valid, and an
+  earlier verifier reads the new ones.
+- A member is told when they become the owner of a control, a risk, a vendor, a vulnerability or an incident they can
+  open, and when an incident's follow-up, a corrective action or an action of a management review is given to them.
+- A check that could not be decided is no longer announced as failed: it has a notice of its own, which says that
+  the evidence was insufficient and opens those checks. Program managers are told when the lead auditor completes
+  an audit. Upgrade applies migration `0603_audit_completed_notice`.
+- An inbox item about a record the member can no longer open says that access ended instead of naming the record. A
+  digest that is sent late, after retries, checks each update again and only counts the work that was due.
+- A person in People has their own page, opened with "Open full record" in the side panel. It says which policies and
+  trainings they still owe and which accounts the newest access review of each system lists for them, also after they
+  left, and shows a new hire's onboarding steps. It says so when their accounts are not known. Scripts can read the
+  same with `GET /api/program/people/{id}`.
+- Some results can change after the update, because seven connector rules no longer pass where the source shows too
+  little. Nothing changes in your systems, and stored results stay as they were recorded.
+  - Tests that compare accounts or devices with a people or device list read insufficient evidence once that list is
+    more than 7 days old. Google Workspace, Snowflake and Anthropic keep the age set on the test.
+  - Tests for leavers read insufficient evidence while the HR system lists someone whose status Open Compliance does
+    not know.
+  - A vulnerability marked fixed is reopened when a later Snyk, Qualys or Tenable scan still finds it. A CSV import
+    carries no scan time and reopens nothing.
+  - The two DigitalOcean tests for open ports no longer pass when a public Droplet runs and the team has no Cloud
+    Firewall.
+  - A GitLab approval rule counts only when enough people can approve it, because GitLab approves the others by itself.
+  - The Google Cloud test for vulnerability deadlines needs a vulnerability scanner that is on, or a finding.
+  - Microsoft Entra ID also reads who can become an administrator through a group. Where a group holds a role, add
+    `PrivilegedEligibilitySchedule.Read.AzureADGroup` to the app registration and grant admin consent; until then
+    the administrator tests read insufficient evidence
+    ([permissions](docs/connectors/microsoft-entra-id-setup.md#microsoft-entra-id-permissions)).
+- When Snyk or Qualys rates a vulnerability differently from the recorded severity, the record shows both and keeps
+  the recorded severity and deadline. An accepted risk or confirmed false positive says when the source has since
+  been seen rating it higher. Upgrade applies migration `0604_vulnerability_source_severity`.
+- The edit forms of a change record, a vulnerability and an impact assessment, and of the owner, scope entry,
+  classification, description and review date of an asset, no longer save over a colleague's change: the newer value is
+  shown beside what was typed. Scripts that change these through `/api` must send the version they read, or get a 400
+  that names the field: `expectedUpdatedAt` for a change record or a vulnerability, `expectedChangedAt` for an asset, and
+  `expectedVersion` for an impact assessment (0 for the first one).
+  The assistant tools `update_change`, `update_vulnerability` and `update_asset` take the first three as
+  `expected_updated_at` and `expected_changed_at`.
 
 ## 0.2.0 (2026-12-23)
 

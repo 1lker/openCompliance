@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
-use super::message::Message;
+use super::{message::Message, still_open};
 use crate::{
     ApiError, AppError, AppState,
     access::{self, DEMO_WORKSPACE, Member},
@@ -25,6 +25,9 @@ const PAGE_SIZE: i64 = open_compliance_core::limits::PAGE_SIZE as i64;
 const MARK_LIMIT: usize = 100;
 /// Days an item stays in the inbox.
 const KEPT_DAYS: i32 = 180;
+
+/// Where an item without access leads.
+const INBOX_PATH: &str = "/inbox";
 
 /// The event one collection run records once for each source whose checks failed.
 const RUN_EVENT: &str = "check_failed";
@@ -94,6 +97,9 @@ pub struct InboxItem {
     link_path: String,
     created_at: DateTime<Utc>,
     read_at: Option<DateTime<Utc>>,
+    /// The member may no longer open the record: the title is empty and the link is the inbox itself.
+    #[sqlx(default)]
+    access_ended: bool,
 }
 
 /// A page of the member's inbox, newest first.
@@ -248,6 +254,20 @@ pub async fn list(
     for item in &mut items {
         let len = super::message::notification_path(&item.link_path).len();
         item.link_path.truncate(len);
+        let open = still_open::inbox_item_open(
+            &mut tx,
+            &member,
+            &item.event,
+            &item.category,
+            &item.link_path,
+        )
+        .await
+        .map_err(errors::database_unavailable)?;
+        if !open {
+            item.access_ended = true;
+            item.title.clear();
+            item.link_path = INBOX_PATH.to_owned();
+        }
     }
     let unread = unread(&mut tx, &member).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
