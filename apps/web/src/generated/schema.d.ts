@@ -20824,6 +20824,7 @@ export interface components {
             explanation?: components["schemas"]["RowExplanation"] | null;
             finding?: components["schemas"]["CheckFinding"] | null;
             id: string;
+            newerResult?: components["schemas"]["NewerResult"] | null;
             provider?: components["schemas"]["ConnectorProvider"] | null;
             repository: string;
             /**
@@ -27444,6 +27445,7 @@ export interface components {
             linkedAt: string;
             linkedBy: components["schemas"]["PersonRef"];
             linkedByMemberId: string;
+            newerResult?: components["schemas"]["NewerResult"] | null;
             /** @description Recorded outcome of the linked check revision. */
             result: components["schemas"]["CheckStatus"];
             selfReported?: components["schemas"]["SelfReportedSource"] | null;
@@ -35266,6 +35268,15 @@ export interface components {
             workspaceId: string;
         };
         /**
+         * @description A later result of what a check judged: the same rule on the same target or, for a rule a script
+         *     reports, on the same subject.
+         */
+        NewerResult: {
+            /** Format: date-time */
+            checkedAt: string;
+            result: components["schemas"]["CheckStatus"];
+        };
+        /**
          * @description Nearest upcoming date of an open audit engagement visible to the caller, shown on Home's
          *     description line.
          */
@@ -40160,6 +40171,8 @@ export interface components {
         };
         ProwlerImportSettingsResponse: {
             access: components["schemas"]["Member"];
+            /** @description Whether this server stores scan reports; without private evidence storage it refuses an import. */
+            documentStorageAvailable: boolean;
             settings: components["schemas"]["ProwlerImportSettings"];
             supportedReleases: components["schemas"]["ProwlerSupportedRelease"][];
             supportedVersionRange: string;
@@ -41668,6 +41681,7 @@ export interface components {
             /** Format: date */
             dueOn: string;
             id: string;
+            lastDecision: components["schemas"]["ReviewDecision"] | null;
             /**
              * Format: date-time
              * @description When the latest evidence was submitted for the request; null when none was.
@@ -61234,6 +61248,8 @@ export interface operations {
                 repository?: string;
                 /** @description true keeps only current checks, which the overview totals count: the latest run of each rule on each target, without a pass that is over 8 days old or whose source is disconnected, and every self-reported check. Absent or false keeps earlier runs too. */
                 current?: boolean;
+                /** @description true names on each check the newest later result of the same rule on the same target or subject, for a member who reads every check of the workspace. Defaults to false. */
+                newerResults?: boolean;
                 /** @description Group by failed, insufficient_evidence, passed, then not_applicable and include filtered resultCounts. Defaults to false. */
                 groupByResult?: boolean;
                 /** @description Copy status from nextCursor with afterCheckedAt and afterId. Required only for grouped cursors, otherwise omit. */

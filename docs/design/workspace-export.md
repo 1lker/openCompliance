@@ -121,7 +121,7 @@ Center decisions as history without reinstating access or publication.
 | Installation level | `platform_deleted_workspaces`, `release_history`, `shipped_test_rule_frameworks` |
 | Never · installation | `company_signup_requests`, `signup_confirmation_mail` |
 | Never · sign-in material | `access_codes`, `api_token_controls`, `api_token_custom_rules`, `api_token_evidence_requests`, `api_tokens`, `embed_links`, `first_setup_token`, `google_workspace_grants` |
-| Never · sign-in material | `identity_invitations`, `member_passkeys`, `member_passwords`, `member_recovery_codes`, `member_sign_in_factors`, `oauth_authorization_codes`, `oauth_grants`, `oidc_identities` |
+| Never · sign-in material | `identity_invitations`, `member_passkeys`, `member_passwords`, `member_recovery_codes`, `member_sign_in_factors`, `oauth_authorization_codes`, `oauth_grants`, `oauth_used_refresh_tokens`, `oidc_identities` |
 | Never · sign-in material | `oidc_login_attempts`, `passkey_registrations`, `passkey_sign_ins`, `password_resets`, `platform_invitation_deliveries`, `policy_acknowledgement_grants`, `provider_sign_ins`, `review_grants` |
 | Never · sign-in material | `saml_assertions`, `saml_requests`, `sessions`, `sign_in_challenges`, `slack_install_states` |
 | Never · operational | `ai_assistant_write_receipts`, `api_token_record_writes`, `audit_phase_heads`, `azure_devops_pr_checkpoints`, `bitbucket_pr_checkpoints`, `change_record_api_submissions`, `check_result_heads`, `collection_alerts` |

@@ -1986,6 +1986,7 @@
       "setup": "Configurar importações do Prowler",
       "setAccountTitle": "Defina uma conta AWS para importar varreduras",
       "setAccountHint": "Salve o ID de 12 dígitos da conta AWS ou conecte a AWS para importar relatórios JSON-OCSF.",
+      "storageNeeded": "Os relatórios de varredura poderão ser importados quando o armazenamento privado for configurado.",
       "setAccount": "Definir conta AWS",
       "openConnector": "Abrir conector da AWS",
       "imported": "Varreduras importadas",
