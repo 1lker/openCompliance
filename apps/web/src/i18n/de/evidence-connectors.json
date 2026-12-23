@@ -670,6 +670,14 @@
         "margin": "Kopf- oder Fußzeile"
       },
       "source": "{{place}}: „{{quote}}“"
+    },
+    "say": {
+      "failedOn": "Diese Prüfung ist am {{date}} fehlgeschlagen.",
+      "undecidedOn": "Am {{date}} reichten die Nachweise nicht aus, um diese Prüfung zu entscheiden.",
+      "passedOn": "Diese Prüfung wurde am {{date}} bestanden.",
+      "notApplicableOn": "Diese Prüfung war am {{date}} nicht anwendbar.",
+      "undecidedDate": "Geprüft am {{date}}.",
+      "failedDate": "Fehlgeschlagen am {{date}}."
     }
   },
   "connectors": {

@@ -670,6 +670,14 @@
         "margin": "Kop- of voettekst"
       },
       "source": "{{place}}: “{{quote}}”"
+    },
+    "say": {
+      "failedOn": "Deze controle is op {{date}} mislukt.",
+      "undecidedOn": "Op {{date}} was er onvoldoende bewijs om over deze controle te beslissen.",
+      "passedOn": "Deze controle is op {{date}} geslaagd.",
+      "notApplicableOn": "Deze controle was op {{date}} niet van toepassing.",
+      "undecidedDate": "Gecontroleerd op {{date}}.",
+      "failedDate": "Mislukt op {{date}}."
     }
   },
   "connectors": {

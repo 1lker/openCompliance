@@ -1,7 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import type { ApiError, Check, WorkspaceAccess } from "../api";
@@ -114,11 +113,9 @@ export function EvidenceRemediationWorkflow({
 
   return (
     <ContentStack as="section" aria-labelledby="remediation-heading">
-      <Divider />
-
       <InlineRow justify="between" vAlign="center">
         <InlineRow>
-          <Heading level={3} id="remediation-heading">{t("remediation.remediation")}</Heading>
+          <Heading level={2} id="remediation-heading">{t("remediation.remediation")}</Heading>
           {isOperator && isRemediationIncomplete && (
             <CoverageText coverage="history_incomplete" />
           )}

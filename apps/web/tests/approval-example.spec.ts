@@ -75,10 +75,10 @@ test("reads the bundled approval outcomes and exact evidence", async ({ page }, 
     await row.getByRole("link").click();
     await page.getByText("Open full record", { exact: true }).click();
 
-    const detail = page.getByRole("article", { name: title, exact: true });
-    await expect(detail.getByText(outcome, { exact: true })).toBeVisible();
-    await expect(detail.getByText(repository, { exact: true })).toBeVisible();
-    const observations = detail.getByRole("region", { name: "Observations", exact: true });
+    await expect(page.getByRole("heading", { name: title, exact: true, level: 1 })).toBeVisible();
+    await expect(page.getByText(outcome, { exact: true })).toBeVisible();
+    await expect(page.getByText(repository, { exact: true })).toBeVisible();
+    const observations = page.getByRole("region", { name: "Observations", exact: true });
     const observation = (label: string) => observations.getByRole("listitem").filter({
       has: page.getByText(label, { exact: true }),
     });

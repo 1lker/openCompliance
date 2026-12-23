@@ -162,6 +162,14 @@ export function sourceNoun(source: CheckSource | null | undefined): SourceNoun {
   return source ? sourceNouns[source.provider] : repositoryNoun;
 }
 
+/** What a check read, as the value of the fact its source's noun names. */
+export function CheckSubject({ check }: { check: Check }) {
+  if (check.selfReported) return <Text>{check.repository}</Text>;
+  return sourceNoun(check.source).identifier
+    ? <MachineText>{check.repository}</MachineText>
+    : <Text>{check.source?.targetName ?? check.repository}</Text>;
+}
+
 /** Says that a check's result no longer counts, and since when its repository is out of scope. */
 export function OutOfScopeResult({ since }: { since: string }) {
   return <Trans ns="controls-frameworks" i18nKey="outOfScopeResult" components={{ date: <DateText value={since} /> }} />;
@@ -191,7 +199,7 @@ export function CheckSourceFacts({
   if (reported) {
     return (
       <>
-        {!omitSubject && <MetadataListItem label={t("subject")}><Text>{check.repository}</Text></MetadataListItem>}
+        {!omitSubject && <MetadataListItem label={t("subject")}><CheckSubject check={check} /></MetadataListItem>}
         <MetadataListItem label={t("source")}>
           <Text>{t("selfReportedThroughTheAPIToken")} <bdi>{reported.tokenName}</bdi></Text>
         </MetadataListItem>
@@ -202,18 +210,17 @@ export function CheckSourceFacts({
     );
   }
   const source = check.source;
-  const noun = sourceNoun(source);
   const location = omitSubject ? null : (
-    <MetadataListItem label={noun.label}>
-      {noun.identifier ? <MachineText>{check.repository}</MachineText> : <Text>{source?.targetName ?? check.repository}</Text>}
-    </MetadataListItem>
+    <MetadataListItem label={sourceNoun(source).label}><CheckSubject check={check} /></MetadataListItem>
   );
   const scopeDecision = check.outOfScope && (
     <>
       <MetadataListItem label={t("outOfScope")}>
         <Text><Trans ns="controls-frameworks" i18nKey="outOfScopeSince" components={{ date: <DateText value={check.outOfScope.since} /> }} /></Text>
       </MetadataListItem>
-      <MetadataListItem label={t("outOfScopeBy")}><Person person={check.outOfScope.decidedBy ?? null} inline /></MetadataListItem>
+      {check.outOfScope.decidedBy && (
+        <MetadataListItem label={t("outOfScopeBy")}><Person person={check.outOfScope.decidedBy} inline /></MetadataListItem>
+      )}
     </>
   );
   if (!source) return <>{location}{scopeDecision}</>;
