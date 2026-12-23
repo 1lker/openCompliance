@@ -91369,7 +91369,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Workspace, owner, reporter, or linked record unavailable in this workspace */
+            /** @description Workspace, reporter, or linked record unavailable in this workspace, or an owner who cannot open incidents */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -91813,7 +91813,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Incident, member, or linked record unavailable in this workspace */
+            /** @description Incident, member, or linked record unavailable in this workspace, or a new owner who cannot open incidents */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -92532,7 +92532,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Incident or owner not found in this workspace */
+            /** @description Incident or owner not found in this workspace, or a new owner who cannot open incidents */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -128045,7 +128045,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Vendor register or owner unavailable in this workspace */
+            /** @description Vendor register or owner unavailable in this workspace, or an owner who cannot open vendors */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -128179,7 +128179,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Workspace or default owner unavailable in this scope */
+            /** @description Workspace or default owner unavailable in this scope, or a default owner who cannot open vendors */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -128266,7 +128266,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Workspace or default owner unavailable in this scope */
+            /** @description Workspace or default owner unavailable in this scope, or a default owner who cannot open vendors */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -128353,7 +128353,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description A vendor or the requested owner is unavailable in this workspace */
+            /** @description A vendor or the requested owner is unavailable in this workspace, or the owner cannot open vendors */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -128885,7 +128885,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Vendor or owner unavailable in this workspace */
+            /** @description Vendor or owner unavailable in this workspace, or a new owner who cannot open vendors */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -129904,7 +129904,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Vendor or owner unavailable in this workspace */
+            /** @description Vendor or owner unavailable in this workspace, or a new owner who cannot open vendors */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -130921,7 +130921,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Owner or Program scope entry unavailable in this scope */
+            /** @description Owner or Program scope entry unavailable in this scope, or an owner who cannot open vulnerabilities */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -131095,7 +131095,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Default owner unavailable in this scope */
+            /** @description Default owner unavailable in this scope, or one who cannot open vulnerabilities */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -131182,7 +131182,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Default owner unavailable in this scope */
+            /** @description Default owner unavailable in this scope, or one who cannot open vulnerabilities */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -131385,7 +131385,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description A vulnerability or the requested owner is unavailable in this scope */
+            /** @description A vulnerability or the requested owner is unavailable in this scope, or the owner cannot open vulnerabilities */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -131534,7 +131534,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Vulnerability, owner, or Program scope entry unavailable in this scope */
+            /** @description Vulnerability, owner, or Program scope entry unavailable in this scope, or a new owner who cannot open vulnerabilities */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -132113,7 +132113,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Vulnerability or owner unavailable in this scope */
+            /** @description Vulnerability or owner unavailable in this scope, or a new owner who cannot open vulnerabilities */
             404: {
                 headers: {
                     [name: string]: unknown;
