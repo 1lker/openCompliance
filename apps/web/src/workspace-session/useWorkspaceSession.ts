@@ -41,6 +41,8 @@ import { useSessionViewAccess } from "./useSessionViewAccess";
 import { accessScope, useWorkspaceNavigation } from "./useWorkspaceNavigation";
 
 const EMPTY_PARAMS: ReadonlySet<string> = new Set();
+/** A screen that asks for a session recheck again within this time is repeating itself, not reporting a new change. */
+const REPEATED_RECHECK_MS = 30_000;
 
 /**
  * Per-view allowlist of list-only search parameters. Any parameter outside this set (including
@@ -517,13 +519,25 @@ export function useWorkspaceSession() {
     }
   }, [clearArrival, clearReviewScope, discardScope, navRevisionRef, refuseView, resetScopeWatermarks]);
 
+  const lastRecheck = useRef<{ key: string; at: number } | undefined>(undefined);
+  /**
+   * Without an error, a reply did not fit the session, so the session is read again: another account may have signed in
+   * in another tab. When the same page asks again at once for the same account, that was not the reason, and the screen
+   * keeps its own failure instead of reading in a loop. Pressing "Recheck access" always reads again.
+   */
   const onAccessChange = useCallback((error?: ApiError) => {
-    if (error) onFailure(error);
-    else {
-      discardScope({ kind: "loading" });
-      setAttempt((value) => value + 1);
+    if (error) {
+      onFailure(error);
+      return;
     }
-  }, [discardScope, onFailure]);
+    const key = JSON.stringify([navRevisionRef.current, accessRef.current && sessionScopeKey(accessRef.current)]);
+    const previous = lastRecheck.current;
+    const isRepeat = previous?.key === key && Date.now() - previous.at < REPEATED_RECHECK_MS;
+    if (isRepeat && window.event?.type !== "click") return;
+    lastRecheck.current = { key, at: Date.now() };
+    discardScope({ kind: "loading" });
+    setAttempt((value) => value + 1);
+  }, [accessRef, discardScope, navRevisionRef, onFailure]);
 
   const searchRef = useRef(search);
   searchRef.current = search;
