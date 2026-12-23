@@ -5,6 +5,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { ListItem } from "@astryxdesign/core/List";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { useState, type Ref } from "react";
+import { linkActionLabel } from "../members/signInLinkText";
 import { memberInSentence, memberLabel } from "../people/personRecord";
 import { DateText } from "../ui/DateText";
 import { Rows } from "../ui/layout";
@@ -24,7 +25,8 @@ function reviewerSupport(reviewer: EngagementReviewer) {
   }
   return [
     reviewer.lead ? translate("lead") : null,
-    reviewer.signedIn ? translate("signedIn") : translate("invitedNotSignedInYet"),
+    reviewer.signedIn ? translate("signedIn")
+      : reviewer.invitationIssued === false ? adminText("members.notSignedIn") : translate("invitedNotSignedInYet"),
   ];
 }
 
@@ -102,7 +104,7 @@ export function EngagementTeamSection({
                   items={[
                     ...(onNewLink && !reviewer.signsInWithProvider ? [
                       {
-                        label: adminText(reviewer.signedIn ? "members.newLink" : "members.resendInvitation"),
+                        label: linkActionLabel({ signedIn: reviewer.signedIn, invitationIssued: reviewer.invitationIssued !== false }),
                         isDisabled: busy,
                         onClick: () => onNewLink(reviewer),
                       },

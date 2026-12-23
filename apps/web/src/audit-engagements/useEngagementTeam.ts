@@ -105,8 +105,9 @@ export function useEngagementTeam({ access, engagementId, onChanged, onAuthFailu
       throw failure;
     }), "");
     setError("");
+    if (change) onChanged();
     return change ?? (refused ? { refused } : undefined);
-  }, [access, run]);
+  }, [access, onChanged, run]);
 
   const clearError = useCallback(() => setError(""), []);
 
