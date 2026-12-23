@@ -434,8 +434,17 @@ fn in_team(host: &Host, team_id: Option<u64>) -> bool {
 }
 
 /// Host IDs that a more recently seen record of the same machine replaces. Records are matched by
-/// real serial number within the team; the most recently seen wins, then the higher ID.
-fn superseded_ids(hosts: &BTreeMap<u64, &Host>, team_id: Option<u64>) -> BTreeSet<u64> {
+/// real serial number within the team; the most recently seen wins, then the higher ID. A
+/// last-seen time in the future never wins over a known one.
+fn superseded_ids(
+    hosts: &BTreeMap<u64, &Host>,
+    team_id: Option<u64>,
+    observed_at: DateTime<Utc>,
+) -> BTreeSet<u64> {
+    let known_seen = |host: &Host| {
+        host.seen_time
+            .filter(|seen| !device_roster::is_future_contact(*seen, observed_at))
+    };
     let mut newest: BTreeMap<String, &Host> = BTreeMap::new();
     let mut superseded = BTreeSet::new();
     for host in hosts.values() {
@@ -446,7 +455,7 @@ fn superseded_ids(hosts: &BTreeMap<u64, &Host>, team_id: Option<u64>) -> BTreeSe
             continue;
         };
         match newest.get(&serial) {
-            Some(kept) if (kept.seen_time, kept.id) > (host.seen_time, host.id) => {
+            Some(kept) if (known_seen(kept), kept.id) > (known_seen(host), host.id) => {
                 superseded.insert(host.id);
             }
             Some(kept) => {
@@ -608,7 +617,7 @@ pub fn assess(inputs: &Inputs) -> EncryptionAssessment {
     let mut coverage = coverage(inputs);
     let excluded_platforms = normalize_platforms(inputs.parameters.excluded_platforms.clone());
     let hosts_by_id = latest_hosts_by_id(&inputs.hosts);
-    let superseded = superseded_ids(&hosts_by_id, inputs.team_id);
+    let superseded = superseded_ids(&hosts_by_id, inputs.team_id, inputs.observed_at);
 
     let mut hosts: Vec<HostResult> = hosts_by_id
         .values()
@@ -789,7 +798,7 @@ impl EncryptionJudged {
     fn of(inputs: &Inputs) -> Option<Self> {
         let excluded_platforms = normalize_platforms(inputs.parameters.excluded_platforms.clone());
         let hosts_by_id = latest_hosts_by_id(&inputs.hosts);
-        let superseded = superseded_ids(&hosts_by_id, inputs.team_id);
+        let superseded = superseded_ids(&hosts_by_id, inputs.team_id, inputs.observed_at);
         let mut judged = Self {
             excluded_platforms,
             ..Self::default()
@@ -1112,7 +1121,7 @@ pub fn device_roster(inputs: &Inputs) -> device_roster::Roster {
         };
     }
     let latest = latest_hosts_by_id(&inputs.hosts);
-    let superseded = superseded_ids(&latest, inputs.team_id);
+    let superseded = superseded_ids(&latest, inputs.team_id, inputs.observed_at);
     let devices = latest
         .into_values()
         .filter(|host| in_team(host, inputs.team_id) && !superseded.contains(&host.id))
@@ -1143,7 +1152,7 @@ pub fn device_roster(inputs: &Inputs) -> device_roster::Roster {
 pub fn device_postures(inputs: &Inputs) -> Vec<device_roster::DevicePosture> {
     let excluded_platforms = normalize_platforms(inputs.parameters.excluded_platforms.clone());
     let hosts_by_id = latest_hosts_by_id(&inputs.hosts);
-    let superseded = superseded_ids(&hosts_by_id, inputs.team_id);
+    let superseded = superseded_ids(&hosts_by_id, inputs.team_id, inputs.observed_at);
     hosts_by_id
         .values()
         .map(|host| device_roster::DevicePosture {

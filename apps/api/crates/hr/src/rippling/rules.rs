@@ -744,7 +744,7 @@ fn device_detail(device: &DeviceResult) -> String {
         Standing::NotEncrypted => "Disk not encrypted.",
         Standing::EncryptionUnknown => "Rippling reports no encryption state, so it is undecided.",
         Standing::SyncStale => {
-            "The last device management sync is older than the window, so it is undecided."
+            "The last device management sync is missing, older than the window, or dated in the future, so it is undecided."
         }
         Standing::ManagementUnknown => {
             "Rippling does not say whether the device is managed, so it is undecided."
