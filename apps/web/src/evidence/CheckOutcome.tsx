@@ -39,15 +39,15 @@ export function CheckOutcome({ check, access }: { check: Check; access?: Workspa
   const wholeFinding = found ? undefined : counted && [asSentence(counted.sentence), more].filter(Boolean).join(" ");
 
   const finding = check.status === "failed" ? openingFinding(check) : undefined;
-  const isImported = isImportedCheck(check);
-  const observed = isImported ? finding?.text : undefined;
+  const observed = !check.finding && finding?.from === "observation" ? finding.text : undefined;
   // The parts that did not pass, unless the sentence names each of them.
   const unnamed = !observed && finding?.observations.some((label) => !found?.includes(label)) ? finding.observations : [];
   const { text: summary, hadRule } = summaryBesideRule(check);
   const hidesSummary = !summary || summary === reason || summary === check.title;
-  // Under a failure, a summary that is not the finding says what should be true, so its label tells the two apart.
-  const isFinding = !check.finding && summary === finding?.text;
-  const isLabelled = !hadRule && !isFinding && (isImported || check.status === "failed");
+  // Unless the check passed, a summary that is not the finding says what should be true, so a label tells the two apart.
+  const isFinding = !check.finding && finding?.from === "summary" && summary === finding.text;
+  const besideRule = hadRule && !isImportedCheck(check);
+  const isLabelled = check.status !== "passed" && !besideRule && !isFinding;
   const showsSummary = !hidesSummary && !isLabelled;
   const hasFindings = Boolean(check.outOfScope || wholeFinding || observed || (found && gap) || unnamed.length > 0 || showsSummary);
 

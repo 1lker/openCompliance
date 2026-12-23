@@ -73,18 +73,34 @@ export function summaryBesideRule(check: Pick<Check, "description" | "rule">): {
   return { text, hadRule: false };
 }
 
+/** Connectors whose failed checks are summarised by what the run found, not by what the test looks at. */
+const FINDING_PROVIDERS: ReadonlySet<string> = new Set(["email_domain", "entra", "okta"]);
+
+/** Single rules of other connectors that do the same, by the start of their check IDs. */
+const FINDING_CHECK_IDS = ["github-approval-", "slack-owner-admin-count-"];
+
+/** Okta's administrator rule names who it looked at, so it is left out of its connector's rules. */
+const OKTA_ADMIN_MFA_CHECK_ID = "okta-admin-mfa-";
+
 /**
- * What a failed check found, for the sentence that opens its page. The summary counts only when it can state a finding:
- * one that quotes the rule, or that describes an imported test, says what should be true and would read as a pass.
+ * Whether a failed check's summary is known to state its finding. Most connectors describe the test there, which reads
+ * as a pass under a failure, so a source counts only when it is named here. One that quotes the rule never does.
  */
-export function openingFinding(check: Check): Finding | undefined {
+function summaryStatesFinding(check: Check): boolean {
   const rule = check.rule?.trim();
-  const statesTest = isImportedCheck(check) || (!!rule && check.description?.includes(rule));
-  return failingFinding(statesTest ? { ...check, description: "" } : check);
+  if (isImportedCheck(check) || (rule && check.description?.includes(rule))) return false;
+  if (check.id.startsWith(OKTA_ADMIN_MFA_CHECK_ID)) return false;
+  return FINDING_CHECK_IDS.some((prefix) => check.id.startsWith(prefix))
+    || (check.source != null && FINDING_PROVIDERS.has(check.source.provider));
 }
 
-/** What a failed check found: the finding in words, and the observations it was read from (none for a summary). */
-export type Finding = { text: string; observations: string[] };
+/** What a failed check found, for its own page: its summary counts only when its source writes a finding there. */
+export function openingFinding(check: Check): Finding | undefined {
+  return failingFinding(summaryStatesFinding(check) ? check : { ...check, description: "" });
+}
+
+/** What a failed check found: the finding in words, where it was read, and those observations (none for a summary). */
+export type Finding = { text: string; from: "parts" | "summary" | "observation"; observations: string[] };
 
 /**
  * What a failed check found, from the check itself: the parts that did not pass, the check's own summary when it
@@ -100,12 +116,13 @@ export function failingFinding(check: Pick<Check, "title" | "description" | "rul
   if (failing.length > 0) {
     return {
       text: failing.map(({ observation, part }) => `${observation.label}: ${part.text.trim()}`).join(" "),
+      from: "parts",
       observations: failing.map(({ observation }) => observation.label),
     };
   }
   const description = check.description?.trim() ?? "";
-  if (description && !restatesTest(check)) return { text: description, observations: [] };
+  if (description && !restatesTest(check)) return { text: description, from: "summary", observations: [] };
   const only = check.observations.length === 1 ? check.observations[0]! : undefined;
   const text = only ? partOf(only.detail).text.trim() : "";
-  return only && text ? { text, observations: [only.label] } : undefined;
+  return only && text ? { text, from: "observation", observations: [only.label] } : undefined;
 }
