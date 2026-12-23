@@ -5,6 +5,7 @@ import { ProgressBar } from "@astryxdesign/core/ProgressBar";
 import { useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
+import { isScopeFailure } from "../framework-packs/useFrameworkPacks";
 import { trainingsQuery } from "../people-register/queries";
 import { peopleHref } from "../people-register/route";
 import { workspaceHref } from "../routes/paths";
@@ -45,7 +46,8 @@ function usePeopleStep(access: WorkspaceAccess, key: "policies_acknowledged" | "
   const isListed = byStage || (counted?.state === "to_do" && phase !== undefined && phaseSteps(phase).includes(key));
   return {
     step: counted,
-    isInChecklist: Boolean(counted) && !checklist.isError && !checklist.data?.complete && isListed,
+    // A failed refresh keeps the checklist's last figures on the page; only a refused read takes them away.
+    isInChecklist: Boolean(counted) && !isScopeFailure(checklist.error) && !checklist.data?.complete && isListed,
   };
 }
 
