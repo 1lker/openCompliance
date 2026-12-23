@@ -6,7 +6,6 @@ import type { ReactNode } from "react";
 import { testHref } from "../test-catalog/display";
 import { DateText } from "../ui/DateText";
 import { PageFailure, SettingCode } from "../ui/layout";
-import { views } from "../workspace-nav";
 import {
   ANTIMALWARE_RULE_ID,
   FILEVAULT_RULE_ID,
@@ -154,21 +153,8 @@ export default function JamfProNotice({ connection, dataFailure }: {
     }
   }
 
-  if (connection.disconnected) {
-    return (
-      <Banner
-        status="warning"
-        role="status"
-        title={t("providers.jamfPro.jamfProIsDisconnected2")}
-        description={(
-          <>
-            {t("providers.jamfPro.scheduledRunsAreStoppedAndEarlierResultsStay3")}{" "}
-            <TextLink href={views.connectors.href}>{views.connectors.label}</TextLink> {t("providers.common.toRunTheChecksAgain")}
-          </>
-        )}
-      />
-    );
-  }
+  // The page's opening sentence says that nothing is read any more.
+  if (connection.disconnected) return null;
 
   const run = connection.latestRun;
   const diagnostic = connection.healthReason?.trim() || null;

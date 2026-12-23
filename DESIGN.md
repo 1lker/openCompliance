@@ -11,6 +11,7 @@ Answer one question: **what will the person decide here?** The order of the sect
 | Kind of screen | Model |
 | --- | --- |
 | A record: a control, review, risk, vendor, policy, incident | [Record of a review](docs/design/models/record-review.webp) · [Record of a control](docs/design/models/record-control.webp) |
+| One connector | [Connector](docs/design/models/connector.webp) |
 | A list of records | [List](docs/design/models/list.webp) |
 | A screen where many small decisions are made | [Work screen](docs/design/models/work.webp) |
 | Home | The app itself, described in [pattern 4](docs/design/reference/patterns.md#4-work-queue-and-needs-attention) |
@@ -35,6 +36,7 @@ With the models the owner approved exactly these removals, each in the pull requ
 - **Finished access review:** the tabs become sections of the page. **Open review:** the disabled `Export` button goes.
 - **Controls list:** the status chip in a row, `Current` included, gives way to a mark and words; four filter buttons become one `Filters`.
 - **Deciding about accounts:** the `To decide` chip gives way to the three buttons, and keeping a flagged or high-access account asks for a reason.
+- **Connector pages (23 Dec):** the tests table gives way to groups by result, so a row no longer repeats its result; the banners "is disconnected" and "could not be read in full" become the opening sentence. **List of connectors:** the healthy group is named `Working`; the `Connected` chip stays.
 
 The prototype left some things out that the real screens keep: selection boxes, the row menu, the side preview, comment counts, the copy-link button, an account's groups, and when each system was read.
 

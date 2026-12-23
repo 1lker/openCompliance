@@ -35,7 +35,6 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { renderOverlayError, shouldCloseRenderOverlay } from "./actionResult";
 import { ConnectRenderDrawer } from "./ConnectRenderDrawer";
-import { RenderTestsTable } from "./RenderTestsTable";
 import { buildTestRows, PLAN_LABELS, RUN_FAILURES, type RenderNoticeFailure } from "./rules";
 import type { RenderConnection as Connection, RenderConnectRequest } from "./transport";
 import { useRenderConnection } from "./useRenderConnection";
@@ -67,16 +66,8 @@ function PageNotice({
       />
     );
   }
-  if (connection.disconnected) {
-    return (
-      <Banner
-        status="warning"
-        role="status"
-        title={t("providers.render.renderIsDisconnected")}
-        description={t("providers.render.scheduledRunsAreStoppedAndEarlierResultsStay9")}
-      />
-    );
-  }
+  // The page's opening sentence says that nothing is read any more.
+  if (connection.disconnected) return null;
   if (verifyFailed) {
     return (
       <Banner
@@ -354,18 +345,8 @@ export default function RenderConnection({ access }: {
     </>
   );
 
-  const testsDescription = !isConnected && latestRun === null
-    ? t("providers.render.connectARenderWorkspaceToRunAutomatedSecurity")
-    : latestRun === null
-      ? running
-        ? t("providers.common.theFirstRunIsInProgressResultsAppear")
-        : scheduleOn
-          ? t("providers.render.noResultYetTheFirstScheduledRunRecords4")
-          : t("providers.render.noResultYetRunNowOrEnableThe5")
-      : running
-        ? t("providers.render.aRunIsInProgressResultsUpdateHere")
-        : t("providers.render.theLatestResultForEachRenderTestOpen");
-
+  // A connector nobody connected has nothing to tell: it says how to start.
+  const hasResults = Boolean(isConnected) || latestRun !== null;
   return (
     <ConnectorScreen
       provider="render"
@@ -374,13 +355,13 @@ export default function RenderConnection({ access }: {
       notice={notice}
       facts={facts}
       overlays={overlays}
+      results={hasResults ? {
+        rows: testRows.map((row) => ({ ...row, result: row.outcome, checkedAt: row.checkId ? latestRun?.finishedAt ?? null : null })),
+        connection: { disconnected: !isConnected, running, nextRunAt: connection.nextRunAt, latestRun },
+      } : undefined}
     >
-      <ConnectorTestsRegion isDescriptionShown
-        running={running}
-        meta={t("providers.common.tests2", { v0: connectorCount(testRows.length) })}
-        description={testsDescription}
-      >
-        {!isConnected && latestRun === null ? (
+      {!hasResults && (
+        <ConnectorTestsRegion>
           <EmptyState
             variant="first-use"
             placement="region"
@@ -388,14 +369,8 @@ export default function RenderConnection({ access }: {
           >
             {disconnected ? t("providers.render.reconnectRender") : t("providers.render.connectRender")}
           </EmptyState>
-        ) : (
-          <RenderTestsTable
-            rows={testRows}
-            finishedAt={latestRun?.finishedAt ?? null}
-            running={running}
-          />
-        )}
-      </ConnectorTestsRegion>
+        </ConnectorTestsRegion>
+      )}
 
       <Region
         title={t("providers.common.access")}

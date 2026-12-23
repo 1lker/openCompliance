@@ -1,5 +1,6 @@
 use super::*;
 use crate::control_register::policies::CONTENT_MAX;
+use crate::processing_activities::approvals::{self, ApprovalKind};
 
 fn required(value: &Option<String>) -> Result<&str, AppError> {
     value
@@ -9,8 +10,15 @@ fn required(value: &Option<String>) -> Result<&str, AppError> {
 }
 
 impl AssessmentFields {
+    /// In review with a named approver: the version waits for that person.
+    fn waits(&self) -> bool {
+        self.status == Workflow::InReview && self.approver_id.is_some()
+    }
+
     fn normalize_and_validate(&mut self, kind: Kind) -> Result<(), AppError> {
         let signed = self.status == Workflow::Approved;
+        // What waits for its approver must be complete: they approve it as it is.
+        let complete = signed || self.waits();
         let limit = if kind == Kind::Transfer {
             TEXT_MAX
         } else {
@@ -38,17 +46,18 @@ impl AssessmentFields {
         {
             *value = text(value, limit)?;
         }
-        if signed {
+        let today = Utc::now().date_naive();
+        if complete {
             required(&self.approver_id)?;
             required(&self.residual_risk)?;
-            if self.approval_date.is_none()
-                || self.review_date.is_none()
-                || self.approval_date > self.review_date
-                || self.approval_date > Some(Utc::now().date_naive())
+            if self.review_date.is_none()
+                || self.approval_date.unwrap_or(today) > today
+                || self.approval_date.or(Some(today)) > self.review_date
             {
                 return Err(invalid());
             }
-        } else if self.approval_date.is_some() || self.single_operator {
+        }
+        if signed != self.approval_date.is_some() || (!signed && self.single_operator) {
             return Err(invalid());
         }
         match kind {
@@ -84,7 +93,7 @@ impl AssessmentFields {
                     harm.harm = text(&harm.harm, TEXT_MAX)?;
                     harm.measures = text(&harm.measures, TEXT_MAX)?;
                 }
-                if signed {
+                if complete {
                     required(&self.purposes)?;
                     required(&self.necessity)?;
                     required(&self.measures)?;
@@ -116,7 +125,7 @@ impl AssessmentFields {
                 {
                     return Err(invalid());
                 }
-                if signed {
+                if complete {
                     for v in [
                         &self.exporter,
                         &self.importer,
@@ -219,12 +228,18 @@ pub(super) async fn append(
     )?;
     store::require_risks(db, w, &risks).await?;
     let signed = f.status == Workflow::Approved;
+    let waits = f.waits();
     if let Some(a) = &f.approver_id {
-        access::require_admitted_member(db, w, a, &DPIA_APPROVERS).await?;
+        if waits {
+            approvals::require_other_approver(db, m, a).await?;
+        } else {
+            access::require_admitted_member(db, w, a, &DPIA_APPROVERS).await?;
+        }
+        // Only a sole approver signs here. Everybody else names a person who approves it themselves.
         if signed
-            && (f.single_operator != (a == &m.member_id)
-                || (f.single_operator
-                    && store::has_other_active_dpia_approver(db, w, &m.member_id).await?))
+            && (!f.single_operator
+                || a != &m.member_id
+                || store::has_other_active_dpia_approver(db, w, &m.member_id).await?)
         {
             return Err(forbidden(ErrorCode::IndependentApproverRequired));
         }
@@ -242,12 +257,12 @@ pub(super) async fn append(
         if revision.is_none() || revision != input.vendor_revision {
             return Err(conflict(ErrorCode::RevisionChanged));
         }
-        return sqlx::query_scalar(
+        let id = sqlx::query_scalar(
             "INSERT INTO vendor_transfer_assessments
             (workspace_id,vendor_id,vendor_revision,activity_id,previous_id,destination,description,
               mechanism,risks,safeguards,residual_risk,decision,recorded_by_member_id,request_id,
-              request_digest,assessment)
-            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id",
+              request_digest,assessment,awaiting_approval)
+            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING id",
         )
         .bind(w)
         .bind(v)
@@ -265,9 +280,14 @@ pub(super) async fn append(
         .bind(&input.request_id)
         .bind(digest.as_slice())
         .bind(sqlx::types::Json(f))
-        .fetch_one(db)
+        .bind(waits)
+        .fetch_one(&mut *db)
         .await
-        .map_err(errors::database_input);
+        .map_err(errors::database_input)?;
+        if let Some(approver) = f.approver_id.as_deref().filter(|_| waits) {
+            approvals::ask(db, m, ApprovalKind::Transfer, id, v, approver).await?;
+        }
+        return Ok(id);
     }
     let current = sqlx::query_as::<_, (i64, i32)>(
         "SELECT id, version FROM processing_activity_dpias
@@ -288,26 +308,17 @@ pub(super) async fn append(
         .map_or(0, |r| r.1)
         .checked_add(1)
         .ok_or_else(|| conflict(ErrorCode::RevisionLimitReached))?;
-    let screening = sqlx::query_scalar::<_, Option<i64>>(
-        "SELECT CASE WHEN outcome='required' THEN id END FROM processing_activity_dpia_screenings
-          WHERE workspace_id=$1 AND activity_id=$2 ORDER BY id DESC LIMIT 1",
-    )
-    .bind(w)
-    .bind(primary)
-    .fetch_optional(&mut *db)
-    .await
-    .map_err(errors::database_unavailable)?
-    .flatten();
-    if signed && screening.is_none() {
+    let screening = store::latest_required_screening(db, w, primary).await?;
+    if (signed || waits) && screening.is_none() {
         return Err(conflict(ErrorCode::DpiaNotRequired));
     }
     let id = sqlx::query_scalar::<_, i64>(
         "INSERT INTO processing_activity_dpias
         (workspace_id,activity_id,version,screening_id,description,necessity_and_proportionality,
           measures,dpo_advice,decision,approver_member_id,single_operator,recorded_by_member_id,
-          request_id,request_digest,residual_risk,assessment,decided_at)
+          request_id,request_digest,residual_risk,assessment,awaiting_approval,decided_at)
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::text::dpia_decision,$10,$11,$12,$13,$14,$15,$16,
-          $17::date::timestamp AT TIME ZONE 'UTC') RETURNING id",
+          $17,$18::date::timestamp AT TIME ZONE 'UTC') RETURNING id",
     )
     .bind(w)
     .bind(primary)
@@ -329,6 +340,7 @@ pub(super) async fn append(
     .bind(digest.as_slice())
     .bind(&f.residual_risk)
     .bind(sqlx::types::Json(f))
+    .bind(waits)
     .bind(f.approval_date)
     .fetch_one(&mut *db)
     .await
@@ -360,6 +372,9 @@ pub(super) async fn append(
             Some(&primary.to_string()),
         )
         .await?;
+    }
+    if let Some(approver) = f.approver_id.as_deref().filter(|_| waits) {
+        approvals::ask(db, m, ApprovalKind::Dpia, id, primary, approver).await?;
     }
     Ok(id)
 }

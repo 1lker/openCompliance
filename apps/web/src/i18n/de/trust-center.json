@@ -335,6 +335,7 @@
     "list": "Dokumente im Trust Center"
   },
   "ready": {
+    "publish": "Trust Center veröffentlichen",
     "summary": "Eine Zusammenfassung unter der Überschrift",
     "addSummary": "Zusammenfassung hinzufügen",
     "document": "Ein veröffentlichtes Dokument",

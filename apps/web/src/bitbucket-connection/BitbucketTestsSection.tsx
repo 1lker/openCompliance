@@ -1,10 +1,8 @@
-import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
-import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
 import { connectorText } from "../connectors/connectorText";
-import { useTranslation } from "react-i18next";
 import { isCheckStatus } from "../api";
 import { type CheckResult } from "../ui/status/CheckResultBadge";
 import { BITBUCKET_RULES, type BitbucketRunSummary, type BitbucketTestResult } from "./transport";
+import type { ConnectorTestRow } from "../connectors/ConnectorTestsTable";
 
 type TestRow = {
   ruleId: string;
@@ -67,43 +65,11 @@ function targetSummary(checks: BitbucketTestResult[]): string | null {
   return parts.join(" · ");
 }
 
-/**
- * Lists all nine Bitbucket Cloud compliance rules with their latest outcomes from the most recent
- * collection run, linking each test to the test catalog and individual checks to the evidence view.
- */
-export function BitbucketTestsSection({
-  latestRun,
-  connected,
-  scheduleEnabled,
-}: {
-  latestRun: BitbucketRunSummary | null;
-  connected: boolean;
-  scheduleEnabled: boolean;
-}) {
-  const { t } = useTranslation("evidence-connectors");
-  const rows = buildRows(latestRun);
-
-  const description = !connected
-    ? t("providers.bitbucket.theNineTestsBitbucketCloudRunsOnceA")
-    : latestRun === null
-      ? scheduleEnabled
-        ? t("providers.bitbucket.noResultYetTheFirstScheduledRunRecords2")
-        : t("providers.bitbucket.noResultYetRunNowOrEnableThe2")
-      : t("providers.bitbucket.latestResultsFromTheMostRecentBitbucketCloud");
-
-  return (
-    <ConnectorTestsRegion isDescriptionShown description={description}>
-      <ConnectorTestsTable
-        label={t("providers.bitbucket.bitbucketCloudTests")}
-        labels={{ openCheck: t("providers.common.openCheck2") }}
-        running={false}
-        checkAction="always"
-        rows={rows.map(({ ruleId, title, outcome, checks, checkedAt }) => ({
-          ruleId, title, result: outcome, checkedAt,
-          checkId: checks.length === 1 ? checks[0]!.checkId : null,
-          summary: targetSummary(checks),
-        }))}
-      />
-    </ConnectorTestsRegion>
-  );
+/** All nine Bitbucket Cloud tests with their outcomes from the most recent run, the worst target of each. */
+export function bitbucketTestRows(latestRun: BitbucketRunSummary | null): ConnectorTestRow[] {
+  return buildRows(latestRun).map(({ ruleId, title, outcome, checks, checkedAt }) => ({
+    ruleId, title, result: outcome, checkedAt,
+    checkId: checks.length === 1 ? checks[0]!.checkId : null,
+    summary: targetSummary(checks),
+  }));
 }

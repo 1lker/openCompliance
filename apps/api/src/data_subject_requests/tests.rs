@@ -507,6 +507,12 @@ async fn privacy_capability_and_role_boundaries_redact_non_privacy_operators_and
         }
     }
 
+    sqlx::query("UPDATE workspaces SET trust_center_open_by_default = true WHERE id = $1")
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+
     // Public web intake cannot pick an owner or mark an identity verified. A retry creates
     // one pending request, and only the privacy holder can see what the visitor typed.
     let public = format!("/api/public/trust-center/{workspace}/privacy-requests");

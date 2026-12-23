@@ -156,6 +156,7 @@ define_openapi! {
         processing_activities::assessments::save,
         processing_activities::assessments::options,
         processing_activities::assessments::select,
+        processing_activities::approvals::approve,
         processing_activities::routes::list,
         processing_activities::routes::create,
         processing_activities::routes::detail,

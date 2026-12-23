@@ -342,6 +342,7 @@
     "list": "Documentos del Centro de confianza"
   },
   "ready": {
+    "publish": "Publicar el Trust Center",
     "summary": "Un resumen bajo el encabezado",
     "addSummary": "Añadir resumen",
     "document": "Un documento publicado",

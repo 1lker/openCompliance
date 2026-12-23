@@ -39,7 +39,6 @@ import {
 } from "./BitbucketEmergencySection";
 import { BitbucketManualEvidenceSection, ManualEvidenceDrawer } from "./BitbucketManualEvidenceSection";
 import { BitbucketRepositoriesSection, RepositoryDecisionDrawer } from "./BitbucketRepositoriesSection";
-import { BitbucketTestsSection } from "./BitbucketTestsSection";
 import { ConnectWorkspaceDrawer } from "./ConnectWorkspaceDrawer";
 import {
   RUN_FAILURES,
@@ -58,6 +57,8 @@ import {
   type BitbucketRetrospectiveApprovalRequest,
 } from "./transport";
 import { useBitbucketConnection } from "./useBitbucketConnection";
+import { ConnectorTestGroups } from "../connectors/ConnectorResults";
+import { bitbucketTestRows } from "./BitbucketTestsSection";
 
 function PageNotice({
   view,
@@ -77,16 +78,8 @@ function PageNotice({
       />
     );
   }
-  if (view.connection && !view.connection.connected) {
-    return (
-      <Banner
-        status="warning"
-        role="status"
-        title={t("providers.bitbucket.bitbucketCloudIsDisconnected2")}
-        description={t("providers.bitbucket.scheduledRunsAreStoppedAndTheStoredToken")}
-      />
-    );
-  }
+  // The page's opening sentence says that nothing is read any more.
+  if (view.connection && !view.connection.connected) return null;
   if (view.latestRun?.failure) {
     const failure = RUN_FAILURES[view.latestRun.failure];
     return <Banner status="error" role="alert" title={failure.title} description={failure.description} />;
@@ -487,6 +480,8 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
     </>
   );
 
+  const testRows = bitbucketTestRows(view.latestRun);
+  const hasResults = details !== null || view.latestRun !== null;
   return (
     <ConnectorScreen
       provider="bitbucket"
@@ -495,6 +490,10 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
       notice={<PageNotice view={view} refreshFailure={refreshFailure} />}
       facts={facts}
       overlays={overlays}
+      results={hasResults ? {
+        rows: testRows,
+        connection: { disconnected: !isConnected, running: runMutation.isPending, nextRunAt: details?.nextDueAt ?? null, latestRun: view.latestRun },
+      } : undefined}
     >
       {!details && (
         <Region
@@ -515,11 +514,7 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
         </Region>
       )}
 
-      <BitbucketTestsSection
-        latestRun={view.latestRun}
-        connected={isConnected}
-        scheduleEnabled={scheduleOn}
-      />
+      {!hasResults && <ConnectorTestGroups rows={testRows} />}
 
       {(details !== null || view.repositories.length > 0) && (
         <BitbucketRepositoriesSection

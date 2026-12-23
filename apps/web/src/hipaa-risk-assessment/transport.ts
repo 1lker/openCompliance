@@ -317,10 +317,12 @@ export async function answerSafeguard(
   access: WorkspaceAccess,
   id: string,
   safeguardId: string,
+  /** The answer this one replaces, or undefined for the first: the server refuses to replace a newer one. */
+  read: SafeguardAnswer | undefined,
   input: { status: SafeguardStatus; note: string },
   signal: AbortSignal,
 ): Promise<SafeguardAnswer> {
-  const { payload } = await write(`${assessmentPath(id)}/safeguards/${encodeURIComponent(safeguardId)}`, access, "PUT", input satisfies Schemas["AnswerHipaaSafeguard"], signal);
+  const { payload } = await write(`${assessmentPath(id)}/safeguards/${encodeURIComponent(safeguardId)}`, access, "PUT", { ...input, expectedUpdatedAt: read?.answeredAt ?? null } satisfies Schemas["AnswerHipaaSafeguard"], signal);
   if (!isSafeguardAnswer(payload) || payload.safeguardId !== safeguardId) throw new Error("Invalid safeguard answer");
   return payload;
 }
@@ -329,10 +331,12 @@ export async function rateThreat(
   access: WorkspaceAccess,
   id: string,
   threatKey: string,
+  /** The rating this one replaces, or undefined for the first: the server refuses to replace a newer one. */
+  read: ThreatRating | undefined,
   input: ThreatRatingInput,
   signal: AbortSignal,
 ): Promise<ThreatRating> {
-  const { payload } = await write(`${assessmentPath(id)}/threats/${encodeURIComponent(threatKey)}`, access, "PUT", input satisfies Schemas["RateHipaaThreat"], signal);
+  const { payload } = await write(`${assessmentPath(id)}/threats/${encodeURIComponent(threatKey)}`, access, "PUT", { ...input, expectedUpdatedAt: read?.ratedAt ?? null } satisfies Schemas["RateHipaaThreat"], signal);
   if (!isThreatRating(payload) || payload.threatKey !== threatKey) throw new Error("Invalid threat rating");
   return payload;
 }

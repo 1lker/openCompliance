@@ -444,7 +444,7 @@ function WorkspacePage({
     return () => setSlotClaims((claims) => ({ ...claims, [name]: claims[name] - 1 }));
   }, []);
   const isConnector = type === "connection" && mark?.kind === "connector";
-  const propertiesPlacement = isConnector && !narrow ? "strip" : "peek";
+  const propertiesPlacement = isConnector && !narrow && !plainFacts ? "strip" : "peek";
   const slots = useMemo<PageSlotsValue>(
     () => ({ claim: claimSlot, propertiesPlacement, targets: { status: statusSlot, notice: noticeSlot, facts: factsSlot } }),
     [claimSlot, propertiesPlacement, statusSlot, noticeSlot, factsSlot],

@@ -23,7 +23,6 @@ import { NO_SCREEN_ACTIONS, readScreenActions } from "../commandActions";
 import type { NavIcon } from "../../workspace-nav";
 import { goShortcut, shortcuts } from "../shortcuts";
 import "../shell.css";
-import { RecordPanelContext } from "./RecordNavigation";
 import { TopBarBackSlotContext, TopBarTrailSlotContext } from "./TopBarTrail";
 import { AppSidebar, DockModeContext, SidebarTriggerGlyph } from "./AppSidebar";
 
@@ -301,12 +300,10 @@ export function WorkspaceShellFrame({
   const homeHref = (primaryItems?.find((item) => item.key === "overview") ?? primaryItems?.[0] ?? publicLinks?.[0])?.href;
   const crumbHref = pinnedFooterNav?.isSelected ? pinnedFooterNav.href : selectedGroup?.items[0]?.href;
 
-  const [recordPanel, setRecordPanel] = useState<HTMLDivElement | null>(null);
   const [trailSlot, setTrailSlot] = useState<HTMLDivElement | null>(null);
   const [backSlot, setBackSlot] = useState<HTMLDivElement | null>(null);
   const sideNav = (
     <AppSidebar
-      recordTarget={isCompact ? undefined : setRecordPanel}
       navGroups={navGroups}
       publicLinks={publicLinks}
       inbox={inbox}
@@ -399,7 +396,7 @@ export function WorkspaceShellFrame({
         <div className="oc-inset-body">
           <TopBarBackSlotContext value={backSlot}>
             <TopBarTrailSlotContext value={trailSlot}>
-              <RecordPanelContext value={recordPanel}>{children}</RecordPanelContext>
+              {children}
             </TopBarTrailSlotContext>
           </TopBarBackSlotContext>
         </div>
