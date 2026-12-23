@@ -1,6 +1,6 @@
 import { site } from "../site.config.mjs";
 import { detail, faq, icon, markup, raw } from "./html.mjs";
-import { absolute, breadcrumbSchema, ctaBand } from "./layout.mjs";
+import { absolute, breadcrumbSchema, ctaBand, faqSchema, organization } from "./layout.mjs";
 
 const months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 function longDate(iso) {
@@ -81,7 +81,7 @@ ${ctaBand()}`;
         inLanguage: "en",
         image: `${site.url}/og.png`,
         author: { "@type": "Organization", name: "Open Compliance contributors", url: site.repo },
-        publisher: { "@type": "Organization", name: "Open Compliance", url: site.url, logo: { "@type": "ImageObject", url: `${site.url}/apple-touch-icon.png` } },
+        publisher: organization,
         about: eyebrow,
       },
       breadcrumbSchema([
@@ -89,6 +89,7 @@ ${ctaBand()}`;
         ["Frameworks", "/frameworks"],
         [eyebrow, path],
       ]),
+      ...(questions ? [faqSchema(questions)] : []),
     ],
   };
 }
