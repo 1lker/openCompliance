@@ -16597,6 +16597,22 @@ export interface components {
          */
         AccessReviewSource: "workspace_members" | "pasted_list" | "connected" | "csv";
         /**
+         * @description Why a review was not started. A refused account list also says what is wrong and in which row of
+         *     the file, counted as a spreadsheet counts it, with the column names in row 1.
+         */
+        AccessReviewStartRefused: {
+            account?: string | null;
+            column?: string | null;
+            error: components["schemas"]["ErrorCode"];
+            field?: components["schemas"]["AccountFileField"] | null;
+            /** Format: int64 */
+            firstRow?: number | null;
+            limit?: number | null;
+            problem?: components["schemas"]["AccountFileProblem"] | null;
+            /** Format: int64 */
+            row?: number | null;
+        };
+        /**
          * @description Whether a review is still being worked on or signed off.
          * @enum {string}
          */
@@ -16612,6 +16628,16 @@ export interface components {
             providers: string[];
             systems: components["schemas"]["AccountSource"][];
         };
+        /**
+         * @description The field a problem is about.
+         * @enum {string}
+         */
+        AccountFileField: "account" | "name" | "role";
+        /**
+         * @description Why an uploaded account list was refused.
+         * @enum {string}
+         */
+        AccountFileProblem: "not_utf8" | "no_account_column" | "repeated_column" | "no_accounts" | "unclosed_quote" | "column_count" | "account_missing" | "too_long" | "not_one_line" | "repeated_account";
         /** @description A member's own sign-in methods, for their account page. */
         AccountSignIn: {
             access: components["schemas"]["Member"];
@@ -46714,6 +46740,11 @@ export interface components {
         StartAccessReview: {
             /** @description The pasted list; required for a pasted list, absent otherwise. */
             accounts?: components["schemas"]["PastedAccount"][] | null;
+            /**
+             * @description The text of an uploaded CSV; required for one, absent otherwise. Its first row names the
+             *     columns: the account (`account`, `email` or another usual name for it), and optionally the
+             *     name and the role. Other columns are left out.
+             */
             csv?: string | null;
             /** Format: date */
             dueOn: string;
@@ -51440,13 +51471,13 @@ export interface operations {
                     "application/json": components["schemas"]["AccessReviewDetail"];
                 };
             };
-            /** @description Invalid review, a pasted list with no accounts or a repeated account, a repeat of a list that cannot be read again, or a reviewer who is not an internal member (access_review_reviewer_not_eligible) */
+            /** @description Invalid review, a pasted list with no accounts or a repeated account, a repeat of a list that cannot be read again, a CSV that cannot be read (invalid_csv, with what is wrong and in which row), or a reviewer who is not an internal member (access_review_reviewer_not_eligible) */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiError"];
+                    "application/json": components["schemas"]["AccessReviewStartRefused"];
                 };
             };
             /** @description Sign-in required; or a current session is required */
