@@ -46,6 +46,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   document is evidence for and until when, and which uses do not count today: waiting for review, replaced, recorded on
   an earlier revision, a deleted file, or a retired item or control. Scripts can read the same with
   `GET /api/documents/{id}/uses`.
+- Home, My work, Controls and Frameworks load much faster in a workspace with many test results.
 
 ## 0.2.0 (2026-12-23)
 
