@@ -2300,6 +2300,21 @@ pub async fn delete_record_to_tombstone(
                 .await
                 .map_err(database_unavailable)?;
 
+                // Their entry in People keeps its place in policy rounds and trainings under the member
+                // ID, without their name, address or department. Somebody who works here again without
+                // an account keeps the entry they have now.
+                sqlx::query(
+                    "UPDATE policy_directory_people
+                     SET display_name = left(member_id, 160), email = NULL, department = NULL,
+                         updated_at = statement_timestamp()
+                     WHERE workspace_id = $1 AND member_id = $2 AND NOT active",
+                )
+                .bind(params.workspace_id)
+                .bind(member_id)
+                .execute(&mut *tx)
+                .await
+                .map_err(database_unavailable)?;
+
                 // So do corrections made to them in People before they were a member: which details
                 // were corrected stays, their old and new values go.
                 sqlx::query(

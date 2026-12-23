@@ -1613,7 +1613,7 @@ pub(crate) async fn apply_roster_people_in_tx(
         match hr_person.status {
             HrStatus::Active => {
                 if let Some((person_id, _was_active)) = matched {
-                    sqlx::query(
+                    let updated = sqlx::query(
                         "UPDATE policy_directory_people
                          SET external_ref = CASE
                                                  WHEN external_ref IS NULL
@@ -1638,7 +1638,14 @@ pub(crate) async fn apply_roster_people_in_tx(
                              joined_on_known = joined_on_known OR COALESCE($9::date = joined_on, false)
                                  OR COALESCE($10::date = joined_on, false),
                              updated_at = statement_timestamp()
-                         WHERE workspace_id = $1 AND id = $2",
+                         -- A former member whose details were erased stays without them.
+                         WHERE workspace_id = $1 AND id = $2
+                           AND (active OR NOT EXISTS (
+                               SELECT 1 FROM workspace_member_profiles erased
+                               WHERE erased.workspace_id = policy_directory_people.workspace_id
+                                 AND erased.member_id = policy_directory_people.member_id
+                                 AND erased.tombstoned_at IS NOT NULL
+                           ))",
                     )
                     .bind(workspace_id)
                     .bind(person_id)
@@ -1653,7 +1660,7 @@ pub(crate) async fn apply_roster_people_in_tx(
                     .execute(&mut *connection)
                     .await
                     .map_err(errors::database_unavailable)?;
-                    applied.updated += 1;
+                    applied.updated += updated.rows_affected() as i64;
                 } else {
                     let display: String = listed_name
                         .as_deref()
