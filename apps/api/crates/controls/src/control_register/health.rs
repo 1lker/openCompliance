@@ -24,8 +24,9 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use super::{
-    TODAY_UTC, evidence_items::latest_covering_evidence_on_sql,
-    evidence_schedule::control_test_results,
+    TODAY_UTC,
+    evidence_items::latest_covering_evidence_on_sql,
+    evidence_schedule::{already_said, control_test_results},
 };
 use crate::{checks::CheckStatus, custom_rules::check_not_reported, test_catalog};
 
@@ -151,16 +152,17 @@ pub(crate) fn source_connected(workspace: &str, provider: &str) -> String {
 }
 
 /// SQL: today's results of the control's own tests ([`control_test_results`], whose columns it
-/// keeps) that are not already pinned to `revision` as a linked check, so no result counts twice.
+/// keeps) that are not [`already_said`] by a check pinned to `revision`, so no result counts twice.
 pub(crate) fn own_tests_not_pinned(workspace: &str, control: &str, revision: &str) -> String {
     let own_results = control_test_results(workspace, control);
+    let already_said = already_said("own", "pinned");
     format!(
         "SELECT own.* FROM ({own_results}) own
          WHERE NOT EXISTS (
              SELECT 1 FROM control_evidence_links pinned
              WHERE (pinned.workspace_id, pinned.control_id, pinned.control_revision, pinned.check_id)
                  = ({workspace}, {control}, {revision}, own.check_id)
-               AND pinned.result <> 'not_applicable'
+               AND pinned.result <> 'not_applicable' AND {already_said}
                AND NOT EXISTS (
                    SELECT 1 FROM review_evidence_receipts r_t
                    WHERE (r_t.workspace_id, r_t.check_id, r_t.evidence_revision_digest)

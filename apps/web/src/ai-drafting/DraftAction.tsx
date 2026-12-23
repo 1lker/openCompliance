@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { formatNumber } from "../i18n";
-import { ApiError } from "../shared/apiError";
+import { ApiError, apiErrorCode } from "../shared/apiError";
 import { Rows, TightStack } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { reachesSection } from "../workspace-session/capabilities";
@@ -54,7 +54,7 @@ export default function DraftAction({ access, input, drafting, busy, visitor, pr
     onError: (error) => {
       if (error instanceof ControlScopeError) {
         onScopeFailure(error);
-      } else if (error instanceof ApiError && (error.status === 409 || error.status === 400)) {
+      } else if (error instanceof ApiError && apiErrorCode(error) !== "collection_paused" && (error.status === 409 || error.status === 400)) {
         const queryKey = availabilityKey(access);
         if (error.status === 409) cache.setQueryData(queryKey, false);
         void cache.invalidateQueries({ queryKey, exact: true });
@@ -77,7 +77,7 @@ export default function DraftAction({ access, input, drafting, busy, visitor, pr
 
   const text = edited ?? draft.data?.text ?? "";
   const status = draft.error instanceof ApiError ? draft.error.status : undefined;
-  const problem = status === 409 ? "off" : status === 404 ? "missing" : status === 400 ? "invalid" : "failed";
+  const problem = apiErrorCode(draft.error) === "collection_paused" ? "paused" : status === 409 ? "off" : status === 404 ? "missing" : status === 400 ? "invalid" : "failed";
   const retryable = problem === "failed" && !(draft.error instanceof ControlScopeError);
 
   return (

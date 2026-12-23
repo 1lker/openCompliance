@@ -1,4 +1,5 @@
 import { AWS_ACCOUNT_ID } from "./constants";
+import { catalogueRow } from "./catalogueRow";
 import { ConnectorOutcome, ConnectorTestGroups } from "./ConnectorResults";
 import { useTranslation } from "react-i18next";
 import { connectorText } from "./connectorText";
@@ -7,7 +8,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
 import { workspaceHref } from "../routes/paths";
-import { reasonText, testEntryResult } from "../test-catalog/display";
+import { reasonText } from "../test-catalog/display";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
 import { ActionLink, ContentStack, Facts, MachineText, PageFailure, PageSlot } from "../ui/layout";
@@ -62,17 +63,6 @@ function resourceFacts(provider: ConnectorProvider, resources: readonly string[]
 
 /** Worst result first: what failed, what could not be read in full, what has not run, then what passed. */
 const RESULT_ORDER: readonly CheckResult[] = ["failed", "insufficient_evidence", "not_run", "not_applicable", "passed"];
-
-/**
- * A test's title without the connector's own name in front of it: on CrowdStrike Falcon's page "CrowdStrike Falcon
- * sensor coverage of managed computers" reads "Sensor coverage of managed computers". The page title names the
- * connector once; a name inside the sentence stays.
- */
-export function titleWithoutProvider(title: string, provider: string) {
-  if (title.length <= provider.length + 1 || !title.toLowerCase().startsWith(`${provider.toLowerCase()} `)) return title;
-  const rest = title.slice(provider.length + 1);
-  return rest.charAt(0).toUpperCase() + rest.slice(1);
-}
 
 /** The page's one notice (DESIGN.md pattern 18): says once that nothing here came from a real account. */
 function ExampleNotice() {
@@ -138,24 +128,9 @@ export function ExampleConnectorSummary({ provider, access }: {
   const noRunYet = t("connectors.noRunYet");
   const latestRun = connector?.lastAttemptAt ?? latestCheckedAt(entries);
   const rows = entries
-    .map((entry) => {
-      const result = testEntryResult(entry) ?? "not_run";
-      // A newer pass in another scope must not link a failure to the wrong check.
-      const checkedAt = latestCheckedAt([entry]);
-      const scope = entry.scopes.filter((item) => item.result === result)
-        .sort((a, b) => b.checkedAt.localeCompare(a.checkedAt))[0];
-      return {
-        ruleId: entry.ruleId,
-        title: titleWithoutProvider(entry.title, display.label),
-        result,
-        checkedAt,
-        checkId: scope?.checkId ?? null,
-        coverageReasons: scope?.coverageReasons,
-        coverage: scope?.coverage === "partial" ? "partial" as const : null,
-      };
-    })
+    .map((entry) => catalogueRow(entry, display.label))
     // Catalog order within each result: `sort` is stable.
-    .sort((a, b) => RESULT_ORDER.indexOf(a.result) - RESULT_ORDER.indexOf(b.result));
+    .sort((a, b) => RESULT_ORDER.indexOf(a.result!) - RESULT_ORDER.indexOf(b.result!));
 
   return (
     <>

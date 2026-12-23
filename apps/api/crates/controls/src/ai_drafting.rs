@@ -9,6 +9,7 @@ use axum::{
     extract::{State, rejection::JsonRejection},
     http::HeaderMap,
 };
+use chrono::{DateTime, Utc};
 use open_compliance_core::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
@@ -32,6 +33,8 @@ struct Settings {
     model: String,
     sealed_key: Option<Vec<u8>>,
     version: i64,
+    /// When an administrator turned the evidence pre-check on; empty while it is off.
+    evidence_prechecks_on_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -42,6 +45,8 @@ pub struct DraftingSettings {
     base_url: String,
     model: String,
     has_key: bool,
+    /// Whether the model reads files newly added as evidence and writes a note for the reviewer.
+    evidence_prechecks: bool,
     version: i64,
 }
 
@@ -56,6 +61,10 @@ pub struct SaveDraftingSettings {
     /// Omit to retain the current key on the same endpoint. Empty removes it.
     #[schema(write_only)]
     api_key: Option<String>,
+    /// Omit to keep the current choice on the same endpoint. On another endpoint it turns off,
+    /// so files never go to an address nobody turned it on for. Removing the key turns it off too,
+    /// and one request cannot remove a saved key and turn it on.
+    evidence_prechecks: Option<bool>,
     version: i64,
 }
 
@@ -92,7 +101,7 @@ fn aad(workspace: &str, base: &str) -> Vec<u8> {
 impl Settings {
     async fn load(db: &mut PgConnection, workspace: &str) -> Result<Self, AppError> {
         let settings = sqlx::query_as::<_, Self>(
-            "SELECT enabled, base_url, model, sealed_key, version
+            "SELECT enabled, base_url, model, sealed_key, version, evidence_prechecks_on_at
              FROM ai_drafting_settings WHERE workspace_id = $1",
         )
         .bind(workspace)
@@ -109,6 +118,7 @@ impl Settings {
             base_url: self.base_url,
             model: self.model,
             has_key: self.sealed_key.is_some(),
+            evidence_prechecks: self.evidence_prechecks_on_at.is_some(),
             version: self.version,
         })
     }
@@ -170,22 +180,57 @@ pub(crate) async fn workspace_model(
     workspace: &str,
 ) -> Result<Option<WorkspaceModel>, AppError> {
     let settings = Settings::load(db, workspace).await?;
+    if !settings.enabled {
+        return Ok(None);
+    }
+    Ok(usable_model(settings, state, workspace))
+}
+
+/// The model the evidence pre-check may ask.
+pub(crate) enum PrecheckModel {
+    /// No administrator has the pre-check on.
+    Off,
+    /// It is on, and its address or key cannot be used on this server.
+    Unusable,
+    Ready(WorkspaceModel),
+}
+
+/// Whether the workspace has its model read new evidence.
+pub(crate) async fn reads_evidence(
+    db: &mut PgConnection,
+    workspace: &str,
+) -> Result<bool, AppError> {
+    let settings = Settings::load(db, workspace).await?;
+    Ok(settings.evidence_prechecks_on_at.is_some())
+}
+
+pub(crate) async fn precheck_model(
+    db: &mut PgConnection,
+    state: &AppState,
+    workspace: &str,
+) -> Result<PrecheckModel, AppError> {
+    let settings = Settings::load(db, workspace).await?;
+    if settings.evidence_prechecks_on_at.is_none() {
+        return Ok(PrecheckModel::Off);
+    }
+    Ok(usable_model(settings, state, workspace)
+        .map_or(PrecheckModel::Unusable, PrecheckModel::Ready))
+}
+
+fn usable_model(settings: Settings, state: &AppState, workspace: &str) -> Option<WorkspaceModel> {
     let secure = state.access.secure();
-    if !settings.enabled
-        || state.access.approval_example
+    if state.access.approval_example
         || state.access.read_only
         || provider::endpoint(&settings.base_url, secure).is_err()
     {
-        return Ok(None);
+        return None;
     }
-    let Ok(key) = settings.key(workspace) else {
-        return Ok(None);
-    };
-    Ok(Some(WorkspaceModel {
+    let key = settings.key(workspace).ok()?;
+    Some(WorkspaceModel {
         settings,
         key,
         secure,
-    }))
+    })
 }
 
 async fn log(db: &mut PgConnection, member: &Member, kind: &str) -> Result<(), AppError> {
@@ -275,6 +320,15 @@ pub async fn save(
     {
         return Err(invalid());
     }
+    // Removing the key takes back the consent to send evidence to its address.
+    let is_key_removed =
+        current.sealed_key.is_some() && key.as_ref().is_some_and(|key| key.is_empty());
+    if is_key_removed && input.evidence_prechecks == Some(true) {
+        return Err(invalid());
+    }
+    let evidence_prechecks = input.evidence_prechecks.unwrap_or_else(|| {
+        current.evidence_prechecks_on_at.is_some() && current.base_url == base && !is_key_removed
+    });
     let sealed = match key {
         Some(k) if k.is_empty() => None,
         Some(k) => {
@@ -298,21 +352,34 @@ pub async fn save(
         None if current.base_url == base => current.sealed_key,
         None => None,
     };
+    // Files that waited for one address are never sent to another.
     sqlx::query(
-        "INSERT INTO ai_drafting_settings(workspace_id,enabled,base_url,model,sealed_key)
-        VALUES($1,$2,$3,$4,$5) ON CONFLICT(workspace_id) DO UPDATE SET
-        enabled=$2,base_url=$3,model=$4,sealed_key=$5,version=ai_drafting_settings.version+1",
+        "INSERT INTO ai_drafting_settings(workspace_id,enabled,base_url,model,sealed_key,evidence_prechecks_on_at)
+        VALUES($1,$2,$3,$4,$5,CASE WHEN $6 THEN now() END) ON CONFLICT(workspace_id) DO UPDATE SET
+        enabled=$2,base_url=$3,model=$4,sealed_key=$5,
+        evidence_prechecks_on_at=CASE WHEN $6 THEN COALESCE(
+            CASE WHEN ai_drafting_settings.base_url=$3 THEN ai_drafting_settings.evidence_prechecks_on_at END,now()) END,
+        version=ai_drafting_settings.version+1",
     )
     .bind(workspace)
     .bind(input.enabled)
     .bind(base)
     .bind(model)
     .bind(sealed)
+    .bind(evidence_prechecks)
     .execute(&mut *tx)
     .await
     .map_err(database_unavailable)?;
     log(&mut tx, &member, "ai_drafting_settings_saved").await?;
     let saved = Settings::load(&mut tx, workspace).await?;
+    // Another address is a new consent, so it is recorded as turned on again.
+    if saved.evidence_prechecks_on_at != current.evidence_prechecks_on_at {
+        let kind = match saved.evidence_prechecks_on_at {
+            Some(_) => "ai_evidence_reading_on",
+            None => "ai_evidence_reading_off",
+        };
+        log(&mut tx, &member, kind).await?;
+    }
     tx.commit().await.map_err(database_unavailable)?;
     Ok(saved.view(member))
 }
@@ -405,13 +472,17 @@ async fn generate(
     member: &Member,
     call: Call,
 ) -> Result<Option<(String, Vec<DraftingSource>)>, AppError> {
-    let mut tx = state.pool.begin().await.map_err(database_unavailable)?;
+    let mut tx = open_compliance_core::connection_wait::begin(&state.pool)
+        .await
+        .map_err(database_unavailable)?;
     access::require_same_member(&mut tx, state, headers, member).await?;
     let settings = Settings::load(&mut tx, &member.workspace_id).await?;
-    if !settings.enabled || state.access.approval_example || state.access.read_only {
+    let testing = matches!(call, Call::Test);
+    // The connection can be tried when either use of the model is on.
+    let is_on = settings.enabled || (testing && settings.evidence_prechecks_on_at.is_some());
+    if !is_on || state.access.approval_example || state.access.read_only {
         return Err(errors::conflict(ErrorCode::DraftingNotConfigured));
     }
-    let testing = matches!(call, Call::Test);
     let (instructions, question, records) = match call {
         Call::Test => ("Reply with OK.", None, vec![]),
         Call::Policy(payload) => {
@@ -451,7 +522,9 @@ async fn generate(
     } else {
         completion.await?
     };
-    let mut tx = state.pool.begin().await.map_err(database_unavailable)?;
+    let mut tx = open_compliance_core::connection_wait::begin(&state.pool)
+        .await
+        .map_err(database_unavailable)?;
     access::require_same_member(&mut tx, state, headers, member).await?;
     if Settings::load(&mut tx, &member.workspace_id).await?.version != settings.version {
         return Err(errors::conflict(ErrorCode::DraftUnavailable));

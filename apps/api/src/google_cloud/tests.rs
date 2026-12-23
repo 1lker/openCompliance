@@ -334,7 +334,7 @@ fn compliant_at(reference: chrono::DateTime<Utc>) -> Recorded {
                     },
                     {
                         "id": "1002",
-                        "name": "win-app-1",
+                        "name": "app-1",
                         "status": "RUNNING",
                         "zone": format!("https://www.googleapis.com/compute/v1/projects/{PROJECT}/zones/{ZONE}"),
                         "networkInterfaces": [{}]
@@ -369,7 +369,7 @@ fn compliant_at(reference: chrono::DateTime<Utc>) -> Recorded {
             },
             {
                 "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/1002/inventory"),
-                "osInfo": { "shortName": "windows", "longName": "Microsoft Windows Server 2022", "version": "2022" },
+                "osInfo": { "shortName": "debian", "longName": "Debian GNU/Linux 12", "version": "12" },
                 "updateTime": recent_2h,
                 "items": {}
             }
@@ -3186,10 +3186,14 @@ mod routes {
     use axum::Json;
     use serde_json::json;
 
-    use super::{LOCATION, PROJECT, RM, Recorded, compliant_now, organization, unreadable};
+    use super::{
+        COMPUTE, LOCATION, PROJECT, RM, Recorded, compliant_now, organization, unreadable,
+    };
     use crate::{
         AppState,
         access::{self, AccessPolicy, Role},
+        checks::{note_configured_targets, result_counts},
+        connector_contract::Provider,
         google_cloud::{
             Config, Parameters, Scope,
             auth::Credentials,
@@ -3921,6 +3925,25 @@ mod routes {
             assert_eq!(test["partialReasons"], json!([]), "{test}");
         }
 
+        // A project the walk listed and no run has read is named, so no pass speaks for it.
+        sqlx::query(
+            "UPDATE google_cloud_runs SET listed_projects = listed_projects || $2::text
+             WHERE workspace_id = $1",
+        )
+        .bind(&workspace)
+        .bind(NEW_PROJECT)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let connection = shown(&state, &config, &operator).await;
+        let projects = connection["projects"].as_array().unwrap();
+        assert_eq!(projects.len(), 2, "{connection}");
+        for project in projects {
+            let tests = project["tests"].as_array().unwrap();
+            assert_eq!(tests.is_empty(), project["projectId"] == NEW_PROJECT);
+            assert!(tests.iter().all(|test| test["lapsed"] == false));
+        }
+
         // The next walk could not list every folder and found a project it cannot read.
         let summary = run::collect_and_record(
             &pool,
@@ -3935,6 +3958,123 @@ mod routes {
         finished_run(&pool, &config, &summary).await;
         let seen = google_cloud_coverage(&state, &config, &operator).await;
         assert_held_back_by_the_unreadable_project(&seen);
+
+        // A walk that listed every project says the other one is gone, and only that one.
+        let left = || async {
+            sqlx::query_scalar::<_, String>(
+                "SELECT repository_id FROM connector_repositories_left
+                 WHERE workspace_id = $1 AND returned_at IS NULL",
+            )
+            .bind(&workspace)
+            .fetch_all(&pool)
+            .await
+            .unwrap()
+        };
+        assert!(left().await.is_empty());
+        let summary = run::collect_and_record(&pool, &config, &readable, None)
+            .await
+            .unwrap();
+        finished_run(&pool, &config, &summary).await;
+        assert_eq!(left().await, [NEW_PROJECT]);
+
+        // An incomplete walk that cannot read the organization records nothing on the project that
+        // is gone, and one that reads the project says it is back.
+        let records = || async {
+            sqlx::query_scalar::<_, i64>(
+                "SELECT count(*) FROM connector_check_records
+                 WHERE workspace_id = $1 AND target_id = $2",
+            )
+            .bind(&workspace)
+            .bind(NEW_PROJECT)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        };
+        let before = records().await;
+        let mut refused = compliant_now();
+        organization(&mut refused);
+        refused.set(
+            format!("{RM}/folders?parent=folders/77"),
+            Err(SourceError::PermissionDenied),
+        );
+        let mut incomplete = incomplete_walk_that_finds_an_unreadable_project();
+        incomplete.set(
+            format!("{COMPUTE}/projects/{NEW_PROJECT}/global/firewalls"),
+            Ok(json!({ "items": [{
+                "name": "allow-ssh", "network": "global/networks/production",
+                "direction": "INGRESS", "sourceRanges": ["0.0.0.0/0"],
+                "allowed": [{ "IPProtocol": "tcp", "ports": ["22"] }]
+            }] })),
+        );
+        let failures_counted = || async {
+            sqlx::query_scalar::<_, bool>(sqlx::AssertSqlSafe(format!(
+                "SELECT EXISTS (
+                     SELECT 1 FROM live_connector_heads head
+                     JOIN checks ON (checks.workspace_id, checks.id) = (head.workspace_id, head.check_id)
+                     WHERE head.workspace_id = $1 AND head.target_id = $2
+                       AND checks.status = 'failed' AND {})",
+                result_counts(
+                    "$1",
+                    "'google_cloud'",
+                    "$2",
+                    "checks.status::text",
+                    "checks.checked_at"
+                )
+            )))
+            .bind(&workspace)
+            .bind(NEW_PROJECT)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        };
+        // Each run is claimed before it reads, as in production.
+        let claim = || async {
+            let mut tx = pool.begin().await.unwrap();
+            let id = schedule::claim_requested(&mut tx, &config, "priya")
+                .await
+                .unwrap()
+                .unwrap();
+            tx.commit().await.unwrap();
+            id
+        };
+        let walked = |walk, id| {
+            let (pool, config) = (&pool, &config);
+            async move {
+                let summary = run::collect_and_record(pool, config, walk, Some(id))
+                    .await
+                    .unwrap();
+                run::finish(pool, config, id, &summary).await.unwrap();
+                summary
+            }
+        };
+        for (walk, gone) in [(&refused, true), (&incomplete, false)] {
+            let summary = walked(walk, claim().await).await;
+            assert_eq!(summary.listed, None);
+            assert_eq!(left().await.is_empty(), !gone);
+            assert_eq!(records().await == before, gone);
+            assert_eq!(failures_counted().await, !gone);
+        }
+
+        // A run that began before the settings changed and ends after it knows nothing of the change:
+        // it neither brings back a project that left meanwhile nor ends one that came back.
+        for (reads, late, gone) in [
+            (vec![PROJECT.to_owned()], &incomplete, true),
+            (
+                vec![PROJECT.to_owned(), NEW_PROJECT.to_owned()],
+                &readable,
+                false,
+            ),
+        ] {
+            let id = claim().await;
+            assert!(
+                note_configured_targets(&pool, &workspace, Provider::GoogleCloud, &reads)
+                    .await
+                    .unwrap()
+            );
+            walked(late, id).await;
+            assert_eq!(left().await.is_empty(), !gone);
+            assert!(!failures_counted().await);
+        }
     }
 
     #[tokio::test]

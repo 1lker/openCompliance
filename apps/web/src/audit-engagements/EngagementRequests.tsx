@@ -16,6 +16,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { listDocuments } from "../evidence-documents/transport";
+import { reachesSection } from "../workspace-session/capabilities";
 import { isAuthError, type ApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { todayUtcDate } from "../shared/utcDate";
@@ -66,6 +67,7 @@ import { EngagementApiError, type AuditEngagement } from "./types";
 import { EmptyState as OcEmptyState } from "../ui/states";
 import { useUnsavedText } from "../ui/overlay/useUnsavedText";
 import { TEXT_MAX } from "../shared/limits";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 type Filter = "open" | "answered" | "closed" | "all";
 
@@ -104,7 +106,7 @@ function failureText(failure: unknown, fallback: string) {
     case "audit_request_limit_reached":
       return translate("thisEngagementHoldsTheMostRequestsItCan");
     case "answer_sender_is_preparer":
-      return translate("anotherOperatorSendsTheAnswerYouPreparedIfYou");
+      return translate("answerNotSentAnotherPersonCan");
     case "engagement_completed":
     case "engagement_revoked":
       return translate("requestsCannotChangeAfterTheEngagementIsCompletedOr");
@@ -188,7 +190,6 @@ function NewRequestDrawer({ access, engagement, controls, isOpen, onClose, onCre
       submitLabel={auditT("recordRequest")}
       isSubmitting={write.busy}
       isDirty={title !== "" || detail !== "" || dueOn !== "" || controlId !== null}
-      disabledReason={submitted ? missing : undefined}
       error={write.error || undefined}
     >
       {access.role === "operator" && (
@@ -231,9 +232,6 @@ function ImportDrawer({ access, engagement, isOpen, onClose, onImported, onAuthF
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const write = useWrite(onAuthFailure);
-  const missing = !preview ? auditT("chooseTheCSVFileOfTheRequestList")
-    : preview.problems.length > 0 ? auditT("fixTheProblemsInTheFileFirst")
-      : preview.rows.length === 0 ? auditT("theFileHasNoRequests") : undefined;
 
   async function choose(value: File | File[] | null) {
     const chosen = Array.isArray(value) ? value[0] ?? null : value;
@@ -243,7 +241,7 @@ function ImportDrawer({ access, engagement, isOpen, onClose, onImported, onAuthF
   }
 
   async function submit() {
-    if (missing || !preview) return;
+    if (!preview || preview.problems.length > 0 || preview.rows.length === 0) return;
     const result = await write.run(
       (signal) => importRequests(access, engagement.id, preview.rows, signal),
       auditT("theListCouldNotBeImportedTryAgain"),
@@ -251,6 +249,9 @@ function ImportDrawer({ access, engagement, isOpen, onClose, onImported, onAuthF
     if (result) onImported(result);
   }
 
+  const { showMissing, missingStatus } = useMissingInput(!preview ? ["file", auditT("chooseTheCSVFileOfTheRequestList")]
+    : preview.problems.length > 0 ? ["file", auditT("fixTheProblemsInTheFileFirst")]
+      : preview.rows.length === 0 ? ["file", auditT("theFileHasNoRequests")] : null, isOpen);
   return (
     <FormDrawer
       isOpen={isOpen}
@@ -261,12 +262,12 @@ function ImportDrawer({ access, engagement, isOpen, onClose, onImported, onAuthF
       submitLabel={preview && preview.rows.length > 0 ? auditT("importQuantity", { quantity: translate("counts.request", { count: preview.rows.length, value: formatCount(preview.rows.length) }) }) : auditT("import")}
       isSubmitting={write.busy}
       isDirty={file !== null}
-      disabledReason={missing}
+      onMissing={showMissing}
       error={write.error || undefined}
     >
       <FormSection title={auditT("file")}>
         <Text as="p" color="secondary">{auditT("saveTheAuditorSListAsCSVWithA")}</Text>
-        <FileInput label={auditT("csvFile")} value={file} accept=".csv,text/csv" isDisabled={write.busy}
+        <FileInput label={auditT("csvFile")} status={missingStatus("file")} value={file} accept=".csv,text/csv" isDisabled={write.busy}
           onChange={(value) => void choose(value)} />
       </FormSection>
       {preview && preview.problems.length > 0 && (
@@ -302,6 +303,7 @@ function AssignDrawer({ access, engagementId, request, isOpen, onClose, onSaved,
   onAuthFailure: (error?: ApiError) => void;
 }) {
   const { t: auditT } = useTranslation("audit-engagements");
+  const choosesOwner = reachesSection(access, "assignableMembers");
   const [owner, setOwner] = useState(request.owner?.id ?? "");
   const [dueOn, setDueOn] = useState(request.internalDueOn ?? "");
   const write = useWrite(onAuthFailure);
@@ -329,10 +331,11 @@ function AssignDrawer({ access, engagementId, request, isOpen, onClose, onSaved,
       isDirty={owner !== (request.owner?.id ?? "") || dueOn !== (request.internalDueOn ?? "")}
       error={write.error || undefined}
     >
-      <Text as="p" color="secondary">{auditT("theOwnerPreparesTheAnswerTheAuditTeamSees")}</Text>
-      <PersonPicker access={access} role="operator" capability="program_management" reach="workspace" label={auditT("owner")} value={owner} isOptional
+      <Text as="p" color="secondary">{auditT(choosesOwner ? "theOwnerPreparesTheAnswerTheAuditTeamSees" : "theAuditTeamDoesNotSeeThisDate")}</Text>
+      {choosesOwner && <PersonPicker access={access} role="operator" capability="program_management" reach="workspace" label={auditT("owner")} value={owner} isOptional
+        labelTooltip={auditT("onlyProgramManagersOwnRequests")}
         knownPeople={request.owner ? [request.owner] : undefined}
-        onChange={setOwner} onAuthFailure={onAuthFailure} isDisabled={write.busy} />
+        onChange={setOwner} onAuthFailure={onAuthFailure} isDisabled={write.busy} />}
       <DateField label={auditT("internalDueDate")} value={toDateValue(dueOn)} isOptional isDisabled={write.busy}
         onChange={(value) => setDueOn(value ?? "")} />
     </FormDrawer>
@@ -355,7 +358,9 @@ function AnswerDrawer({ access, engagementId, request, isOpen, onClose, onSaved,
   const [attachment, setAttachment] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
   const write = useWrite(onAuthFailure);
+  const readsDocuments = reachesSection(access, "evidenceDocuments");
   const documents = useQuery({
+    enabled: readsDocuments,
     queryKey: ["evidence-documents", access.workspaceId, access.memberId, "request-answer-choices"],
     queryFn: ({ signal }) => listDocuments({ search: "", classification: null }, null, withRequestTimeout(signal)),
   });
@@ -392,18 +397,17 @@ function AnswerDrawer({ access, engagementId, request, isOpen, onClose, onSaved,
       submitLabel={auditT("saveAnswer")}
       isSubmitting={write.busy}
       isDirty={note !== "" || reference !== "" || attachment !== null}
-      disabledReason={submitted ? missing : undefined}
       error={write.error || undefined}
     >
-      <Text as="p" color="secondary">{auditT("theAuditTeamSeesTheAnswerOnlyAfterAnother")}</Text>
+      <Text as="p" color="secondary">{auditT("theAuditTeamSeesTheAnswerOnlyOnceSent")}</Text>
       <TextArea label={auditT("answer")} value={note} isRequired isDisabled={write.busy}
         status={submitted && missing ? { type: "error", message: missing } : undefined} onChange={setNote} />
       <TextInput label={auditT("linkOrReference")} value={reference} isOptional isDisabled={write.busy}
         labelTooltip={auditT("whereTheAuditTeamFindsItSuchAsAn")}
         onChange={setReference} />
-      <Selector label={auditT("evidenceDocument")} placeholder={auditT("noDocument")} options={options} value={attachment}
+      {readsDocuments && <Selector label={auditT("evidenceDocument")} placeholder={auditT("noDocument")} options={options} value={attachment}
         onChange={(value) => setAttachment(value ?? null)} hasClear isOptional isDisabled={write.busy || documents.isPending}
-        description={documents.isError ? auditT("evidenceDocumentsCouldNotBeLoaded") : undefined} />
+        description={documents.isError ? auditT("evidenceDocumentsCouldNotBeLoaded") : undefined} />}
     </FormDrawer>
   );
 }
@@ -445,7 +449,6 @@ function ReturnDrawer({ access, engagementId, request, answer, isOpen, onClose, 
       submitLabel={auditT("returnAnswer")}
       isSubmitting={write.busy}
       isDirty={reason !== ""}
-      disabledReason={submitted ? missing : undefined}
       error={write.error || undefined}
     >
       <TextArea label={auditT("whatIsMissing")} value={reason} isRequired isDisabled={write.busy}
@@ -474,7 +477,7 @@ function AnswerBlock({ engagementId, request, answer }: { engagementId: string; 
           <>{auditT("preparedBy")} <PersonNameText name={personName(answer.preparedBy)} /></>,
           answer.sentAt
             ? (answer.singleOperator || !answer.sentBy
-              ? <>{auditT("sent")} <DateText value={answer.sentAt} withTime /> {auditT("byTheOnlyOperator")}</>
+              ? <>{auditT("sent")} <DateText value={answer.sentAt} withTime /> {auditT("byThePersonWhoPreparedIt")}</>
               : <>{auditT("sentBy")} <PersonNameText name={personName(answer.sentBy)} /> <DateText value={answer.sentAt} withTime /></>)
             : answer.discardedAt ? auditT("discarded") : auditT("notSentYet"),
         ]} />
@@ -572,6 +575,8 @@ function RequestPanel({ access, engagement, request, locked, onClose, onChanged,
   async function act(write_: (signal: AbortSignal) => Promise<AuditRequestDetail>, message: string, fallback: string) {
     const next = await write.run(write_, fallback);
     if (next) saved(next, message);
+    // A refusal can mean that the request or who may act on it changed.
+    else void detail.refetch();
   }
 
   async function post(thread: AuditRequestThread, body: string) {
@@ -595,6 +600,7 @@ function RequestPanel({ access, engagement, request, locked, onClose, onChanged,
   const canSend = operator && !locked && pending !== undefined;
   const hasActions = (operator && !locked && waiting) || canAnswer || canSend || canWithdraw || canDecide;
   const ownPending = pending !== undefined && pending.preparedBy.id === access.memberId;
+  const sendsAlone = ownPending && onlyOperator && !shown?.anotherSender;
 
   return (
     <>
@@ -614,8 +620,8 @@ function RequestPanel({ access, engagement, request, locked, onClose, onChanged,
                   onClick={() => void act((signal) => discardAnswer(access, engagement.id, request.id, pending.id, signal),
                     auditT("answerDiscarded"), auditT("theAnswerCouldNotBeDiscardedTryAgain"))} />
                 <Button label={auditT("sendToAuditTeam")} variant="primary" isLoading={write.busy}
-                  isDisabled={ownPending && !onlyOperator}
-                  onClick={() => void act((signal) => sendAnswer(access, engagement.id, request.id, pending.id, ownPending && onlyOperator, signal),
+                  isDisabled={ownPending && !sendsAlone}
+                  onClick={() => void act((signal) => sendAnswer(access, engagement.id, request.id, pending.id, sendsAlone, signal),
                     auditT("answerSentToTheAuditTeam"), auditT("theAnswerCouldNotBeSentTryAgain"))} />
               </>
             )}
@@ -671,10 +677,12 @@ function RequestPanel({ access, engagement, request, locked, onClose, onChanged,
                     <AnswerBlock key={answer.id} engagementId={engagement.id} request={current} answer={answer} />
                   ))}
                 </DividerRows>
-                {operator && !locked && ownPending && (
-                  <CheckboxInput label={auditT("iAmTheOnlyOperator")} value={onlyOperator} onChange={setOnlyOperator}
+                {operator && !locked && ownPending && (shown.anotherSender ? (
+                  <Text as="p" color="secondary">{auditT("anotherPersonSendsYourAnswer")}</Text>
+                ) : (
+                  <CheckboxInput label={auditT("nobodyElseCanSendIt")} value={onlyOperator} onChange={setOnlyOperator}
                     description={auditT("sendTheAnswerYouPreparedYourselfTheAuditTeam")} />
-                )}
+                ))}
               </PeekBlock>
             )}
             <Thread title={operator ? auditT("withTheAuditTeam") : auditT("withTheOrganization")}

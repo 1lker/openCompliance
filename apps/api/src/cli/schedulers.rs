@@ -3,6 +3,7 @@
 use std::{error::Error, io, sync::Arc};
 
 use axum::{Extension, Router};
+use open_compliance_audit::vendors::signal_schedule;
 use open_compliance_connectors::{
     connector_contract::Provider, repository_scope::ScmDeploymentScope, startup::enabled_or_off,
 };
@@ -147,6 +148,12 @@ pub(super) async fn start_and_layer(
             .map(|value| value.to_string_lossy().into_owned())
             .as_deref(),
     )?;
+    let signal_schedule = signal_schedule::configured(
+        crate::config::environment_os(signal_schedule::SETTING)
+            .map(|value| value.to_string_lossy().into_owned())
+            .as_deref(),
+    )?
+    .filter(|_| !state.access.read_only);
     open_compliance_views::release_update::enabled(
         crate::config::environment(open_compliance_views::release_update::SETTING).as_deref(),
     )?;
@@ -158,21 +165,6 @@ pub(super) async fn start_and_layer(
     // Connectors start without shared sign-in: an administrator connects them from the app on any
     // server (the connector settings routes admit administrators only).
     let oidc = true;
-    if !state.access.read_only {
-        match open_compliance_connectors::connector_contract::schedule::resume_interrupted(
-            &state.pool,
-        )
-        .await
-        {
-            Ok(0) => {}
-            Ok(resumed) => {
-                tracing::info!(resumed, "Connector reads cut off by a stop are due again")
-            }
-            Err(error) => {
-                tracing::warn!(%error, "Could not find connector reads cut off by a stop");
-            }
-        }
-    }
     let scheduler = if github_routes::connection(state).is_some() {
         let catch_up = github_schedule::settings()?;
         Some(tokio::spawn(github_schedule::run(state.clone(), catch_up)))
@@ -199,6 +191,18 @@ pub(super) async fn start_and_layer(
         background.then(|| tokio::spawn(offboarding::run_overdue_sweep(state.pool.clone())));
     let overdue_access_reviews = background
         .then(|| tokio::spawn(access_reviews::work::run_overdue_sweep(state.pool.clone())));
+    let ending_proofs = background.then(|| {
+        tokio::spawn(crate::trust_center::proof_expiry::run_sweep(
+            state.pool.clone(),
+        ))
+    });
+    let interrupted_reads = background.then(|| {
+        tokio::spawn(
+            open_compliance_connectors::connector_contract::schedule::run_resume(
+                state.pool.clone(),
+            ),
+        )
+    });
     let receipt_cleanup = background.then(|| {
         tokio::spawn(
             open_compliance_core::route_guard::record_writes::run_cleanup(state.pool.clone()),
@@ -208,6 +212,11 @@ pub(super) async fn start_and_layer(
         tokio::spawn(evidence_retention::job::run(
             state.pool.clone(),
             state.evidence_store.clone(),
+        ))
+    });
+    let evidence_prechecks = (background && !state.access.approval_example).then(|| {
+        tokio::spawn(open_compliance_controls::evidence_prechecks::run(
+            state.clone(),
         ))
     });
     let policy_distribution_schedule = background.then(|| {
@@ -670,6 +679,14 @@ pub(super) async fn start_and_layer(
         Arc::clone(&dns),
         breach_notices,
     );
+    let vendor_signals = signal_schedule.map(|schedule| {
+        router = std::mem::take(&mut router).layer(Extension(schedule));
+        tokio::spawn(signal_schedule::run(
+            state.pool.clone(),
+            Arc::clone(&public_signals),
+            schedule,
+        ))
+    });
     let mut configs = ConnectorConfigs::default();
     router = router
         .layer(Extension(public_signals))
@@ -889,6 +906,7 @@ pub(super) async fn start_and_layer(
         usage_worker,
         signup_worker,
         audit_phases,
+        vendor_signals,
         task_sync,
         scheduler,
         evidence_schedule,
@@ -899,9 +917,12 @@ pub(super) async fn start_and_layer(
         new_hire_checklists,
         people_source_schedule,
         overdue_access_reviews,
+        ending_proofs,
         access_review_schedule,
+        interrupted_reads,
         receipt_cleanup,
         evidence_retention_job,
+        evidence_prechecks,
         policy_distribution_schedule,
         email_domains,
         google_scheduler,

@@ -138,6 +138,15 @@ impl Admits {
     /// SQL predicate: the `workspace_members` row `alias` is a member this admits, by the same
     /// matrix as [`Admits::admits`], for a query that asks who may hold or answer a record.
     pub fn member_sql(&self, alias: &str) -> String {
+        self.member_sql_with_grants(
+            alias,
+            &format!("custom_role_grants({alias}.workspace_id, {alias}.custom_role_id)"),
+        )
+    }
+
+    /// The same for a row `alias` that keeps a `role` and `presets` as they once were, with the SQL
+    /// expression `grants` for what its custom role granted then.
+    pub fn member_sql_with_grants(&self, alias: &str, grants: &str) -> String {
         let mut alternatives = Vec::new();
         // Derive the acceptable custom cells from the same matrix as the preset list.
         let holds = |capability: Capability, reach: Reach| {
@@ -162,7 +171,7 @@ impl Admits {
                 presets.join(",")
             )];
             for cell in cells {
-                clauses.push(format!("COALESCE(custom_role_grants({alias}.workspace_id, {alias}.custom_role_id) @> '{cell}'::jsonb, FALSE)"));
+                clauses.push(format!("COALESCE({grants} @> '{cell}'::jsonb, FALSE)"));
             }
             format!("({})", clauses.join(" OR "))
         };
@@ -545,6 +554,21 @@ async fn enforce(
     request: Request,
     next: Next,
 ) -> Response {
+    crate::connection_wait::budgeted(guarded(
+        requirement,
+        require_active_collection,
+        request,
+        next,
+    ))
+    .await
+}
+
+async fn guarded(
+    requirement: Requirement,
+    require_active_collection: bool,
+    request: Request,
+    next: Next,
+) -> Response {
     if refused_as_read_only(&request) {
         return refused_response(example_read_only_error());
     }
@@ -579,7 +603,7 @@ async fn enforce(
                             ?error,
                             "Could not read installation collection pause state"
                         );
-                        return refused_response(AppError::internal(ErrorCode::AccessUnavailable));
+                        return refused_response(crate::errors::database_unavailable(error));
                     }
                 }
             }
@@ -622,7 +646,7 @@ async fn enforce_token(scope: Scope, request: Request, next: Next) -> Response {
                     )
                 {
                     let recorded = async {
-                        let mut conn = state.pool.acquire().await?;
+                        let mut conn = crate::connection_wait::acquire(&state.pool).await?;
                         api_tokens::event(&mut conn, &token, "service_request_refused").await
                     }
                     .await;

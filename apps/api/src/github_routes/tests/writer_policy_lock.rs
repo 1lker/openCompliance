@@ -72,7 +72,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 277] {
+fn writers() -> [Writer; 280] {
     [
         Writer {
             name: "remove the ticket connection",
@@ -201,6 +201,16 @@ fn writers() -> [Writer; 277] {
             event: None,
         },
         Writer {
+            name: "upload a security questionnaire",
+            method: Method::POST,
+            path: "/api/security-questionnaires",
+            body: |workspace, member| {
+                json!({"workspaceId":workspace,"memberId":member,"requestId":"lock","title":"Lock",
+                       "requester":"Northwind","file":"UXVlc3Rpb24KQmFja3Vwcz8K"})
+            },
+            event: None,
+        },
+        Writer {
             name: "decline a visitor questionnaire",
             method: Method::POST,
             path: "/api/security-questionnaires/1/visitor-action",
@@ -212,6 +222,13 @@ fn writers() -> [Writer; 277] {
             method: Method::POST,
             path: "/api/access-reviews",
             body: start_review,
+            event: None,
+        },
+        Writer {
+            name: "mark a vendor's signal changes as seen",
+            method: Method::POST,
+            path: "/api/vendors/1/public-signals/changes/seen",
+            body: |workspace, member| json!({"workspaceId":workspace,"memberId":member,"ids":["1"]}),
             event: None,
         },
         Writer {
@@ -453,6 +470,13 @@ fn writers() -> [Writer; 277] {
                 })
             },
             event: Some("people_person_corrected"),
+        },
+        Writer {
+            name: "undo a person's departure",
+            method: Method::POST,
+            path: "/api/program/people/1/departure/undo",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("people_departure_undone"),
         },
         Writer {
             name: "choose the source of people",
@@ -1389,7 +1413,7 @@ fn writers() -> [Writer; 277] {
                     "expectedRevision": 1, "outcome": "confirmed_unchanged", "note": "Checked with the owner.",
                 })
             },
-            event: None,
+            event: Some("control_reviewed"),
         },
         Writer {
             name: "set a control's review interval",
@@ -1540,7 +1564,7 @@ fn writers() -> [Writer; 277] {
                     "dueOn": "2099-01-10", "repeat": "none",
                 })
             },
-            event: Some("ad_hoc_task_recorded"),
+            event: Some("ad_hoc_task_created"),
         },
         Writer {
             name: "edit a free-form task",
@@ -1553,14 +1577,14 @@ fn writers() -> [Writer; 277] {
                     "dueOn": "2099-01-10", "repeat": "none",
                 })
             },
-            event: Some("ad_hoc_task_recorded"),
+            event: Some("ad_hoc_task_updated"),
         },
         Writer {
             name: "complete a free-form task",
             method: Method::POST,
             path: "/api/work-items/ad-hoc/1/complete",
             body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
-            event: Some("ad_hoc_task_recorded"),
+            event: Some("ad_hoc_task_completed"),
         },
         Writer {
             name: "mark a free-form task not relevant",

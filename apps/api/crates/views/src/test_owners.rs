@@ -407,7 +407,7 @@ pub async fn run(pool: sqlx::PgPool) {
 /// task.
 pub async fn open_tasks_for_failing_tests(pool: &sqlx::PgPool) -> Result<usize, sqlx::Error> {
     let workspaces: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-        "SELECT DISTINCT r.workspace_id FROM connector_check_records r
+        "SELECT DISTINCT r.workspace_id FROM live_connector_heads r
          JOIN checks c ON (c.workspace_id, c.id) = (r.workspace_id, r.check_id)
          WHERE (r.provider <> 'github' OR {CUSTOM_TEST}) AND c.status = 'failed' AND c.tombstoned_at IS NULL
          ORDER BY r.workspace_id",
@@ -441,7 +441,7 @@ pub async fn open_for_workspace(
         "SELECT latest.rule_id, latest.check_id FROM (
              SELECT DISTINCT ON (r.provider, r.rule_id, r.target_id)
                     r.provider, r.rule_id, c.id AS check_id, c.status
-             FROM connector_check_records r
+             FROM live_connector_heads r
              JOIN checks c ON (c.workspace_id, c.id) = (r.workspace_id, r.check_id)
              WHERE r.workspace_id = $1 AND (r.provider <> 'github' OR {CUSTOM_TEST})
                AND c.tombstoned_at IS NULL AND NOT {left}
@@ -460,7 +460,7 @@ pub async fn open_for_workspace(
                WHERE task.workspace_id = $1 AND {same_subject} AND {TASK_OPEN}
            )
          ORDER BY latest.rule_id, latest.check_id",
-        left = crate::checks::left_by_aws_account(
+        left = crate::checks::left_behind(
             "r.workspace_id",
             "r.provider",
             "r.target_id",

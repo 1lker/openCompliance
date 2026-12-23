@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Outlet, useRouter, useRouterState, type ErrorComponentProps } from "@tanstack/react-router";
 import AuditsShell from "../audits/AuditsShell";
@@ -5,6 +6,7 @@ import ConnectorsShell from "../connectors/ConnectorsShell";
 import PrivacyShell, { isPrivacyView } from "../privacy/PrivacyShell";
 import { isSettingsView, settingsSectionForView } from "../settings/sections";
 import { SettingsPageHost } from "../settings/SettingsShell";
+import { reloadForNewVersion } from "../shared/newVersion";
 import { Page, PageFailure, useIsInsidePage } from "../ui/layout";
 import { pageTypeForView, WorkspacePending } from "../WorkspaceFeedback";
 import type { WorkspaceView } from "../workspace-session/types";
@@ -37,6 +39,10 @@ export function WorkspaceRouteError({ error }: ErrorComponentProps) {
   const insidePage = useIsInsidePage();
   const router = useRouter();
   const { access } = useWorkspaceRoute();
+  const codeMissing = error instanceof ScreenLoadError;
+  useEffect(() => {
+    if (codeMissing) reloadForNewVersion();
+  }, [codeMissing]);
   if (error instanceof ViewRestrictedError && access) return <ViewUnavailable access={access} view={error.view} />;
   const retryProps = error instanceof ScreenLoadError
     ? { action: <GuardedReloadButton /> }

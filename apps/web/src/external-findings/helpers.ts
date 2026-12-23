@@ -1,6 +1,6 @@
 import { auditText } from "../i18n/audit-review";
 import { formatDate, translate } from "../i18n/incidents-actions-registers";
-import { allowedTypesText } from "../evidence-documents/DocumentUploadDrawer";
+import { allowedTypesText } from "../evidence-documents/uploadText";
 import { declaredContentType, formatBytes, type DocumentLimits } from "../evidence-documents/transport";
 import { ApiError } from "../shared/apiError";
 import { codePointLength, isValidId } from "../shared/decoders";
@@ -281,8 +281,6 @@ export interface CreateFindingValidation {
   normalizedScope: string;
   normalizedTesterId: string;
   normalizedOwnerId: string;
-  /** The first answer not yet given, for the drawer's footer reason line; it keeps the primary from submitting. */
-  missing?: string;
   titleError?: string;
   scopeError?: string;
   testerError?: string;
@@ -304,37 +302,27 @@ export function validateCreateFinding(
   const normalizedTesterId = testerId.trim();
   const normalizedOwnerId = ownerId.trim();
 
-  const titleError = findingTitleError(normalizedTitle);
-  const scopeError = findingScopeError(normalizedScope);
-  const testerError = normalizedTesterId !== "" && (!isValidId(normalizedTesterId)
-    || (returnedTesterIds !== undefined && !returnedTesterIds.has(normalizedTesterId)))
+  const titleError = normalizedTitle === "" ? auditText("enterATitle") : findingTitleError(normalizedTitle);
+  const scopeError = normalizedScope === "" ? auditText("enterTheScope") : findingScopeError(normalizedScope);
+  const testerError = !isValidId(normalizedTesterId)
+    || (returnedTesterIds !== undefined && !returnedTesterIds.has(normalizedTesterId))
     ? auditText("chooseATester")
     : undefined;
-  const ownerError = normalizedOwnerId !== "" && (!isValidId(normalizedOwnerId)
-    || (returnedOwnerIds !== undefined && !returnedOwnerIds.has(normalizedOwnerId)))
+  const ownerError = !isValidId(normalizedOwnerId)
+    || (returnedOwnerIds !== undefined && !returnedOwnerIds.has(normalizedOwnerId))
     ? auditText("chooseARemediationOwner")
     : undefined;
-  const missing = normalizedTitle === ""
-    ? auditText("enterATitle")
-    : normalizedScope === ""
-      ? auditText("enterTheScope")
-      : normalizedTesterId === ""
-        ? auditText("chooseATester")
-        : normalizedOwnerId === ""
-          ? auditText("chooseARemediationOwner")
-          : undefined;
 
   return {
     normalizedTitle,
     normalizedScope,
     normalizedTesterId,
     normalizedOwnerId,
-    missing,
     titleError,
     scopeError,
     testerError,
     ownerError,
-    isValid: !missing && !titleError && !scopeError && !testerError && !ownerError,
+    isValid: !titleError && !scopeError && !testerError && !ownerError,
   };
 }
 
@@ -364,8 +352,7 @@ export interface RecordReportValidation {
   normalizedDocRef: string;
   normalizedDocDigest: string;
   normalizedSummary: string;
-  /** The first answer not yet given, for the drawer's footer reason line; it keeps the primary from submitting. */
-  missing?: string;
+  retestOutcomeError?: string;
   assessedOnError?: string;
   fileError?: string;
   docRefError?: string;
@@ -411,48 +398,37 @@ export function validateRecordReport(
   const normalizedDocDigest = documentDigest.trim();
   const normalizedSummary = summary.trim();
 
-  const assessedOnError = normalizedAssessedOn !== "" && !isValidIsoDate(normalizedAssessedOn)
+  const retestOutcomeError = isRetest && retestOutcome === null ? translate("reportChooseTheRetestOutcome") : undefined;
+  const assessedOnError = !isValidIsoDate(normalizedAssessedOn)
     ? translate("reportChooseTheAssessmentDate")
-    : isRetest && latestAssessedOn && normalizedAssessedOn !== "" && normalizedAssessedOn < latestAssessedOn
+    : isRetest && latestAssessedOn && normalizedAssessedOn < latestAssessedOn
       ? translate("retestDate", { date: formatDate(latestAssessedOn) })
       : undefined;
-  const fileError = mode === "file" ? chosenFileError(document.file, document.limits) : undefined;
-  const docRefError = mode === "custodian" && normalizedDocRef !== "" && !isValidDocumentReference(normalizedDocRef)
-    ? translate("reportUseUpToLettersDigitsDots")
-    : undefined;
-  const docDigestError = mode === "custodian" && normalizedDocDigest !== "" && !isValidDocumentDigest(normalizedDocDigest)
-    ? translate("reportUseTheFullShaFingerprintStarting")
-    : undefined;
-  const summaryError = normalizedSummary.includes("\0")
+  const fileError = mode !== "file" ? undefined
+    : document.file === null ? translate("reportChooseTheReportFile") : chosenFileError(document.file, document.limits);
+  const docRefError = mode !== "custodian" ? undefined
+    : normalizedDocRef === "" ? translate("reportEnterTheDocumentReference")
+      : !isValidDocumentReference(normalizedDocRef) ? translate("reportUseUpToLettersDigitsDots") : undefined;
+  const docDigestError = mode !== "custodian" ? undefined
+    : normalizedDocDigest === "" ? translate("reportEnterTheRevisionFingerprint")
+      : !isValidDocumentDigest(normalizedDocDigest) ? translate("reportUseTheFullShaFingerprintStarting") : undefined;
+  const summaryError = normalizedSummary === "" ? translate("reportEnterAReportSummary") : normalizedSummary.includes("\0")
     ? translate("reportRemoveTheNullCharacterFromThe")
     : codePointLength(normalizedSummary) > TEXT_MAX
       ? translate("reportSummaryMustBeCharactersOrFewer")
       : undefined;
-  const missing = isRetest && retestOutcome === null
-    ? translate("reportChooseTheRetestOutcome")
-    : normalizedAssessedOn === ""
-      ? translate("reportChooseTheAssessmentDate")
-      : mode === "file" && document.file === null
-        ? translate("reportChooseTheReportFile")
-        : mode === "custodian" && normalizedDocRef === ""
-          ? translate("reportEnterTheDocumentReference")
-          : mode === "custodian" && normalizedDocDigest === ""
-            ? translate("reportEnterTheRevisionFingerprint")
-            : normalizedSummary === ""
-              ? translate("reportEnterAReportSummary")
-              : undefined;
 
   return {
     normalizedAssessedOn,
     normalizedDocRef,
     normalizedDocDigest,
     normalizedSummary,
-    missing,
+    retestOutcomeError,
     assessedOnError,
     fileError,
     docRefError,
     docDigestError,
     summaryError,
-    isValid: !missing && !assessedOnError && !fileError && !docRefError && !docDigestError && !summaryError,
+    isValid: !retestOutcomeError && !assessedOnError && !fileError && !docRefError && !docDigestError && !summaryError,
   };
 }

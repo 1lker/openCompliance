@@ -132,6 +132,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/access-reviews/{id}/decisions/several": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Records one decision and one reason on several undecided accounts, all or none; each account keeps them as its own. The web app offers this only for accounts without a warning. The server does not judge an account's risk and does not refuse one that has a warning. */
+        post: operations["decideAccessReviewAccounts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/access-reviews/{id}/evidence": {
         parameters: {
             query?: never;
@@ -7155,6 +7172,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/documents/{id}/prechecks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listEvidencePrechecks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/documents/{id}/uses": {
         parameters: {
             query?: never;
@@ -7405,6 +7438,23 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["submitEvidenceForm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/evidence-prechecks/availability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Tells a screen that could not read the notes whether there are any to miss. */
+        get: operations["readEvidencePrecheckAvailability"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -10650,6 +10700,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/program/people/{id}/departure/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["undoPersonDeparture"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/program/people/{id}/details": {
         parameters: {
             query?: never;
@@ -13035,6 +13101,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/security-questionnaires/{id}/answered-file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["downloadAnsweredSecurityQuestionnaire"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/security-questionnaires/{id}/complete": {
         parameters: {
             query?: never;
@@ -15018,6 +15100,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/vendors/{id}/public-signals/changes/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["markVendorSignalChangesSeen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/vendors/{id}/public-signals/domains": {
         parameters: {
             query?: never;
@@ -16249,6 +16347,11 @@ export interface components {
             /** Format: date-time */
             signedOffAt: string | null;
             signedOffBy: components["schemas"]["PersonRef"] | null;
+            /**
+             * @description Whether whoever signed off also decided accounts of the review or reviewed one of its
+             *     systems, because no program manager was left who had not.
+             */
+            signerTookPart: boolean;
             source: components["schemas"]["AccessReviewSource"];
             /** @description Export provenance or the selected providers. Null for workspace members. */
             sourceNote: string | null;
@@ -16268,6 +16371,11 @@ export interface components {
             changeReference?: string | null;
             /** Format: date */
             changedOn?: string | null;
+            /**
+             * @description Whether somebody other than who decided it has to decide it again before anybody may sign
+             *     the open review off: they could be the signer, and nobody else looked at it.
+             */
+            decideAgain: boolean;
             /** Format: date-time */
             decidedAt: string | null;
             decidedBy: components["schemas"]["PersonRef"] | null;
@@ -16326,10 +16434,17 @@ export interface components {
             canDecide: boolean;
             /**
              * @description Whether the viewer may sign the review off once it is ready: a program manager who is not
-             *     a reviewer of it and decided none of its accounts.
+             *     a reviewer of it and decided none of its accounts, or while there is nobody like that,
+             *     another program manager than the review's reviewer.
              */
             canSignOff: boolean;
             evidence: components["schemas"]["AccessReviewEvidence"] | null;
+            /**
+             * @description When somebody who took part signs or signed: the program managers who could have signed
+             *     instead, but lost that role or left the workspace after the review started. Empty for a viewer
+             *     who reads only a part of the review.
+             */
+            formerManagers: components["schemas"]["AccessReviewFormerManager"][];
             /** @description Whether the open review has nobody in the workspace who may sign it off. */
             lacksSigner: boolean;
             /**
@@ -16337,7 +16452,22 @@ export interface components {
              * @description When the newest decision on one of these accounts was recorded.
              */
             latestDecisionAt: string | null;
+            /**
+             * @description Whether it lacks a signer only until somebody else decides the accounts with `decideAgain`
+             *     again.
+             */
+            needsOtherDecision: boolean;
+            /**
+             * @description Whether everybody who may sign the open review off took part in it, so that the signed-off
+             *     review will say so. The same for every viewer.
+             */
+            participantSigns: boolean;
             review: components["schemas"]["AccessReview"];
+            /**
+             * @description Whether the viewer may sign off although they took part, because no program manager is
+             *     left who did not. The signed-off review then says so.
+             */
+            signsAsParticipant: boolean;
             suggestedControl: components["schemas"]["AccessReviewControl"] | null;
         };
         /** @enum {string} */
@@ -16353,6 +16483,12 @@ export interface components {
         AccessReviewEvidence: {
             controls: components["schemas"]["AccessReviewControl"][];
             documentId: string;
+        };
+        /** @description A program manager who lost that role, or left the workspace, while a review was open. */
+        AccessReviewFormerManager: {
+            /** Format: date-time */
+            endedAt: string;
+            person: components["schemas"]["PersonRef"];
         };
         /** @description A page of access reviews, newest first. */
         AccessReviewPage: {
@@ -16595,10 +16731,13 @@ export interface components {
             /** @description Title of the check the event is about. */
             checkTitle?: string | null;
             controlId: string | null;
+            controlReviewOutcome?: components["schemas"]["ControlReviewOutcome"] | null;
             /** Format: int32 */
             controlRevision: number | null;
             /** @description Title of the control the event is about, in the revision the event names. */
             controlTitle?: string | null;
+            /** @description The custom role an event created, deleted, assigned or removed, by the name it had then. */
+            customRoleName?: string | null;
             /** @description Identifier of the custom rule the event is about. */
             customRuleId?: string | null;
             /** @description Title of the custom rule the event is about. */
@@ -16676,6 +16815,7 @@ export interface components {
             member: components["schemas"]["PersonRef"];
             /** @description Recorded member. For access issuance and revocation this is the affected member. */
             memberId: string;
+            nameChange?: components["schemas"]["ActivityNameChange"] | null;
             /** @description Name of the new hire whose onboarding checklist an event is about. */
             newHireName?: string | null;
             nonconformityTitle?: string | null;
@@ -16699,6 +16839,7 @@ export interface components {
              *     revision when the event targets the policy without a specific revision).
              */
             policyTitle?: string | null;
+            presets?: components["schemas"]["Preset"][] | null;
             /**
              * Format: date
              * @description The due date an evidence request had before a due date change.
@@ -16712,6 +16853,8 @@ export interface components {
             previousMember: components["schemas"]["PersonRef"] | null;
             /** @description Member whose session an example role switch ended. */
             previousMemberId?: string | null;
+            /** @description What the member could do beside the role, before and after a membership change. */
+            previousPresets?: components["schemas"]["Preset"][] | null;
             previousRole?: components["schemas"]["Role"] | null;
             programRecord?: components["schemas"]["ProgramRecord"] | null;
             recordComment?: components["schemas"]["ActivityRecordComment"] | null;
@@ -16751,6 +16894,8 @@ export interface components {
             /** @description Title of the applicability statement the event is about. */
             statementTitle?: string | null;
             syncRecord?: string | null;
+            /** @description The title now of the task `syncRecord` names. */
+            taskTitle?: string | null;
             /** @description The test whose setting changed, by its rule ID. */
             testRuleId?: string | null;
             /** @description The setting that changed, by its key, and its label. */
@@ -16761,6 +16906,11 @@ export interface components {
             /** @description The test's title, from the catalog. */
             testTitle?: string | null;
             trustCenterDocumentUpdate?: components["schemas"]["ActivityTrustCenterDocumentUpdate"] | null;
+            /**
+             * @description What visitors read about the frameworks a withdrawn Trust Center document proved: still compliant (`keep`),
+             *     `in_progress`, or the name only (`unset`). Absent when it proved none.
+             */
+            trustCenterUnprovenStatus?: string | null;
             /** @description A self-declared name, never a verified workspace member. */
             typedName?: string | null;
             /** @description Name of the vendor an audit reviewer's vendor read is about. */
@@ -16776,6 +16926,11 @@ export interface components {
             proposedBy: components["schemas"]["PersonRef"];
             /** @description The proposer or owner approved it without an independent approver. */
             singleOperator: boolean;
+        };
+        /** @description A name before and after it was changed. AI assistants never receive either. */
+        ActivityNameChange: {
+            currentName: string;
+            previousName: string | null;
         };
         ActivityPage: {
             access: components["schemas"]["Member"];
@@ -16858,7 +17013,10 @@ export interface components {
             windowSeconds: number;
         };
         ActivityTrustCenterDocumentUpdate: {
-            /** @description Which fields changed in the in-place update (`title`, `summary`, `version`, or `access`). */
+            /**
+             * @description Which fields changed in the in-place update (`title`, `summary`, `version`, `access` or
+             *     `valid_until`).
+             */
             changedFields: components["schemas"]["TrustCenterDocumentChangedField"][];
             /**
              * Format: int32
@@ -17138,12 +17296,51 @@ export interface components {
             note?: string;
             status: components["schemas"]["SafeguardStatus"];
         };
+        /** @description Where one answer goes in the customer's file. */
+        AnswerPlace: {
+            /** @description The cell, such as D5. */
+            cell: string;
+            commentCell: string | null;
+            commentHeader: string | null;
+            /** @description The header above the cell, so that a person sees which column was found. */
+            header: string | null;
+            /** @description Whether the workbook hides the cell: its sheet, row or column. */
+            hidden: boolean;
+            /** @enum {string} */
+            kind: "cell";
+            /** @description The start of the text the cell already has, which the answer replaces. */
+            replaces: string | null;
+            sheet: string;
+        } | {
+            /** @enum {string} */
+            kind: "field";
+            /**
+             * Format: int32
+             * @description The most characters it takes.
+             */
+            maxLength: number | null;
+            /** @description The field's full name in the form. */
+            name: string;
+            /**
+             * Format: int32
+             * @description The page it is on, from 1.
+             */
+            page: number;
+            /** @description The start of the text or the choice the field already has, which the answer replaces. */
+            replaces: string | null;
+        };
         /** @description Saves one answer: new text, a library entry's text, or no answer. */
         AnswerSecurityQuestion: {
             /** @description The answer text. Empty or absent clears the answer; ignored when libraryAnswerId is set. */
             answer?: string | null;
             /** @description Approve the answer as ready to send. */
             approved: boolean;
+            /**
+             * @description One of the question's choices, which goes into the customer's file beside the answer. A
+             *     choice with no answer text is the whole answer. A question with choices is approved only
+             *     with one.
+             */
+            choice?: string | null;
             /** @description Replace a suggestion with independent text and remove its stored attribution. */
             clearSource?: boolean;
             /** @description Use this library entry's answer. */
@@ -17482,6 +17679,11 @@ export interface components {
          * @enum {string}
          */
         ApiTokenState: "active" | "expired" | "revoked";
+        /**
+         * @description Where the app membership of a person in the directory stands.
+         * @enum {string}
+         */
+        AppMembership: "open" | "last_administrator" | "recovery_account" | "closed_with_departure" | "closed_since" | "several_accounts";
         AppendTimelineEntry: {
             body: string;
             correctionOfEntryId?: string | null;
@@ -18589,6 +18791,11 @@ export interface components {
         };
         AuditRequestDetail: {
             access: components["schemas"]["Member"];
+            /**
+             * @description Operators only: whether another member may send an answer the reader prepared, so the
+             *     reader may not send it themselves.
+             */
+            anotherSender?: boolean | null;
             /** @description Oldest first. The audit team sees sent answers only. */
             answers: components["schemas"]["AuditRequestAnswer"][];
             /** @description Oldest first. The audit team sees the shared thread only. */
@@ -19382,6 +19589,11 @@ export interface components {
             checkedAt: string;
             coverage: components["schemas"]["ConnectorCoverage"];
             coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            /**
+             * @description The result no longer counts: it is too old, or since it was read a member disconnected the
+             *     source, turned it off or removed its settings.
+             */
+            lapsed: boolean;
             result: components["schemas"]["CheckStatus"];
             ruleId: string;
             title: string;
@@ -20221,7 +20433,8 @@ export interface components {
         };
         ChangeEvidenceDocument: {
             classification: string;
-            digest: string;
+            /** @description Absent when the member may not read the document. */
+            digest?: string;
             documentId: string;
             fileName: string;
             /** Format: date-time */
@@ -20511,6 +20724,7 @@ export interface components {
              */
             blockers?: components["schemas"]["RetentionBlocker"][] | null;
             check: components["schemas"]["Check"];
+            outOfScope?: components["schemas"]["RepositoryOutOfScope"] | null;
             /**
              * Format: date-time
              * @description Scheduled deletion date under the `connector_receipts` retention rule, when configured.
@@ -20684,6 +20898,7 @@ export interface components {
             explanation?: components["schemas"]["RowExplanation"] | null;
             finding?: components["schemas"]["CheckFinding"] | null;
             id: string;
+            newerResult?: components["schemas"]["NewerResult"] | null;
             provider?: components["schemas"]["ConnectorProvider"] | null;
             repository: string;
             /**
@@ -20914,6 +21129,12 @@ export interface components {
         };
         /** @enum {string} */
         ClosedBy: "run" | "evidence" | "decision" | "not_relevant" | "effectiveness_review" | "without_proof";
+        /** @description The role a membership closed with a departure opens again with. */
+        ClosedRole: {
+            customRoleName: string | null;
+            presets: components["schemas"]["Preset"][];
+            role: components["schemas"]["Role"];
+        };
         /**
          * @description Permanent closure timeliness recorded when a finding is marked fixed.
          * @enum {string}
@@ -23196,8 +23417,16 @@ export interface components {
         CreateSecurityQuestionnaire: {
             /** Format: date */
             dueOn?: string | null;
-            /** @description The file as the customer sent it, base64-encoded: an Excel workbook (.xlsx) or CSV text. */
+            /**
+             * @description The file as the customer sent it, base64-encoded: an Excel workbook (.xlsx), a PDF
+             *     with form fields or CSV text.
+             */
             file: string;
+            /**
+             * @description The file's name, which it keeps when it is given back with the answers. Absent names it
+             *     after the title.
+             */
+            fileName?: string | null;
             memberId: string;
             requestId: string;
             /** @description The customer or prospect who sent it. */
@@ -23205,7 +23434,7 @@ export interface components {
             /**
              * @description The sheets to read and where their questions are, as a preview found them or the person
              *     changed them. Absent reads every sheet with a question header (or, when none has one,
-             *     every plain list of questions).
+             *     every plain list of questions). A PDF has none.
              */
             sheets?: components["schemas"]["QuestionnaireSheetChoice"][] | null;
             title: string;
@@ -24273,6 +24502,15 @@ export interface components {
             medium: number;
             /** Format: int32 */
             other: number;
+        };
+        /** @description One decision, with one reason, for several undecided accounts. Changes and revocations require a reason. */
+        DecideAccessAccounts: {
+            /** @description Each account once, at most 1,000. */
+            accountIds: string[];
+            decision: components["schemas"]["AccessDecision"];
+            memberId: string;
+            reason?: string | null;
+            workspaceId: string;
         };
         DecideAuditRequestAnswer: {
             decision: components["schemas"]["AuditAnswerDecision"];
@@ -25513,7 +25751,8 @@ export interface components {
         /** @description Everything read for one domain at one time. */
         DomainSignals: {
             /**
-             * @description Breaches the public catalogue listed for the domain at readAt; empty when it listed none.
+             * @description Breaches the public catalogue listed for the domain at readAt; empty when it listed none that
+             *     could be read, so `breachesUnreadable` says whether it listed others.
              *     Absent when the catalogue could not be read, is switched off, or the read is older.
              */
             breaches?: components["schemas"]["BreachNotice"][] | null;
@@ -25523,6 +25762,12 @@ export interface components {
              *     stored notices were kept.
              */
             breachesReadAt?: string | null;
+            /**
+             * Format: int32
+             * @description How many breaches the catalogue lists for the domain that could not be read, so they are
+             *     not among `breaches`. Absent when there are none.
+             */
+            breachesUnreadable?: number | null;
             email: components["schemas"]["EmailSignal"];
             /** Format: date-time */
             readAt: string;
@@ -25839,6 +26084,8 @@ export interface components {
             access: components["schemas"]["Member"];
             baseUrl: string;
             enabled: boolean;
+            /** @description Whether the model reads files newly added as evidence and writes a note for the reviewer. */
+            evidencePrechecks: boolean;
             hasKey: boolean;
             model: string;
             /** Format: int64 */
@@ -26555,6 +26802,11 @@ export interface components {
             removedByDisplayName: string | null;
             /** @description Whether the reviewer has signed in at least once. In OIDC mode the invitation completes then. */
             signedIn: boolean;
+            /**
+             * @description Whether the reviewer signs in through the identity provider, and so cannot get a sign-in link. Only in the
+             *     engagement that an operator reads.
+             */
+            signsInWithProvider?: boolean | null;
         };
         EngagementRiskSnapshotResponse: {
             access: components["schemas"]["Member"];
@@ -26825,7 +27077,7 @@ export interface components {
          * @description Every machine-readable error code returned by the Open Compliance API.
          * @enum {string}
          */
-        ErrorCode: "acceptance_already_decided" | "acceptance_in_force" | "acceptance_lapsed" | "acceptance_pending" | "acceptance_withdrawn" | "access_ended" | "access_request_decided" | "access_review_account_decided" | "access_review_account_not_revoked" | "access_review_completed" | "access_review_not_ready" | "access_review_own_account" | "access_review_removal_recorded" | "access_review_reviewer_not_eligible" | "access_review_signer_decided" | "access_review_signer_is_reviewer" | "access_unavailable" | "access_window_too_long" | "ai_assistant_access_off" | "ai_assistant_token_limit" | "already_accepted" | "already_anonymised" | "answer_sender_is_preparer" | "api_token_expired" | "api_token_invalid" | "api_token_required" | "api_token_revoked" | "applicability_statement_too_large" | "applicability_statement_unavailable" | "approval_required" | "approver_is_exception_owner" | "approver_is_proposer" | "approver_is_risk_owner" | "approver_owns_control" | "archive_digest_mismatch" | "archive_empty" | "archive_invalid" | "archive_too_large" | "assessment_version_completed" | "assessment_version_open" | "assurance_type_dates_mismatch" | "audit_completion_fields_required" | "audit_handoff_too_large" | "audit_handoff_unavailable" | "audit_period_unavailable" | "audit_record_withdrawn" | "audit_request_closed" | "audit_request_limit_reached" | "audit_selection_limit" | "automated_rule_unknown" | "aware_at_required" | "aws_account_already_connected" | "aws_account_limit_reached" | "aws_account_mismatch" | "aws_account_name_taken" | "aws_assume_role_failed" | "aws_region_missing" | "aws_regions_unreadable" | "aws_run_in_progress" | "azure_devops_not_configured" | "azure_devops_rate_limited" | "azure_devops_run_in_progress" | "azure_devops_unavailable" | "azure_run_in_progress" | "backfill_scope_changed" | "bamboohr_run_in_progress" | "bitbucket_not_configured" | "bitbucket_rate_limited" | "bitbucket_run_in_progress" | "bitbucket_run_unavailable" | "bitbucket_scope_denied" | "bitbucket_seal_failed" | "bitbucket_token_refused" | "bitbucket_token_unreadable" | "bitbucket_unavailable" | "bitbucket_workspace_already_connected" | "bitbucket_workspace_not_found" | "breach_assessment_exists" | "breach_decision_required" | "breach_not_applicable" | "bundle_unavailable" | "capture_unavailable" | "check_not_insufficient_evidence" | "clock_already_paused" | "clock_not_paused" | "clock_paused" | "closure_evidence_required" | "cloudflare_run_in_progress" | "collection_paused" | "collection_unavailable" | "comment_thread_resolved" | "conflict" | "confluence_run_in_progress" | "connector_connected" | "connector_disconnected" | "connector_export_unavailable" | "connector_repository_not_selected" | "connector_private_key_unusable" | "connector_scope_changed" | "connector_scope_set_by_repository_selection" | "connector_secret_required" | "connector_setting_set_by_environment" | "connector_unavailable" | "control_already_linked" | "control_excluded" | "control_not_in_engagement" | "control_retired" | "control_unchanged" | "corrective_action_required" | "credential_refused" | "credential_unreadable" | "credentials_invalid" | "crowdstrike_falcon_run_in_progress" | "csv_has_invalid_rows" | "custom_endpoint_not_allowed" | "custom_rule_retired" | "custom_rule_unchanged" | "datadog_run_in_progress" | "decision_reasoning_required" | "deel_run_in_progress" | "delay_reason_required" | "different_organization_connected" | "digitalocean_connection_changed" | "digitalocean_missing_account_scope" | "digitalocean_plan_restricted" | "digitalocean_run_in_progress" | "digitalocean_run_superseded" | "digitalocean_run_unavailable" | "digitalocean_seal_unavailable" | "digitalocean_target_changed" | "digitalocean_token_refused" | "digitalocean_token_unreadable" | "digitalocean_unavailable" | "disclosure_confirmation_required" | "disposition_not_exception_noted" | "document_access_denied" | "document_already_published" | "document_changed" | "document_empty" | "document_hash_mismatch" | "document_storage_unavailable" | "document_too_large" | "document_type_not_allowed" | "document_unavailable" | "document_version_held" | "document_version_retained" | "domain_already_listed" | "dpa_reference_required" | "dpia_already_exists" | "dpia_not_required" | "dpia_override_requires_reason_and_approver" | "dpia_screening_changed" | "draft_changed" | "draft_citations_unverified" | "draft_closed" | "draft_pending" | "draft_unavailable" | "drafting_failed" | "drafting_not_configured" | "drafting_timed_out" | "drill_mode_permanent" | "dsr_affected_systems_required" | "dsr_export_too_large" | "dsr_export_unavailable" | "dsr_not_actionable" | "dsr_not_erasure" | "dsr_open_remediation_tasks" | "dsr_system_has_task" | "dsr_task_controls_system_status" | "dsr_unavailable" | "due_date_fixed" | "due_reason_required" | "duplicate_control" | "duplicate_csv_header" | "duplicate_external_key" | "effective_date_before_scheduled_revision" | "effectiveness_review_required" | "emergency_approval_required" | "emergency_type_permanent" | "empty_csv" | "encryption_not_configured" | "encryption_secret_required" | "engagement_closed" | "engagement_completed" | "engagement_not_completed" | "engagement_revoked" | "entra_run_in_progress" | "entropy_unavailable" | "entry_unavailable" | "evidence_check_not_applicable" | "evidence_date_after_upload" | "evidence_date_outside_period" | "evidence_grace_too_long" | "evidence_item_retired" | "evidence_request_already_reviewed" | "evidence_request_already_submitted" | "evidence_request_assignee_required" | "evidence_request_assignee_role_not_allowed" | "evidence_request_covered" | "evidence_request_not_open" | "evidence_request_not_submitted" | "evidence_requests_changed" | "evidence_review_not_independent" | "evidence_revision_changed" | "evidence_schedule_missing" | "evidence_submission_changed" | "evidence_submission_unchanged" | "evidence_tombstoned" | "evidence_unavailable" | "example_read_only" | "example_roster_member" | "exception_already_decided" | "exception_already_exists" | "exception_already_renewed" | "exception_expired" | "exception_not_eligible" | "exception_pending" | "exception_withdrawn" | "exclusion_rationale_required" | "exercise_already_approved" | "exercise_approver_is_owner" | "exercise_flag_immutable" | "exercise_not_closed" | "exercise_results_required" | "expected_changed_at_required" | "expected_draft_edits_required" | "expected_fixed_at_required" | "expected_latest_decision_at_required" | "expected_revision_required" | "expected_updated_at_required" | "expected_version_required" | "expiry_beyond_maximum" | "expiry_too_late" | "export_too_large" | "export_unavailable" | "extension_already_applied" | "extension_notice_outside_initial_month" | "extension_notification_date_required" | "extension_reason_required" | "false_positive_already_decided" | "false_positive_pending" | "fleet_run_in_progress" | "pdf_characters_missing" | "people_source_changed" | "people_source_not_connected" | "person_changed" | "person_email_taken" | "person_managed_elsewhere" | "personio_run_in_progress" | "auth0_run_in_progress" | "tailscale_run_in_progress" | "sentinelone_run_in_progress" | "follow_up_already_completed" | "follow_up_resolved" | "framework_id_taken" | "framework_pack_not_active" | "github_code_refused" | "github_window_incomplete" | "github_window_outside_engagement_period" | "github_window_sample_already_pinned" | "gitlab_base_url_forbidden" | "gitlab_plan_unavailable" | "gitlab_project_unreachable" | "gitlab_rate_limited" | "gitlab_run_failed" | "gitlab_run_in_progress" | "gitlab_scope_denied" | "gitlab_target_conflict" | "gitlab_token_file_unreadable" | "gitlab_token_refused" | "gitlab_token_scope_must_be_read_api_only" | "gitlab_token_unreadable" | "gitlab_unavailable" | "google_check_unavailable" | "google_cloud_run_in_progress" | "google_exchange_failed" | "google_export_unavailable" | "google_grant_unavailable" | "google_not_connected" | "handoff_signing_key_unreadable" | "handoff_signing_not_configured" | "handoff_signing_unavailable" | "idempotency_conflict" | "idempotency_key_required" | "idempotency_key_reused" | "identity_already_verified" | "identity_linked" | "identity_sign_in_failed" | "identity_verification_required" | "import_preview_changed" | "import_too_large" | "in_scope_from_after_retirement" | "in_scope_from_before_retirement" | "in_scope_from_unchanged" | "incident_already_closed" | "incident_closed" | "incidents_unavailable" | "independence_warning_acknowledgement_required" | "independent_approver_required" | "internal_audit_completed" | "intune_run_in_progress" | "invalid_access_window" | "invalid_audit_log_lookback_days" | "invalid_auditing_policy_confirmed" | "invalid_azure_devops_request" | "invalid_backfill_run" | "invalid_bitbucket_request" | "invalid_client_id" | "invalid_collection_window" | "invalid_control_list" | "invalid_credential_secret" | "invalid_csv" | "invalid_csv_rows" | "invalid_cursor" | "invalid_custom_rule" | "invalid_custom_rules" | "invalid_cvss_score" | "invalid_deadline_days" | "invalid_domain" | "invalid_due_date" | "invalid_endpoint_url" | "invalid_enterprise_manager_bounds" | "invalid_eol_warning_days" | "invalid_evidence_targets" | "invalid_expiry" | "invalid_expiry_date" | "invalid_expiry_warning_days" | "invalid_extension_months" | "invalid_found_date" | "invalid_github_population" | "invalid_github_window_sample" | "invalid_gitlab_connection" | "invalid_gitlab_project" | "invalid_gitlab_project_decision" | "invalid_gitlab_schedule" | "invalid_google_consent" | "invalid_initial_backup_grace_hours" | "invalid_jumpcloud_connection" | "invalid_leaver_grace_days" | "invalid_lookback_days" | "invalid_max_absolute_session_timeout_seconds" | "invalid_max_backup_age_hours" | "invalid_max_credential_age_days" | "invalid_max_droplet_backup_age_days" | "invalid_max_finding_age_days" | "invalid_max_idle_session_timeout_seconds" | "invalid_max_microvm_token_lifetime_days" | "invalid_max_open_alert_age_days" | "invalid_max_pending_invitation_days" | "invalid_max_pending_invite_days" | "invalid_max_restore_test_age_days" | "invalid_max_scan_age_days" | "invalid_max_secret_age_days" | "invalid_max_secret_validity_hours" | "invalid_max_snapshot_age_hours" | "invalid_max_spaces_key_age_days" | "invalid_max_ssh_key_age_days" | "invalid_max_token_age_days" | "invalid_max_unused_secret_days" | "invalid_max_user_inactivity_days" | "invalid_max_volume_snapshot_age_days" | "invalid_min_admins" | "invalid_min_allowed_cidr_prefix_length" | "invalid_min_allowed_prefix_length" | "invalid_min_archive_months" | "invalid_min_cert_days_remaining" | "invalid_min_certificate_validity_days" | "invalid_min_ipv4_prefix_length" | "invalid_min_log_retention_days" | "invalid_min_org_owners" | "invalid_min_recovery_window_days" | "invalid_min_restore_window_days" | "invalid_min_rsa_key_bits" | "invalid_min_snapshot_retention_days" | "invalid_minimum_approver_count" | "invalid_minimum_tls_protocol" | "invalid_mongodb_atlas_request" | "invalid_observation" | "invalid_org_audit_log_lookback_days" | "invalid_organization" | "invalid_pack" | "invalid_pause_date" | "invalid_production_branch" | "invalid_prowler_report" | "invalid_pull_request" | "invalid_reason" | "invalid_policy_owner" | "invalid_remediation_owner" | "invalid_remediation_proof" | "invalid_request" | "invalid_required_approvals" | "invalid_response_date" | "invalid_result" | "invalid_resume_date" | "invalid_retest_proof" | "invalid_retrospective_approval" | "invalid_retrospective_approval_reason" | "invalid_retrospective_approver" | "invalid_review_date" | "invalid_run_id" | "invalid_schedule_cursor" | "invalid_schedule_interval" | "invalid_scope_entry" | "invalid_slack_connection" | "invalid_slack_schedule" | "invalid_source_reference" | "invalid_stale_credential_grace_days" | "invalid_state_transition" | "invalid_team_admin_bounds" | "invalid_tenant_id" | "invalid_test_setting" | "invalid_timestamp_order" | "invalid_verification_grace_hours" | "invalid_window" | "invitation_email_failed" | "isms_register_empty" | "iso27001_no_adopted_controls" | "iso27001_soa_draft_already_exists" | "iso27001_soa_incomplete" | "iso27001_soa_justification_required" | "iso27001_soa_no_decisions" | "iso27001_soa_not_approved" | "iso27001_soa_not_draft" | "item_already_cancelled" | "jamf_pro_run_in_progress" | "jira_run_in_progress" | "jumpcloud_api_key_refused" | "jumpcloud_api_key_unreadable" | "jumpcloud_missing_scope" | "jumpcloud_org_id_required" | "jumpcloud_organization_not_found" | "jumpcloud_run_in_progress" | "jumpcloud_run_unavailable" | "jumpcloud_seal_unavailable" | "jumpcloud_unavailable" | "kandji_run_in_progress" | "knowbe4_run_in_progress" | "last_operator" | "lead_reviewer_required" | "legal_hold_already_released" | "library_changed" | "linear_run_in_progress" | "link_already_ended" | "link_changed" | "malformed_csv" | "managed_identity_config_is_operator_only" | "management_review_attendees_required" | "management_review_completed" | "management_review_inputs_incomplete" | "member_busy" | "member_email_missing" | "member_email_shared" | "member_exists" | "mention_not_readable" | "metrics_token_invalid" | "metrics_token_required" | "metrics_unavailable" | "microsoft_defender_endpoint_run_in_progress" | "migration_failed" | "missing_permission" | "missing_required_columns" | "mongodb_atlas_credentials_refused" | "mongodb_atlas_not_connected" | "mongodb_atlas_permission_denied" | "mongodb_atlas_plan_not_included" | "mongodb_atlas_rate_limited" | "mongodb_atlas_run_in_progress" | "mongodb_atlas_run_superseded" | "mongodb_atlas_run_unavailable" | "mongodb_atlas_seal_unavailable" | "mongodb_atlas_unavailable" | "name_managed_by_directory" | "nda_acceptance_required" | "netlify_run_in_progress" | "new_hire_already_confirmed" | "new_hire_already_tracked" | "new_hire_date_invalid" | "new_hire_own_checklist" | "new_hire_period_invalid" | "new_hire_self_confirmation" | "new_hire_step_limit" | "new_hire_step_name_taken" | "no_access_window" | "no_domain_listed" | "no_library_update" | "nonconformity_already_closed" | "nonconformity_already_exists" | "not_an_exercise" | "not_acceptance_proposer" | "not_exception_proposer" | "not_found" | "not_named_approver" | "not_risk_owner" | "note_required" | "notification_delivery_not_failed" | "notification_destination_not_webhook" | "notifications_not_configured" | "notion_run_in_progress" | "oauth_client_unknown" | "oauth_redirect_unregistered" | "offboarding_already_confirmed" | "offboarding_period_invalid" | "offboarding_removal_date_invalid" | "offboarding_removal_days_invalid" | "offboarding_self_confirmation" | "offboarding_system_limit" | "offboarding_system_name_taken" | "okta_run_in_progress" | "onepassword_run_in_progress" | "operator_required" | "origin_not_allowed" | "original_report_already_recorded" | "original_report_required" | "out_of_scope_reason_required" | "out_of_scope_reason_too_long" | "pack_edition_exists" | "pack_inactive" | "pack_superseded" | "pagerduty_run_in_progress" | "passkey_already_added" | "passkey_limit_reached" | "password_already_set" | "password_too_short" | "pause_interval_overlaps" | "payload_too_large" | "pdf_encrypted" | "pdf_insufficient_memory" | "pdf_too_large" | "pdf_unreadable" | "people_joins_import_invalid" | "period_changed" | "period_not_required" | "period_overlaps" | "permission_denied" | "policy_access_denied" | "policy_acknowledgement_already_assigned" | "policy_already_acknowledged" | "policy_audience_group_exists" | "policy_audience_required" | "policy_distribution_due_date_required" | "policy_exclusion_already_active" | "policy_has_placeholders" | "policy_recipient_closed" | "policy_retired" | "policy_revision_digest_mismatch" | "policy_revision_not_in_force" | "policy_revision_unavailable" | "population_period_not_started" | "population_too_large" | "prompt_required" | "prowler_account_locked" | "prowler_account_managed_by_aws_connector" | "prowler_account_mismatch" | "prowler_account_not_configured" | "prowler_check_record_failed" | "prowler_count_overflow" | "prowler_finding_missing" | "prowler_finding_suppressed" | "prowler_observation_in_future" | "prowler_report_already_attached" | "prowler_report_ambiguous" | "prowler_report_empty" | "prowler_report_malformed" | "prowler_report_too_large" | "prowler_report_truncated" | "prowler_schema_mismatch" | "prowler_scope_mismatch" | "prowler_source_unavailable" | "prowler_storage_unavailable" | "prowler_suggestion_invalid" | "qualys_vmdr_run_in_progress" | "questionnaire_completed" | "questionnaire_file_unreadable" | "questionnaire_has_no_questions" | "questionnaire_not_ready" | "questionnaire_text_too_long" | "rate_limited" | "rationale_required" | "reason_required" | "redacted_derivative_required" | "redaction_unchanged" | "refusal_reason_required" | "remediation_conflict" | "remediation_fix_recorded" | "remediation_not_assignee" | "remediation_not_eligible" | "remediation_not_fixed" | "remediation_not_verified" | "remediation_self_verification" | "render_connection_changed" | "render_org_audit_pair_required" | "render_org_audit_token_file_unreadable" | "render_org_audit_token_refused" | "render_owner_not_found" | "render_plan_not_included" | "render_rate_limited" | "render_run_in_progress" | "render_run_superseded" | "render_run_unavailable" | "render_scope_missing" | "render_seal_unavailable" | "render_token_file_unreadable" | "render_token_refused" | "render_unavailable" | "report_file_unavailable" | "report_limit_reached" | "repository_not_accessible" | "repository_required" | "request_already_closed" | "request_id_conflict" | "request_id_reused" | "request_not_closed" | "requester_ref_already_exists" | "requirement_is_section" | "requirement_unavailable" | "resolver_unavailable" | "retention_legal_basis_required" | "retention_run_in_progress" | "retest_already_linked" | "retest_precedes_prior_assessment" | "retired_teams_webhook" | "retirement_before_in_scope_from" | "review_date_in_future" | "review_evidence_required" | "review_history_limit" | "review_interval_set" | "review_interval_too_long" | "review_unavailable" | "reviewed_on_in_future" | "revision_already_published" | "revision_already_reviewed" | "revision_changed" | "revision_limit_reached" | "revision_not_approved" | "revision_not_draft" | "rippling_run_in_progress" | "risk_already_closed" | "risk_closed" | "risk_not_closed" | "role_not_allowed" | "role_unchanged" | "roster_difference_not_found" | "roster_entry_not_found" | "roster_incomplete" | "roster_roles_changed" | "rule_id_taken" | "run_in_progress" | "same_person_effectiveness_review" | "sample_too_large" | "scanner_name_required" | "scope_entry_in_scope" | "scope_entry_not_in_scope" | "scope_not_granted" | "seal_failed" | "second_person_required" | "secret_directory_not_configured" | "secret_reference_refused" | "secret_reference_unreadable" | "secret_reference_unverified" | "selection_unavailable" | "self_approval_not_allowed" | "self_rejection_not_allowed" | "oci_run_in_progress" | "anthropic_run_in_progress" | "openai_run_in_progress" | "clerk_run_in_progress" | "doppler_run_in_progress" | "kubernetes_run_in_progress" | "sentry_run_in_progress" | "posthog_run_in_progress" | "service_account_responsible_not_eligible" | "session_binding_mismatch" | "session_changed" | "session_ended" | "severity_fixed" | "sign_in_again_required" | "sign_in_method_unavailable" | "sign_in_provider_unreachable" | "sign_in_required" | "slack_connection_changed" | "slack_enterprise_install_unavailable" | "slack_exchange_failed" | "slack_revoke_failed" | "slack_run_unavailable" | "slack_seal_unavailable" | "slack_team_mismatch" | "slack_token_refused" | "slack_unavailable" | "snowflake_run_in_progress" | "snyk_run_in_progress" | "soc2_document_incomplete" | "soc2_document_not_approved" | "soc2_document_period_open" | "soc2_document_records_changed" | "sophos_central_run_in_progress" | "source_authentication_failed" | "source_coverage_incomplete" | "source_page_limit" | "source_rate_limited" | "source_scope_unavailable" | "source_timeout" | "source_unavailable" | "source_window_limit" | "stale_revision" | "statement_entries_required" | "statement_too_many_framework_citations" | "statement_too_many_receipt_links" | "storage_unavailable" | "suggestion_already_decided" | "suggestion_requirement_unmappable" | "supabase_run_in_progress" | "tenable_vm_run_in_progress" | "tenant_and_client_required" | "test_not_failing" | "text_required" | "threat_not_applicable" | "ticket_already_open" | "ticket_may_exist" | "ticket_outcome_unknown" | "tickets_not_connected" | "tier_required" | "token_seal_failed" | "token_unavailable" | "too_many_controls" | "tracker_issue_refused" | "tracker_key_refused" | "tracker_site_unknown" | "tracker_unavailable" | "training_audience_empty" | "training_audience_unknown" | "training_completion_date_invalid" | "training_completion_exists" | "training_limit" | "training_material_file_unknown" | "training_material_url_invalid" | "training_title_taken" | "transfer_safeguard_requires_transfers" | "treatment_not_accept" | "trust_center_access_expired" | "trust_center_access_revoked" | "unattended_not_set_up" | "unclosed_quote" | "unknown_custom_rule" | "unknown_evidence_document" | "unknown_evidence_target" | "unknown_system" | "unredacted_export_restricted" | "unsupported_for_provider" | "unsupported_media_type" | "unsupported_prowler_provider" | "unsupported_prowler_report" | "unsupported_prowler_version" | "upload_offset_mismatch" | "use_close_endpoint" | "vendor_catalog_unavailable" | "vendor_domain_limit" | "vendor_ended" | "vendor_not_ended" | "vendor_not_proposed" | "vendor_review_questions_unavailable" | "vendor_tiering_unavailable" | "vercel_run_in_progress" | "vulnerability_already_open" | "vulnerability_not_open" | "zendesk_run_in_progress";
+        ErrorCode: "acceptance_already_decided" | "acceptance_in_force" | "acceptance_lapsed" | "acceptance_pending" | "acceptance_withdrawn" | "access_ended" | "access_request_decided" | "access_review_account_decided" | "access_review_account_not_revoked" | "access_review_completed" | "access_review_not_ready" | "access_review_own_account" | "access_review_removal_recorded" | "access_review_reviewer_not_eligible" | "access_review_signer_decided" | "access_review_signer_is_reviewer" | "access_unavailable" | "access_window_too_long" | "ai_assistant_access_off" | "ai_assistant_token_limit" | "already_accepted" | "already_anonymised" | "answer_sender_is_preparer" | "api_token_expired" | "api_token_invalid" | "api_token_required" | "api_token_revoked" | "applicability_statement_too_large" | "applicability_statement_unavailable" | "approval_required" | "approver_is_exception_owner" | "approver_is_proposer" | "approver_is_risk_owner" | "approver_owns_control" | "archive_digest_mismatch" | "archive_empty" | "archive_invalid" | "archive_too_large" | "assessment_version_completed" | "assessment_version_open" | "assurance_type_dates_mismatch" | "audit_completion_fields_required" | "audit_handoff_too_large" | "audit_handoff_unavailable" | "audit_period_unavailable" | "audit_record_withdrawn" | "audit_request_closed" | "audit_request_limit_reached" | "audit_selection_limit" | "automated_rule_unknown" | "aware_at_required" | "aws_account_already_connected" | "aws_account_limit_reached" | "aws_account_mismatch" | "aws_account_name_taken" | "aws_assume_role_failed" | "aws_region_missing" | "aws_regions_unreadable" | "aws_run_in_progress" | "azure_devops_not_configured" | "azure_devops_rate_limited" | "azure_devops_run_in_progress" | "azure_devops_unavailable" | "azure_run_in_progress" | "backfill_scope_changed" | "bamboohr_run_in_progress" | "bitbucket_not_configured" | "bitbucket_rate_limited" | "bitbucket_run_in_progress" | "bitbucket_run_unavailable" | "bitbucket_scope_denied" | "bitbucket_seal_failed" | "bitbucket_token_refused" | "bitbucket_token_unreadable" | "bitbucket_unavailable" | "bitbucket_workspace_already_connected" | "bitbucket_workspace_not_found" | "breach_assessment_exists" | "breach_decision_required" | "breach_not_applicable" | "bundle_unavailable" | "capture_unavailable" | "check_not_insufficient_evidence" | "clock_already_paused" | "clock_not_paused" | "clock_paused" | "closure_evidence_required" | "cloudflare_run_in_progress" | "collection_paused" | "collection_unavailable" | "comment_thread_resolved" | "conflict" | "confluence_run_in_progress" | "connector_connected" | "connector_disconnected" | "connector_export_unavailable" | "connector_repository_not_selected" | "connector_private_key_unusable" | "connector_scope_changed" | "connector_scope_set_by_repository_selection" | "connector_secret_required" | "connector_setting_set_by_environment" | "connector_unavailable" | "control_already_linked" | "control_excluded" | "control_not_in_engagement" | "control_retired" | "control_unchanged" | "corrective_action_required" | "credential_refused" | "credential_unreadable" | "credentials_invalid" | "crowdstrike_falcon_run_in_progress" | "csv_has_invalid_rows" | "custom_endpoint_not_allowed" | "custom_role_beyond_member" | "custom_rule_retired" | "custom_rule_unchanged" | "datadog_run_in_progress" | "decision_reasoning_required" | "deel_run_in_progress" | "delay_reason_required" | "different_organization_connected" | "digitalocean_connection_changed" | "digitalocean_missing_account_scope" | "digitalocean_plan_restricted" | "digitalocean_run_in_progress" | "digitalocean_run_superseded" | "digitalocean_run_unavailable" | "digitalocean_seal_unavailable" | "digitalocean_target_changed" | "digitalocean_token_refused" | "digitalocean_token_unreadable" | "digitalocean_unavailable" | "disclosure_confirmation_required" | "disposition_not_exception_noted" | "document_access_denied" | "document_already_published" | "document_changed" | "document_empty" | "document_hash_mismatch" | "document_storage_unavailable" | "document_too_large" | "document_type_not_allowed" | "document_unavailable" | "document_version_held" | "document_version_retained" | "domain_already_listed" | "dpa_reference_required" | "dpia_already_exists" | "dpia_not_required" | "dpia_override_requires_reason_and_approver" | "dpia_screening_changed" | "draft_changed" | "draft_citations_unverified" | "draft_closed" | "draft_pending" | "draft_unavailable" | "drafting_failed" | "drafting_not_configured" | "drafting_timed_out" | "drill_mode_permanent" | "dsr_affected_systems_required" | "dsr_export_too_large" | "dsr_export_unavailable" | "dsr_not_actionable" | "dsr_not_erasure" | "dsr_open_remediation_tasks" | "dsr_system_has_task" | "dsr_task_controls_system_status" | "dsr_unavailable" | "due_date_fixed" | "due_reason_required" | "duplicate_control" | "duplicate_csv_header" | "duplicate_external_key" | "effective_date_before_scheduled_revision" | "effectiveness_review_required" | "emergency_approval_required" | "emergency_type_permanent" | "empty_csv" | "encryption_not_configured" | "encryption_secret_required" | "engagement_closed" | "engagement_completed" | "engagement_not_completed" | "engagement_revoked" | "entra_run_in_progress" | "entropy_unavailable" | "entry_unavailable" | "evidence_check_not_applicable" | "evidence_date_after_upload" | "evidence_date_outside_period" | "evidence_grace_too_long" | "evidence_item_retired" | "evidence_request_already_reviewed" | "evidence_request_already_submitted" | "evidence_request_assignee_required" | "evidence_request_assignee_role_not_allowed" | "evidence_request_covered" | "evidence_request_not_open" | "evidence_request_not_submitted" | "evidence_requests_changed" | "evidence_review_not_independent" | "evidence_revision_changed" | "evidence_schedule_missing" | "evidence_submission_changed" | "evidence_submission_unchanged" | "evidence_tombstoned" | "evidence_unavailable" | "example_read_only" | "example_roster_member" | "exception_already_decided" | "exception_already_exists" | "exception_already_renewed" | "exception_expired" | "exception_not_eligible" | "exception_pending" | "exception_withdrawn" | "exclusion_rationale_required" | "exercise_already_approved" | "exercise_approver_is_owner" | "exercise_flag_immutable" | "exercise_not_closed" | "exercise_results_required" | "expected_changed_at_required" | "expected_draft_edits_required" | "expected_fixed_at_required" | "expected_latest_decision_at_required" | "expected_revision_required" | "expected_updated_at_required" | "expected_version_required" | "expiry_beyond_maximum" | "expiry_too_late" | "export_too_large" | "export_unavailable" | "extension_already_applied" | "extension_notice_outside_initial_month" | "extension_notification_date_required" | "extension_reason_required" | "false_positive_already_decided" | "false_positive_pending" | "fleet_run_in_progress" | "pdf_characters_missing" | "people_source_changed" | "people_source_not_connected" | "person_changed" | "person_account_changed" | "person_email_taken" | "person_managed_elsewhere" | "personio_run_in_progress" | "auth0_run_in_progress" | "tailscale_run_in_progress" | "sentinelone_run_in_progress" | "follow_up_already_completed" | "follow_up_resolved" | "framework_id_taken" | "framework_pack_not_active" | "framework_status_undecided" | "github_code_refused" | "github_window_incomplete" | "github_window_outside_engagement_period" | "github_window_sample_already_pinned" | "gitlab_base_url_forbidden" | "gitlab_plan_unavailable" | "gitlab_project_unreachable" | "gitlab_rate_limited" | "gitlab_run_failed" | "gitlab_run_in_progress" | "gitlab_scope_denied" | "gitlab_target_conflict" | "gitlab_token_file_unreadable" | "gitlab_token_refused" | "gitlab_token_scope_must_be_read_api_only" | "gitlab_token_unreadable" | "gitlab_unavailable" | "google_check_unavailable" | "google_cloud_run_in_progress" | "google_exchange_failed" | "google_export_unavailable" | "google_grant_unavailable" | "google_not_connected" | "handoff_signing_key_unreadable" | "handoff_signing_not_configured" | "handoff_signing_unavailable" | "idempotency_conflict" | "idempotency_key_required" | "idempotency_key_reused" | "identity_already_verified" | "identity_linked" | "identity_sign_in_failed" | "identity_verification_required" | "import_preview_changed" | "import_too_large" | "in_scope_from_after_retirement" | "in_scope_from_before_retirement" | "in_scope_from_unchanged" | "incident_already_closed" | "incident_closed" | "incidents_unavailable" | "independence_warning_acknowledgement_required" | "independent_approver_required" | "internal_audit_completed" | "intune_run_in_progress" | "invalid_access_window" | "invalid_audit_log_lookback_days" | "invalid_auditing_policy_confirmed" | "invalid_azure_devops_request" | "invalid_backfill_run" | "invalid_bitbucket_request" | "invalid_client_id" | "invalid_collection_window" | "invalid_control_list" | "invalid_credential_secret" | "invalid_csv" | "invalid_csv_rows" | "invalid_cursor" | "invalid_custom_rule" | "invalid_custom_rules" | "invalid_cvss_score" | "invalid_deadline_days" | "invalid_domain" | "invalid_due_date" | "invalid_endpoint_url" | "invalid_enterprise_manager_bounds" | "invalid_eol_warning_days" | "invalid_evidence_targets" | "invalid_expiry" | "invalid_expiry_date" | "invalid_expiry_warning_days" | "invalid_extension_months" | "invalid_found_date" | "invalid_github_population" | "invalid_github_window_sample" | "invalid_gitlab_connection" | "invalid_gitlab_project" | "invalid_gitlab_project_decision" | "invalid_gitlab_schedule" | "invalid_google_consent" | "invalid_initial_backup_grace_hours" | "invalid_jumpcloud_connection" | "invalid_leaver_grace_days" | "invalid_lookback_days" | "invalid_max_absolute_session_timeout_seconds" | "invalid_max_backup_age_hours" | "invalid_max_credential_age_days" | "invalid_max_droplet_backup_age_days" | "invalid_max_finding_age_days" | "invalid_max_idle_session_timeout_seconds" | "invalid_max_microvm_token_lifetime_days" | "invalid_max_open_alert_age_days" | "invalid_max_pending_invitation_days" | "invalid_max_pending_invite_days" | "invalid_max_restore_test_age_days" | "invalid_max_scan_age_days" | "invalid_max_secret_age_days" | "invalid_max_secret_validity_hours" | "invalid_max_snapshot_age_hours" | "invalid_max_spaces_key_age_days" | "invalid_max_ssh_key_age_days" | "invalid_max_token_age_days" | "invalid_max_unused_secret_days" | "invalid_max_user_inactivity_days" | "invalid_max_volume_snapshot_age_days" | "invalid_min_admins" | "invalid_min_allowed_cidr_prefix_length" | "invalid_min_allowed_prefix_length" | "invalid_min_archive_months" | "invalid_min_cert_days_remaining" | "invalid_min_certificate_validity_days" | "invalid_min_ipv4_prefix_length" | "invalid_min_log_retention_days" | "invalid_min_org_owners" | "invalid_min_recovery_window_days" | "invalid_min_restore_window_days" | "invalid_min_rsa_key_bits" | "invalid_min_snapshot_retention_days" | "invalid_minimum_approver_count" | "invalid_minimum_tls_protocol" | "invalid_mongodb_atlas_request" | "invalid_observation" | "invalid_org_audit_log_lookback_days" | "invalid_organization" | "invalid_pack" | "invalid_pause_date" | "invalid_production_branch" | "invalid_prowler_report" | "invalid_pull_request" | "invalid_reason" | "invalid_policy_owner" | "invalid_remediation_owner" | "invalid_remediation_proof" | "invalid_request" | "invalid_required_approvals" | "invalid_response_date" | "invalid_result" | "invalid_resume_date" | "invalid_retest_proof" | "invalid_retrospective_approval" | "invalid_retrospective_approval_reason" | "invalid_retrospective_approver" | "invalid_review_date" | "invalid_run_id" | "invalid_schedule_cursor" | "invalid_schedule_interval" | "invalid_scope_entry" | "invalid_slack_connection" | "invalid_slack_schedule" | "invalid_source_reference" | "invalid_stale_credential_grace_days" | "invalid_state_transition" | "invalid_team_admin_bounds" | "invalid_tenant_id" | "invalid_test_setting" | "invalid_timestamp_order" | "invalid_verification_grace_hours" | "invalid_window" | "invitation_email_failed" | "isms_register_empty" | "iso27001_no_adopted_controls" | "iso27001_soa_draft_already_exists" | "iso27001_soa_incomplete" | "iso27001_soa_justification_required" | "iso27001_soa_no_decisions" | "iso27001_soa_not_approved" | "iso27001_soa_not_draft" | "item_already_cancelled" | "jamf_pro_run_in_progress" | "jira_run_in_progress" | "jumpcloud_api_key_refused" | "jumpcloud_api_key_unreadable" | "jumpcloud_missing_scope" | "jumpcloud_org_id_required" | "jumpcloud_organization_not_found" | "jumpcloud_run_in_progress" | "jumpcloud_run_unavailable" | "jumpcloud_seal_unavailable" | "jumpcloud_unavailable" | "kandji_run_in_progress" | "knowbe4_run_in_progress" | "last_operator" | "lead_reviewer_required" | "legal_hold_already_released" | "library_changed" | "linear_run_in_progress" | "link_already_ended" | "link_changed" | "malformed_csv" | "managed_identity_config_is_operator_only" | "management_review_attendees_required" | "management_review_completed" | "management_review_inputs_incomplete" | "member_busy" | "member_email_missing" | "member_email_shared" | "member_exists" | "mention_not_readable" | "metrics_token_invalid" | "metrics_token_required" | "metrics_unavailable" | "microsoft_defender_endpoint_run_in_progress" | "migration_failed" | "missing_permission" | "missing_required_columns" | "mongodb_atlas_credentials_refused" | "mongodb_atlas_not_connected" | "mongodb_atlas_permission_denied" | "mongodb_atlas_plan_not_included" | "mongodb_atlas_rate_limited" | "mongodb_atlas_run_in_progress" | "mongodb_atlas_run_superseded" | "mongodb_atlas_run_unavailable" | "mongodb_atlas_seal_unavailable" | "mongodb_atlas_unavailable" | "name_managed_by_directory" | "nda_acceptance_required" | "netlify_run_in_progress" | "new_hire_already_confirmed" | "new_hire_already_tracked" | "new_hire_date_invalid" | "new_hire_own_checklist" | "new_hire_period_invalid" | "new_hire_self_confirmation" | "new_hire_step_limit" | "new_hire_step_name_taken" | "no_access_window" | "no_domain_listed" | "no_library_update" | "nonconformity_already_closed" | "nonconformity_already_exists" | "not_an_exercise" | "not_acceptance_proposer" | "not_exception_proposer" | "not_found" | "not_named_approver" | "not_risk_owner" | "note_required" | "notification_delivery_not_failed" | "notification_destination_not_webhook" | "notifications_not_configured" | "notion_run_in_progress" | "oauth_client_unknown" | "oauth_redirect_unregistered" | "offboarding_already_confirmed" | "offboarding_period_invalid" | "offboarding_removal_date_invalid" | "offboarding_removal_days_invalid" | "offboarding_self_confirmation" | "offboarding_system_limit" | "offboarding_system_name_taken" | "okta_run_in_progress" | "onepassword_run_in_progress" | "operator_required" | "origin_not_allowed" | "original_report_already_recorded" | "original_report_required" | "out_of_scope_reason_required" | "out_of_scope_reason_too_long" | "pack_edition_exists" | "pack_inactive" | "pack_superseded" | "pagerduty_run_in_progress" | "passkey_already_added" | "passkey_limit_reached" | "password_already_set" | "password_too_short" | "pause_interval_overlaps" | "payload_too_large" | "pdf_encrypted" | "pdf_insufficient_memory" | "pdf_too_large" | "pdf_unreadable" | "people_joins_import_invalid" | "period_changed" | "period_not_required" | "period_overlaps" | "permission_denied" | "policy_access_denied" | "policy_acknowledgement_already_assigned" | "policy_already_acknowledged" | "policy_audience_group_exists" | "policy_audience_required" | "policy_distribution_due_date_required" | "policy_exclusion_already_active" | "policy_has_placeholders" | "policy_recipient_closed" | "policy_retired" | "policy_revision_digest_mismatch" | "policy_revision_not_in_force" | "policy_revision_unavailable" | "population_period_not_started" | "population_too_large" | "prompt_required" | "prowler_account_locked" | "prowler_account_managed_by_aws_connector" | "prowler_account_mismatch" | "prowler_account_not_configured" | "prowler_check_record_failed" | "prowler_count_overflow" | "prowler_finding_missing" | "prowler_finding_suppressed" | "prowler_observation_in_future" | "prowler_report_already_attached" | "prowler_report_ambiguous" | "prowler_report_empty" | "prowler_report_malformed" | "prowler_report_too_large" | "prowler_report_truncated" | "prowler_schema_mismatch" | "prowler_scope_mismatch" | "prowler_source_unavailable" | "prowler_storage_unavailable" | "prowler_suggestion_invalid" | "pull_request_not_found" | "qualys_vmdr_run_in_progress" | "questionnaire_completed" | "questionnaire_file_unreadable" | "questionnaire_has_no_questions" | "questionnaire_not_ready" | "questionnaire_pdf_has_no_fields" | "questionnaire_text_too_long" | "rate_limited" | "rationale_required" | "reason_required" | "redacted_derivative_required" | "redaction_unchanged" | "refusal_reason_required" | "remediation_conflict" | "remediation_fix_recorded" | "remediation_not_assignee" | "remediation_not_eligible" | "remediation_not_fixed" | "remediation_not_verified" | "remediation_self_verification" | "render_connection_changed" | "render_org_audit_pair_required" | "render_org_audit_token_file_unreadable" | "render_org_audit_token_refused" | "render_owner_not_found" | "render_plan_not_included" | "render_rate_limited" | "render_run_in_progress" | "render_run_superseded" | "render_run_unavailable" | "render_scope_missing" | "render_seal_unavailable" | "render_token_file_unreadable" | "render_token_refused" | "render_unavailable" | "report_file_unavailable" | "report_limit_reached" | "repository_not_accessible" | "repository_required" | "request_already_closed" | "request_id_conflict" | "request_id_reused" | "request_not_closed" | "requester_ref_already_exists" | "requirement_is_section" | "requirement_unavailable" | "resolver_unavailable" | "retention_legal_basis_required" | "retention_run_in_progress" | "retest_already_linked" | "retest_precedes_prior_assessment" | "retired_teams_webhook" | "retirement_before_in_scope_from" | "review_date_in_future" | "review_evidence_required" | "review_history_limit" | "review_interval_set" | "review_interval_too_long" | "review_unavailable" | "reviewed_on_in_future" | "revision_already_published" | "revision_already_reviewed" | "revision_changed" | "revision_limit_reached" | "revision_not_approved" | "revision_not_draft" | "rippling_run_in_progress" | "risk_already_closed" | "risk_closed" | "risk_not_closed" | "role_not_allowed" | "role_unchanged" | "roster_difference_not_found" | "roster_entry_not_found" | "roster_incomplete" | "roster_roles_changed" | "rule_id_taken" | "run_in_progress" | "same_person_effectiveness_review" | "sample_too_large" | "scanner_name_required" | "scope_entry_in_scope" | "scope_entry_not_in_scope" | "scope_not_granted" | "seal_failed" | "second_person_required" | "secret_directory_not_configured" | "secret_reference_refused" | "secret_reference_unreadable" | "secret_reference_unverified" | "selection_unavailable" | "self_approval_not_allowed" | "self_rejection_not_allowed" | "oci_run_in_progress" | "anthropic_run_in_progress" | "openai_run_in_progress" | "clerk_run_in_progress" | "doppler_run_in_progress" | "kubernetes_run_in_progress" | "sentry_run_in_progress" | "posthog_run_in_progress" | "server_busy" | "service_account_responsible_not_eligible" | "session_binding_mismatch" | "session_changed" | "session_ended" | "severity_fixed" | "sign_in_again_required" | "sign_in_method_unavailable" | "sign_in_provider_unreachable" | "sign_in_required" | "slack_connection_changed" | "slack_enterprise_install_unavailable" | "slack_exchange_failed" | "slack_revoke_failed" | "slack_run_unavailable" | "slack_seal_unavailable" | "slack_team_mismatch" | "slack_token_refused" | "slack_unavailable" | "snowflake_run_in_progress" | "snyk_run_in_progress" | "soc2_document_incomplete" | "soc2_document_not_approved" | "soc2_document_period_open" | "soc2_document_records_changed" | "sophos_central_run_in_progress" | "source_authentication_failed" | "source_coverage_incomplete" | "source_page_limit" | "source_rate_limited" | "source_scope_unavailable" | "source_timeout" | "source_unavailable" | "source_window_limit" | "stale_revision" | "statement_entries_required" | "statement_too_many_framework_citations" | "statement_too_many_receipt_links" | "storage_unavailable" | "suggestion_already_decided" | "suggestion_requirement_unmappable" | "supabase_run_in_progress" | "tenable_vm_run_in_progress" | "tenant_and_client_required" | "test_not_failing" | "text_required" | "threat_not_applicable" | "ticket_already_open" | "ticket_may_exist" | "ticket_outcome_unknown" | "tickets_not_connected" | "tier_required" | "token_seal_failed" | "token_unavailable" | "too_many_controls" | "tracker_issue_refused" | "tracker_key_refused" | "tracker_site_unknown" | "tracker_unavailable" | "training_audience_empty" | "training_audience_unknown" | "training_completion_date_invalid" | "training_completion_exists" | "training_limit" | "training_material_file_unknown" | "training_material_url_invalid" | "training_title_taken" | "transfer_safeguard_requires_transfers" | "treatment_not_accept" | "trust_center_access_expired" | "trust_center_access_revoked" | "unattended_not_set_up" | "unclosed_quote" | "unknown_custom_rule" | "unknown_evidence_document" | "unknown_evidence_target" | "unknown_system" | "unredacted_export_restricted" | "unsupported_for_provider" | "unsupported_media_type" | "unsupported_prowler_provider" | "unsupported_prowler_report" | "unsupported_prowler_version" | "upload_offset_mismatch" | "use_close_endpoint" | "vendor_catalog_unavailable" | "vendor_domain_limit" | "vendor_ended" | "vendor_not_ended" | "vendor_not_proposed" | "vendor_review_questions_unavailable" | "vendor_tiering_unavailable" | "vercel_run_in_progress" | "vulnerability_already_open" | "vulnerability_not_open" | "zendesk_run_in_progress";
         EvidenceAcceptance: {
             evidenceRequestId: string;
             /**
@@ -27275,6 +27527,7 @@ export interface components {
             linkedAt: string;
             linkedBy: components["schemas"]["PersonRef"];
             linkedByMemberId: string;
+            newerResult?: components["schemas"]["NewerResult"] | null;
             /** @description Recorded outcome of the linked check revision. */
             result: components["schemas"]["CheckStatus"];
             selfReported?: components["schemas"]["SelfReportedSource"] | null;
@@ -27339,6 +27592,33 @@ export interface components {
         };
         /** @enum {string} */
         EvidencePeriodState: "covered" | "gap" | "open" | "not_required";
+        EvidencePrecheck: {
+            /** Format: int32 */
+            attempt: number | null;
+            /** Format: date-time */
+            checkedAt: string | null;
+            controlId: string;
+            controlTitle: string;
+            /** @description The evidence request the file answers; null when it was added to the control itself. */
+            evidenceRequestId: string | null;
+            findings: components["schemas"]["PrecheckFinding"][];
+            /** @description The evidence item the file was added to; null when it answers none. */
+            itemName: string | null;
+            /** @description The model that read the file; null when none did. */
+            model: string | null;
+            state: components["schemas"]["PrecheckState"];
+            /** Format: int32 */
+            version: number;
+        };
+        EvidencePrecheckAvailability: {
+            access: components["schemas"]["Member"];
+            enabled: boolean;
+        };
+        EvidencePrechecks: {
+            access: components["schemas"]["Member"];
+            /** @description Newest first. Empty while the pre-check is off and has never read the document. */
+            prechecks: components["schemas"]["EvidencePrecheck"][];
+        };
         /** @description The report's four counts without the underlying gap lists. */
         EvidenceProgress: {
             checks: components["schemas"]["EvidenceCount"];
@@ -28381,7 +28661,10 @@ export interface components {
             access: components["schemas"]["Member"];
             reference: components["schemas"]["FrameworkReference"];
         };
-        /** @description One framework entry of a settings update. */
+        /**
+         * @description One framework entry of a settings update. A part of SOC 2 that names a document without a status is stored as
+         *     `compliant` while another part is.
+         */
         FrameworkSetting: {
             /** @description A currently published Trust Center document; omitted or null cites none. */
             certificateId?: string | null;
@@ -29134,7 +29417,7 @@ export interface components {
              * @description In projects scope only the configured projects; in organization scope the projects the
              *     latest complete walk listed, so a project that was deleted or moved out of the
              *     organization stops showing its last result. Until a walk completes, every project a run
-             *     has recorded.
+             *     has recorded. A project no run has read has its ID for a name and no tests.
              */
             projects: components["schemas"]["GoogleCloudProject"][];
             schedule: components["schemas"]["GoogleCloudSchedule"] | null;
@@ -29205,6 +29488,11 @@ export interface components {
             checkedAt: string;
             coverage: components["schemas"]["ConnectorCoverage"];
             coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            /**
+             * @description The result no longer counts: it is too old, or since it was read a member disconnected the
+             *     source, turned it off or removed its settings.
+             */
+            lapsed: boolean;
             result: components["schemas"]["CheckStatus"];
             ruleId: string;
             title: string;
@@ -31088,6 +31376,8 @@ export interface components {
             id: string;
             linkedControlIds: string[];
             measurementMethod: string;
+            /** @description Active, with a target date before today in UTC. */
+            overdue: boolean;
             owner: components["schemas"]["PersonRef"];
             ownerActive: boolean;
             ownerMemberId: string;
@@ -31162,7 +31452,7 @@ export interface components {
             currentDigest: string;
             /**
              * @description You recorded the current revision of a record the register holds, or one since the latest
-             *     approval: your approval then needs `singleOperator`.
+             *     independent approval: your approval then needs `singleOperator`.
              */
             editedByYou: boolean;
             kind: components["schemas"]["IsmsRegisterKind"];
@@ -33234,6 +33524,7 @@ export interface components {
             /** Format: int32 */
             controlRevision: number;
             document: components["schemas"]["StoredEvidenceFile"] | null;
+            /** @description Null when none was given, and for a file made from an access review the member may not read. */
             documentDigest: string | null;
             documentReference: string;
             /** Format: date */
@@ -33330,11 +33621,25 @@ export interface components {
             ids?: number[];
         };
         MarkPolicyPersonLeft: {
+            /** @description The member whose membership ends (`appAccount`), required with `closeMembership`. */
+            accountMemberId?: string | null;
+            /**
+             * @description Whether their app membership ends too, which only a member who may manage members can say.
+             *     Left out, the membership stays open and My work asks the administrators to close it.
+             */
+            closeMembership?: boolean | null;
             /** Format: date */
             leftOn?: string | null;
             memberId: string;
             reason?: string | null;
             requestId: string;
+            workspaceId: string;
+        };
+        /** @description Marks changes of a vendor's public signals as seen. */
+        MarkVendorSignalChangesSeen: {
+            /** @description The changes the member had in front of them, at most 50. */
+            ids: string[];
+            memberId: string;
             workspaceId: string;
         };
         /**
@@ -33459,6 +33764,11 @@ export interface components {
             /** @description A member of the example roster: role, sign-in code and membership cannot be changed. */
             exampleRoster: boolean;
             identityLinked: boolean;
+            /**
+             * @description Whether an invitation or sign-in link was ever issued since the membership began. False for
+             *     a member a directory or an identity subject provisioned, whom nobody invited.
+             */
+            invitationIssued: boolean;
             /** Format: date-time */
             lastSignedInAt: string | null;
             memberId: string;
@@ -35040,6 +35350,15 @@ export interface components {
             workspaceId: string;
         };
         /**
+         * @description A later result of what a check judged: the same rule on the same target or, for a rule a script
+         *     reports, on the same subject.
+         */
+        NewerResult: {
+            /** Format: date-time */
+            checkedAt: string;
+            result: components["schemas"]["CheckStatus"];
+        };
+        /**
          * @description Nearest upcoming date of an open audit engagement visible to the caller, shown on Home's
          *     description line.
          */
@@ -35636,6 +35955,8 @@ export interface components {
         };
         /** @description One person who left, with each system that applies to them. */
         OffboardingRecord: {
+            appMembership: components["schemas"]["AppMembership"] | null;
+            closedRole: components["schemas"]["ClosedRole"] | null;
             counts: components["schemas"]["OffboardingCounts"];
             /**
              * Format: date
@@ -35662,6 +35983,8 @@ export interface components {
             samples: components["schemas"]["OffboardingSample"][];
             /** @description The worst state of its systems; on time when no system applies. */
             state: components["schemas"]["OffboardingState"];
+            /** @description Whether the departure still stands, so a mistaken one can be undone. */
+            undoable: boolean;
         };
         /** @description One leaver's record after a change. */
         OffboardingRecordResponse: {
@@ -35849,6 +36172,8 @@ export interface components {
              */
             disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
+            /** @description Logins earlier runs read, for the accounts the latest run lists without one. */
+            knownLogins: components["schemas"]["OktaKnownLogin"][];
             latestRun: components["schemas"]["OktaRun"] | null;
             /**
              * Format: date-time
@@ -35885,6 +36210,11 @@ export interface components {
         OktaFactor: {
             factorType: string;
             status: string;
+        };
+        /** @description The login an account had when an earlier run read it. */
+        OktaKnownLogin: {
+            login: string;
+            userId: string;
         };
         /** @description How many of the evaluated roster accounts satisfy one part of the rule. */
         OktaMfaPart: {
@@ -36467,6 +36797,19 @@ export interface components {
         /** @enum {string} */
         Origin: "shipped" | "custom";
         /**
+         * @description A kind of record a member can own that a handover does not move: its owner is changed on its own
+         *     page. Work whose owner cannot be changed, an incident's follow-up or a management review's
+         *     action, is not one: once its owner left it waits in the program managers' work queue.
+         * @enum {string}
+         */
+        OtherOwnedKind: "vendor" | "processing_activity" | "data_subject_request" | "incident" | "vulnerability" | "risk_treatment_action" | "audit_request" | "task" | "asset";
+        /** @description How many records of a kind that a handover does not move a member owns. */
+        OtherOwnedWork: {
+            kind: components["schemas"]["OtherOwnedKind"];
+            /** Format: int64 */
+            total: number;
+        };
+        /**
          * @description Evidence records that cover a period but were recorded on another control revision than the
          *     one the period is judged by. Records on a later revision count for the period; records on an
          *     earlier revision never do.
@@ -36573,6 +36916,11 @@ export interface components {
             access: components["schemas"]["Member"];
             groups: components["schemas"]["OwnedWorkGroup"][];
             memberId: string;
+            /**
+             * @description What else in use or open the member owns that a handover does not move, by kind; only kinds
+             *     they own something of. Empty when the request names one kind.
+             */
+            otherWork: components["schemas"]["OtherOwnedWork"][];
         };
         /**
          * @description The items of one kind a member owns: how many, whether the member may own this kind (with
@@ -38321,6 +38669,7 @@ export interface components {
             access: components["schemas"]["Member"];
             /** Format: int64 */
             closedRecipientsCount: number;
+            membershipClosed: boolean;
             person: components["schemas"]["PolicyDirectoryPerson"];
         };
         PolicyDirectoryPeoplePage: {
@@ -38332,6 +38681,11 @@ export interface components {
         PolicyDirectoryPerson: {
             active: boolean;
             activeWorkspaceExclusion: components["schemas"]["PolicyDirectoryExclusionSummary"] | null;
+            appAccount: components["schemas"]["PersonRef"] | null;
+            /** @description The email of that member. */
+            appAccountEmail: string | null;
+            appMembership: components["schemas"]["AppMembership"] | null;
+            closedRole: components["schemas"]["ClosedRole"] | null;
             department: string | null;
             displayName: string;
             email: string | null;
@@ -39149,6 +39503,77 @@ export interface components {
              */
             userNamed: boolean;
         };
+        /**
+         * @description What a finding is about.
+         * @enum {string}
+         */
+        PrecheckAspect: "readable" | "subject" | "date" | "period" | "missing" | "steering";
+        PrecheckFinding: {
+            /** @description Words of the request or the control that nothing in the file answers. */
+            asked?: string | null;
+            aspect: components["schemas"]["PrecheckAspect"];
+            /**
+             * Format: date
+             * @description The day the file is dated, or the first day it covers.
+             */
+            from?: string | null;
+            outcome: components["schemas"]["PrecheckOutcome"];
+            reason: components["schemas"]["PrecheckReason"];
+            source?: components["schemas"]["PrecheckSource"] | null;
+            /**
+             * Format: date
+             * @description The last day the file covers.
+             */
+            to?: string | null;
+        };
+        /**
+         * @description How a finding reads for the reviewer. None of them accepts or refuses the evidence.
+         * @enum {string}
+         */
+        PrecheckOutcome: "seems_to_fit" | "look_closer" | "cannot_tell";
+        /** @description Where a part of the text stands in its file. */
+        PrecheckPlace: {
+            /** @enum {string} */
+            kind: "page";
+            /** Format: int32 */
+            number: number;
+        } | {
+            /** @enum {string} */
+            kind: "slide";
+            /** Format: int32 */
+            number: number;
+        } | {
+            /** @enum {string} */
+            kind: "row";
+            /** Format: int32 */
+            number: number;
+            sheet: string;
+        } | {
+            /** @enum {string} */
+            kind: "paragraph";
+            /** Format: int32 */
+            number: number;
+        } | {
+            /** @enum {string} */
+            kind: "margin";
+        } | {
+            /** @enum {string} */
+            kind: "line";
+            /** Format: int32 */
+            number: number;
+        };
+        /**
+         * @description Why a finding reads as it does.
+         * @enum {string}
+         */
+        PrecheckReason: "text_read" | "text_partly_read" | "no_text" | "file_unreadable" | "subject_fits" | "subject_differs" | "subject_unclear" | "date_found" | "date_in_future" | "date_not_found" | "date_unclear" | "period_found" | "period_covered" | "period_partly_covered" | "period_outside" | "period_not_stated" | "asked_part_not_found" | "text_addresses_model";
+        /** @description The words of the file a finding relies on, and where they stand. */
+        PrecheckSource: {
+            place: components["schemas"]["PrecheckPlace"];
+            quote: string;
+        };
+        /** @enum {string} */
+        PrecheckState: "waiting" | "done" | "failed" | "not_sent";
         PrepareAuditRequestAnswer: {
             attachment?: components["schemas"]["AuditRequestAttachmentInput"] | null;
             memberId: string;
@@ -39176,7 +39601,7 @@ export interface components {
         };
         /** @description Reads a questionnaire file and shows its sheets before anything is stored. */
         PreviewSecurityQuestionnaire: {
-            /** @description The file, base64-encoded: an Excel workbook (.xlsx) or CSV text. */
+            /** @description The file, base64-encoded: an Excel workbook (.xlsx), a PDF with form fields or CSV text. */
             file: string;
             memberId: string;
             workspaceId: string;
@@ -39828,6 +40253,8 @@ export interface components {
         };
         ProwlerImportSettingsResponse: {
             access: components["schemas"]["Member"];
+            /** @description Whether this server stores scan reports; without private evidence storage it refuses an import. */
+            documentStorageAvailable: boolean;
             settings: components["schemas"]["ProwlerImportSettings"];
             supportedReleases: components["schemas"]["ProwlerSupportedRelease"][];
             supportedVersionRange: string;
@@ -40102,6 +40529,11 @@ export interface components {
             /** @description Public display title, up to 160 characters; defaults to the evidence document's title. */
             publicTitle?: string | null;
             requestId: string;
+            /**
+             * Format: date
+             * @description The last day the document is valid, such as the end of a certificate; omitted for no end.
+             */
+            validUntil?: string | null;
             /**
              * Format: int32
              * @description Specific evidence document version to publish; defaults to the document's latest version.
@@ -40477,8 +40909,32 @@ export interface components {
          *     list of option IDs for multi-choice questions.
          */
         QuestionnaireDraftAnswer: string | string[];
+        /**
+         * @description Why a questionnaire's own file is not kept to be given back with the answers. The answers are
+         *     still exported as CSV.
+         * @enum {string}
+         */
+        QuestionnaireFileProblem: "not_excel" | "unsafe" | "no_answer_cells" | "no_storage";
+        /** @description What the form fields of a PDF ask. */
+        QuestionnaireFormPreview: {
+            questionCount: number;
+            /** @description Fields that do not say what they ask, so they are not read as questions. */
+            unnamedFields: number;
+            /** @description How many of them have no field an answer can go into, when the file can be given back. */
+            withoutField: number;
+        };
         /** @description A sheet to read and where its questions are. */
         QuestionnaireSheetChoice: {
+            /**
+             * Format: int32
+             * @description The column the answers go into when the file is given back, from 0.
+             */
+            answerColumn?: number | null;
+            /**
+             * Format: int32
+             * @description The column for a comment beside a chosen answer, from 0. Needs answerColumn.
+             */
+            commentColumn?: number | null;
             /**
              * Format: int32
              * @description The header row's number (from 1); the rows below it are read. Absent reads every row.
@@ -40499,12 +40955,24 @@ export interface components {
         };
         /** @description One sheet of a questionnaire file, as an upload would read it. */
         QuestionnaireSheetPreview: {
+            /**
+             * Format: int32
+             * @description The column the answers go into, when one was found.
+             */
+            answerColumn: number | null;
             columns: components["schemas"]["QuestionnaireColumnPreview"][];
+            /**
+             * Format: int32
+             * @description The column for a comment beside a chosen answer, when one was found.
+             */
+            commentColumn: number | null;
             /**
              * Format: int32
              * @description The header row's number (from 1), found or suggested. Null reads every row.
              */
             headerRow: number | null;
+            /** @description Whether the workbook hides the sheet. */
+            hidden: boolean;
             /** @description The sheet's name; empty for CSV text. */
             name: string;
             problem: components["schemas"]["QuestionnaireSheetProblem"] | null;
@@ -40519,6 +40987,8 @@ export interface components {
             readByDefault: boolean;
             /** Format: int32 */
             sectionColumn: number | null;
+            /** @description How many of them have no cell for their answer in the file, when it can be given back. */
+            withoutCell: number;
         };
         /**
          * @description Why a sheet gives no questions.
@@ -41301,6 +41771,7 @@ export interface components {
             /** Format: date */
             dueOn: string;
             id: string;
+            lastDecision: components["schemas"]["ReviewDecision"] | null;
             /**
              * Format: date-time
              * @description When the latest evidence was submitted for the request; null when none was.
@@ -42172,6 +42643,15 @@ export interface components {
         ReportedCoverage: "complete" | "partial" | "unknown";
         /** @enum {string} */
         ReportedVerdict: "pass" | "fail";
+        /**
+         * @description What keeps a repository out of scope: a member's decision. Without one, the subscription, project,
+         *     email domain or account is no longer read.
+         */
+        RepositoryOutOfScope: {
+            decidedBy: components["schemas"]["PersonRef"] | null;
+            /** Format: date-time */
+            since: string;
+        };
         /** @description The period an evidence request asks for, as shown on the request. */
         RequestPeriod: {
             /**
@@ -43713,6 +44193,12 @@ export interface components {
             apiKey?: string | null;
             baseUrl: string;
             enabled: boolean;
+            /**
+             * @description Omit to keep the current choice on the same endpoint. On another endpoint it turns off,
+             *     so files never go to an address nobody turned it on for. Removing the key turns it off too,
+             *     and one request cannot remove a saved key and turn it on.
+             */
+            evidencePrechecks?: boolean | null;
             memberId: string;
             model: string;
             /** Format: int64 */
@@ -44111,6 +44597,11 @@ export interface components {
              *     Null when they are the same or the texts are too short to tell.
              */
             answerLanguage: string | null;
+            answerPlace: components["schemas"]["AnswerPlace"] | null;
+            /** @description The choice that goes into the file beside the answer. */
+            choice: string | null;
+            /** @description The choices the customer's file offers for this question; empty when it takes any text. */
+            choices: string[];
             /** @description The records an AI draft was written from. */
             draftSources: components["schemas"]["DraftingSource"][] | null;
             /**
@@ -44162,6 +44653,9 @@ export interface components {
             /** Format: date */
             dueOn: string | null;
             id: string;
+            /** @description The name of the customer's own file, when it is kept to be given back with the answers. */
+            originalName: string | null;
+            originalProblem: components["schemas"]["QuestionnaireFileProblem"] | null;
             /** @description Still open after its due date (UTC). */
             overdue: boolean;
             /** Format: int64 */
@@ -44189,9 +44683,12 @@ export interface components {
             nextBefore: string | null;
             questionnaires: components["schemas"]["SecurityQuestionnaire"][];
         };
-        /** @description The sheets of a questionnaire file. */
+        /** @description The sheets of a questionnaire file, or its form. */
         SecurityQuestionnairePreview: {
             access: components["schemas"]["Member"];
+            fileProblem: components["schemas"]["QuestionnaireFileProblem"] | null;
+            form: components["schemas"]["QuestionnaireFormPreview"] | null;
+            /** @description Empty for a PDF. */
             sheets: components["schemas"]["QuestionnaireSheetPreview"][];
         };
         /**
@@ -44570,7 +45067,7 @@ export interface components {
         };
         SendAuditRequestAnswer: {
             memberId: string;
-            /** @description The preparer sends it themselves and says they are the only operator. */
+            /** @description The preparer sends it themselves, as the only member who may answer audit requests. */
             singleOperator?: boolean;
             workspaceId: string;
         };
@@ -45119,7 +45616,7 @@ export interface components {
         };
         /** @description Signs a review off. */
         SignOffAccessReview: {
-            /** @description The independent signer's explicit second decision for each unlinked account kept. */
+            /** @description The signer's explicit second decision for each unlinked account kept. */
             confirmedKeepIds?: string[];
             /**
              * Format: date-time
@@ -45129,6 +45626,16 @@ export interface components {
             memberId: string;
             workspaceId: string;
         };
+        /**
+         * @description What changed.
+         * @enum {string}
+         */
+        SignalChangeKind: "breach_listed" | "certificate_expired" | "tls_lost" | "email_lost" | "security_txt_lost" | "security_page_gone";
+        /**
+         * @description How often every listed domain is read.
+         * @enum {string}
+         */
+        SignalSchedule: "daily" | "weekly";
         /**
          * @description Whether a signal holds for the domain. `Unknown` is never read as met or as not met: the
          *     domain could not be read, so nothing is claimed about it.
@@ -46286,12 +46793,18 @@ export interface components {
         /** @description A stored document version that evidence carries. */
         StoredEvidenceFile: {
             contentType: string;
-            /** @description SHA-256 the server computed over the stored bytes, prefixed with sha256:. */
-            digest: string;
+            /**
+             * @description SHA-256 the server computed over the stored bytes, prefixed with sha256:. Absent for a
+             *     file made from an access review the member may not read.
+             */
+            digest?: string;
             documentId: string;
             fileName: string;
-            /** Format: int64 */
-            sizeBytes: number;
+            /**
+             * Format: int64
+             * @description Absent for a file made from an access review the member may not read.
+             */
+            sizeBytes?: number;
             /**
              * @description The name of the API token the version was uploaded through; absent when a member
              *     uploaded it.
@@ -46360,7 +46873,7 @@ export interface components {
         };
         SubmitQuestionnaire: {
             email: string;
-            /** @description Base64 of a CSV or XLSX file, up to 1 MiB before encoding. */
+            /** @description Base64 of a CSV or XLSX file or a PDF with form fields, up to 1 MiB before encoding. */
             file: string;
             fileName: string;
             name: string;
@@ -46373,6 +46886,7 @@ export interface components {
         SubmittedEvidence: components["schemas"]["EvidenceDates"] & {
             /** Format: int32 */
             controlRevision: number;
+            /** @description Null when none was given, and for a file made from an access review the member may not read. */
             documentDigest: string | null;
             documentReference: string;
             /**
@@ -47313,8 +47827,10 @@ export interface components {
              */
             enteredSettings?: string[];
             /**
-             * @description Present and true when the result no longer counts: it is not a failure, and it is too old or
-             *     its source was disconnected, turned off or set up again since. It counts under no result.
+             * @description Present and true when the result no longer counts: it passed and is too old or its source was
+             *     disconnected, turned off or set up again since, or, whatever it says, its repository was taken
+             *     out of scope or its subscription, project, email domain or account is no
+             *     longer read. It counts under no result.
              */
             lapsed?: boolean;
             /**
@@ -48445,6 +48961,8 @@ export interface components {
              * @description Downloads recorded since publication, anonymous and through access requests.
              */
             downloadCount: number;
+            /** @description `validUntil` has passed, in UTC. */
+            expired: boolean;
             fileName: string;
             id: string;
             publicSummary: string | null;
@@ -48458,6 +48976,12 @@ export interface components {
             /** Format: date-time */
             updatedAt?: string | null;
             updatedBy?: components["schemas"]["PersonRef"] | null;
+            /**
+             * Format: date
+             * @description The last day the document is valid; null when it has no end. After it, a framework that
+             *     names the document as its proof is listed by name only on the public page.
+             */
+            validUntil: string | null;
             /** Format: date-time */
             withdrawnAt: string | null;
             withdrawnBy: components["schemas"]["PersonRef"] | null;
@@ -48468,7 +48992,7 @@ export interface components {
          */
         TrustCenterDocumentAccess: "public" | "on_request";
         /** @enum {string} */
-        TrustCenterDocumentChangedField: "title" | "summary" | "version" | "access";
+        TrustCenterDocumentChangedField: "title" | "summary" | "version" | "access" | "valid_until";
         /** @description Response after publishing or withdrawing a Trust Center document. */
         TrustCenterDocumentResponse: {
             access: components["schemas"]["Member"];
@@ -48631,6 +49155,22 @@ export interface components {
             /** @description The policy's name in the pack list. */
             title: string;
         };
+        UndoPersonDeparture: {
+            memberId: string;
+            workspaceId: string;
+        };
+        UndonePersonDeparture: {
+            /**
+             * @description Whether the person has no app membership now although they had one: it was ended separately,
+             *     under Members or by the directory, its custom role is gone or its details were erased.
+             */
+            membershipLost: boolean;
+            /**
+             * @description Whether the membership closed with the departure is open again. The person signs in again
+             *     with a new sign-in link.
+             */
+            membershipOpened: boolean;
+        };
         /** @description Stored results whose rule this release does not describe. */
         UnknownTestRule: {
             provider: components["schemas"]["ConnectorProvider"];
@@ -48662,6 +49202,11 @@ export interface components {
             records: components["schemas"]["ConnectorTraining"][];
             source: string;
         };
+        /**
+         * @description What a framework shown as compliant reads once its proof is withdrawn.
+         * @enum {string}
+         */
+        UnprovenStatus: "keep" | "in_progress" | "unset";
         /** @description The kind of email an unsubscribe link turns off. */
         Unsubscribe: {
             category: components["schemas"]["NotificationCategory"];
@@ -49039,6 +49584,11 @@ export interface components {
             publicSummary?: string | null;
             /** @description Public display title, up to 160 characters; omitted preserves the current title. */
             publicTitle?: string | null;
+            /**
+             * Format: date
+             * @description The last day the document is valid; null clears it, omitted preserves it.
+             */
+            validUntil?: string | null;
             /**
              * Format: int32
              * @description Evidence document version of the same document to publish in place; omitted preserves the current version.
@@ -49468,7 +50018,10 @@ export interface components {
         /** @description A vendor's listed domains with their signals. */
         VendorPublicSignals: {
             access: components["schemas"]["Member"];
+            /** @description What reads found changed, the changes nobody has seen yet first, at most 50. */
+            changes: components["schemas"]["VendorSignalChange"][];
             domains: components["schemas"]["VendorSignalDomain"][];
+            schedule: components["schemas"]["SignalSchedule"] | null;
             summary: components["schemas"]["VendorSignalSummary"] | null;
             /** @description The trust or security page the vendor's record names, when it names one. */
             trustPage: string | null;
@@ -49572,12 +50125,68 @@ export interface components {
             residualScores?: components["schemas"]["RiskScores"] | null;
             treatment?: components["schemas"]["RiskTreatmentStrategy"] | null;
         };
+        /** @description One change found by a read. */
+        VendorSignalChange: {
+            /**
+             * Format: int64
+             * @description How many accounts the catalogue counts in the breach.
+             */
+            accounts: number | null;
+            domain: string;
+            /**
+             * Format: date-time
+             * @description When a later read found the signal in place again.
+             */
+            endedAt: string | null;
+            /**
+             * Format: date-time
+             * @description When the read that found it was made.
+             */
+            foundAt: string;
+            id: string;
+            kind: components["schemas"]["SignalChangeKind"];
+            /**
+             * Format: date
+             * @description The day of the breach, or the day the certificate or file expired.
+             */
+            occurredOn: string | null;
+            /** @description Whether it still waits for someone to see it. */
+            open: boolean;
+            /** Format: date-time */
+            seenAt: string | null;
+            seenBy: components["schemas"]["PersonRef"] | null;
+            /** @description The public address the change was read from; null for public DNS. */
+            sourceUrl: string | null;
+            /** @description The breach, as the catalogue names it. */
+            title: string | null;
+        };
         /** @description One listed domain and what was last read for it. */
         VendorSignalDomain: {
             /** Format: date-time */
             addedAt: string;
             addedBy: components["schemas"]["PersonRef"];
+            /**
+             * Format: date-time
+             * @description The read every signal known now has been compared with since; null while the last read is
+             *     the first of one of them.
+             */
+            comparedSince: string | null;
             domain: string;
+            /**
+             * Format: date-time
+             * @description When the schedule reads it next; null when it is not read on a schedule.
+             */
+            nextReadAt: string | null;
+            /**
+             * @description The security and trust pages on this domain that the schedule last looked at and could not
+             *     read; empty when the vendor is not read on a schedule.
+             */
+            pagesUnread: string[];
+            /**
+             * @description Whether the last read could not compare security.txt with earlier ones, because its only
+             *     contact holds hidden characters and no contact was ever shown.
+             */
+            securityTxtNotCompared: boolean;
             signals: components["schemas"]["DomainSignals"] | null;
         };
         /**
@@ -50179,6 +50788,7 @@ export interface components {
         };
         /** @description Request body to withdraw a published Trust Center document immediately. */
         WithdrawTrustCenterDocument: {
+            frameworkStatus?: components["schemas"]["UnprovenStatus"] | null;
             memberId: string;
             workspaceId: string;
         };
@@ -50224,7 +50834,7 @@ export interface components {
          * @description What the member does to complete one kind of work. The web renders it as the row's button.
          * @enum {string}
          */
-        WorkAction: "review_control" | "upload_evidence" | "open_check" | "decide_exception" | "acknowledge_policy" | "record_report" | "record_retest" | "assign_remediation" | "review_audit" | "record_vendor_review" | "renew_vendor_agreement" | "review_policy" | "assign_owner" | "open_connection" | "verify_fix" | "decide_risk_acceptance" | "review_risk_acceptance" | "accept_residual_risk" | "open_management_review" | "open_internal_audit" | "open_corrective_action" | "respond" | "collect_evidence" | "publish_policy" | "complete_setup" | "open_processing_activity" | "open_data_subject_request" | "open_vulnerability" | "open_change_record" | "open_incident" | "open_incident_follow_up" | "send_reminders" | "start_renewal" | "complete_training" | "complete_task" | "open_offboarding" | "open_new_hire" | "review_access" | "sign_off_access_review" | "answer_audit_request" | "send_audit_answer" | "decide_audit_answer" | "review_evidence" | "approve_change" | "decide_vulnerability_acceptance" | "confirm_false_positive" | "open_risk_treatment" | "record_policy_review" | "revise_policy" | "sign_document" | "review_governance_record" | "review_privacy_assessment" | "approve_privacy_assessment" | "complete_management_review_action";
+        WorkAction: "review_control" | "upload_evidence" | "open_check" | "decide_exception" | "acknowledge_policy" | "record_report" | "record_retest" | "assign_remediation" | "review_audit" | "record_vendor_review" | "renew_vendor_agreement" | "review_vendor_signals" | "review_policy" | "assign_owner" | "open_connection" | "verify_fix" | "decide_risk_acceptance" | "review_risk_acceptance" | "accept_residual_risk" | "open_management_review" | "open_internal_audit" | "open_corrective_action" | "respond" | "collect_evidence" | "publish_policy" | "complete_setup" | "open_processing_activity" | "open_data_subject_request" | "open_vulnerability" | "open_change_record" | "open_incident" | "open_incident_follow_up" | "send_reminders" | "start_renewal" | "complete_training" | "complete_task" | "open_offboarding" | "close_membership" | "open_new_hire" | "review_access" | "sign_off_access_review" | "answer_audit_request" | "send_audit_answer" | "decide_audit_answer" | "review_evidence" | "approve_change" | "decide_vulnerability_acceptance" | "confirm_false_positive" | "open_risk_treatment" | "record_policy_review" | "revise_policy" | "sign_document" | "review_governance_record" | "review_privacy_assessment" | "approve_privacy_assessment" | "complete_management_review_action";
         WorkCheckAccount: {
             provider: components["schemas"]["ConnectorProvider"];
             targetId: string;
@@ -50316,6 +50926,11 @@ export interface components {
              * @description UTC date the member was asked, for work that waits on them without a deadline; null otherwise.
              */
             waitingSince: string | null;
+            /**
+             * Format: date-time
+             * @description The instant behind `waiting_since`, so a reader sees the day it was in their own time zone; left out with it.
+             */
+            waitingSinceAt?: string | null;
         };
         /**
          * @description Identifies one open work item in a bulk request or outcome. `parentId` names the owning control
@@ -50330,7 +50945,7 @@ export interface components {
          * @description The kinds of work a member can be asked to do. Each kind has one module under `sources`.
          * @enum {string}
          */
-        WorkKind: "control_review" | "evidence_request" | "remediation_task" | "exception_decision" | "expired_exception" | "policy_acknowledgement" | "finding" | "engagement" | "vendor_review" | "vendor_certificate" | "vendor_agreement_renewal" | "failed_check" | "insufficient_evidence" | "policy_approval" | "control_owner" | "risk_owner" | "connector_attention" | "risk_acceptance_decision" | "risk_acceptance_review" | "risk_owner_acceptance" | "management_review" | "internal_audit" | "corrective_action" | "review_follow_up" | "setup_evidence" | "setup_policy" | "setup_step" | "processing_activity" | "data_subject_request" | "vulnerability" | "change_record" | "security_incident" | "incident_follow_up" | "policy_acknowledgements_overdue" | "policy_acknowledgement_renewal" | "training" | "mention" | "ad_hoc_task" | "offboarding_overdue" | "new_hire_step" | "access_review" | "audit_request" | "evidence_review" | "change_approval" | "vulnerability_decision" | "risk_treatment_item" | "policy_review" | "policy_publication" | "policy_changes" | "document_signature" | "privacy_approval" | "ai_system_review" | "obligation_review" | "dpia_review" | "transfer_assessment_review" | "management_review_action";
+        WorkKind: "control_review" | "evidence_request" | "remediation_task" | "exception_decision" | "expired_exception" | "policy_acknowledgement" | "finding" | "engagement" | "vendor_review" | "vendor_certificate" | "vendor_agreement_renewal" | "vendor_signal_change" | "failed_check" | "insufficient_evidence" | "policy_approval" | "control_owner" | "risk_owner" | "connector_attention" | "risk_acceptance_decision" | "risk_acceptance_review" | "risk_owner_acceptance" | "management_review" | "internal_audit" | "corrective_action" | "review_follow_up" | "setup_evidence" | "setup_policy" | "setup_step" | "processing_activity" | "data_subject_request" | "vulnerability" | "change_record" | "security_incident" | "incident_follow_up" | "policy_acknowledgements_overdue" | "policy_acknowledgement_renewal" | "training" | "mention" | "ad_hoc_task" | "offboarding_overdue" | "leaver_membership" | "new_hire_step" | "access_review" | "audit_request" | "evidence_review" | "change_approval" | "vulnerability_decision" | "risk_treatment_item" | "policy_review" | "policy_publication" | "policy_changes" | "document_signature" | "privacy_approval" | "ai_system_review" | "obligation_review" | "dpia_review" | "transfer_assessment_review" | "management_review_action";
         /**
          * @description Where the team works.
          * @enum {string}
@@ -51104,7 +51719,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Cannot confirm own account; or the route does not admit the member's role */
+            /** @description Cannot confirm own account, or somebody other than who decided this account has to decide it first, because nobody could sign the review off otherwise (second_person_required); or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -51276,6 +51891,87 @@ export interface operations {
                 };
             };
             /** @description The review is signed off (access_review_completed), or an account is already decided (access_review_account_decided); nothing is kept */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Decisions could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    decideAccessReviewAccounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Access review ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecideAccessAccounts"];
+            };
+        };
+        responses: {
+            /** @description Every account is decided; the review as it stands now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessReviewDetail"];
+                };
+            };
+            /** @description No account, more than 1,000, an account named twice, or a change or revoke without a reason */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description One is the viewer's own account (access_review_own_account), or the session does not match; nothing is decided; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Access review or an account unavailable in this scope; nothing is decided */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The review is signed off (access_review_completed), or an account is already decided (access_review_account_decided); nothing is decided */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -51509,7 +52205,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The viewer's own account (access_review_own_account), or the session does not match; or the route does not admit the member's role */
+            /** @description The viewer's own account (access_review_own_account), somebody other than who decided this account has to decide it first, because nobody could sign the review off otherwise (second_person_required), or the session does not match; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -51590,7 +52286,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Program management required, the signer is a reviewer of it (access_review_signer_is_reviewer) or decided one of its accounts (access_review_signer_decided), or the session does not match; or the route does not admit the member's role */
+            /** @description Program management required, the signer is a reviewer of it (access_review_signer_is_reviewer) or decided one of its accounts (access_review_signer_decided) and somebody else can sign or has to, or the session does not match; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -52672,7 +53368,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Drafting is off or settings changed */
+            /** @description Drafting is off or settings changed; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -52779,7 +53475,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Drafting is off or settings changed */
+            /** @description Drafting is off or settings changed; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -52951,7 +53647,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Drafting is off or settings changed */
+            /** @description Drafting is off or settings changed; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -57771,6 +58467,15 @@ export interface operations {
             };
         };
         responses: {
+            /** @description The same request sent again within two minutes: the first is returned and nothing is recorded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditRequestDetail"];
+                };
+            };
             /** @description Request recorded */
             201: {
                 headers: {
@@ -58308,7 +59013,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Actor binding refused, or the preparer sending without saying they are the only operator; or the route does not admit the member's role */
+            /** @description Actor binding refused, or the preparer sending without saying they are the only operator, or while another member may send it; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -60645,6 +61350,8 @@ export interface operations {
                 repository?: string;
                 /** @description true keeps only current checks, which the overview totals count: the latest run of each rule on each target, without a pass that is over 8 days old or whose source is disconnected, and every self-reported check. Absent or false keeps earlier runs too. */
                 current?: boolean;
+                /** @description true names on each check the newest later result of the same rule on the same target or subject, for a member who reads every check of the workspace. Defaults to false. */
+                newerResults?: boolean;
                 /** @description Group by failed, insufficient_evidence, passed, then not_applicable and include filtered resultCounts. Defaults to false. */
                 groupByResult?: boolean;
                 /** @description Copy status from nextCursor with afterCheckedAt and afterId. Required only for grouped cursors, otherwise omit. */
@@ -69279,7 +69986,7 @@ export interface operations {
                     "application/json": components["schemas"]["GitlabConnectionStatus"];
                 };
             };
-            /** @description Invalid GitLab URL, forbidden address, private CA PEM, scope, or unexpected credential field */
+            /** @description Invalid GitLab URL, forbidden address, private CA PEM, scope, or unexpected credential field, or a new address with the token kept from the previous one */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -82573,7 +83280,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The control's own tests with today's result, and its health read with them. A test with no result to count is only numbered, and one already linked to the current revision as a check is left out */
+            /** @description The control's own tests with today's result, and its health read with them. A test with no result to count is only numbered, and one whose result a check linked to the current revision already gives is left out */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -85577,6 +86284,65 @@ export interface operations {
             };
         };
     };
+    listEvidencePrechecks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Document ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the workspace's model noted about the document for its reviewers */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidencePrechecks"];
+                };
+            };
+            /** @description Invalid document ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description This role cannot open the document; the attempt is recorded; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Document not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     listEvidenceDocumentUses: {
         parameters: {
             query?: never;
@@ -87240,6 +88006,44 @@ export interface operations {
             };
             /** @description Private storage unavailable */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readEvidencePrecheckAvailability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Whether the workspace's model reads new evidence */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidencePrecheckAvailability"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description This role cannot open evidence documents; or the route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -96211,7 +97015,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Per kind: how many controls, open risks, evidence requests waiting for a submission, open remediation tasks, open corrective actions and policies in use the member owns, whether the member may own that kind, and up to 30 of them in ID order */
+            /** @description Per kind: how many controls, open risks, evidence requests waiting for a submission, open remediation tasks, open corrective actions and policies in use the member owns, whether the member may own that kind, and up to 30 of them in ID order; and how many other records in use or open, which a handover does not move, the member owns */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -104676,6 +105480,87 @@ export interface operations {
             };
         };
     };
+    undoPersonDeparture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Directory person */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UndoPersonDeparture"];
+            };
+        };
+        responses: {
+            /** @description The person works here again. A membership that was closed with the departure, and not opened or ended again since, is open again with its old role, or the one its directory groups give now, and owns the risks and remediation tasks it owned, except those somebody else took over. Sign-in methods, notification choices, places on audits and assigned reviews are not restored. A person who stands in the directory twice is put back in both places. Repeating the request changes nothing. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UndonePersonDeparture"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management or matching session required, and member management when the departure closed a membership; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Person unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Somebody else has this person's email now, in People (person_email_taken) or as a member (member_exists), or the custom role holds more than the member may give (custom_role_beyond_member) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Departure could not be undone */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     correctPersonDetails: {
         parameters: {
             query?: never;
@@ -109103,7 +109988,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or actor binding refused; or the route does not admit the member's role */
+            /** @description Origin or actor binding refused, or closeMembership sent by a member who may not manage members (role_not_allowed); or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -109121,7 +110006,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description requestId reused with a different payload */
+            /** @description requestId reused with a different payload, the person has another account than accountMemberId by now (person_account_changed), or the membership belongs to the last administrator or the SAML recovery account (last_operator) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -117391,7 +118276,7 @@ export interface operations {
                     "application/json": components["schemas"]["SecurityQuestionnaireDetail"];
                 };
             };
-            /** @description Invalid fields or sheets, a file that is neither an Excel workbook nor CSV (questionnaire_file_unreadable), a file with no question column or questions (questionnaire_has_no_questions), or a question or section that is too long (questionnaire_text_too_long) */
+            /** @description Invalid fields or sheets, a file that is not an Excel workbook, a PDF or CSV (questionnaire_file_unreadable), a PDF without form fields that say what they ask (questionnaire_pdf_has_no_fields), a file with no question column or questions (questionnaire_has_no_questions), or a question or section that is too long (questionnaire_text_too_long) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -117469,7 +118354,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Every sheet of the file, where its questions were found and how many there are; nothing is stored */
+            /** @description Every sheet of the file or the form of a PDF, where its questions were found and how many there are; nothing is stored */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -117478,7 +118363,7 @@ export interface operations {
                     "application/json": components["schemas"]["SecurityQuestionnairePreview"];
                 };
             };
-            /** @description Invalid fields, or a file that is neither an Excel workbook nor CSV (questionnaire_file_unreadable) */
+            /** @description Invalid fields, or a file that is not an Excel workbook, a PDF or CSV (questionnaire_file_unreadable), or a PDF without form fields that say what they ask (questionnaire_pdf_has_no_fields) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -117593,6 +118478,83 @@ export interface operations {
             };
             /** @description Security questionnaire could not be read */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    downloadAnsweredSecurityQuestionnaire: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Security questionnaire ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The customer's own Excel file or PDF form with every approved answer in its place; the place of an answer that is not approved is left as the customer sent it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": number[];
+                };
+            };
+            /** @description Invalid questionnaire ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Security questionnaire unavailable in this scope, or its own file is not kept (originalName is null) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Security questionnaire could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The file could not be read or filled in; export the answers as CSV (export_unavailable) */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -117778,7 +118740,7 @@ export interface operations {
                     "application/json": components["schemas"]["SecurityQuestionnaireDetail"];
                 };
             };
-            /** @description Invalid answer, or approving no answer */
+            /** @description Invalid answer or choice, or approving no answer, one longer than the customer's file takes, or a question with choices without one */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -117897,7 +118859,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description AI drafting is off or its settings changed (drafting_not_configured, draft_unavailable), the questionnaire is completed (questionnaire_completed), or the question changed or already has an answer (stale_revision) */
+            /** @description AI drafting is off or its settings changed (drafting_not_configured, draft_unavailable), the questionnaire is completed (questionnaire_completed), or the question changed or already has an answer (stale_revision); or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -122978,6 +123940,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
+            /** @description A framework shown as compliant names this document as its proof, and frameworkStatus does not say what it reads from now on, or keeps it for a document past its last valid day (framework_status_undecided) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
             /** @description Document could not be withdrawn */
             500: {
                 headers: {
@@ -123047,7 +124018,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Another workspace already uses this custom domain, or the settings changed since they were read */
+            /** @description Another workspace already uses this custom domain, the settings changed since they were read, or a framework stays compliant while its document past the last valid day is removed (framework_status_undecided) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -128382,6 +129353,78 @@ export interface operations {
             };
         };
     };
+    markVendorSignalChangesSeen: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Vendor ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarkVendorSignalChangesSeen"];
+            };
+        };
+        responses: {
+            /** @description The named changes are seen; one seen before keeps who saw it first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorPublicSignals"];
+                };
+            };
+            /** @description Invalid vendor ID or request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Vendor not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The changes could not be marked */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     addVendorSignalDomain: {
         parameters: {
             query?: never;
@@ -128443,7 +129486,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The vendor has ended, or already lists five domains */
+            /** @description The vendor has ended, or already lists five domains; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -128594,7 +129637,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The vendor has ended */
+            /** @description The vendor has ended; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -129035,7 +130078,7 @@ export interface operations {
                     "application/json": components["schemas"]["VendorReviewResponse"];
                 };
             };
-            /** @description VendorReview recorded; the vendor's next review date moves by its tier's interval. The vendor's listed domains not read in the last minute are read again first, and the review keeps what their signals showed */
+            /** @description VendorReview recorded; the vendor's next review date moves by its tier's interval. The vendor's listed domains not read in the last minute are read again first, except on a restored or drill copy whose collection is paused, and the review keeps what their signals showed */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -132198,6 +133241,8 @@ export interface operations {
             query?: {
                 /** @description Use nextBefore from the preceding page. */
                 before?: string;
+                /** @description One event by its ID. Read/"viewed" events are then included unless `reads` says otherwise. */
+                id?: string;
                 /** @description Comma-separated actor member IDs (matches the actor who performed the event). */
                 actor?: string;
                 /** @description Comma-separated record types (e.g. `control`, `policy`, `document`, `engagement`). */
@@ -134167,7 +135212,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Each stage of a first audit with its steps, every step counted from the workspace's records: done out of total, for the workspace or for each active framework, and whether it is done, to do or not available yet */
+            /** @description Each stage of a first audit with its steps, every step counted from the workspace's records: done out of total, for the workspace or for each active framework, and whether it is done, to do or asks nothing of the workspace (not available) */
             200: {
                 headers: {
                     [name: string]: unknown;

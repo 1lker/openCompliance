@@ -8,6 +8,7 @@ use crate::{
 };
 use open_compliance_controls::custom_tests;
 use open_compliance_controls::evidence_forms;
+use open_compliance_controls::evidence_prechecks;
 use open_compliance_controls::governance_registers;
 use open_compliance_controls::isms_registers;
 
@@ -203,6 +204,8 @@ define_openapi! {
         control_register::document_pins::list,
         control_register::document_pins::pin,
         control_register::document_uses::list,
+        evidence_prechecks::list,
+        evidence_prechecks::availability,
         control_register::audit_request_lists::list,
         control_register::audit_request_lists::read,
         control_register::required_documents::list,
@@ -267,6 +270,7 @@ define_openapi! {
         security_questionnaires::complete,
         security_questionnaires::visitor_action,
         security_questionnaires::export,
+        security_questionnaires::original::download,
         security_questionnaires::library::list,
         security_questionnaires::library::create,
         security_questionnaires::library::revise,
@@ -352,6 +356,7 @@ define_openapi! {
         people_register::org_chart,
         people_register::set_manager,
         people_register::details::correct,
+        people_register::departures::undo,
         people_register::training_records,
         people_source::accounts,
         people_source::choose,

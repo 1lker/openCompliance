@@ -6,12 +6,17 @@
 //! one TLS handshake with the domain, bounded HTTPS reads of its website and `security.txt`, and
 //! one read of Have I Been Pwned's public breach catalogue for the domain ([`breaches`]). Every
 //! address is resolved and checked through the shared outbound guard first, so a domain that
-//! resolves to a private, loopback or otherwise non-public address is never contacted.
+//! resolves to a private, loopback or otherwise non-public address is never contacted, and the
+//! catalogue is never asked about it.
 
 use std::{io, net::SocketAddr, sync::Arc, time::Duration};
 
 use chrono::{DateTime, Utc};
 use futures_util::future::{BoxFuture, join5};
+use open_compliance_core::{
+    net_guard::{self, HttpGuardPolicy, NetGuardError},
+    validation::hides_or_reorders,
+};
 use serde::{Deserialize, Serialize};
 use tokio::time::Instant;
 use utoipa::ToSchema;
@@ -24,10 +29,18 @@ pub mod security_txt;
 mod tls;
 mod website;
 pub use breaches::BreachNotice;
-pub use website::{WebsiteFinding, WebsiteKind};
+pub use security_txt::HIDDEN_CONTACT;
+pub use tls::EXPIRED as TLS_EXPIRED;
+pub use website::{WebsiteFinding, WebsiteKind, covers as covers_page};
 
 /// How long the email-domain lookups of one domain may take.
 const EMAIL_BUDGET: Duration = Duration::from_secs(10);
+
+/// The most of one text a read keeps, in characters: a DNS record can be far longer.
+const MAX_STORED_TEXT: usize = 1000;
+
+/// The longest address a read keeps, in bytes: the database takes no longer source address.
+const MAX_STORED_ADDRESS: usize = 2000;
 
 /// The version of the reader recorded with every read.
 pub const READER_VERSION: &str = "public-signals-reader-2";
@@ -109,10 +122,15 @@ pub struct DomainSignals {
     /// Links and certification mentions found at readAt. Absent for legacy or failed reads.
     #[serde(default)]
     pub website: Option<Vec<WebsiteFinding>>,
-    /// Breaches the public catalogue listed for the domain at readAt; empty when it listed none.
+    /// Breaches the public catalogue listed for the domain at readAt; empty when it listed none that
+    /// could be read, so `breachesUnreadable` says whether it listed others.
     /// Absent when the catalogue could not be read, is switched off, or the read is older.
     #[serde(default)]
     pub breaches: Option<Vec<BreachNotice>>,
+    /// How many breaches the catalogue lists for the domain that could not be read, so they are
+    /// not among `breaches`. Absent when there are none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub breaches_unreadable: Option<u32>,
     /// When `breaches` was read, set only when a later read could not read the catalogue and the
     /// stored notices were kept.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -120,11 +138,70 @@ pub struct DomainSignals {
     pub read_at: DateTime<Utc>,
 }
 
+impl DomainSignals {
+    /// The same signals as the record may keep them. Much of the text comes from the domain
+    /// itself, and one control character would make the database refuse the whole read: they are
+    /// dropped with the characters that hide or reorder text, long text is cut and an address too long to keep is left out.
+    pub fn storable(&self) -> Self {
+        let mut kept = self.clone();
+        for check in &mut kept.email.checks {
+            check.summary = clean(&check.summary);
+        }
+        kept.tls.protocol = kept.tls.protocol.as_deref().map(clean);
+        kept.tls.problem = kept.tls.problem.as_deref().map(clean);
+        let file = &mut kept.security_txt;
+        file.url = file.url.take().filter(|url| address_fits(url));
+        file.policy = file.policy.take().filter(|url| address_fits(url));
+        file.contacts.retain(|contact| address_fits(contact));
+        file.problem = file.problem.as_deref().map(clean);
+        for finding in kept.website.iter_mut() {
+            finding.retain(|item| address_fits(&item.url) && address_fits(&item.source_url));
+        }
+        for notice in kept.breaches.iter_mut().flatten() {
+            notice.title = clean(&notice.title);
+            for class in &mut notice.data_classes {
+                *class = clean(class);
+            }
+        }
+        kept
+    }
+}
+
+/// Whether a character may stand in stored text: neither a control character nor one that hides or
+/// reorders the text around it.
+fn is_plain(character: char) -> bool {
+    !character.is_control() && !hides_or_reorders(character)
+}
+
+/// Text of [plain](is_plain) characters, at most [`MAX_STORED_TEXT`] characters long.
+fn clean(text: &str) -> String {
+    text.chars()
+        .filter(|c| is_plain(*c))
+        .take(MAX_STORED_TEXT)
+        .collect()
+}
+
+fn address_fits(address: &str) -> bool {
+    address.len() <= MAX_STORED_ADDRESS && address.chars().all(is_plain)
+}
+
 /// Reads a domain's public signals. Behind a trait so route tests answer from recorded results
 /// and never reach the network.
 pub trait PublicSignalReader: Send + Sync {
     /// `domain` is a lowercased name that [`crate::email_domain::records::domain_valid`] accepts.
     fn read<'a>(&'a self, domain: &'a str) -> BoxFuture<'a, DomainSignals>;
+
+    /// Whether `domain` is a public host name with public addresses only, or `None` when the
+    /// lookup found no address, as while the network is down. Asked before the server lists a
+    /// domain nobody typed in, and answered by the server's own address lookup alone.
+    fn is_public<'a>(&'a self, domain: &'a str) -> BoxFuture<'a, Option<bool>>;
+
+    /// Whether `page`, an address on `domain`, is still there: `false` only when the website
+    /// answers that it does not exist, and `None` when it did not say or lies elsewhere.
+    fn page_exists<'a>(&'a self, domain: &'a str, page: &'a str) -> BoxFuture<'a, Option<bool>> {
+        let _ = (domain, page);
+        Box::pin(std::future::ready(None))
+    }
 }
 
 /// Resolves a host name to socket addresses. Injected so tests never use the system resolver.
@@ -168,7 +245,31 @@ impl SystemSignalReader {
     }
 }
 
+/// Whether the outbound guard admits the domain's website: a public name whose every address is
+/// public. `None` when the lookup found no address.
+async fn is_public(domain: &str, lookup: &Lookup) -> Option<bool> {
+    let checked = net_guard::resolve_and_validate_http_url_with_lookup(
+        &format!("https://{domain}/"),
+        HttpGuardPolicy::default(),
+        |host, port| lookup(host, port),
+    )
+    .await;
+    match checked {
+        Ok(_) => Some(true),
+        Err(NetGuardError::DnsLookupFailed | NetGuardError::NoResolvedAddresses) => None,
+        Err(_) => Some(false),
+    }
+}
+
 impl PublicSignalReader for SystemSignalReader {
+    fn is_public<'a>(&'a self, domain: &'a str) -> BoxFuture<'a, Option<bool>> {
+        Box::pin(is_public(domain, &self.lookup))
+    }
+
+    fn page_exists<'a>(&'a self, domain: &'a str, page: &'a str) -> BoxFuture<'a, Option<bool>> {
+        Box::pin(website::exists(domain, page, &self.lookup))
+    }
+
     fn read<'a>(&'a self, domain: &'a str) -> BoxFuture<'a, DomainSignals> {
         Box::pin(async move {
             let (email, tls, security_txt, website, breaches) = join5(
@@ -185,12 +286,17 @@ impl PublicSignalReader for SystemSignalReader {
                 },
             )
             .await;
+            let breaches_unreadable = breaches
+                .as_ref()
+                .map(|listing| listing.unreadable)
+                .filter(|unreadable| *unreadable > 0);
             DomainSignals {
                 email,
                 tls,
                 security_txt,
                 website,
-                breaches,
+                breaches: breaches.map(|listing| listing.notices),
+                breaches_unreadable,
                 breaches_read_at: None,
                 read_at: Utc::now(),
             }

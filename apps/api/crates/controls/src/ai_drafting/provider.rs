@@ -5,16 +5,19 @@ use open_compliance_core::{
     connector_response_limit::deployment_limit,
     errors,
     limits::{DRAFT_BASE_URL_BYTES, DRAFT_OUTPUT_CHARS},
-    net_guard::{self, HttpGuardPolicy},
+    net_guard::{self, HttpGuardPolicy, PrivateOrigins},
     oidc_provider::MAX_RESPONSE_BYTES,
     secret_wipe::WipedString,
 };
 use serde_json::Value;
-use std::time::Duration;
+use std::{sync::LazyLock, time::Duration};
 use url::Url;
 
 // A full policy can take several minutes to generate before the first byte arrives.
 const DRAFT_TIMEOUT: Duration = Duration::from_secs(180);
+
+/// The model addresses inside the operator's own network, read from the server's environment once.
+static PRIVATE_ORIGINS: LazyLock<PrivateOrigins> = LazyLock::new(PrivateOrigins::from_env);
 
 pub(super) struct ChatCompletions<'a> {
     pub settings: &'a Settings,
@@ -33,8 +36,11 @@ fn policy(secure: bool) -> HttpGuardPolicy {
 }
 
 pub(super) fn endpoint(base: &str, secure: bool) -> Result<Url, AppError> {
-    let url = net_guard::parse_and_validate_http_url(base, policy(secure))
-        .map_err(|_| errors::invalid())?;
+    let url = match PRIVATE_ORIGINS.admitted(base) {
+        Some(url) => url,
+        None => net_guard::parse_and_validate_http_url(base, policy(secure))
+            .map_err(|_| errors::invalid())?,
+    };
     if base.len() > DRAFT_BASE_URL_BYTES || url.query().is_some() {
         return Err(errors::invalid());
     }
@@ -52,9 +58,13 @@ impl ChatCompletions<'_> {
             .map_err(|_| errors::invalid())?
             .pop_if_empty()
             .extend(["chat", "completions"]);
-        let target = net_guard::resolve_and_validate_http_url(url.as_str(), policy(self.secure))
-            .await
-            .map_err(|_| unavailable())?;
+        let target = match PRIVATE_ORIGINS.admitted(url.as_str()) {
+            Some(url) => PrivateOrigins::resolve(url).await,
+            None => {
+                net_guard::resolve_and_validate_http_url(url.as_str(), policy(self.secure)).await
+            }
+        }
+        .map_err(|_| unavailable())?;
         let client = target.build_client().map_err(|_| unavailable())?;
         let bytes = chat_body(
             client.post(target.into_url()).timeout(DRAFT_TIMEOUT),

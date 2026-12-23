@@ -65,6 +65,7 @@ import {
 } from "./remediationTransport";
 import { SendBackFixDialog } from "./SendBackFixDialog";
 import { TextLink } from "../ui/layout/TextLink";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 type Loaded = { kind: "loading" | "error" | "unavailable" } | { kind: "ready"; task: RemediationTaskRecord };
 
@@ -444,7 +445,8 @@ export default function RemediationTaskDrawer({
   const isAssignee = !task.unowned && task.owner?.id === access.memberId;
   const takesFix = byFix && open && !task.fixDocument && isAssignee;
   const canReplace = byFix && task.status === "fixed" && isAssignee;
-  const canCloseByDecision = retrospective && open && !task.fixDocument && access.role === "operator"
+  // No run can close a task whose source is gone, so a decision with a note does.
+  const canCloseByDecision = (retrospective || task.connectorDisconnected === true) && open && !task.fixDocument && access.role === "operator"
     && reachesSection(access, "assignRemediation");
   // Only sources that close by decision and are not a check may be closed as not relevant.
   const canMarkNotRelevant = open && !task.fixDocument && reachesSection(access, "verifyRemediation")
@@ -723,13 +725,10 @@ export default function RemediationTaskDrawer({
 
   const submitAction = showFixForm ? submitFix : verifies ? verify : undefined;
   const submitLabel = replacing ? t("remediation.replaceFix") : verifies ? t("remediation.verifyFix") : t("remediation.recordFix");
-  const disabledReason = showFixForm && !file
-    ? t("remediation.chooseDocument")
-    : showFixForm && !name
-      ? t("remediation.nameDocument")
-      : !showFixForm && mayManageFix && !verifies
-        ? t("remediation.otherVerifier")
-        : undefined;
+
+  const { showMissing, missingStatus } = useMissingInput(
+    showFixForm && !file ? ["file", t("remediation.chooseDocument")]
+      : showFixForm && !name ? ["name", t("remediation.nameDocument")] : null, showFixForm);
 
   const isInteractive = showFixForm || verifies || maySendBack || canReplace;
 
@@ -780,7 +779,7 @@ export default function RemediationTaskDrawer({
               <TaskActor person={task.verifiedBy} at={task.verifiedAt} selfVerified={task.selfVerified} />
             </MetadataListItem>
           )}
-          {verified && (task.closedBy === "decision" || task.closedBy === "not_relevant") && (
+          {(task.closedBy === "without_proof" || (verified && (task.closedBy === "decision" || task.closedBy === "not_relevant"))) && (
             <>
               <MetadataListItem label={t("remediation.closedBy")}>
                 <TaskActor person={task.verifiedBy} at={task.verifiedAt} />
@@ -834,7 +833,7 @@ export default function RemediationTaskDrawer({
         {showFixForm && (
           <FormSection title={replacing ? t("remediation.replaceTheFix") : t("remediation.recordTheFix")}>
             <FileInput
-              label={t("remediation.document")}
+              label={t("remediation.document")} status={missingStatus("file")}
               value={file}
               isDisabled={busy}
               onChange={(next) => {
@@ -845,7 +844,7 @@ export default function RemediationTaskDrawer({
               }}
             />
             <TextInput
-              label={t("remediation.documentTitle")}
+              label={t("remediation.documentTitle")} status={missingStatus("name")}
               value={title}
               isDisabled={busy}
               onChange={(next) => { setTitle(next); requestId.current = undefined; }}
@@ -960,7 +959,8 @@ export default function RemediationTaskDrawer({
         cancelLabel={showFixForm || verifies ? t("common.cancel") : t("common.close")}
         secondaryActions={secondaryActions}
         error={error && t(error)}
-        disabledReason={disabledReason}
+        onMissing={showMissing}
+        disabledReason={!showFixForm && mayManageFix && !verifies ? t("remediation.otherVerifier") : undefined}
       >
         {taskBody}
       </FormDrawer>

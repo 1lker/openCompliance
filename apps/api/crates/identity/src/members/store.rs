@@ -8,10 +8,12 @@ use super::types::{
     member_id_search_prefix, suffixed_member_id,
 };
 use crate::{
-    access::{self, Role},
+    AppError, ErrorCode,
+    access::{self, Member, Role},
     capabilities::Preset,
-    oidc_store,
+    errors, oidc_store,
     people::profile_display_name_sql,
+    roles,
 };
 
 pub use crate::access::lock_workspace;
@@ -719,6 +721,115 @@ pub async fn deactivate(
     Ok(())
 }
 
+/// What came of opening a closed membership again.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Reopened {
+    Opened,
+    /// Somebody added the member again meanwhile.
+    AlreadyOpen,
+    /// It cannot be opened as it was: the custom role is gone, which would leave the member with
+    /// more access than before, or the member's details were erased.
+    Lost,
+}
+
+/// Opens again a membership that was closed by mistake, with the role it had. The sign-in methods
+/// ended with it, so the member signs in again with a new invitation. Refuses an actor who may not
+/// give the custom role it had. Call after `lock_workspace` in the same
+/// transaction.
+pub async fn reopen(
+    connection: &mut PgConnection,
+    actor: &Member,
+    member: &str,
+    role: Role,
+    presets: &[Preset],
+    custom_role: Option<&str>,
+) -> Result<Reopened, AppError> {
+    let workspace = actor.workspace_id.as_str();
+    let is_open: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM workspace_members WHERE workspace_id = $1 AND member_id = $2)",
+    )
+    .bind(workspace)
+    .bind(member)
+    .fetch_one(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if is_open {
+        return Ok(Reopened::AlreadyOpen);
+    }
+    let custom_role = match custom_role {
+        None => None,
+        Some(id) => match roles::delegable(connection, actor, id).await {
+            Ok(Some(role)) => Some((id, role)),
+            Ok(None) => return Ok(Reopened::Lost),
+            Err(refusal) if refusal.code() == ErrorCode::RoleNotAllowed => {
+                return Err(errors::conflict(ErrorCode::CustomRoleBeyondMember));
+            }
+            Err(failure) => return Err(failure),
+        },
+    };
+    let kept: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM workspace_member_profiles
+                        WHERE workspace_id = $1 AND member_id = $2 AND tombstoned_at IS NULL)",
+    )
+    .bind(workspace)
+    .bind(member)
+    .fetch_one(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if !kept {
+        return Ok(Reopened::Lost);
+    }
+    // One live membership per address, as when a member is added.
+    let is_taken = access::is_address_taken(&mut *connection, workspace, member)
+        .await
+        .map_err(errors::database_unavailable)?;
+    if is_taken {
+        return Err(errors::conflict(ErrorCode::MemberExists));
+    }
+    let presets: Vec<Preset> = sqlx::query_scalar(
+        "INSERT INTO workspace_members (workspace_id, member_id, role, presets, custom_role_id)
+         VALUES ($1, $2, $3, $4, $5) RETURNING presets",
+    )
+    .bind(workspace)
+    .bind(member)
+    .bind(role)
+    .bind(presets)
+    .bind(custom_role.as_ref().map(|(id, _)| *id))
+    .fetch_one(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    sqlx::query(
+        "UPDATE workspace_member_profiles
+         SET deactivated_by_member_id = NULL, deactivated_at = NULL, retention_due_at = NULL
+         WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(workspace)
+    .bind(member)
+    .execute(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    record(
+        connection,
+        Event {
+            workspace,
+            member,
+            kind: "member_added",
+            actor: Some(&actor.member_id),
+            check: None,
+            previous_role: None,
+            role: Some(role),
+            previous_presets: None,
+            presets: Some(&presets),
+        },
+    )
+    .await
+    .map_err(errors::database_unavailable)?;
+    if let Some((_, role)) = custom_role {
+        roles::record_assigned(connection, actor, member, &role).await?;
+    }
+    Ok(Reopened::Opened)
+}
+
 // The trigger records the same actor when this write also clears a custom role.
 async fn set_membership_actor(
     connection: &mut PgConnection,
@@ -806,7 +917,15 @@ pub(crate) async fn page(
     limit: i64,
 ) -> Result<Vec<ListedMember>, sqlx::Error> {
     sqlx::query_as(concat!(
-        "WITH members AS (
+        "WITH link_events AS (
+         SELECT member_id,
+                max(id) FILTER (WHERE kind = 'access_issued')
+                    > COALESCE(max(id) FILTER (WHERE kind = 'member_added'), 0) AS issued
+         FROM access_events
+         WHERE workspace_id = $1 AND kind IN ('access_issued', 'member_added')
+         GROUP BY member_id
+         ),
+         members AS (
          SELECT *,
                 CASE WHEN role IS NULL THEN 2
                      WHEN last_signed_in_at IS NULL AND NOT (member_id = ANY($6)) THEN 0
@@ -832,6 +951,7 @@ pub(crate) async fn page(
                          WHERE i.workspace_id = $1 AND i.member_id = m.member_id
                            AND i.expires_at > statement_timestamp())
                     ) AS code_expires_at,
+                    COALESCE(l.issued, FALSE) AS invitation_issued,
                     GREATEST(
                         (SELECT e.occurred_at FROM access_events e
                          WHERE e.workspace_id = $1 AND e.kind = 'signed_in'
@@ -847,6 +967,7 @@ pub(crate) async fn page(
              FROM (SELECT * FROM effective_workspace_members WHERE workspace_id = $1) m
              FULL JOIN (SELECT * FROM workspace_member_profiles WHERE workspace_id = $1) p
                  USING (member_id)
+             LEFT JOIN link_events l ON l.member_id = m.member_id
          ) unranked
          ),
          listed AS (
@@ -861,7 +982,7 @@ pub(crate) async fn page(
                 OR strpos(lower(COALESCE(contact_email, '')), lower($4)) > 0)
          )
          SELECT member_id, display_name, contact_email, role, presets, custom_role_name,
-                deactivated_at, identity_linked, code_expires_at, last_signed_in_at,
+                deactivated_at, identity_linked, code_expires_at, invitation_issued, last_signed_in_at,
                 second_factor, retention_due_at, tombstoned_at,
                 (ARRAY['needs_action', 'active', 'deactivated'])[standing_rank + 1] AS standing,
                 needs_action, active, deactivated

@@ -107,6 +107,7 @@
     "administrator": "Administrador",
     "emailed": "Al terminar, cada persona recibirá por correo un enlace para iniciar sesión.",
     "links": "Al terminar, recibirá un enlace de inicio de sesión para enviárselo a cada persona.",
+    "localLinks": "Al terminar, obtendrá un enlace de inicio de sesión para cada persona. Los enlaces solo se abren en este equipo hasta que el servidor tenga una dirección accesible para los demás.",
     "skipped_one": "Se omite {{count}} línea sin dirección de correo válida.",
     "skipped_many": "Se omiten {{count}} líneas sin dirección de correo válida.",
     "skipped_other": "Se omiten {{count}} líneas sin dirección de correo válida.",
@@ -114,7 +115,6 @@
     "finish": "Finalizar configuración"
   },
   "saving": {
-    "title": "Configurando {{name}}",
     "failed": "La configuración se interrumpió",
     "failedDetail": "Se han conservado los datos guardados. Inténtelo de nuevo para terminar.",
     "readOnly": "Este espacio de trabajo de ejemplo es de solo lectura. No se ha guardado nada.",

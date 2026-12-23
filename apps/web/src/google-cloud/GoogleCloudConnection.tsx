@@ -1,5 +1,5 @@
 import { ConnectorFindingScope } from "../connectors/rowFindings";
-import { type ConnectorTestRow } from "../connectors/ConnectorTestsTable";
+import type { ConnectorTestRow } from "../connectors/connectorTestRow";
 import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
@@ -46,16 +46,19 @@ import { summarizeTargets } from "../connectors/targetResults";
 const consequenceText = () => connectorText("providers.googleCloud.googleCloudTestsCannotRunUntilAnAdministrator");
 const scheduleSubtitleText = () => connectorText("providers.googleCloud.eachScheduledRunReadsEveryProjectWithThe");
 
+/** A project's own result of a test; one that no longer counts keeps its day and its check. */
 function projectTest(test: Connection["tests"][number], project: GoogleCloudProject): ConnectorTestRow {
   const result = project.tests.find((item) => item.ruleId === test.ruleId);
+  const counted = result?.lapsed ? undefined : result;
   return {
     ruleId: test.ruleId,
     title: test.title,
-    result: result?.result ?? "not_run",
+    result: counted?.result ?? "not_run",
+    isLapsed: result?.lapsed,
     checkedAt: result?.checkedAt ?? null,
     checkId: result?.checkId ?? null,
-    coverage: result?.coverage === "partial" ? "partial" : null,
-    coverageReasons: result?.coverageReasons,
+    coverage: counted?.coverage === "partial" ? "partial" : null,
+    coverageReasons: counted?.coverageReasons,
   };
 }
 
@@ -167,12 +170,14 @@ function ProjectResults({
     <Region
       level={3}
       title={project.projectName}
-      meta={<MachineText>{project.projectId}</MachineText>}
+      meta={project.projectName !== project.projectId && <MachineText>{project.projectId}</MachineText>}
     >
-      <ConnectorTestList
-        label={t("providers.googleCloud.googleCloudTestsFor", { v0: project.projectName })}
-        rows={tests.map((test) => projectTest(test, project))}
-      />
+      {project.tests.length > 0 ? (
+        <ConnectorTestList
+          label={t("providers.googleCloud.googleCloudTestsFor", { v0: project.projectName })}
+          rows={tests.map((test) => ({ ...projectTest(test, project), targetId: project.projectId }))}
+        />
+      ) : <Text as="p" color="secondary">{t("providers.common.notRunYet")}</Text>}
     </Region>
   );
 }
@@ -243,6 +248,7 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
     );
   }
 
+  const { projects } = connection;
   const schedule = connection.schedule;
   const scheduleOn = schedule?.enabled ?? false;
   const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
@@ -325,7 +331,7 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
       facts={facts}
       overlays={<>{overlays}{removal.dialog}{credentials.isOpen && <ConnectorConnect provider="google_cloud" access={access} onReplacementClose={credentials.close} />}</>}
       results={{
-        rows: connection.tests.map((test) => summarizeTest(test, connection.projects)),
+        rows: connection.tests.map((test) => summarizeTest(test, projects)),
         connection: {
           disconnected,
           running: connection.lastRun !== null && connection.lastRun.finishedAt === null,
@@ -336,13 +342,13 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
           ? t("providers.googleCloud.notEveryProjectOrTestCouldBeRead") : null,
       }}
     >
-      {connection.projects.length > 1 && <ConnectorFindingScope rows={connection.projects.flatMap((project) => project.tests)}>
+      {projects.length > 1 && projects.some((project) => project.tests.length > 0) && <ConnectorFindingScope rows={projects.flatMap((project) => project.tests)}>
         <Region
           title={t("providers.googleCloud.projects2")}
-          meta={t("providers.googleCloud.projectsCount", { count: connection.projects.length, amount: connectorCount(connection.projects.length) })}
+          meta={t("providers.googleCloud.projectsCount", { count: projects.length, amount: connectorCount(projects.length) })}
         >
           <ContentStack>
-            {connection.projects.map((project) => (
+            {projects.map((project) => (
               <ProjectResults key={project.projectId} project={project} tests={connection.tests} />
             ))}
           </ContentStack>

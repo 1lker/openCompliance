@@ -1,4 +1,4 @@
-import type { ConnectorTestRow } from "../connectors/ConnectorTestsTable";
+import type { ConnectorTestRow } from "../connectors/connectorTestRow";
 import { connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";

@@ -44,9 +44,6 @@ pub const ONE_TASK_PER_VENDOR_FINDING: &str = "remediation_tasks_one_per_vendor_
 /// The unique index that gives a control review at most one task, ever.
 pub const ONE_TASK_PER_CONTROL_REVIEW: &str = "remediation_tasks_one_per_control_review";
 
-/// The unique index that gives a nonconformity at most one task, ever.
-pub const ONE_TASK_PER_NONCONFORMITY: &str = "remediation_tasks_one_per_nonconformity";
-
 /// SQL: the current title of the nonconformity `nonconformity`.
 pub fn nonconformity_title(nonconformity: &str) -> String {
     format!(
@@ -242,10 +239,11 @@ pub(super) fn task_select() -> String {
          CROSS JOIN LATERAL (
              -- A connector removed from Open Compliance (Heroku, migration 0573) listed the
              -- task's failing check in `removed_connector_check_records`: it counts as
-             -- disconnected since the removal, so the task can be closed without proof.
+             -- disconnected since the removal, so the task can be closed without proof. So does
+             -- the failure of a repository out of scope, or of an account the connector left.
              SELECT COALESCE(
                  live_state.live_disconnected_at,
-                 CASE WHEN task.source_kind = 'connector_check' AND task.failure_run_id IS NULL
+                 CASE WHEN task.source_kind IN ('connector_check', 'github_scheduled_check')
                       THEN (SELECT removed.removed_at FROM removed_connector_check_records removed
                             WHERE (removed.workspace_id, removed.check_id)
                                 = (task.workspace_id, task.failure_check_id)) END

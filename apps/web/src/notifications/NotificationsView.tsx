@@ -82,6 +82,7 @@ const eventLabels: Record<Exclude<DeliveryEvent, keyof typeof recordLabels>, str
   get policy_approval_requested() { return t("notifications.policyApprovalAsked"); },
   get approval_decided() { return t("notifications.decisionRecorded"); },
   get offboarding_overdue() { return t("notifications.offboardingOverdue"); },
+  get vendor_signal_changed() { return t("notifications.vendorSignalChanged"); },
   get new_hire_overdue() { return t("notifications.newHireOverdue"); },
   get access_review_assigned() { return t("notifications.accessReviewAssigned"); },
   get access_review_overdue() { return t("notifications.accessReviewOverdue"); },
@@ -92,6 +93,8 @@ const eventLabels: Record<Exclude<DeliveryEvent, keyof typeof recordLabels>, str
   get audit_request_returned() { return t("notifications.auditRequestReturned"); },
   get audit_request_message() { return t("notifications.auditRequestMessage"); },
   get audit_completed() { return t("notifications.auditCompleted"); },
+  get trust_center_proof_expiring() { return t("notifications.trustCenterProofExpiring"); },
+  get trust_center_proof_expired() { return t("notifications.trustCenterProofExpired"); },
   get mention() { return t("notifications.mention"); },
   get test() { return t("notifications.testMessage"); },
 };

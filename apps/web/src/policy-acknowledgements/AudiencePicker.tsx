@@ -35,11 +35,7 @@ export type AudiencePickerProps = {
   onPeopleSearchChange?: (query: string) => void;
   peopleError?: string;
   onRetryPeople?: () => void;
-  showGroups?: boolean;
-  groupsLabel?: string;
   groupsDescription?: string;
-  peopleLabel?: string;
-  peopleDescription?: string;
   isLoading?: boolean;
   isDisabled?: boolean;
 };
@@ -87,11 +83,7 @@ export default function AudiencePicker({
   onPeopleSearchChange,
   peopleError,
   onRetryPeople,
-  showGroups = true,
-  groupsLabel,
   groupsDescription,
-  peopleLabel,
-  peopleDescription,
   isLoading = false,
   isDisabled = false,
 }: AudiencePickerProps) {
@@ -215,61 +207,59 @@ export default function AudiencePicker({
 
   return (
     <ContentStack>
-      {showGroups && (
-        <TightStack>
-          <MultiSelector
-            triggerDisplay="labels"
-            label={groupsLabel ?? t("ack.audienceGroups")}
-            labelTooltip={groupsDescription ?? t("ack.audienceGroupsHint")}
-            placeholder={isLoading ? t("ack.loadingGroups") : t("ack.selectGroups")}
-            options={groupOptions}
-            value={[...selectedGroupIds]}
-            onChange={onGroupsChange}
-            hasSearch
-            searchPlaceholder={t("ack.searchGroups")}
-            hasClear
-            emptyText={t("ack.noAudienceGroups")}
-            emptySearchText={t("ack.noMatchingGroups")}
-            isLoading={isLoading}
-            isDisabled={isDisabled}
-            renderOption={(option: MultiSelectorOptionData) => {
-              const group = groupsById.get(option.value);
-              if (!group) return option.label;
-              return (
-                <TightStack>
-                  <Text>{group.name}</Text>
-                  <Text type="supporting" color="secondary" hasTabularNumbers>
-                    {t(group.description ? "ack.membersDescription" : "ack.memberCount", {
-                      count: group.memberCount,
-                      value: formatInlineCount(group.memberCount),
-                      description: group.description,
-                    })}
-                  </Text>
-                </TightStack>
-              );
-            }}
+      <TightStack>
+        <MultiSelector
+          triggerDisplay="labels"
+          label={t("ack.audienceGroups")}
+          labelTooltip={groupsDescription ?? t("ack.audienceGroupsHint")}
+          placeholder={isLoading ? t("ack.loadingGroups") : t("ack.selectGroups")}
+          options={groupOptions}
+          value={[...selectedGroupIds]}
+          onChange={onGroupsChange}
+          hasSearch
+          searchPlaceholder={t("ack.searchGroups")}
+          hasClear
+          emptyText={t("ack.noAudienceGroups")}
+          emptySearchText={t("ack.noMatchingGroups")}
+          isLoading={isLoading}
+          isDisabled={isDisabled}
+          renderOption={(option: MultiSelectorOptionData) => {
+            const group = groupsById.get(option.value);
+            if (!group) return option.label;
+            return (
+              <TightStack>
+                <Text>{group.name}</Text>
+                <Text type="supporting" color="secondary" hasTabularNumbers>
+                  {t(group.description ? "ack.membersDescription" : "ack.memberCount", {
+                    count: group.memberCount,
+                    value: formatInlineCount(group.memberCount),
+                    description: group.description,
+                  })}
+                </Text>
+              </TightStack>
+            );
+          }}
+        />
+        {groupsError && (
+          <PageFailure
+            kind="load"
+            title={groupsError}
+            onRetry={onRetryGroups}
           />
-          {groupsError && (
-            <PageFailure
-              kind="load"
-              title={groupsError}
-              onRetry={onRetryGroups}
+        )}
+        {groupsHasMore && onLoadMoreGroups && (
+          <Actions>
+            <Button
+              type="button"
+              label={t("ack.loadMoreGroups")}
+              variant="ghost"
+              isLoading={groupsLoadingMore}
+              isDisabled={isDisabled}
+              onClick={onLoadMoreGroups}
             />
-          )}
-          {groupsHasMore && onLoadMoreGroups && (
-            <Actions>
-              <Button
-                type="button"
-                label={t("ack.loadMoreGroups")}
-                variant="ghost"
-                isLoading={groupsLoadingMore}
-                isDisabled={isDisabled}
-                onClick={onLoadMoreGroups}
-              />
-            </Actions>
-          )}
-        </TightStack>
-      )}
+          </Actions>
+        )}
+      </TightStack>
 
       <TightStack>
         {showPeopleServerSearch && onPeopleSearchChange && (
@@ -287,8 +277,8 @@ export default function AudiencePicker({
         )}
         <MultiSelector
           triggerDisplay="labels"
-          label={peopleLabel ?? t("ack.people")}
-          labelTooltip={peopleDescription ?? t("ack.addDirectly")}
+          label={t("ack.people")}
+          labelTooltip={t("ack.addDirectly")}
           placeholder={peopleBusy ? t("ack.loadingPeople") : t("ack.selectPeople")}
           options={personOptions}
           value={[...selectedPersonIds]}

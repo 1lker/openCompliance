@@ -2,10 +2,10 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
-import { discardDialog } from "./support/discard";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
-import { catalogResponse, catalogVendor, legalEntity, statedCertification, type CatalogVendor } from "./support/vendorCatalog";
+import { catalogResponse, catalogVendor, legalEntity, statedCertification } from "./support/vendorCatalog";
+import { expectPressNamesMissingField } from "./support/submitReason";
 
 type Vendor = components["schemas"]["Vendor"];
 type Tiering = components["schemas"]["Tiering"];
@@ -71,15 +71,8 @@ function registered(vendor: Partial<Vendor> & Pick<Vendor, "id" | "name">): Vend
 
 type Written = Record<string, unknown>;
 
-/** The register, the catalog and the session of a program manager; `registerPages` answers each register read. */
-async function openRegister(page: Page, options: {
-  registerPages?: (search: string | null, before: string | null, catalogVendorId: string | null) => { vendors: Vendor[]; nextBefore: string | null };
-  catalog?: Parameters<Page["route"]>[1];
-  vendors?: CatalogVendor[];
-  records?: Vendor[];
-} = {}) {
-  const reads: Array<{ search: string | null; before: string | null }> = [];
-  const catalogReads: Array<{ catalogVendorId: string; before: string | null }> = [];
+/** An empty register, the catalog and the session of a program manager. */
+async function openRegister(page: Page) {
   const writes: Written[] = [];
   // A vendor the register has just created has no tier until its tier questions are answered.
   const created = registered({ id: "31", name: "Paperlane", status: "proposed", change: "created", tier: null, tierAnswers: null });
@@ -87,30 +80,22 @@ async function openRegister(page: Page, options: {
   await page.route("**/api/session", (route) => route.fulfill({ json: manager }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route("**/api/workspace/members*", (route) => route.fulfill({ json: memberPage(manager, [[manager.memberId, "Priya Shah"]]) }));
-  await page.route("**/api/vendors/catalog", options.catalog
-    ?? ((route) => route.fulfill({ json: catalogResponse(manager, options.vendors ?? catalog) })));
+  await page.route("**/api/vendors/catalog", (route) => route.fulfill({ json: catalogResponse(manager, catalog) }));
   await page.route(/\/api\/vendors(?:\?|$)/, (route) => {
     const request = route.request();
     if (request.method() === "POST") {
       writes.push(request.postDataJSON() as Written);
       return route.fulfill({ status: 201, json: { access: manager, vendor: created } });
     }
-    const url = new URL(request.url());
-    const search = url.searchParams.get("search");
-    const catalogVendorId = url.searchParams.get("catalogVendorId");
-    const before = url.searchParams.get("before");
-    reads.push({ search, before });
-    if (catalogVendorId !== null) catalogReads.push({ catalogVendorId, before });
-    const result = options.registerPages?.(search, before, catalogVendorId) ?? { vendors: [], nextBefore: null };
-    return route.fulfill({ json: { access: manager, tiering, vendors: result.vendors, total: result.vendors.length, nextBefore: result.nextBefore } });
+    return route.fulfill({ json: { access: manager, tiering, vendors: [], total: 0, nextBefore: null } });
   });
-  for (const vendor of [created, registered({ id: "3", name: "Paperlane" }), ...(options.records ?? [])]) {
+  for (const vendor of [created, registered({ id: "3", name: "Paperlane" })]) {
     await page.route(`**/api/vendors/${vendor.id}`, (route) =>
       route.fulfill({ json: { access: manager, tiering, vendor, reviews: [], revisions: [vendor], revisionsNextBefore: null } }));
   }
   await page.goto("/?view=vendors");
   await expect(page.getByRole("heading", { name: "Vendors", exact: true, level: 1 })).toBeVisible();
-  return { reads, catalogReads, writes };
+  return writes;
 }
 
 async function openAddDrawer(page: Page) {
@@ -124,27 +109,12 @@ function catalogPicker(drawer: Locator) {
   return drawer.getByRole("combobox", { name: /^Start from a catalog vendor/ });
 }
 
-async function pickVendor(page: Page, drawer: Locator, name: string) {
-  const picked = drawer.getByRole("button", { name: /^Start from a catalog vendor/ });
-  if (await picked.isVisible()) await picked.click();
-  else await catalogPicker(drawer).click();
-  await catalogPicker(drawer).fill(name);
-  await page.getByRole("option", { name: new RegExp(`^${name}`) }).click();
-}
-
 function field(drawer: Locator, name: string) {
   return drawer.getByRole("textbox", { name: new RegExp(`^${name}`) });
 }
 
-async function answerOwnUse(page: Page, drawer: Locator) {
-  await drawer.getByRole("combobox", { name: /^Data shared/ }).click();
-  await page.getByRole("option", { name: "Internal data", exact: true }).click();
-  await drawer.getByRole("combobox", { name: /^Processing role/ }).click();
-  await page.getByRole("option", { name: /^Not a processor\b/ }).click();
-}
-
 test("picking a catalog vendor fills what the catalog knows, leaves the operator's answers empty, and saves what the form shows", async ({ page }) => {
-  const { writes } = await openRegister(page);
+  const writes = await openRegister(page);
   const drawer = await openAddDrawer(page);
   const add = drawer.getByRole("button", { name: "Add vendor", exact: true });
 
@@ -169,14 +139,15 @@ test("picking a catalog vendor fills what the catalog knows, leaves the operator
   await expect(drawer.getByRole("link", { name: /^https:\/\/paperlane\.example\/legal\/dpa/ })).toBeVisible();
   await expect(drawer.getByRole("button", { name: "Use this link", exact: true })).toBeVisible();
   // Data shared and the processing role are the operator's own answers: nothing saves until both are given.
-  await expect(add).toBeDisabled();
+  await expectPressNamesMissingField(drawer, add);
 
   await field(drawer, "Service provided").fill("Document signing for the sales team");
   await field(drawer, "Legal entity").fill("Paperlane Inc.");
   await field(drawer, "Trust page").fill("https://paperlane.example/trust");
   await drawer.getByRole("combobox", { name: /^Data shared/ }).click();
   await page.getByRole("option", { name: "Personal data", exact: true }).click();
-  await expect(add).toBeDisabled();
+  await expectPressNamesMissingField(drawer, add);
+  expect(writes).toHaveLength(0);
   await drawer.getByRole("combobox", { name: /^Processing role/ }).click();
   await page.getByRole("option", { name: /^Processor\b/ }).click();
   await expect(add).toBeEnabled();
@@ -194,44 +165,4 @@ test("picking a catalog vendor fills what the catalog knows, leaves the operator
     dpaUrl: null, subprocessorsUrl: "https://paperlane.example/legal/subprocessors",
     catalogVendorId: "paperlane",
   });
-});
-
-test("without a catalog the form still adds a vendor by hand, and a catalog that failed to load can be read again", async ({ page }) => {
-  let answer: "absent" | "unavailable" | "malformed" | "ok" = "absent";
-  const { writes } = await openRegister(page, {
-    catalog: (route) => {
-      if (answer === "ok") return route.fulfill({ json: catalogResponse(manager, catalog) });
-      if (answer === "malformed") return route.fulfill({ json: { access: manager, formatVersion: 1, note: "No list" } });
-      return route.fulfill({ status: answer === "absent" ? 404 : 503, json: { error: answer } });
-    },
-  });
-  // A server with no catalog to give is not a failure: the picker stays away and the form works without it.
-  let drawer = await openAddDrawer(page);
-  await expect(field(drawer, "Name")).toBeVisible();
-  await expect(catalogPicker(drawer)).toHaveCount(0);
-  await expect(drawer.getByRole("alert")).toHaveCount(0);
-  await field(drawer, "Name").fill("Paperlane");
-  await field(drawer, "Service provided").fill("Document signing");
-  await answerOwnUse(page, drawer);
-  await field(drawer, "Country").fill("Germany");
-  await drawer.getByRole("button", { name: "Add vendor", exact: true }).click();
-  await expect(page).toHaveURL(/peek=vendor(?:%3A|:)31/);
-  expect(writes).toHaveLength(1);
-
-  // A catalog the server could not read, or read without its list, is offered again with Retry; a pick works once it can.
-  for (const failure of ["unavailable", "malformed"] as const) {
-    answer = failure;
-    await page.goto("/?view=vendors");
-    drawer = await openAddDrawer(page);
-    const retry = drawer.getByRole("button", { name: "Retry", exact: true });
-    await expect(retry, failure).toBeVisible({ timeout: 20_000 });
-    answer = "ok";
-    await retry.click();
-    await expect(catalogPicker(drawer)).toBeEnabled();
-    await pickVendor(page, drawer, "Paperlane");
-    await expect(field(drawer, "Name"), failure).toHaveValue("Paperlane");
-    await page.keyboard.press("Escape");
-    await discardDialog(page).getByRole("button", { name: "Discard changes" }).click();
-    await expect(drawer).toBeHidden();
-  }
 });

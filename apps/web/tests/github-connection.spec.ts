@@ -85,7 +85,8 @@ test("offers header run and menu actions, disconnects after confirmation, and re
   const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "GitHub", exact: true }) });
   await expect(header.getByRole("button", { name: "Run now" })).toBeVisible();
 
-  const connectionFact = page.locator("dt", { hasText: /^Connection$/ }).first().locator("xpath=following-sibling::dd[1]");
+  const connectionFact = page.getByRole("region", { name: "Connection", exact: true })
+    .locator("dt", { hasText: /^Connection$/ }).locator("xpath=following-sibling::dd[1]");
   await expect(connectionFact).toContainText("Not checked yet");
   await page.getByRole("region", { name: "Connection verification" })
     .getByRole("button", { name: "Verify connection" })

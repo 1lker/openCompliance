@@ -23,6 +23,7 @@ import type {
   TrustCenterDocument,
   TrustCenterOverview,
   TrustCenterSettings,
+  UnprovenStatus,
   UpdatePublishedDocumentInput,
   UpdateSettingsInput,
 } from "../types";
@@ -132,6 +133,10 @@ function withdrawFailureMessage(error: unknown): TrustCenterFailure {
   if (error instanceof ApiError && error.status === 404) {
     return { message: translate("failure.removed"), changed: true };
   }
+  // A colleague named the document as a framework's proof meanwhile: opened again, the dialog asks about it.
+  if (error instanceof ApiError && error.code === "framework_status_undecided") {
+    return { message: translate("failure.proofNamed"), changed: true };
+  }
   return { message: translate("failure.withdraw") };
 }
 
@@ -177,6 +182,9 @@ function settingsFailureMessage(error: unknown): TrustCenterFailure {
   }
   if (error instanceof ApiError && error.code === "invalid_request") {
     return { message: translate("failure.validate") };
+  }
+  if (error instanceof ApiError && error.code === "framework_status_undecided") {
+    return { message: translate("framework.proofNeeded") };
   }
   return { message: translate("failure.settings") };
 }
@@ -298,9 +306,9 @@ export function useTrustCenter(access: WorkspaceAccess) {
   });
 
   const withdrawMutation = useMutation({
-    mutationFn: (id: string) => {
+    mutationFn: ({ id, frameworkStatus }: { id: string; frameworkStatus?: UnprovenStatus }) => {
       const controller = new AbortController();
-      return withdrawTrustCenterDocument(access, id, controller.signal);
+      return withdrawTrustCenterDocument(access, id, frameworkStatus, controller.signal);
     },
     onSuccess: (document) => {
       queryClient.setQueryData<TrustCenterOverview>(overviewKey, (current) =>
@@ -316,6 +324,8 @@ export function useTrustCenter(access: WorkspaceAccess) {
       try {
         return await updateTrustCenterSettings(access, read, input, controller.signal);
       } catch (error) {
+        // A proof ended while the form was open: read again, so the form marks the framework.
+        if (error instanceof ApiError && error.code === "framework_status_undecided") await readAgain();
         if (!(error instanceof ApiError && error.code === "revision_changed")) throw error;
         throw new ChangedMeanwhileError({ ...settingsFailureMessage(error), overview: await readAgain() });
       }
@@ -368,9 +378,12 @@ export function useTrustCenter(access: WorkspaceAccess) {
     [rejectScope, updateDocumentMutation],
   );
 
-  const withdraw = useCallback(async (id: string): Promise<TrustCenterDocument | TrustCenterFailure> => {
+  const withdraw = useCallback(async (
+    id: string,
+    frameworkStatus?: UnprovenStatus,
+  ): Promise<TrustCenterDocument | TrustCenterFailure> => {
     try {
-      return await withdrawMutation.mutateAsync(id);
+      return await withdrawMutation.mutateAsync({ id, frameworkStatus });
     } catch (error) {
       if (rejectScope(error)) return { message: "" };
       const failure = withdrawFailureMessage(error);

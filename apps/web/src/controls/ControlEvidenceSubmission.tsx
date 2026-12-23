@@ -29,8 +29,8 @@ import { EvidenceDates } from "./ManualEvidenceDetails";
 import { validateEvidenceMetadata, type ManualEvidence } from "./manualEvidenceTransport";
 import { isControlDate } from "./transport";
 import { reachesSection } from "../workspace-session/capabilities";
-import { Notice } from "../ui/states";
-import { uploadFailureMessages } from "../evidence-documents/DocumentUploadDrawer";
+import { uploadFailureMessages } from "../evidence-documents/uploadText";
+import { MissingNote } from "../ui/forms/useMissingInput";
 
 type Method = "file" | "reference" | "existing";
 
@@ -151,8 +151,7 @@ export default function ControlEvidenceSubmission({ access, request, busy, error
   const status = (key: string) => problems[key] ? { type: "error" as const, message: problems[key] } : undefined;
   return (
     <FormDrawer title={t("submitEvidence")} subtitle={t("itemWithRevision", { value: request.controlTitle, second: request.controlRevision })} size="wide"
-      onClose={onCancel} onSubmit={submit} submitLabel={t("submitEvidence")} isSubmitting={busy}
-      disabledReason={method === "existing" && !existing ? t("chooseTheEvidenceToSubmit") : undefined} isDirty={dirty}
+      onClose={onCancel} onSubmit={submit} submitLabel={t("submitEvidence")} isSubmitting={busy} isDirty={dirty}
       error={serverError.shown} onFormChange={serverError.edited}>
       <FormSection title={t("request")}>
       <TightStack>
@@ -174,8 +173,8 @@ export default function ControlEvidenceSubmission({ access, request, busy, error
       </RadioList>
       {method === "existing" ? (
         <TightStack>
-          <ExistingEvidence access={access} request={request} selected={existing} onSelect={setExisting} onScopeError={onScopeError} />
-          {problems.existing && <Notice status="error" title={problems.existing} />}
+          <ExistingEvidence access={access} request={request} selected={existing} onSelect={(evidence) => { setExisting(evidence); setProblems({}); }} onScopeError={onScopeError} />
+          <MissingNote status={status("existing")} />
         </TightStack>
       ) : (
         <>

@@ -23,6 +23,7 @@ import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { RemediationStatusText } from "../ui/status/RemediationStatusText";
 import { WrittenText } from "../ui/WrittenText";
+import { isScopeDecision } from "../connectors/providerDisplay";
 import { reachesSection } from "../workspace-session/capabilities";
 import AssignTaskDrawer, { SEVERITY_LABEL } from "./AssignTaskDrawer";
 import type { RemediationTask } from "./transport";
@@ -122,7 +123,8 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
   const retrospective = isRetrospectiveTask(task);
   const isAssignee = Boolean(task && !task.unowned && task.owner?.id === access.memberId);
   const canRecordFix = Boolean(open && retrospective && isAssignee && !task?.fixDocument);
-  const canCloseByDecision = Boolean(open && retrospective && mayAssign && !task?.fixDocument);
+  // No run can close a task whose source is gone, so a decision with a note does.
+  const canCloseByDecision = Boolean(open && (retrospective || task?.connectorDisconnected) && mayAssign && !task?.fixDocument);
   const mayManageFix = Boolean(fixed && byFix && access.role === "operator" && reachesSection(access, "verifyRemediation"));
   // Another member verifies a fix, unless no one else in the workspace holds program management.
   const mayVerify = Boolean(mayManageFix && task && (task.fixedBy?.id !== access.memberId || task.fixerMayVerify));
@@ -188,7 +190,9 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
   }
 
   const canInlineOwner = Boolean(mayAssign && open);
-  const showAssign = Boolean(mayAssign && tasks !== undefined && (task === null || failedAgain));
+  // The server opens no task on a repository out of scope: no run could prove its fix.
+  const outOfScope = Boolean(check.outOfScope);
+  const showAssign = Boolean(mayAssign && !outOfScope && tasks !== undefined && (task === null || failedAgain));
   const openRetrospectiveActions = [
     ...(canRecordFix ? [{ id: "record-fix", label: t("connectors.recordFix"), onClick: () => setFixDrawerOpen(true) }] : []),
     ...(canCloseByDecision ? [{
@@ -238,7 +242,7 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
     return (
       <ContentStack as="section" aria-labelledby="connector-remediation-heading">
         <InlineRow>
-          <Heading level={3} id="connector-remediation-heading">{t("connectors.remediation")}</Heading>
+          <Heading level={2} id="connector-remediation-heading">{t("connectors.remediation")}</Heading>
           <Text type="supporting" color="secondary">{t("connectors.readOnly")}</Text>
         </InlineRow>
         <Text as="p" color="secondary">{t("connectors.managedByWorkspaceOperators")}</Text>
@@ -249,7 +253,7 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
   return (
     <ContentStack as="section" aria-labelledby="connector-remediation-heading">
       <InlineRow justify="between" wrap={onlyMenuAction ? "nowrap" : "wrap"}>
-        <Heading level={3} id="connector-remediation-heading" tabIndex={-1} ref={headingRef}>{t("connectors.remediation")}</Heading>
+        <Heading level={2} id="connector-remediation-heading" tabIndex={-1} ref={headingRef}>{t("connectors.remediation")}</Heading>
         {hasActions && (
           <Actions align="end" stretchBelow={onlyMenuAction ? undefined : "narrow"}>
             {actionControls}
@@ -271,9 +275,9 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
 
       {(task === null || failedAgain) && (
         <Text as="p" color="secondary">
-          {mayAssign
-            ? t("connectors.noOneOwnsTheFixYetAssign")
-            : t("connectors.noOneOwnsTheFixYetOperators")}
+          {outOfScope
+            ? t(isScopeDecision(check) ? "controls-frameworks:outOfScopeNoFix" : "controls-frameworks:sourceLeftNoFix")
+            : t(mayAssign ? "connectors.noOneOwnsTheFixYetAssign" : "connectors.noOneOwnsTheFixYetOperators")}
         </Text>
       )}
 
@@ -330,7 +334,7 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
           {fixFacts && task.fixDocument && (
             <MetadataListItem label={t("connectors.fixDocument")}><FixDocumentFact document={task.fixDocument} access={access} /></MetadataListItem>
           )}
-          {task.status === "verified" && task.closedBy === "decision" && (
+          {(task.status === "closed_without_proof" || (task.status === "verified" && task.closedBy === "decision")) && (
             <>
               <MetadataListItem label={t("connectors.closedBy")}>
                 <TaskActor person={task.verifiedBy} at={task.verifiedAt} />

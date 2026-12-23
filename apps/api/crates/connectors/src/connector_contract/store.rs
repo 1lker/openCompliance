@@ -17,7 +17,7 @@ use super::{
 };
 use crate::{
     access::DEMO_WORKSPACE,
-    checks::{TASK_OPEN, follows_check},
+    checks::{TASK_OPEN, follows_check, left_behind, note_run_targets},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -108,6 +108,17 @@ pub async fn record_with_batch_key(
         .execute(&mut *write)
         .await?;
         insert(&mut write, workspace, &check_id, collection, &document).await?;
+        let provider = collection.rule.provider;
+        if provider.reads_one_account() && collection.target.id != provider.as_str() {
+            note_run_targets(
+                &mut write,
+                workspace,
+                provider,
+                std::slice::from_ref(&collection.target.id),
+                collection.run.started_at,
+            )
+            .await?;
+        }
         // A failed run of a rule and target an approved exception covers is recorded as covered now.
         super::exception_coverage::record_run(&mut write, workspace, &check_id).await?;
         let batch_key = batch_key.map(str::to_owned).unwrap_or_else(|| {
@@ -316,66 +327,25 @@ pub async fn emit_check_failed_if_eligible(
             provider,
             rule_id,
             target_id,
-            pull_request: None,
+            pull_request,
             ..
         } => {
-            sqlx::query_as(
-                "WITH current_check AS (
-                     SELECT checked_at
-                     FROM checks
-                     WHERE workspace_id = $1 AND id = $2 AND tombstoned_at IS NULL
-                 )
-                 SELECT
-                     EXISTS (
-                         SELECT 1
-                         FROM current_check cur
-                         JOIN connector_check_records other_rec
-                           ON other_rec.workspace_id = $1
-                          AND other_rec.provider = $3
-                          AND other_rec.rule_id = $4
-                          AND other_rec.target_id = $5
-                         JOIN checks other
-                           ON (other.workspace_id, other.id) = (other_rec.workspace_id, other_rec.check_id)
-                         WHERE other.tombstoned_at IS NULL
-                           AND (other.checked_at, other.id) > (cur.checked_at, $2)
-                     ),
-                     (
-                         SELECT other.status::text
-                         FROM current_check cur
-                         JOIN connector_check_records other_rec
-                           ON other_rec.workspace_id = $1
-                          AND other_rec.provider = $3
-                          AND other_rec.rule_id = $4
-                          AND other_rec.target_id = $5
-                         JOIN checks other
-                           ON (other.workspace_id, other.id) = (other_rec.workspace_id, other_rec.check_id)
-                         WHERE other.tombstoned_at IS NULL
-                           AND (other.checked_at, other.id) < (cur.checked_at, $2)
-                         ORDER BY other.checked_at DESC, other.id DESC
-                         LIMIT 1
-                     )",
-            )
-            .bind(workspace)
-            .bind(check_id)
-            .bind(provider.as_str())
-            .bind(rule_id)
-            .bind(target_id)
-            .fetch_one(&mut *connection)
-            .await?
-        }
-        CheckAlertSubject::Connector {
-            provider,
-            rule_id,
-            target_id,
-            pull_request: Some(pr_number),
-            ..
-        } => {
-            let pull_request_sql = pull_request_number_sql("other_rec");
+            let same_pull_request = format!(
+                "($6::text IS NULL OR {} = $6)",
+                pull_request_number_sql("other_rec")
+            );
+            let left = left_behind("$1", "$3", "$5", "other.checked_at");
+            // A failure from before its target was gone says nothing of it today, so one that is
+            // back and fails is news. A run that began before the target left is none: it is not back.
             let query = format!(
                 "WITH current_check AS (
-                     SELECT checked_at
+                     SELECT checks.checked_at,
+                            (record.record #>> '{{run,startedAt}}')::timestamptz AS started_at
                      FROM checks
-                     WHERE workspace_id = $1 AND id = $2 AND tombstoned_at IS NULL
+                     LEFT JOIN connector_check_records record
+                       ON (record.workspace_id, record.check_id) = (checks.workspace_id, checks.id)
+                     WHERE checks.workspace_id = $1 AND checks.id = $2
+                       AND checks.tombstoned_at IS NULL
                  )
                  SELECT
                      EXISTS (
@@ -390,10 +360,15 @@ pub async fn emit_check_failed_if_eligible(
                            ON (other.workspace_id, other.id) = (other_rec.workspace_id, other_rec.check_id)
                          WHERE other.tombstoned_at IS NULL
                            AND (other.checked_at, other.id) > (cur.checked_at, $2)
-                           AND {pull_request_sql} = $6
+                           AND {same_pull_request}
                      ),
                      (
-                         SELECT other.status::text
+                         SELECT CASE WHEN {left} AND NOT EXISTS (
+                                    SELECT 1 FROM connector_repositories_left known
+                                    WHERE (known.workspace_id, known.provider, known.repository_id)
+                                          = ($1, $3, split_part($5, '#', 1))
+                                      AND known.returned_at IS NULL AND known.left_at > cur.started_at)
+                                THEN NULL ELSE other.status::text END
                          FROM current_check cur
                          JOIN connector_check_records other_rec
                            ON other_rec.workspace_id = $1
@@ -404,7 +379,7 @@ pub async fn emit_check_failed_if_eligible(
                            ON (other.workspace_id, other.id) = (other_rec.workspace_id, other_rec.check_id)
                          WHERE other.tombstoned_at IS NULL
                            AND (other.checked_at, other.id) < (cur.checked_at, $2)
-                           AND {pull_request_sql} = $6
+                           AND {same_pull_request}
                          ORDER BY other.checked_at DESC, other.id DESC
                          LIMIT 1
                      )"
@@ -415,7 +390,7 @@ pub async fn emit_check_failed_if_eligible(
                 .bind(provider.as_str())
                 .bind(rule_id)
                 .bind(target_id)
-                .bind(pr_number.to_string())
+                .bind(pull_request.map(|number| number.to_string()))
                 .fetch_one(&mut *connection)
                 .await?
         }

@@ -23,7 +23,7 @@ use crate::{
     connector_contract::{
         CoverageReason, Provider,
         health::{self, HealthChange, HealthState},
-        schedule::{LEASE_SECONDS, POLL_INTERVAL},
+        schedule::{LEASE_SECONDS, POLL_INTERVAL, release_unrecorded},
         store as checks,
     },
     connector_inventory, device_roster, hr_roster,
@@ -41,12 +41,17 @@ pub enum RunError {
     /// Another scheduled or manual run currently holds the lease.
     AlreadyRunning,
     Database,
+    /// No free database connection within the request's time.
+    ServerBusy,
     /// The operator who asked for the run no longer holds the session or role.
     Refused(StatusCode, ErrorCode),
 }
 
 impl From<sqlx::Error> for RunError {
-    fn from(_: sqlx::Error) -> Self {
+    fn from(error: sqlx::Error) -> Self {
+        if crate::errors::no_free_connection(&error) {
+            return Self::ServerBusy;
+        }
         Self::Database
     }
 }
@@ -492,10 +497,8 @@ async fn execute_claimed(
     let workspace = config.workspace();
     let claim_fence = context.claimed.claim_fence;
     let outcome = run_claimed_body(pool, config, context, trigger).await;
-    if outcome.is_err()
-        && let Ok(mut conn) = pool.acquire().await
-    {
-        let _ = store::release(&mut conn, workspace, claim_fence).await;
+    if outcome.is_err() {
+        release_unrecorded(pool, Provider::Jumpcloud, workspace, claim_fence).await;
     }
     outcome
 }
@@ -723,7 +726,7 @@ pub async fn run_due(pool: &PgPool, config: &Arc<Config>) {
         match run_once(pool, config, &workspace).await {
             Ok(_)
             | Err(RunError::NotConnected | RunError::Disconnected | RunError::AlreadyRunning) => {}
-            Err(RunError::Database | RunError::Refused(..)) => {
+            Err(RunError::Database | RunError::ServerBusy | RunError::Refused(..)) => {
                 tracing::warn!(
                     workspace = %workspace,
                     "Could not complete a scheduled JumpCloud run"

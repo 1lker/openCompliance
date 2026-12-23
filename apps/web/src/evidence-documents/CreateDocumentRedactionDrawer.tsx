@@ -19,7 +19,7 @@ import { TEXT_MAX } from "../shared/limits";
 import { useActionToast } from "../ui/feedback";
 import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
-import { allowedTypesText, uploadFailureMessages } from "./DocumentUploadDrawer";
+import { allowedTypesText, uploadFailureMessages } from "./uploadText";
 import {
   acceptedFiles,
   createDocumentFileRedaction,
@@ -256,7 +256,6 @@ export function CreateDocumentRedactionDrawer({
       submitLabel={t("evidence.createRedactedCopy")}
       isSubmitting={busy}
       isDirty={isDirty}
-      disabledReason={submitted && missing ? missing : undefined}
       error={error ?? undefined}
     >
       <FormSection title={t("evidence.copy")} description={t("evidence.theOriginalStaysUnchanged")}>

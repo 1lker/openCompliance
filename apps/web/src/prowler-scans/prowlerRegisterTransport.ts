@@ -4,7 +4,7 @@ import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import type { components, paths } from "../generated/schema";
 import { sameMemberScope, sessionScopeKey } from "../shared/access";
-import { ApiError } from "../shared/apiError";
+import { ApiError, isServerBusyError } from "../shared/apiError";
 import { isNonNegativeSafeInteger, isRecord } from "../shared/decoders";
 import { CUSTOM_RULE_ID_MAX, EVIDENCE_OBJECT_MAX_BYTES, ID_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -337,6 +337,7 @@ export async function getProwlerImportSettings(
   return {
     access: decodedAccess as ProwlerSettingsReply["access"],
     settings: decodeImportSettings(raw.settings, "settingsResponse.settings"),
+    documentStorageAvailable: asBoolean(raw.documentStorageAvailable, "settingsResponse.documentStorageAvailable"),
     supportedVersionRange: asString(raw.supportedVersionRange, "settingsResponse.supportedVersionRange"),
     supportedReleases: decodeSupportedReleases(raw.supportedReleases, "settingsResponse.supportedReleases"),
   };
@@ -361,6 +362,7 @@ export async function updateProwlerImportSettings(
   return {
     access: decodedAccess as ProwlerSettingsReply["access"],
     settings: decodeImportSettings(raw.settings, "updateSettingsResponse.settings"),
+    documentStorageAvailable: asBoolean(raw.documentStorageAvailable, "updateSettingsResponse.documentStorageAvailable"),
     supportedVersionRange: asString(raw.supportedVersionRange, "updateSettingsResponse.supportedVersionRange"),
     supportedReleases: decodeSupportedReleases(raw.supportedReleases, "updateSettingsResponse.supportedReleases"),
   };
@@ -529,6 +531,6 @@ export function prowlerRegisterErrorMessage(failure: unknown, fallback: string):
   if (failure.status === 409) return translate("prowler.errors.conflict");
   if (failure.status === 413) return translate("prowler.errors.fileSize");
   if (failure.status === 415) return translate("prowler.errors.fileType");
-  if (failure.status === 503) return translate("prowler.errors.noStorage");
+  if (failure.status === 503 && !isServerBusyError(failure)) return translate("prowler.errors.noStorage");
   return fallback;
 }

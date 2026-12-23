@@ -107,6 +107,25 @@ A new external database reports `empty` until the app applies its first migratio
 
 The overlay mounts the URL as a read-only Compose secret and leaves the bundled database inactive. Run it under a separate Compose project. The external host must be reachable from the app container. Behind PgBouncer, set `ignore_startup_parameters = extra_float_digits` in its configuration, because the app always sends that parameter when it connects. For direct binary or custom container deployments, configure exactly one of `DATABASE_URL` and `DATABASE_URL_FILE`. `scripts/workspace-recovery.sh` supports external PostgreSQL major versions 15, 16, 17, and 18 via `deploy/compose/external-postgres.yaml` or `--database-url-file`, alongside your provider's own backup tooling. [Recovery procedures](workspace-recovery.md)
 
+## Database connections
+
+Each server process opens PostgreSQL connections as requests need them, up to 20, and closes the ones that stay idle. At startup it reads how many connections PostgreSQL admits for its role and database, and opens half of them when they are fewer than 40, but at least 5 when the database admits that many. The log then says how many it uses.
+
+Set `OPEN_COMPLIANCE_DATABASE_MAX_CONNECTIONS` to a whole number of at least 5 to choose the number yourself. Any other value stops startup, and `check-deployment` reports it as `databaseConnections: invalid`. The server keeps your number even when PostgreSQL admits fewer, and logs a warning.
+
+A request waits about 8 seconds for its connections; a few that need a further one can wait longer. One that gets none answers `503` with `{"error":"server_busy"}` and a `Retry-After` header. The app repeats a read once by itself. A PostgreSQL that refuses connections gives the same answer, so check first that it runs. Then look at its log:
+
+- It says `too many clients already` or `too many connections`: **lower** the setting. PostgreSQL refuses connections the server still expects to open, and a higher number makes that worse.
+- It says neither: raise the setting. A server with few processor cores gains little from more than the default, because the queries then wait for each other.
+
+The bundled PostgreSQL accepts 100 connections, which leaves room for backups and commands. A shared or managed database has a limit of its own, which can be far lower on a small plan, and other applications use part of it without the server knowing. Keep this sum below the database's `max_connections`:
+
+- the setting, for every server process that uses the database, and twice during an update that starts the new server before the old one stops
+- about 5 for backups, `docker compose run` commands and your own tools
+- what other applications on the same database use
+
+With PgBouncer in between, count against its pool size instead. The metrics `open_compliance_db_pool_connections` and `open_compliance_db_pool_max_connections` show how much is in use ([Operations](operations.md)).
+
 ## Run shared deployments over HTTPS
 
 Use the HTTPS Compose reference to publish a non-root TLS proxy (UID/GID `101`, `nginx`) on the `frontend` network while keeping the app off host ports and PostgreSQL isolated on the internal `backend` network. Supply the certificate chain and its matching unencrypted private key as PEM files. Keep the key outside the checkout, restrict host access to it, and give UID/GID `101` read access. Compose mounts both files read-only.
@@ -228,6 +247,10 @@ Every member opens **My work** from the navigation to see only the work assigned
 
 Set `OPEN_COMPLIANCE_DUE_SOON_DAYS` to a whole number of days greater than zero to show dated work that falls within that many days under **Due soon**. When it is unset, dated work that is not overdue is listed as upcoming. An invalid value stops the server at startup and fails `check-deployment`.
 
+### Optional areas
+
+A workspace that does not use **Vulnerabilities**, **Governance**, **Privacy** or **Trust Center** can take each off the menu for every member under **Settings → Workspace → Optional areas**. The pages still open from a link, their records stay, and an administrator can turn an area on again at any time. A published Trust Center stays public.
+
 ### Starter controls
 
 Operators open **Add starter controls** from the empty Controls page, the Frameworks screen or a framework's requirements to create controls from the shipped starter library, mapped to the frameworks they choose, or to import their own control list as CSV or JSON. The flow has four steps: frameworks (any chosen framework that is not active yet is activated after a confirmation), controls, one owner for the set, and a review that shows how many requirements of each framework now have a control and ends on the Controls list. A link with `starter=` (`frameworks`, `controls`, `owner` or `review`) opens the flow on that step on arrival; the flow itself changes no address. The server validates the shipped library at startup and refuses to start when it is invalid. When a framework is activated after adoption, the same drawer offers the library entries not adopted yet and, for controls already adopted, the new framework's mappings as an update the operator applies as a new revision.
@@ -239,6 +262,20 @@ Set `OPEN_COMPLIANCE_CONTROL_IMPORT_MAX_BYTES` to the largest control list impor
 Administrators see a row above **Settings** in the sidebar when a newer release is out, such as "0.2.1 is available", and the newest release with a link to its notes under **About**. The server asks GitHub's public API for the newest release (`api.github.com/repos/1lker/openCompliance/releases/latest`) at most twice a day, and the request carries nothing about the installation: no identifier, no count and not its own version. Only a release build (`0.1.5`, not `main` or a local build) is compared. A shared installation (`multi`) and the public demo never ask.
 
 Set `OPEN_COMPLIANCE_UPDATE_CHECK=off` on a server without internet access, or one that must not reach out, and the notice never shows. The server does not start with a value other than on or off. [Keep Open Compliance up to date](updates.md) explains how to update.
+
+### Vendors' public signals
+
+The server reads the public signals of vendors' domains on its own, every day by default, and tells a vendor's owner what changed. For that it contacts the domains of the vendors in the register (public DNS and HTTPS) and asks the breach catalogue of [Have I Been Pwned](https://haveibeenpwned.com/) about each domain that has a public address. Only the vendor's domain name is sent to the catalogue, and nothing about the workspace is sent to either.
+
+`OPEN_COMPLIANCE_VENDOR_SIGNAL_READS` sets how often:
+
+| Value | What happens |
+| --- | --- |
+| unset or `daily` | Every listed domain is read once a day. |
+| `weekly` | Every listed domain is read once a week. |
+| `off` | The server reads nothing on its own. Use it on a closed network. A person can still press **Read again**, and recording a review still reads the vendor's domains. |
+
+The server does not start with any other value. `OPEN_COMPLIANCE_VENDOR_BREACH_NOTICES=off` stops only the requests to the breach catalogue. [Reads on a schedule](vendor-register.md#reads-on-a-schedule) explains what is read and when a change is announced.
 
 ### Send feedback
 

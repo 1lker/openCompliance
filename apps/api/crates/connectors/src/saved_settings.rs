@@ -233,6 +233,26 @@ pub async fn own_value<'e>(
     Ok(value.flatten())
 }
 
+/// When the installation's `key` was last saved in the app, or `None` when the app holds none or
+/// the environment sets it.
+pub async fn saved_at<'e>(
+    executor: impl PgExecutor<'e>,
+    provider: Provider,
+    key: &str,
+) -> Result<Option<chrono::DateTime<chrono::Utc>>, sqlx::Error> {
+    if config::set_in_environment(key) {
+        return Ok(None);
+    }
+    sqlx::query_scalar(
+        "SELECT updated_at FROM connector_settings
+          WHERE workspace_id IS NULL AND provider = $1 AND setting = $2",
+    )
+    .bind(provider.as_str())
+    .bind(key)
+    .fetch_optional(executor)
+    .await
+}
+
 /// The SQL condition that the workspace named by the expression `workspace` connects `provider`
 /// with settings of its own: it saved `key` and has not turned the connector off. `workspace` and
 /// `key` come from the source, never from a request.
@@ -784,9 +804,77 @@ pub async fn is_configured<'e>(
     scope: Scope<'_>,
     connection: &'static Connection,
 ) -> Result<bool, sqlx::Error> {
+    Ok(setup(executor, scope, connection).await?.configured)
+}
+
+/// The setting that names the account a connector reads, for the connectors whose saved secret may
+/// be kept while it changes, with the domain its value may be written with. Every other connector
+/// refuses a save that would read another account.
+const ACCOUNT_SETTINGS: [(Provider, &str, Option<&str>); 5] = [
+    (
+        Provider::Anthropic,
+        "OPEN_COMPLIANCE_ANTHROPIC_ORGANIZATION",
+        None,
+    ),
+    (Provider::Clerk, "OPEN_COMPLIANCE_CLERK_INSTANCE_ID", None),
+    (
+        Provider::Confluence,
+        "OPEN_COMPLIANCE_CONFLUENCE_SITE",
+        Some(".atlassian.net"),
+    ),
+    (
+        Provider::Openai,
+        "OPEN_COMPLIANCE_OPENAI_ORGANIZATION",
+        None,
+    ),
+    (
+        Provider::Zendesk,
+        "OPEN_COMPLIANCE_ZENDESK_SUBDOMAIN",
+        Some(".zendesk.com"),
+    ),
+];
+
+/// The account a setting names, however it is written: `https://Northwind.zendesk.com/` and
+/// `northwind` are the same subdomain of `domain`. The connector reads its setting the same way.
+fn account_named(value: &str, domain: Option<&str>) -> String {
+    let value = value.trim();
+    let Some(domain) = domain else {
+        return value.to_owned();
+    };
+    let name = value.to_ascii_lowercase();
+    let host = name.strip_prefix("https://").unwrap_or(&name);
+    let host = host.split('/').next().unwrap_or_default();
+    host.strip_suffix(domain).unwrap_or(host).to_owned()
+}
+
+/// What a connector is set up to read, before or after a save.
+pub struct Setup {
+    /// Whether it has every setting it needs ([`is_configured`]).
+    pub configured: bool,
+    /// The account its settings name ([`ACCOUNT_SETTINGS`]).
+    pub account: Option<String>,
+}
+
+/// What `connection` is set up to read now.
+pub async fn setup(
+    executor: impl PgExecutor<'_>,
+    scope: Scope<'_>,
+    connection: &'static Connection,
+) -> Result<Setup, sqlx::Error> {
     let from_environment = scope == Scope::Installation
         && environment_credential(connection.provider, &config::environment);
-    Ok(from_environment || configured(&current(executor, scope, connection).await?))
+    let fields = current(executor, scope, connection).await?;
+    let account = ACCOUNT_SETTINGS
+        .iter()
+        .find(|(provider, _, _)| *provider == connection.provider)
+        .and_then(|(_, key, domain)| {
+            let field = fields.iter().find(|field| field.field.key == *key)?;
+            Some(account_named(field.value.as_deref()?, *domain))
+        });
+    Ok(Setup {
+        configured: from_environment || configured(&fields),
+        account,
+    })
 }
 
 /// Whether the server's environment connects the installation's `connection` by itself, so removing
@@ -842,11 +930,12 @@ fn configured_where(fields: &[Current], set: impl Fn(&Current) -> bool) -> bool 
             || one_of(|field| field.secret))
 }
 
-/// Records what a save did to the settings the connector needs, given whether it had them before:
-/// since when it lacks them, or since when it has them again. The results read in between count no
-/// more (`connector_result_counts`). A connector that never had them all is left alone. With
-/// `removing`, a member removed the connection itself: what it read counts no more, also when the
-/// server's environment supplies the settings from now on.
+/// Records what a save did to the settings the connector needs, given what it was set up to read
+/// `before`: since when it lacks them, or since when it has them again. The results read in between
+/// count no more (`connector_result_counts`). A connector that never had them all is left alone.
+/// With `removing`, a member removed the connection itself: what it read counts no more, also when
+/// the server's environment supplies the settings from now on. The same holds when the settings
+/// now name another account.
 /// True when this save took them away: the connector has them no more.
 pub async fn record_removal(
     tx: &mut sqlx::PgConnection,
@@ -854,12 +943,12 @@ pub async fn record_removal(
     connection: &'static Connection,
     workspace: &str,
     member_id: &str,
-    before: bool,
+    before: &Setup,
     removing: bool,
 ) -> Result<bool, sqlx::Error> {
     let provider = connection.provider.as_str();
-    let after = is_configured(&mut *tx, scope, connection).await?;
-    if after {
+    let after = setup(&mut *tx, scope, connection).await?;
+    if after.configured {
         sqlx::query(
             "UPDATE connector_settings_removals SET restored_at = statement_timestamp()
              WHERE workspace_id = $1 AND provider = $2 AND restored_at IS NULL",
@@ -869,7 +958,8 @@ pub async fn record_removal(
         .execute(&mut *tx)
         .await?;
     }
-    if before && (removing || !after) {
+    let left = removing || after.account != before.account;
+    if before.configured && (left || !after.configured) {
         sqlx::query(
             "INSERT INTO connector_settings_removals
                  (workspace_id, provider, removed_by_member_id, restored_at)
@@ -878,11 +968,11 @@ pub async fn record_removal(
         .bind(workspace)
         .bind(provider)
         .bind(member_id)
-        .bind(after)
+        .bind(after.configured)
         .execute(tx)
         .await?;
     }
-    Ok(before && !after)
+    Ok(before.configured && !after.configured)
 }
 
 /// Ends the removals of connectors that have their settings again without a save in the app: the

@@ -29,13 +29,18 @@ pub enum RunError {
     /// No connection, or not the one the run read: a disconnect or reconnect since it started.
     NotConnected,
     Database,
+    /// No free database connection within the request's time.
+    ServerBusy,
     /// The operator who asked for the run no longer holds the session or the role: the status
     /// and error code to answer with.
     Refused(axum::http::StatusCode, ErrorCode),
 }
 
 impl From<sqlx::Error> for RunError {
-    fn from(_: sqlx::Error) -> Self {
+    fn from(error: sqlx::Error) -> Self {
+        if crate::errors::no_free_connection(&error) {
+            return Self::ServerBusy;
+        }
         Self::Database
     }
 }
@@ -254,7 +259,11 @@ pub async fn run_once(pool: &PgPool, config: &Config) -> Result<bool, RunError> 
     tx.commit().await?;
     let result = run_tests(pool, config, Trigger::Scheduled, stored).await;
     let mut connection = pool.acquire().await?;
-    store::release(&mut connection, config.workspace(), lease).await?;
+    if matches!(result, Err(RunError::Database | RunError::ServerBusy)) {
+        store::release_unrecorded(&mut connection, config.workspace(), lease).await?;
+    } else {
+        store::release(&mut connection, config.workspace(), lease).await?;
+    }
     result.map(|_| true)
 }
 
@@ -266,27 +275,37 @@ pub async fn run(pool: PgPool, config: Arc<Config>) {
         tick.tick().await;
         match run_once(&pool, &config).await {
             Ok(_) | Err(RunError::NotConnected) => {}
-            Err(RunError::Database | RunError::Refused(..)) => {
+            Err(RunError::Database | RunError::ServerBusy | RunError::Refused(..)) => {
                 tracing::warn!("Could not complete a scheduled Slack run");
             }
         }
     }
 }
 
-/// Use only users.list and the same workspace binding as the scheduled read.
+/// Use only users.list and the same workspace binding as the scheduled read. `None` when
+/// Slack could not be read, an error when our own database could not.
 pub async fn review_accounts(
     config: &Config,
     pool: &PgPool,
+) -> Result<Option<Vec<open_compliance_connectors::ReviewIdentity>>, sqlx::Error> {
+    let stored = {
+        let mut db = pool.acquire().await?;
+        store::connection(&mut db, config.workspace(), false).await?
+    };
+    Ok(match stored {
+        Some(stored) => workspace_accounts(config, stored).await,
+        None => None,
+    })
+}
+
+async fn workspace_accounts(
+    config: &Config,
+    stored: store::Stored,
 ) -> Option<Vec<open_compliance_connectors::ReviewIdentity>> {
     use open_compliance_connectors::ReviewIdentity;
-    let workspace = config.workspace();
-    let stored = {
-        let mut db = pool.acquire().await.ok()?;
-        store::connection(&mut db, workspace, false).await.ok()??
-    };
     let token = config
         .seal
-        .open(workspace, &stored.team_id, &stored.sealed_token)?;
+        .open(config.workspace(), &stored.team_id, &stored.sealed_token)?;
     let identity = config.slack.identify(&token).await.ok()?;
     if (identity.team_id != stored.team_id
         && identity.enterprise_id.as_deref() != Some(stored.team_id.as_str()))

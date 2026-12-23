@@ -78,7 +78,7 @@ pub async fn list(
     require_control(&mut tx, &member, id, false).await?;
     let mut requests = sqlx::query_as::<_, EvidenceRequest>(sqlx::AssertSqlSafe(format!(
         "{} AND ($3::bigint IS NULL OR request.id<$3) ORDER BY request.id DESC LIMIT $4",
-        request_select(),
+        request_select(&member),
     )))
     .bind(&member.workspace_id)
     .bind(id)

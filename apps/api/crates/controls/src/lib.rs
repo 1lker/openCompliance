@@ -1,6 +1,6 @@
 //! Controls and what supports them: the control register with policies, risks, scope and the
 //! starter library, framework packs, check review and exceptions, check drafts, evidence documents,
-//! external findings and the test catalogue. It uses `core`, `connectors`, the GitHub client and
+//! external findings and the test catalogue. It uses `core`, `identity`, `connectors`, the GitHub client and
 //! every connector crate whose rules the catalogue lists.
 
 pub mod ai_drafting;
@@ -16,6 +16,7 @@ pub mod devices;
 pub mod document_files;
 pub mod evidence_documents;
 pub mod evidence_forms;
+pub mod evidence_prechecks;
 pub mod evidence_upload;
 pub mod external_findings;
 pub mod framework_packs;
@@ -26,6 +27,7 @@ pub mod isms_registers;
 pub mod new_hires;
 pub mod offboarding;
 pub mod pdf_guard;
+pub mod pdf_load;
 pub mod pdf_process;
 pub mod people_register;
 pub mod people_source;

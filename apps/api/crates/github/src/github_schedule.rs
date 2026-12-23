@@ -20,6 +20,7 @@ use crate::{
         CatchUp, CatchUpSettings, CoverageLag, Resume, RunBudget, SourceLimits, Step,
         WindowCollector, catch_up,
     },
+    connection_wait,
     connector_contract::schedule::{INTERVAL_HOURS, LEASE_SECONDS, POLL_INTERVAL},
     errors,
     evidence_store::EvidenceStore,
@@ -104,9 +105,7 @@ pub async fn history(
         .map(parse_history_cursor)
         .transpose()?;
 
-    let mut tx = state
-        .pool
-        .begin()
+    let mut tx = connection_wait::begin(&state.pool)
         .await
         .map_err(errors::database_unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
@@ -401,11 +400,16 @@ pub async fn run_once(state: &AppState, settings: &CatchUpSettings) -> Result<bo
     // cannot be read is recorded as insufficient evidence and never stops the schedule. Their
     // write holds the current policy lock and the job's claim, as every other write of the run.
     let (settings, roster) = {
-        let mut database = state.pool.acquire().await?;
+        let mut database = state.pool.begin().await?;
+        // The last repository may have used up its lease, and an expired one waits an hour.
+        if !schedules::renew_lease(&mut database, &job).await? {
+            return Ok(false);
+        }
         let settings =
             github_tests::run::RunSettings::resolve(&mut database, &job.workspace).await?;
         let roster =
             crate::hr_roster::latest_for_checks(&mut database, &job.workspace, Utc::now()).await?;
+        database.commit().await?;
         (settings, roster)
     };
     let results =

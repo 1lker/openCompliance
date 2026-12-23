@@ -209,6 +209,7 @@ export const sectionRequirements = {
   checkDrafts: { route: "GET /api/checks/{id}/drafts", requires: "program_management:workspace" },
   assignRemediation: { route: "POST /api/remediations", requires: "program_management:workspace" },
   verifyRemediation: { route: "POST /api/remediations/{id}/verify", requires: "program_management:workspace" },
+  assignableMembers: { route: "GET /api/workspace/members", requires: "contribution:own_controls" },
   evidenceDocuments: { route: "GET /api/documents", requires: "contribution:own_controls" },
   exportCheck: { route: "POST /api/checks/{id}/export", requires: "contribution:own_controls | reviewer | tester" },
   connectorRecord: { route: "POST /api/checks/{id}/connector-record", requires: "contribution:own_controls | reviewer | tester" },
@@ -369,6 +370,11 @@ export const sectionRequirements = {
 } as const satisfies Record<string, { route: string; requires: string }>;
 
 export type Section = keyof typeof sectionRequirements;
+
+/** Whether the member may add, change or close memberships, which a page embedded in another site never does. */
+export function canChangeMembers(access: WorkspaceAccess): boolean {
+  return !access.embeddedOrigin && meets(access, "workspace_administration:workspace");
+}
 
 /**
  * Whether an internal member's capabilities, as the session serves them, meet a requirement

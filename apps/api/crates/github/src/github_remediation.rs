@@ -13,7 +13,7 @@ use utoipa::ToSchema;
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    errors,
+    connection_wait, errors,
     github_remediation_store::{self as store, Assignment, Proof, Task},
     github_routes, validation,
 };
@@ -78,9 +78,7 @@ pub async fn history(
         .as_deref()
         .map(validation::positive_id)
         .transpose()?;
-    let mut tx = state
-        .pool
-        .begin()
+    let mut tx = connection_wait::begin(&state.pool)
         .await
         .map_err(errors::database_unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;

@@ -1,4 +1,12 @@
-use std::{os::unix::fs::PermissionsExt, path::Path};
+use std::{
+    os::unix::fs::PermissionsExt,
+    path::Path,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst},
+    },
+    time::Duration,
+};
 
 use axum::{Router, http::StatusCode};
 use serde_json::{Value, json};
@@ -15,6 +23,7 @@ const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
 const REVIEWS: &str = "/api/access-reviews";
 const PEOPLE: &str = "/api/program/people";
 
+#[derive(Clone)]
 struct Fixture {
     pool: PgPool,
     app: Router,
@@ -225,6 +234,34 @@ impl Fixture {
                 "memberId": member,
                 "accountIds": accounts,
             })),
+        )
+        .await
+    }
+
+    /// One decision and one reason for several accounts; a `reason` of `None` leaves the field out.
+    async fn decide_several(
+        &self,
+        cookie: &str,
+        member: &str,
+        review: &str,
+        accounts: &[&str],
+        decision: &str,
+        reason: Option<&str>,
+    ) -> (StatusCode, Value) {
+        let mut payload = json!({
+            "workspaceId": self.workspace,
+            "memberId": member,
+            "accountIds": accounts,
+            "decision": decision,
+        });
+        if let Some(reason) = reason {
+            payload["reason"] = json!(reason);
+        }
+        call(
+            &self.app,
+            &format!("{REVIEWS}/{review}/decisions/several"),
+            Some(cookie),
+            Some(payload),
         )
         .await
     }
@@ -605,6 +642,21 @@ async fn nobody_decides_on_their_own_account() {
         .keep(&fixture.dana, "dana", &review, &[&omar, &omar])
         .await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+
+    // Nor does one decision for several, which also needs the reason a single change or removal needs.
+    let reason = Some("Left the project");
+    for (accounts, decision, reason, expected) in [
+        (vec![&omar, &dana], "revoke", reason, StatusCode::FORBIDDEN),
+        (vec![&omar, &priya], "revoke", reason, StatusCode::CONFLICT),
+        (vec![&omar], "revoke", None, StatusCode::BAD_REQUEST),
+        (vec![&omar], "change", Some(" "), StatusCode::BAD_REQUEST),
+    ] {
+        let accounts: Vec<&str> = accounts.into_iter().map(String::as_str).collect();
+        let (status, body) = fixture
+            .decide_several(&fixture.dana, "dana", &review, &accounts, decision, reason)
+            .await;
+        assert_eq!(status, expected, "{body}");
+    }
     let (_, body) = call(
         &fixture.app,
         &format!("{REVIEWS}/{review}"),
@@ -714,6 +766,33 @@ async fn nobody_decides_on_their_own_account() {
         fixture.accounts_of("Sam Lee").await,
         (json!([]), json!(true))
     );
+
+    // Every account named gets the decision, its reason and who decided as its own record, and no other account does.
+    let others = [
+        account_id(&pasted, "sam@example.com"),
+        account_id(&pasted, "build-bot"),
+    ];
+    let named: Vec<&str> = others.iter().map(String::as_str).collect();
+    let (status, body) = fixture
+        .decide_several(
+            &fixture.dana,
+            "dana",
+            &pasted_review,
+            &named,
+            "revoke",
+            reason,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    for row in body["accounts"].as_array().unwrap() {
+        if row["id"] == dana_pasted.as_str() {
+            assert_eq!(row["decision"], "keep", "{row}");
+        } else {
+            assert_eq!(row["decision"], "revoke", "{row}");
+            assert_eq!(row["reason"], "Left the project", "{row}");
+            assert_eq!(row["decidedBy"]["id"], "dana", "{row}");
+        }
+    }
 
     // A repeated account in a pasted list is refused, whatever its case.
     let (status, body) = fixture
@@ -919,6 +998,7 @@ impl<'a> Evidence<'a> {
         for path in [
             String::new(),
             "/uses".to_owned(),
+            "/prechecks".to_owned(),
             "/versions/1/download".to_owned(),
             "/versions/1/download?purpose=preview".to_owned(),
             "/versions/1/redactions".to_owned(),
@@ -972,6 +1052,76 @@ impl<'a> Evidence<'a> {
         let hidden = answer(document).await;
         assert_eq!(hidden.0, StatusCode::NOT_FOUND, "{}", hidden.1);
         assert_eq!(hidden, answer("999999999").await);
+
+        // A manager answers with it, and with the record that made: the owner sees neither file.
+        let today = fixture.today().await;
+        let request = async |id: &str, submission: Value| {
+            let ask = json!({
+                "workspaceId": fixture.workspace, "memberId": "lena", "requestId": id,
+                "expectedRevision": 2, "assigneeMemberId": "lena", "prompt": "Latest access review",
+                "dueOn": "2028-01-01",
+            });
+            let (status, asked) = call(&self.app, &requests, Some(self.cookie), Some(ask)).await;
+            assert_eq!(status, StatusCode::CREATED, "{asked}");
+            let path = format!("{requests}/{}", asked["request"]["id"].as_str().unwrap());
+            let answer = json!({
+                "workspaceId": fixture.workspace, "memberId": "lena", "requestId": id,
+                "submission": submission,
+            });
+            let submit = format!("{path}/submit");
+            let (status, body) = call(&self.app, &submit, Some(self.cookie), Some(answer)).await;
+            assert_eq!(status, StatusCode::CREATED, "{body}");
+            path
+        };
+        let filed = request(
+            "file",
+            json!({
+                "kind": "document", "title": "Access review", "documentId": document,
+                "version": 1, "evidenceOn": today,
+            }),
+        )
+        .await;
+        let accept = json!({
+            "workspaceId": fixture.workspace, "memberId": "priya", "requestId": "accept",
+            "attempt": 1, "review": { "kind": "accepted", "reason": "Complete" },
+        });
+        let (status, accepted) = call(
+            &self.app,
+            &format!("{filed}/review"),
+            Some(&fixture.priya),
+            Some(accept),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{accepted}");
+        let record = &accepted["request"]["review"]["manualEvidenceId"];
+        let chosen = request(
+            "record",
+            json!({ "kind": "existing", "manualEvidenceId": record }),
+        )
+        .await;
+
+        let digest: String = sqlx::query_scalar(
+            "SELECT content_digest FROM evidence_document_versions
+             WHERE workspace_id = $1 AND document_id = $2",
+        )
+        .bind(&fixture.workspace)
+        .bind(document.parse::<i64>().unwrap())
+        .fetch_one(&fixture.pool)
+        .await
+        .unwrap();
+        let records = format!("/api/controls/{}/manual-evidence", self.control);
+        for path in [&requests, &filed, &chosen, &records] {
+            let (status, managed) = call(&self.app, path, Some(self.cookie), None).await;
+            assert_eq!(status, StatusCode::OK, "{managed}");
+            assert!(managed.to_string().contains(&digest), "{path}: {managed}");
+            let (status, owned) = call(&self.app, path, owner, None).await;
+            assert_eq!(status, StatusCode::OK, "{owned}");
+            let owned = owned.to_string();
+            assert!(owned.contains("Access review"), "{path}: {owned}");
+            for hidden in [digest.as_str(), "sizeBytes"] {
+                assert!(!owned.contains(hidden), "{path}: {owned}");
+            }
+        }
     }
 }
 
@@ -1121,7 +1271,7 @@ async fn a_review_is_signed_off_only_when_complete_and_then_never_changes() {
         fixture.told("access_review_overdue").await,
         [json!({ "kind": "members", "ids": ["lena"] })]
     );
-    // Without her nobody may sign, and program management is asked to bring a signer in.
+    // Without her nobody is left who took no part, so Priya is asked, though she decided an account.
     let presets_of_lena = async |presets: &[Preset]| {
         sqlx::query(
             "UPDATE workspace_members SET presets = $2 WHERE workspace_id = $1 AND member_id = 'lena'",
@@ -1137,7 +1287,7 @@ async fn a_review_is_signed_off_only_when_complete_and_then_never_changes() {
         fixture.work(&fixture.priya).await,
         [(
             "sign_off_access_review".to_owned(),
-            "Needs another manager to sign off".to_owned()
+            "Ready to sign off".to_owned()
         )]
     );
     assert!(fixture.work(&fixture.dana).await.is_empty());
@@ -1264,20 +1414,242 @@ async fn nobody_signs_off_a_review_whose_accounts_they_decided() {
         .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["canSignOff"], false);
+    assert_eq!(body["lacksSigner"], true);
+    assert_eq!(body["needsOtherDecision"], true);
+    assert_eq!(body["accounts"][0]["decideAgain"], true);
+    assert_eq!(
+        fixture.work(&fixture.priya).await,
+        [(
+            "sign_off_access_review".to_owned(),
+            "Needs somebody else to decide an account".to_owned()
+        )]
+    );
     let (status, body) = fixture.sign_off(&fixture.priya, "priya", &review).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
     assert_eq!(body["error"], "access_review_signer_decided");
     let id: i64 = review.parse().unwrap();
-    let refused = sqlx::query(
-        "UPDATE access_reviews
-         SET signed_off_by_member_id = 'priya', signed_off_at = statement_timestamp()
-         WHERE workspace_id = $1 AND id = $2",
+    // Nor in the database, also when the review would keep that they took part.
+    for took_part in [false, true] {
+        let refused = sqlx::query(
+            "UPDATE access_reviews
+             SET signed_off_by_member_id = 'priya', signed_off_at = statement_timestamp(),
+                 signer_took_part = $3
+             WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(&fixture.workspace)
+        .bind(id)
+        .bind(took_part)
+        .execute(&fixture.pool)
+        .await;
+        assert_eq!(sqlstate(refused), "23514", "{took_part}");
+    }
+
+    // Where two people decided and nobody else could sign, the one who is not the reviewer does,
+    // and the review keeps that they took part. An account that matches no member could be the
+    // signer's own, so somebody else decides it too, in place.
+    let shared = async |request: &str| {
+        let (status, detail) = fixture
+            .start(
+                request,
+                json!({
+                    "source": "pasted_list",
+                    "sourceNote": "CI service accounts, 3 Jan 2027",
+                    "accounts": [
+                        { "account": "build-bot" },
+                        { "account": "deploy-bot" },
+                        { "account": "omar@example.com" }
+                    ]
+                }),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{detail}");
+        let review = detail["review"]["id"].as_str().unwrap().to_owned();
+        for (cookie, member, account) in [
+            (&fixture.dana, "dana", "build-bot"),
+            (&fixture.priya, "priya", "omar@example.com"),
+            (&fixture.priya, "priya", "deploy-bot"),
+        ] {
+            let account = account_id(&detail, account);
+            let (status, body) = fixture
+                .decide(cookie, member, &review, &account, "keep", None)
+                .await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+        }
+        let bot = account_id(&detail, "deploy-bot");
+        let (_, read) = call(
+            &fixture.app,
+            &format!("{REVIEWS}/{review}"),
+            Some(&fixture.priya),
+            None,
+        )
+        .await;
+        if read["lacksSigner"] == true {
+            assert_eq!(read["canSignOff"], false, "{read}");
+            let again: Vec<&str> = read["accounts"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|account| account["decideAgain"] == true)
+                .map(|account| account["id"].as_str().unwrap())
+                .collect();
+            assert_eq!(again, [bot.as_str()], "{read}");
+            assert!(
+                fixture
+                    .work(&fixture.dana)
+                    .await
+                    .contains(&("review_access".to_owned(), "1 account left".to_owned()))
+            );
+            let (status, body) = fixture.sign_off(&fixture.priya, "priya", &review).await;
+            assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+            let refused = sqlx::query(
+                "UPDATE access_reviews
+                 SET signed_off_by_member_id = 'priya', signed_off_at = statement_timestamp(),
+                     signer_took_part = true
+                 WHERE workspace_id = $1 AND id = $2",
+            )
+            .bind(&fixture.workspace)
+            .bind(review.parse::<i64>().unwrap())
+            .execute(&fixture.pool)
+            .await;
+            assert_eq!(sqlstate(refused), "23514");
+            // Not by whoever decided it, only by somebody else.
+            for (cookie, member, expected) in [
+                (&fixture.priya, "priya", StatusCode::CONFLICT),
+                (&fixture.dana, "dana", StatusCode::OK),
+            ] {
+                let (status, body) = fixture
+                    .decide_several(cookie, member, &review, &[&bot], "keep", None)
+                    .await;
+                assert_eq!(status, expected, "{body}");
+            }
+        }
+        review
+    };
+    let pair = shared("pair").await;
+    // The reviewer, who may not sign, reads that somebody who took part will.
+    let (_, read) = call(
+        &fixture.app,
+        &format!("{REVIEWS}/{pair}"),
+        Some(&fixture.dana),
+        None,
+    )
+    .await;
+    assert_eq!(read["canSignOff"], false, "{read}");
+    assert_eq!(read["participantSigns"], true);
+    let (status, body) = fixture.sign_off(&fixture.priya, "priya", &pair).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["review"]["signerTookPart"], true);
+    assert_eq!(body["formerManagers"], json!([]));
+    let kinds: Vec<String> = sqlx::query_scalar(
+        "SELECT kind FROM access_events
+         WHERE workspace_id = $1 AND access_review_id = $2 AND kind LIKE 'access_review_signed_off%'",
     )
     .bind(&fixture.workspace)
-    .bind(id)
-    .execute(&fixture.pool)
+    .bind(pair.parse::<i64>().unwrap())
+    .fetch_all(&fixture.pool)
+    .await
+    .unwrap();
+    assert_eq!(kinds, ["access_review_signed_off_by_participant"]);
+
+    // Whoever decides alone can't record the last removal: nobody could sign after it. An account that
+    // nobody else may decide makes no difference.
+    let (_, detail) = fixture
+        .start(
+            "alone",
+            json!({
+                "source": "pasted_list",
+                "sourceNote": "CI service accounts, 3 Jan 2027",
+                "accounts": [
+                    { "account": "build-bot" },
+                    { "account": "deploy-bot" },
+                    { "account": "DANA@example.com" }
+                ]
+            }),
+        )
+        .await;
+    let alone = detail["review"]["id"].as_str().unwrap().to_owned();
+    let today = chrono::Utc::now().date_naive().to_string();
+    let bots = ["build-bot", "deploy-bot"].map(|bot| account_id(&detail, bot));
+    for bot in &bots {
+        let (status, body) = fixture
+            .decide(
+                &fixture.priya,
+                "priya",
+                &alone,
+                bot,
+                "revoke",
+                Some("Unused"),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+    for (bot, expected) in bots.iter().zip([StatusCode::OK, StatusCode::FORBIDDEN]) {
+        let (status, body) = fixture
+            .record_removal(&fixture.priya, "priya", &alone, bot, &today)
+            .await;
+        assert_eq!(status, expected, "{body}");
+    }
+
+    // Changing such an account keeps it too, so who decided it can't record the change alone. Once
+    // somebody else decided it again, the first still took part.
+    let (_, detail) = fixture
+        .start(
+            "changed",
+            json!({
+                "source": "pasted_list",
+                "sourceNote": "CI service accounts, 3 Jan 2027",
+                "accounts": [{ "account": "build-bot" }, { "account": "deploy-bot" }]
+            }),
+        )
+        .await;
+    let changed = detail["review"]["id"].as_str().unwrap().to_owned();
+    let bot = account_id(&detail, "deploy-bot");
+    for (cookie, member, account, decision) in [
+        (&fixture.dana, "dana", "build-bot", "keep"),
+        (&fixture.priya, "priya", "deploy-bot", "change"),
+    ] {
+        let account = account_id(&detail, account);
+        let (status, body) = fixture
+            .decide(
+                cookie,
+                member,
+                &changed,
+                &account,
+                decision,
+                Some("Read only"),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+    assert!(
+        fixture
+            .work(&fixture.dana)
+            .await
+            .contains(&("review_access".to_owned(), "1 account left".to_owned()))
+    );
+    let (status, body) = call(
+        &fixture.app,
+        &format!("{REVIEWS}/{changed}/changes"),
+        Some(&fixture.priya),
+        Some(json!({
+            "workspaceId": fixture.workspace,
+            "memberId": "priya",
+            "accountId": bot,
+            "changedOn": chrono::Utc::now().date_naive(),
+            "reference": "CHG-4410",
+        })),
+    )
     .await;
-    assert_eq!(sqlstate(refused), "23514");
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert_eq!(body["error"], "second_person_required");
+    let (status, body) = fixture
+        .decide(&fixture.dana, "dana", &changed, &bot, "keep", None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, body) = fixture.sign_off(&fixture.priya, "priya", &changed).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["review"]["signerTookPart"], true);
+    let waiting = shared("waiting").await;
 
     let lena = member(
         &fixture.pool,
@@ -1300,6 +1672,193 @@ async fn nobody_signs_off_a_review_whose_accounts_they_decided() {
     let (status, body) = fixture.sign_off(&lena, "lena", &review).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["review"]["signedOffBy"]["id"], "lena");
+    assert_eq!(body["review"]["signerTookPart"], false);
+
+    // Once somebody who took no part can sign, only they do.
+    let (status, body) = fixture.sign_off(&fixture.priya, "priya", &waiting).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert_eq!(body["error"], "access_review_signer_decided");
+
+    // Taking that role away lets a participant sign, and the review names who lost it, also once
+    // they have it back.
+    let give = async |preset: Preset| {
+        sqlx::query(
+            "UPDATE workspace_members SET presets = $2 WHERE workspace_id = $1 AND member_id = 'lena'",
+        )
+        .bind(&fixture.workspace)
+        .bind(&[preset][..])
+        .execute(&fixture.pool)
+        .await
+        .unwrap();
+    };
+    give(Preset::Contributor).await;
+    let (status, body) = fixture.sign_off(&fixture.priya, "priya", &waiting).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    give(Preset::ComplianceManager).await;
+    let evidence = Evidence::new(&fixture, &waiting, &lena).await;
+    let (status, body) = evidence.add(evidence.control).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["review"]["signerTookPart"], true);
+    let former = body["formerManagers"].as_array().unwrap();
+    assert_eq!(former.len(), 1, "{former:?}");
+    assert_eq!(former[0]["person"]["id"], "lena");
+    let day = &former[0]["endedAt"].as_str().unwrap()[..10];
+    let digest: String = sqlx::query_scalar(
+        "SELECT content_digest FROM evidence_document_versions
+         WHERE workspace_id = $1 AND document_id = $2",
+    )
+    .bind(&fixture.workspace)
+    .bind(
+        body["evidence"]["documentId"]
+            .as_str()
+            .unwrap()
+            .parse::<i64>()
+            .unwrap(),
+    )
+    .fetch_one(&fixture.pool)
+    .await
+    .unwrap();
+    let stored = crate::evidence_store::EvidenceStore::open(evidence._root.path().to_path_buf())
+        .unwrap()
+        .read(&digest)
+        .await
+        .unwrap();
+    let stored = String::from_utf8(stored.to_vec()).unwrap();
+    let lines: Vec<&str> = stored.lines().collect();
+    assert!(
+        lines[0].ends_with(
+            ",signer_took_part,decided_by_signer,uninvolved_managers_who_lost_the_role_during_the_review"
+        ),
+        "{stored}"
+    );
+    for (account, decided_by_signer) in [
+        ("build-bot", "no"),
+        ("deploy-bot", "no"),
+        ("omar@example.com", "yes"),
+    ] {
+        let line = lines.iter().find(|line| line.contains(account)).unwrap();
+        assert!(
+            line.ends_with(&format!(",yes,{decided_by_signer},Lena Brandt ({day})")),
+            "{line}"
+        );
+    }
+
+    // A manager whose membership ended and who is let in again on the host works here again and
+    // signs independently, but not while somebody else has their address.
+    let readmitted = shared("readmitted").await;
+    for statement in [
+        "INSERT INTO policy_directory_people (workspace_id, member_id, display_name)
+         VALUES ($1, 'lena', 'Lena Brandt') ON CONFLICT DO NOTHING",
+        "UPDATE workspace_member_profiles SET deactivated_at = now()
+         WHERE workspace_id = $1 AND member_id = 'lena'",
+        "DELETE FROM workspace_members WHERE workspace_id = $1 AND member_id = 'lena'",
+        "INSERT INTO workspace_members (workspace_id, member_id, role)
+         VALUES ($1, 'lena-2', 'participant')",
+        "INSERT INTO workspace_member_profiles (workspace_id, member_id, display_name, contact_email)
+         VALUES ($1, 'lena-2', 'Lena Brandt', 'Lena@example.com')",
+    ] {
+        sqlx::query(statement)
+            .bind(&fixture.workspace)
+            .execute(&fixture.pool)
+            .await
+            .unwrap();
+    }
+    let works_here = async || -> bool {
+        sqlx::query_scalar(
+            "SELECT active FROM policy_directory_people
+             WHERE workspace_id = $1 AND member_id = 'lena'",
+        )
+        .bind(&fixture.workspace)
+        .fetch_one(&fixture.pool)
+        .await
+        .unwrap()
+    };
+    assert!(!works_here().await);
+    let let_in = async || {
+        let mut tx = fixture.pool.begin().await.unwrap();
+        let granted =
+            access::grant(&mut tx, &fixture.workspace, "lena", Role::Operator, None).await;
+        let is_granted = granted.is_ok();
+        if is_granted {
+            tx.commit().await.unwrap();
+        }
+        is_granted
+    };
+    assert!(!let_in().await);
+    sqlx::query(
+        "UPDATE workspace_member_profiles SET contact_email = 'lena.b@example.com'
+         WHERE workspace_id = $1 AND member_id = 'lena-2'",
+    )
+    .bind(&fixture.workspace)
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
+    assert!(let_in().await);
+    assert!(works_here().await);
+    give(Preset::ComplianceManager).await;
+    let (status, body) = fixture.sign_off(&fixture.priya, "priya", &readmitted).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+
+    // Somebody added again under a new member ID took part in what they decided under the old one.
+    let lena = member(
+        &fixture.pool,
+        &fixture.app,
+        &fixture.workspace,
+        "lena",
+        "Lena Brandt",
+        &[Preset::ComplianceManager],
+    )
+    .await;
+    let (_, detail) = call(
+        &fixture.app,
+        &format!("{REVIEWS}/{readmitted}"),
+        Some(&lena),
+        None,
+    )
+    .await;
+    let bot = account_id(&detail, "build-bot");
+    let (status, body) = fixture
+        .decide(&lena, "lena", &readmitted, &bot, "keep", None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    for statement in [
+        "UPDATE workspace_member_profiles SET deactivated_at = now()
+         WHERE workspace_id = $1 AND member_id = 'lena'",
+        "DELETE FROM workspace_members WHERE workspace_id = $1 AND member_id = 'lena'",
+    ] {
+        sqlx::query(statement)
+            .bind(&fixture.workspace)
+            .execute(&fixture.pool)
+            .await
+            .unwrap();
+    }
+    member(
+        &fixture.pool,
+        &fixture.app,
+        &fixture.workspace,
+        "lena-3",
+        "Lena Brandt",
+        &[Preset::ComplianceManager],
+    )
+    .await;
+    sqlx::query(
+        "UPDATE workspace_member_profiles SET contact_email = 'Lena@example.com'
+         WHERE workspace_id = $1 AND member_id = 'lena-3'",
+    )
+    .bind(&fixture.workspace)
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
+    let (_, read) = call(
+        &fixture.app,
+        &format!("{REVIEWS}/{readmitted}"),
+        Some(&fixture.priya),
+        None,
+    )
+    .await;
+    // Each manager alone kept an account that could be theirs, so nobody signs yet.
+    assert_eq!(read["lacksSigner"], true, "{read}");
+    assert_eq!(read["needsOtherDecision"], true);
 }
 
 #[tokio::test]
@@ -1579,12 +2138,19 @@ async fn the_reviewer_reads_only_their_reviews_and_another_workspace_reads_none(
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(foreign, nothing);
-    for (action, field, value) in [
-        ("decisions/keep", "accountIds", json!([priya])),
-        ("evidence", "controlId", json!("1")),
+    for (action, input) in [
+        ("decisions/keep", json!({ "accountIds": [priya] })),
+        (
+            "decisions/several",
+            json!({ "accountIds": [priya], "decision": "keep" }),
+        ),
+        ("evidence", json!({ "controlId": "1" })),
     ] {
         let write = async |review: &str| {
-            let body = json!({ "workspaceId": other, "memberId": "priya", field: value });
+            let mut body = json!({ "workspaceId": other, "memberId": "priya" });
+            body.as_object_mut()
+                .unwrap()
+                .extend(input.as_object().unwrap().clone());
             let path = format!("{REVIEWS}/{review}/{action}");
             call(&fixture.app, &path, Some(&outsider), Some(body)).await
         };
@@ -1629,7 +2195,68 @@ async fn failed_sources_never_create_partial_reviews_and_csv_cannot_bypass_self_
     assert_eq!(status, StatusCode::FAILED_DEPENDENCY, "{failure}");
     assert_eq!(failure["failedSources"], json!(["aws", "okta"]));
 
-    // The failed request did not consume its ID or create an empty review.
+    // A source is not named as unreadable when our own database fails while it is read: the
+    // connection is lost, or none is free. The pool counts the connections it lends, so the later
+    // starts get good ones up to the read of the source.
+    let lent = Arc::new(AtomicUsize::new(0));
+    let allowed = Arc::new(AtomicUsize::new(usize::MAX));
+    let full = Arc::new(AtomicBool::new(false));
+    let pool = sqlx::postgres::PgPoolOptions::new()
+        .max_connections(1)
+        .acquire_timeout(Duration::from_secs(1))
+        .before_acquire({
+            let (lent, allowed, full) = (lent.clone(), allowed.clone(), full.clone());
+            move |connection, _| {
+                let fails = lent.fetch_add(1, SeqCst) == allowed.load(SeqCst);
+                let full = full.load(SeqCst);
+                Box::pin(async move {
+                    if fails && full {
+                        std::future::pending::<()>().await;
+                    } else if fails {
+                        sqlx::query("SELECT pg_terminate_backend(pg_backend_pid())")
+                            .execute(connection)
+                            .await
+                            .unwrap_err();
+                    }
+                    Ok(true)
+                })
+            }
+        })
+        .connect_with(crate::test_support::test_connect_options(
+            &std::env::var(DATABASE).unwrap(),
+        ))
+        .await
+        .unwrap();
+    let busy = Fixture {
+        app: router(&pool).layer(axum::Extension(crate::vercel::Config::fixture(
+            &fixture.workspace,
+            "team_a",
+            ORIGIN.parse().unwrap(),
+            "unused".into(),
+        ))),
+        ..fixture.clone()
+    };
+    let vercel = json!({ "source": "connected", "providers": ["vercel"] });
+    for (no_free_connection, expected, code) in [
+        (false, StatusCode::GATEWAY_TIMEOUT, "access_unavailable"),
+        (true, StatusCode::SERVICE_UNAVAILABLE, "server_busy"),
+    ] {
+        // Only a connection the pool already holds is counted, and a failed start leaves it none.
+        allowed.store(usize::MAX, SeqCst);
+        drop(pool.acquire().await.unwrap());
+        lent.store(0, SeqCst);
+        let (status, failure) = busy.start("sources", vercel.clone()).await;
+        assert_eq!(status, StatusCode::FAILED_DEPENDENCY, "{failure}");
+        // The last three were lent to the two reads of Vercel and to the transaction after them.
+        allowed.store(lent.swap(0, SeqCst) - 3, SeqCst);
+        full.store(no_free_connection, SeqCst);
+        let (status, failure) = busy.start("sources", vercel.clone()).await;
+        assert_eq!(status, expected, "{failure}");
+        assert_eq!(failure, json!({ "error": code }));
+        assert_eq!(lent.load(SeqCst), allowed.load(SeqCst) + 1);
+    }
+
+    // The failed requests did not consume their ID or create an empty review.
     let (status, detail) = fixture
         .start(
             "sources",
@@ -1940,6 +2567,41 @@ async fn system_reviewers_decide_only_their_system(fixture: &Fixture, detail: &V
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
     assert_eq!(body["error"], "access_review_signer_is_reviewer");
     presets(&[Preset::Contributor]).await.unwrap();
+
+    // Priya decided here too, and the one manager who had not leaves. Everyone reads that somebody
+    // who took part will sign, but only those who read the whole review learn who left.
+    let other = account_id(detail, "tomas-berg");
+    let (status, body) = fixture
+        .decide(
+            &fixture.priya,
+            "priya",
+            review,
+            &other,
+            "revoke",
+            Some("Access is not needed."),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    member(
+        &fixture.pool,
+        &fixture.app,
+        &fixture.workspace,
+        "lena",
+        "Lena Brandt",
+        &[Preset::ComplianceManager],
+    )
+    .await;
+    sqlx::query("DELETE FROM workspace_members WHERE workspace_id = $1 AND member_id = 'lena'")
+        .bind(&fixture.workspace)
+        .execute(&fixture.pool)
+        .await
+        .unwrap();
+    for (cookie, names) in [(&fixture.priya, 1), (&fixture.dana, 0)] {
+        let (status, body) = call(&fixture.app, &path, Some(cookie), None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["participantSigns"], true);
+        assert_eq!(body["formerManagers"].as_array().unwrap().len(), names);
+    }
 }
 
 /// A due schedule starts one review, however often it is looked at; when the accounts cannot be

@@ -9,6 +9,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
+import { myWorkQueuesListing } from "../my-work/queries";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
@@ -25,6 +26,8 @@ import { isHttpsLink } from "./catalog";
 import {
   addVendorSignalDomain,
   domainFromInput,
+  markVendorSignalChangesSeen,
+  SYSTEM_MEMBER,
   websiteDomain,
   MAX_SIGNAL_DOMAINS,
   publicSignalsKey,
@@ -37,12 +40,16 @@ import {
   type VendorPublicSignals,
   type VendorSignalDomain,
 } from "./publicSignals";
+import { SignalChanges } from "./SignalChanges";
+import { BREACH_SOURCE, BREACH_SOURCE_NAME } from "./constants";
 import type { Vendor } from "./transport";
 import { TextLink } from "../ui/layout/TextLink";
 import { ActionLink } from "../ui/layout/ActionLink";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 const failureMessages: Record<string, string> = {
   get vendor_domain_limit() { return translate("domainLimit", { number: formatInlineCount(MAX_SIGNAL_DOMAINS) }); },
+  get collection_paused() { return translate("collectionPaused"); },
   get vendor_ended() { return translate("endedSignals"); },
   get invalid_request() { return translate("domainExample"); },
 };
@@ -71,6 +78,8 @@ export function VendorSignals({ access, vendor, onAccessChange }: {
   const ended = vendor.status === "ended";
   const store = (next: VendorPublicSignals) => {
     client.setQueryData(key, next);
+    // Any read can open or close a change, which My work lists.
+    void client.invalidateQueries(myWorkQueuesListing(access, ["vendor_signal_change"]));
     void client.invalidateQueries({ queryKey: ["vendors"], exact: false, predicate: (query) => query.queryKey.includes("list") });
   };
   const readAgain = useMutation({
@@ -82,6 +91,14 @@ export function VendorSignals({ access, vendor, onAccessChange }: {
     onError: (failure) => {
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessChange(failure);
       else toast.failed(failureText(failure, tVendor("readFailed")), { retry: () => readAgain.mutate() });
+    },
+  });
+  const markSeen = useMutation({
+    mutationFn: (ids: readonly string[]) => markVendorSignalChangesSeen(access, vendor.id, ids),
+    onSuccess: store,
+    onError: (failure, ids) => {
+      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessChange(failure);
+      else toast.failed(tVendor("signalChanges.seenFailed"), { retry: () => markSeen.mutate(ids) });
     },
   });
   const remove = useMutation({
@@ -119,7 +136,12 @@ export function VendorSignals({ access, vendor, onAccessChange }: {
         title={tVendor("publicSignals")}
         isTitleHidden
         description={tVendor("signalsHint")}
-        meta={data.summary ? <Text type="supporting" color="secondary" hasTabularNumbers>{signalCount(data.summary)}</Text> : undefined}
+        meta={domains.length > 0 && !ended ? (
+          <InlineFacts items={[
+            data.summary && signalCount(data.summary),
+            tVendor(data.schedule ? `signalChanges.${data.schedule}` : "signalChanges.unscheduled"),
+          ]} />
+        ) : data.summary ? <Text type="supporting" color="secondary" hasTabularNumbers>{signalCount(data.summary)}</Text> : undefined}
         actions={actions}
       >
         {domains.length === 0 ? (
@@ -133,6 +155,10 @@ export function VendorSignals({ access, vendor, onAccessChange }: {
           />
         ) : undefined}
       </Region>
+      {(domains.length > 0 || data.changes.length > 0) && (
+        <SignalChanges changes={data.changes} domains={domains} isMarking={markSeen.isPending}
+          onSeen={(ids, done) => markSeen.mutate(ids, { onSuccess: done })} />
+      )}
       {domains.map((domain) => (
         <DomainItem key={domain.domain} domain={domain} canRemove={!ended}
           isRemoving={remove.isPending && remove.variables === domain.domain}
@@ -189,6 +215,7 @@ function AddDomainDrawer({ access, vendor, initial, onClose, onAdded, onAccessCh
     },
   });
   const fieldError = touched && value.trim() !== "" && !domain ? tVendor("domainExample") : undefined;
+  const { showMissing, missingStatus } = useMissingInput(value.trim() === "" ? ["domain", tVendor("enterADomain")] : null);
   return (
     <FormDrawer
       title={tVendor("addDomain")}
@@ -202,7 +229,7 @@ function AddDomainDrawer({ access, vendor, initial, onClose, onAdded, onAccessCh
       isSubmitting={add.isPending}
       isDirty={value !== initial}
       error={error}
-      disabledReason={value.trim() === "" ? tVendor("enterADomain") : undefined}
+      onMissing={showMissing}
     >
       <TextInput
         label={tVendor("domainName")}
@@ -210,7 +237,7 @@ function AddDomainDrawer({ access, vendor, initial, onClose, onAdded, onAccessCh
         value={value}
         placeholder={tVendor("domainPlaceholder")}
         isDisabled={add.isPending}
-        status={fieldError ? { type: "error", message: fieldError } : undefined}
+        status={missingStatus("domain") ?? (fieldError ? { type: "error", message: fieldError } : undefined)}
         onChange={(next) => {
           setValue(next);
           setError(undefined);
@@ -230,12 +257,17 @@ function DomainItem({ domain, canRemove, isRemoving, onRemove }: {
 }) {
   const { t: tVendor } = useTranslation("vendors");
   const signals = domain.signals;
+  const added = domain.addedBy.id === SYSTEM_MEMBER
+    ? tVendor("signalChanges.fromWebsite")
+    : <>{tVendor("addedBy")} {personInSentence(domain.addedBy)}</>;
+  const next = domain.nextReadAt && canRemove
+    && <>{" "}{tVendor("signalChanges.nextRead")} <DateText value={domain.nextReadAt} /></>;
   return (
     <Region
       title={domain.domain}
       description={signals
-        ? <Text type="supporting" color="secondary">{tVendor("read")} <DateText value={signals.readAt} withTime /> {tVendor("addedBy")} {personInSentence(domain.addedBy)}</Text>
-        : <Text type="supporting" color="secondary">{tVendor("notReadYet")}</Text>}
+        ? <Text type="supporting" color="secondary">{tVendor("read")} <DateText value={signals.readAt} withTime /> {added}{next}</Text>
+        : <Text type="supporting" color="secondary">{tVendor("notReadYet")}{next && <> {next}</>}</Text>}
       menu={canRemove ? (
         <MoreMenu
           label={tVendor("moreActions", { name: domain.domain })}
@@ -323,7 +355,10 @@ function SignalRows({ domain, signals }: { domain: string; signals: DomainSignal
         meta={(
           <InlineFacts items={signals.breaches
             ? [
-              signals.breaches.length === 0 && t("breachesNone"),
+              signals.breaches.length === 0 && !signals.breachesUnreadable && t("breachesNone"),
+              !!signals.breachesUnreadable && t("breachesUnreadable", {
+                count: signals.breachesUnreadable, number: formatCount(signals.breachesUnreadable),
+              }),
               <>{t("source")} <TextLink type="supporting" href={BREACH_SOURCE} isExternalLink>{BREACH_SOURCE_NAME}</TextLink></>,
               signals.breachesReadAt && <>{tVendor("read")} <DateText value={signals.breachesReadAt} withTime /></>,
             ]
@@ -338,10 +373,6 @@ function SignalRows({ domain, signals }: { domain: string; signals: DomainSignal
     </Rows>
   );
 }
-
-/** The breach catalogue, named and linked wherever its notices show: its licence (CC BY 4.0) asks for it. */
-const BREACH_SOURCE = "https://haveibeenpwned.com/";
-const BREACH_SOURCE_NAME = "Have I Been Pwned";
 
 /** One listed breach, as the catalogue states it: a fact, with no severity and no state mark. */
 function BreachItem({ notice }: { notice: BreachNotice }) {

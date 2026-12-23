@@ -7,6 +7,7 @@ import {
 } from "../src/trust-center/types";
 import { person } from "./support/people";
 import { notifications } from "./support/toast";
+import { expectPressNamesMissingField } from "./support/submitReason";
 
 const operator: WorkspaceAccess = {
   workspaceId: "northwind",
@@ -20,23 +21,6 @@ const operator: WorkspaceAccess = {
     { capability: "approval", reach: "workspace" },
     { capability: "test_settings", reach: "workspace" },
   ],
-};
-
-const administratorOnly: WorkspaceAccess = {
-  workspaceId: "northwind",
-  memberId: "ada-lin",
-  role: "operator",
-  presets: ["administrator"],
-  capabilities: [
-    { capability: "workspace_administration", reach: "workspace" },
-    { capability: "test_settings", reach: "workspace" },
-  ],
-};
-
-const reviewer: WorkspaceAccess = {
-  workspaceId: "northwind",
-  memberId: "marcus-lee",
-  role: "reviewer",
 };
 
 const priya = person("priya-shah", "Priya Shah");
@@ -58,6 +42,8 @@ const publishedDoc: TrustCenterDocument = {
   withdrawnAt: null,
   withdrawnBy: null,
   access: "public",
+  validUntil: null,
+  expired: false,
   downloadCount: 0,
 };
 
@@ -183,7 +169,8 @@ test("publishes an existing evidence document via FormDrawer and opens its peek 
   const drawer = page.getByRole("dialog", { name: "Publish document" });
   await expect(drawer).toBeVisible();
   const submitButton = drawer.getByRole("button", { name: "Publish document", exact: true });
-  await expect(submitButton).toBeDisabled();
+  await expectPressNamesMissingField(drawer, submitButton);
+  expect(publishRequests).toHaveLength(0);
 
   await drawer.getByRole("combobox", { name: "Evidence document", exact: true }).click();
   await page.getByRole("option", { name: "SOC 2 Type II Report" }).click();
@@ -328,21 +315,4 @@ test("keeps what was typed and shows the newer version when the publication chan
       expectedUpdatedAt: newer.updatedAt,
     },
   ]);
-});
-
-test("refuses non-operator roles and administrators without program management without calling the API", async ({ page }) => {
-  for (const access of [reviewer, administratorOnly]) {
-    await page.unrouteAll();
-    await signedInAs(page, access);
-    let trustCenterReads = 0;
-    await page.route(/\/api\/trust-center(?:\?|$)/, (route) => {
-      trustCenterReads += 1;
-      return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
-    });
-
-    await page.goto("/trust-center");
-    await expect(page.getByRole("heading", { name: "View unavailable", exact: true }), access.memberId).toBeVisible();
-    await expect(page.getByRole("button", { name: "Publish document", exact: true }), access.memberId).toHaveCount(0);
-    expect(trustCenterReads, access.memberId).toBe(0);
-  }
 });

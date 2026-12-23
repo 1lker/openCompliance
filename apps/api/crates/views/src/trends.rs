@@ -17,9 +17,10 @@
 //!   counted a result that has been deleted since ([`packs_missing_results`]): without that result
 //!   the figure can read too low, and too high where it was a failure.
 //!
-//! Three things of the past can't be read any more, and the screen and the PDF say so: an evidence
+//! Four things of the past can't be read any more, and the screen and the PDF say so: an evidence
 //! document or an attached result deleted under the retention rules no longer counts on any day,
-//! a disconnection that ended before reconnections were recorded is not known, and which tests
+//! a disconnection that ended before reconnections were recorded is not known, of a repository only
+//! the latest time it was out of scope is, and which tests
 //! the workspace followed on a past day is not recorded, so today's choice counts throughout.
 //! There is no figure across frameworks and none for the workspace.
 
@@ -31,7 +32,7 @@ use axum::{
     http::HeaderMap,
     response::Response,
 };
-use chrono::{DateTime, Datelike, Days, NaiveDate, NaiveTime, Utc};
+use chrono::{DateTime, Datelike, Days, Duration, NaiveDate, NaiveTime, Utc};
 use open_compliance_controls::{
     custom_rules::{cadence_in_force, reported_at},
     custom_tests::{RULE_ID_PREFIX, source::Source},
@@ -277,12 +278,16 @@ struct RunRow {
     /// The position of the first step at whose end the run, a pass, no longer counted.
     #[sqlx(skip)]
     lapsed_in: Option<usize>,
+    /// The steps at whose end the run, which did not pass, did not count: its repository was out of
+    /// scope, or back in scope and not read again. A GitHub pull request's counts again after that.
+    #[sqlx(skip)]
+    left_in: Vec<usize>,
 }
 
 impl RunRow {
     /// Whether the run still counted at the end of the step at `position`.
     fn counts_in(&self, position: usize) -> bool {
-        self.lapsed_in.is_none_or(|lapsed| position < lapsed)
+        self.lapsed_in.is_none_or(|lapsed| position < lapsed) && !self.left_in.contains(&position)
     }
 }
 
@@ -488,9 +493,10 @@ fn key(row: &RunRow) -> Option<TestKey> {
 }
 
 /// Folds the runs into each test's result per step: the worst across the latest run on every target
-/// by the step's end, as the Tests page reads it, leaving out the passes that no longer counted
-/// (`RunRow::lapsed_in`; for a custom test, the steps it was `unreported` in). `retired` gives the
+/// by the step's end, as the Tests page reads it, leaving out the results that no longer counted
+/// (`RunRow::counts_in`; for a custom test, the steps it was `unreported` in). `retired` gives the
 /// moment a custom test was retired: after the step it falls in, the test is no longer counted.
+#[allow(clippy::too_many_arguments)]
 fn history(
     rows: &[RunRow],
     ends: &[DateTime<Utc>],
@@ -498,6 +504,8 @@ fn history(
     retired: &HashMap<String, DateTime<Utc>>,
     unreported: &Unreported,
     accounts: &[AwsAccount],
+    repositories: &[ReturnedRepository],
+    chosen: &[ChosenTarget],
 ) -> TestHistory {
     // Per test: the latest result on each target in each step, with the time before the period
     // first.
@@ -551,13 +559,22 @@ fn history(
                         .filter(|run| match run.result {
                             CheckStatus::NotApplicable => false,
                             CheckStatus::Passed if provider.is_none() => !is_unreported,
-                            CheckStatus::Passed => run.counts_in(position),
-                            CheckStatus::Failed | CheckStatus::InsufficientEvidence => true,
+                            _ => run.counts_in(position),
                         })
                         .map(|run| run.result)
                         .max_by_key(|result| severity(*result));
-                    let is_doubted = worst == Some(CheckStatus::Passed)
-                        && accounts.iter().any(|account| account.unread(&read, *end));
+                    // A repository that was not read again says so itself, also with no other result.
+                    let is_doubted = (worst == Some(CheckStatus::Passed)
+                        && (accounts.iter().any(|account| account.unread(&read, *end))
+                            || provider.is_some_and(|provider| {
+                                misses_target(chosen, provider.as_str(), &read, *end)
+                            })))
+                        || (matches!(worst, None | Some(CheckStatus::Passed))
+                            && provider.is_some_and(|provider| {
+                                repositories
+                                    .iter()
+                                    .any(|known| known.unread(provider.as_str(), &read, *end))
+                            }));
                     Some(StepResult {
                         standing: if is_doubted {
                             Some(CheckStatus::InsufficientEvidence)
@@ -638,6 +655,64 @@ impl AwsAccount {
     }
 }
 
+/// A repository a member took out of scope and back. A test that passes on the others does not speak
+/// for it until a run reads it again (`checks::repository_unread`). Only the latest time it was out
+/// of scope is known.
+#[derive(FromRow)]
+struct ReturnedRepository {
+    provider: String,
+    repository_id: String,
+    returned_at: DateTime<Utc>,
+    dropped_at: Option<DateTime<Utc>>,
+}
+
+impl ReturnedRepository {
+    /// Whether `run` read it. A pull request's target is its repository's ID, a mark and its number.
+    fn is_read_by(&self, run: &RunRow) -> bool {
+        run.target_id.split('#').next() == Some(self.repository_id.as_str())
+    }
+
+    /// Whether it was back in scope at `end`, in the account the connector read then, and the latest
+    /// of a test's `runs` on it was before it came back.
+    fn unread(&self, provider: &str, runs: &[&RunRow], end: DateTime<Utc>) -> bool {
+        self.provider == provider
+            && self.returned_at < end
+            && self.dropped_at.is_none_or(|at| at >= end)
+            && runs
+                .iter()
+                .filter(|run| self.is_read_by(run))
+                .map(|run| run.checked_at)
+                .max()
+                .is_some_and(|read_at| read_at <= self.returned_at)
+    }
+}
+
+/// A repository the workspace listed, and since when it is selected. A test that passes on the
+/// others does not speak for a selected one while no run has read it (`checks::target_never_read`).
+#[derive(FromRow)]
+struct ChosenTarget {
+    provider: String,
+    target_id: String,
+    since: Option<DateTime<Utc>>,
+}
+
+/// Whether a target chosen by `end` is in none of a test's latest `runs`, while another one is.
+fn misses_target(
+    chosen: &[ChosenTarget],
+    provider: &str,
+    runs: &[&RunRow],
+    end: DateTime<Utc>,
+) -> bool {
+    let read: HashSet<&str> = runs
+        .iter()
+        .filter_map(|run| run.target_id.split('#').next())
+        .collect();
+    let is_read = |target: &ChosenTarget| read.contains(target.target_id.as_str());
+    let mut own = chosen.iter().filter(|target| target.provider == provider);
+    own.clone().any(is_read)
+        && own.any(|target| target.since.is_some_and(|since| since < end) && !is_read(target))
+}
+
 /// The latest run on every target, by the test's provider and rule.
 type LatestRuns<'a> = BTreeMap<(&'a str, &'a str), BTreeMap<&'a str, &'a RunRow>>;
 
@@ -645,13 +720,19 @@ type LatestRuns<'a> = BTreeMap<(&'a str, &'a str), BTreeMap<&'a str, &'a RunRow>
 /// (`evidence_schedule::control_test_results`): the worst across the latest run on every target,
 /// leaving out the passes that no longer counted then and a run that was not applicable.
 /// A pull request's pass reads as insufficient evidence while a repository's window was `unread`,
-/// and a pass on AWS while one of the `accounts` was not read.
+/// a pass on AWS while one of the `accounts` was not read, any pass while one of the `chosen`
+/// repositories was never read, and any pass while one of the `repositories` was not read again, for the pull requests by the `scheduled` runs. That
+/// repository's own old result reads the same.
+#[allow(clippy::too_many_arguments)]
 fn recorded_tests(
     latest: &LatestRuns<'_>,
     followed: &HashSet<(String, String)>,
     position: usize,
     unread: bool,
     accounts: &[AwsAccount],
+    repositories: &[ReturnedRepository],
+    chosen: &[ChosenTarget],
+    scheduled: &BTreeMap<&str, &RunRow>,
     end: DateTime<Utc>,
 ) -> Vec<RecordedTest> {
     latest
@@ -670,19 +751,45 @@ fn recorded_tests(
                 .copied()
                 .filter(|run| !accounts.iter().any(|account| account.left(run, end)))
                 .collect();
+            let is_custom = read.iter().any(|run| run.kind == CUSTOM_RUN);
+            let returned: Vec<&ReturnedRepository> = repositories
+                .iter()
+                .filter(|known| {
+                    !is_custom
+                        && match scheduled.get(known.repository_id.as_str()) {
+                            Some(run) if *rule == PULL_REQUESTS => {
+                                known.unread(provider, &[*run], end)
+                            }
+                            _ => known.unread(provider, &read, end),
+                        }
+                })
+                .collect();
+            // The schedule reads a repository for the pull requests, not each of them.
+            let is_missing = !is_custom
+                && if *rule == PULL_REQUESTS {
+                    let runs: Vec<&RunRow> = scheduled.values().copied().collect();
+                    let from = end - Duration::days(i64::from(PASS_COUNTS_DAYS));
+                    runs.iter().any(|run| run.checked_at >= from)
+                        && misses_target(chosen, provider, &runs, end)
+                } else {
+                    misses_target(chosen, provider, &read, end)
+                };
             let is_doubted = (unread && *rule == PULL_REQUESTS)
-                || (!read.iter().any(|run| run.kind == CUSTOM_RUN)
-                    && accounts.iter().any(|account| account.unread(&read, end)));
+                || is_missing
+                || (!is_custom && accounts.iter().any(|account| account.unread(&read, end)))
+                || !returned.is_empty();
             let standing: Vec<&RunRow> = read
                 .into_iter()
                 .filter(|run| match run.result {
                     CheckStatus::NotApplicable => false,
-                    CheckStatus::Passed => run.counts_in(position),
-                    CheckStatus::Failed | CheckStatus::InsufficientEvidence => true,
+                    _ => {
+                        run.counts_in(position)
+                            || returned.iter().any(|known| known.is_read_by(run))
+                    }
                 })
                 .collect();
             let judged = |run: &RunRow| {
-                if is_doubted && run.result == CheckStatus::Passed {
+                if !run.counts_in(position) || (is_doubted && run.result == CheckStatus::Passed) {
                     CheckStatus::InsufficientEvidence
                 } else {
                     run.result
@@ -764,9 +871,10 @@ async fn followed_tests(
 }
 
 /// Notes on every connector's pass the first step at whose end it no longer counted, by the rule
-/// today's results follow (`checks::result_counts`). A pass that has lapsed never counts again, so
-/// each step asks about the others only. A step that ends today is judged at `now`.
-async fn mark_lapsed_passes(
+/// today's results follow (`checks::result_counts`), and on every other result the steps in which
+/// its repository was out of scope. A pass that has lapsed never counts again, so each step asks
+/// about the others only. A step that ends today is judged at `now`.
+async fn mark_lapsed_results(
     connection: &mut PgConnection,
     workspace: &str,
     rows: &mut [RunRow],
@@ -774,14 +882,15 @@ async fn mark_lapsed_passes(
     now: DateTime<Utc>,
 ) -> Result<(), sqlx::Error> {
     let rule = format!(
-        "SELECT pass.row FROM unnest($2::text[], $3::bigint[], $4::timestamptz[])
-             AS pass(provider, row, checked_at)
+        "SELECT run.row FROM unnest($2::text[], $3::bigint[], $4::timestamptz[], $6::text[], $7::check_status[])
+             AS run(provider, row, checked_at, target, result)
          WHERE NOT {}",
         result_counts_at(
             "$1",
-            "pass.provider",
-            "'passed'",
-            "pass.checked_at",
+            "run.provider",
+            "run.target",
+            "run.result::text",
+            "run.checked_at",
             "$5::timestamptz"
         )
     );
@@ -807,14 +916,22 @@ async fn mark_lapsed_passes(
             next += 1;
         }
         let (mut providers, mut places, mut checked) = (Vec::new(), Vec::new(), Vec::new());
+        let (mut targets, mut results) = (Vec::new(), Vec::new());
         for (place, row) in latest
             .values()
             .filter_map(|place| Some((*place, rows.get(*place)?)))
         {
-            if row.result == CheckStatus::Passed && row.lapsed_in.is_none() {
+            if row.result != CheckStatus::NotApplicable && row.lapsed_in.is_none() {
                 providers.push(row.provider.clone());
                 places.push(i64::try_from(place).unwrap_or(i64::MAX));
                 checked.push(row.checked_at);
+                // A scheduled run says what its pull requests do, so its failure counts as theirs.
+                targets.push(if row.kind == SCHEDULE_RUN {
+                    format!("{}#", row.target_id)
+                } else {
+                    row.target_id.clone()
+                });
+                results.push(row.result);
             }
         }
         let lapsed: Vec<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(rule.as_str()))
@@ -823,6 +940,8 @@ async fn mark_lapsed_passes(
             .bind(&places)
             .bind(&checked)
             .bind((*end).min(now))
+            .bind(&targets)
+            .bind(&results)
             .fetch_all(&mut *connection)
             .await?;
         for place in lapsed {
@@ -830,7 +949,11 @@ async fn mark_lapsed_passes(
                 .ok()
                 .and_then(|place| rows.get_mut(place))
             {
-                row.lapsed_in = Some(position);
+                if row.result == CheckStatus::Passed {
+                    row.lapsed_in = Some(position);
+                } else {
+                    row.left_in.push(position);
+                }
             }
         }
     }
@@ -1121,7 +1244,7 @@ async fn compute(
     let mut rows = runs(&mut *tx, workspace, &starts, end)
         .await
         .map_err(database_unavailable)?;
-    mark_lapsed_passes(&mut *tx, workspace, &mut rows, &ends, now)
+    mark_lapsed_results(&mut *tx, workspace, &mut rows, &ends, now)
         .await
         .map_err(database_unavailable)?;
     let first = *starts.first().ok_or_else(invalid)?;
@@ -1163,7 +1286,39 @@ async fn compute(
     let unreported = unreported_tests(&mut *tx, workspace, &rows, &ends, now)
         .await
         .map_err(database_unavailable)?;
-    let tests = history(&rows, &ends, counted, &retired, &unreported, &accounts);
+    let repositories: Vec<ReturnedRepository> = sqlx::query_as(
+        "SELECT provider, repository_id, returned_at, dropped_at FROM connector_repositories_left
+         WHERE workspace_id = $1 AND returned_at IS NOT NULL",
+    )
+    .bind(workspace)
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(database_unavailable)?;
+    let chosen: Vec<ChosenTarget> = sqlx::query_as(
+        "SELECT asked.provider, known.target_id, chosen.since
+         FROM unnest($2::text[]) AS asked(provider)
+         CROSS JOIN LATERAL connector_known_targets($1, asked.provider) known
+         LEFT JOIN LATERAL connector_chosen_targets($1, asked.provider) chosen USING (target_id)",
+    )
+    .bind(workspace)
+    .bind(
+        crate::checks::CHOSEN_TARGET_PROVIDERS
+            .map(Provider::as_str)
+            .to_vec(),
+    )
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(database_unavailable)?;
+    let tests = history(
+        &rows,
+        &ends,
+        counted,
+        &retired,
+        &unreported,
+        &accounts,
+        &repositories,
+        &chosen,
+    );
     let missing: Vec<MissingResult> = deleted
         .iter()
         .filter_map(|result| result.missing(&followed, &ends))
@@ -1178,6 +1333,7 @@ async fn compute(
     // Walk the steps once, carrying the latest run on every target forward.
     let mut requirements: HashMap<i64, Vec<Option<RequirementCount>>> = HashMap::new();
     let mut latest = LatestRuns::new();
+    let mut scheduled: BTreeMap<&str, &RunRow> = BTreeMap::new();
     let unread: Vec<bool> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT {} FROM unnest($2::timestamptz[]) WITH ORDINALITY AS step(at, position)
          ORDER BY step.position",
@@ -1190,14 +1346,16 @@ async fn compute(
     .map_err(database_unavailable)?;
     let connector_runs: Vec<&RunRow> = rows
         .iter()
-        .filter(|row| matches!(row.kind.as_str(), CONNECTOR_RUN | CUSTOM_RUN))
+        .filter(|row| matches!(row.kind.as_str(), CONNECTOR_RUN | CUSTOM_RUN | SCHEDULE_RUN))
         .collect();
     let mut pending = connector_runs.into_iter().peekable();
     for (index, (span, end)) in spans.iter().zip(&ends).enumerate() {
         while let Some(row) =
             pending.next_if(|row| usize::try_from(row.step).is_ok_and(|step| step <= index + 1))
         {
-            if let Some(provider) = row.provider.as_deref() {
+            if row.kind == SCHEDULE_RUN {
+                scheduled.insert(row.target_id.as_str(), row);
+            } else if let Some(provider) = row.provider.as_deref() {
                 latest
                     .entry((provider, row.rule_id.as_str()))
                     .or_default()
@@ -1239,6 +1397,9 @@ async fn compute(
                     index,
                     unread.get(index).copied().unwrap_or_default(),
                     &accounts,
+                    &repositories,
+                    &chosen,
+                    &scheduled,
                     *end,
                 ),
                 None => Vec::new(),

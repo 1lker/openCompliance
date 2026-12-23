@@ -2,6 +2,7 @@
 //! pinned versions, downloads, new links, revocation, expiry, declines, limits and isolation.
 
 use super::*;
+use crate::framework_packs::publisher::fixtures::{part, questionnaire_book};
 
 async fn publish(fx: &Fixture, request_id: &str, document_id: &str, access: &str) -> String {
     let (status, body) = call_json(
@@ -88,6 +89,7 @@ async fn pending_id(fx: &Fixture, email: &str) -> String {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn request_approve_accept_terms_download_reissue_and_revoke() {
+    a_paused_copy_approves_nothing_by_domain().await;
     let fx = fixture().await;
     let actor = UploadActor {
         app: &fx.app,
@@ -810,7 +812,9 @@ async fn questionnaire_intake(fx: &Fixture, other: &str, other_workspace: &str) 
         .bind(slug).execute(&fx.pool).await.unwrap();
     let mut next = form.clone();
     next["requestId"] = json!("second");
-    next["file"] = json!(STANDARD.encode("Question\nEncrypted?"));
+    next["fileName"] = json!("Review.xlsx");
+    // A file no other workspace holds, so erasing the contact details removes it from storage.
+    next["file"] = json!(STANDARD.encode(questionnaire_book(&format!("Is {slug} encrypted?"))));
     assert_eq!(
         call_json(&fx.app, Method::POST, &upload, None, Some(next.clone()))
             .await
@@ -856,7 +860,7 @@ async fn questionnaire_intake(fx: &Fixture, other: &str, other_workspace: &str) 
     let path = format!("/api/security-questionnaires/{second}");
     let actor = json!({"workspaceId":slug,"memberId":"manager"});
     let mut answer = actor.clone();
-    answer["answer"] = json!("Yes");
+    answer["choice"] = json!("Yes");
     answer["approved"] = json!(true);
     answer["revision"] = json!(1);
     assert_eq!(
@@ -880,6 +884,19 @@ async fn questionnaire_intake(fx: &Fixture, other: &str, other_workspace: &str) 
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{completed}");
+    // The visitor's own file comes back with the answer, until their contact details are erased.
+    let answered = format!("{path}/answered-file");
+    let (status, _, filled) = send_raw(&fx.app, Method::GET, &answered, Some(&manager), None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(part(&filled, "xl/worksheets/sheet1.xml").contains(">Yes</t>"));
+    let digest: String =
+        sqlx::query_scalar("SELECT original_digest FROM security_questionnaires WHERE id=$1")
+            .bind(second)
+            .fetch_one(&fx.pool)
+            .await
+            .unwrap();
+    let store = EvidenceStore::open(fx._store_dir.path().to_path_buf()).unwrap();
+    assert!(store.read(&digest).await.is_ok());
     let action = format!("{path}/visitor-action");
     assert_eq!(
         call_json(
@@ -895,6 +912,7 @@ async fn questionnaire_intake(fx: &Fixture, other: &str, other_workspace: &str) 
     );
     for statement in [
         "UPDATE security_questionnaires SET requester='—', requester_email=NULL, title='changed' WHERE workspace_id=$1 AND id=$2",
+        "UPDATE security_questionnaires SET original_name='changed.xlsx' WHERE workspace_id=$1 AND id=$2",
         "DELETE FROM security_questionnaire_questions WHERE workspace_id=$1 AND questionnaire_id=$2",
     ] {
         let err = sqlx::query(statement)
@@ -917,6 +935,13 @@ async fn questionnaire_intake(fx: &Fixture, other: &str, other_workspace: &str) 
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{erased}");
+    assert_eq!(
+        send_raw(&fx.app, Method::GET, &answered, Some(&manager), None)
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+    assert!(store.read(&digest).await.is_err());
     let (_, detail) = call_json(&fx.app, Method::GET, &path, Some(&manager), None).await;
     assert_eq!(detail["questionnaire"]["requester"], "—");
     assert_eq!(detail["questionnaire"]["requesterEmail"], Value::Null);
@@ -1224,4 +1249,89 @@ async fn a_pdf_shared_on_request_is_checked_with_no_transaction_open() {
     let (status, body) = publish_call("pub-again").await.unwrap();
     assert_eq!(status, StatusCode::CREATED, "{body}");
     assert_eq!(body["document"]["documentVersion"], 2);
+}
+
+/// Counts what would be mailed and sends nothing.
+#[derive(Default)]
+struct Outbox(std::sync::Mutex<Vec<String>>);
+
+impl open_compliance_core::outbound_mail::OutboundMail for Outbox {
+    fn send<'a>(
+        &'a self,
+        to: &'a str,
+        _subject: String,
+        _body: String,
+        _logo: Option<open_compliance_core::workspace_logo::PrintLogo>,
+    ) -> open_compliance_core::outbound_mail::MailFuture<'a> {
+        self.0.lock().unwrap().push(to.to_owned());
+        Box::pin(async { Ok(()) })
+    }
+}
+
+/// The identity of the installation is one row for the whole database, so this has its own.
+async fn a_paused_copy_approves_nothing_by_domain() {
+    let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
+    open_compliance_core::scratch_database::ScratchDatabase::run_scratch_pool(
+        &url,
+        "trust_paused",
+        5,
+        |scratch| async move {
+            let pool = scratch.pool();
+            open_compliance_migrations::MIGRATOR
+                .run(pool)
+                .await
+                .unwrap();
+            let mut fx = fixture_on(pool.clone()).await;
+            let outbox = std::sync::Arc::new(Outbox::default());
+            let mailer: open_compliance_core::outbound_mail::Mailer = outbox.clone();
+            fx.app = fx.app.clone().layer(axum::Extension(mailer));
+            let actor = UploadActor {
+                app: &fx.app,
+                workspace: &fx.workspace,
+                member: "priya",
+                cookie: &fx.operator,
+            };
+            let report = upload_pdf(
+                &actor,
+                "up-paused",
+                "SOC 2 report",
+                "soc2.pdf",
+                &one_page_pdf("SOC 2 report"),
+            )
+            .await;
+            let document = report["document"]["id"].as_str().unwrap();
+            let shared = publish(&fx, "pub-paused", document, "on_request").await;
+            for statement in [
+                "INSERT INTO trust_center_settings
+                     (workspace_id, title, updated_by_member_id, public_visible, auto_approve_domains)
+                 VALUES ($1, 'Northwind', 'priya', true, '{buyer.example}')
+                 ON CONFLICT (workspace_id) DO UPDATE
+                     SET public_visible = true, auto_approve_domains = '{buyer.example}'",
+                "INSERT INTO installation_identity (id, mode, restored_from_backup_at)
+                 SELECT true, 'unconfirmed', now() WHERE $1 <> ''",
+            ] {
+                sqlx::query(statement)
+                    .bind(&fx.workspace)
+                    .execute(pool)
+                    .await
+                    .unwrap();
+            }
+            for email in ["ana@buyer.example", "bo@buyer.example"] {
+                let (status, body) = ask(&fx, &fx.workspace, email, &[&shared]).await;
+                assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+                pending_id(&fx, email).await;
+            }
+            assert!(outbox.0.lock().unwrap().is_empty());
+            sqlx::query("DELETE FROM installation_identity")
+                .execute(pool)
+                .await
+                .unwrap();
+            for email in ["cy@buyer.example", "di@elsewhere.example"] {
+                let (status, body) = ask(&fx, &fx.workspace, email, &[&shared]).await;
+                assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+            }
+            assert_eq!(*outbox.0.lock().unwrap(), ["cy@buyer.example"]);
+        },
+    )
+    .await;
 }

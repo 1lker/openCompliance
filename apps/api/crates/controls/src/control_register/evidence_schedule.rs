@@ -308,6 +308,9 @@ pub(crate) struct OnDay<'a> {
     /// test, with the columns of [`control_test_results`] and `provider`. `None` leaves own tests
     /// out of a past day; today always reads today's results.
     pub(crate) recorded_tests: Option<&'a str>,
+    /// The relation [`current_tests_cte`] defines, for a query that reads many controls: today's
+    /// results of their own tests come from it. `None` reads them for each control.
+    pub(crate) current_tests: Option<&'a str>,
 }
 
 impl OnDay<'_> {
@@ -315,7 +318,21 @@ impl OnDay<'_> {
         day: TODAY_UTC,
         recorded_before: None,
         recorded_tests: None,
+        current_tests: None,
     };
+
+    /// SQL: today's results of the control's own tests ([`control_test_results`]), from
+    /// `current_tests` when the query defines it.
+    pub(crate) fn own_test_results(&self, workspace: &str, control: &str) -> String {
+        self.current_tests.map_or_else(
+            || control_test_results(workspace, control),
+            |current| {
+                format!(
+                    "SELECT current.* FROM {current} current WHERE current.control_id={control}"
+                )
+            },
+        )
+    }
 
     /// SQL: ` AND <column> was recorded before the cut-off`, or nothing without one.
     fn recorded(&self, column: &str) -> String {
@@ -415,9 +432,9 @@ pub(crate) fn control_test_rules(workspace: &str, control: &str, on: OnDay<'_>) 
 /// SQL: the current result of each of the control's own tests ([`control_test_rules`]), read as
 /// the Tests page reads a test: its worst result across the latest run on each of its targets
 /// (`live_connector_heads`, imported Prowler findings left out, and a pass that no longer counts,
-/// `result_counts`, left out as no result; a pass while a connected AWS account was never read
-/// counts as insufficient evidence; a failing or insufficient run holds the control back until a
-/// later run on its target replaces it), with that run's `check_id`, `title` and `checked_at`, the
+/// `result_counts`, left out as no result; a pass while a connected AWS account was never read, or a
+/// repository not since it was selected or is back in scope, counts as insufficient evidence, and so does that repository's own old
+/// result; a failing or insufficient run holds the control back until a later run on its target replaces it), with that run's `check_id`, `title` and `checked_at`, the
 /// time of its newest run as `latest_at`, and the test's `rule_id` and `provider`. A removed check, a run
 /// that was not applicable and a test the workspace does not count (`test_rule_needed`, read once per test) are left out. These are
 /// today's results only: a past day reads the ones its caller recorded ([`recorded_test_results`]),
@@ -426,25 +443,67 @@ pub(crate) fn control_test_rules(workspace: &str, control: &str, on: OnDay<'_>) 
 /// repository's latest scheduled run did not read its whole window the pull requests' passes read
 /// as insufficient evidence ([`unread_github_window`]).
 ///
-/// Lists read this for every control, so each `OFFSET 0` keeps the read on the indexes of the
+/// A query that reads many controls judges each test once with [`current_tests_cte`]. Others may read
+/// this for every control of a list, so each `OFFSET 0` keeps the read on the indexes of the
 /// control's own rules and checks. Without them PostgreSQL overestimates the rows and scans every
 /// live result and every check of the workspace once per control.
 pub(crate) fn control_test_results(workspace: &str, control: &str) -> String {
-    let rules = control_test_rules(workspace, control, OnDay::TODAY);
+    test_results(
+        workspace,
+        &control_test_rules(workspace, control, OnDay::TODAY),
+    )
+}
+
+/// SQL: `WITH` items that end in `relation`, which holds the [`control_test_results`] of every
+/// control in the `bigint[]` expression `controls`, with its `control_id`. Many controls share a
+/// test, and this judges each test once, not once for each control.
+pub(crate) fn current_tests_cte(relation: &str, workspace: &str, controls: &str) -> String {
+    let rules = control_test_rules(workspace, "asked.id", OnDay::TODAY);
+    let results = test_results(
+        workspace,
+        &format!("SELECT DISTINCT rule_id FROM {relation}_rules"),
+    );
+    format!(
+        "{relation}_rules AS MATERIALIZED (
+             SELECT asked.id AS control_id,named.rule_id
+             FROM unnest({controls}::bigint[]) asked(id) CROSS JOIN LATERAL ({rules}) named
+         ), {relation}_results AS MATERIALIZED ({results}), {relation} AS MATERIALIZED (
+             SELECT named.control_id,results.*
+             FROM {relation}_rules named JOIN {relation}_results results ON results.rule_id=named.rule_id
+         )"
+    )
+}
+
+/// SQL: the results [`control_test_results`] describes, for the tests in the query `rules`, which
+/// yields each `rule_id` once.
+fn test_results(workspace: &str, rules: &str) -> String {
     let counts = crate::checks::result_counts(
         workspace,
         "counted.provider",
+        "target.target_id",
         "ch.status::text",
         "ch.checked_at",
     );
-    let unread =
-        crate::checks::aws_account_unread(workspace, "counted.provider", "counted.rule_id");
+    let unread = crate::checks::aws_account_unread(workspace, "listed.provider", "listed.rule_id");
+    let repository_unread =
+        crate::checks::repository_unread(workspace, "listed.provider", "listed.rule_id", None);
+    let never_read =
+        crate::checks::target_never_read(workspace, "listed.provider", "listed.rule_id");
+    let target_unread = crate::checks::repository_unread(
+        workspace,
+        "counted.provider",
+        "counted.rule_id",
+        Some("target.target_id"),
+    );
     format!(
         "SELECT DISTINCT ON (counted.provider,counted.rule_id)
                 ch.id AS check_id,ch.title,judged.result,ch.checked_at,counted.rule_id,counted.provider,
                 max(ch.checked_at) OVER (PARTITION BY counted.provider,counted.rule_id) AS latest_at
          FROM (
-             SELECT listed.provider,listed.rule_id FROM (
+             -- Asked once per test, not once for each of its results.
+             SELECT listed.provider,listed.rule_id,
+                    listed.rule_id NOT LIKE 'custom.%' AND ({unread} OR {repository_unread} OR {never_read}) AS source_unread
+             FROM (
                  SELECT source.provider,named.rule_id FROM ({rules}) named
                  CROSS JOIN LATERAL (
                      SELECT DISTINCT head.provider FROM live_connector_heads head
@@ -454,9 +513,10 @@ pub(crate) fn control_test_results(workspace: &str, control: &str) -> String {
                  OFFSET 0
              ) listed
              WHERE test_rule_needed({workspace},listed.provider,listed.rule_id)
+             OFFSET 0
          ) counted
          CROSS JOIN LATERAL (
-             SELECT DISTINCT ON (head.target_id) head.check_id FROM live_connector_heads head
+             SELECT DISTINCT ON (head.target_id) head.target_id,head.check_id FROM live_connector_heads head
              WHERE (head.workspace_id,head.provider,head.rule_id)=({workspace},counted.provider,counted.rule_id)
                AND head.target_id NOT LIKE 'prowler:%'
              ORDER BY head.target_id,head.checked_at DESC,head.check_id DESC
@@ -467,21 +527,30 @@ pub(crate) fn control_test_results(workspace: &str, control: &str) -> String {
              WHERE (recorded.workspace_id,recorded.id)=({workspace},target.check_id)
              OFFSET 0
          ) ch
+         CROSS JOIN LATERAL (SELECT {counts} AS counts OFFSET 0) standing
          CROSS JOIN LATERAL (
-             -- A custom test counts unread accounts itself, on its own target.
-             SELECT CASE WHEN ch.status::text='passed'
+             -- A custom test counts what was not read itself, on its own target.
+             SELECT CASE WHEN NOT standing.counts THEN 'insufficient_evidence'
+                         WHEN ch.status::text='passed'
                               AND ((counted.rule_id='{pull_requests}' AND {unread_window})
-                                   OR (counted.rule_id NOT LIKE 'custom.%' AND {unread}))
+                                   OR counted.source_unread)
                          THEN 'insufficient_evidence' ELSE ch.status::text END AS result
          ) judged
          WHERE ch.tombstoned_at IS NULL AND ch.status::text<>'not_applicable'
-           AND {counts}
+           AND (standing.counts OR (counted.rule_id NOT LIKE 'custom.%' AND {target_unread}))
          ORDER BY counted.provider,counted.rule_id,
                   CASE judged.result WHEN 'failed' THEN 0 WHEN 'insufficient_evidence' THEN 1 ELSE 2 END,
                   ch.checked_at DESC,ch.id",
         pull_requests = crate::connector_contract::github::RULE.id,
         unread_window = unread_github_window(workspace, "statement_timestamp()"),
     )
+}
+
+/// SQL condition: the attached check `linked` already says what the test's result `own` says, so only
+/// one of them counts. A pass that the test no longer reads as passed, for example while another
+/// repository was never read, does not say it, and the test's own result counts as well.
+pub(crate) fn already_said(own: &str, linked: &str) -> String {
+    format!("NOT ({own}.result='insufficient_evidence' AND {linked}.result='passed')")
 }
 
 /// SQL scalar expression (`bigint`): how many of the control's own tests ([`control_test_results`])
@@ -778,7 +847,7 @@ pub(crate) fn freshness_join_on(
     let own_results = match on.recorded_tests {
         None => format!(
             "SELECT * FROM ({}) results WHERE {today}",
-            control_test_results(workspace, control)
+            on.own_test_results(workspace, control)
         ),
         Some(recorded) => recorded_test_results(workspace, control, recorded, on),
     };

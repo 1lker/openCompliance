@@ -72,6 +72,10 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("finding_template_deleted", "Message template deleted"),
     ("member_language_changed", "Account language changed"),
     ("member_name_changed", "Member changed their name"),
+    (
+        "member_notifications_changed",
+        "Notification choices changed",
+    ),
     ("workspace_language_changed", "Workspace language changed"),
     ("workspace_name_changed", "Workspace name changed"),
     ("workspace_website_changed", "Workspace website changed"),
@@ -98,9 +102,18 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("framework_deactivated", "Framework turned off"),
     ("people_person_added", "Person added"),
     ("people_person_left", "Person marked as left"),
+    ("people_departure_undone", "Departure undone"),
+    (
+        "people_membership_kept",
+        "App membership kept after a departure",
+    ),
     ("people_manager_changed", "Manager changed"),
     ("access_review_started", "Access review started"),
     ("access_review_signed_off", "Access review signed off"),
+    (
+        "access_review_signed_off_by_participant",
+        "Access review signed off by somebody who took part",
+    ),
     (
         "access_review_repeat_started",
         "Access review set to repeat",
@@ -193,6 +206,14 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("ai_drafting_settings_read", "AI drafting settings viewed"),
     ("ai_drafting_settings_saved", "AI drafting settings saved"),
     (
+        "ai_evidence_reading_on",
+        "Reading of new evidence with AI turned on",
+    ),
+    (
+        "ai_evidence_reading_off",
+        "Reading of new evidence with AI turned off",
+    ),
+    (
         "ai_drafting_test_requested",
         "AI drafting connection test requested",
     ),
@@ -205,6 +226,8 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "ai_assistant_access_changed",
         "AI assistant access turned on or off",
     ),
+    ("ai_assistant_access_on", "AI assistant access turned on"),
+    ("ai_assistant_access_off", "AI assistant access turned off"),
     (
         "api_token_result_pushed",
         "Self-reported result pushed with an API token",
@@ -295,6 +318,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("control_created", "Control created"),
     ("control_revised", "Control revised"),
     ("control_retired", "Control retired"),
+    ("control_reviewed", "Control reviewed"),
     (
         "control_scope_unlinked",
         "Scope assignment removed from control",
@@ -790,6 +814,9 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("asset_updated", "Asset updated"),
     ("asset_retired", "Asset retired"),
     ("ad_hoc_task_recorded", "Task recorded"),
+    ("ad_hoc_task_created", "Task created"),
+    ("ad_hoc_task_updated", "Task updated"),
+    ("ad_hoc_task_completed", "Task completed"),
     ("work_marked_not_relevant", "Marked not relevant"),
     ("azure_devops_connected", "Azure DevOps connected"),
     ("azure_devops_disconnected", "Azure DevOps disconnected"),

@@ -74,7 +74,7 @@ use crate::{
             item_state_with_fallback, latest_covering_evidence_on_sql, parse_interval,
         },
         evidence_schedule::{
-            Freshness, FreshnessState, OnDay, control_test_results, control_test_rules,
+            Freshness, FreshnessState, OnDay, already_said, control_test_rules, current_tests_cte,
             freshness_join_on, period_answer_on, recorded_test_results,
         },
         policies::links::{self as policy_links, PolicyStanding},
@@ -608,6 +608,10 @@ fn control_revision_then(before: &str) -> String {
 /// The name of the relation [`recorded_tests_cte`] defines.
 const RECORDED_TESTS: &str = "recorded_tests";
 
+/// The name of the relation that holds today's results of the mapped controls' own tests
+/// ([`OnDay::current_tests`]).
+const CURRENT_TESTS: &str = "current_tests";
+
 /// SQL: a `WITH` item holding the [`RecordedTest`]s of the JSON parameter `parameter`, for
 /// [`OnDay::recorded_tests`].
 fn recorded_tests_cte(parameter: &str) -> String {
@@ -874,11 +878,12 @@ async fn finish_batch(
             day: &day,
             recorded_before: Some("$4::timestamptz"),
             recorded_tests: recorded_tests.map(|_| RECORDED_TESTS),
+            current_tests: Some(CURRENT_TESTS),
         };
         let own_results = match on_day.recorded_tests {
             None => format!(
                 "SELECT * FROM ({}) results WHERE $4::timestamptz IS NULL",
-                control_test_results("c.workspace_id", "c.id")
+                on_day.own_test_results("c.workspace_id", "c.id")
             ),
             Some(recorded) => recorded_test_results("c.workspace_id", "c.id", recorded, on_day),
         };
@@ -925,8 +930,10 @@ async fn finish_batch(
                               WHERE (linked.workspace_id, linked.control_id, linked.control_revision, linked.check_id)
                                   = (c.workspace_id, c.id, COALESCE(latest.revision, 1), own.check_id)
                                 AND ($4::timestamptz IS NULL OR linked.linked_at < $4)
+                                AND {already_said}
                           )
                     ), '[]'::jsonb)",
+            already_said = already_said("own", "linked"),
             self_reported = self_reported_json("link.workspace_id", "link.check_id"),
             not_reported = check_not_reported(
                 "link.workspace_id",
@@ -943,7 +950,7 @@ async fn finish_batch(
             ),
         };
         sqlx::query_as::<_, ControlRow>(sqlx::AssertSqlSafe(format!(
-            "WITH {tests}
+            "WITH {tests}, {current_tests}
              SELECT c.id, COALESCE(latest.definition->>'title', c.title) AS title,
                     {owner} AS owner,
                     COALESCE(latest.definition->>'applicability', c.applicability::text) = 'excluded' AS excluded,
@@ -958,6 +965,7 @@ async fn finish_batch(
                AND ($4::timestamptz IS NULL OR c.created_at < $4)
                AND (c.retired_at IS NULL OR ($4::timestamptz IS NOT NULL AND c.retired_at >= $4))",
             tests = recorded_tests_cte("$5"),
+            current_tests = current_tests_cte(CURRENT_TESTS, "$1", "$2"),
             revision = control_revision_then("$4::timestamptz"),
             owner = person_json(
                 "c.workspace_id",
@@ -2060,7 +2068,7 @@ async fn evidence_periods(
     let on = OnDay {
         day: "$3::date",
         recorded_before: Some("$5::timestamptz"),
-        recorded_tests: None,
+        ..OnDay::TODAY
     };
     let answer = period_answer_on("c.workspace_id", "c.id", "listed", on);
     let periods = on.schedule_periods("c.workspace_id", "c.id", "$3::date");

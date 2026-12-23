@@ -9,8 +9,10 @@ use std::{
 
 #[cfg(target_os = "linux")]
 use flate2::{Compression, write::ZlibEncoder};
+#[cfg(target_os = "linux")]
+use open_compliance_audit::trust_center::access_requests::watermark::STAMP_TIME;
 use open_compliance_audit::trust_center::access_requests::watermark::{
-    STAMP_TIME, Unstampable, stamp_with_program,
+    Unstampable, stamp_with_program,
 };
 use open_compliance_core::evidence_store::MAX_OBJECT_BYTES;
 
@@ -261,7 +263,7 @@ fn a_pdf_that_takes_unbounded_memory_stops_its_child_and_is_refused() {
         ("chained cross-reference streams", chained_xref_streams(100)),
     ] {
         let (stamped, took) = stamp(&pdf);
-        assert_eq!(stamped, Err(Unstampable::Unreadable), "{name}");
+        assert_eq!(stamped, Err(Unstampable::Stopped), "{name}");
         assert!(
             took < STAMP_TIME + Duration::from_secs(5),
             "{name}: {took:?}"

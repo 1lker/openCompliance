@@ -31,6 +31,8 @@
   "breaches": "Openbare meldingen van datalekken",
   "breachesNone": "Voor dit domein staat geen datalek vermeld.",
   "breachesUnread": "De catalogus met datalekken is niet uitgelezen.",
+  "breachesUnreadable_one": "{{number}} vermeld datalek kon niet worden gelezen.",
+  "breachesUnreadable_other": "{{number}} vermelde datalekken konden niet worden gelezen.",
   "breachAccounts_one": "{{number}} account",
   "breachAccounts_other": "{{number}} accounts",
   "breachUnverified": "niet geverifieerd door de bron"

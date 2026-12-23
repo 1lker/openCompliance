@@ -2,7 +2,7 @@
 //! event concerns, as that member chose (as it happens, in their digest, or not at all), and once
 //! to each workspace destination subscribed to the event's category.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Utc};
 use serde_json::Value;
@@ -14,7 +14,7 @@ use super::{
     choices,
     config::Config,
     destinations, inbox,
-    message::{Message, NEW_HIRE_OVERDUE, OFFBOARDING_OVERDUE},
+    message::{Message, NEW_HIRE_OVERDUE, OFFBOARDING_OVERDUE, format_date},
     store::{self, NewDelivery},
     transport::Failure,
     worker::{self, BeforeSetup},
@@ -205,14 +205,26 @@ async fn deliver(
     ) else {
         return Ok(Handed::ToAll);
     };
-    let message = message_for(kind, category, events);
     let key = format!("event:{}", first.id);
     let workspace = first.workspace_id.as_str();
 
     // Every recipient is queued even when the server sends no email: the event still goes to
     // their in-app inbox when they keep it there.
     let mut handed = Handed::ToAll;
-    for member in recipients(connection, first, category).await? {
+    let mut own_events: BTreeMap<String, Vec<EventRow>> = BTreeMap::new();
+    let same_recipients = |a: &EventRow, b: &EventRow| {
+        a.recipient_scope.0 == b.recipient_scope.0 && a.actor_member_id == b.actor_member_id
+    };
+    for group in events.chunk_by(same_recipients) {
+        for member in recipients(connection, &group[0], category).await? {
+            own_events
+                .entry(member)
+                .or_default()
+                .extend_from_slice(group);
+        }
+    }
+    for (member, events) in own_events {
+        let message = message_for(kind, category, &events);
         let mut own = sqlx::Acquire::begin(&mut *connection).await?;
         let queued = worker::queue_for(
             &mut own,
@@ -234,6 +246,7 @@ async fn deliver(
         }
     }
 
+    let message = message_for(kind, category, events);
     for destination in
         destinations::subscribed_for_category(connection, workspace, category).await?
     {
@@ -314,6 +327,37 @@ fn payload_text<'a>(event: &'a EventRow, key: &str) -> Option<&'a str> {
     event.payload.0.get(key).and_then(Value::as_str)
 }
 
+/// The last valid day of a Trust Center proof, as its headline reads it.
+fn last_valid_day(event: &EventRow) -> String {
+    let day = payload_text(event, "validUntil").unwrap_or_default();
+    day.parse::<chrono::NaiveDate>()
+        .map_or_else(|_| day.to_owned(), format_date)
+}
+
+/// The kind of work that lists vendors whose public signals changed. A link that names it opens only
+/// for those who may read the signals.
+pub(super) const VENDOR_SIGNALS: &str = "vendor_signal_change";
+
+/// A vendor with what changed in its public signals.
+fn vendor_signal_line(event: &EventRow) -> String {
+    let title = event.target_title.trim();
+    match payload_text(event, "summary") {
+        Some(summary) => format!("{title}: {summary}"),
+        None => title.to_owned(),
+    }
+}
+
+/// Each change of a vendor's public signals, with the source and the day it was read.
+fn vendor_signal_changes(event: &EventRow) -> impl Iterator<Item = String> + '_ {
+    let title = event.target_title.trim();
+    let changes = event.payload.0.get("changes").and_then(Value::as_array);
+    changes
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(move |change| format!("{title}: {change}"))
+}
+
 /// Whether the check of a `check_failed` event was left undecided for lack of evidence, not failed.
 fn is_undecided(event: &EventRow) -> bool {
     payload_text(event, "status") == Some(Outcome::InsufficientEvidence.as_str())
@@ -355,6 +399,19 @@ fn message_for(
             names.into_iter().take(BATCH_ITEMS_LISTED).collect(),
             more,
         )
+    } else if kind == K::VendorSignalChanged {
+        let mut changes: Vec<String> = events.iter().flat_map(vendor_signal_changes).collect();
+        let more = changes.len().saturating_sub(BATCH_ITEMS_LISTED) as i64;
+        changes.truncate(BATCH_ITEMS_LISTED);
+        let (headline, link) = if count > 1 {
+            (
+                format!("Public signals changed for {count} vendors"),
+                format!("/my-work?kind={VENDOR_SIGNALS}"),
+            )
+        } else {
+            (vendor_signal_line(first), first.link_path.clone())
+        };
+        (headline, link, changes, more)
     } else if kind == K::Assignment && count > 1 {
         let names = events
             .iter()
@@ -421,11 +478,20 @@ fn message_for(
             K::AccessReviewNotStarted => {
                 format!("Scheduled access review did not start: {title}")
             }
+            K::VendorSignalChanged => vendor_signal_line(first),
             K::AuditRequestAsked => format!("An auditor requested {title}"),
             K::AuditRequestsAdded => format!("An auditor added requests to the audit {title}"),
             K::AuditRequestAnswered => format!("Your audit request {title} was answered"),
             K::AuditRequestReturned => format!("An auditor returned the answer to {title}"),
             K::AuditCompleted => format!("The auditor completed the audit {title}"),
+            K::TrustCenterProofExpiring => {
+                let day = last_valid_day(first);
+                format!("Trust Center proof valid until {day}: {title}")
+            }
+            K::TrustCenterProofExpired => {
+                let day = last_valid_day(first);
+                format!("Trust Center proof was valid until {day}: {title}")
+            }
             K::AuditRequestMessage => {
                 format!("There is a new message on the audit request {title}")
             }

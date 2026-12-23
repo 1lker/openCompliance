@@ -11,18 +11,21 @@ import "./proof-rows.css";
  * quiet line, then the state in words with its day. The row's name opens it (`href` or `onOpen`); an `action` is the one
  * thing that would settle it, and a `menu` holds the rest. The mark repeats the state's words, so it has no name.
  */
-export function ProofRow({ tone, isTimed = false, isFile = false, title, detail, body, state, date, dateLink, href, onOpen, openHint, action, menu }: {
+export function ProofRow({ tone, isTimed = false, isFile = false, title, detail, body, state, date, withTime = false, dateLink, href, onOpen, openHint, action, menu }: {
   tone: GroupTone;
   /** A day has passed or is near: a clock takes the place of the mark. */
   isTimed?: boolean;
   /** A file that has no state of its own: a document takes the place of the mark. */
   isFile?: boolean;
-  title: string;
+  /** The row's name; a run is named by its time, as a `DateText`. */
+  title: ReactNode;
   detail?: ReactNode;
   /** What belongs to the row and can be pressed on its own, such as its file. */
   body?: ReactNode;
   state?: ReactNode;
   date?: string | null;
+  /** The time of day stands beside the day, where a source is read more than once a day. */
+  withTime?: boolean;
   /** Where the day itself goes, when that is not where the row goes: the check behind a test's result. */
   dateLink?: { href: string; label: string };
   href?: string;
@@ -47,8 +50,8 @@ export function ProofRow({ tone, isTimed = false, isFile = false, title, detail,
       <span className="oc-proof-state">
         {state && <span className="oc-proof-word">{state}</span>}
         {date && <>{" "}{dateLink
-          ? <a className="oc-proof-date" href={dateLink.href} title={dateLink.label} aria-describedby={titleId}><DateText value={date} /><VisuallyHidden>{` · ${dateLink.label}`}</VisuallyHidden></a>
-          : <DateText value={date} />}</>}
+          ? <a className="oc-proof-date" href={dateLink.href} title={dateLink.label} aria-describedby={titleId}><DateText value={date} withTime={withTime} /><VisuallyHidden>{` · ${dateLink.label}`}</VisuallyHidden></a>
+          : <DateText value={date} withTime={withTime} />}</>}
       </span>
       <span className="oc-proof-end">
         {action && <Button size="sm" variant="secondary" label={action.label} aria-describedby={titleId}

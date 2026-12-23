@@ -101,7 +101,7 @@ fn management_reviews() -> String {
         "SELECT review.id::text AS id, NULL::text AS parent_id, latest.revision AS revision,
                 NULL::text AS check_id, NULL::text AS evidence_revision_digest,
                 latest.title AS title, NULL::text AS detail,
-                latest.review_date AS due_on, NULL::date AS waiting_since,
+                latest.review_date AS due_on, NULL::timestamptz AS waiting_since,
                 NULL::text AS owner_member_id, NULL::boolean AS owner_active,
                 FALSE AS can_move_due_date
          FROM management_reviews review
@@ -116,7 +116,7 @@ fn management_reviews() -> String {
          SELECT 'cadence'::text AS id, NULL::text AS parent_id, NULL::int AS revision,
                 NULL::text AS check_id, NULL::text AS evidence_revision_digest,
                 'Scheduled management review'::text AS title, NULL::text AS detail,
-                effective.due_on AS due_on, NULL::date AS waiting_since,
+                effective.due_on AS due_on, NULL::timestamptz AS waiting_since,
                 NULL::text AS owner_member_id, NULL::boolean AS owner_active,
                 FALSE AS can_move_due_date
          FROM program_governance_cadences cadence
@@ -140,7 +140,7 @@ fn internal_audits() -> String {
         "SELECT audit.id::text AS id, NULL::text AS parent_id, latest.revision AS revision,
                 NULL::text AS check_id, NULL::text AS evidence_revision_digest,
                 latest.title AS title, NULL::text AS detail,
-                latest.planned_date AS due_on, NULL::date AS waiting_since,
+                latest.planned_date AS due_on, NULL::timestamptz AS waiting_since,
                 NULL::text AS owner_member_id, NULL::boolean AS owner_active,
                 FALSE AS can_move_due_date
          FROM internal_audits audit
@@ -155,7 +155,7 @@ fn internal_audits() -> String {
          SELECT 'cadence'::text AS id, NULL::text AS parent_id, NULL::int AS revision,
                 NULL::text AS check_id, NULL::text AS evidence_revision_digest,
                 'Scheduled internal audit'::text AS title, NULL::text AS detail,
-                effective.due_on AS due_on, NULL::date AS waiting_since,
+                effective.due_on AS due_on, NULL::timestamptz AS waiting_since,
                 NULL::text AS owner_member_id, NULL::boolean AS owner_active,
                 FALSE AS can_move_due_date
          FROM program_governance_cadences cadence
@@ -179,7 +179,7 @@ fn corrective_actions_where(filter: &str) -> String {
         "SELECT nc.id::text AS id, NULL::text AS parent_id, latest.revision AS revision,
                 NULL::text AS check_id, NULL::text AS evidence_revision_digest,
                 latest.title AS title, NULL::text AS detail,
-                latest.due_on AS due_on, NULL::date AS waiting_since,
+                latest.due_on AS due_on, NULL::timestamptz AS waiting_since,
                 latest.owner_member_id AS owner_member_id,
                 TRUE AS owner_active, TRUE AS can_move_due_date
          FROM nonconformities nc

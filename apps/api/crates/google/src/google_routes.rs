@@ -1067,16 +1067,26 @@ pub async fn export(
     ))
 }
 
+/// The directory's accounts for an access review: `None` when Google could not be read, an error
+/// when our own database could not.
 pub async fn review_accounts(
     config: &Config,
     pool: &sqlx::PgPool,
-) -> Option<Vec<open_compliance_connectors::ReviewIdentity>> {
+) -> Result<Option<Vec<open_compliance_connectors::ReviewIdentity>>, sqlx::Error> {
     let grant = {
-        let mut db = pool.acquire().await.ok()?;
-        grant::read(&mut db, config.workspace(), false)
-            .await
-            .ok()??
+        let mut db = pool.acquire().await?;
+        grant::read(&mut db, config.workspace(), false).await?
     };
+    Ok(match grant {
+        Some(grant) => granted_accounts(config, grant).await,
+        None => None,
+    })
+}
+
+async fn granted_accounts(
+    config: &Config,
+    grant: grant::StoredGrant,
+) -> Option<Vec<open_compliance_connectors::ReviewIdentity>> {
     let token = grant.token(config.seal()?, config.workspace())?;
     let (client, secret) = config.client();
     let (access, _) = client.refresh(&token, secret).await.ok()?;

@@ -141,7 +141,7 @@ Use HTTPS on both sites. Under **Settings → Workspace → Embedded access**, a
 3. Have the backend [issue and redeem the link](api.md#embedded-sign-in). Derive the workspace credential, parent origin and existing member from the customer session. Disable request and response body logging for both calls.
 4. The frame proves possession of the HttpOnly browser cookie and opens Home. No incoming message is needed. Browsers that block the partitioned cookie cannot complete sign-in. For WebKit with cross-site cookies blocked, serve the platform and installation on distinct HTTPS origins under the same site. Keep ordinary sign-in outside the frame.
 
-The embedded view shows the workspace screen alone. It leaves out the sidebar, the page header and its actions, the command menu, Settings, the account menu with sign-out and role switching, and first-run setup. Links inside the frame stay in the frame. Links to Settings are not shown.
+The embedded view shows the workspace screen alone. It leaves out the sidebar, the page header and its actions, the command menu, Settings, the account menu with sign-out and role switching, and first-run setup. One evidence check opened on its own keeps its header: its name, result, way back and actions. Links inside the frame stay in the frame. Links to Settings are not shown.
 
 On each screen change the frame posts `{ type: "embed-navigation", path }` to the registered parent origin. `path` is the screen's path only, without the query string or fragment. Accept it under the same `event.source` and `event.origin` checks as the challenge, and use it to keep your own address bar or breadcrumb in step. The frame accepts no incoming messages.
 
@@ -182,7 +182,7 @@ Use the [subscription API](api.md#webhook-subscriptions) to list, update or remo
 These features are for `multi` mode.
 
 - [#1337](https://github.com/1lker/openCompliance/issues/1337) Provision, suspend, resume and delete workspaces through the [platform API](api.md#platform-api).
-- [#1401](https://github.com/1lker/openCompliance/issues/1401) Planned export of one workspace to operator-controlled storage. No workspace export is available yet.
+- [#1401](https://github.com/1lker/openCompliance/issues/1401) Planned export of one workspace to operator-controlled storage. The [platform API](api.md#platform-api) accepts the request, but no file is produced yet.
 - [#1338](https://github.com/1lker/openCompliance/issues/1338) Configure all server-bound connector settings per workspace.
 - [#1339](https://github.com/1lker/openCompliance/issues/1339) Set per-workspace rate limits and read usage counts.
 

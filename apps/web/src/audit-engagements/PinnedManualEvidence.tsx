@@ -11,6 +11,7 @@ import { ContentStack, ListRow, PageFailure, Rows } from "../ui/layout";
 import { Region } from "../ui/Region";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DispositionText } from "../ui/status/DispositionText";
+import { reachesSection } from "../workspace-session/capabilities";
 import { manualSelectionKey, pinnedManualEvidenceLabel, type TargetDispositionSummary } from "./helpers";
 import ManualEvidenceMetadata from "./ManualEvidenceMetadata";
 import type { FeedbackDrawerKind } from "./ReviewerFeedbackForms";
@@ -192,7 +193,7 @@ export default function PinnedManualEvidence({
           )}
         </PinnedPages>
         {active?.result.kind === "loading" && <RegionSkeleton label={auditT("loadingPinnedManualEvidence")} rows={2} />}
-        {ready && <ManualEvidenceMetadata evidence={ready.evidence} canDownload={access.role === "operator"} />}
+        {ready && <ManualEvidenceMetadata evidence={ready.evidence} canDownload={reachesSection(access, "evidenceDocuments")} />}
         {active?.result.kind === "error" && (
           <PageFailure
             kind="load"

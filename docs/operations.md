@@ -13,7 +13,7 @@ See [Backup, restore, and upgrade](workspace-recovery.md) for backups and recove
 | `open_compliance_connector_failed_runs_total{connector="..."}` | Counter increasing, or `open_compliance_connector_last_complete_collection_timestamp_seconds` stale past your collection cadence | Connector runs are failing or completing with gaps (expired provider credentials, revoked consent, rate limits, or upstream outages). |
 | `open_compliance_due_work_queue{kind="..."}` | Sustained growth across `connector_schedules`, `notification_deliveries`, or `collection_alerts` | Background workers are falling behind or unable to drain due work. |
 | `open_compliance_notification_failures_total{channel="..."}` | Counter increasing for `email`, `webhook`, `slack`, or `teams` | Notification deliveries reached permanent failure (check SMTP credentials/TLS, Slack/Teams webhook URL, or custom webhook URL and signing secret). |
-| `open_compliance_db_pool_connections` | `state="active"` approaching `open_compliance_db_pool_max_connections` (or `state="idle"` sustained at `0`) | Database pool saturation; requests wait up to the pool acquire timeout before failing. |
+| `open_compliance_db_pool_connections` | `state="active"` approaching `open_compliance_db_pool_max_connections` (or `state="idle"` sustained at `0`) | Database pool saturation: a request that waits about 8 seconds answers `503 server_busy`. Connections still being opened count as active. If PostgreSQL logs `too many clients already`, lower `OPEN_COMPLIANCE_DATABASE_MAX_CONNECTIONS`; otherwise raise it if the database allows it ([Database connections](self-hosting.md#database-connections)). |
 | `open_compliance_evidence_store_bytes` | Approaching available volume capacity | The private evidence store volume is filling up. Pair with `OPEN_COMPLIANCE_PREFLIGHT_MIN_FREE_MEBIBYTES` in `check-deployment --live`. |
 | Sign-in throttling (`sign_in_throttled` Activity events / HTTP `429` on `POST /api/session`) | Repeated throttle bursts from one source or targeting one member | Possible access-code brute-force attempt or misconfigured proxy allowlist (`OPEN_COMPLIANCE_TRUSTED_PROXY_IPS`). |
 | OIDC policy invalidations (`oidc_policy_invalidated` Activity events) | Unexpected event outside a planned authentication change | Sign-in policy changed and existing preview or prior-generation OIDC sessions were invalidated. |
@@ -89,6 +89,15 @@ Before an update applies new migrations, the app copies its database on the same
 | Setting | Default | Description |
 | --- | --- | --- |
 | `OPEN_COMPLIANCE_COPY_BEFORE_MIGRATIONS` | `on` | `off` skips the copy. Set it to `off` when more than one server uses the database, because the copy needs the database to itself. Invalid values stop startup. |
+
+## Vendor signal reads
+
+The server contacts the domains of the vendors in the register, and a public breach catalogue, on its own. [Vendors' public signals](self-hosting.md#vendors-public-signals) lists what is contacted and what is sent.
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `OPEN_COMPLIANCE_VENDOR_SIGNAL_READS` | `daily` | How often each domain is read: `daily`, `weekly`, or `off` for a server on a closed network. Invalid values stop startup. |
+| `OPEN_COMPLIANCE_VENDOR_BREACH_NOTICES` | `on` | `off` never asks the breach catalogue. Invalid values stop startup. |
 
 ## Sign-in throttling
 

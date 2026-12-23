@@ -6,8 +6,9 @@ use chrono::{DateTime, Duration, Utc};
 
 use super::types::{
     AccessJudgedInputs, AccessParameters, Actor, ApprovalAssignment, Assessment, AssignmentChange,
-    AttachmentsFetch, HistoryFetch, Inputs, JudgedInputs, ObservedTicket, Outcome, Parameters,
-    ReplayError, SourceError, StateTransition, TicketResult, TicketStanding, coverage_reason,
+    AttachmentsFetch, HistoryFetch, Inputs, JudgedInputs, LinkedPullRequest, ObservedTicket,
+    Outcome, Parameters, ReplayError, SourceError, StateTransition, TicketResult, TicketStanding,
+    coverage_reason,
 };
 use crate::{
     connector_contract::{Coverage, CoverageReason, settle},
@@ -86,8 +87,9 @@ const LINEAR_ASSIGNEE_WORKFLOW_COPY: WorkflowCopy = WorkflowCopy {
     ..LINEAR_WORKFLOW_COPY
 };
 
-/// Walk backwards from the listing. Each change must end where the next one starts.
-/// Ties cannot establish whether the approval preceded or followed a reassignment.
+/// Walk backwards from the listing. Each change must end where the next one starts: one Linear entry
+/// can hold a state change and an assignment, so a gap may hide the entry that recorded the
+/// implementation.
 fn verified_assignments<'a>(
     ticket: &'a ObservedTicket,
     approved: &BTreeSet<String>,
@@ -129,10 +131,7 @@ fn verified_assignments<'a>(
         if transition.to_state.as_deref().is_some_and(|state| {
             let state = normalize_token(state);
             approved.contains(&state) || implemented.contains(&state)
-        }) && (changes
-            .binary_search_by_key(&transition.created_at, |change| change.created_at)
-            .is_ok()
-            || transition.created_at > observed_at
+        }) && (transition.created_at > observed_at
             || ticket
                 .created_at
                 .is_some_and(|created| transition.created_at < created))
@@ -141,6 +140,24 @@ fn verified_assignments<'a>(
         }
     }
     Ok(changes)
+}
+
+/// Whether an approval or implementation has the timestamp of a reassignment. Nothing then says who
+/// held the issue at that moment, but no entry is missing.
+fn has_assignment_tie(
+    transitions: &[StateTransition],
+    changes: &[AssignmentChange],
+    approved: &BTreeSet<String>,
+    implemented: &BTreeSet<String>,
+) -> bool {
+    transitions.iter().any(|transition| {
+        transition.to_state.as_deref().is_some_and(|state| {
+            let state = normalize_token(state);
+            approved.contains(&state) || implemented.contains(&state)
+        }) && changes
+            .iter()
+            .any(|change| change.created_at == transition.created_at)
+    })
 }
 
 fn assignee_at<'a>(
@@ -172,6 +189,36 @@ pub(crate) fn reaches_target(
         current_state,
         target_states,
     )
+}
+
+/// The undecided result of an issue whose state or assignment history cannot be relied on.
+fn unreadable_history(
+    ticket: &ObservedTicket,
+    emergency_label_matched: Option<String>,
+    linked_pull_requests: Vec<LinkedPullRequest>,
+    error: SourceError,
+) -> TicketResult {
+    TicketResult {
+        identifier: ticket.identifier.clone(),
+        issue_id: ticket.issue_id.clone(),
+        team_key: ticket.team_key.clone(),
+        labels: ticket.labels.clone(),
+        title: ticket.title.clone(),
+        current_state: ticket.current_state.clone(),
+        requester: ticket.requester.clone(),
+        assignee: ticket.assignee.clone(),
+        approval_assignment: None,
+        implementation_assignment: None,
+        approver: None,
+        approval_at: None,
+        implemented_at: None,
+        emergency_label_matched,
+        retrospective_deadline: None,
+        transitions: Vec::new(),
+        linked_pull_requests,
+        standing: TicketStanding::UnreadableHistory,
+        reason: history_error_reason(error),
+    }
 }
 
 struct DomainSpec<'a> {
@@ -435,27 +482,12 @@ fn evaluate_domain(
                     coverage = coverage.and(true, coverage_reason(att_error));
                 }
                 counts.record_undecided()?;
-                ticket_results.push(TicketResult {
-                    identifier: ticket.identifier.clone(),
-                    issue_id: ticket.issue_id.clone(),
-                    team_key: ticket.team_key.clone(),
-                    labels: ticket.labels.clone(),
-                    title: ticket.title.clone(),
-                    current_state: ticket.current_state.clone(),
-                    requester: ticket.requester.clone(),
-                    assignee: ticket.assignee.clone(),
-                    approval_assignment: None,
-                    implementation_assignment: None,
-                    approver: None,
-                    approval_at: None,
-                    implemented_at: None,
+                ticket_results.push(unreadable_history(
+                    ticket,
                     emergency_label_matched,
-                    retrospective_deadline: None,
-                    transitions: Vec::new(),
                     linked_pull_requests,
-                    standing: TicketStanding::UnreadableHistory,
-                    reason: history_error_reason(error),
-                });
+                    error,
+                ));
                 continue;
             }
         };
@@ -542,6 +574,24 @@ fn evaluate_domain(
         else {
             continue;
         };
+
+        // Only a judged issue needs to know who held it. A tie does not matter for one that was left
+        // out above, because it is not implemented yet or was implemented before the window.
+        if has_assignment_tie(&transitions, changes, &approved_set, &target_set) {
+            let error = SourceError::PaginationGap;
+            coverage = coverage.and(true, coverage_reason(error));
+            if let Some(att_error) = attachments_error {
+                coverage = coverage.and(true, coverage_reason(att_error));
+            }
+            counts.record_undecided()?;
+            ticket_results.push(unreadable_history(
+                ticket,
+                emergency_label_matched,
+                linked_pull_requests,
+                error,
+            ));
+            continue;
+        }
 
         let creator = trimmed_actor_id(ticket.requester.as_ref());
         let current = trimmed_actor_id(ticket.assignee.as_ref());
@@ -837,12 +887,4 @@ pub fn assess(inputs: &Inputs, settings: &Settings) -> Assessment {
     )
     .map(|(assessment, _)| assessment)
     .unwrap_or_else(|_| fallback_assessment())
-}
-
-/// Evaluates access-request `inputs` under `settings`.
-pub fn assess_access(inputs: &Inputs, settings: &Settings) -> Assessment {
-    let parameters = AccessParameters::from_settings(settings);
-    evaluate_access_checked(inputs, &parameters)
-        .map(|(assessment, _)| assessment)
-        .unwrap_or_else(|_| fallback_assessment())
 }

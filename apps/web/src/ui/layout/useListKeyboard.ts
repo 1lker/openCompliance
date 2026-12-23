@@ -4,7 +4,7 @@ import { listShortcuts } from "../shortcuts";
 import { hasActiveTextSelection, INTERACTIVE_ROW_TARGET } from "./rowClick";
 
 /** A record's row in any list or register. */
-export const ROW = ".oc-rows > li, .oc-register-table table > tbody > tr";
+export const ROW = ".oc-rows > li, .oc-decision-row, .oc-register-table table > tbody > tr";
 const DIALOG = 'dialog[open], dialog.oc-panel, [role="dialog"], [role="alertdialog"]';
 const KEY_OWNER = [
   "[contenteditable]", "[aria-haspopup]", "[aria-pressed]",
@@ -17,7 +17,7 @@ const KEY_OWNER = [
 ].join(", ");
 
 const pageControls = {
-  create: '.oc-page-header [data-create-action="true"]',
+  create: '.oc-page-header [data-create-action="true"], .oc-empty-state [data-create-action="true"]',
   filter: '[data-oc-filter-slot="filter"] [aria-haspopup="listbox"], .oc-filter-overflow-trigger',
   search: '.oc-filter-bar input[type="search"], [data-oc-list-search] input',
 };
@@ -72,7 +72,7 @@ function handleListKey(event: KeyboardEvent) {
   const current = target.closest<HTMLElement>(ROW);
   // A dismissed peek restores focus to the row title. Let navigation resume there,
   // while Enter still follows the link natively.
-  const title = current && target.matches(".oc-list-row-title a[href], .oc-list-row-trigger");
+  const title = current && target.matches(".oc-list-row-title a[href], .oc-list-row-trigger, .oc-decision-title a[href]");
   if (!title && target.closest(INTERACTIVE_ROW_TARGET)) return;
   const down = action === "next";
   if (down || action === "previous") {
@@ -98,7 +98,7 @@ function handleListKey(event: KeyboardEvent) {
     target.blur();
   } else if (action === "select") {
     const checkbox = current.querySelector<HTMLInputElement>(
-      ':scope > :is(.oc-selection-cell, .oc-list-row-select) input[type="checkbox"]:enabled',
+      ':scope > :is(.oc-selection-cell, .oc-list-row-select, .oc-decision-mark) input[type="checkbox"]:enabled',
     );
     if (!checkbox) return;
     event.preventDefault();
@@ -109,7 +109,10 @@ function handleListKey(event: KeyboardEvent) {
   } else if (target === current) {
     // Leave Enter on nested controls alone. ListRow and RegisterTable already delegate row clicks.
     event.preventDefault();
-    const trigger = current.querySelector<HTMLElement>(":scope > [data-astryx-focus-owner]");
+    // A decision row opens from its name, or shows its details where the name is no link.
+    const trigger = current.querySelector<HTMLElement>(
+      ":scope > :is([data-astryx-focus-owner], .oc-decision-toggle), .oc-decision-title a[href]",
+    );
     (trigger ?? current).click();
   }
 }

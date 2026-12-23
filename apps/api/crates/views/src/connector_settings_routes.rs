@@ -510,7 +510,7 @@ pub async fn save(
     if payload.changes.is_empty() || payload.changes.len() > 16 {
         return Err(errors::invalid());
     }
-    let changes: Vec<(String, Change)> = payload
+    let mut changes: Vec<(String, Change)> = payload
         .changes
         .into_iter()
         .map(|change| {
@@ -529,6 +529,9 @@ pub async fn save(
     }
     if connection.provider == Provider::Posthog && !crate::posthog::valid_changes(&changes) {
         return Err(errors::invalid());
+    }
+    if connection.provider == Provider::Okta {
+        crate::okta_connector::use_org_address(&mut changes);
     }
     // Saved, a text that is no key would only fail at the first run, a screen and a day later.
     if connection.provider == Provider::Okta && !crate::okta_connector::valid_private_key(&changes)
@@ -650,7 +653,7 @@ pub async fn save(
             }
         }
     }
-    let configured = saved_settings::is_configured(&mut *tx, scope, connection)
+    let before = saved_settings::setup(&mut *tx, scope, connection)
         .await
         .map_err(errors::database_unavailable)?;
     let saved = saved_settings::current(&mut *tx, scope, connection)
@@ -700,7 +703,7 @@ pub async fn save(
         connection,
         &member.workspace_id,
         &member.member_id,
-        configured,
+        &before,
         removed,
     )
     .await

@@ -573,7 +573,7 @@ pub async fn read(
     request_body = ConnectRequest,
     responses(
         (status = 200, description = "GitLab connection verified using OPEN_COMPLIANCE_GITLAB_TOKEN_FILE and saved", body = GitlabConnectionStatus),
-        (status = 400, description = "Invalid GitLab URL, forbidden address, private CA PEM, scope, or unexpected credential field", body = ApiError),
+        (status = 400, description = "Invalid GitLab URL, forbidden address, private CA PEM, scope, or unexpected credential field, or a new address with the token kept from the previous one", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access required", body = ApiError),
         (status = 409, description = "Connector not configured, token file unreadable, already connected to a different GitLab base URL, disconnected mid-flight, or GitLab refused token/scope", body = ConnectConflictResponse),
@@ -635,24 +635,36 @@ pub async fn connect(
         if let Some(existing) = store::connection(&mut conn, &member.workspace_id, false)
             .await
             .map_err(errors::database_unavailable)?
-            && existing.disconnected_at.is_none()
             && existing.base_url != client.base_url()
         {
-            return Err(target_conflict_error(TargetConflict {
-                current_base_url: existing.base_url,
-                requested_base_url: client.base_url().to_owned(),
-            }));
+            let Some(disconnected_at) = existing.disconnected_at else {
+                return Err(target_conflict_error(TargetConflict {
+                    current_base_url: existing.base_url,
+                    requested_base_url: client.base_url().to_owned(),
+                }));
+            };
+            // A kept token goes only to the address it was connected to, and one changed while
+            // connected belongs to that address too: another address needs a token entered after
+            // the disconnect.
+            if !config
+                .token_replaced_since(&mut conn, disconnected_at)
+                .await
+                .map_err(errors::database_unavailable)?
+            {
+                return Err(errors::invalid_code(ErrorCode::ConnectorSecretRequired));
+            }
         }
         connector_inventory::changed_at(&mut conn, &member.workspace_id, Provider::Gitlab)
             .await
             .map_err(errors::database_unavailable)?
     };
 
-    // Read the GitLab token exclusively from the operator-managed regular secret file.
+    // The token comes from the server's settings, never from the request, and is read after the
+    // address check above, so it is never an older token than the one that check accepted.
     let token = config
-        .read_token_file()
+        .read_token()
         .await
-        .map_err(|_| errors::conflict(ErrorCode::GitlabTokenFileUnreadable))?;
+        .ok_or_else(|| errors::conflict(ErrorCode::GitlabTokenFileUnreadable))?;
 
     // External GitLab calls run under a hard deadline with no DB transaction open.
     let deadline = Instant::now() + REQUEST_TIMEOUT;
@@ -888,6 +900,7 @@ pub async fn run_now(
         RunError::RunInProgress => errors::conflict(ErrorCode::GitlabRunInProgress),
         RunError::InvalidWindow => errors::invalid_code(ErrorCode::InvalidWindow),
         RunError::Database => AppError::internal(ErrorCode::GitlabRunFailed),
+        RunError::ServerBusy => errors::server_busy_error(),
         RunError::Refused(status, code) => AppError::new(status, code),
     })?;
     Ok(Json(summary))

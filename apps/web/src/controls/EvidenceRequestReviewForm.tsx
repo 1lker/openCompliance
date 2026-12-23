@@ -10,6 +10,7 @@ import type { ApiError } from "../shared/apiError";
 import { isValidText, trimProgramText } from "../shared/decoders";
 import { TEXT_MAX } from "../shared/limits";
 import { DateField } from "../ui/DateField";
+import { PrecheckNotes, useSubmissionPrecheck } from "../evidence-documents/PrecheckNote";
 import { useServerError } from "../ui/feedback";
 import { TightStack } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
@@ -27,6 +28,7 @@ import {
 import type { EvidenceRequest, ReviewDraft } from "./evidenceRequestTransport";
 import { firstProblem } from "./formProblems";
 import ManualEvidenceDetails from "./ManualEvidenceDetails";
+import { reachesSection } from "../workspace-session/capabilities";
 import { isControlDate } from "./transport";
 
 type Decision = ReviewDraft["kind"];
@@ -51,6 +53,7 @@ export default function EvidenceRequestReviewForm({ access, request, busy, error
   const [problems, setProblems] = useState<Partial<Record<"decision" | "reason" | "assignee" | "prompt" | "dueOn", string>>>({});
   const serverError = useServerError(error, firstProblem(problems));
   const submission = request.submission;
+  const precheck = useSubmissionPrecheck(access, request);
   if (!submission) return null;
   const { evidence } = submission;
   const isSelfReview = submission.submittedByMemberId === access.memberId;
@@ -99,13 +102,18 @@ export default function EvidenceRequestReviewForm({ access, request, busy, error
           <ManualEvidenceDetails
             evidence={evidence}
             file={submission.document}
-            canDownload={access.role === "operator"}
+            canDownload={reachesSection(access, "evidenceDocuments")}
             showReceiptDetails
             hideControlRevision
           />
         </TightStack>
-        <RequestHistory request={request} canDownload={access.role === "operator"} level={3} />
+        <RequestHistory request={request} canDownload={reachesSection(access, "evidenceDocuments")} level={3} />
         </FormSection>
+        {(precheck.notes.length > 0 || precheck.isFailed) && (
+          <FormSection title={t("evidence-connectors:evidence.precheck.title")}>
+            <PrecheckNotes {...precheck} isBrief />
+          </FormSection>
+        )}
         <FormSection title={t("review")}>
         <RadioList
           label={t("decision")}
