@@ -302,6 +302,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   page had dropped it. The change counts from the server's start with the new settings, or from that complete run. A
   subscription or project that is read again counts from that run. After the update the number of failed tests can go
   down. Upgrade applies migration `0614_cloud_targets_left_behind`.
+- A restored copy waits for an administrator to confirm it before it approves Trust Center requests automatically or
+  creates workspaces from confirmed company sign-ups. The newest sign-up of each address is kept until then; on a copy
+  confirmed as a drill they expire. On a clone, invitations still to be sent again wait up to 24 hours.
 
 ## 0.2.0 (2026-12-23)
 
