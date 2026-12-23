@@ -7,20 +7,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
-- Some connector tests that passed before can now fail or read insufficient evidence at their next run, with nothing
-  changed on your side. Earlier results stay as recorded.
-  - Google Cloud and Azure firewall tests (SSH, RDP and all ports open to the internet) count `::/0`, every IPv6
-    address, as the internet by default. If you set `OPEN_COMPLIANCE_GCP_PUBLIC_SOURCE_RANGES` or
-    `OPEN_COMPLIANCE_AZURE_INTERNET_SOURCES` to the former default, it reads as the new one. Any other list stays as you
-    set it.
-  - The same tests, the Cloud SQL, DigitalOcean firewall, database and Kubernetes tests, and the Supabase network
-    test also fail when the ranges of one rule or list only together hold every address, such as `0.0.0.0/1` with
-    `128.0.0.0/1`.
-  - Confluence spaces: access given to anonymous visitors by a space role counts too. A space whose permissions or
-    roles cannot be read, or name nobody, reads insufficient evidence.
-  - Azure DevOps auditing: the two auditing tests count only entries of the last 8 days, so an old entry no longer
-    shows that auditing is on. In an organization without a recent entry they read insufficient evidence and say what
-    to check.
+- File size limits for questionnaires and imports: the cells of a questionnaire or framework workbook may hold 64 MiB of
+  text together, and the files of a staged migration archive 256 MiB, or four times its compressed size when that is
+  more. A larger file is refused. One workbook and one archive are read at a time; a request that waits
+  longer than 5 seconds is told that the server is busy.
 - When a member account of an AWS Organization lists no IAM Identity Center instance in any Region, the three Identity
   Center tests can now read "Not applicable" for it instead of insufficient evidence. That needs another connected
   account of the same organization that read the organization's instance in full in the same run. It follows AWS's
@@ -352,7 +342,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - The command menu finds every section of Settings, the pages inside an area, such as Questionnaires, access reviews by
   the system they cover, and open tasks.
 - To move the GitLab connection to another GitLab address after disconnecting, give that address its own token: remove
-  the connection and set GitLab up again. When the server's environment names the token file, write the file again.
+  the connection and set GitLab up again. When the server's environment names the token file, write a new token to the
+  file after disconnecting. A connected GitLab keeps running after the update, and the same address keeps its token.
+  If GitLab was already disconnected before the update, write a new token once the first attempt is refused.
+  Upgrade applies migration `0632_gitlab_disconnected_tokens`.
 - Dates no longer move by a day around midnight. A policy's **Effective from** is a UTC date, says so, and is saved
   exactly as shown. My work and Home show since when something waits, or when a check ran, in the reader's own time
   zone, like every other screen, and the failed checks file from My work carries the time of
@@ -378,7 +371,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   - Snyk: both tests read insufficient evidence while an active project names no target, because its repository is
     unknown.
   - Netlify: a site for which Netlify gives no `ssl_url` reads insufficient evidence.
-- A customer's security questionnaire goes back in the Excel file it came in. Upload the workbook, approve the
+- A customer's security questionnaire goes back in the Excel or Word file it came in. Upload the file, approve the
   answers, and **Download answered file** writes them into the customer's own cells, dropdowns included; everything
   else in the file stays as it was. Only approved answers are written, and never as formulas. A file with macros,
   embedded objects, data connections, links to other files or functions that fetch data is answered as before and
@@ -528,7 +521,6 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   [undo an update](docs/workspace-recovery.md#undo-an-update) now save the version in `.env`, and the steps to
   [restore a backup](docs/workspace-recovery.md#restore-a-backup) work as written for a server set up with
   `scripts/setup.sh`.
-- A customer's security questionnaire goes back in the Excel or Word file it came in. Upload the file, approve the
 - An access review reads more account lists: a CSV may separate columns with semicolons or tabs, call the account
   "Email" or "Username", and hold other columns, which are left out. A refused file says what is wrong and in which
   row, and the form offers a sample file. Your own account in a review says who decides on it.
@@ -570,6 +562,48 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - After GitHub is disconnected, its page no longer shows an earlier pass when the results cannot be read again, and
   every connector's page says that it is disconnected while its results still load. On GitLab, a project taken out
   of scope no longer keeps a test failed because its last run read its merge requests in several parts.
+- A leaver to whom no system or checklist item applies reads "Nothing to check" in Leavers, its counts and the CSV
+  export. Until now they counted as removed on time. The API has the new state `nothing_to_check`.
+- A removal of access can no longer be dated before the person's known first day, and the form points out a leaving
+  day before it. A person's own page can mark them as left and undo a departure.
+- Home, My work and the setup checklist answer faster in a workspace with many test results. Home reads only what its
+  test counts need instead of the whole list of tests, and My work reads the details of a row only for the rows it
+  shows.
+- Erasing a former member, for a privacy request or when a retention period ends, also clears the name, email and
+  department in their **People** entry. The entry stays under the member ID, because policy rounds and trainings refer
+  to it, and the next read of an HR system or directory does not fill it again. The update finishes earlier erasures:
+  migration `0630_erased_members_in_people` clears the entries of members whose details were erased before, which cannot
+  be undone. It leaves alone anyone who works here again, an entry that the last read of an HR system or directory still
+  lists as working here, and an entry under an open legal hold on people records. Such an entry keeps its details, and
+  that member cannot be erased a second time.
+  [Privacy](docs/privacy.md#erase-a-persons-details) lists what an erasure removes and what stays as evidence.
+- When two people add the same HIPAA threat to the risk register, the first linked risk stays linked, and the second
+  person is told. Linking another risk to that threat through `/api` answers 409 `threat_already_linked`.
+- An encrypted PDF, such as a report its auditor locked against changes, can be shared on request in the Trust Center.
+  It cannot carry the line that names its requester, so the app asks before it shares the file as uploaded. The
+  document and its access requests say so. Upgrade applies migration `0631_trust_document_unstamped`.
+- Google Cloud accepts a service account key file only with one of Google's own token addresses in it. Key files
+  downloaded from Google have one, so nothing needs to be done for them.
+- Scheduled retention runs every 10 minutes instead of every 30 seconds. It no longer looks again at every record of a
+  class on legal hold, which kept a server with a long history busy without end, and it deletes in steps of 5,000
+  records, so a first run over a long history keeps its progress when the server restarts. What is deleted, and how
+  long it is kept, does not change.
+- Approving a Trust Center access request covers the documents the manager saw. A request that changed in the meantime is
+  not approved; the page shows the current list to look at again.
+- Some connector tests that passed before can now fail or read insufficient evidence at their next run, with nothing
+  changed on your side. Earlier results stay as recorded.
+  - Google Cloud and Azure firewall tests (SSH, RDP and all ports open to the internet) count `::/0`, every IPv6
+    address, as the internet by default. If you set `OPEN_COMPLIANCE_GCP_PUBLIC_SOURCE_RANGES` or
+    `OPEN_COMPLIANCE_AZURE_INTERNET_SOURCES` to the former default, it reads as the new one. Any other list stays as you
+    set it.
+  - The same tests, the Cloud SQL, DigitalOcean firewall, database and Kubernetes tests, and the Supabase network
+    test also fail when the ranges of one rule or list only together hold every address, such as `0.0.0.0/1` with
+    `128.0.0.0/1`.
+  - Confluence spaces: access given to anonymous visitors by a space role counts too. A space whose permissions or
+    roles cannot be read, or name nobody, reads insufficient evidence.
+  - Azure DevOps auditing: the two auditing tests count only entries of the last 8 days, so an old entry no longer
+    shows that auditing is on. In an organization without a recent entry they read insufficient evidence and say what
+    to check.
 
 ## 0.2.0 (2026-12-23)
 

@@ -49094,7 +49094,7 @@
             }
           },
           "409": {
-            "description": "The newest version is completed (assessment_version_completed), or the threat is not rated applicable (threat_not_applicable)",
+            "description": "The newest version is completed (assessment_version_completed), the threat is not rated applicable (threat_not_applicable), or it already has another linked risk (threat_already_linked)",
             "content": {
               "application/json": {
                 "schema": {
@@ -66025,7 +66025,8 @@
                 "overdue",
                 "late",
                 "open",
-                "on_time"
+                "on_time",
+                "nothing_to_check"
               ]
             }
           },
@@ -66562,7 +66563,7 @@
             }
           },
           "400": {
-            "description": "Invalid item, reference, or a day in the future or before 2000 (offboarding_removal_date_invalid)",
+            "description": "Invalid item, reference, a day in the future or before 2000 (offboarding_removal_date_invalid), or a day before the person started (offboarding_removal_before_start)",
             "content": {
               "application/json": {
                 "schema": {
@@ -80227,7 +80228,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The version pinned at approval, verified against its digest; the download is recorded. A PDF carries a line naming the requester, the day and the Trust Center on every page, appended after the stored file. A HEAD request answers as a GET would and is not recorded",
+            "description": "The version pinned at approval, verified against its digest; the download is recorded. A PDF carries a line naming the requester, the day and the Trust Center on every page, appended after the stored file, unless it is encrypted and an operator accepted that it goes out as stored. A HEAD request answers as a GET would and is not recorded",
             "content": {
               "application/octet-stream": {
                 "schema": {
@@ -88491,6 +88492,67 @@
         "x-required-capability": "contribution:own_controls | test_settings:workspace | reviewer"
       }
     },
+    "/api/test-catalog/outcomes": {
+      "get": {
+        "tags": [
+          "test_catalog::routes"
+        ],
+        "operationId": "listTestOutcomes",
+        "responses": {
+          "200": {
+            "description": "The entries of /api/test-catalog with only what counts them by result: whether each runs and is followed, and the different latest results it has",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestCatalogOutcomes"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator or reviewer access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in the public demo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The catalog could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "contribution:own_controls | test_settings:workspace | reviewer"
+      }
+    },
     "/api/test-catalog/{ruleId}": {
       "get": {
         "tags": [
@@ -89972,7 +90034,7 @@
             }
           },
           "409": {
-            "description": "The request was already decided, or none of its documents is still published",
+            "description": "The request was already decided, changed since expectedRequestedAt (revision_changed), or none of its documents is still published",
             "content": {
               "application/json": {
                 "schema": {
@@ -90547,7 +90609,7 @@
             }
           },
           "422": {
-            "description": "A PDF shared on request cannot carry the line each download stamps with its requester: it is encrypted (pdf_encrypted), cannot be read (pdf_unreadable), or it or its stamped copy is past the evidence store's object limit (pdf_too_large)",
+            "description": "A PDF shared on request cannot carry the line each download stamps with its requester: it is encrypted (pdf_encrypted, unless allowUnstamped accepts that), cannot be read (pdf_unreadable), or it or its stamped copy is past the evidence store's object limit (pdf_too_large)",
             "content": {
               "application/json": {
                 "schema": {
@@ -90669,7 +90731,7 @@
             }
           },
           "422": {
-            "description": "A PDF shared on request cannot carry the line each download stamps with its requester: it is encrypted (pdf_encrypted), cannot be read (pdf_unreadable), or it or its stamped copy is past the evidence store's object limit (pdf_too_large)",
+            "description": "A PDF shared on request cannot carry the line each download stamps with its requester: it is encrypted (pdf_encrypted, unless allowUnstamped accepts that), cannot be read (pdf_unreadable), or it or its stamped copy is past the evidence store's object limit (pdf_too_large)",
             "content": {
               "application/json": {
                 "schema": {
@@ -106110,6 +106172,7 @@
           "title",
           "documentVersion",
           "published",
+          "unstamped",
           "downloadCount",
           "lastDownloadedAt"
         ],
@@ -106143,6 +106206,10 @@
           },
           "title": {
             "type": "string"
+          },
+          "unstamped": {
+            "type": "boolean",
+            "description": "Whether the grant's downloads do not name the requester, because the PDF is encrypted and is\nsent as stored; before a decision, whether they would not."
           }
         }
       },
@@ -108201,6 +108268,13 @@
             ],
             "description": "What visitors read about the frameworks a withdrawn Trust Center document proved: still compliant (`keep`),\n`in_progress`, or the name only (`unset`). Absent when it proved none."
           },
+          "trustCenterUnstamped": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "True when the member accepted that an encrypted PDF shared on request is downloaded as uploaded, without the\nline that names its requester. Absent otherwise."
+          },
           "typedName": {
             "type": [
               "string",
@@ -109520,9 +109594,17 @@
             "description": "The empty paragraph below a question written as text in a Word document, or a new one.",
             "required": [
               "question",
+              "heading",
               "kind"
             ],
             "properties": {
+              "heading": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The heading the question stands under. Places stored before it was read have none."
+              },
               "kind": {
                 "type": "string",
                 "enum": [
@@ -110835,6 +110917,14 @@
             ],
             "format": "int32",
             "description": "Days the link stays open, 1 to 365; defaults to the Trust Center setting."
+          },
+          "expectedRequestedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "`requestedAt` of the request as it was read. When sent, a request that changed since is\nnot approved."
           },
           "memberId": {
             "type": "string"
@@ -143159,6 +143249,7 @@
           "oauth_redirect_unregistered",
           "offboarding_already_confirmed",
           "offboarding_period_invalid",
+          "offboarding_removal_before_start",
           "offboarding_removal_date_invalid",
           "offboarding_removal_days_invalid",
           "offboarding_self_confirmation",
@@ -143375,6 +143466,7 @@
           "tenant_and_client_required",
           "test_not_failing",
           "text_required",
+          "threat_already_linked",
           "threat_not_applicable",
           "ticket_already_open",
           "ticket_may_exist",
@@ -145782,7 +145874,7 @@
           "pollIntervalSeconds": {
             "type": "integer",
             "format": "int64",
-            "description": "Shared scheduler polling interval in seconds (`30`).",
+            "description": "Pause between two scheduled retention passes in seconds (`600`).",
             "minimum": 0
           },
           "protectedCheckFields": {
@@ -174637,7 +174729,7 @@
           },
           "state": {
             "$ref": "#/components/schemas/OffboardingState",
-            "description": "The worst state of its systems; on time when no system applies."
+            "description": "The worst state of its systems; nothing to check when no system applies."
           },
           "undoable": {
             "type": "boolean",
@@ -174733,7 +174825,8 @@
           "overdue",
           "late",
           "open",
-          "on_time"
+          "on_time",
+          "nothing_to_check"
         ]
       },
       "OffboardingSummary": {
@@ -174744,7 +174837,8 @@
           "overdue",
           "late",
           "open",
-          "onTime"
+          "onTime",
+          "nothingToCheck"
         ],
         "properties": {
           "late": {
@@ -174754,6 +174848,11 @@
           "leavers": {
             "type": "integer",
             "format": "int64"
+          },
+          "nothingToCheck": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Leavers no system or task applies to."
           },
           "onTime": {
             "type": "integer",
@@ -181359,6 +181458,7 @@
           "provider",
           "account",
           "role",
+          "groups",
           "state",
           "removedOn",
           "changedOn",
@@ -181382,6 +181482,16 @@
             "format": "date",
             "description": "The day a requested change was made in the system."
           },
+          "groups": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The roles a connected system gives the account; null when it stated none."
+          },
           "provider": {
             "type": [
               "string",
@@ -181404,7 +181514,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "The role a pasted list or the workspace gives the account."
           },
           "source": {
             "$ref": "#/components/schemas/AccessReviewSource"
@@ -181527,6 +181638,7 @@
         "required": [
           "access",
           "person",
+          "directoryPerson",
           "newHireId",
           "policies",
           "trainings",
@@ -181543,6 +181655,10 @@
             "items": {
               "$ref": "#/components/schemas/PersonAccount"
             }
+          },
+          "directoryPerson": {
+            "$ref": "#/components/schemas/PolicyDirectoryPerson",
+            "description": "The person as the directory lists them, with the app membership that marking them as left can\nclose and that undoing their departure opens again."
           },
           "newHireId": {
             "type": [
@@ -183632,6 +183748,7 @@
           "department",
           "active",
           "joinedOn",
+          "firstDay",
           "leftOn",
           "leftAt",
           "appMembership",
@@ -183715,6 +183832,14 @@
               "string",
               "null"
             ]
+          },
+          "firstDay": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The person's first day where one is known. `joinedOn` falls back to the day they were added."
           },
           "groups": {
             "type": "array",
@@ -190161,6 +190286,10 @@
           "access": {
             "$ref": "#/components/schemas/TrustCenterDocumentAccess",
             "description": "Who may download it; defaults to anyone."
+          },
+          "allowUnstamped": {
+            "type": "boolean",
+            "description": "Accepts that a PDF shared on request is downloaded as stored, without the line that names\nits requester, when it is encrypted and cannot carry one. Any other PDF is still stamped."
           },
           "confirmNonPublicDisclosure": {
             "type": "boolean",
@@ -214429,6 +214558,25 @@
           }
         }
       },
+      "TestCatalogOutcomes": {
+        "type": "object",
+        "description": "What a count of the tests by result needs of the catalog: every entry in its order, without the\nplaces it read.",
+        "required": [
+          "entries",
+          "access"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TestOutcomes"
+            }
+          }
+        }
+      },
       "TestDetachedControl": {
         "type": "object",
         "description": "A control the workspace adopted from a starter entry that names the rule, whose current\nrevision no longer names it.",
@@ -214475,6 +214623,55 @@
           },
           "title": {
             "type": "string"
+          }
+        }
+      },
+      "TestOutcome": {
+        "type": "object",
+        "description": "The places a test read whose latest results are the same, as one.",
+        "required": [
+          "result",
+          "checkedAt"
+        ],
+        "properties": {
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the oldest of them was checked."
+          },
+          "lapsed": {
+            "type": "boolean",
+            "description": "Present and true when the results no longer count, as in the catalog's `lapsed`."
+          },
+          "result": {
+            "$ref": "#/components/schemas/CheckStatus"
+          },
+          "unread": {
+            "type": "boolean",
+            "description": "Present and true when no run has read the places yet, so `checkedAt` is not when one did."
+          }
+        }
+      },
+      "TestOutcomes": {
+        "type": "object",
+        "required": [
+          "state",
+          "needed",
+          "scopes"
+        ],
+        "properties": {
+          "needed": {
+            "type": "boolean",
+            "description": "Whether the workspace follows the test's results, as in the catalog's `needed`."
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TestOutcome"
+            }
+          },
+          "state": {
+            "$ref": "#/components/schemas/TestRuleState"
           }
         }
       },
@@ -218985,6 +219182,7 @@
           "access",
           "validUntil",
           "expired",
+          "unstamped",
           "downloadCount",
           "status",
           "publishedAt",
@@ -219050,6 +219248,10 @@
           },
           "status": {
             "$ref": "#/components/schemas/TrustCenterDocumentStatus"
+          },
+          "unstamped": {
+            "type": "boolean",
+            "description": "Whether it is shared on request as stored: it is an encrypted PDF, so its downloads do not\nname their requester, and an operator accepted that."
           },
           "updatedAt": {
             "type": [
@@ -221063,6 +221265,10 @@
                 "type": "null"
               }
             ]
+          },
+          "allowUnstamped": {
+            "type": "boolean",
+            "description": "Accepts that a PDF this update shares on request is downloaded as stored, without the line\nthat names its requester, when it is encrypted and cannot carry one."
           },
           "confirmNonPublicDisclosure": {
             "type": "boolean",
@@ -227182,7 +227388,7 @@
     "maxRecordIdLen": 256,
     "minRetentionDays": 1,
     "pageSize": 30,
-    "pollIntervalSeconds": 30,
+    "pollIntervalSeconds": 600,
     "protectedCheckFields": [
       "id",
       "status",

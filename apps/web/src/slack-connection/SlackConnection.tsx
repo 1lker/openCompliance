@@ -25,6 +25,7 @@ import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { leaveSite } from "../ui/overlay/useHoldBack";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { type CheckResult } from "../ui/status/CheckResultBadge";
@@ -346,8 +347,9 @@ export default function SlackConnection({ access, installError, onInstallErrorSh
     }
     void act("connect", async () => {
       const started = await startSlackInstall(schedule);
-      if (started.authorizationUrl) {
-        window.location.assign(started.authorizationUrl);
+      const { authorizationUrl } = started;
+      if (authorizationUrl) {
+        leaveSite(() => window.location.assign(authorizationUrl));
         return;
       }
       setDrawer(null);
