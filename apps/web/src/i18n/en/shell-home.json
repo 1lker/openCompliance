@@ -22,7 +22,8 @@
     "savedValue": "Saved now",
     "yourValue": "Yours",
     "inField": "Your choice in the field below",
-    "lastChangedBy": "Last changed by"
+    "lastChangedBy": "Last changed by",
+    "decideAgain": "This changed after you opened it. Nothing was recorded. Close this to read the newer version, then decide again."
   },
   "nav": {
     "operator": "Operator",

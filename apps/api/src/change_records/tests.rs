@@ -53,6 +53,13 @@ impl Answer {
     }
 }
 
+/// The version of a change a member reads before deciding on it.
+async fn updated_at(app: &Router, cookie: &str, change_id: &str) -> Value {
+    let path = format!("{CHANGES}/{change_id}");
+    let read = send(app, Method::GET, &path, Auth::Session(cookie), None).await;
+    read.body["change"]["updatedAt"].clone()
+}
+
 #[derive(Clone, Copy)]
 enum Auth<'a> {
     None,
@@ -703,7 +710,7 @@ async fn participant_can_request_and_submit_but_cannot_approve_implement_import_
         Method::POST,
         &format!("{part_change}/approve"),
         Auth::Session(&approver),
-        Some(json!({ "requestId": "approve-part" })),
+        Some(json!({ "expectedUpdatedAt": updated_at(&app, &approver, &part_id).await, "requestId": "approve-part" })),
     )
     .await;
     assert_eq!(approved.status, StatusCode::OK, "{}", approved.text);
@@ -1016,7 +1023,7 @@ async fn reviewer_sees_only_sampled_changes_tester_refused_and_cross_workspace_i
         Method::POST,
         &format!("{CHANGES}/{c1_id}/approve"),
         Auth::Session(&op2),
-        Some(json!({ "requestId": "cross-app" })),
+        Some(json!({ "expectedUpdatedAt": "2026-12-01T00:00:00Z", "requestId": "cross-app" })),
     )
     .await;
     let missing_approve = send(
@@ -1024,7 +1031,7 @@ async fn reviewer_sees_only_sampled_changes_tester_refused_and_cross_workspace_i
         Method::POST,
         &format!("{CHANGES}/9007199254740991/approve"),
         Auth::Session(&op2),
-        Some(json!({ "requestId": "missing-app" })),
+        Some(json!({ "expectedUpdatedAt": "2026-12-01T00:00:00Z", "requestId": "missing-app" })),
     )
     .await;
     assert_eq!(cross_approve.status, StatusCode::NOT_FOUND);
@@ -1280,7 +1287,10 @@ async fn automation_api_token_records_changes_idempotently_and_enforces_scope_an
         (&emergency, "reject", "self_rejection_not_allowed"),
     ] {
         let id = change.body["change"]["id"].as_str().unwrap();
-        let mut input = json!({"requestId":format!("self-{action}-{id}")});
+        let mut input = json!({
+            "requestId": format!("self-{action}-{id}"),
+            "expectedUpdatedAt": change.body["change"]["updatedAt"],
+        });
         if action == "reject" {
             input["reason"] = json!("Review required");
         }
@@ -1346,7 +1356,7 @@ async fn automation_api_token_records_changes_idempotently_and_enforces_scope_an
         Method::POST,
         &format!("{CHANGES}/{pending_id}/reject"),
         Auth::Session(&pure_admin),
-        Some(json!({"requestId":"independent-reject","reason":"Needs review"})),
+        Some(json!({ "expectedUpdatedAt": updated_at(&app, &pure_admin, pending_id).await, "requestId":"independent-reject","reason":"Needs review"})),
     )
     .await;
     assert_eq!(rejected.status, StatusCode::OK, "{}", rejected.text);
@@ -1522,7 +1532,7 @@ async fn put_refuses_in_place_edits_once_approved_implemented_closed_or_rejected
         Method::POST,
         &format!("{CHANGES}/{id_a}/approve"),
         Auth::Session(&bob),
-        Some(json!({ "requestId": "edit-guard-app-a" })),
+        Some(json!({ "expectedUpdatedAt": updated_at(&app, &bob, &id_a).await, "requestId": "edit-guard-app-a" })),
     )
     .await;
     assert_eq!(app_res.status, StatusCode::OK, "{}", app_res.text);
@@ -1682,7 +1692,7 @@ async fn put_refuses_in_place_edits_once_approved_implemented_closed_or_rejected
         Method::POST,
         &format!("{CHANGES}/{id_c}/reject"),
         Auth::Session(&bob),
-        Some(json!({ "requestId": "edit-guard-rej-c", "reason": "Insufficient rollback plan" })),
+        Some(json!({ "expectedUpdatedAt": updated_at(&app, &bob, &id_c).await, "requestId": "edit-guard-rej-c", "reason": "Insufficient rollback plan" })),
     )
     .await;
     assert_eq!(rej_c.status, StatusCode::OK, "{}", rej_c.text);
@@ -1785,7 +1795,7 @@ async fn linked_evidence_document_visibility_enforced_for_participant_and_review
         Method::POST,
         &format!("{CHANGES}/{change_id}/approve"),
         Auth::Session(&operator),
-        Some(json!({ "requestId": "vis-app" })),
+        Some(json!({ "expectedUpdatedAt": updated_at(&app, &operator, &change_id).await, "requestId": "vis-app" })),
     )
     .await;
     assert_eq!(approved.status, StatusCode::OK, "{}", approved.text);
@@ -2133,6 +2143,37 @@ async fn put_refuses_edits_while_awaiting_approval_for_requester_and_other_opera
         read_back.body["history"]
     );
 
+    // A decision that does not say which version was read, or names an older one, is refused.
+    for action in ["approve", "reject"] {
+        for (expected, status, code) in [
+            (
+                Value::Null,
+                StatusCode::BAD_REQUEST,
+                "expected_updated_at_required",
+            ),
+            (
+                json!("2026-12-01T00:00:00Z"),
+                StatusCode::CONFLICT,
+                "revision_changed",
+            ),
+        ] {
+            let mut input = json!({ "requestId": format!("stale-{action}-{code}"), "expectedUpdatedAt": expected });
+            if action == "reject" {
+                input["reason"] = json!("Read an older version");
+            }
+            let refused = send(
+                &app,
+                Method::POST,
+                &format!("{CHANGES}/{change_id}/{action}"),
+                Auth::Session(&bob),
+                Some(input),
+            )
+            .await;
+            assert_eq!(refused.status, status, "{}", refused.text);
+            assert_eq!(refused.error(), code);
+        }
+    }
+
     // Independent approval still succeeds on the unchanged record.
     let approved = send(
         &app,
@@ -2140,6 +2181,7 @@ async fn put_refuses_edits_while_awaiting_approval_for_requester_and_other_opera
         &format!("{CHANGES}/{change_id}/approve"),
         Auth::Session(&bob),
         Some(json!({
+            "expectedUpdatedAt": updated_at(&app, &bob, &change_id).await,
             "requestId": "awaiting-edit-op-approve",
             "note": "Verified certificate rollover plan.",
         })),
@@ -2215,7 +2257,7 @@ async fn put_refuses_edits_while_awaiting_approval_for_requester_and_other_opera
         Method::POST,
         &format!("{CHANGES}/{part_id}/approve"),
         Auth::Session(&bob),
-        Some(json!({ "requestId": "awaiting-edit-part-approve" })),
+        Some(json!({ "expectedUpdatedAt": updated_at(&app, &bob, &part_id).await, "requestId": "awaiting-edit-part-approve" })),
     )
     .await;
     assert_eq!(
@@ -2558,7 +2600,7 @@ async fn return_to_draft_enforces_roles_state_history_and_replay() {
         Method::POST,
         &format!("{CHANGES}/{change_id}/approve"),
         Auth::Session(&approver),
-        Some(json!({ "requestId": "rtd-approve-1" })),
+        Some(json!({ "expectedUpdatedAt": updated_at(&app, &approver, &change_id).await, "requestId": "rtd-approve-1" })),
     )
     .await;
     assert_eq!(approved.status, StatusCode::OK, "{}", approved.text);
@@ -2649,7 +2691,7 @@ async fn return_to_draft_enforces_roles_state_history_and_replay() {
         Method::POST,
         &format!("{CHANGES}/{rej_id}/reject"),
         Auth::Session(&approver),
-        Some(json!({ "requestId": "rtd-rej-1", "reason": "Incomplete rollback plan." })),
+        Some(json!({ "expectedUpdatedAt": updated_at(&app, &approver, rej_id).await, "requestId": "rtd-rej-1", "reason": "Incomplete rollback plan." })),
     )
     .await;
     assert_eq!(rejected.status, StatusCode::OK);

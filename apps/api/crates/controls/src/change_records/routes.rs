@@ -877,6 +877,9 @@ pub async fn approve(
     let change_id = parse_path_change_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
     let request_id = validate_request_id(&input.request_id)?;
+    let expected_updated_at = input
+        .expected_updated_at
+        .ok_or_else(|| invalid_code(ErrorCode::ExpectedUpdatedAtRequired))?;
     let note = optional_bounded_text(input.note.as_deref(), TEXT_MAX)?;
     let digest = sha256_digest("approve", &(change_id, &note))?;
 
@@ -891,6 +894,9 @@ pub async fn approve(
     )
     .await?
     {
+        if expected_updated_at != locked.updated_at {
+            return Err(conflict(ErrorCode::RevisionChanged));
+        }
         let next_state = match (locked.change_type, locked.state, locked.approved_at) {
             (_, ChangeState::AwaitingApproval, None) => ChangeState::Approved,
             (ChangeType::Emergency, ChangeState::Implemented, None) => ChangeState::Implemented,
@@ -979,6 +985,9 @@ pub async fn reject(
     let change_id = parse_path_change_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
     let request_id = validate_request_id(&input.request_id)?;
+    let expected_updated_at = input
+        .expected_updated_at
+        .ok_or_else(|| invalid_code(ErrorCode::ExpectedUpdatedAtRequired))?;
     let reason =
         text(&input.reason, TEXT_MAX).map_err(|_| invalid_code(ErrorCode::ReasonRequired))?;
     let digest = sha256_digest("reject", &(change_id, &reason))?;
@@ -994,6 +1003,9 @@ pub async fn reject(
     )
     .await?
     {
+        if expected_updated_at != locked.updated_at {
+            return Err(conflict(ErrorCode::RevisionChanged));
+        }
         let is_unapproved_implemented_emergency = locked.change_type == ChangeType::Emergency
             && locked.state == ChangeState::Implemented
             && locked.approved_at.is_none();

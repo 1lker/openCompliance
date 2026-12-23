@@ -8,7 +8,7 @@ type Revision = components["schemas"]["PolicyRevision"];
 type Policy = components["schemas"]["PolicySummary"];
 const actor = { workspaceId: "northwind", memberId: "marcus-lee", role: "operator" } satisfies WorkspaceAccess;
 const inForce: Revision = {
-  policyId: "49", revision: 1, title: "Deployment access policy", state: "in_force", change: null,
+  policyId: "49", revision: 1, title: "Deployment access policy", draftEdits: 0, state: "in_force", change: null,
   content: "Purpose.\n\nAccess is reviewed yearly.\n\nOwners approve access.",
   createdAt: "2026-11-02T08:31:12Z", createdByMemberId: "priya-shah", createdBy: person("priya-shah", "Priya Shah"),
   submission: { submittedAt: "2026-11-02T08:35:00Z", submittedByMemberId: "priya-shah", submittedBy: person("priya-shah", "Priya Shah") },
@@ -187,7 +187,7 @@ test("approving another author's revision skips self-approval confirmation and D
   await submit.press("Enter");
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
   await expect.poll(() => reviews.length).toBe(1);
-  expect(reviews[0]).toMatchObject({ decision: "approved", singleOperator: false, effectiveFrom: "2027-01-04", nextReviewOn: null });
+  expect(reviews[0]).toMatchObject({ expectedDraftEdits: 0, decision: "approved", singleOperator: false, effectiveFrom: "2027-01-04", nextReviewOn: null });
 });
 
 test("a new policy drawer explains disabled Save draft, restores focus on cancel, and confirms save with one toast", async ({ page }) => {

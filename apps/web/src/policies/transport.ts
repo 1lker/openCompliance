@@ -185,11 +185,12 @@ function receiptPeople<K extends string>(value: Record<string, unknown>, fields:
 function decodeRevision(value: unknown, expectedId?: string): PolicyRevision {
   const raw = record(value);
   const {
-    policyId, revision, title, content, createdAt, createdByMemberId, editedByMemberIds, state, change, submission, review, publication,
+    policyId, revision, title, content, createdAt, createdByMemberId, editedByMemberIds, draftEdits, state, change, submission, review, publication,
   } = raw;
   const people = receiptPeople(raw, { createdBy: "createdByMemberId" });
   if (!isProgramRecordId(policyId) || (expectedId !== undefined && policyId !== expectedId) || !isRevisionNumber(revision)
     || !validTitle(title) || !validContent(content) || !isTimestamp(createdAt) || !isRecordActorId(createdByMemberId)
+    || !isNonNegativeSafeInteger(draftEdits)
     || !knownState(state)) throw new ControlScopeError();
   if (editedByMemberIds !== undefined && (!Array.isArray(editedByMemberIds) || !editedByMemberIds.every(isRecordActorId))) {
     throw new ControlScopeError();
@@ -245,6 +246,7 @@ function decodeRevision(value: unknown, expectedId?: string): PolicyRevision {
     createdByMemberId,
     ...(participants ? { participants: participants as PolicyRevision["participants"] } : {}),
     ...(editedByMemberIds !== undefined ? { editedByMemberIds: editedByMemberIds as string[] } : {}),
+    draftEdits,
     state,
     change: changeReceipt,
     submission: submissionReceipt,
@@ -259,6 +261,7 @@ function sameDraft(left: PolicyDraft, right: PolicyDraft) {
 
 function sameRevision(left: PolicyRevision, right: PolicyRevision) {
   return left.policyId === right.policyId && left.revision === right.revision && sameDraft(left, right)
+    && left.draftEdits === right.draftEdits
     && left.createdAt === right.createdAt && left.createdByMemberId === right.createdByMemberId;
 }
 
@@ -475,7 +478,7 @@ export async function writePolicy(access: WorkspaceAccess, write: PolicyWrite, r
       break;
     case "review":
       endpoint = `${path}/${write.base.revision}/review`;
-      body = { ...actor, ...write.review };
+      body = { ...actor, ...write.review, expectedDraftEdits: write.base.draftEdits };
       break;
     case "publish":
       endpoint = `${path}/${write.base.revision}/publish`;
