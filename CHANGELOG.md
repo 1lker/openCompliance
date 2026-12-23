@@ -26,6 +26,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   action leaves its owner's queue once they report it completed, because only someone else may verify it.
 - A message on an audit request that is sent twice, for example after a lost connection, is stored once.
   The same goes for an audit request itself when the same person sends it again within two minutes.
+- Scheduled retention runs every 10 minutes instead of every 30 seconds. It no longer looks again at every record of a
+  class on legal hold, which kept a server with a long history busy without end, and it deletes in steps of 5,000
+  records, so a first run over a long history keeps its progress when the server restarts. What is deleted, and how
+  long it is kept, does not change.
 - Trouble in one workspace no longer keeps a server's other workspaces waiting for policy rounds,
   overdue access review notices or notices about expiring Trust Center proof.
 - The exported document of an ISMS register says when a later approval replaced the one it shows, or when
