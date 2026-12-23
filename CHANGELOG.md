@@ -341,7 +341,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   the connection and set GitLab up again. When the server's environment names the token file, write a new token to the
   file after disconnecting. A connected GitLab keeps running after the update, and the same address keeps its token.
   If GitLab was already disconnected before the update, write a new token once the first attempt is refused.
-  Upgrade applies migration `0696_gitlab_disconnected_tokens`.
+  Upgrade applies migration `0632_gitlab_disconnected_tokens`.
 - Dates no longer move by a day around midnight. A policy's **Effective from** is a UTC date, says so, and is saved
   exactly as shown. My work and Home show since when something waits, or when a check ran, in the reader's own time
   zone, like every other screen, and the failed checks file from My work carries the time of
