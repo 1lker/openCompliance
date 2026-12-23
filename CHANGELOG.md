@@ -60,6 +60,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   the page no longer says that they were invited.
 - Guide links in the app open the documentation on secoa.ai. The connector setup steps, the notice about a missing
   encryption secret and the notice about a local address now also link the same guide on GitHub, as the others do.
+- All CSV exports write their rows the same way, with every cell as text or a plain number. In some of them the
+  quotation marks around a cell and the way a negative number is written differ slightly from before.
+- The self-hosting guide says to keep a proxy in front of the app and not to publish the app's own port.
 
 ## 0.3.0 (2026-12-24)
 

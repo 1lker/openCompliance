@@ -12,6 +12,7 @@ pub mod capabilities;
 pub mod config;
 pub mod connection_wait;
 pub mod connector_response_limit;
+pub mod csv_export;
 pub mod document_access;
 pub mod error_codes;
 pub mod errors;
