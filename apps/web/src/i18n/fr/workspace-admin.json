@@ -207,7 +207,7 @@
     "name": "Votre nom",
     "required": "Entrez votre nom.",
     "email": "E-mail professionnel",
-    "emailHelp": "Il est nécessaire pour définir un mot de passe et recevoir des e-mails.",
+    "emailHelp": "Sert à la connexion et aux e-mails.",
     "emailRequired": "Saisissez votre e-mail professionnel.",
     "create": "Créer un administrateur",
     "commands": "Retrouvez-le avec <logs/> ou générez-en un autre avec <create/>.",

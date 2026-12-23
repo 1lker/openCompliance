@@ -25,7 +25,7 @@ export function SetPasswordNotice({ access }: { access: WorkspaceAccess }) {
       status="warning"
       title={t("account.setPasswordNotice")}
       description={t("account.setPasswordNoticeDetail")}
-      action={<Button label={t("account.setPassword")} variant="secondary" href={workspaceHref("settings")} />}
+      action={<Button label={t("account.setPassword")} variant="secondary" href={workspaceHref("settings", { section: "account" })} />}
     />
   );
 }

@@ -207,7 +207,7 @@
     "name": "Your name",
     "required": "Enter your name.",
     "email": "Work email",
-    "emailHelp": "You need it to set a password and to get emails.",
+    "emailHelp": "Used for signing in and for emails.",
     "emailRequired": "Enter your work email.",
     "create": "Create administrator",
     "commands": "Find it with <logs/>, or print a new one with <create/>.",

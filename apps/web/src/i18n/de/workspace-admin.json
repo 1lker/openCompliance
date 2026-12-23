@@ -207,7 +207,7 @@
     "name": "Ihr Name",
     "required": "Geben Sie Ihren Namen ein.",
     "email": "Geschäftliche E-Mail-Adresse",
-    "emailHelp": "Sie brauchen sie, um ein Passwort festzulegen und E-Mails zu erhalten.",
+    "emailHelp": "Wird für die Anmeldung und für E-Mails verwendet.",
     "emailRequired": "Geben Sie Ihre geschäftliche E-Mail-Adresse ein.",
     "create": "Administrator anlegen",
     "commands": "Finden Sie den Link mit <logs/> oder geben Sie mit <create/> einen neuen aus.",

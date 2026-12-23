@@ -315,6 +315,12 @@ function stageState(stage: SetupStage): SetupStageState {
 
 type StageGroup = { stage: SetupStage; rows: RoadmapStep[] };
 
+/** Once some requirements have a control, the last few give way to the scope and the applicability statement. */
+function leadOrder({ key, state }: RoadmapStep): number {
+  if (key === "company_profile") return -1;
+  return key === "requirements_mapped" && state === "in_progress" ? setupOrder("applicability_recorded") + 0.5 : setupOrder(key);
+}
+
 /** Each stage owns one chip. Its review step belongs to Close gaps in the phase view. */
 function ChecklistRows({ groups, profile, access, byStage }: {
   groups: StageGroup[];
@@ -322,7 +328,7 @@ function ChecklistRows({ groups, profile, access, byStage }: {
   access: WorkspaceAccess;
   byStage: boolean;
 }) {
-  const next = groups.flatMap(({ rows }) => rows).find((row) => row.action);
+  const next = groups.flatMap(({ rows }) => rows).filter((row) => row.action).sort((a, b) => leadOrder(a) - leadOrder(b))[0];
   const profileRow = profile && (
     <Rows kind="steps" aria-label={t("nav.companyProfile")}>
       <StepRow step={profile} access={access} />
@@ -429,12 +435,6 @@ function useSetupChecklist(access: WorkspaceAccess, onAccessChange: (error?: Api
   };
 }
 
-/** Once some requirements have a control, the last few give way to the scope and the applicability statement. */
-function leadOrder(step: SetupStep): number {
-  const isBegun = step.key === "requirements_mapped" && step.counts.some(({ done }) => done > 0);
-  return isBegun ? setupOrder("applicability_recorded") + 0.5 : setupOrder(step.key);
-}
-
 /**
  * The next setup step for Needs attention: the first open step in the checklist's order that this member can do, then
  * vendor tiers, which only the stage view lists. The company profile stays in the checklist, because the first sign-in
@@ -450,8 +450,8 @@ export function useNextSetupStep(access: WorkspaceAccess, enabled: boolean): { l
   }
   if (data.complete || !data.leadsHome) return { loading: false };
   const steps = data.stages.flatMap((stage) => stage.steps).filter((step) => step.state === "to_do")
-    .sort((a, b) => leadOrder(a) - leadOrder(b))
-    .map((step) => stepOf(step, data));
+    .map((step) => stepOf(step, data))
+    .sort((a, b) => leadOrder(a) - leadOrder(b));
   return { loading: false, step: steps.find(({ action }) => action && !lacksViewCapability(access, action.view)) };
 }
 
