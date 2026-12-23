@@ -176,6 +176,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Permission change: a member who is only an approver can now read the ISO 27001 Statement of Applicability and the
   ISMS registers they approve, on **Frameworks**, and approve them there. They cannot change or export them, and
   see no other framework page. Nobody else gains access.
+- Two people who answer the same HIPAA safeguard, rate the same threat or edit the same incident exercise record no longer
+  undo each other: the second one sees the newer values beside what was typed. Scripts that change these through `/api`
+  must send `expectedUpdatedAt`, or get a 400 that names the field: the answer's `answeredAt` or the rating's `ratedAt`
+  (`null` when there was none), and the incident's `updatedAt` for its exercise record. The assistant tool
+  `update_incident_exercise` takes it as `expected_updated_at`.
 
 ## 0.2.0 (2026-12-23)
 

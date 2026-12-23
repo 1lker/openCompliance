@@ -127,12 +127,57 @@ async fn a_manager_assesses_through_the_router_and_another_workspace_sees_nothin
         Method::PUT,
         &format!("{ASSESSMENTS}/{id}/safeguards/164.312(a)(2)(iv)"),
         &priya,
-        Some(json!({ "status": "partial", "note": "Laptops only" })),
+        Some(json!({ "status": "partial", "note": "Laptops only", "expectedUpdatedAt": null })),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{answer}");
     assert_eq!(answer["safeguardId"], "164.312(a)(2)(iv)");
     assert_eq!(answer["answeredBy"]["id"], "priya");
+
+    // An answer or a rating is replaced only by someone who read it, and a request must say what it read.
+    let (status, rating) = call(
+        &app,
+        Method::PUT,
+        &format!("{ASSESSMENTS}/{id}/threats/ransomware"),
+        &priya,
+        Some(json!({ "applicable": false, "expectedUpdatedAt": null })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{rating}");
+    for (path, saved, change) in [
+        (
+            "safeguards/164.312(a)(2)(iv)",
+            &answer["answeredAt"],
+            json!({ "status": "partial", "note": "Laptops only" }),
+        ),
+        (
+            "threats/ransomware",
+            &rating["ratedAt"],
+            json!({ "applicable": false }),
+        ),
+    ] {
+        for (read, expected, code) in [
+            (
+                None,
+                StatusCode::BAD_REQUEST,
+                Some("expected_updated_at_required"),
+            ),
+            (
+                Some(&Value::Null),
+                StatusCode::CONFLICT,
+                Some("revision_changed"),
+            ),
+            (Some(saved), StatusCode::OK, None),
+        ] {
+            let mut body = change.clone();
+            if let Some(read) = read {
+                body["expectedUpdatedAt"] = read.clone();
+            }
+            let path = format!("{ASSESSMENTS}/{id}/{path}");
+            let (status, body) = call(&app, Method::PUT, &path, &priya, Some(body)).await;
+            assert_eq!((status, body["error"].as_str()), (expected, code), "{body}");
+        }
+    }
 
     let (status, list) = call(&app, Method::GET, ASSESSMENTS, &priya, None).await;
     assert_eq!(status, StatusCode::OK);
