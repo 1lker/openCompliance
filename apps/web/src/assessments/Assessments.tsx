@@ -12,6 +12,7 @@ import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { ApiError } from "../shared/apiError";
 import { Person } from "../ui/Person";
 import { useIsNarrow } from "../ui/breakpoints";
+import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { Page, PageFailure, RegisterTable, RowSummary, Region, TightStack, TextLink } from "../ui/layout";
 import { PageHostProvider } from "../ui/layout/PageHostContext";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
@@ -20,6 +21,7 @@ import { EmptyState, Pager, RecordNotFound } from "../ui/states";
 import { PageSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { isRoleRestricted } from "../workspace-session/selectors";
+import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { ApproveButton } from "./ApproveButton";
 import AssessmentForm from "./AssessmentForm";
 import { AssessmentOutcome } from "./AssessmentOutcome";
@@ -127,11 +129,11 @@ function Register({ access, kind }: { access: WorkspaceAccess; kind: Kind }) {
   const row = record ? rows[0] : undefined;
   const index = rows.findIndex((r) => r.id === peek);
   const focus = rows[index];
-  const navigate = (next: Record<string, string>) =>
-    onNavigateSearch(new URLSearchParams({ view, ...next }).toString());
+  const navigate = (next: Record<string, string>, options?: NavigateSearchOptions) =>
+    onNavigateSearch(new URLSearchParams({ view, ...next }).toString(), options);
   const show = (pos: number) => {
     const target = rows[pos];
-    if (target) navigate({ ...filters, peek: target.id });
+    if (target) navigate({ ...filters, peek: target.id }, { replace: true, settled: true });
   };
   const manager = canManage(access);
   const approves = row?.awaitingApproval && row.approver?.id === access.memberId ? row : undefined;
@@ -209,6 +211,11 @@ function Register({ access, kind }: { access: WorkspaceAccess; kind: Kind }) {
     <Link
       href={workspaceHref(view, narrow ? { record: r.id } : { ...filters, peek: r.id })}
       aria-current={peek === r.id ? "true" : undefined}
+      onClick={narrow ? undefined : (event) => {
+        if (!isPlainLinkClick(event)) return;
+        event.preventDefault();
+        navigate({ ...filters, peek: r.id }, { replace: peek !== null, settled: true });
+      }}
     >
       {summary(r)}
     </Link>
@@ -241,7 +248,7 @@ function Register({ access, kind }: { access: WorkspaceAccess; kind: Kind }) {
       <PeekPanel
         isOpen
         title={summary(focus)}
-        onClose={() => navigate(filters)}
+        onClose={() => navigate(filters, { unwindPeek: true, settled: true })}
         focusKey={focus.id}
         hasNavigation={rows.length > 1}
         onPrevious={index > 0 ? () => show(index - 1) : undefined}
