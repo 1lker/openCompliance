@@ -1,5 +1,5 @@
 {
-  "handoffTooLargeNext": "Denetim ekibinin ihtiyaç duymadığı kanıtları geri çekin veya kanıtları iki çalışmaya bölün, ardından yeniden dışa aktarın.",
+  "handoffTooLargeNext": "Denetim ekibinin ihtiyaç duymadığı kanıtları geri çekin veya kanıtları iki çalışmaya bölün, ardından yeniden dışa aktarın. Tamamlanmış bir çalışmayı önce yeniden açın.",
   "actionOutcome": {
     "effectiveOn": "Düzeltme {{date}} tarihinde etkili bulundu.",
     "reviewedBy": "Değerlendiren: {{person}}.",

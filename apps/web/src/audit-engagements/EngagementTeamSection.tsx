@@ -100,7 +100,7 @@ export function EngagementTeamSection({
                   label={auditT("actionsForReviewer", { reviewer: memberInSentence(reviewer) })}
                   alignment="end"
                   items={[
-                    ...(onNewLink ? [
+                    ...(onNewLink && !reviewer.identityLinked ? [
                       {
                         label: adminText(reviewer.signedIn ? "members.newLink" : "members.resendInvitation"),
                         isDisabled: busy,

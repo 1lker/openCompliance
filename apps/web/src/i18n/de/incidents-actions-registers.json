@@ -1,5 +1,5 @@
 {
-  "handoffTooLargeNext": "Ziehen Sie Nachweise zurück, die das Auditteam nicht benötigt, oder verteilen Sie die Nachweise auf zwei Auditaufträge, und exportieren Sie dann erneut.",
+  "handoffTooLargeNext": "Ziehen Sie Nachweise zurück, die das Auditteam nicht benötigt, oder verteilen Sie die Nachweise auf zwei Auditaufträge, und exportieren Sie dann erneut. Öffnen Sie einen abgeschlossenen Auditauftrag zuerst wieder.",
   "actionOutcome": {
     "effectiveOn": "Die Korrektur wurde am {{date}} als wirksam bewertet.",
     "reviewedBy": "Geprüft von {{person}}.",

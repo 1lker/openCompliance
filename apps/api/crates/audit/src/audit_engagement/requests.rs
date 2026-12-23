@@ -769,15 +769,16 @@ async fn load_detail(
     })
 }
 
-/// Whether anybody but `member` may answer audit requests now.
+/// Whether anybody but `member` may answer audit requests now. A member who was invited and never signed in cannot yet.
 async fn has_another_sender(
     connection: &mut PgConnection,
     member: &Member,
 ) -> Result<bool, AppError> {
     sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT EXISTS (SELECT 1 FROM workspace_members member
-                        WHERE member.workspace_id = $1 AND member.member_id <> $2 AND {})",
-        MANAGE_PROGRAM.member_sql("member")
+                        WHERE member.workspace_id = $1 AND member.member_id <> $2 AND {} AND {})",
+        MANAGE_PROGRAM.member_sql("member"),
+        super::team::has_signed_in_sql!("member")
     )))
     .bind(&member.workspace_id)
     .bind(&member.member_id)

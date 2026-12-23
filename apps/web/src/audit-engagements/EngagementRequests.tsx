@@ -105,7 +105,7 @@ function failureText(failure: unknown, fallback: string) {
     case "audit_request_limit_reached":
       return translate("thisEngagementHoldsTheMostRequestsItCan");
     case "answer_sender_is_preparer":
-      return translate("anotherOperatorSendsTheAnswerYouPreparedIfYou");
+      return translate("answerNotSentAnotherPersonCan");
     case "engagement_completed":
     case "engagement_revoked":
       return translate("requestsCannotChangeAfterTheEngagementIsCompletedOr");
@@ -479,7 +479,7 @@ function AnswerBlock({ engagementId, request, answer }: { engagementId: string; 
           <>{auditT("preparedBy")} <PersonNameText name={personName(answer.preparedBy)} /></>,
           answer.sentAt
             ? (answer.singleOperator || !answer.sentBy
-              ? <>{auditT("sent")} <DateText value={answer.sentAt} withTime /> {auditT("byTheOnlyOperator")}</>
+              ? <>{auditT("sent")} <DateText value={answer.sentAt} withTime /> {auditT("byThePersonWhoPreparedIt")}</>
               : <>{auditT("sentBy")} <PersonNameText name={personName(answer.sentBy)} /> <DateText value={answer.sentAt} withTime /></>)
             : answer.discardedAt ? auditT("discarded") : auditT("notSentYet"),
         ]} />
@@ -577,6 +577,8 @@ function RequestPanel({ access, engagement, request, locked, onClose, onChanged,
   async function act(write_: (signal: AbortSignal) => Promise<AuditRequestDetail>, message: string, fallback: string) {
     const next = await write.run(write_, fallback);
     if (next) saved(next, message);
+    // A refusal can mean that the request or who may act on it changed.
+    else void detail.refetch();
   }
 
   async function post(thread: AuditRequestThread, body: string) {
@@ -680,7 +682,7 @@ function RequestPanel({ access, engagement, request, locked, onClose, onChanged,
                 {operator && !locked && ownPending && (shown.anotherSender ? (
                   <Text as="p" color="secondary">{auditT("anotherPersonSendsYourAnswer")}</Text>
                 ) : (
-                  <CheckboxInput label={auditT("iAmTheOnlyOperator")} value={onlyOperator} onChange={setOnlyOperator}
+                  <CheckboxInput label={auditT("nobodyElseCanSendIt")} value={onlyOperator} onChange={setOnlyOperator}
                     description={auditT("sendTheAnswerYouPreparedYourselfTheAuditTeam")} />
                 ))}
               </PeekBlock>

@@ -26674,6 +26674,8 @@ export interface components {
         };
         EngagementReviewer: {
             displayName: string | null;
+            /** @description Whether the reviewer signs in through the identity provider, and so needs no sign-in link. */
+            identityLinked: boolean;
             /** Format: date-time */
             invitedAt: string;
             invitedByDisplayName: string | null;

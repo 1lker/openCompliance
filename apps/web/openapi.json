@@ -140851,7 +140851,8 @@
           "invitedByDisplayName",
           "removedAt",
           "removedByDisplayName",
-          "signedIn"
+          "signedIn",
+          "identityLinked"
         ],
         "properties": {
           "displayName": {
@@ -140859,6 +140860,10 @@
               "string",
               "null"
             ]
+          },
+          "identityLinked": {
+            "type": "boolean",
+            "description": "Whether the reviewer signs in through the identity provider, and so needs no sign-in link."
           },
           "invitedAt": {
             "type": "string",

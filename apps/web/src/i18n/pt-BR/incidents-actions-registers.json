@@ -1,5 +1,5 @@
 {
-  "handoffTooLargeNext": "Retire as evidências de que a equipe de auditoria não precisa ou divida-as em dois trabalhos e exporte novamente.",
+  "handoffTooLargeNext": "Retire as evidências de que a equipe de auditoria não precisa ou divida-as em dois trabalhos e exporte novamente. Se o trabalho estiver concluído, reabra-o primeiro.",
   "actionOutcome": {
     "effectiveOn": "A correção foi considerada eficaz em {{date}}.",
     "reviewedBy": "Analisada por {{person}}.",

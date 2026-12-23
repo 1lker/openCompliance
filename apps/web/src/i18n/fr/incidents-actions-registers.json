@@ -1,5 +1,5 @@
 {
-  "handoffTooLargeNext": "Retirez les preuves dont l’équipe d’audit n’a pas besoin ou répartissez-les sur deux missions, puis relancez l’export.",
+  "handoffTooLargeNext": "Retirez les preuves dont l’équipe d’audit n’a pas besoin ou répartissez-les sur deux missions, puis relancez l’export. Rouvrez d’abord une mission terminée.",
   "actionOutcome": {
     "effectiveOn": "La correction a été jugée efficace le {{date}}.",
     "reviewedBy": "Examinée par {{person}}.",
