@@ -10,20 +10,24 @@ use axum::{
     extract::State,
     http::{HeaderMap, Method, StatusCode, header},
 };
+use chrono::{TimeDelta, Utc};
 use open_compliance_connectors::{
-    connector_contract::Provider,
+    connector_contract::{Provider, schedule::resume_interrupted},
     device_roster,
     test_settings::{self, Change as SettingChange, Value as SettingValue},
 };
+use open_compliance_core::scratch_database::ScratchDatabase;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
 use super::{
-    Config, claim_due, claim_now,
+    Config, Trigger, claim_due, claim_now,
     client::Fleet,
+    deadline,
     routes::{configure_schedule, read, run_now},
     rule_scope_decided,
     rules::{ENCRYPTION_RULE, MAX_DAYS_SINCE_LAST_SEEN, Outcome, Receipt},
+    run,
     test_support::{API_TOKEN, FakeFleet, SECRET_SENTINEL, TEAM, token_file},
 };
 use crate::{
@@ -158,6 +162,19 @@ async fn count(pool: &PgPool, sql: &str, workspace: &str) -> i64 {
         .fetch_one(pool)
         .await
         .unwrap()
+}
+
+/// Whether a run's lease is still stored, and in how many minutes the next run is due.
+async fn lease_and_wait(pool: &PgPool, workspace: &str) -> (bool, i32) {
+    sqlx::query_as(
+        "SELECT lease_until IS NOT NULL,
+                round(extract(epoch FROM next_due_at - statement_timestamp()) / 60)::integer
+         FROM fleet_check_schedules WHERE workspace_id = $1",
+    )
+    .bind(workspace)
+    .fetch_one(pool)
+    .await
+    .unwrap()
 }
 
 async fn recorded_run(pool: &PgPool, workspace: &str, runs: i64) {
@@ -331,6 +348,56 @@ async fn fleet_routes_enforce_boundaries_schedule_run_roster_and_zero_secret_lea
         assert!(!text.contains(API_TOKEN));
         assert!(!text.contains(SECRET_SENTINEL));
     }
+
+    // A scheduled run the database refuses keeps nothing, and the next one is due within the hour
+    // instead of the whole interval later. Refusing the run changes the schema, so it has its own
+    // database.
+    let config = fleet.as_ref().unwrap();
+    let refusing = workspace.as_str();
+    ScratchDatabase::run(
+        ScratchDatabase::migrated(
+            &std::env::var(DATABASE).unwrap(),
+            &open_compliance_migrations::MIGRATOR,
+        ),
+        "oc_fleet_refused",
+        |pool| async move {
+            session(&pool, refusing, "priya", Role::Operator).await;
+            sqlx::query(
+                "INSERT INTO fleet_check_schedules
+                     (workspace_id, interval_hours, enabled, next_due_at, updated_by_member_id)
+                 VALUES ($1, 24, true, statement_timestamp(), 'priya')",
+            )
+            .bind(refusing)
+            .execute(&pool)
+            .await
+            .unwrap();
+            sqlx::query("ALTER TABLE fleet_runs ADD CONSTRAINT refused CHECK (false)")
+                .execute(&pool)
+                .await
+                .unwrap();
+            let claim = claim_due(&pool, refusing).await.unwrap().unwrap();
+            let refused = run(&pool, config, &claim, deadline(), Trigger::Scheduled, None).await;
+            assert!(refused.is_err());
+            assert_eq!(lease_and_wait(&pool, refusing).await, (false, 60));
+
+            // A run that could not even release its lease waits as long from the end of that lease,
+            // and one the last stop of the server cut off is due at once.
+            sqlx::query(
+                "UPDATE fleet_check_schedules
+                 SET lease_until = statement_timestamp(),
+                     next_due_at = statement_timestamp() + interval '1 day'",
+            )
+            .execute(&pool)
+            .await
+            .unwrap();
+            let long_running = Utc::now() - TimeDelta::days(1);
+            resume_interrupted(&pool, long_running).await.unwrap();
+            assert_eq!(lease_and_wait(&pool, refusing).await, (true, 60));
+            resume_interrupted(&pool, Utc::now()).await.unwrap();
+            assert_eq!(lease_and_wait(&pool, refusing).await, (true, 0));
+        },
+    )
+    .await;
 
     // A held claim refuses a concurrent run.
     let mut tx = pool.begin().await.unwrap();

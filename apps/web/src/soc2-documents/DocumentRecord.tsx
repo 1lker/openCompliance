@@ -257,6 +257,8 @@ export default function DocumentRecord({ access, documentId, revision, tab, onNa
         ]} />
       )}
       notice={notice}
+      plainFacts
+      leadFacts={[document.reportType === "type1" ? t("details.asOf") : t("details.period"), t("record.gaps")]}
       facts={(
         <Facts placement="page" items={[
           { icon: "oc:document", label: t("list.document"), value: kindLabels[document.kind] },

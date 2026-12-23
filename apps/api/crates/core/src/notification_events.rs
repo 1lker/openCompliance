@@ -399,7 +399,8 @@ pub async fn emit(
 ///
 /// Use [`emit`] when holding a [`Transaction`]; use this helper only from store paths that
 /// already execute inside a caller's transaction on `&mut PgConnection` (for example bulk
-/// imported scanner findings).
+/// imported scanner findings), or where the event is the whole write (a sweep that announces
+/// what is overdue).
 pub async fn emit_in_connection(
     connection: &mut PgConnection,
     event: NewNotificationEvent,

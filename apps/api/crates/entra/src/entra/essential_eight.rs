@@ -469,15 +469,6 @@ impl EssentialEightSettings {
         self
     }
 
-    pub fn with_no_approved_backup_admins(mut self) -> Self {
-        self.backup_roles = with_normalized(
-            self.backup_roles,
-            &APPROVED_BACKUP_ADMIN_PRINCIPALS,
-            SettingValue::Names { names: Vec::new() },
-        );
-        self
-    }
-
     pub fn with_restore_session_settings(
         mut self,
         workloads: &[&str],

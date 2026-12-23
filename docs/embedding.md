@@ -182,7 +182,7 @@ Use the [subscription API](api.md#webhook-subscriptions) to list, update or remo
 These features are for `multi` mode.
 
 - [#1337](https://github.com/1lker/openCompliance/issues/1337) Provision, suspend, resume and delete workspaces through the [platform API](api.md#platform-api).
-- [#1401](https://github.com/1lker/openCompliance/issues/1401) Planned export of one workspace to operator-controlled storage. No workspace export is available yet.
+- [#1401](https://github.com/1lker/openCompliance/issues/1401) Planned export of one workspace to operator-controlled storage. The [platform API](api.md#platform-api) accepts the request, but no file is produced yet.
 - [#1338](https://github.com/1lker/openCompliance/issues/1338) Configure all server-bound connector settings per workspace.
 - [#1339](https://github.com/1lker/openCompliance/issues/1339) Set per-workspace rate limits and read usage counts.
 

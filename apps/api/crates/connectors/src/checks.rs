@@ -225,6 +225,52 @@ pub fn self_reported_json(workspace: &str, check: &str) -> String {
     )
 }
 
+/// A later result of what a check judged: the same rule on the same target or, for a rule a script
+/// reports, on the same subject.
+#[derive(Debug, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct NewerResult {
+    result: CheckStatus,
+    checked_at: DateTime<Utc>,
+}
+
+/// SQL: the newest [`NewerResult`] of the check `check` of `workspace` recorded after `checked_at`
+/// (all expressions), as JSON; NULL when the check is the newest itself. A removed result is left
+/// out, and so is an imported Prowler finding, whose scans are compared on their own page. Pull
+/// requests of one repository are told apart, as `live_connector_heads` does.
+pub fn newer_result_json(workspace: &str, check: &str, checked_at: &str) -> String {
+    format!(
+        "(SELECT jsonb_build_object('result', newest.status, 'checkedAt', newest.checked_at)
+          FROM (
+              SELECT run.id, run.status, run.checked_at
+              FROM connector_check_records own
+              JOIN live_connector_heads head
+                ON (head.workspace_id, head.provider, head.rule_id, head.target_id, head.scope)
+                 = (own.workspace_id, own.provider, own.rule_id, own.target_id, live_connector_scope(own))
+              JOIN checks run ON (run.workspace_id, run.id) = (head.workspace_id, head.check_id)
+              WHERE (own.workspace_id, own.check_id) = ({workspace}, {check})
+                AND own.target_id NOT LIKE 'prowler:%'
+              UNION ALL
+              SELECT run.id, run.status, run.checked_at
+              FROM custom_rule_results own
+              JOIN custom_rule_results other
+                ON (other.workspace_id, other.rule_id, other.subject)
+                 = (own.workspace_id, own.rule_id, own.subject)
+              JOIN checks run
+                ON (run.workspace_id, run.id) = (other.workspace_id, other.check_id)
+               AND run.tombstoned_at IS NULL
+              WHERE (own.workspace_id, own.check_id) = ({workspace}, {check})
+                AND NOT EXISTS (
+                    SELECT 1 FROM connector_check_records judged
+                    WHERE (judged.workspace_id, judged.check_id) = (own.workspace_id, own.check_id)
+                )
+          ) newest
+          WHERE newest.checked_at > {checked_at}
+          ORDER BY newest.checked_at DESC, newest.id DESC
+          LIMIT 1)"
+    )
+}
+
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct CheckSource {
@@ -428,6 +474,11 @@ pub struct CheckSummary {
     #[sqlx(skip)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     retention_due_at: Option<DateTime<Utc>>,
+    /// The newest later result of the same rule on the same target or subject, when the request asks
+    /// for it and there is one.
+    #[sqlx(skip)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    newer_result: Option<NewerResult>,
 }
 
 #[derive(Default, Serialize, ToSchema)]
@@ -952,6 +1003,8 @@ pub struct CheckSummaryFilters<'a> {
     pub repository: Option<&'a str>,
     /// Keep only current checks ([`current_check`]): the latest run of each rule on each target.
     pub current: bool,
+    /// Name each check's [`NewerResult`]. Only for a member who reads every check of the workspace.
+    pub newer_results: bool,
 }
 
 /// One page of authorized check summaries, newest first within each optional result band. `search` keeps checks whose title,
@@ -1023,6 +1076,11 @@ pub async fn summaries(
     } else {
         "NULL::jsonb"
     };
+    let newer_result = if filters.newer_results && reviewer.is_none() {
+        newer_result_json("checks.workspace_id", "checks.id", "checks.checked_at")
+    } else {
+        "NULL::jsonb".to_owned()
+    };
     let after = match &cursor {
         None => String::new(),
         Some(c) => {
@@ -1083,7 +1141,7 @@ pub async fn summaries(
                     'checkedAt', checks.checked_at, 'status', checks.status,
                     'provider', checks.provider, 'finding', checks.finding,
                     'explanation', checks.explanation, 'selfReported', {self_reported},
-                    'retentionDueAt', checks.retention_due_at
+                    'retentionDueAt', checks.retention_due_at, 'newerResult', {newer_result}
                 ) ORDER BY band, checked_at DESC, id), '[]'::jsonb), {counts}
          FROM page checks",
         self_reported = self_reported_json("checks.workspace_id", "checks.id"),

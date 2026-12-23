@@ -7,14 +7,6 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
-- A two-person team can finish an access review. When no program manager is left who took no part, one who did signs,
-  also when they decided on some of the accounts. Nobody decides on their own access, the review's main reviewer never
-  signs, and somebody else must have decided at least one account and every kept account that matches no member; the page
-  puts those back under To decide for that person. The page says so before the sign-off, and the record,
-  the evidence and the export show an auditor who decided each account and that the signer took part. The record
-  and the evidence also name program managers who had taken no part but lost that role or left while the review was
-  open, with the day. Somebody let in again with `issue-access` counts as working here again; the command refuses it
-  while another member has the same email address.
 - When a member account of an AWS Organization lists no IAM Identity Center instance in any Region, the three Identity
   Center tests can now read "Not applicable" for it instead of insufficient evidence. That needs another connected
   account of the same organization that read the organization's instance in full in the same run. It follows AWS's
@@ -33,6 +25,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   in that of the members who can assign them, and such assets count as assets without an owner. A corrective
   action leaves its owner's queue once they report it completed, because only someone else may verify it.
 - A message on an audit request that is sent twice, for example after a lost connection, is stored once.
+  The same goes for an audit request itself when the same person sends it again within two minutes.
+- Trouble in one workspace no longer keeps a server's other workspaces waiting for policy rounds,
+  overdue access review notices or notices about expiring Trust Center proof.
+- The exported document of an ISMS register says when a later approval replaced the one it shows, or when
+  the records changed since.
 - PDFs print Japanese, Chinese, Korean, Arabic, Hebrew, Thai, Hindi, Armenian and Georgian, in names too: policies,
   signature documents and their certificates, ISMS registers, SOC 2 documents, and the record of accepted Trust Center
   terms, which also prints Greek, Cyrillic and every Turkish letter now. The app names the characters a PDF still
@@ -253,10 +250,14 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   names its address. See [AI drafting](docs/ai-drafting.md#read-new-evidence).
 - Vendors' public signals are now read on a schedule, every day by default. A new breach notice, an expired website
   certificate, lost email protection, or a `security.txt` or security page that disappeared shows under **What
-  changed** on the vendor, in its owner's My work and, collected into one message a day, in their inbox. The first read after the
-  update announces nothing. A vendor without a listed domain gets the one of its website. **Before you update:** the
-  server now contacts vendors' domains and the breach catalogue on its own; set
-  `OPEN_COMPLIANCE_VENDOR_SIGNAL_READS=off` to prevent that, or `weekly` to read less often.
+  changed** on the vendor, in its owner's My work and, collected into one message a day except for a new breach notice,
+  in their inbox. The first read after the update announces nothing. A vendor without a listed domain gets the one of
+  its website. **Before you update:** the server now contacts vendors' domains and the breach catalogue on its own;
+  set `OPEN_COMPLIANCE_VENDOR_SIGNAL_READS=off` to prevent that, or `weekly` to read less often.
+- A vendor's **What changed** names what the last read left out: a security page that could not be read, and a
+  `security.txt` that was not compared because its contact is not shown. A program manager who also owns vendors
+  gets the changes told at the same time as one message instead of two. A new breach notice is sent at once, also to
+  someone who already got a message that day.
 - When a decision in an access review can't be saved because the review changed in the meantime, its dialog stays open
   with the reason that was typed and says what happened. A decision for several accounts drops those that can no longer
   be decided, and the rest can be saved again. The list keys (J, K, X, Enter and Escape) now work on the accounts of a
@@ -393,6 +394,42 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   Results of an old GitHub, GitLab, Bitbucket or Azure DevOps account and its repositories stay as before. After the
   update the number of failed tests can go down, a control held back only by such a failure can read differently, and an
   open task on one offers "Close by decision". Upgrade applies migration `0618_connector_accounts_left_behind`.
+- Connector pages name what failed and say why. Cloudflare and Okta tests name failing members, zones and
+  administrators by email or domain instead of their provider ID, and an Okta administrator the last run could not
+  read keeps the login an earlier run saw, or shows its Okta ID. The Cloudflare zone tests say why an account without
+  active zones gives no result. A pull request number GitHub does not know is reported as not found. A test setting that
+  cannot be saved says which values it takes, and an empty list can be confirmed in its dialog. An Okta address
+  copied from the Admin Console is saved without its "-admin" part, the form that replaces a key says how to change
+  the account, and turning a connector back on waits until its connection is loaded.
+- Deactivating a member names what else they still own and a handover does not move: vendors, processing activities,
+  data subject requests, incidents, vulnerabilities, risk treatment actions, audit requests, tasks and assets.
+- Evidence requests say where the last submission stands: waiting for review, returned for changes, accepted, rejected
+  or followed up. A check linked to a control names the later result of the same test on the same target when it reads
+  differently; the link keeps the result it was made with. The list to link a check from has a search and names later
+  results too. The Prowler page says before an import when the server has no private evidence storage.
+- An AI assistant whose connection was refreshed but which did not get the answer can ask again within a minute and gets
+  the same tokens. A refresh token that was used longer ago now ends its connection, and the member connects the
+  assistant again.
+- People who read the app in a language other than English no longer download the English texts too, about 350 KB. A
+  text their language lacks still shows in English.
+- Vulnerabilities, incidents and corrective actions show their severity as the same level chip as risks: bars for low,
+  medium and high, and a filled square for critical. Incidents keep their columns when a severity has a long name.
+- Custom rules, HIPAA risk assessments, Prowler scans, security questionnaires, SOC 2 documents, applicability
+  statements, import reports, evidence requests, external findings and a framework's preview show their facts beside
+  the content without a box, as the other records do. A phone shows the two that matter most under the title and the
+  rest after the content.
+- A test's page opens with what its last run found, in one sentence. A test that reads several repositories or accounts
+  shows how many failed, passed or have no current result, and lists each with its own state.
+- Tests, connector coverage, the setup checklist and audit request lists load faster in a workspace with many test
+  results, and a long activity export takes about half the time.
+- A two-person team can finish an access review. When no program manager is left who took no part, one who did signs,
+  also when they decided on some of the accounts. Nobody decides on their own access, the review's main reviewer never
+  signs, and somebody else must have decided at least one account and every kept account that matches no member; the page
+  puts those back under To decide for that person. The page says so before the sign-off, and the record,
+  the evidence and the export show an auditor who decided each account and that the signer took part. The record
+  and the evidence also name program managers who had taken no part but lost that role or left while the review was
+  open, with the day. Somebody let in again with `issue-access` counts as working here again; the command refuses it
+  while another member has the same email address.
 
 ## 0.2.0 (2026-12-23)
 

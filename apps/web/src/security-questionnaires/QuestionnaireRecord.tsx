@@ -32,6 +32,7 @@ import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import AnswerQuestionDrawer from "./AnswerQuestionDrawer";
 import { languageName } from "./AnswerSource";
+import { opensWith } from "./choice";
 import { questionnaireProgress, questionnaireState } from "./QuestionnaireList";
 import { questionnaireKeys, questionnaireQuery, refreshAnswers, rememberQuestionnaire } from "./queries";
 import { TRUST_CENTER_ACTOR, trustCenterActor } from "../trust-center/privacyActor";
@@ -350,7 +351,7 @@ export default function QuestionnaireRecord({
       const facts = [hasFile && !question.answerPlace && t("questionnaires.onlyCsv"), isTextLeftOut(question) && t("questionnaires.textOnlyCsv"),
       question.answerLanguage && question.state !== "approved"
         && t("questionnaires.answerLanguage", { language: languageName(question.answerLanguage) }),
-      question.choice !== question.answer && question.choice && <bdi key="choice">{question.choice}</bdi>,
+      question.choice && !opensWith(question.answer ?? "", question.choice) && <bdi key="choice">{question.choice}</bdi>,
       question.answer ? <bdi key="answer">{question.answer}</bdi> : question.section && <bdi key="section">{question.section}</bdi>];
       return (
         <RowSummary
@@ -435,6 +436,8 @@ export default function QuestionnaireRecord({
           action={<Button label={t("questionnaires.draftStop")} variant="secondary" onClick={bulk.stop} />}
         />
       ) : undefined}
+      plainFacts
+      leadFacts={[t("questionnaires.due"), t("questionnaires.progress")]}
       facts={(
         <Facts placement="page">
           <MetadataListItem label={t("questionnaires.sender")}><bdi>{visitor && !questionnaire.requesterEmail ? t("questionnaires.removed") : questionnaire.requester}</bdi></MetadataListItem>

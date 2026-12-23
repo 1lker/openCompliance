@@ -281,17 +281,6 @@ pub const CATALOG_BQ_DATASET_NOT_PUBLIC: CatalogRule = CatalogRule {
     }],
 };
 
-pub const CRITICAL_TESTS_CATALOG: &[CatalogRule] = &[
-    CATALOG_AUDIT_LOGS_DATA_ACCESS,
-    CATALOG_IAM_SA_NO_ADMIN_ROLES,
-    CATALOG_FW_NO_PUBLIC_ALL_PORTS,
-    CATALOG_RUN_NO_PUBLIC_INVOKER,
-    CATALOG_FUNCTIONS_NO_PUBLIC_INVOKER,
-    CATALOG_SQL_AUTOMATED_BACKUPS,
-    CATALOG_KMS_KEY_NOT_PUBLIC,
-    CATALOG_BQ_DATASET_NOT_PUBLIC,
-];
-
 // =========================================================================
 // Shared evaluation helpers
 // =========================================================================

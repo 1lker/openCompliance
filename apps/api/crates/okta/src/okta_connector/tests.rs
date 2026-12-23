@@ -139,8 +139,11 @@ async fn a_404_from_enrollments_is_never_no_enrollments_without_knowing_the_engi
     assert_eq!(
         check(&inputs).failing_resources(),
         [
-            FailingResource::new(format!("okta-user/{AIKO}"), AIKO),
-            FailingResource::new(format!("okta-user/{MARCUS}"), MARCUS),
+            FailingResource::new(format!("okta-user/{AIKO}"), "aiko.tanaka@northwind.example"),
+            FailingResource::new(
+                format!("okta-user/{MARCUS}"),
+                "marcus.lee@northwind.example"
+            ),
         ]
     );
     inputs.accounts_error = Some(SourceError::Unavailable);
