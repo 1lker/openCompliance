@@ -807,6 +807,25 @@ pub async fn note_targets(
         .map(|_| ())
 }
 
+/// Records that a run begun at `read_from` reads these targets, without a word on any other: one that
+/// had left is back.
+pub async fn note_targets_read(
+    connection: &mut PgConnection,
+    workspace: &str,
+    provider: Provider,
+    targets: &[String],
+    read_from: DateTime<Utc>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("SELECT connector_targets_back($1, $2, $3, $4)")
+        .bind(workspace)
+        .bind(provider.as_str())
+        .bind(targets)
+        .bind(read_from)
+        .execute(connection)
+        .await
+        .map(|_| ())
+}
+
 /// [`note_targets`] for the targets a connector's settings name, when its schedule starts: the server
 /// starts it again after every change of the settings. False when nothing was recorded, because this
 /// installation is paused.

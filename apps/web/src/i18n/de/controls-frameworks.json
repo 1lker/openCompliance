@@ -137,7 +137,7 @@
   "outOfScopeResult": "Dieses Ergebnis zählt nicht mehr. Sein Repository ist seit <date/> außerhalb des Geltungsbereichs.",
   "outOfScopeNoFix": "Dieses Repository ist außerhalb des Geltungsbereichs, daher muss dieser Fehler nicht behoben werden.",
   "sourceLeftNoFix": "Diese Quelle wird nicht mehr gelesen, daher muss dieser Fehler nicht behoben werden.",
-  "sourceLeftResult": "Dieses Ergebnis zählt nicht mehr. Seine Quelle wird seit <date/> nicht mehr gelesen.",
+  "sourceLeftResult": "Dieses Ergebnis zählt seit <date/> nicht mehr, weil seine Quelle nicht mehr gelesen wird.",
   "outOfScopeBy": "Entschieden von",
   "connection": "Verbindung",
   "pastChecksStayReadableNewChecksNeedA": "Bisherige Prüfungen bleiben einsehbar. Neue Prüfungen erfordern eine Verbindung.",

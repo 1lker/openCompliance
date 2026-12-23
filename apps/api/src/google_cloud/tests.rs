@@ -3972,6 +3972,37 @@ mod routes {
             .unwrap();
         finished_run(&pool, &config, &summary).await;
         assert_eq!(left().await, [NEW_PROJECT]);
+
+        // An incomplete walk that cannot read the organization records nothing on the project that
+        // is gone, and one that reads the project says it is back.
+        let records = || async {
+            sqlx::query_scalar::<_, i64>(
+                "SELECT count(*) FROM connector_check_records
+                 WHERE workspace_id = $1 AND target_id = $2",
+            )
+            .bind(&workspace)
+            .bind(NEW_PROJECT)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        };
+        let before = records().await;
+        let mut refused = compliant_now();
+        organization(&mut refused);
+        refused.set(
+            format!("{RM}/folders?parent=folders/77"),
+            Err(SourceError::PermissionDenied),
+        );
+        let incomplete = incomplete_walk_that_finds_an_unreadable_project();
+        for (walk, gone) in [(&refused, true), (&incomplete, false)] {
+            let summary = run::collect_and_record(&pool, &config, walk, None)
+                .await
+                .unwrap();
+            assert_eq!(summary.listed, None);
+            finished_run(&pool, &config, &summary).await;
+            assert_eq!(left().await.is_empty(), !gone);
+            assert_eq!(records().await == before, gone);
+        }
     }
 
     #[tokio::test]

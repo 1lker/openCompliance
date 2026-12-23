@@ -148,7 +148,7 @@
   "outOfScopeResult": "Ce résultat ne compte plus. Son dépôt est hors périmètre depuis <date/>.",
   "outOfScopeNoFix": "Ce dépôt est hors périmètre, cet échec n’a donc pas à être corrigé.",
   "sourceLeftNoFix": "Cette source n’est plus lue, cet échec n’a donc pas à être corrigé.",
-  "sourceLeftResult": "Ce résultat ne compte plus. Sa source n’est plus lue depuis <date/>.",
+  "sourceLeftResult": "Ce résultat ne compte plus depuis <date/>, car sa source n’est plus lue.",
   "outOfScopeBy": "Décidé par",
   "connection": "Connexion",
   "pastChecksStayReadableNewChecksNeedA": "Les anciennes vérifications restent consultables. Une connexion est requise pour les nouvelles.",

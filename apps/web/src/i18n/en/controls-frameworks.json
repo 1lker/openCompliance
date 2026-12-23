@@ -137,7 +137,7 @@
   "outOfScopeResult": "This result no longer counts. Its repository has been out of scope since <date/>.",
   "outOfScopeNoFix": "This repository is out of scope, so this failure needs no fix.",
   "sourceLeftNoFix": "This source is no longer read, so this failure needs no fix.",
-  "sourceLeftResult": "This result no longer counts. Its source has not been read since <date/>.",
+  "sourceLeftResult": "This result has not counted since <date/>, because its source is no longer read.",
   "outOfScopeBy": "Decided by",
   "connection": "Connection",
   "pastChecksStayReadableNewChecksNeedA": "Past checks stay readable; new checks need a connection.",

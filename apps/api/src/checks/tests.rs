@@ -680,6 +680,18 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
         // The same for a subscription or project the connector no longer reads, which nobody decided.
         for provider in [Provider::Azure, Provider::GoogleCloud] {
             read_from(&pool, &workspace, provider.as_str(), "cloud-42").await;
+            sqlx::query(
+                "INSERT INTO remediation_tasks
+                     (workspace_id, source_kind, source_id, failure_check_id, first_failure_check_id,
+                      owner_member_id, opened_by, assigned_by, severity, default_due_on, due_on)
+                 VALUES ($1, 'connector_check', connector_check_subject($1, $2), $2, $2,
+                         'operator', 'operator', 'operator', 'high', current_date, current_date)",
+            )
+            .bind(&workspace)
+            .bind(winner)
+            .execute(&pool)
+            .await
+            .unwrap();
             let before = counted_everywhere(&app, &operator, &ungranted).await;
             assert!(before.iter().all(|(_, count)| *count > 0), "{before:?}");
             for (reads, left, insufficient) in
@@ -706,7 +718,23 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
                     reads == "cloud-43",
                     "{read}"
                 );
+                // Its open task can be closed without proof only while no run can give one.
+                let closable: bool = sqlx::query_scalar(
+                    "SELECT EXISTS (SELECT 1 FROM removed_connector_check_records
+                                    WHERE workspace_id = $1 AND check_id = $2)",
+                )
+                .bind(&workspace)
+                .bind(winner)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+                assert_eq!(closable, reads == "cloud-43");
             }
+            sqlx::query("DELETE FROM remediation_tasks WHERE workspace_id = $1")
+                .bind(&workspace)
+                .execute(&pool)
+                .await
+                .unwrap();
         }
         read_from(&pool, &workspace, "aws", "target").await;
 
