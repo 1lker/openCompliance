@@ -5,6 +5,7 @@ mod engagements;
 mod governance;
 mod privacy;
 mod retention_and_trust;
+mod soc2_documents;
 
 use open_compliance_connectors::connector_inventory::accounts::Registry;
 use open_compliance_core::route_guard::ApiRoutes;
@@ -21,6 +22,7 @@ pub fn routes(registry: Registry) -> ApiRoutes {
         .merge(governance::routes())
         .merge(privacy::routes())
         .merge(retention_and_trust::routes())
+        .merge(soc2_documents::routes())
 }
 
 pub fn workspace_export_routes() -> ApiRoutes {

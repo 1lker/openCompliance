@@ -10,9 +10,9 @@ use axum::{
 };
 use chrono::NaiveDate;
 use open_compliance_controls::register_import::{
-    self as shared, ApplyRegisterImport, Begin, Column, Format, ImportIssueCode, KnownName, OWNER,
-    Plan, Register, RegisterImportFile, RegisterImportPreview, RegisterImportResult, RowReader,
-    name_key,
+    self as shared, ApplyRegisterImport, Begin, Column, Format, FoundBy, ImportIssueCode,
+    KnownName, OWNER, Plan, Register, RegisterImportFile, RegisterImportPreview,
+    RegisterImportResult, RowReader, name_key,
 };
 use sqlx::PgConnection;
 
@@ -66,6 +66,7 @@ const FORMAT: Format = Format {
     ],
     name: NAME,
     name_max: NAME_MAX,
+    found_by: FoundBy::Name,
     owner_required: false,
 };
 
