@@ -119,7 +119,8 @@ function decodePeriod(value: unknown): EvidenceRequest["period"] {
   return { start, end, reassignedFromMemberId, covered };
 }
 
-const REVIEW_DECISIONS = new Set<unknown>(["accepted", "follow_up_requested", "returned", "rejected"]);
+/** Every decision a reviewer can record on a submission. */
+export const REVIEW_DECISIONS = new Set<unknown>(["accepted", "follow_up_requested", "returned", "rejected"]);
 
 const digest = /^sha256:[a-f0-9]{64}$/;
 

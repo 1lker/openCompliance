@@ -31,13 +31,12 @@ pub use self::{
         RULE_ID, RULE_V1, RULE_V2, RULE_VERSION, RULE_VERSION_V1, RULES, SCHEMA_VERSION, SCOPES,
         SOURCE, TEAM_KEYS, TICKET_LABELS,
     },
-    evaluate::{assess, assess_access},
+    evaluate::assess,
     receipt::{AccessRequestReceipt, Receipt},
     result::{access_result, result},
     types::{
         AccessJudgedInputs, AccessParameters, Actor, Assessment, AttachmentsFetch, HistoryFetch,
         Inputs, JudgedInputs, LinkedPullRequest, ObservedTicket, Outcome, Parameters, ReplayError,
-        RuleSettings, SourceError, StateTransition, TicketResult, TicketStanding, run_health,
-        run_health_all,
+        RuleSettings, SourceError, StateTransition, TicketResult, TicketStanding, run_health_all,
     },
 };
