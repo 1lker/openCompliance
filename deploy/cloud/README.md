@@ -333,7 +333,7 @@ runs on `main` after a merge that changes the deploy files, and when the workflo
 ## For maintainers
 
 - The [Image](../../.github/workflows/image.yml) workflow publishes `ghcr.io/1lker/opencompliance` on
-  every push to `main` (`main`, `sha-<commit>`) and for every `vX.Y.Z` tag (`X.Y.Z`, `X.Y`, `latest`),
+  every push to `main` that changes more than the website or the docs (`main`, `sha-<commit>`), and for every `vX.Y.Z` tag (`X.Y.Z`, `X.Y`, `latest`),
   with build provenance: `gh attestation verify oci://ghcr.io/1lker/opencompliance:latest --repo 1lker/openCompliance`.
   The installs default to `latest`, so they need a first release. After the first run, make the
   package public once under the package's **Package settings**, so servers can pull it without a

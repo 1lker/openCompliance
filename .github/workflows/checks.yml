@@ -11,6 +11,7 @@ permissions:
   contents: read
 
 concurrency:
+  # cancel-closed-pr-runs.yml takes the same group when the pull request closes.
   group: checks-${{ github.ref }}
   cancel-in-progress: true
 
@@ -19,9 +20,12 @@ concurrency:
 # repository is private every job is opt-in (workflow_dispatch) to save Actions minutes.
 #
 # A pull request runs what its diff can break:
-# - always: formatting, web lint and build, and in Chromium at 1440 px the core browser specs
+# - always: formatting and web lint, whose wording and translation checks also read the docs, the
+#   website and some API files;
+# - when it changes the web app: its build, and in Chromium at 1440 px the core browser specs
 #   plus the specs of the screens it changes (every spec when it changes shared code), against
-#   the built web app with mocked responses;
+#   the built web app with mocked responses. The policy templates are the one file outside
+#   apps/web they read;
 # - when it changes the API, migrations or the API contract: clippy, every Rust test
 #   (database-backed included) and the contract check;
 # - when it changes the image or Compose files: the image build, the Compose smoke test and
@@ -35,6 +39,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       rust: ${{ steps.diff.outputs.rust }}
+      web: ${{ steps.diff.outputs.web }}
       image: ${{ steps.diff.outputs.image }}
       full: ${{ steps.diff.outputs.full }}
       e2e-args: ${{ steps.diff.outputs.e2e-args }}
@@ -50,6 +55,7 @@ jobs:
           if [ "$EVENT" != pull_request ]; then
             {
               echo "rust=true"
+              echo "web=true"
               echo "image=true"
               echo "full=true"
               echo "e2e-args="
@@ -62,9 +68,11 @@ jobs:
           printf '%s\n' "$files"
           has() { grep -Eq "$1" <<< "$files" && echo true || echo false; }
           rust=$(has '^(apps/api/|Cargo\.(toml|lock)$|rust-toolchain\.toml$|scripts/test-database\.sh$|\.config/nextest\.toml$|apps/web/openapi\.json$|apps/web/src/generated/|\.github/workflows/checks\.yml$)')
+          web=$(has '^(apps/web/|apps/api/policy-templates/policy-templates\.json$|\.github/workflows/checks\.yml$)')
           image=$(has '^(Dockerfile$|\.dockerignore$|compose[^/]*\.yaml$|deploy/docker/|scripts/test-evidence-access\.sh$|\.github/workflows/checks\.yml$)')
           {
             echo "rust=$rust"
+            echo "web=$web"
             echo "image=$image"
             echo "full=false"
           } >> "$GITHUB_OUTPUT"
@@ -98,7 +106,8 @@ jobs:
       - run: cargo fmt --all -- --check
       - run: pnpm --dir apps/web lint
       - run: pnpm --dir apps/web i18n:missing --check
-      - run: pnpm --dir apps/web build
+      - if: needs.changes.outputs.web == 'true'
+        run: pnpm --dir apps/web build
       - if: needs.changes.outputs.rust == 'true'
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
 
@@ -220,6 +229,7 @@ jobs:
   # both projects (chromium-1440, and the @narrow smoke in chromium-360).
   e2e:
     needs: changes
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
