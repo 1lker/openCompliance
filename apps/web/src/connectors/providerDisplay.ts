@@ -454,9 +454,8 @@ export function providerOfScreen(href: string): ConnectorProvider | undefined {
 
 /**
  * Whether a member's decision put the check's repository out of scope. Any other source is simply no longer read, and
- * so is an Azure DevOps project, which nobody decides on.
+ * so is a repository of an account the connector no longer reads.
  */
 export function isScopeDecision(check: Check): boolean {
-  const provider = check.source?.provider;
-  return Boolean(check.outOfScope?.decidedBy) || provider === "github" || provider === "gitlab" || provider === "bitbucket";
+  return Boolean(check.outOfScope?.decidedBy);
 }

@@ -740,7 +740,8 @@ export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
     case "change_record":
       return changeRecordHref(item.id);
     case "security_incident":
-      return incidentDetailHref(item.id, { tab: "breach" });
+      // Without a deadline it is listed because its owner cannot open it, not for its breach clock.
+      return incidentDetailHref(item.id, { tab: item.dueOn ? "breach" : "details" });
     case "incident_follow_up":
       return item.parentId
         ? incidentDetailHref(item.parentId, { tab: "details" })

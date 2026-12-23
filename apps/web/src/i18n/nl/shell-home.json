@@ -591,7 +591,7 @@
     "setUpEmailOrAWebhook": "Stel eerst e-mail of een webhook in op de server.",
     "testQueueFailure": "Kan het testbericht niet in de wachtrij plaatsen. Probeer het opnieuw.",
     "assignedToMe": "Aan mij toegewezen",
-    "assignedHelp": "Aan jou toegewezen bewijsverzoeken, taken en beleidsdocumenten en opmerkingen waarin je wordt genoemd.",
+    "assignedHelp": "Aan jou toegewezen bewijsverzoeken, taken, trainingen en beleidsdocumenten, opmerkingen waarin je wordt genoemd, reacties op je opmerkingen en afgeronde taken waar je om vroeg.",
     "approvals": "Goedkeuringen",
     "approvalsHelp": "Wanneer je om goedkeuring wordt gevraagd en wanneer een beslissing wordt vastgelegd.",
     "remindersAboutWorkDueOrOverdue": "Herinneringen aan naderende of verstreken deadlines, zoals voor het bevestigen van beleid.",
@@ -773,7 +773,9 @@
     "auditRequestMessage": "Bericht bij auditverzoek",
     "auditCompleted": "Audit afgerond",
     "trustCenterProofExpiring": "Bewijs in het Trust Center verloopt binnenkort",
-    "trustCenterProofExpired": "Bewijs in het Trust Center verlopen"
+    "trustCenterProofExpired": "Bewijs in het Trust Center verlopen",
+    "commentReply": "Reactie op een opmerking",
+    "requestedTaskFinished": "Gevraagde taak afgerond"
   },
   "inbox": {
     "accessEnded": "Je hebt geen toegang meer tot dit record",
@@ -807,12 +809,15 @@
     "failed_other": "{{value}} controles mislukt",
     "providerFailed_one": "{{value}} controles mislukt in {{provider}}",
     "providerFailed_other": "{{value}} controles mislukt in {{provider}}",
-    "digest": "{{value}} items met een naderende of verstreken deadline in je werkruimte.",
+    "digest_one": "{{value}} item met een naderende of verstreken deadline in je werkruimte.",
+    "digest_other": "{{value}} items met een naderende of verstreken deadline in je werkruimte.",
     "assigned": "Er zijn {{value}} items aan u toegewezen",
     "vendorSignals": "Openbare signalen van {{value}} leveranciers gewijzigd",
     "approvals": "Je goedkeuring is gevraagd voor {{value}} items",
     "updates_one": "{{value}} items met een naderende of verstreken deadline en {{updates}} update in je werkruimte.",
-    "updates_other": "{{value}} items met een naderende of verstreken deadline en {{updates}} updates in je werkruimte."
+    "updates_other": "{{value}} items met een naderende of verstreken deadline en {{updates}} updates in je werkruimte.",
+    "oneItemAndUpdates_one": "{{value}} item met een naderende of verstreken deadline en {{updates}} update in je werkruimte.",
+    "oneItemAndUpdates_other": "{{value}} item met een naderende of verstreken deadline en {{updates}} updates in je werkruimte."
   },
   "states": {
     "showingDataFrom": "Gegevens van",
@@ -1965,7 +1970,8 @@
     "audit_request_message": "Er is een nieuw bericht bij het auditverzoek {{title}}",
     "audit_completed": "De auditor heeft de audit {{title}} afgerond",
     "trust_center_proof_expiring": "{{title}} is geldig tot en met {{date}}. Daarna toont uw Trust Center alleen de naam van het normenkader, zonder ‘Voldoet’.",
-    "trust_center_proof_expired": "{{title}} was geldig tot en met {{date}}. Uw Trust Center toont nu alleen de naam van het normenkader, zonder ‘Voldoet’."
+    "trust_center_proof_expired": "{{title}} was geldig tot en met {{date}}. Uw Trust Center toont nu alleen de naam van het normenkader, zonder ‘Voldoet’.",
+    "requested_task_finished": "De taak waar je om vroeg is afgerond: {{title}}"
   },
   "mention": {
     "control": "{{author}} noemde je in een opmerking bij de maatregel {{title}}.",
@@ -1975,6 +1981,15 @@
     "vendor": "{{author}} noemde je in een opmerking bij de leverancier {{title}}.",
     "test": "{{author}} noemde je in een opmerking bij de test {{title}}.",
     "record": "{{author}} noemde je in een opmerking bij het record {{title}}."
+  },
+  "reply": {
+    "control": "{{author}} reageerde in je discussie bij de maatregel {{title}}.",
+    "evidence_request_for": "{{author}} reageerde in je discussie bij het bewijsverzoek voor {{title}}.",
+    "policy": "{{author}} reageerde in je discussie bij het beleidsdocument {{title}}.",
+    "risk": "{{author}} reageerde in je discussie bij het risico {{title}}.",
+    "vendor": "{{author}} reageerde in je discussie bij de leverancier {{title}}.",
+    "test": "{{author}} reageerde in je discussie bij de test {{title}}.",
+    "record": "{{author}} reageerde in je discussie bij het record {{title}}."
   },
   "destinations": {
     "searchDestinations": "Bestemmingen zoeken",
@@ -2015,7 +2030,7 @@
     "signedWebhook": "Ondertekende webhook",
     "endpoint": "Eindpunt-URL",
     "webhookHelp": "Een eigen HTTPS-eindpunt. Elk verzoek wordt ondertekend met een geheim dat je na toevoeging krijgt.",
-    "assignmentsHelp": "Bewijsverzoeken, taken en beleid die aan iemand zijn toegewezen.",
+    "assignmentsHelp": "Bewijsverzoeken, taken, trainingen en beleid die aan iemand zijn toegewezen.",
     "approvalsHelp": "Een goedkeuringsverzoek en de beslissing.",
     "dueHelp": "Werk met een naderende of verstreken deadline.",
     "accessHelp": "Wanneer iemand toegang tot een audit krijgt.",
