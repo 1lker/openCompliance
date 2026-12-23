@@ -1288,7 +1288,8 @@
       "closedOnTime": "Son tarihinden önce kapatıldı.",
       "closedLate": "Son tarihinden sonra kapatıldı.",
       "stepFixDue": "Giderme son tarihi"
-    }
+    },
+    "noReferences": "Bu güvenlik açığı için kaydedilmiş referans yok."
   },
   "changes": {
     "hoursRule": "Saat sayısını pozitif bir tam sayı olarak girin (en az 1).",
