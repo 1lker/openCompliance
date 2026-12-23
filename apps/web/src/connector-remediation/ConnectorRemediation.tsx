@@ -28,6 +28,7 @@ import AssignTaskDrawer, { SEVERITY_LABEL } from "./AssignTaskDrawer";
 import type { RemediationTask } from "./transport";
 import { useConnectorRemediation, type ConnectorRemediationController } from "./useConnectorRemediation";
 import { TextLink } from "../ui/layout/TextLink";
+import { TASK_OWNER } from "../shared/ownerEligibility";
 
 /** How the task closed: the later complete passing run (linked), or the member who verified the recorded fix. */
 function Closure({ task }: { task: RemediationTask }) {
@@ -282,6 +283,7 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
                 <OwnerField
                   access={access}
                   owner={task.unowned ? null : task.owner}
+                  eligible={TASK_OWNER}
                   canChange
                   onSave={(memberId, requestId) => changeOwner(memberId, task.severity, requestId)}
                   onReload={() => void reload()}

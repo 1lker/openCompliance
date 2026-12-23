@@ -18,7 +18,7 @@ import type { WorkspaceAccess } from "../api";
 import { formatBytes, listDocuments, type EvidenceDocument } from "../evidence-documents/transport";
 import { sameMemberScope } from "../shared/access";
 import { isAuthError, isNotFoundError, isRecordLevelForbiddenError, type ApiError } from "../shared/apiError";
-import { SEARCH_DEBOUNCE_MS } from "../shared/limits";
+import { SEARCH_DEBOUNCE_MS, TEXT_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { useActionToast } from "../ui/feedback";
@@ -47,6 +47,7 @@ import {
 import { useFollowUpThread } from "./useEngagementFeedback";
 import { useStableRequestId } from "./useStableRequestId";
 import { EmptyState as OcEmptyState } from "../ui/states";
+import { useUnsavedText } from "../ui/overlay/useUnsavedText";
 
 const NO_ATTACHMENT_VALUE = "__none__";
 
@@ -526,6 +527,10 @@ export function FollowUpThreadPanel({
     }
   }
 
+  const unsaved = useUnsavedText(
+    isActiveEngagement && !thread?.resolved && Boolean(replyNote.trim() || sourceReference.trim() || resolutionNote.trim()),
+    auditT("followUpThread"),
+  );
   const resolutionNoteValid = resolutionNote.trim().length === 0 || isValidFeedbackText(resolutionNote);
   const followUpItemLabel = thread ? formatSelectionLabel(thread.followUp.selection, titles) : undefined;
   const threadTurnState: FollowUpTurnState | undefined = thread
@@ -558,8 +563,9 @@ export function FollowUpThreadPanel({
       level={headingLevel}
       isFocusTarget
       meta={threadTurnState && <FollowUpTurnStateText state={threadTurnState} />}
-      actions={<BackLink label={auditT("backToFeedback")} variant="ghost" onClick={onClose} />}
+      actions={<BackLink label={auditT("backToFeedback")} variant="ghost" onClick={() => unsaved.guard(onClose)} />}
     >
+      {unsaved.dialog}
       <ContentStack>
         {loading && <RegionSkeleton label={auditT("loadingFollowUpThread")} rows={3} />}
 
@@ -569,7 +575,7 @@ export function FollowUpThreadPanel({
             description={auditT("thisFollowUpCouldNotBeFoundInThe")}
             headingLevel={3}
             isCompact
-            actions={<BackLink label={auditT("backToReviewerFeedback")} variant="secondary" onClick={onClose} />}
+            actions={<BackLink label={auditT("backToReviewerFeedback")} variant="secondary" onClick={() => unsaved.guard(onClose)} />}
           />
         )}
 
@@ -600,7 +606,7 @@ export function FollowUpThreadPanel({
               <Button
                 label={auditT("inspectFollowUpItemLabel", { followUpItemLabel })}
                 variant="ghost"
-                onClick={() => onInspectSelection(thread.followUp.selection)}
+                onClick={() => unsaved.guard(() => onInspectSelection(thread.followUp.selection))}
               >{auditT("inspect")}</Button>
             </InlineRow>
 
@@ -664,6 +670,7 @@ export function FollowUpThreadPanel({
                     label={auditT("operatorResponse")}
                     value={replyNote}
                     onChange={setReplyNote}
+                    maxLength={TEXT_MAX}
                     isRequired
                     isDisabled={replyBusy}
                     rows={3}
@@ -745,6 +752,7 @@ export function FollowUpThreadPanel({
                     label={auditT("resolutionNote")}
                     value={resolutionNote}
                     onChange={setResolutionNote}
+                    maxLength={TEXT_MAX}
                     isOptional
                     isDisabled={resolveBusy}
                     rows={2}

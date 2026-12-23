@@ -27902,8 +27902,8 @@ export interface components {
         FreshnessCounts: {
             /**
              * Format: int64
-             * @description Fresh controls held back from evidenced by a failed, incomplete or not reported pinned
-             *     check.
+             * @description Fresh controls held back from evidenced by a failed, incomplete or not reported check,
+             *     pinned or of the control's own connector tests.
              */
             checkNotPassing: number;
             /** Format: int64 */
@@ -27912,8 +27912,8 @@ export interface components {
             dueSoon: number;
             /**
              * Format: int64
-             * @description Controls counted as evidenced: fresh, with no failed, incomplete or not reported pinned
-             *     check.
+             * @description Controls counted as evidenced: fresh, with every required evidence item current and no
+             *     failed, incomplete or not reported check.
              */
             evidenced: number;
             /** Format: int64 */
@@ -43233,8 +43233,9 @@ export interface components {
             currentCheckOutcomes: components["schemas"]["ScopeCheckOutcomes"];
             evidenceStatus: components["schemas"]["RecordedEvidenceStatus"];
             /**
-             * @description Fresh (current or due soon) and no pinned check on the current revision failed, lacked
-             *     evidence or passed for a custom rule that is not reported.
+             * @description Fresh (current or due soon), no required evidence item missing or stale, and no check fails,
+             *     lacks evidence or passed for a custom rule that is not reported: neither one pinned to the
+             *     current revision nor one of the control's own connector tests today.
              */
             evidenced: boolean;
             /** @description How recent the evidence on the current revision is under the control's schedule. */

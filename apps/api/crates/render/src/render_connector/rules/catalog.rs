@@ -308,7 +308,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
             checks: "Checks highAvailabilityEnabled on every active primary Render Postgres instance in scope whose compute plan (>= 1 CPU or legacy pro/pro_plus) and PostgreSQL version (>= 13) support High Availability.",
             passes_when: "Every eligible active primary Postgres instance in scope has highAvailabilityEnabled true.",
             fails_when: "Any eligible active primary Postgres instance in scope has highAvailabilityEnabled false.",
-            insufficient_when: "Any in-scope primary Postgres instance runs on a sub-1-CPU plan, Free plan, unconfirmed custom plan, or PostgreSQL < 13 (out of licence), or GET /v1/postgres cannot be read in full.",
+            insufficient_when: "Any in-scope primary Postgres instance runs on a sub-1-CPU plan, Free plan, unconfirmed custom plan, or PostgreSQL < 13 (out of licence), GET /v1/postgres cannot be read in full, or no database is in the configured production environments.",
             ..RuleVersion::BASE
         }],
     },
@@ -360,7 +360,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
             checks: "Inspects autoDeployTrigger (or deprecated autoDeploy) on every active Git-backed production service with a non-empty repo field (excluding image-only and buildSourceId-only services).",
             passes_when: "Every active Git-backed production service in scope (non-empty repo) has autoDeployTrigger equal to checksPass or off (or deprecated autoDeploy equal to no).",
             fails_when: "Any active Git-backed production service in scope (non-empty repo) has autoDeployTrigger equal to commit (or deprecated autoDeploy equal to yes).",
-            insufficient_when: "GET /v1/services cannot be read in full, or multiple environments exist while neither productionEnvironmentIds nor productionServiceIds is configured.",
+            insufficient_when: "GET /v1/services cannot be read in full, multiple environments exist while neither productionEnvironmentIds nor productionServiceIds is configured, or no service is in the configured production scope.",
             ..RuleVersion::BASE
         }],
     },

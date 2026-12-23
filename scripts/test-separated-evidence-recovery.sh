@@ -413,6 +413,8 @@ FROM github_change_captures WHERE workspace_id = 'approval-example';
         ) = audit_handoff_fixture(source, operator, numbers[720], image_id)
         document_path, document_versions = document_fixture(source, operator)
         require_documents(source, operator, document_path, document_versions)
+        source_checks = {entry["id"] for entry in checks(source, operator)}
+        require(set(records) <= source_checks, "The source does not list every check with an evidence object")
         compose(source, "stop", "app")
 
         # Retention keeps the row of a document it deleted, with the digest of a file that is gone.
@@ -565,7 +567,8 @@ CREATE OR REPLACE FUNCTION public.evidence_recovery_guard(integer) RETURNS boole
         for check, digest in records.items():
             require(object_bytes(target, digest) == originals[check], "Resumed evidence object bytes differ from source")
         operator = sign_in(target, issue_access(target, WORKSPACE, "bundle-owner", "operator"))
-        require({entry["id"] for entry in checks(target, operator)} == set(records), "Operator scope changed after restore")
+        require({entry["id"] for entry in checks(target, operator)} == source_checks,
+                "Operator scope changed after restore")
         require_documents(target, operator, document_path, document_versions)
         print("Every restored document version downloads and matches its hash", flush=True)
 

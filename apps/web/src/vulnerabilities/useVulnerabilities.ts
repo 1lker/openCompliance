@@ -20,6 +20,7 @@ import type {
   VulnerabilityListFilters,
   VulnerabilityListPage,
 } from "./types";
+import { reachesSection } from "../workspace-session/capabilities";
 
 /**
  * Keeps the last good page visible while another page or filter loads and across a transient failure,
@@ -345,6 +346,6 @@ export function useVulnerabilityHistory(
 export function useVulnerabilityPolicy(access: WorkspaceAccess, enabled: boolean) {
   return useQuery({
     ...vulnerabilityPolicyQuery(access),
-    enabled: enabled && access.role === "operator",
+    enabled: enabled && reachesSection(access, "manageVulnerabilities"),
   });
 }
