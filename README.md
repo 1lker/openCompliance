@@ -40,6 +40,8 @@
   <a href="https://github.com/1lker/openCompliance/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/1lker/openCompliance?style=social"></a>
 </p>
 
+> **Alpha.** Screens and features still change quickly between releases. Keep backups, and read the upgrade notes in the [changelog](CHANGELOG.md) before you update. See [release stages](docs/maintainers.md#release-stages).
+
 ## Why Open Compliance
 
 - **Yours to run.** Your evidence, credentials and audit records stay on your own server. No per-seat pricing, no vendor lock-in.
@@ -51,12 +53,13 @@
 You need Docker Engine 28 or newer with Compose. This runs the published image of the latest release, with the Compose files of the same release, so nothing is built on your machine:
 
 ```sh
-git clone --depth 1 --branch v0.1.5 https://github.com/1lker/openCompliance.git
+git clone --depth 1 --branch v0.2.0 https://github.com/1lker/openCompliance.git
 cd openCompliance
-export OPEN_COMPLIANCE_VERSION=0.1.5
-export OPEN_COMPLIANCE_POSTGRES_PASSWORD=$(openssl rand -hex 24)
-docker compose -f compose.yaml -f compose.image.yaml up -d
+scripts/setup.sh
+docker compose up -d --wait
 ```
+
+`scripts/setup.sh` saves the settings in `.env` and makes the server's encryption secret in `secrets/`, once. Keep a copy of both in your password manager.
 
 Open [http://127.0.0.1:3000](http://127.0.0.1:3000). The first start prints a one-time setup link that makes you the administrator:
 
@@ -64,13 +67,13 @@ Open [http://127.0.0.1:3000](http://127.0.0.1:3000). The first start prints a on
 docker compose logs app | grep -A1 "no administrator yet"
 ```
 
-Want to look around first? Open the [live demo](https://compliance.secoa.ai): a read-only workspace with fictional records where you pick a role and click through every page. Or start the demo workspace with synthetic data on port 3001, with the same password variable set:
+Want to look around first? Open the [live demo](https://compliance.secoa.ai): a read-only workspace with fictional records where you pick a role and click through every page. Or start the demo workspace with synthetic data on port 3001, from the same folder:
 
 ```sh
 OPEN_COMPLIANCE_PORT=3001 docker compose -f compose.yaml -f compose.image.yaml -f compose.demo.yaml up -d
 ```
 
-To follow `main` instead, clone without `--branch` and set `OPEN_COMPLIANCE_VERSION=main`; to build from source, leave out `-f compose.image.yaml` and add `--build`. What `main` holds beyond the release is under Unreleased in [CHANGELOG.md](CHANGELOG.md). For HTTPS, single sign-on, external PostgreSQL, backups and every setting, see the [self-hosting guide](docs/self-hosting.md); on Kubernetes, use the [Helm chart](docs/helm.md).
+Installed with 0.1.5 or earlier? [Add uploads and saved connector credentials](docs/install.md#add-storage-to-a-server-you-already-have) to it. To follow `main` instead, clone without `--branch`; to build from source, see [Install](docs/install.md#start-a-local-server). What `main` holds beyond the release is under Unreleased in [CHANGELOG.md](CHANGELOG.md). For HTTPS, single sign-on, external PostgreSQL, backups and every setting, see the [self-hosting guide](docs/self-hosting.md); on Kubernetes, use the [Helm chart](docs/helm.md).
 
 ## Deploy to your cloud
 
