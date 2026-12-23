@@ -9,10 +9,10 @@
 # credentials work from the first start and every later `docker compose` command finds the same
 # settings. It starts nothing. A value that is there already is kept, so running it again is safe.
 #
-# On a server that was installed without it, it keeps the running database's password and adds what
-# is missing. When anything suggests an earlier install that it does not know how to complete, it
-# stops before it writes. `scripts/setup.sh --new` makes a new server beside the data of another
-# project; it never skips a check of this folder.
+# It makes secrets only on a machine without any trace of an Open Compliance server. On a server that
+# the README's quick start of an earlier release started from this folder, it keeps the running
+# database's password and adds what is missing. In every other case it stops before it writes, and
+# lists what it found. `scripts/setup.sh --new` makes one more server beside those.
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -26,7 +26,9 @@ secret_file="secrets/encryption-secret"
 secret_size=45
 full_files="compose.yaml:compose.image.yaml:compose.evidence-store.yaml:compose.encryption-secret.yaml"
 # The example workspaces. They have a project of their own and no records to keep.
-examples=" open-compliance-demo open-compliance-approval-example "
+examples="^(open-compliance-demo|open-compliance-approval-example)$"
+# The bundled database, as compose.yaml has the app reach it.
+bundled_database="^postgres://portable:.*@db:5432/portable$"
 
 say() { printf '%s\n' "$*"; }
 fail() {
@@ -91,6 +93,9 @@ read_saved OPEN_COMPLIANCE_POSTGRES_PASSWORD; password=$value
 read_saved COMPOSE_FILE; files=$value
 read_saved OPEN_COMPLIANCE_VERSION; version=$value
 read_saved OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE; saved_secret=$value
+read_saved COMPOSE_PROJECT_NAME; saved_project=$value
+read_saved OPEN_COMPLIANCE_DATABASE_URL; own_database=${value:-${OPEN_COMPLIANCE_DATABASE_URL:-}}
+read_saved OPEN_COMPLIANCE_DATABASE_URL_FILE; own_database=$own_database${value:-${OPEN_COMPLIANCE_DATABASE_URL_FILE:-}}
 saved_password=$password
 
 # Compose prefers the shell's value to the one in .env, but only in this terminal.
@@ -103,6 +108,7 @@ same_in_shell() {
 tag=$(git describe --tags --exact-match --match 'v[0-9]*' 2>/dev/null | sed 's/^v//' || true)
 same_in_shell OPEN_COMPLIANCE_POSTGRES_PASSWORD "$password" .env
 same_in_shell OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE "$saved_secret" .env
+same_in_shell COMPOSE_PROJECT_NAME "$saved_project" .env
 same_in_shell OPEN_COMPLIANCE_VERSION "$version" .env
 [ -n "$version" ] || same_in_shell OPEN_COMPLIANCE_VERSION "$tag" "this checkout (v$tag)"
 [ -z "${COMPOSE_FILE:-}" ] || [ "$COMPOSE_FILE" = "$files" ] \
@@ -115,44 +121,72 @@ if [ -e "$secret_file" ] || [ -L "$secret_file" ]; then
         || fail "$secret_file is there but holds no secret. Put your copy of it back. Only if this server never had one, delete it and run this again."
 fi
 
-# --- What Docker knows of this folder ---------------------------------------------------------------
+# --- What Docker has of Open Compliance on this machine ----------------------------------------------
 
 project=$(COMPOSE_FILE="" docker compose -f compose.yaml config 2>/dev/null | sed -n 's/^name: //p' | head -n 1 | tr -d "\"'") || project=""
 [ -n "$project" ] || fail "Docker Compose cannot read compose.yaml and .env. Docker Engine 28 or newer with Compose is needed."
 
-# One line for every container of a Compose project, running or not: project, service, id, folder, files.
-containers=$(docker ps -a --no-trunc --filter "label=com.docker.compose.project" --filter "label=com.docker.compose.oneoff=False" \
-    --format '{{.Label "com.docker.compose.project"}}|{{.Label "com.docker.compose.service"}}|{{.ID}}|{{.Label "com.docker.compose.project.working_dir"}}|{{.Label "com.docker.compose.project.config_files"}}') \
-    || fail "Docker does not list its containers."
-volumes=$(docker volume ls --filter "label=com.docker.compose.volume=db-data" --format '{{.Label "com.docker.compose.project"}}') \
+label() { printf '{{index .Config.Labels "com.docker.compose.%s"}}|' "$1"; }
+ids=$(docker ps -aq --no-trunc) || fail "Docker does not list its containers."
+containers=""
+if [ -n "$ids" ]; then
+    # shellcheck disable=SC2086 # one argument for each container
+    containers=$(docker inspect -f "$(label project)$(label service)$(label oneoff)$(label project.working_dir)$(label project.config_files){{.Id}}|{{.Name}}|{{.State.Status}}|{{range .Config.Env}}{{println .}}{{end}}" $ids) \
+        || fail "Docker does not describe its containers. Run this again."
+    containers=${containers//<no value>/}
+fi
+volumes=$(docker volume ls --filter "label=com.docker.compose.project" \
+    --format '{{.Label "com.docker.compose.project"}}|{{.Label "com.docker.compose.volume"}}') \
     || fail "Docker does not list its volumes."
 
-app="" db="" app_files="" projects=" "
-while IFS='|' read -r owner service id folder config_files; do
-    [ -n "$owner" ] || continue
-    projects="$projects$owner "
-    real_folder=$(cd "$folder" 2>/dev/null && pwd -P) || real_folder=""
-    if [ "$owner" = "$project" ]; then
-        [ -z "$real_folder" ] || [ "$real_folder" = "$here" ] \
-            || fail "The project \"$project\" already runs from $folder. Run this there, or give the server in this folder a name of its own: add COMPOSE_PROJECT_NAME=another-name to .env."
-        case "$service" in
-            app) [ -n "$app" ] || { app=$id; app_files=$config_files; } ;;
-            db) [ -n "$db" ] || db=$id ;;
-        esac
-    elif [ "$real_folder" = "$here" ] && [[ $examples != *" $owner "* ]]; then
-        fail "A server was started from this folder under the project name \"$owner\", running or stopped, and this script does not know its settings. Do not remove its containers: they may hold the only copy of its database password. $by_hand"
+app="" db="" app_files="" app_folder="" own_volume=false others="" from_here="" ours=$'\n' foreign=$'\n'
+note() {
+    # Once for each server; $1 is its project or container name, $2 what was found.
+    [[ $ours == *$'\n'"$1"$'\n'* ]] && return 0
+    ours="$ours$1"$'\n'
+    others="$others  $1 ($2)"$'\n'
+}
+described=0 owner="" service="" oneoff="" folder="" config_files="" id="" name="" state="" first=""
+while IFS= read -r text; do
+    if [[ $text =~ ^([^|]*)\|([^|]*)\|([^|]*)\|([^|]*)\|([^|]*)\|([0-9a-f]{64})\|/([^|]*)\|([a-z]+)\|(.*)$ ]]; then
+        owner=${BASH_REMATCH[1]} service=${BASH_REMATCH[2]} oneoff=${BASH_REMATCH[3]} folder=${BASH_REMATCH[4]}
+        config_files=${BASH_REMATCH[5]} id=${BASH_REMATCH[6]} name=${BASH_REMATCH[7]} state=${BASH_REMATCH[8]} text=${BASH_REMATCH[9]}
+        described=$((described + 1))
+        foreign="$foreign$owner"$'\n'
+        real_folder=$(cd "${folder:-/nowhere}" 2>/dev/null && pwd -P) || real_folder=""
+        if [ "$owner" = "$project" ] && [ "$oneoff" != True ]; then
+            app_folder=${real_folder:-$folder}
+            case "$service" in
+                app) app=$id app_files=$config_files ;;
+                db) db=$id ;;
+            esac
+        elif [ "$real_folder" = "$here" ] && ! [[ $owner =~ $examples ]]; then
+            from_here=$owner
+            note "$owner" "started from this folder, $state"
+        fi
+    fi
+    # Every server of ours has a setting of ours in the app, and this user in the bundled database.
+    if [[ $text == OPEN_COMPLIANCE_* || $text == POSTGRES_USER=portable ]] \
+        && { [ "$owner" != "$project" ] || [ -z "$owner" ]; } && ! [[ $owner =~ $examples ]]; then
+        note "${owner:-$name}" "${folder:+$folder, }$state"
     fi
 done <<<"$containers"
-
-has_database=false
-while IFS= read -r owner; do
-    [ -n "$owner" ] || continue
+[ "$described" -eq "$(printf '%s' "$ids" | grep -c . || true)" ] || fail "Not every container of this machine could be read. $by_hand"
+while IFS='|' read -r owner name; do
+    case "$name" in db-data | evidence-data | app-tmp) ;; *) continue ;; esac
     if [ "$owner" = "$project" ]; then
-        has_database=true
-    elif [ "$new_server" = false ] && [[ $owner =~ ^open-?compliance ]] && [[ $examples$projects != *" $owner "* ]]; then
-        fail "Docker still has the database of an Open Compliance server under the project name \"$owner\", without its containers. If that is this server, do not make new secrets. $by_hand If you want a new server beside it, run: scripts/setup.sh --new"
+        own_volume=true
+    elif ! [[ $owner =~ $examples ]] && [[ $foreign != *$'\n'"$owner"$'\n'* ]]; then
+        note "$owner" "only its volumes are left"
     fi
 done <<<"$volumes"
+
+if [ -n "$app_folder" ] && [ "$app_folder" != "$here" ]; then
+    fail "The project \"$project\" belongs to $app_folder. If that folder was renamed or moved to this one: $by_hand For one more server, give this folder a name of its own: add COMPOSE_PROJECT_NAME=another-name to .env."
+fi
+if [ -n "$from_here" ]; then
+    fail "This folder has a server under the project name \"$from_here\". Do not remove its containers: they may hold the only copy of its database password. $by_hand"
+fi
 
 container_setting() {
     docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$1" | sed -n "s/^$2=//p" | head -n 1
@@ -161,11 +195,19 @@ container_setting() {
 # --- An installed server: never a new password, never a second secret -------------------------------
 
 new_files=$full_files
-if [ "$has_database" = true ] && [ -n "$files" ]; then
-    [ -n "$password" ] || fail "The project \"$project\" has a database, but .env no longer has its password. See \"The database password is lost\" in $guide."
-elif [ "$has_database" = true ]; then
+if [ -z "$app$db" ] && [ "$own_volume" = false ] && [ -n "$others" ] && [ "$new_server" = false ]; then
+    fail "This machine already has Open Compliance:
+${others}If one of these is your server, do not make new secrets. $by_hand
+To make one more server beside them, run: scripts/setup.sh --new"
+elif [ -n "$files" ]; then
+    [ -n "$password$own_database" ] || fail ".env has the list of Compose files, but no database password. See \"The database password is lost\" in $guide."
+elif [ -n "$own_database" ]; then
+    fail "This server uses a database of its own (OPEN_COMPLIANCE_DATABASE_URL). $by_hand"
+elif [ -n "$app$db" ] || [ "$own_volume" = true ]; then
     [ -n "$app" ] && [ -n "$db" ] && [ "$(docker inspect -f '{{.State.Running}}' "$db")" = true ] \
-        || fail "The project \"$project\" is installed already, but it is not running. Start it the way you usually do, then run this again. See \"Add storage to a server you already have\" in $guide."
+        || fail "The project \"$project\" is installed already, but its app and database are not both there and running. Start it the way you usually do, then run this again. If it uses a database of its own: $by_hand"
+    [[ $(container_setting "$app" DATABASE_URL) =~ $bundled_database ]] \
+        || fail "The running app uses a database of its own, not the bundled one. $by_hand"
     new_files="compose.yaml"
     while IFS= read -r file; do
         case "${file##*/}" in
@@ -211,8 +253,6 @@ elif [ "$has_database" = true ]; then
     PGPASSWORD="$password" docker exec -e PGPASSWORD "$db" sh -c \
         'psql -h "$(hostname -i)" -U portable -d portable -qAtc "SELECT 1"' >/dev/null 2>&1 \
         || fail "The database does not accept the password this server was started with. See \"The database password is lost\" in $guide."
-elif [ -n "$app" ]; then
-    fail "The project \"$project\" is installed already, without the bundled database. $by_hand"
 fi
 
 uses_own_file=false
@@ -226,7 +266,7 @@ fi
 
 # --- Nothing was written up to here -----------------------------------------------------------------
 
-if [ -z "$saved_password" ]; then
+if [ -z "$saved_password" ] && [ -z "$files" ]; then
     password=${password:-$password_in_shell}
     if [ -z "$password" ]; then
         password=$(openssl rand -hex 24) || password=""
@@ -234,14 +274,15 @@ if [ -z "$saved_password" ]; then
     fi
     add OPEN_COMPLIANCE_POSTGRES_PASSWORD "$password"
 fi
-if [ -z "$version" ]; then
+if [ -z "$version" ] && [ -z "$files" ]; then
     # The Compose files and the image come from the same release.
     version=${OPEN_COMPLIANCE_VERSION:-${tag:-${version_now:-main}}}
     add OPEN_COMPLIANCE_VERSION "$version"
 elif [ -n "$tag" ] && [ "$version" != "$tag" ]; then
-    say "Note: .env runs Open Compliance $version, and this checkout is v$tag. To run $tag, change OPEN_COMPLIANCE_VERSION in .env."
+    say "Note: .env runs Open Compliance ${version:-latest}, and this checkout is v$tag. To run $tag, change OPEN_COMPLIANCE_VERSION in .env."
 fi
 [ -n "$files" ] || add COMPOSE_FILE "$new_files"
+[ -n "$saved_project" ] || [ -z "${COMPOSE_PROJECT_NAME:-}" ] || add COMPOSE_PROJECT_NAME "$COMPOSE_PROJECT_NAME"
 [ "$own_secret" = "$saved_secret" ] || add OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE "$own_secret"
 
 if [ "$uses_own_file" = true ] && [ ! -e "$secret_file" ]; then
@@ -263,9 +304,11 @@ if [ -z "$additions" ]; then
 else
     if [ -s .env ] && [ -n "$(tail -c 1 .env)" ]; then additions=$'\n'$additions; fi
     printf '%s' "$additions" >>.env
-    say "Saved the settings: .env (Open Compliance $version)"
+    say "Saved the settings: .env (Open Compliance ${version:-latest})"
 fi
+build=""
+case ":${files:-$new_files}:" in *:compose.image.yaml:*) ;; *) build=" --build" ;; esac
 # It holds the database password.
 chmod 0600 .env
 say "Keep a copy of .env and ${own_secret:-$secret_file} in your password manager: a backup cannot be opened without the secret." \
-    "Start the server with: docker compose up -d --wait"
+    "Start the server with: docker compose up$build -d --wait"
