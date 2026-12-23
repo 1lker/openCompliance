@@ -190,6 +190,7 @@ test("lists every connector with its state, and its name opens its own page", as
   };
   await openInventory(page, [github, azure, googleCloud]);
   await page.route(googleCloudPath, (route) => route.fulfill({ json: googleCloudPage }));
+  await page.route("**/api/test-catalog", (route) => route.fulfill({ json: { access: operator, entries: [], unknown: [] } }));
   const table = connectorTables(page);
   const row = (name: string) => table.getByRole("row").filter({ has: page.getByRole("link", { name, exact: true }) });
   const state = (name: string) => row(name).locator("[data-status-form]").first();
@@ -228,6 +229,35 @@ test("lists every connector with its state, and its name opens its own page", as
   await expect(page).toHaveURL("/google-cloud");
   await expect(page.getByRole("heading", { name: "Google Cloud", level: 1 })).toBeVisible();
   await expect(page.getByRole("region", { name: "Passed" }).getByRole("link", { name: "No Cloud Storage bucket is open to the public" })).toBeVisible();
+
+  // A project that no run has read yet holds the pass back, as on Tests.
+  const scope = { coverage: "complete", coverageReasons: [], lapsed: false, checkedAt: "2026-12-04T09:00:00Z" };
+  await page.route("**/api/test-catalog", (route) => route.fulfill({ json: { access: operator, unknown: [], entries: [{
+    provider: "google_cloud", ruleId: "google-cloud.bucket-not-public", state: "run", needed: true, scopes: [
+      { ...scope, targetId: "northwind-prod-421", targetName: "Northwind production", result: "passed", checkId: "gcp-bucket-4f1c2a" },
+      { ...scope, targetId: "northwind-data-77", targetName: "Northwind data", result: "insufficient_evidence", checkId: null, coverage: "unknown" },
+    ],
+  }] } }));
+  await page.reload();
+  await expect(page.getByRole("region", { name: "Insufficient evidence" }).getByText("Northwind data")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Passed" })).toHaveCount(0);
+
+  // Read, it failed: the test says so, and the other project's own list keeps its pass.
+  const [production] = googleCloudPage.projects;
+  const [result] = production!.tests;
+  await page.route("**/api/connectors/google-cloud", (route) => route.fulfill({ json: { ...googleCloudPage, scope: ["northwind-prod-421", "northwind-data-77"], projects: [
+    production, { projectId: "northwind-data-77", projectName: "Northwind data", tests: [{ ...result, result: "failed", checkId: "gcp-bucket-77" }] },
+  ] } }));
+  await page.route("**/api/test-catalog", (route) => route.fulfill({ json: { access: operator, unknown: [], entries: [{
+    provider: "google_cloud", ruleId: "google-cloud.bucket-not-public", state: "run", needed: true, scopes: [
+      { ...scope, targetId: "northwind-prod-421", targetName: "Northwind production", result: "passed", checkId: "gcp-bucket-4f1c2a" },
+      { ...scope, targetId: "northwind-data-77", targetName: "Northwind data", result: "failed", checkId: "gcp-bucket-77" },
+    ],
+  }] } }));
+  await page.reload();
+  await expect(page.getByRole("region", { name: "Failed" }).getByRole("listitem")).toHaveCount(1);
+  await expect(page.getByRole("list", { name: "Google Cloud tests for Northwind production" })).toContainText("Passed");
+  await expect(page.getByRole("list", { name: "Google Cloud tests for Northwind data" })).toContainText("Failed");
 
   // A saved credential stays write-only, and a refused replacement keeps the operator in the form.
   const ocean = "**/api/connectors/digitalocean";

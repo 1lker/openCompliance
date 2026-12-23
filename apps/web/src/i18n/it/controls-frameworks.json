@@ -147,6 +147,8 @@
   "outOfScopeSince": "Dal <date/>",
   "outOfScopeResult": "Questo risultato non conta più. Il suo repository è fuori ambito dal <date/>.",
   "outOfScopeNoFix": "Questo repository è fuori ambito, quindi questo errore non richiede una correzione.",
+  "sourceLeftNoFix": "Questa fonte non viene più letta, quindi questo errore non richiede una correzione.",
+  "sourceLeftResult": "Questo risultato non conta più dal <date/>, perché la sua fonte non viene più letta.",
   "outOfScopeBy": "Deciso da",
   "connection": "Connessione",
   "pastChecksStayReadableNewChecksNeedA": "Le verifiche precedenti restano consultabili. Per le nuove serve una connessione.",
