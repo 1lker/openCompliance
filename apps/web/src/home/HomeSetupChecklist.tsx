@@ -11,9 +11,12 @@ import { ApiError, type WorkspaceAccess } from "../api";
 import { packHref } from "../framework-packs/pack-display";
 import { isScopeFailure } from "../framework-packs/useFrameworkPacks";
 import { firstOpenStep, programProfileQuery } from "../program-profile/transport";
+import { workKindLabel } from "../my-work/WorkTable";
 import { workspaceHref } from "../routes/paths";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
-import { ActionLink, HomeCard, ListRow, RowGoEnd, Rows, StepGroup } from "../ui/layout";
+import { ActionLink, HomeCard, HomeGroup, HomeLeadAction, InlineFacts, ListRow, RowGoEnd, Rows, StepGroup } from "../ui/layout";
+import { useIsNarrow } from "../ui/breakpoints";
+import { WorkGlyph } from "../ui/MyWorkLayout";
 import { SetupGroupHeading } from "../ui/Setup";
 import { PageFailure } from "../ui/states/PageFailure";
 import { HomeSetupSkeleton } from "../ui/states/PageSkeleton";
@@ -21,7 +24,7 @@ import { SetupStageText, SetupStepMark, type SetupStageState } from "../ui/statu
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import type { WorkspaceView } from "../workspace-session/types";
 import { LoadedAt, useHomeRead } from "./homeReads";
-import { isRoadmapStep, phaseSteps, SETUP_PHASES } from "./setupPhases";
+import { isRoadmapStep, phaseSteps, SETUP_PHASES, setupOrder } from "./setupPhases";
 import {
   rememberedComplete,
   rememberComplete,
@@ -424,6 +427,50 @@ function useSetupChecklist(access: WorkspaceAccess, onAccessChange: (error?: Api
     withdrawn,
     loadedAt: checklist.dataUpdatedAt ? new Date(checklist.dataUpdatedAt).toISOString() : undefined,
   };
+}
+
+/**
+ * The next setup step for Needs attention: the first open step in the checklist's order that this member can do, then
+ * vendor tiers, which only the stage view lists. The company profile stays in the checklist, because the first sign-in
+ * already offered it. Without the checklist there is no step, and its card says that it could not be read.
+ */
+export function useNextSetupStep(access: WorkspaceAccess, enabled: boolean): { loading: boolean; isUnread?: boolean; step?: RoadmapStep } {
+  const { data, isPending } = useQuery({ ...setupChecklistQuery(access), enabled });
+  if (!enabled) return { loading: false };
+  if (!data) {
+    const open = !rememberedComplete(access);
+    return { loading: isPending && open, isUnread: !isPending && open };
+  }
+  if (data.complete) return { loading: false };
+  const steps = data.stages.flatMap((stage) => stage.steps).filter((step) => step.state === "to_do")
+    .sort((a, b) => setupOrder(a.key) - setupOrder(b.key))
+    .map((step) => stepOf(step, data));
+  return { loading: false, step: steps.find(({ action }) => action && !lacksViewCapability(access, action.view)) };
+}
+
+/** The next setup step as Home's lead row. */
+export function SetupLead({ step, headingId }: { step: RoadmapStep; headingId: string }) {
+  const narrow = useIsNarrow();
+  const { action } = step;
+  if (!action) return null;
+  const kind = workKindLabel("setup_step");
+  const open = <HomeLeadAction label={i18n.t("workspace-admin:myWork.row.open")} title={action.label} href={action.href} />;
+  return (
+    <HomeGroup>
+      <Rows aria-labelledby={headingId}>
+        <ListRow
+          leading={<WorkGlyph kind="setup_step" />}
+          wrapMeta
+          title={action.label}
+          href={action.href}
+          meta={<InlineFacts items={[kind, step.fact]} />}
+          metaTitle={`${kind} · ${step.fact}`}
+          status={!narrow && open}
+          body={narrow ? open : undefined}
+        />
+      </Rows>
+    </HomeGroup>
+  );
 }
 
 /** Pattern 4 keeps setup in the rail. The stage view includes completed steps and their details. */

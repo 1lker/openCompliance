@@ -12,12 +12,12 @@ import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { sessionScopeKey } from "../shared/access";
 import { useActionToast } from "../ui/feedback";
 import { refuseUnlessDeferred } from "../ui/overlay/formAuthGuard";
-import { EmptyState, HomeGroup, HomePanel, HomeStack, HomeTabs, TextLink } from "../ui/layout";
+import { EmptyState, HomePanel, HomeStack, HomeTabs, TextLink } from "../ui/layout";
 import { DividerRowsSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { workspaceHref } from "../routes/paths";
 import { meets, reachesSection } from "../workspace-session/capabilities";
 import { HOME_PREVIEW_LIMIT, LoadedAt, useHomeRead } from "./homeReads";
-import { STEP_KEYS } from "./setupPhases";
+import { SetupLead, useNextSetupStep } from "./HomeSetupChecklist";
 import { ActionLink } from "../ui/layout/ActionLink";
 
 const t = i18n.getFixedT(null, "shell-home");
@@ -63,15 +63,6 @@ function isSetupWorkKind(kind: WorkKind): boolean {
   return kind === "setup_step" || kind === "setup_policy" || kind === "setup_evidence";
 }
 
-/** Where setup work stands in the setup checklist's order: the queue itself lists setup steps by their key. */
-function setupOrder(item: WorkItem) {
-  const step = item.kind === "setup_policy" ? "policies_in_force"
-    : item.kind === "setup_evidence" ? "evidence_collected"
-    : item.id;
-  const index = STEP_KEYS.findIndex((key) => key === step);
-  return index < 0 ? STEP_KEYS.length : index;
-}
-
 /** The first page of every group of My work, in the order My work lists them: the most urgent first. */
 function firstPage(work: MyWork, omitSetup: boolean) {
   return workGroupKeys.flatMap((key) => {
@@ -112,6 +103,20 @@ function homeQueueSummary(work: MyWork, omitSetup: boolean): { total: number; ex
     return { total: datedAndWaiting + firstPage, exact: false };
   }
   return { total: datedAndWaiting + noDateRecords, exact: true };
+}
+
+/** Work due within this many days comes before the next setup step. */
+const SETUP_YIELDS_DAYS = 7;
+
+/**
+ * Whether the queue holds work that comes before the next setup step: overdue, due within a week, or waiting on this
+ * member. When the waiting group holds more than was read, that work may be in it, so the queue stays first.
+ */
+function comesBeforeSetup(work: MyWork, firstRows: readonly QueueRow[], access: WorkspaceAccess, program: boolean) {
+  const until = Date.parse(work.asOf) + SETUP_YIELDS_DAYS * 86_400_000;
+  return work.groups.waiting.nextCursor !== null || firstRows.some((row) => row.group === "overdue"
+    || (row.dueOn !== null && Date.parse(row.dueOn) <= until)
+    || (row.group === "waiting" && (!program || row.owner?.id === access.memberId)));
 }
 
 /** One section of the queue: a group of My work, or one kind of the program's issues, whichever group holds them. */
@@ -313,18 +318,19 @@ export default function HomeQueue({
   const current = chosen >= 0 ? chosen : Math.max(0, holdsPeek);
   const rows = listed[current] ?? [];
   const previewSize = rows.length;
-  // Cached rows stay visible during refresh.
-  const loading = !data && !failed;
+  const setup = useNextSetupStep(access, omitSetup);
+  // Until setup is finished its next step leads, unless other work comes first. Later work stays in its tab below.
+  const setupLead = data && !comesBeforeSetup(data, firstRows, access, program) ? setup.step : undefined;
+  // Cached rows stay visible during refresh. The checklist decides what leads, so the rows wait for it too.
+  const loading = !failed && (!data || setup.loading);
   useEffect(() => {
     if (data && !loading) rememberQueueRows(access, previewSize);
   }, [access, data, loading, previewSize]);
   const empty = sections.length === 0;
-  // With nothing else to do, a workspace still setting up starts with its next setup step, not with an empty line.
-  const nextSetup = empty && data && omitSetup ? firstPage(data, false).sort((a, b) => setupOrder(a) - setupOrder(b))[0] : undefined;
   const peek = (
     <WorkItemPeek
       access={access}
-      rows={nextSetup ? [nextSetup] : rows}
+      rows={rows}
       unlistedRows={firstRows.filter((row) => !rows.includes(row))}
       ready={Boolean(data)}
       peekKey={peekKey}
@@ -357,23 +363,12 @@ export default function HomeQueue({
         />
       )}
     >
+      {!loading && setupLead && <SetupLead step={setupLead} headingId={HEADING_ID} />}
       {loading ? (
         <HomePanel><QueueSkeleton rowCount={rememberedQueueRows(access)} /></HomePanel>
-      ) : !data ? (
+      ) : !data || (empty && setup.isUnread) ? (
         <HomePanel><Text color="secondary">{t("setup.notAvailable")}</Text></HomePanel>
-      ) : nextSetup ? (
-        <HomeGroup>
-          <WorkRows
-            rows={[nextSetup]}
-            headingId={HEADING_ID}
-            asOf={data.asOf}
-            access={access}
-            onOpen={open}
-            isHome
-            leadKey={nextSetup.rowKey}
-          />
-        </HomeGroup>
-      ) : empty ? (
+      ) : empty ? !setupLead && (
         <HomePanel><EmptyState variant="first-use" placement="region">{t("home.nothingIsWaitingForYou")}</EmptyState></HomePanel>
       ) : (
         section && (
@@ -398,7 +393,7 @@ export default function HomeQueue({
               onOpen={open}
               activePeekKey={actionItem ? null : peekKey}
               isHome
-              leadKey={rows[0]?.rowKey}
+              leadKey={setupLead ? undefined : rows[0]?.rowKey}
             />
           </HomeTabs>
         )

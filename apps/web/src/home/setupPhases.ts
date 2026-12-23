@@ -35,6 +35,11 @@ export function phaseSteps(phase: Phase) {
   return STEP_KEYS.filter((key) => phaseByStep[key] === phase);
 }
 
+/** A step's place in the checklist's reading order; a step only the stage view lists comes last. */
+export function setupOrder(key: StepKey) {
+  return isRoadmapStep(key) ? STEP_KEYS.indexOf(key) : STEP_KEYS.length;
+}
+
 /** The stage keys accepted by the checklist parser. */
 export const STAGE_KEYS: readonly string[] = [
   "frameworks_and_scope", "controls_and_owners", "policies", "evidence", "people", "systems", "vendors", "risks", "audit",
