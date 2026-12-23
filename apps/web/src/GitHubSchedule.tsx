@@ -68,7 +68,7 @@ function isRun(value: unknown): value is Run {
   );
 }
 
-async function readSummary(signal: AbortSignal, before?: string, update?: Update): Promise<Summary> {
+export async function readSummary(signal: AbortSignal, before?: string, update?: Update): Promise<Summary> {
   const path = before ? `${schedulePath}?${new URLSearchParams({ before })}` : schedulePath;
   const response = await fetch(path, {
     signal,

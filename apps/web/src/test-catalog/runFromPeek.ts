@@ -49,3 +49,9 @@ export async function runFromPeek(access: WorkspaceAccess, provider: TestCatalog
       });
   }
 }
+
+/** Whether the GitHub run that Run again started still reads pull requests: it goes on after the request has answered. */
+export async function isGitHubRunning(signal: AbortSignal) {
+  const { readSummary } = await import("../GitHubSchedule");
+  return (await readSummary(withRequestTimeout(signal))).running;
+}

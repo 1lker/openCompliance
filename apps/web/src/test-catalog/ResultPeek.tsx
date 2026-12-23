@@ -1,14 +1,16 @@
 import { Button } from "@astryxdesign/core/Button";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import type { Check, WorkspaceAccess } from "../api";
 import { proposalHref } from "../check-exceptions/route";
 import { canOpenProviderSetup, providerDisplay } from "../connectors/providerDisplay";
 import { checkDetailQuery, isImportedCheck, openingFinding } from "../evidence/checkFinding";
 import { readsChecks } from "../evidence/FailingFinding";
+import { githubConnectionKeys } from "../github-connection/queries";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { ApiError } from "../shared/apiError";
-import { STALE_TIME } from "../shared/queryTiming";
+import { REVALIDATE_INTERVAL_MS, STALE_TIME } from "../shared/queryTiming";
 import { useActionToast } from "../ui/feedback";
 import { formatCount } from "../ui/format";
 import { TextLink } from "../ui/layout/TextLink";
@@ -19,7 +21,7 @@ import { PEEK_FINDING_ITEMS } from "./constants";
 import { enteredSettingsText, firstSentence, isUnreadTarget, lapsedText, reasonText, rosterAction, scopeReason, testEntryResult } from "./display";
 import { answeredGaps } from "./gapSteps";
 import { testRecordHref } from "./route";
-import { runFromPeek } from "./runFromPeek";
+import { isGitHubRunning, runFromPeek } from "./runFromPeek";
 import { changesSettings } from "./TestSettings";
 import type { TestCatalogEntry } from "./transport";
 
@@ -103,6 +105,24 @@ export function ResultPeek({ access, result, entry, check, lastComplete, setting
     },
   });
 
+  // GitHub's pull requests are read after the run has answered: follow it, and show its result when it ends.
+  const follow = useQuery({
+    queryKey: githubConnectionKeys.running(access, start.submittedAt),
+    queryFn: ({ signal }) => isGitHubRunning(signal),
+    enabled: provider === "github" && start.isSuccess,
+    refetchInterval: ({ state }) => (state.data === false || state.status === "error" ? false : REVALIDATE_INTERVAL_MS),
+    meta: { shellBackground: true },
+  });
+  const isFollowing = provider === "github" && start.isSuccess && follow.data !== false && !follow.isError;
+  const reload = useRef(onReload);
+  useLayoutEffect(() => {
+    reload.current = onReload;
+  });
+  const hasEnded = follow.data === false;
+  useEffect(() => {
+    if (hasEnded) reload.current?.();
+  }, [hasEnded]);
+
   const reasons = run?.source?.coverageReasons.length ? run.source.coverageReasons
     // No run has asked the source about it, so nothing was unavailable.
     : primary && !isUnreadTarget(primary) ? primary.coverageReasons : [];
@@ -176,7 +196,7 @@ export function ResultPeek({ access, result, entry, check, lastComplete, setting
             <Button
               variant={result === "not_run" ? "primary" : "secondary"}
               label={runLabel}
-              isLoading={start.isPending}
+              isLoading={start.isPending || isFollowing}
               onClick={() => start.mutate()}
             />
           )}
