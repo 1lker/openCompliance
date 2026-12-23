@@ -20,7 +20,7 @@ use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::Member,
     check_review, check_review_store as reviews,
-    checks::{CheckStatus, SelfReportedSource},
+    checks::{CheckStatus, NewerResult, SelfReportedSource, newer_result_json},
     errors,
     people::{PersonRef, person_sql},
 };
@@ -99,6 +99,12 @@ struct EvidenceLink {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(value_type = Option<SelfReportedSource>)]
     self_reported: Option<SqlJson<SelfReportedSource>>,
+    /// The newest later result of the same rule on the same target or subject, in the list only; absent
+    /// when the linked check is the newest. The link itself keeps the result it was made with.
+    #[sqlx(default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(value_type = Option<NewerResult>)]
+    newer_result: Option<SqlJson<NewerResult>>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -227,8 +233,11 @@ pub async fn list(
     let before = query.before.as_deref().map(positive_id).transpose()?;
     require_control(&mut tx, &member, id, false).await?;
     let mut links = sqlx::query_as::<_, EvidenceLink>(sqlx::AssertSqlSafe(format!(
-        "{LINK_SELECT} AND ($3::bigint IS NULL OR control_evidence_links.id < $3)
-         ORDER BY control_evidence_links.id DESC LIMIT $4"
+        "SELECT link.*, {newer_result} AS newer_result FROM (
+             {LINK_SELECT} AND ($3::bigint IS NULL OR control_evidence_links.id < $3)
+             ORDER BY control_evidence_links.id DESC LIMIT $4
+         ) link ORDER BY link.id::bigint DESC",
+        newer_result = newer_result_json("$1", "link.check_id", "link.checked_at"),
     )))
     .bind(&member.workspace_id)
     .bind(id)

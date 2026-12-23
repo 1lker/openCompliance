@@ -7,6 +7,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- Evidence requests say where the last submission stands: waiting for review, returned for changes, accepted, rejected
+  or followed up. A check linked to a control names the later result of the same test on the same target when it reads
+  differently; the link keeps the result it was made with. The list to link a check from has a search and names later
+  results too. The Prowler page says before an import when the server has no private evidence storage.
 - When a member account of an AWS Organization lists no IAM Identity Center instance in any Region, the three Identity
   Center tests can now read "Not applicable" for it instead of insufficient evidence. That needs another connected
   account of the same organization that read the organization's instance in full in the same run. It follows AWS's

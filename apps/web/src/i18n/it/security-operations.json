@@ -1997,6 +1997,7 @@
       "setup": "Configura importazioni Prowler",
       "setAccountTitle": "Impostare un account AWS per importare scansioni",
       "setAccountHint": "Salvare l’ID account AWS di 12 cifre o collegare AWS per importare rapporti JSON-OCSF.",
+      "storageNeeded": "I rapporti delle scansioni potranno essere importati quando l’archivio privato sarà configurato.",
       "setAccount": "Imposta account AWS",
       "openConnector": "Apri connettore AWS",
       "imported": "Scansioni importate",

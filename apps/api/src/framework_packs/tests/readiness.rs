@@ -588,6 +588,31 @@ async fn a_failure_attached_later_holds_the_days_before_it_was_attached() {
     f.delete_result("unreplaced").await;
     assert_eq!(f.met_by_day().await, [None, None, None, Some(0)]);
 
+    // The link keeps the failure it was made with and names the later run on the same target only.
+    f.connector_run("elsewhere", RULE, "insufficient_evidence", 0)
+        .await;
+    f.connector_run("later", RULE, "passed", 0).await;
+    for sql in [
+        "DELETE FROM live_connector_heads WHERE workspace_id=$1 AND target_id='run'",
+        "WITH heads AS (UPDATE live_connector_heads SET target_id='run'
+                        WHERE workspace_id=$1 AND check_id='later')
+         UPDATE connector_check_records SET target_id='run' WHERE workspace_id=$1 AND check_id='later'",
+    ] {
+        sqlx::query(sql)
+            .bind(&f.workspace)
+            .execute(&f.pool)
+            .await
+            .unwrap();
+    }
+    let path = format!("/api/controls/{control}/evidence-links");
+    let (status, links) = call(&f.app, &path, Some(&f.operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{links}");
+    assert_eq!(links["links"][0]["result"], "failed", "{links}");
+    assert_eq!(
+        links["links"][0]["newerResult"]["result"], "passed",
+        "{links}"
+    );
+
     // A failure does not count on the days its repository was out of scope. Once it is back, the
     // test has no answer until a run reads the repository again, whatever it says elsewhere.
     let f = fixture().await;

@@ -2,6 +2,7 @@ import { translate } from "../../i18n/controlsFrameworks";
 import type { OcIconName } from "../icons";
 import { PersonNameText } from "../Person";
 import { formOf, StatusMark } from "./StatusMark";
+import type { StatusTextSize } from "./StatusMark";
 
 export type Disposition =
   | "pending_review"
@@ -27,8 +28,8 @@ export const DISPOSITION_FORMS: Record<Disposition, DispositionForm> = {
 };
 
 /** The disposition, then the reviewer's name when the record carries it: `Accepted · Daniel Okafor`. */
-export function DispositionText({ disposition, reviewer }: { disposition: Disposition; reviewer?: string | null }) {
+export function DispositionText({ disposition, reviewer, size }: { disposition: Disposition; reviewer?: string | null; size?: StatusTextSize }) {
   const entry = formOf(DISPOSITION_FORMS, disposition);
   const name = reviewer?.trim();
-  return <StatusMark {...entry} detail={name ? <PersonNameText name={name} /> : undefined} />;
+  return <StatusMark {...entry} size={size} detail={name ? <PersonNameText name={name} /> : undefined} />;
 }

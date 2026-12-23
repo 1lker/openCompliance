@@ -12893,6 +12893,15 @@
             }
           },
           {
+            "name": "newerResults",
+            "in": "query",
+            "description": "true names on each check the newest later result of the same rule on the same target or subject, for a member who reads every check of the workspace. Defaults to false.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "groupByResult",
             "in": "query",
             "description": "Group by failed, insufficient_evidence, passed, then not_applicable and include filtered resultCounts. Defaults to false.",
@@ -120990,6 +120999,17 @@
           "id": {
             "type": "string"
           },
+          "newerResult": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NewerResult",
+                "description": "The newest later result of the same rule on the same target or subject, when the request asks\nfor it and there is one."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "provider": {
             "oneOf": [
               {
@@ -144063,6 +144083,17 @@
           },
           "linkedByMemberId": {
             "type": "string"
+          },
+          "newerResult": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NewerResult",
+                "description": "The newest later result of the same rule on the same target or subject, in the list only; absent\nwhen the linked check is the newest. The link itself keeps the result it was made with."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "result": {
             "$ref": "#/components/schemas/CheckStatus",
@@ -171692,6 +171723,23 @@
         },
         "additionalProperties": false
       },
+      "NewerResult": {
+        "type": "object",
+        "description": "A later result of what a check judged: the same rule on the same target or, for a rule a script\nreports, on the same subject.",
+        "required": [
+          "result",
+          "checkedAt"
+        ],
+        "properties": {
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "result": {
+            "$ref": "#/components/schemas/CheckStatus"
+          }
+        }
+      },
       "NextAuditMilestone": {
         "type": "object",
         "description": "Nearest upcoming date of an open audit engagement visible to the caller, shown on Home's\ndescription line.",
@@ -188338,12 +188386,17 @@
         "required": [
           "access",
           "settings",
+          "documentStorageAvailable",
           "supportedVersionRange",
           "supportedReleases"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "documentStorageAvailable": {
+            "type": "boolean",
+            "description": "Whether this server stores scan reports; without private evidence storage it refuses an import."
           },
           "settings": {
             "$ref": "#/components/schemas/ProwlerImportSettings"
@@ -193195,7 +193248,8 @@
           "state",
           "awaitingSubmission",
           "requirements",
-          "lastSubmittedAt"
+          "lastSubmittedAt",
+          "lastDecision"
         ],
         "properties": {
           "assignee": {
@@ -193229,6 +193283,17 @@
           },
           "id": {
             "type": "string"
+          },
+          "lastDecision": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReviewDecision",
+                "description": "What the reviewer decided on the latest submission; null while it waits for review and before\nthe first submission."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "lastSubmittedAt": {
             "type": [

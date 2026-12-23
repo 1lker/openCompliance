@@ -46,23 +46,25 @@ export function ItemCheckLinkDrawer({
   const { t } = useTranslation("evidence-connectors");
   const [stage, setStage] = useState<"choose" | "confirm">("choose");
   const [choices, setChoices] = useState<Choices>();
+  const [search, setSearch] = useState("");
   const [preview, setPreview] = useState<EvidencePreview>();
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState("");
   const interaction = useRef<AbortController | null>(null);
 
-  const loadChoices = useCallback(async (cursor: CheckCursor | null = null) => {
+  const loadChoices = useCallback(async (cursor: CheckCursor | null, text: string, keepsListed = false) => {
     interaction.current?.abort();
     const controller = new AbortController();
     interaction.current = controller;
     const { signal } = controller;
     setLoading(true);
     setLoadError("");
-    if (!cursor) setChoices(undefined);
+    if (!cursor && !keepsListed) setChoices(undefined);
     try {
       const next = await listEvidenceChoices(
         access,
         cursor,
+        text,
         withRequestTimeout(signal),
         LINKABLE_CHECK_RESULTS,
       );
@@ -72,6 +74,8 @@ export function ItemCheckLinkDrawer({
         nextCursor: next.nextCursor,
       } : next));
     } catch (failure) {
+      // The checks listed for an earlier search are not the answer to this one.
+      if (!cursor && !signal.aborted) setChoices(undefined);
       if (!signal.aborted && !onAccessError(failure)) setLoadError(t("evidence.couldNotLoadChecks"));
     } finally {
       if (!signal.aborted) setLoading(false);
@@ -82,7 +86,8 @@ export function ItemCheckLinkDrawer({
     if (!isOpen) return;
     setStage("choose");
     setPreview(undefined);
-    void loadChoices();
+    setSearch("");
+    void loadChoices(null, "");
     return () => interaction.current?.abort();
   }, [isOpen, loadChoices]);
 
@@ -135,8 +140,13 @@ export function ItemCheckLinkDrawer({
       loading={loading}
       error={error || loadError || undefined}
       onSelectCheck={(checkId) => void inspect(checkId)}
-      onLoadOlder={(cursor) => void loadChoices(cursor)}
-      onRetryChoices={() => void loadChoices()}
+      search={search}
+      onSearch={(text) => {
+        setSearch(text);
+        void loadChoices(null, text, true);
+      }}
+      onLoadOlder={(cursor) => void loadChoices(cursor, search)}
+      onRetryChoices={() => void loadChoices(null, search)}
       onBack={() => {
         setStage("choose");
         setPreview(undefined);

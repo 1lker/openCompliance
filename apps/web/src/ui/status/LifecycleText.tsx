@@ -207,6 +207,7 @@ export const LIFECYCLES = {
   },
   evidence_request: {
     get submitted() { return done(translate("submitted")); },
+    get awaiting_review() { return progress(translate("waitingForReview")); },
     get covered() { return done(translate("coveredByOtherEvidence")); },
     get returned() { return progress(translate("returnedForChangesText")); },
     get rejected() { return plain(translate("rejected")); },

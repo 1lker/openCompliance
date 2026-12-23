@@ -1519,6 +1519,7 @@ function buildWorkspaceReplies(documentStorage: boolean): Map<string, MockReply>
         updatedByMemberId: null,
         updatedAt: null,
       },
+      documentStorageAvailable: true,
       supportedVersionRange: "5.51.0..=5.54.0",
       supportedReleases: [
         {

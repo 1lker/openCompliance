@@ -12,6 +12,7 @@ import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { changesControl } from "../workspace-session/capabilities";
 import { CheckLinkDrawer } from "./CheckLinkDrawer";
 import type { CheckSummary } from "./evidenceTransport";
+import { newerResultFact } from "./NewerResult";
 import { useControlSectionLevel, useControlSubsectionLevel } from "./outline";
 import PinnedEvidenceReceiptReader from "./PinnedEvidenceReceiptReader";
 import type { Control } from "./transport";
@@ -84,11 +85,13 @@ export default function ControlEvidence({
           loading={vm.busy}
           error={vm.error || undefined}
           onSelectCheck={(checkId) => void vm.inspect(checkId)}
-          onLoadOlder={(cursor) => void vm.choose(cursor)}
-          onRetryChoices={() => void vm.choose()}
+          search={vm.search}
+          onSearch={vm.searchChecks}
+          onLoadOlder={(cursor) => void vm.choose(cursor, vm.search)}
+          onRetryChoices={() => void vm.choose(null, vm.search)}
           onBack={vm.back}
           onConfirm={() => void vm.attach()}
-          onChooseAgain={() => void vm.choose()}
+          onChooseAgain={() => void vm.choose(null, vm.search)}
           onReloadControl={() => void vm.reloadControl()}
           onClose={vm.close}
         />
@@ -143,6 +146,7 @@ export default function ControlEvidence({
                     link.controlRevision < latestControlRevision
                       && t("revision1Current2", { value: link.controlRevision, second: latestControlRevision }),
                     link.selfReported && t("selfReported"),
+                    newerResultFact(link.result, link.newerResult),
                   ]}
                 />
               )}
