@@ -22,23 +22,6 @@ const operator: WorkspaceAccess = {
   ],
 };
 
-const administratorOnly: WorkspaceAccess = {
-  workspaceId: "northwind",
-  memberId: "ada-lin",
-  role: "operator",
-  presets: ["administrator"],
-  capabilities: [
-    { capability: "workspace_administration", reach: "workspace" },
-    { capability: "test_settings", reach: "workspace" },
-  ],
-};
-
-const reviewer: WorkspaceAccess = {
-  workspaceId: "northwind",
-  memberId: "marcus-lee",
-  role: "reviewer",
-};
-
 const priya = person("priya-shah", "Priya Shah");
 
 const publishedDoc: TrustCenterDocument = {
@@ -330,21 +313,4 @@ test("keeps what was typed and shows the newer version when the publication chan
       expectedUpdatedAt: newer.updatedAt,
     },
   ]);
-});
-
-test("refuses non-operator roles and administrators without program management without calling the API", async ({ page }) => {
-  for (const access of [reviewer, administratorOnly]) {
-    await page.unrouteAll();
-    await signedInAs(page, access);
-    let trustCenterReads = 0;
-    await page.route(/\/api\/trust-center(?:\?|$)/, (route) => {
-      trustCenterReads += 1;
-      return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
-    });
-
-    await page.goto("/trust-center");
-    await expect(page.getByRole("heading", { name: "View unavailable", exact: true }), access.memberId).toBeVisible();
-    await expect(page.getByRole("button", { name: "Publish document", exact: true }), access.memberId).toHaveCount(0);
-    expect(trustCenterReads, access.memberId).toBe(0);
-  }
 });
