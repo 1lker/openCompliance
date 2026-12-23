@@ -175,6 +175,7 @@
     "noProof": "No document behind it",
     "proofExpired": "Was valid until {{date}}. Visitors see only the name.",
     "proofNeeded": "“Compliant” needs a document that is still valid here, because the last day of the one you removed has passed.",
+    "endedDocument": "{{title}} (was valid until {{date}})",
     "edit": "Edit framework status",
     "hint": "Shown beside each framework on the public Trust Center.",
     "status": "{{name}} status",

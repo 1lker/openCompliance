@@ -673,28 +673,7 @@ async fn restate_ended_families(
     proven: &[i64],
     next: Option<&str>,
 ) -> Result<(), AppError> {
-    let statement = format!(
-        "SELECT p.id, p.origin, p.framework
-         FROM {ACTIVE_FRAMEWORKS} WHERE p.workspace_id = $1"
-    );
-    let parts: Vec<(i64, Origin, String)> = sqlx::query_as(sqlx::AssertSqlSafe(&statement[..]))
-        .bind(workspace_id)
-        .fetch_all(&mut *connection)
-        .await
-        .map_err(errors::database_unavailable)?;
-    let family = |origin: Origin, framework: &str| family_of(origin, framework).map(|it| it.name);
-    let ended: Vec<&str> = parts
-        .iter()
-        .filter(|(id, ..)| proven.contains(id))
-        .filter_map(|(_, origin, framework)| family(*origin, framework))
-        .collect();
-    let packs: Vec<i64> = parts
-        .iter()
-        .filter(|(_, origin, framework)| {
-            family(*origin, framework).is_some_and(|name| ended.contains(&name))
-        })
-        .map(|(id, ..)| *id)
-        .collect();
+    let packs = framework_parts(&mut *connection, workspace_id, proven).await?;
     // A row says a status, a document or both: a part left with neither has nothing to say.
     if next.is_none() {
         sqlx::query(
@@ -718,6 +697,37 @@ async fn restate_ended_families(
     .await
     .map_err(errors::database_input)?;
     Ok(())
+}
+
+/// The active packs `packs` names, with every other active part of the frameworks they belong to.
+async fn framework_parts(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    packs: &[i64],
+) -> Result<Vec<i64>, AppError> {
+    let statement = format!(
+        "SELECT p.id, p.origin, p.framework
+         FROM {ACTIVE_FRAMEWORKS} WHERE p.workspace_id = $1"
+    );
+    let active: Vec<(i64, Origin, String)> = sqlx::query_as(sqlx::AssertSqlSafe(&statement[..]))
+        .bind(workspace_id)
+        .fetch_all(connection)
+        .await
+        .map_err(errors::database_unavailable)?;
+    let family = |origin: Origin, framework: &str| family_of(origin, framework).map(|it| it.name);
+    let named: Vec<&str> = active
+        .iter()
+        .filter(|(id, ..)| packs.contains(id))
+        .filter_map(|(_, origin, framework)| family(*origin, framework))
+        .collect();
+    Ok(active
+        .iter()
+        .filter(|(id, origin, framework)| {
+            packs.contains(id)
+                || family(*origin, framework).is_some_and(|name| named.contains(&name))
+        })
+        .map(|(id, ..)| *id)
+        .collect())
 }
 
 /// Replaces what the public page says about the workspace's frameworks. Each entry names an
@@ -771,26 +781,47 @@ pub(crate) async fn store_frameworks(
     if active != pack_ids.len() as i64 || published != distinct_cited.len() as i64 {
         return Err(invalid());
     }
-    // A proof past its last day had taken "Compliant" off the page: removing it must not bring the word back
-    // with nothing behind it.
-    let removes_expired: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-        "SELECT EXISTS (
-             SELECT 1 FROM unnest($2::bigint[], $3::text[], $4::text[]) AS next(pack_id, status, certificate)
-             JOIN trust_center_frameworks f ON (f.workspace_id, f.pack_id) = ($1, next.pack_id)
-             JOIN trust_center_documents t
-               ON (t.workspace_id, t.id) = (f.workspace_id, f.certificate_publication_id)
-             WHERE next.status = 'compliant' AND next.certificate IS NULL AND t.withdrawn_at IS NULL AND {EXPIRED}
-         )"
+    // A proof past its last day had taken "Compliant" off the page for the whole framework. The word comes back only
+    // with a valid document on one of its parts.
+    let ended: Vec<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT f.pack_id FROM trust_center_frameworks f
+         JOIN trust_center_documents t
+           ON (t.workspace_id, t.id) = (f.workspace_id, f.certificate_publication_id)
+         WHERE f.workspace_id = $1 AND t.withdrawn_at IS NULL AND {EXPIRED}"
     )))
     .bind(workspace_id)
-    .bind(&pack_ids)
-    .bind(&statuses)
-    .bind(&certificates)
-    .fetch_one(&mut *connection)
+    .fetch_all(&mut *connection)
     .await
     .map_err(errors::database_unavailable)?;
-    if removes_expired {
-        return Err(conflict(ErrorCode::FrameworkStatusUndecided));
+    if !ended.is_empty() {
+        let expired: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT t.id FROM trust_center_documents t
+             WHERE t.workspace_id = $1 AND t.id = ANY($2) AND {EXPIRED}"
+        )))
+        .bind(workspace_id)
+        .bind(&cited)
+        .fetch_all(&mut *connection)
+        .await
+        .map_err(errors::database_unavailable)?;
+        for pack in ended {
+            let parts = framework_parts(&mut *connection, workspace_id, &[pack]).await?;
+            // Whether a part reads "Compliant" after this save, and whether its document is past its day.
+            let next: Vec<(bool, Option<bool>)> = pack_ids
+                .iter()
+                .zip(statuses.iter().zip(&certificates))
+                .filter(|(id, _)| parts.contains(id))
+                .map(|(_, (status, certificate))| {
+                    let past = certificate.as_ref().map(|id| expired.contains(id));
+                    (*status == Some("compliant"), past)
+                })
+                .collect();
+            // The page drops the word itself while a part that is "Compliant" names an ended document.
+            let dropped = next.contains(&(true, Some(true)));
+            let proven = next.iter().any(|(_, past)| *past == Some(false));
+            if next.iter().any(|(compliant, _)| *compliant) && !dropped && !proven {
+                return Err(conflict(ErrorCode::FrameworkStatusUndecided));
+            }
+        }
     }
     sqlx::query("DELETE FROM trust_center_frameworks WHERE workspace_id = $1")
         .bind(workspace_id)

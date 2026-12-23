@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { Selector } from "@astryxdesign/core/Selector";
 import { useState } from "react";
+import { formatDate } from "../../ui/format";
 import { FormDialog } from "../../ui/overlay/Dialogs";
 import { SavedChangesNotice } from "../../ui/forms/SavedChangesNotice";
 import { useOpenedSettings, type SaveOverRead } from "./useOpenedSettings";
@@ -31,6 +32,7 @@ function formState(overview: TrustCenterOverview): FormState {
  */
 export default function EditFrameworksDialog({
   overview,
+  documents,
   busy,
   error,
   onClose,
@@ -38,6 +40,8 @@ export default function EditFrameworksDialog({
 }: {
   /** The Trust Center as it was when the form opened. */
   overview: TrustCenterOverview;
+  /** The documents as last read: one can pass its last valid day while the form is open. */
+  documents: TrustCenterOverview["documents"];
   busy: boolean;
   error: string;
   onClose: () => void;
@@ -68,21 +72,36 @@ export default function EditFrameworksDialog({
     })),
     apply: setEntered,
   });
-  const published = publishedDocuments(form.read);
+  const published = publishedDocuments(form.read).map((doc) => documents.find((latest) => latest.id === doc.id) ?? doc);
+  const ended = new Set(published.filter((doc) => doc.expired).map((doc) => doc.id));
   // A framework shipped in parts (SOC 2) is one row; its status and proof are saved on every active part.
   const rows = groupTrustFrameworks(form.read.frameworks).map((group) => ({
     key: group.key,
     packIds: group.packIds,
     name: group.name,
     ...(entered[group.key] ?? { status: NONE, certificateId: NONE }),
-    proofEnded: form.read.frameworks.some((part) => group.packIds.includes(part.packId)
-      && published.some((doc) => doc.id === part.certificateId && doc.expired)),
+    endedProofs: form.read.frameworks
+      .filter((part) => group.packIds.includes(part.packId) && part.certificateId && ended.has(part.certificateId))
+      .map((part) => part.certificateId),
   }));
-  /** An ended proof already took "Compliant" off the page; removing it may not bring the word back without one. */
-  const needsProof = (row: (typeof rows)[number]) => row.proofEnded && row.status === "compliant" && row.certificateId === NONE;
+  /**
+   * An ended proof already took "Compliant" off the page. Taking it off may not bring the word back, and another ended
+   * document proves no more than the first.
+   */
+  const needsProof = (row: (typeof rows)[number]) => row.endedProofs.length > 0 && row.status === "compliant"
+    && !row.endedProofs.includes(row.certificateId)
+    && (row.certificateId === NONE || ended.has(row.certificateId));
+  const proofNeeded = t("framework.proofNeeded");
+  /** Read again after a refusal, the form marks the framework itself. */
+  const refusal = error === proofNeeded && rows.some((row) => row.endedProofs.length > 0) ? "" : error;
   const certificateOptions = [
     { value: NONE, label: t("framework.none") },
-    ...published.map((doc) => ({ value: doc.id, label: doc.publicTitle })),
+    ...published.map((doc) => ({
+      value: doc.id,
+      label: ended.has(doc.id) && doc.validUntil
+        ? t("framework.endedDocument", { title: doc.publicTitle, date: formatDate(doc.validUntil) })
+        : doc.publicTitle,
+    })),
   ];
 
   function update(key: string, change: Partial<{ status: string; certificateId: string }>) {
@@ -98,8 +117,8 @@ export default function EditFrameworksDialog({
       submitLabel={t("save")}
       isSubmitting={busy}
       isSubmitDisabled={rows.some(needsProof)}
-      disabledReason={rows.some(needsProof) ? t("framework.proofNeeded") : undefined}
-      error={error || form.error || undefined}
+      disabledReason={rows.some(needsProof) ? proofNeeded : undefined}
+      error={refusal || form.error || undefined}
       onClose={onClose}
       onSubmit={() => {
         if (busy) return;
@@ -121,7 +140,7 @@ export default function EditFrameworksDialog({
           statusOptions={statusOptions}
           certificateOptions={certificateOptions}
           busy={busy}
-          proofProblem={needsProof(row) ? t("framework.proofNeeded") : undefined}
+          proofProblem={needsProof(row) ? proofNeeded : undefined}
           onStatus={(status) => update(row.key, { status })}
           onCertificate={(certificateId) => update(row.key, { certificateId })}
         />

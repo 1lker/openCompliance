@@ -175,6 +175,7 @@
     "noProof": "Ohne Dokument als Beleg",
     "proofExpired": "War gültig bis {{date}}. Besucher sehen nur den Namen.",
     "proofNeeded": "„Konform“ braucht hier ein noch gültiges Dokument, weil der letzte gültige Tag des entfernten Dokuments vorbei ist.",
+    "endedDocument": "{{title}} (war gültig bis {{date}})",
     "edit": "Status des Regelwerks bearbeiten",
     "hint": "Im öffentlichen Trust Center neben jedem Regelwerk sichtbar.",
     "status": "Status von {{name}}",

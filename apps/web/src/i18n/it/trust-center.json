@@ -178,6 +178,7 @@
     "noProof": "Nessun documento a supporto",
     "proofExpired": "Era valido fino al {{date}}. I visitatori vedono solo il nome.",
     "proofNeeded": "«Conforme» richiede qui un documento ancora valido, perché quello rimosso è scaduto.",
+    "endedDocument": "{{title}} (era valido fino al {{date}})",
     "edit": "Modifica stato dei framework",
     "hint": "Visibile accanto a ogni framework sul Trust Center pubblico.",
     "status": "Stato di {{name}}",

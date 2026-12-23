@@ -1602,6 +1602,36 @@ async fn update_published_document_preserves_publisher_and_post_idempotency_acro
     .execute(&fx.pool)
     .await
     .unwrap();
+    // The settings can't bring the word back through another part, whether the part whose proof ended is
+    // left out or keeps the document without a status.
+    let part = async |framework: &str| -> String {
+        sqlx::query_scalar(
+            "SELECT id::text FROM framework_packs WHERE workspace_id = $1 AND framework = $2",
+        )
+        .bind(&fx.workspace)
+        .bind(framework)
+        .fetch_one(&fx.pool)
+        .await
+        .unwrap()
+    };
+    let other = json!({ "packId": part("aicpa-soc2-availability").await, "status": "compliant" });
+    let silent = json!({ "packId": part("aicpa-soc2-security").await, "certificateId": pub_c_id });
+    for frameworks in [json!([other]), json!([other, silent])] {
+        let (status, refused) = call_json(
+            &fx.app,
+            Method::PUT,
+            "/api/trust-center/settings",
+            Some(&fx.operator),
+            Some(json!({
+                "workspaceId": fx.workspace, "memberId": "priya", "subprocessorsEnabled": false,
+                "expectedUpdatedAt": settings_version(&fx.app, &fx.operator).await,
+                "frameworks": frameworks
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+        assert_eq!(refused["error"], "framework_status_undecided");
+    }
     let (status, withdrawn) = withdraw(Some("unset")).await;
     assert_eq!(status, StatusCode::OK, "{withdrawn}");
     assert_eq!(shown().await, (true, None));

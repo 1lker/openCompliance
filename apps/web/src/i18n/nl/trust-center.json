@@ -175,6 +175,7 @@
     "noProof": "Geen onderliggend document",
     "proofExpired": "Was geldig tot en met {{date}}. Bezoekers zien alleen de naam.",
     "proofNeeded": "‘Voldoet’ heeft hier een nog geldig document nodig, omdat het verwijderde document is verlopen.",
+    "endedDocument": "{{title}} (was geldig tot en met {{date}})",
     "edit": "Status van normenkader bewerken",
     "hint": "Zichtbaar naast elk normenkader in het openbare Trust Center.",
     "status": "Status van {{name}}",
