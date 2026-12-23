@@ -8,10 +8,12 @@ use super::types::{
     member_id_search_prefix, suffixed_member_id,
 };
 use crate::{
-    access::{self, Role},
+    AppError,
+    access::{self, Member, Role},
     capabilities::Preset,
-    oidc_store,
+    errors, oidc_store,
     people::profile_display_name_sql,
+    roles,
 };
 
 pub use crate::access::lock_workspace;
@@ -717,6 +719,87 @@ pub async fn deactivate(
     }
     end_access(connection, workspace, member, Some(actor)).await?;
     Ok(())
+}
+
+/// Opens again a membership that was closed by mistake, with the role it had. The sign-in methods
+/// ended with it, so the member signs in again with a new invitation. Returns false when it cannot
+/// be opened as it was: the custom role is gone, which would leave the member with more access
+/// than before, or the member's details were erased. Call after `lock_workspace` in the same
+/// transaction.
+pub async fn reopen(
+    connection: &mut PgConnection,
+    actor: &Member,
+    member: &str,
+    role: Role,
+    presets: &[Preset],
+    custom_role: Option<&str>,
+) -> Result<bool, AppError> {
+    let workspace = actor.workspace_id.as_str();
+    let custom_role = match custom_role {
+        None => None,
+        Some(id) => match roles::delegable(connection, actor, id).await? {
+            Some(role) => Some((id, role)),
+            None => return Ok(false),
+        },
+    };
+    let kept: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM workspace_member_profiles
+                        WHERE workspace_id = $1 AND member_id = $2 AND tombstoned_at IS NULL)",
+    )
+    .bind(workspace)
+    .bind(member)
+    .fetch_one(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if !kept {
+        return Ok(false);
+    }
+    let presets: Option<Vec<Preset>> = sqlx::query_scalar(
+        "INSERT INTO workspace_members (workspace_id, member_id, role, presets, custom_role_id)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT DO NOTHING RETURNING presets",
+    )
+    .bind(workspace)
+    .bind(member)
+    .bind(role)
+    .bind(presets)
+    .bind(custom_role.as_ref().map(|(id, _)| *id))
+    .fetch_optional(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let Some(presets) = presets else {
+        return Ok(false);
+    };
+    sqlx::query(
+        "UPDATE workspace_member_profiles
+         SET deactivated_by_member_id = NULL, deactivated_at = NULL, retention_due_at = NULL
+         WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(workspace)
+    .bind(member)
+    .execute(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    record(
+        connection,
+        Event {
+            workspace,
+            member,
+            kind: "member_added",
+            actor: Some(&actor.member_id),
+            check: None,
+            previous_role: None,
+            role: Some(role),
+            previous_presets: None,
+            presets: Some(&presets),
+        },
+    )
+    .await
+    .map_err(errors::database_unavailable)?;
+    if let Some((_, role)) = custom_role {
+        roles::record_assigned(connection, actor, member, &role).await?;
+    }
+    Ok(true)
 }
 
 // The trigger records the same actor when this write also clears a custom role.

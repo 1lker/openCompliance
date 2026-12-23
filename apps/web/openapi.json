@@ -66966,6 +66966,108 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/program/people/{id}/departure/undo": {
+      "post": {
+        "tags": [
+          "people_register::departures"
+        ],
+        "operationId": "undoPersonDeparture",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Directory person",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UndoPersonDeparture"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The person works here again as if they had never been marked as left. A membership that was closed with the departure is open again with its old role. Repeating the request changes nothing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UndonePersonDeparture"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required, and member management when the departure closed a membership; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Person unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Somebody else has this person's email now (person_email_taken)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Departure could not be undone",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/program/people/{id}/details": {
       "put": {
         "tags": [
@@ -72664,7 +72766,7 @@
             }
           },
           "403": {
-            "description": "Origin or actor binding refused; or the route does not admit the member's role",
+            "description": "Origin or actor binding refused, or closeMembership sent by a member who may not manage members (role_not_allowed); or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -72684,7 +72786,7 @@
             }
           },
           "409": {
-            "description": "requestId reused with a different payload",
+            "description": "requestId reused with a different payload, or the membership belongs to the last administrator or the SAML recovery account (last_operator)",
             "content": {
               "application/json": {
                 "schema": {
@@ -108899,6 +109001,16 @@
           "active",
           "expired",
           "revoked"
+        ]
+      },
+      "AppMembership": {
+        "type": "string",
+        "description": "Where the app membership of a person in the directory stands.",
+        "enum": [
+          "open",
+          "last_administrator",
+          "recovery_account",
+          "closed_with_departure"
         ]
       },
       "AppendTimelineEntry": {
@@ -164104,6 +164216,13 @@
           "requestId"
         ],
         "properties": {
+          "closeMembership": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether their app membership ends too, which only a member who may manage members can say.\nLeft out, the membership stays open and My work asks the administrators to close it."
+          },
           "leftOn": {
             "type": [
               "string",
@@ -172384,9 +172503,22 @@
           "state",
           "counts",
           "items",
-          "samples"
+          "samples",
+          "undoable",
+          "appMembership"
         ],
         "properties": {
+          "appMembership": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AppMembership",
+                "description": "The person's app membership. Null when they have none, for a departure they came back\nfrom, and for an audit team's sample."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "counts": {
             "$ref": "#/components/schemas/OffboardingCounts"
           },
@@ -172432,6 +172564,10 @@
           "state": {
             "$ref": "#/components/schemas/OffboardingState",
             "description": "The worst state of its systems; on time when no system applies."
+          },
+          "undoable": {
+            "type": "boolean",
+            "description": "Whether the departure still stands, so a mistaken one can be undone."
           }
         }
       },
@@ -181130,7 +181266,8 @@
         "required": [
           "access",
           "person",
-          "closedRecipientsCount"
+          "closedRecipientsCount",
+          "membershipClosed"
         ],
         "properties": {
           "access": {
@@ -181139,6 +181276,9 @@
           "closedRecipientsCount": {
             "type": "integer",
             "format": "int64"
+          },
+          "membershipClosed": {
+            "type": "boolean"
           },
           "person": {
             "$ref": "#/components/schemas/PolicyDirectoryPerson"
@@ -181185,6 +181325,7 @@
           "joinedOn",
           "leftOn",
           "leftAt",
+          "appMembership",
           "groups",
           "activeWorkspaceExclusion"
         ],
@@ -181196,6 +181337,17 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/PolicyDirectoryExclusionSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "appMembership": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AppMembership",
+                "description": "The person's app membership, or null when they have none."
               },
               {
                 "type": "null"
@@ -216328,6 +216480,39 @@
           }
         }
       },
+      "UndoPersonDeparture": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "UndonePersonDeparture": {
+        "type": "object",
+        "required": [
+          "membershipOpened",
+          "membershipLost"
+        ],
+        "properties": {
+          "membershipLost": {
+            "type": "boolean",
+            "description": "Whether that membership could not be opened again: its custom role is gone or its details\nwere erased."
+          },
+          "membershipOpened": {
+            "type": "boolean",
+            "description": "Whether the membership closed with the departure is open again. The person signs in again\nwith a new sign-in link."
+          }
+        }
+      },
       "UnknownTestRule": {
         "type": "object",
         "description": "Stored results whose rule this release does not describe.",
@@ -222194,6 +222379,7 @@
           "complete_training",
           "complete_task",
           "open_offboarding",
+          "close_membership",
           "open_new_hire",
           "review_access",
           "sign_off_access_review",
@@ -222512,6 +222698,7 @@
           "mention",
           "ad_hoc_task",
           "offboarding_overdue",
+          "leaver_membership",
           "new_hire_step",
           "access_review",
           "audit_request",

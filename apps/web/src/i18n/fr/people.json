@@ -1289,5 +1289,20 @@
     "couldNotSave": "Impossible d’enregistrer les informations. Réessayez.",
     "fromAccount": "Provient de son compte de l’espace de travail.",
     "fromSource": "Source : {{source}}. Corrigez-la à cet endroit."
+  },
+  "undoDeparture": {
+    "undoDeparture": "Annuler le départ",
+    "question": "Annuler le départ de {{name}} ?",
+    "consequence": "À utiliser si le départ de {{name}} a été enregistré par erreur. Cette personne compte de nouveau parmi l’effectif et les politiques qui l’attendaient sont rouvertes.",
+    "consequenceWithMembership": "À utiliser si le départ de {{name}} a été enregistré par erreur. Cette personne compte de nouveau parmi l’effectif et les politiques qui l’attendaient sont rouvertes. Son accès à l’application est rouvert avec son ancien rôle. Envoyez-lui un nouveau lien de connexion dans Membres.",
+    "emailTaken": "Une autre personne utilise maintenant cette adresse e-mail dans Personnes. Corrigez d’abord l’une des deux.",
+    "administratorOnly": "L’accès à l’application a été fermé avec ce départ. Un administrateur peut l’annuler.",
+    "failed": "Impossible d’annuler le départ. Réessayez.",
+    "done": "{{name}} compte de nouveau parmi l’effectif.",
+    "membershipOpened": "{{name}} compte de nouveau parmi l’effectif. Envoyez un nouveau lien de connexion dans Membres.",
+    "membershipLost": "{{name}} compte de nouveau parmi l’effectif. L’accès à l’application n’a pas pu être rouvert : ajoutez cette personne dans Membres.",
+    "appMembership": "Accès à l’application",
+    "closed": "Fermé avec le départ",
+    "stillOpen": "Toujours ouvert"
   }
 }

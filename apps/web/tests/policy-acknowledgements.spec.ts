@@ -183,6 +183,7 @@ test("operators assign the exact published revision and retain active and revoke
     id: "501", memberId: participant.memberId, memberRole: "participant", externalRef: null,
     displayName: "Marco Alvarez", email: "marco@northwind.example", department: "Operations",
     active: true, joinedOn: "2026-01-10", leftOn: null, leftAt: null, groups: [], activeWorkspaceExclusion: null,
+    appMembership: "open",
   };
   const legacyRevoked: Assignment = {
     ...acknowledged,

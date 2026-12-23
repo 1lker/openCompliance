@@ -10618,6 +10618,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/program/people/{id}/departure/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["undoPersonDeparture"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/program/people/{id}/details": {
         parameters: {
             query?: never;
@@ -17413,6 +17429,11 @@ export interface components {
          * @enum {string}
          */
         ApiTokenState: "active" | "expired" | "revoked";
+        /**
+         * @description Where the app membership of a person in the directory stands.
+         * @enum {string}
+         */
+        AppMembership: "open" | "last_administrator" | "recovery_account" | "closed_with_departure";
         AppendTimelineEntry: {
             body: string;
             correctionOfEntryId?: string | null;
@@ -33185,6 +33206,11 @@ export interface components {
             ids?: number[];
         };
         MarkPolicyPersonLeft: {
+            /**
+             * @description Whether their app membership ends too, which only a member who may manage members can say.
+             *     Left out, the membership stays open and My work asks the administrators to close it.
+             */
+            closeMembership?: boolean | null;
             /** Format: date */
             leftOn?: string | null;
             memberId: string;
@@ -35491,6 +35517,7 @@ export interface components {
         };
         /** @description One person who left, with each system that applies to them. */
         OffboardingRecord: {
+            appMembership: components["schemas"]["AppMembership"] | null;
             counts: components["schemas"]["OffboardingCounts"];
             /**
              * Format: date
@@ -35517,6 +35544,8 @@ export interface components {
             samples: components["schemas"]["OffboardingSample"][];
             /** @description The worst state of its systems; on time when no system applies. */
             state: components["schemas"]["OffboardingState"];
+            /** @description Whether the departure still stands, so a mistaken one can be undone. */
+            undoable: boolean;
         };
         /** @description One leaver's record after a change. */
         OffboardingRecordResponse: {
@@ -38112,6 +38141,7 @@ export interface components {
             access: components["schemas"]["Member"];
             /** Format: int64 */
             closedRecipientsCount: number;
+            membershipClosed: boolean;
             person: components["schemas"]["PolicyDirectoryPerson"];
         };
         PolicyDirectoryPeoplePage: {
@@ -38123,6 +38153,7 @@ export interface components {
         PolicyDirectoryPerson: {
             active: boolean;
             activeWorkspaceExclusion: components["schemas"]["PolicyDirectoryExclusionSummary"] | null;
+            appMembership: components["schemas"]["AppMembership"] | null;
             department: string | null;
             displayName: string;
             email: string | null;
@@ -48305,6 +48336,22 @@ export interface components {
             /** @description The policy's name in the pack list. */
             title: string;
         };
+        UndoPersonDeparture: {
+            memberId: string;
+            workspaceId: string;
+        };
+        UndonePersonDeparture: {
+            /**
+             * @description Whether that membership could not be opened again: its custom role is gone or its details
+             *     were erased.
+             */
+            membershipLost: boolean;
+            /**
+             * @description Whether the membership closed with the departure is open again. The person signs in again
+             *     with a new sign-in link.
+             */
+            membershipOpened: boolean;
+        };
         /** @description Stored results whose rule this release does not describe. */
         UnknownTestRule: {
             provider: components["schemas"]["ConnectorProvider"];
@@ -49880,7 +49927,7 @@ export interface components {
          * @description What the member does to complete one kind of work. The web renders it as the row's button.
          * @enum {string}
          */
-        WorkAction: "review_control" | "upload_evidence" | "open_check" | "decide_exception" | "acknowledge_policy" | "record_report" | "record_retest" | "assign_remediation" | "review_audit" | "record_vendor_review" | "renew_vendor_agreement" | "review_policy" | "assign_owner" | "open_connection" | "verify_fix" | "decide_risk_acceptance" | "review_risk_acceptance" | "accept_residual_risk" | "open_management_review" | "open_internal_audit" | "open_corrective_action" | "respond" | "collect_evidence" | "publish_policy" | "complete_setup" | "open_processing_activity" | "open_data_subject_request" | "open_vulnerability" | "open_change_record" | "open_incident" | "open_incident_follow_up" | "send_reminders" | "start_renewal" | "complete_training" | "complete_task" | "open_offboarding" | "open_new_hire" | "review_access" | "sign_off_access_review" | "answer_audit_request" | "send_audit_answer" | "decide_audit_answer" | "review_evidence" | "approve_change" | "decide_vulnerability_acceptance" | "confirm_false_positive" | "open_risk_treatment" | "record_policy_review" | "revise_policy" | "sign_document" | "review_governance_record" | "review_privacy_assessment" | "complete_management_review_action";
+        WorkAction: "review_control" | "upload_evidence" | "open_check" | "decide_exception" | "acknowledge_policy" | "record_report" | "record_retest" | "assign_remediation" | "review_audit" | "record_vendor_review" | "renew_vendor_agreement" | "review_policy" | "assign_owner" | "open_connection" | "verify_fix" | "decide_risk_acceptance" | "review_risk_acceptance" | "accept_residual_risk" | "open_management_review" | "open_internal_audit" | "open_corrective_action" | "respond" | "collect_evidence" | "publish_policy" | "complete_setup" | "open_processing_activity" | "open_data_subject_request" | "open_vulnerability" | "open_change_record" | "open_incident" | "open_incident_follow_up" | "send_reminders" | "start_renewal" | "complete_training" | "complete_task" | "open_offboarding" | "close_membership" | "open_new_hire" | "review_access" | "sign_off_access_review" | "answer_audit_request" | "send_audit_answer" | "decide_audit_answer" | "review_evidence" | "approve_change" | "decide_vulnerability_acceptance" | "confirm_false_positive" | "open_risk_treatment" | "record_policy_review" | "revise_policy" | "sign_document" | "review_governance_record" | "review_privacy_assessment" | "complete_management_review_action";
         WorkCheckAccount: {
             provider: components["schemas"]["ConnectorProvider"];
             targetId: string;
@@ -49986,7 +50033,7 @@ export interface components {
          * @description The kinds of work a member can be asked to do. Each kind has one module under `sources`.
          * @enum {string}
          */
-        WorkKind: "control_review" | "evidence_request" | "remediation_task" | "exception_decision" | "expired_exception" | "policy_acknowledgement" | "finding" | "engagement" | "vendor_review" | "vendor_certificate" | "vendor_agreement_renewal" | "failed_check" | "insufficient_evidence" | "policy_approval" | "control_owner" | "risk_owner" | "connector_attention" | "risk_acceptance_decision" | "risk_acceptance_review" | "risk_owner_acceptance" | "management_review" | "internal_audit" | "corrective_action" | "review_follow_up" | "setup_evidence" | "setup_policy" | "setup_step" | "processing_activity" | "data_subject_request" | "vulnerability" | "change_record" | "security_incident" | "incident_follow_up" | "policy_acknowledgements_overdue" | "policy_acknowledgement_renewal" | "training" | "mention" | "ad_hoc_task" | "offboarding_overdue" | "new_hire_step" | "access_review" | "audit_request" | "evidence_review" | "change_approval" | "vulnerability_decision" | "risk_treatment_item" | "policy_review" | "policy_publication" | "policy_changes" | "document_signature" | "ai_system_review" | "obligation_review" | "dpia_review" | "transfer_assessment_review" | "management_review_action";
+        WorkKind: "control_review" | "evidence_request" | "remediation_task" | "exception_decision" | "expired_exception" | "policy_acknowledgement" | "finding" | "engagement" | "vendor_review" | "vendor_certificate" | "vendor_agreement_renewal" | "failed_check" | "insufficient_evidence" | "policy_approval" | "control_owner" | "risk_owner" | "connector_attention" | "risk_acceptance_decision" | "risk_acceptance_review" | "risk_owner_acceptance" | "management_review" | "internal_audit" | "corrective_action" | "review_follow_up" | "setup_evidence" | "setup_policy" | "setup_step" | "processing_activity" | "data_subject_request" | "vulnerability" | "change_record" | "security_incident" | "incident_follow_up" | "policy_acknowledgements_overdue" | "policy_acknowledgement_renewal" | "training" | "mention" | "ad_hoc_task" | "offboarding_overdue" | "leaver_membership" | "new_hire_step" | "access_review" | "audit_request" | "evidence_review" | "change_approval" | "vulnerability_decision" | "risk_treatment_item" | "policy_review" | "policy_publication" | "policy_changes" | "document_signature" | "ai_system_review" | "obligation_review" | "dpia_review" | "transfer_assessment_review" | "management_review_action";
         /**
          * @description Where the team works.
          * @enum {string}
@@ -104191,6 +104238,87 @@ export interface operations {
             };
         };
     };
+    undoPersonDeparture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Directory person */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UndoPersonDeparture"];
+            };
+        };
+        responses: {
+            /** @description The person works here again as if they had never been marked as left. A membership that was closed with the departure is open again with its old role. Repeating the request changes nothing. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UndonePersonDeparture"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management or matching session required, and member management when the departure closed a membership; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Person unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Somebody else has this person's email now (person_email_taken) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Departure could not be undone */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     correctPersonDetails: {
         parameters: {
             query?: never;
@@ -108618,7 +108746,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin or actor binding refused; or the route does not admit the member's role */
+            /** @description Origin or actor binding refused, or closeMembership sent by a member who may not manage members (role_not_allowed); or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -108636,7 +108764,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description requestId reused with a different payload */
+            /** @description requestId reused with a different payload, or the membership belongs to the last administrator or the SAML recovery account (last_operator) */
             409: {
                 headers: {
                     [name: string]: unknown;

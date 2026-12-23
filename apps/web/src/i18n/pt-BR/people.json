@@ -1289,5 +1289,20 @@
     "couldNotSave": "Não foi possível salvar os dados. Tente novamente.",
     "fromAccount": "Vem da conta da pessoa no espaço de trabalho.",
     "fromSource": "Origem: {{source}}. Corrija lá."
+  },
+  "undoDeparture": {
+    "undoDeparture": "Desfazer saída",
+    "question": "Desfazer a saída de {{name}}?",
+    "consequence": "Use se a saída de {{name}} foi registrada por engano. A pessoa volta a constar como ativa e as políticas que a aguardavam são reabertas.",
+    "consequenceWithMembership": "Use se a saída de {{name}} foi registrada por engano. A pessoa volta a constar como ativa e as políticas que a aguardavam são reabertas. O acesso ao aplicativo é reaberto com a função anterior. Envie um novo link de login em Membros para que ela possa entrar.",
+    "emailTaken": "Outra pessoa usa este e-mail agora em Pessoas. Corrija um dos dois primeiro.",
+    "administratorOnly": "O acesso ao aplicativo foi encerrado com esta saída. Um administrador pode desfazê-la.",
+    "failed": "Não foi possível desfazer a saída. Tente novamente.",
+    "done": "{{name}} volta a constar como pessoa ativa.",
+    "membershipOpened": "{{name}} volta a constar como pessoa ativa. Envie um novo link de login em Membros para que possa entrar.",
+    "membershipLost": "{{name}} volta a constar como pessoa ativa. Não foi possível reabrir o acesso ao aplicativo: adicione a pessoa em Membros.",
+    "appMembership": "Acesso ao aplicativo",
+    "closed": "Encerrado com a saída",
+    "stillOpen": "Ainda aberto"
   }
 }

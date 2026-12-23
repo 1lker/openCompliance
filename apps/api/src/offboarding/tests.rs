@@ -555,6 +555,134 @@ async fn participants_and_auditors_cannot_read_leavers_and_other_workspaces_read
     assert_eq!(page["total"], 0);
 
     new_hires_start_after_the_first_read_and_only_proof_completes_a_step(&fixture, &other).await;
+    a_departure_closes_a_membership_only_for_who_manages_members(&fixture, &other).await;
+}
+
+/// Part of `participants_and_auditors_cannot_read_leavers_and_other_workspaces_read_as_missing`:
+/// whether somebody who left can still sign in, and who may change that.
+async fn a_departure_closes_a_membership_only_for_who_manages_members(
+    fixture: &Fixture,
+    other: &Fixture,
+) {
+    let administrator = [Preset::Administrator, Preset::ComplianceManager];
+    let Fixture {
+        pool,
+        app,
+        workspace,
+        ..
+    } = fixture;
+    let ada = member(
+        pool,
+        app,
+        workspace,
+        "ada",
+        "Ada Cole",
+        Role::Operator,
+        &administrator,
+    )
+    .await;
+    let kim = member(
+        pool,
+        app,
+        workspace,
+        "kim",
+        "Kim Reyes",
+        Role::Participant,
+        &[],
+    )
+    .await;
+    let (status, people) = fixture
+        .get("/api/program/policy-audience/people", &fixture.priya)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{people}");
+    let person = |member: &str| {
+        let people = people["people"].as_array().unwrap();
+        let person = people.iter().find(|person| person["memberId"] == member);
+        person.unwrap().clone()
+    };
+    assert_eq!(person("kim")["appMembership"], "open");
+    assert_eq!(person("ada")["appMembership"], "last_administrator");
+    let id = person("kim")["id"].as_str().unwrap().to_owned();
+    let leave = format!("/api/program/policy-audience/people/{id}/leave");
+    let undo = format!("/api/program/people/{id}/departure/undo");
+    let mark =
+        |request: &str, close: Value| json!({ "requestId": request, "closeMembership": close });
+
+    // A compliance manager records the departure, and the open membership becomes the
+    // administrators' work.
+    let (status, body) = fixture
+        .post(&leave, &fixture.priya, "priya", mark("left-1", json!(true)))
+        .await;
+    assert_eq!(
+        (status, body["error"].as_str()),
+        (StatusCode::FORBIDDEN, Some("role_not_allowed"))
+    );
+    let (status, body) = fixture
+        .post(&leave, &fixture.priya, "priya", mark("left-2", Value::Null))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["membershipClosed"], false);
+    assert_eq!(fixture.get("/api/my-work", &kim).await.0, StatusCode::OK);
+    let asked = async |cookie: &str| {
+        let (status, work) = fixture.get("/api/my-work", cookie).await;
+        assert_eq!(status, StatusCode::OK, "{work}");
+        work["groups"].to_string().contains("leaver_membership")
+    };
+    assert!(asked(&ada).await);
+    assert!(!asked(&fixture.priya).await);
+
+    // Undone, nothing is asked, and the administrator's own mark closes the membership at once.
+    let (status, body) = fixture
+        .post(&undo, &fixture.priya, "priya", json!({}))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(!asked(&ada).await);
+    let (status, body) = fixture
+        .post(&leave, &ada, "ada", mark("left-3", json!(true)))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["membershipClosed"], true);
+    assert_eq!(body["person"]["appMembership"], "closed_with_departure");
+    assert_eq!(
+        fixture.get("/api/my-work", &kim).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    assert!(!asked(&ada).await);
+
+    // Opening it again takes the same right, gives the old role back and revives no session.
+    let (status, _) = fixture
+        .post(&undo, &fixture.priya, "priya", json!({}))
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = other.post(&undo, &other.priya, "priya", json!({})).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, body) = fixture.post(&undo, &ada, "ada", json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["membershipOpened"], true);
+    let role: String = sqlx::query_scalar(
+        "SELECT role FROM workspace_members WHERE workspace_id = $1 AND member_id = 'kim'",
+    )
+    .bind(workspace)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    assert_eq!(role, "participant");
+    assert_eq!(
+        fixture.get("/api/my-work", &kim).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+
+    // Nobody closes their own membership this way.
+    let own = person("ada")["id"].as_str().unwrap().to_owned();
+    let (status, _) = fixture
+        .post(
+            &format!("/api/program/policy-audience/people/{own}/leave"),
+            &ada,
+            "ada",
+            mark("left-4", json!(true)),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
 }
 
 /// Part of `participants_and_auditors_cannot_read_leavers_and_other_workspaces_read_as_missing`:

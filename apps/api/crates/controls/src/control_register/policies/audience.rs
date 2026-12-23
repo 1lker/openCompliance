@@ -25,6 +25,7 @@ use super::{
     MAX_BATCH_IDS, bind_actor, distribution, record_optional_policy_event, require_policy,
     validate_calendar_date,
 };
+use crate::people_register::departures::{AppMembership, membership_sql, settle_membership};
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{Member, Role},
@@ -78,6 +79,10 @@ pub struct PolicyDirectoryPerson {
     pub left_on: Option<NaiveDate>,
     #[schema(required = true)]
     pub left_at: Option<DateTime<Utc>>,
+    /// The person's app membership, or null when they have none.
+    #[serde(default)]
+    #[schema(required = true)]
+    pub app_membership: Option<AppMembership>,
     pub groups: Vec<PolicyAudienceGroupRef>,
     #[schema(required = true)]
     pub active_workspace_exclusion: Option<PolicyDirectoryExclusionSummary>,
@@ -168,6 +173,10 @@ pub struct MarkPolicyPersonLeft {
     pub left_on: Option<NaiveDate>,
     #[serde(default)]
     pub reason: Option<String>,
+    /// Whether their app membership ends too, which only a member who may manage members can say.
+    /// Left out, the membership stays open and My work asks the administrators to close it.
+    #[serde(default)]
+    pub close_membership: Option<bool>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -176,6 +185,7 @@ pub struct PolicyDirectoryLeaverResponse {
     pub access: Member,
     pub person: PolicyDirectoryPerson,
     pub closed_recipients_count: i64,
+    pub membership_closed: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, FromRow, Serialize, ToSchema)]
@@ -362,6 +372,20 @@ struct PersonRow {
     joined_on: NaiveDate,
     left_on: Option<NaiveDate>,
     left_at: Option<DateTime<Utc>>,
+    app_membership: Option<AppMembership>,
+}
+
+/// SQL: the columns of a [`PersonRow`]; a condition on `p` follows.
+fn person_select() -> String {
+    format!(
+        "SELECT p.id, p.member_id, wm.role AS member_role, p.external_ref,
+                p.display_name, p.email, p.department, p.active,
+                p.joined_on, p.left_on, p.left_at, {} AS app_membership
+         FROM policy_directory_people p
+         LEFT JOIN workspace_members wm
+           ON (wm.workspace_id, wm.member_id) = (p.workspace_id, p.member_id)",
+        membership_sql("p"),
+    )
 }
 
 #[derive(FromRow)]
@@ -434,6 +458,8 @@ struct MarkPersonLeftFingerprint<'a> {
     person_id: i64,
     left_on: Option<NaiveDate>,
     reason: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    close_membership: Option<bool>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -441,6 +467,8 @@ struct MarkPersonLeftFingerprint<'a> {
 struct SavedLeaverResponse {
     person: PolicyDirectoryPerson,
     closed_recipients_count: i64,
+    #[serde(default)]
+    membership_closed: bool,
 }
 
 #[derive(Serialize)]
@@ -902,6 +930,7 @@ async fn hydrate_people(
             joined_on: row.joined_on,
             left_on: row.left_on,
             left_at: row.left_at,
+            app_membership: row.app_membership,
             groups: groups_by_person.remove(&row.id).unwrap_or_default(),
             active_workspace_exclusion: excl_by_person.remove(&row.id),
         })
@@ -913,15 +942,10 @@ async fn load_person(
     workspace_id: &str,
     person_id: i64,
 ) -> Result<PolicyDirectoryPerson, AppError> {
-    let row = sqlx::query_as::<_, PersonRow>(
-        "SELECT p.id, p.member_id, wm.role AS member_role, p.external_ref,
-                p.display_name, p.email, p.department, p.active,
-                p.joined_on, p.left_on, p.left_at
-         FROM policy_directory_people p
-         LEFT JOIN workspace_members wm
-           ON (wm.workspace_id, wm.member_id) = (p.workspace_id, p.member_id)
-         WHERE p.workspace_id = $1 AND p.id = $2",
-    )
+    let row = sqlx::query_as::<_, PersonRow>(sqlx::AssertSqlSafe(format!(
+        "{} WHERE p.workspace_id = $1 AND p.id = $2",
+        person_select()
+    )))
     .bind(workspace_id)
     .bind(person_id)
     .fetch_optional(&mut *connection)
@@ -1199,14 +1223,8 @@ pub async fn list_people(
 
     ensure_workspace_members_present_in_tx(&mut tx, &member.workspace_id).await?;
 
-    let mut rows = sqlx::query_as::<_, PersonRow>(
-        "SELECT p.id, p.member_id, wm.role AS member_role, p.external_ref,
-                p.display_name, p.email, p.department, p.active,
-                p.joined_on, p.left_on, p.left_at
-         FROM policy_directory_people p
-         LEFT JOIN workspace_members wm
-           ON (wm.workspace_id, wm.member_id) = (p.workspace_id, p.member_id)
-         WHERE p.workspace_id = $1
+    let mut rows = sqlx::query_as::<_, PersonRow>(sqlx::AssertSqlSafe(format!(
+        "{} WHERE p.workspace_id = $1
            AND ($2::boolean IS NULL OR p.active = $2)
            AND ($3::text IS NULL OR lower(p.display_name) LIKE $3
                 OR lower(COALESCE(p.email, '')) LIKE $3
@@ -1215,7 +1233,8 @@ pub async fn list_people(
            AND ($4::bigint IS NULL OR p.id < $4)
          ORDER BY p.id DESC
          LIMIT $5",
-    )
+        person_select()
+    )))
     .bind(&member.workspace_id)
     .bind(query.active)
     .bind(pattern)
@@ -1900,9 +1919,9 @@ pub async fn sync_people(
         (status = 200, description = "Person marked left and open unacknowledged rounds closed as not_required (or replayed for an identical requestId)", body = PolicyDirectoryLeaverResponse),
         (status = 400, description = "Invalid leaver request or future leftOn date", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
-        (status = 403, description = "Origin or actor binding refused", body = ApiError),
+        (status = 403, description = "Origin or actor binding refused, or closeMembership sent by a member who may not manage members (role_not_allowed)", body = ApiError),
         (status = 404, description = "Directory person unavailable in this scope", body = ApiError),
-        (status = 409, description = "requestId reused with a different payload", body = ApiError),
+        (status = 409, description = "requestId reused with a different payload, or the membership belongs to the last administrator or the SAML recovery account (last_operator)", body = ApiError),
         (status = 500, description = "Leaver update could not be saved", body = ApiError)
     )
 )]
@@ -1912,7 +1931,7 @@ pub async fn mark_person_left(
     headers: HeaderMap,
     payload: Result<Json<MarkPolicyPersonLeft>, JsonRejection>,
 ) -> Result<Json<PolicyDirectoryLeaverResponse>, AppError> {
-    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
+    let (mut tx, member) = crate::access::guard_locking_workspace(&state, &headers).await?;
     let person_id = positive_id(&person_id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
     bind_actor(
@@ -1952,6 +1971,7 @@ pub async fn mark_person_left(
             person_id,
             left_on: input_left_on,
             reason: &reason,
+            close_membership: input.close_membership,
         },
     )?;
 
@@ -1972,6 +1992,7 @@ pub async fn mark_person_left(
             access: member,
             person: response.person,
             closed_recipients_count: response.closed_recipients_count,
+            membership_closed: response.membership_closed,
         }));
     }
 
@@ -1989,6 +2010,12 @@ pub async fn mark_person_left(
         .await?
     } else {
         0
+    };
+    let membership_closed = match input.close_membership {
+        Some(close) => {
+            settle_membership(&mut tx, &state, &headers, &member, person_id, close).await?
+        }
+        None => false,
     };
     // Answers the same question for the person's account in the source of people, so nobody is
     // asked twice.
@@ -2014,6 +2041,7 @@ pub async fn mark_person_left(
     let response_json = serde_json::to_value(SavedLeaverResponse {
         person: person.clone(),
         closed_recipients_count,
+        membership_closed,
     })
     .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?;
     distribution::save_idempotent_request_in_tx(
@@ -2032,6 +2060,7 @@ pub async fn mark_person_left(
         access: member,
         person,
         closed_recipients_count,
+        membership_closed,
     }))
 }
 

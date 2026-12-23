@@ -82,6 +82,8 @@ pub enum WorkKind {
     AdHocTask,
     /// A leaver whose access removal or offboarding task is past its deadline.
     OffboardingOverdue,
+    /// A person who left and whose app membership is still open.
+    LeaverMembership,
     /// Open steps of a new hire's checklist the member owns, or overdue ones nobody owns.
     NewHireStep,
     /// An access review with accounts to finish, or that waits for its sign-off.
@@ -117,7 +119,7 @@ pub enum WorkKind {
 }
 
 impl WorkKind {
-    const ALL: [Self; 55] = [
+    const ALL: [Self; 56] = [
         Self::ControlReview,
         Self::EvidenceRequest,
         Self::RemediationTask,
@@ -157,6 +159,7 @@ impl WorkKind {
         Self::Mention,
         Self::AdHocTask,
         Self::OffboardingOverdue,
+        Self::LeaverMembership,
         Self::NewHireStep,
         Self::AccessReview,
         Self::AuditRequest,
@@ -216,6 +219,7 @@ impl WorkKind {
             Self::Mention => "mention",
             Self::AdHocTask => "ad_hoc_task",
             Self::OffboardingOverdue => "offboarding_overdue",
+            Self::LeaverMembership => "leaver_membership",
             Self::NewHireStep => "new_hire_step",
             Self::AccessReview => "access_review",
             Self::AuditRequest => "audit_request",
@@ -298,6 +302,8 @@ pub(crate) enum WorkAction {
     CompleteTask,
     /// Open the leaver's offboarding record and confirm what was removed.
     OpenOffboarding,
+    /// Deactivate the leaver on the Members page.
+    CloseMembership,
     /// Open the new hire's checklist and confirm what is done.
     OpenNewHire,
     /// Decide the accounts of an access review and record what was removed or changed.
@@ -362,6 +368,7 @@ impl WorkAction {
             Self::CompleteTraining => "complete_training",
             Self::CompleteTask => "complete_task",
             Self::OpenOffboarding => "open_offboarding",
+            Self::CloseMembership => "close_membership",
             Self::OpenNewHire => "open_new_hire",
             Self::ReviewAccess => "review_access",
             Self::SignOffAccessReview => "sign_off_access_review",
@@ -1063,7 +1070,10 @@ impl DueWork {
                     title: item.title,
                     due_on: item.due_on?,
                     overdue,
-                    leaver: item.kind == WorkKind::OffboardingOverdue,
+                    leaver: matches!(
+                        item.kind,
+                        WorkKind::OffboardingOverdue | WorkKind::LeaverMembership
+                    ),
                     new_hire: item.kind == WorkKind::NewHireStep,
                 })
             }));

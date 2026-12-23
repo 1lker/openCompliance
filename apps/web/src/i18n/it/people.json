@@ -1289,5 +1289,20 @@
     "couldNotSave": "Impossibile salvare i dati. Riprovare.",
     "fromAccount": "Proviene dal suo account dell’area di lavoro.",
     "fromSource": "Origine: {{source}}. Correggere lì."
+  },
+  "undoDeparture": {
+    "undoDeparture": "Annulla uscita",
+    "question": "Annullare l’uscita di {{name}}?",
+    "consequence": "Da usare se l’uscita di {{name}} è stata registrata per errore. La persona risulta di nuovo in servizio e le politiche in attesa vengono riaperte.",
+    "consequenceWithMembership": "Da usare se l’uscita di {{name}} è stata registrata per errore. La persona risulta di nuovo in servizio e le politiche in attesa vengono riaperte. L’accesso all’app viene riaperto con il ruolo precedente. Per l’accesso inviare un nuovo link di accesso in Membri.",
+    "emailTaken": "In Persone questa e-mail appartiene ora a qualcun altro. Correggere prima una delle due voci.",
+    "administratorOnly": "L’accesso all’app è stato chiuso con questa uscita. Un amministratore può annullarla.",
+    "failed": "Impossibile annullare l’uscita. Riprovare.",
+    "done": "{{name}} risulta di nuovo in servizio.",
+    "membershipOpened": "{{name}} risulta di nuovo in servizio. Per l’accesso inviare un nuovo link di accesso in Membri.",
+    "membershipLost": "{{name}} risulta di nuovo in servizio. Non è stato possibile riaprire l’accesso all’app: aggiungere la persona in Membri.",
+    "appMembership": "Accesso all’app",
+    "closed": "Chiuso con l’uscita",
+    "stillOpen": "Ancora aperto"
   }
 }

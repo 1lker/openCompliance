@@ -223,7 +223,7 @@ pub(crate) fn limit_fields(
                             continue;
                         }
                         let field = match item["kind"].as_str() {
-                            Some("offboarding_overdue") => "title",
+                            Some("offboarding_overdue" | "leaver_membership") => "title",
                             // A sampled request's second line holds the sampled person's name. A
                             // row for a whole engagement counts its requests there.
                             Some("audit_request")

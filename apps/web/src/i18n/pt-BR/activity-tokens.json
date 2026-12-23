@@ -639,6 +639,7 @@
     "framework_deactivated": "Referencial desativado",
     "people_person_added": "Pessoa adicionada",
     "people_person_left": "Saída de uma pessoa registrada",
+    "people_departure_undone": "Saída desfeita",
     "people_manager_changed": "Gerente alterado",
     "scope_entry_added": "Item de escopo adicionado",
     "scope_entry_revised": "Item de escopo alterado",

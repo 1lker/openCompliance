@@ -1289,5 +1289,20 @@
     "couldNotSave": "No se pudieron guardar los datos. Inténtelo de nuevo.",
     "fromAccount": "Procede de su cuenta del espacio de trabajo.",
     "fromSource": "Origen: {{source}}. Corríjalo allí."
+  },
+  "undoDeparture": {
+    "undoDeparture": "Deshacer la baja",
+    "question": "¿Deshacer la baja de {{name}}?",
+    "consequence": "Úselo si la baja de {{name}} se registró por error. Vuelve a constar como persona en activo y se reabren las políticas que tenía pendientes.",
+    "consequenceWithMembership": "Úselo si la baja de {{name}} se registró por error. Vuelve a constar como persona en activo y se reabren las políticas que tenía pendientes. Su acceso a la aplicación se reabre con el rol anterior. Envíele un nuevo enlace de inicio de sesión en Miembros para que inicie sesión.",
+    "emailTaken": "Otra persona usa ahora este correo en Personas. Corrija primero uno de los dos.",
+    "administratorOnly": "Su acceso a la aplicación se cerró con esta baja. Un administrador puede deshacerla.",
+    "failed": "No se pudo deshacer la baja. Inténtelo de nuevo.",
+    "done": "{{name}} vuelve a constar en activo.",
+    "membershipOpened": "{{name}} vuelve a constar en activo. Envíe un nuevo enlace de inicio de sesión en Miembros para que inicie sesión.",
+    "membershipLost": "{{name}} vuelve a constar en activo. No se pudo reabrir su acceso a la aplicación: añada a esta persona en Miembros.",
+    "appMembership": "Acceso a la aplicación",
+    "closed": "Cerrado con la baja",
+    "stillOpen": "Sigue abierto"
   }
 }

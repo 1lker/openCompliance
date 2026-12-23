@@ -42,6 +42,7 @@ const NO_OWNER_KINDS: readonly WorkKind[] = [
   "ad_hoc_task",
   "offboarding_overdue",
   "new_hire_step",
+  "leaver_membership",
   "risk_treatment_item",
   "policy_review",
   "policy_changes",

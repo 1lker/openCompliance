@@ -353,6 +353,15 @@ export async function correctPersonDetails(access: WorkspaceAccess, id: string, 
   await send(`/api/program/people/${id}/details`, access, body(access, "PUT", { previous, details }, signal));
 }
 
+/** Takes back a departure that was recorded by mistake, with the app membership that was closed with it. */
+export async function undoPersonDeparture(access: WorkspaceAccess, id: string,
+  signal: AbortSignal): Promise<components["schemas"]["UndonePersonDeparture"]> {
+  const { payload } = await answer(`/api/program/people/${id}/departure/undo`, body(access, "POST", {}, signal));
+  const { membershipOpened, membershipLost } = isRecord(payload) ? payload : {};
+  if (typeof membershipOpened !== "boolean" || typeof membershipLost !== "boolean") throw new Error("Invalid departure");
+  return { membershipOpened, membershipLost };
+}
+
 export async function setManager(access: WorkspaceAccess, id: string, managerId: string | null, signal: AbortSignal) {
   await send(`/api/program/people/${id}/manager`, access, body(access, "PUT", { managerId }, signal));
 }

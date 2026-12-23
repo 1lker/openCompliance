@@ -1260,5 +1260,20 @@
     "couldNotSave": "Die Angaben konnten nicht gespeichert werden. Versuchen Sie es erneut.",
     "fromAccount": "Stammt aus dem Arbeitsbereichskonto.",
     "fromSource": "Quelle: {{source}}. Korrigieren Sie es dort."
+  },
+  "undoDeparture": {
+    "undoDeparture": "Austritt rückgängig machen",
+    "question": "Austritt von {{name}} rückgängig machen?",
+    "consequence": "Verwenden Sie dies, wenn {{name}} versehentlich als ausgeschieden markiert wurde. Die Person gilt wieder als hier tätig, und die Richtlinien, die auf sie warteten, werden wieder geöffnet.",
+    "consequenceWithMembership": "Verwenden Sie dies, wenn {{name}} versehentlich als ausgeschieden markiert wurde. Die Person gilt wieder als hier tätig, und die Richtlinien, die auf sie warteten, werden wieder geöffnet. Ihre App-Mitgliedschaft wird mit der bisherigen Rolle wieder geöffnet. Senden Sie ihr unter „Mitglieder“ einen neuen Anmeldelink, damit sie sich anmelden kann.",
+    "emailTaken": "Diese E-Mail-Adresse gehört unter „Personen“ inzwischen jemand anderem. Korrigieren Sie zuerst einen der beiden Einträge.",
+    "administratorOnly": "Die App-Mitgliedschaft wurde mit diesem Austritt geschlossen. Ein Administrator kann ihn rückgängig machen.",
+    "failed": "Der Austritt konnte nicht rückgängig gemacht werden. Versuchen Sie es erneut.",
+    "done": "{{name}} gilt wieder als hier tätig.",
+    "membershipOpened": "{{name}} gilt wieder als hier tätig. Senden Sie unter „Mitglieder“ einen neuen Anmeldelink für die Anmeldung.",
+    "membershipLost": "{{name}} gilt wieder als hier tätig. Die App-Mitgliedschaft konnte nicht wieder geöffnet werden. Fügen Sie die Person unter „Mitglieder“ hinzu.",
+    "appMembership": "App-Mitgliedschaft",
+    "closed": "Mit dem Austritt geschlossen",
+    "stillOpen": "Noch offen"
   }
 }

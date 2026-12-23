@@ -1260,5 +1260,20 @@
     "couldNotSave": "Bilgiler kaydedilemedi. Yeniden deneyin.",
     "fromAccount": "Çalışma alanı hesabından alınır.",
     "fromSource": "Kaynağı: {{source}}. Orada düzeltin."
+  },
+  "undoDeparture": {
+    "undoDeparture": "Ayrılışı geri al",
+    "question": "{{name}} için ayrılış geri alınsın mı?",
+    "consequence": "{{name}} yanlışlıkla ayrıldı olarak işaretlendiyse bunu kullanın. Kişi yeniden çalışıyor sayılır ve onayını bekleyen politikalar yeniden açılır.",
+    "consequenceWithMembership": "{{name}} yanlışlıkla ayrıldı olarak işaretlendiyse bunu kullanın. Kişi yeniden çalışıyor sayılır ve onayını bekleyen politikalar yeniden açılır. Uygulama üyeliği eski rolüyle yeniden açılır. Giriş yapabilmesi için Üyeler bölümünden yeni bir giriş bağlantısı gönderin.",
+    "emailTaken": "Kişiler bölümünde bu e-posta artık başka birine ait. Önce ikisinden birini düzeltin.",
+    "administratorOnly": "Uygulama üyeliği bu ayrılışla birlikte kapatıldı. Ayrılışı bir yönetici geri alabilir.",
+    "failed": "Ayrılış geri alınamadı. Yeniden deneyin.",
+    "done": "{{name}} yeniden çalışıyor olarak kaydedildi.",
+    "membershipOpened": "{{name}} yeniden çalışıyor olarak kaydedildi. Giriş yapabilmesi için Üyeler bölümünden yeni bir giriş bağlantısı gönderin.",
+    "membershipLost": "{{name}} yeniden çalışıyor olarak kaydedildi. Uygulama üyeliği yeniden açılamadı, kişiyi Üyeler bölümünden ekleyin.",
+    "appMembership": "Uygulama üyeliği",
+    "closed": "Ayrılışla birlikte kapatıldı",
+    "stillOpen": "Hâlâ açık"
   }
 }

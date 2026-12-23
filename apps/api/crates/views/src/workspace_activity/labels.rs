@@ -98,6 +98,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("framework_deactivated", "Framework turned off"),
     ("people_person_added", "Person added"),
     ("people_person_left", "Person marked as left"),
+    ("people_departure_undone", "Departure undone"),
     ("people_manager_changed", "Manager changed"),
     ("access_review_started", "Access review started"),
     ("access_review_signed_off", "Access review signed off"),

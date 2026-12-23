@@ -51,7 +51,7 @@ use open_compliance_connectors::{
 };
 use open_compliance_controls::{
     check_review, check_review_store, control_register, evidence_documents, framework_packs,
-    isms_registers, test_catalog,
+    isms_registers, people_register, test_catalog,
 };
 use open_compliance_core::{
     ApiError, AppError, AppState, ErrorCode, access, api_tokens, canonical_json, capabilities,

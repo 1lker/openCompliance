@@ -56,6 +56,7 @@ export type OffboardingPage = {
 const STATES = ["overdue", "late", "open", "on_time"] as const satisfies readonly OffboardingState[];
 const KINDS = ["connector", "system", "shared_account", "checklist"] as const satisfies readonly Definition["kind"][];
 const EVIDENCE = ["observed", "confirmed", "still_active", "recorded", "not_verified"] as const satisfies readonly Schemas["OffboardingEvidence"][];
+const MEMBERSHIPS = ["open", "last_administrator", "recovery_account", "closed_with_departure"] as const satisfies readonly Schemas["AppMembership"][];
 const ENDS = ["revoked", "expired", "handed_over"] as const satisfies readonly Schemas["OffboardingServiceAccountEnd"][];
 
 const path = "/api/program/offboarding";
@@ -143,7 +144,8 @@ function isOffboardingRecord(value: unknown): value is OffboardingRecord {
     && isControlDate(value.deadlineOn) && isOneOf(STATES, value.state)
     && isCount(value.counts, ["systems", "onTime", "late", "open", "overdue"])
     && Array.isArray(value.items) && value.items.every(isItem)
-    && Array.isArray(value.samples) && value.samples.every(isSample);
+    && Array.isArray(value.samples) && value.samples.every(isSample)
+    && typeof value.undoable === "boolean" && (value.appMembership === null || isOneOf(MEMBERSHIPS, value.appMembership));
 }
 
 function isSystem(value: unknown): value is OffboardingSystem {

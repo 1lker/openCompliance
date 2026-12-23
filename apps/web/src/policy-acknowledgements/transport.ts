@@ -25,6 +25,7 @@ import {
   isNonNegativeSafeInteger,
   isNullableString,
   isNullableTimestamp,
+  isOneOf,
   isPositiveSafeInteger,
   isRecord,
   isTimestamp,
@@ -135,6 +136,8 @@ const ROLES: ReadonlySet<string> = new Set<Schemas["Role"]>([
   "tester",
   "participant",
 ]);
+const APP_MEMBERSHIPS = ["open", "last_administrator", "recovery_account", "closed_with_departure"] as const satisfies
+  readonly Schemas["AppMembership"][];
 const HR_CONFLICT_KINDS: ReadonlySet<string> = new Set<HrPersonConflictKind>([
   "conflicting_status",
   "unmapped_status",
@@ -552,6 +555,7 @@ function decodeDirectoryPerson(value: unknown): PolicyDirectoryPerson {
     joinedOn,
     leftOn,
     leftAt,
+    appMembership,
     groups,
     activeWorkspaceExclusion,
   } = raw;
@@ -568,6 +572,7 @@ function decodeDirectoryPerson(value: unknown): PolicyDirectoryPerson {
     !isControlDate(joinedOn) ||
     !isNullableDate(leftOn) ||
     (leftAt !== null && !isTimestamp(leftAt)) ||
+    (appMembership !== null && !isOneOf(APP_MEMBERSHIPS, appMembership)) ||
     !Array.isArray(groups)
   ) {
     throw new ControlScopeError();
@@ -584,6 +589,7 @@ function decodeDirectoryPerson(value: unknown): PolicyDirectoryPerson {
     joinedOn,
     leftOn,
     leftAt,
+    appMembership,
     groups: groups.map(decodeGroupRef),
     activeWorkspaceExclusion:
       activeWorkspaceExclusion === null ? null : decodeExclusionSummary(activeWorkspaceExclusion),
@@ -834,10 +840,12 @@ export async function markAudiencePersonLeft(
       signal,
     },
   );
-  if (status !== 200 || !isNonNegativeSafeInteger(payload.closedRecipientsCount)) throw new ControlScopeError();
+  if (status !== 200 || !isNonNegativeSafeInteger(payload.closedRecipientsCount)
+    || typeof payload.membershipClosed !== "boolean") throw new ControlScopeError();
   return {
     access,
     closedRecipientsCount: payload.closedRecipientsCount,
+    membershipClosed: payload.membershipClosed,
     person: decodeDirectoryPerson(payload.person),
   };
 }

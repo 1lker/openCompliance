@@ -2,6 +2,7 @@ import { Trans, useTranslation } from "react-i18next";
 import { formatInlineCount } from "../i18n/policiesRisksChecks";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { ListItem } from "@astryxdesign/core/List";
@@ -17,6 +18,8 @@ import { Token } from "@astryxdesign/core/Token";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ControlApiError } from "../controls/transport";
+import UndoDepartureDialog from "../people-register/UndoDepartureDialog";
+import { undoDepartureItem } from "../people-register/undoDepartureItem";
 import { isScopeFailure } from "../program-scope/useScopeRecords";
 import { isAuthError } from "../shared/apiError";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
@@ -47,6 +50,7 @@ import { Person } from "../ui/Person";
 import { Pager } from "../ui/states";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
+import { meets } from "../workspace-session/capabilities";
 import {
   addAudienceGroupMembers,
   createAudienceGroup,
@@ -73,6 +77,7 @@ type ActiveDialog =
   | { kind: "add_members"; group: PolicyAudienceGroup }
   | { kind: "new_person" }
   | { kind: "mark_left"; person: PolicyDirectoryPerson }
+  | { kind: "undo_departure"; person: PolicyDirectoryPerson }
   | { kind: "new_exclusion" };
 
 function todayUtcIso(): ISODateString {
@@ -162,6 +167,11 @@ export default function AudienceDirectoryDrawer({
   const [leftOn, setLeftOn] = useState<ISODateString | undefined>(todayUtcIso());
   const [leftOnRejected, setLeftOnRejected] = useState(false);
   const [leaveReason, setLeaveReason] = useState("");
+  const [closesMembership, setClosesMembership] = useState(true);
+  const canManageMembers = meets(access, "workspace_administration:workspace");
+  /** Whether marking the person as left can close their app membership here and now. */
+  const canCloseMembership = (person: PolicyDirectoryPerson) =>
+    canManageMembers && person.appMembership === "open" && person.memberId !== access.memberId;
 
   const [excludePersonId, setExcludePersonId] = useState<string | null>(null);
   const defaultExcludeScope = policyId ? "policy" : "workspace";
@@ -636,8 +646,14 @@ export default function AudienceDirectoryDrawer({
     setLeftOn(todayUtcIso());
     setLeftOnRejected(false);
     setLeaveReason("");
+    setClosesMembership(true);
     setDialogErrorKey("");
     setDialog({ kind: "mark_left", person });
+  }
+
+  function openUndoDeparture(person: PolicyDirectoryPerson) {
+    subOpenerRef.current = personMenuBtnsRef.current.get(person.id) ?? addPersonBtnRef.current;
+    setDialog({ kind: "undo_departure", person });
   }
 
   function openNewExclusion() {
@@ -834,6 +850,7 @@ export default function AudienceDirectoryDrawer({
         const input = {
           leftOn: leftOn ?? null,
           reason: leaveReason.trim() || null,
+          ...(canCloseMembership(dialog.person) && { closeMembership: closesMembership }),
         };
         const requestId = dialogRequestId(JSON.stringify(["mark_left", dialog.person.id, input]));
         const res = await markAudiencePersonLeft(
@@ -845,7 +862,7 @@ export default function AudienceDirectoryDrawer({
         );
         if (controller.signal.aborted) return;
         toast.done(
-          res.closedRecipientsCount > 0
+          res.membershipClosed ? t("ack.leftMembershipClosed", { name: dialog.person.displayName }) : res.closedRecipientsCount > 0
             ? t("ack.leftAndClosed", {
                 count: res.closedRecipientsCount,
                 value: formatInlineCount(res.closedRecipientsCount),
@@ -892,6 +909,8 @@ export default function AudienceDirectoryDrawer({
         setDialogErrorKey("ack.duplicateGroup");
       } else if (code === "person_email_taken") {
         setDialogErrorKey("ack.personEmailTaken");
+      } else if (code === "last_operator") {
+        setDialogErrorKey("ack.membershipStays");
       } else if (code === "policy_exclusion_already_active") {
         setDialogErrorKey("ack.duplicateExclusion");
       } else if (code === "request_id_reused") {
@@ -1185,7 +1204,18 @@ export default function AudienceDirectoryDrawer({
                                   },
                                 ]}
                               />
-                            ) : undefined
+                            ) : (
+                              <MoreMenu
+                                ref={(element) => {
+                                  if (element) personMenuBtnsRef.current.set(person.id, element);
+                                  else personMenuBtnsRef.current.delete(person.id);
+                                }}
+                                label={t("ack.actionsFor", { name: person.displayName })}
+                                alignment="end"
+                                isDisabled={actionBusy}
+                                items={[undoDepartureItem(access, person.appMembership, () => openUndoDeparture(person))]}
+                              />
+                            )
                           }
                           description={
                             <ItemLines>
@@ -1601,7 +1631,34 @@ export default function AudienceDirectoryDrawer({
               isDisabled={dialogSubmitting}
               onChange={setLeaveReason}
             />
+            {canCloseMembership(activePerson) ? (
+              <CheckboxInput
+                label={t("ack.closeMembership")}
+                description={t(closesMembership ? "ack.closeMembershipHint" : "ack.keepMembershipHint")}
+                value={closesMembership}
+                isDisabled={dialogSubmitting}
+                onChange={setClosesMembership}
+              />
+            ) : activePerson.appMembership && (
+              <Text color="secondary">
+                {t(activePerson.appMembership === "last_administrator" ? "ack.membershipLastAdministrator"
+                  : activePerson.appMembership === "recovery_account" ? "ack.membershipRecoveryAccount"
+                    : activePerson.memberId === access.memberId ? "ack.membershipOwn" : "ack.membershipForAdministrator")}
+              </Text>
+            )}
           </FormDialog>
+        )}
+      </OverlayPresence>
+
+      <OverlayPresence value={dialog?.kind === "undo_departure" ? dialog.person : null}>
+        {(person) => (
+          <UndoDepartureDialog
+            access={access}
+            person={{ ...person, opensMembership: person.appMembership === "closed_with_departure" }}
+            onClose={closeDialog}
+            onUndone={() => { reloadAll(); onChanged(); }}
+            onScopeError={onScopeError}
+          />
         )}
       </OverlayPresence>
 

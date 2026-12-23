@@ -1260,5 +1260,20 @@
     "couldNotSave": "De gegevens konden niet worden opgeslagen. Probeer het opnieuw.",
     "fromAccount": "Komt uit het werkruimteaccount.",
     "fromSource": "Bron: {{source}}. Corrigeer het daar."
+  },
+  "undoDeparture": {
+    "undoDeparture": "Vertrek ongedaan maken",
+    "question": "Vertrek van {{name}} ongedaan maken?",
+    "consequence": "Gebruik dit als {{name}} per ongeluk als vertrokken is gemarkeerd. Deze persoon telt weer als werkzaam en het beleid dat op bevestiging wachtte, gaat weer open.",
+    "consequenceWithMembership": "Gebruik dit als {{name}} per ongeluk als vertrokken is gemarkeerd. Deze persoon telt weer als werkzaam en het beleid dat op bevestiging wachtte, gaat weer open. Het app-lidmaatschap gaat weer open met de oude rol. Stuur onder Leden een nieuwe aanmeldlink om in te loggen.",
+    "emailTaken": "Iemand anders in Personen heeft nu dit e-mailadres. Corrigeer eerst een van de twee.",
+    "administratorOnly": "Het app-lidmaatschap is met dit vertrek gesloten. Een beheerder kan het ongedaan maken.",
+    "failed": "Het vertrek kon niet ongedaan worden gemaakt. Probeer het opnieuw.",
+    "done": "{{name}} telt weer als werkzaam.",
+    "membershipOpened": "{{name}} telt weer als werkzaam. Stuur onder Leden een nieuwe aanmeldlink om in te loggen.",
+    "membershipLost": "{{name}} telt weer als werkzaam. Het app-lidmaatschap kon niet opnieuw worden geopend. Voeg deze persoon toe onder Leden.",
+    "appMembership": "App-lidmaatschap",
+    "closed": "Gesloten met het vertrek",
+    "stillOpen": "Nog open"
   }
 }

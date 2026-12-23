@@ -1260,5 +1260,20 @@
     "couldNotSave": "Could not save the details. Try again.",
     "fromAccount": "Taken from their workspace account.",
     "fromSource": "Comes from {{source}}. Correct it there."
+  },
+  "undoDeparture": {
+    "undoDeparture": "Undo departure",
+    "question": "Undo the departure of {{name}}?",
+    "consequence": "Use this when {{name}} was marked as left by mistake. They count as working here again, and the policies that waited for them open again.",
+    "consequenceWithMembership": "Use this when {{name}} was marked as left by mistake. They count as working here again, and the policies that waited for them open again. Their app membership opens again with its old role. Send them a new sign-in link under Members to sign in.",
+    "emailTaken": "Somebody else in People has this email now. Correct one of the two first.",
+    "administratorOnly": "Their app membership was closed with this departure. An administrator can undo it.",
+    "failed": "Could not undo the departure. Try again.",
+    "done": "{{name}} works here again.",
+    "membershipOpened": "{{name}} works here again. Send them a new sign-in link under Members to sign in.",
+    "membershipLost": "{{name}} works here again. Their app membership could not be opened again, so add them under Members.",
+    "appMembership": "App membership",
+    "closed": "Closed with the departure",
+    "stillOpen": "Still open"
   }
 }
