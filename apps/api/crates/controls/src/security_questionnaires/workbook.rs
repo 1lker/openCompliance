@@ -29,6 +29,11 @@ const CHOICE_TEXT_MAX: usize = TITLE_MAX;
 const CHOICES_BYTES_MAX: usize = 1024 * 1024;
 /// Most cells looked at for the choices of one questionnaire's dropdowns.
 const LIST_CELLS_MAX: usize = 1_000_000;
+/// Most memory the sheets read for dropdown choices may take together. A list on a sheet past it is
+/// not read.
+const LIST_SHEETS_BYTES_MAX: usize = 16 * 1024 * 1024;
+/// What a cell takes besides its text, about.
+const CELL_BYTES: usize = 64;
 /// The longest list, reference or name read from a dropdown. Excel allows 255 characters in a list.
 const LIST_LENGTH_MAX: usize = 1024;
 /// Most merged areas, validations and array formulas looked at in one sheet. A sheet with more is
@@ -220,8 +225,9 @@ impl Rules {
                 .any(|area| area.holds(row, column))
     }
 
-    /// The cell that shows what is written at `row` and `column`: itself, or the first cell of its
-    /// merged area. `None` when that area also covers another question's row or the question.
+    /// The cell in `column` of the question's row, when it shows what is written in it. `None` when
+    /// it is in a merged area that starts in another cell, whose text would be lost, or that also
+    /// covers another question's row or the question.
     fn shown_at(
         &self,
         spot: &Spot,
@@ -233,10 +239,11 @@ impl Rules {
             return Some((row, column));
         };
         let alone = area.rows.0 == row
+            && area.columns.0 == column
             && !area.holds(row, spot.question_column)
             && !(area.rows.0..=area.rows.1.min(ROWS_MAX))
                 .any(|other| other != row && question_rows.contains(&other));
-        alone.then_some((row, area.columns.0))
+        alone.then_some((row, column))
     }
 }
 
@@ -321,8 +328,11 @@ fn list_area(cells: &str, moved: (u32, u32)) -> Option<Area> {
 struct Lists<'a> {
     book: &'a mut Workbook,
     names: HashMap<String, String>,
+    /// By the part that holds the sheet: a formula may spell one sheet's name in many ways.
     sheets: HashMap<String, Option<Cells>>,
     read: HashMap<(String, Area), Option<Vec<String>>>,
+    /// Memory the sheets still to be read may take.
+    bytes_left: usize,
     /// Cells still to be looked at.
     left: usize,
 }
@@ -354,12 +364,21 @@ impl Lists<'_> {
             None => (sheet.to_owned(), target),
         };
         let area = list_area(cells, moved)?;
-        let key = (source, area);
+        let key = (self.book.path(&source)?, area);
         if let Some(known) = self.read.get(&key) {
             return known.clone();
         }
         if !self.sheets.contains_key(&key.0) {
-            let cells = self.book.cells(&key.0);
+            let cells = self.book.cells(&source).filter(|cells| {
+                let size = cells
+                    .values()
+                    .flat_map(|row| row.values())
+                    .map(|text| text.len() + CELL_BYTES)
+                    .sum();
+                let left = self.bytes_left.checked_sub(size);
+                self.bytes_left = left.unwrap_or(self.bytes_left);
+                left.is_some()
+            });
             self.sheets.insert(key.0.clone(), cells);
         }
         if self.left == 0 {
@@ -438,6 +457,7 @@ pub fn locate(bytes: Vec<u8>, visitor: bool, questions: &[ParsedQuestion]) -> Ve
         names,
         sheets: HashMap::new(),
         read: HashMap::new(),
+        bytes_left: LIST_SHEETS_BYTES_MAX,
         left: LIST_CELLS_MAX,
     };
     let mut kept = 0;
@@ -1007,7 +1027,7 @@ pub(super) mod tests {
     use crate::framework_packs::publisher::fixtures::zip;
     use crate::security_questionnaires::parse::parse;
 
-    const SHEET: &str = r#"<x:worksheet xmlns:x="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><x:cols><x:col min="3" max="3" width="20" style="4"/></x:cols><x:sheetData><x:row r="1"><x:c r="A1" t="str"><x:v>Question</x:v></x:c><x:c r="B1" t="str"><x:v>Score</x:v></x:c><x:c r="C1" t="str"><x:v>Answer (Yes/No)</x:v></x:c><x:c r="D1" t="str"><x:v>Comments</x:v></x:c></x:row><x:row r="2" ht="15"><x:c r="A2" t="str"><x:v>Dropdown?</x:v></x:c><x:c r="D2" s="7"/></x:row><x:row r="3"><x:c r="A3" t="str"><x:v>Text?</x:v></x:c><x:c r="C3" s="5" t="str"><x:v>Fill in</x:v></x:c><x:c r="E3"><x:f>LEN(C3)</x:f><x:v>7</x:v></x:c></x:row><x:row r="4"><x:c r="A4" t="str"><x:v>Formula?</x:v></x:c><x:c r="C4"><x:f>B4</x:f><x:v>0</x:v></x:c></x:row><x:row r="5"><x:c r="A5" t="str"><x:v>Merged?</x:v></x:c></x:row><x:row r="6"><x:c r="A6" t="str"><x:v>With the one above?</x:v></x:c></x:row><x:row r="7"><x:c r="A7" t="str"><x:v>Unreadable list?</x:v></x:c></x:row></x:sheetData><x:mergeCells><x:mergeCell ref="C5:C6"/></x:mergeCells><x:dataValidations><x:dataValidation type="list" sqref="C7"><x:formula1>INDIRECT("x")</x:formula1></x:dataValidation></x:dataValidations><x:extLst><x14:dataValidation xmlns:x14="u" type="list"><x14:formula1><xm:f xmlns:xm="m">'My lists'!$A$1:$A$3</xm:f></x14:formula1><xm:sqref xmlns:xm="m">C2</xm:sqref></x14:dataValidation></x:extLst></x:worksheet>"#;
+    const SHEET: &str = r#"<x:worksheet xmlns:x="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><x:cols><x:col min="3" max="3" width="20" style="4"/></x:cols><x:sheetData><x:row r="1"><x:c r="A1" t="str"><x:v>Question</x:v></x:c><x:c r="B1" t="str"><x:v>Score</x:v></x:c><x:c r="C1" t="str"><x:v>Answer (Yes/No)</x:v></x:c><x:c r="D1" t="str"><x:v>Comments</x:v></x:c></x:row><x:row r="2" ht="15"><x:c r="A2" t="str"><x:v>Dropdown?</x:v></x:c><x:c r="D2" s="7"/></x:row><x:row r="3"><x:c r="A3" t="str"><x:v>Text?</x:v></x:c><x:c r="C3" s="5" t="str"><x:v>Fill in</x:v></x:c><x:c r="E3"><x:f>LEN(C3)</x:f><x:v>7</x:v></x:c></x:row><x:row r="4"><x:c r="A4" t="str"><x:v>Formula?</x:v></x:c><x:c r="C4"><x:f>B4</x:f><x:v>0</x:v></x:c></x:row><x:row r="5"><x:c r="A5" t="str"><x:v>Merged?</x:v></x:c></x:row><x:row r="6"><x:c r="A6" t="str"><x:v>With the one above?</x:v></x:c></x:row><x:row r="7"><x:c r="A7" t="str"><x:v>Unreadable list?</x:v></x:c></x:row><x:row r="8"><x:c r="A8" t="str"><x:v>Merged with guidance?</x:v></x:c><x:c r="B8" t="str"><x:v>Describe it</x:v></x:c></x:row></x:sheetData><x:mergeCells><x:mergeCell ref="B8:C8"/><x:mergeCell ref="C5:C6"/></x:mergeCells><x:dataValidations><x:dataValidation type="list" sqref="C7"><x:formula1>INDIRECT("x")</x:formula1></x:dataValidation></x:dataValidations><x:extLst><x14:dataValidation xmlns:x14="u" type="list"><x14:formula1><xm:f xmlns:xm="m">'My lists'!$A$1:$A$3</xm:f></x14:formula1><xm:sqref xmlns:xm="m">C2</xm:sqref></x14:dataValidation></x:extLst></x:worksheet>"#;
 
     fn book() -> Vec<u8> {
         zip(&[
@@ -1040,7 +1060,8 @@ pub(super) mod tests {
             comment_cell: comment.map(str::to_owned),
         };
         let found: Vec<_> = asked.iter().map(|asked| asked.place.clone()).collect();
-        // A formula, a cell shared by two questions and a dropdown nobody can read take no answer.
+        // A formula, a cell shared by two questions, a dropdown nobody can read and a cell joined to
+        // the customer's own text take no answer.
         assert_eq!(
             found,
             [
@@ -1049,9 +1070,23 @@ pub(super) mod tests {
                 None,
                 None,
                 None,
+                None,
                 None
             ]
         );
+        // However a file spells one sheet's name, the sheet is held in memory once.
+        let mut lists = Lists {
+            book: &mut Workbook::open(book()).unwrap(),
+            names: HashMap::new(),
+            sheets: HashMap::new(),
+            read: HashMap::new(),
+            bytes_left: LIST_SHEETS_BYTES_MAX,
+            left: LIST_CELLS_MAX,
+        };
+        for list in ["'My lists'!$A$1:$A$3", "'mY LISTS'!$A$1"] {
+            assert!(lists.choices("Review", list, (0, 0)).is_some());
+        }
+        assert_eq!(lists.sheets.len(), 1);
         assert_eq!(asked[0].choices, ["Yes", "No"]);
         assert!(asked[1].choices.is_empty());
 

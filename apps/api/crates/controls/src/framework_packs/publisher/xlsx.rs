@@ -111,7 +111,8 @@ impl Workbook {
         self.archive.text(path)
     }
 
-    fn path(&self, name: &str) -> Option<String> {
+    /// The path of the part that holds the sheet named `name` (case-insensitive).
+    pub(crate) fn path(&self, name: &str) -> Option<String> {
         let named = |matches: &dyn Fn(&str) -> bool| {
             self.sheets
                 .iter()
