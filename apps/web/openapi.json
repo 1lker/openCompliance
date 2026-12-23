@@ -134106,6 +134106,7 @@
           "awaiting_review",
           "replaced",
           "earlier_revision",
+          "file_deleted",
           "not_applicable",
           "item_retired",
           "control_retired"

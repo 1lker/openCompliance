@@ -25033,7 +25033,7 @@ export interface components {
          * @description Whether the document counts today where it is used, on the server's clock.
          * @enum {string}
          */
-        DocumentUseState: "current" | "due_soon" | "stale" | "other_evidence" | "awaiting_review" | "replaced" | "earlier_revision" | "not_applicable" | "item_retired" | "control_retired";
+        DocumentUseState: "current" | "due_soon" | "stale" | "other_evidence" | "awaiting_review" | "replaced" | "earlier_revision" | "file_deleted" | "not_applicable" | "item_retired" | "control_retired";
         DocumentUses: {
             access: components["schemas"]["Member"];
             uses: components["schemas"]["DocumentUse"][];
