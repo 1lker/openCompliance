@@ -224,12 +224,28 @@ impl Fixture {
         .await
     }
 
+    /// The newest decision a signer reads; a review with none yet answers a time no decision has.
+    async fn latest_decision_at(&self, cookie: &str, review: &str) -> Value {
+        let (_, detail) = call(
+            &self.app,
+            &format!("{REVIEWS}/{review}"),
+            Some(cookie),
+            None,
+        )
+        .await;
+        match &detail["latestDecisionAt"] {
+            Value::Null => json!("2026-01-01T00:00:00Z"),
+            latest => latest.clone(),
+        }
+    }
+
     async fn sign_off(&self, cookie: &str, member: &str, review: &str) -> (StatusCode, Value) {
+        let latest = self.latest_decision_at(cookie, review).await;
         call(
             &self.app,
             &format!("{REVIEWS}/{review}/sign-off"),
             Some(cookie),
-            Some(json!({ "workspaceId": self.workspace, "memberId": member })),
+            Some(json!({ "workspaceId": self.workspace, "memberId": member, "expectedLatestDecisionAt": latest })),
         )
         .await
     }
@@ -1867,7 +1883,8 @@ async fn connected_identities_cannot_decide_or_complete_their_own_access() {
         &[Preset::ComplianceManager],
     )
     .await;
-    let sign = json!({"workspaceId":f.workspace,"memberId":"lena","confirmedKeepIds":unlinked});
+    let latest = f.latest_decision_at(&lena, review).await;
+    let sign = json!({"workspaceId":f.workspace,"memberId":"lena","confirmedKeepIds":unlinked,"expectedLatestDecisionAt":latest});
     let path = format!("{REVIEWS}/{review}/sign-off");
     assert_eq!(
         call(&f.app, &path, Some(&lena), Some(sign.clone())).await.0,
@@ -1889,6 +1906,24 @@ async fn connected_identities_cannot_decide_or_complete_their_own_access() {
         f.sign_off(&lena, "lena", review).await.0,
         StatusCode::CONFLICT
     );
+    // A sign-off that names no decision, or an older one than the newest, is refused.
+    for (expected, status, code) in [
+        (
+            Value::Null,
+            StatusCode::BAD_REQUEST,
+            "expected_latest_decision_at_required",
+        ),
+        (
+            json!("2026-01-01T00:00:00Z"),
+            StatusCode::CONFLICT,
+            "revision_changed",
+        ),
+    ] {
+        let mut stale = sign.clone();
+        stale["expectedLatestDecisionAt"] = expected;
+        let (refused, body) = call(&f.app, &path, Some(&lena), Some(stale)).await;
+        assert_eq!((refused, &body["error"]), (status, &json!(code)), "{body}");
+    }
     let (status, body) = call(&f.app, &path, Some(&lena), Some(sign)).await;
     assert_eq!(status, StatusCode::OK, "{body}");
 }
