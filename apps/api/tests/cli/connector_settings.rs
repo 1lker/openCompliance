@@ -1198,35 +1198,60 @@ async fn workspaces_connect_render_with_their_own_keys(pool: &sqlx::PgPool) {
         .await
         .unwrap();
     tx.commit().await.unwrap();
-    // So does saving another account, and saving the same one again does not.
-    let clerk = saved_settings::connection(Provider::Clerk).unwrap();
+    // So does saving another account, and saving the same one again, however written, does not.
     let encryption = EncryptionSecret::from_bytes(&[9; 32]);
-    for (instance, ended) in [("ins_first", 0), ("ins_first", 0), ("ins_second", 1)] {
-        let changes = [
-            ("OPEN_COMPLIANCE_CLERK_INSTANCE_ID", instance.to_owned()),
-            ("OPEN_COMPLIANCE_CLERK_SECRET_KEY_FILE", key()),
-        ]
-        .map(|(name, value)| (name.to_owned(), saved_settings::Change::Set(value)));
-        let rows = saved_settings::validate(own, clerk, &changes, Some(&encryption)).unwrap();
+    const CLERK: &[&str] = &[
+        "OPEN_COMPLIANCE_CLERK_INSTANCE_ID",
+        "OPEN_COMPLIANCE_CLERK_SECRET_KEY_FILE",
+    ];
+    const CONFLUENCE: &[&str] = &[
+        "OPEN_COMPLIANCE_CONFLUENCE_SITE",
+        "OPEN_COMPLIANCE_CONFLUENCE_API_TOKEN_FILE",
+        "OPEN_COMPLIANCE_CONFLUENCE_EMAIL",
+    ];
+    for (provider, settings, account, ended) in [
+        (Provider::Clerk, CLERK, "ins_first", 0),
+        (Provider::Clerk, CLERK, "ins_first", 0),
+        (Provider::Clerk, CLERK, "ins_second", 1),
+        (Provider::Confluence, CONFLUENCE, "northwind", 0),
+        (
+            Provider::Confluence,
+            CONFLUENCE,
+            "https://Northwind.atlassian.net/wiki",
+            0,
+        ),
+        (Provider::Confluence, CONFLUENCE, "southwind", 1),
+    ] {
+        let connection = saved_settings::connection(provider).unwrap();
+        let values = [account.to_owned(), key(), "sam@south.example".to_owned()];
+        let changes: Vec<_> = settings
+            .iter()
+            .zip(values)
+            .map(|(name, value)| ((*name).to_owned(), saved_settings::Change::Set(value)))
+            .collect();
+        let rows = saved_settings::validate(own, connection, &changes, Some(&encryption)).unwrap();
         let mut tx = pool.begin().await.unwrap();
-        let before = saved_settings::setup(&mut *tx, own, clerk).await.unwrap();
-        saved_settings::save(&mut tx, own, clerk, "south", "sam", rows)
+        let before = saved_settings::setup(&mut *tx, own, connection)
             .await
             .unwrap();
-        saved_settings::record_removal(&mut tx, own, clerk, "south", "sam", &before, false)
+        saved_settings::save(&mut tx, own, connection, "south", "sam", rows)
+            .await
+            .unwrap();
+        saved_settings::record_removal(&mut tx, own, connection, "south", "sam", &before, false)
             .await
             .unwrap();
         tx.commit().await.unwrap();
         let removals: i64 = sqlx::query_scalar(
             "SELECT count(*) FROM connector_settings_removals
-             WHERE provider = 'clerk' AND restored_at IS NOT NULL",
+             WHERE provider = $1 AND restored_at IS NOT NULL",
         )
+        .bind(provider.as_str())
         .fetch_one(pool)
         .await
         .unwrap();
-        assert_eq!(removals, ended, "{instance}");
+        assert_eq!(removals, ended, "{provider:?}: {account}");
     }
-    sqlx::query("DELETE FROM connector_settings WHERE provider = 'clerk'")
+    sqlx::query("DELETE FROM connector_settings WHERE provider IN ('clerk', 'confluence')")
         .execute(pool)
         .await
         .unwrap();

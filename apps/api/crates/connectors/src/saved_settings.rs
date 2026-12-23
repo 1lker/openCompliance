@@ -788,17 +788,44 @@ pub async fn is_configured<'e>(
 }
 
 /// The setting that names the account a connector reads, for the connectors whose saved secret may
-/// be kept while it changes. Every other connector refuses a save that would read another account.
-const ACCOUNT_SETTINGS: [(Provider, &str); 5] = [
+/// be kept while it changes, with the domain its value may be written with. Every other connector
+/// refuses a save that would read another account.
+const ACCOUNT_SETTINGS: [(Provider, &str, Option<&str>); 5] = [
     (
         Provider::Anthropic,
         "OPEN_COMPLIANCE_ANTHROPIC_ORGANIZATION",
+        None,
     ),
-    (Provider::Clerk, "OPEN_COMPLIANCE_CLERK_INSTANCE_ID"),
-    (Provider::Confluence, "OPEN_COMPLIANCE_CONFLUENCE_SITE"),
-    (Provider::Openai, "OPEN_COMPLIANCE_OPENAI_ORGANIZATION"),
-    (Provider::Zendesk, "OPEN_COMPLIANCE_ZENDESK_SUBDOMAIN"),
+    (Provider::Clerk, "OPEN_COMPLIANCE_CLERK_INSTANCE_ID", None),
+    (
+        Provider::Confluence,
+        "OPEN_COMPLIANCE_CONFLUENCE_SITE",
+        Some(".atlassian.net"),
+    ),
+    (
+        Provider::Openai,
+        "OPEN_COMPLIANCE_OPENAI_ORGANIZATION",
+        None,
+    ),
+    (
+        Provider::Zendesk,
+        "OPEN_COMPLIANCE_ZENDESK_SUBDOMAIN",
+        Some(".zendesk.com"),
+    ),
 ];
+
+/// The account a setting names, however it is written: `https://Northwind.zendesk.com/` and
+/// `northwind` are the same subdomain of `domain`. The connector reads its setting the same way.
+fn account_named(value: &str, domain: Option<&str>) -> String {
+    let value = value.trim();
+    let Some(domain) = domain else {
+        return value.to_owned();
+    };
+    let name = value.to_ascii_lowercase();
+    let host = name.strip_prefix("https://").unwrap_or(&name);
+    let host = host.split('/').next().unwrap_or_default();
+    host.strip_suffix(domain).unwrap_or(host).to_owned()
+}
 
 /// What a connector is set up to read, before or after a save.
 pub struct Setup {
@@ -819,9 +846,11 @@ pub async fn setup(
     let fields = current(executor, scope, connection).await?;
     let account = ACCOUNT_SETTINGS
         .iter()
-        .find(|(provider, _)| *provider == connection.provider)
-        .and_then(|(_, key)| fields.iter().find(|field| field.field.key == *key))
-        .and_then(|field| field.value.clone());
+        .find(|(provider, _, _)| *provider == connection.provider)
+        .and_then(|(_, key, domain)| {
+            let field = fields.iter().find(|field| field.field.key == *key)?;
+            Some(account_named(field.value.as_deref()?, *domain))
+        });
     Ok(Setup {
         configured: from_environment || configured(&fields),
         account,

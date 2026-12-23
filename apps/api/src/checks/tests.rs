@@ -496,7 +496,7 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
         }
 
         // A repository taken out of scope takes its results along, a failure too, on every code host.
-        // Back in scope only a pull request's failure returns: no run reads a merged one again.
+        // Back in scope only a pull request's failure returns: no run replaces it.
         for (host, target, table, decide) in [
             (
                 "github",
@@ -566,15 +566,26 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
             .execute(&pool)
             .await
             .unwrap();
-            let back = if target.contains('#') && winner == "run-a" {
-                &before
-            } else {
-                &after
-            };
+            // A failed pull request counts again. Everything else waits for the next run: the test
+            // and the control say insufficient evidence, and no total counts the old result.
+            let returned = counted_everywhere(&app, &operator, &ungranted).await;
+            let counts_again = target.contains('#') && winner == "run-a";
+            for (((reader, count), (_, left)), (_, back)) in
+                before.iter().zip(&after).zip(&returned)
+            {
+                let expected = if counts_again || *reader == "tests" {
+                    count
+                } else {
+                    left
+                };
+                assert_eq!(back, expected, "{reader} on {host}");
+            }
+            let controls = get(&app, "/api/controls", Some(&operator)).await.1;
+            let health = &controls["controls"][0]["health"];
             assert_eq!(
-                &counted_everywhere(&app, &operator, &ungranted).await,
-                back,
-                "{host}"
+                health["insufficientChecks"],
+                i64::from(!counts_again),
+                "{host}: {health}"
             );
             if winner == "run-b" && host == "gitlab" {
                 // Until a run reads it again, a pass elsewhere does not speak for the repository.

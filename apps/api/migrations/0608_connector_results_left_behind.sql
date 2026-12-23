@@ -5,8 +5,8 @@ ALTER TABLE connector_settings_removals ALTER COLUMN removed_by_member_id DROP N
 
 -- Since when a member has a repository out of scope, and until when, for its latest such decision.
 -- Its results stay readable and count no more, a failure included: no run reads the repository, so
--- none could ever replace it. Back in scope, it counts again from its next run, and a pull request
--- that did not pass counts at once.
+-- none could ever replace it. Back in scope, it counts again from its next run, and a GitHub pull
+-- request that did not pass counts at once.
 CREATE TABLE connector_repositories_left (
     workspace_id text NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
     provider text NOT NULL,
@@ -134,8 +134,9 @@ ON CONFLICT (workspace_id, check_id) DO NOTHING;
 
 -- Whether, at a moment, a result read from a repository is one the repository left behind. While the
 -- repository is out of scope that is every result. Once it is back, it is what was read before,
--- except a pull request that did not pass: its target is the repository's ID, a mark and its number,
--- and no later run reads a merged pull request again.
+-- except a GitHub pull request that did not pass: it is a target of its own (the repository's ID, a
+-- mark and its number), which no later run replaces. The other code hosts record one result for the
+-- whole repository, which the next run replaces.
 CREATE FUNCTION connector_repository_left(
     workspace text, provider_name text, target text, result text, read_at timestamptz,
     at_time timestamptz
@@ -147,16 +148,17 @@ CREATE FUNCTION connector_repository_left(
           AND known.left_at <= at_time
           AND (known.returned_at IS NULL OR known.returned_at > at_time
                OR (read_at <= known.returned_at
-                   AND NOT (position('#' IN target) > 0
+                   AND NOT (provider_name = 'github' AND position('#' IN target) > 0
                             AND result IN ('failed', 'insufficient_evidence'))))
     )
 $$;
 
 -- Whether a repository is back in scope that this test read before and has not read since, so the
 -- test's passes on the other repositories do not speak for it. The approval test has read a
--- repository when its schedule has: one pull request says nothing about the others.
+-- repository when its schedule has: one pull request says nothing about the others. With a target,
+-- whether that is so of the target's repository.
 CREATE FUNCTION connector_repository_unread(
-    workspace text, provider_name text, rule text
+    workspace text, provider_name text, rule text, target text
 ) RETURNS boolean LANGUAGE sql STABLE AS $$
     SELECT EXISTS (
         SELECT 1 FROM connector_repositories_left known
@@ -172,6 +174,7 @@ CREATE FUNCTION connector_repository_unread(
         ) recorded
         WHERE known.workspace_id = workspace AND known.provider = provider_name
           AND known.returned_at IS NOT NULL
+          AND (target IS NULL OR known.repository_id = split_part(target, '#', 1))
           AND COALESCE(scheduled.read_at, recorded.read_at) <= known.returned_at
     )
 $$;

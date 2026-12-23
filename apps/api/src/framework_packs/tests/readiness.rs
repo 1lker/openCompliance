@@ -588,17 +588,17 @@ async fn a_failure_attached_later_holds_the_days_before_it_was_attached() {
     f.delete_result("unreplaced").await;
     assert_eq!(f.met_by_day().await, [None, None, None, Some(0)]);
 
-    // A failure does not count on the days its repository was out of scope. Once it is back, a pull
-    // request's counts again, and a pass elsewhere does not speak for one that no run has read since.
+    // A failure does not count on the days its repository was out of scope. Once it is back, the
+    // test has no answer until a run reads the repository again, whatever it says elsewhere.
     let f = fixture().await;
     f.evidenced_control(RULE).await;
     f.connector_run("old", RULE, "failed", OLD_RUN_DAYS_AGO)
         .await;
     for (sql, met) in [
         (
-            "WITH heads AS (UPDATE live_connector_heads SET provider='gitlab',target_id='old#1'
+            "WITH heads AS (UPDATE live_connector_heads SET provider='gitlab',target_id='old'
                             WHERE workspace_id=$1)
-             UPDATE connector_check_records SET provider='gitlab',target_id='old#1'
+             UPDATE connector_check_records SET provider='gitlab',target_id='old'
              WHERE workspace_id=$1",
             [Some(0); 4],
         ),
@@ -612,11 +612,6 @@ async fn a_failure_attached_later_holds_the_days_before_it_was_attached() {
              WHERE workspace_id=$1",
             [Some(0), Some(1), Some(0), Some(0)],
         ),
-        (
-            "WITH heads AS (UPDATE live_connector_heads SET target_id='old' WHERE workspace_id=$1)
-             UPDATE connector_check_records SET target_id='old' WHERE workspace_id=$1",
-            [Some(0), Some(1), Some(1), Some(1)],
-        ),
     ] {
         sqlx::query(sql)
             .bind(&f.workspace)
@@ -625,16 +620,36 @@ async fn a_failure_attached_later_holds_the_days_before_it_was_attached() {
             .unwrap();
         assert_eq!(f.met_by_day().await, met, "{sql}");
     }
-    f.connector_run("other", RULE, "passed", RUN_DAYS_AGO).await;
-    sqlx::query(
-        "WITH heads AS (UPDATE live_connector_heads SET provider='gitlab' WHERE workspace_id=$1)
-         UPDATE connector_check_records SET provider='gitlab' WHERE workspace_id=$1",
-    )
-    .bind(&f.workspace)
-    .execute(&f.pool)
-    .await
-    .unwrap();
-    assert_eq!(f.met_by_day().await, [Some(0), Some(1), Some(0), Some(0)]);
+    for (run, days_ago, target, today) in
+        [("other", RUN_DAYS_AGO, "other", 0), ("again", 0, "old", 1)]
+    {
+        f.connector_run(run, RULE, "passed", days_ago).await;
+        // A run replaces the latest one of its target.
+        sqlx::query("DELETE FROM live_connector_heads WHERE workspace_id=$1 AND target_id=$2 AND check_id<>$3")
+            .bind(&f.workspace)
+            .bind(target)
+            .bind(run)
+            .execute(&f.pool)
+            .await
+            .unwrap();
+        sqlx::query(
+            "WITH heads AS (UPDATE live_connector_heads SET provider='gitlab',target_id=$3
+                            WHERE workspace_id=$1 AND check_id=$2)
+             UPDATE connector_check_records SET provider='gitlab',target_id=$3
+             WHERE workspace_id=$1 AND check_id=$2",
+        )
+        .bind(&f.workspace)
+        .bind(run)
+        .bind(target)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            f.met_by_day().await,
+            [Some(0), Some(1), Some(0), Some(today)],
+            "{run}"
+        );
+    }
 }
 
 /// A custom test somebody maps to a control today did not check it on the days before.

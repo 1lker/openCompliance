@@ -704,7 +704,7 @@ pub fn left_by_aws_account(
 
 /// SQL condition: the result recorded for `target` at `checked_at` is one its source left behind: an
 /// AWS account ([`left_by_aws_account`]) or a repository a member took out of scope. Its callers ask
-/// about results that did not pass: back in scope, such a result of a pull request counts at once and
+/// about results that did not pass: back in scope, such a result of a GitHub pull request counts at once and
 /// one of the repository itself from its next run. What is left behind asks nothing of anyone.
 pub fn left_behind(workspace: &str, provider: &str, target: &str, checked_at: &str) -> String {
     let account = left_by_aws_account(workspace, provider, target, checked_at);
@@ -715,14 +715,21 @@ pub fn left_behind(workspace: &str, provider: &str, target: &str, checked_at: &s
 }
 
 /// SQL condition: a repository is back in scope that `rule` has not read since. The rule's result on
-/// the other repositories does not speak for it.
-pub fn repository_unread(workspace: &str, provider: &str, rule: &str) -> String {
+/// the other repositories does not speak for it. With a `target`, whether that repository is the one
+/// the target names: its own old result does not count, and says that the rule has no answer yet.
+pub fn repository_unread(
+    workspace: &str,
+    provider: &str,
+    rule: &str,
+    target: Option<&str>,
+) -> String {
+    let target = target.unwrap_or("NULL");
     // Most workspaces have no such repository, and the function costs a call per result.
     format!(
         "(EXISTS (SELECT 1 FROM connector_repositories_left known
                   WHERE (known.workspace_id, known.provider) = ({workspace}, {provider})
                     AND known.returned_at IS NOT NULL)
-          AND connector_repository_unread({workspace}, {provider}, {rule}))"
+          AND connector_repository_unread({workspace}, {provider}, {rule}, {target}))"
     )
 }
 
@@ -782,7 +789,7 @@ pub const PASS_COUNTS_DAYS: i32 = 8;
 /// evidence count until a later run replaces them; a pass counts for [`PASS_COUNTS_DAYS`] and only
 /// while no member has disconnected its source, turned it off, removed its settings or switched it to
 /// another account since. No result counts while its repository is out of scope. Back in scope the
-/// repository counts from its next run, and a pull request that did not pass at once.
+/// repository counts from its next run, and a GitHub pull request that did not pass at once.
 pub fn result_counts(
     workspace: &str,
     provider: &str,

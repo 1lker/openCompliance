@@ -116,7 +116,7 @@ export function buildGitlabTestRows(
         ruleId,
         title,
         status: "ready",
-        result: counted.length > 0 ? worstResult(counted.map((scope) => scope.result as CheckResult)) : null,
+        result: worstResult(counted.map((scope) => scope.result as CheckResult)),
         coverage: worstCoverage(counted.map((scope) => COVERAGE_KINDS[scope.coverage])),
         coverageReasons: reasons,
         unsetSettings,

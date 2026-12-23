@@ -279,7 +279,7 @@ struct RunRow {
     #[sqlx(skip)]
     lapsed_in: Option<usize>,
     /// The steps at whose end the run, which did not pass, did not count: its repository was out of
-    /// scope, or back in scope and not read again. A pull request's counts again after that.
+    /// scope, or back in scope and not read again. A GitHub pull request's counts again after that.
     #[sqlx(skip)]
     left_in: Vec<usize>,
 }
@@ -561,9 +561,11 @@ fn history(
                         })
                         .map(|run| run.result)
                         .max_by_key(|result| severity(*result));
-                    let is_doubted = worst == Some(CheckStatus::Passed)
-                        && (accounts.iter().any(|account| account.unread(&read, *end))
-                            || provider.is_some_and(|provider| {
+                    // A repository that was not read again says so itself, also with no other result.
+                    let is_doubted = (worst == Some(CheckStatus::Passed)
+                        && accounts.iter().any(|account| account.unread(&read, *end)))
+                        || (matches!(worst, None | Some(CheckStatus::Passed))
+                            && provider.is_some_and(|provider| {
                                 repositories
                                     .iter()
                                     .any(|known| known.unread(provider.as_str(), &read, *end))
@@ -659,14 +661,19 @@ struct ReturnedRepository {
 }
 
 impl ReturnedRepository {
+    /// Whether `run` read it. A pull request's target is its repository's ID, a mark and its number.
+    fn is_read_by(&self, run: &RunRow) -> bool {
+        run.target_id.split('#').next() == Some(self.repository_id.as_str())
+    }
+
     /// Whether it was back in scope at `end`, and the latest of a test's `runs` on it was before
-    /// that. A pull request's target is its repository's ID, a mark and its number.
+    /// that.
     fn unread(&self, provider: &str, runs: &[&RunRow], end: DateTime<Utc>) -> bool {
         self.provider == provider
             && self.returned_at < end
             && runs
                 .iter()
-                .filter(|run| run.target_id.split('#').next() == Some(self.repository_id.as_str()))
+                .filter(|run| self.is_read_by(run))
                 .map(|run| run.checked_at)
                 .max()
                 .is_some_and(|read_at| read_at <= self.returned_at)
@@ -681,7 +688,8 @@ type LatestRuns<'a> = BTreeMap<(&'a str, &'a str), BTreeMap<&'a str, &'a RunRow>
 /// leaving out the passes that no longer counted then and a run that was not applicable.
 /// A pull request's pass reads as insufficient evidence while a repository's window was `unread`,
 /// a pass on AWS while one of the `accounts` was not read, and any pass while one of the
-/// `repositories` was not read again, for the pull requests by the `scheduled` runs.
+/// `repositories` was not read again, for the pull requests by the `scheduled` runs. That
+/// repository's own old result reads the same.
 #[allow(clippy::too_many_arguments)]
 fn recorded_tests(
     latest: &LatestRuns<'_>,
@@ -709,26 +717,34 @@ fn recorded_tests(
                 .copied()
                 .filter(|run| !accounts.iter().any(|account| account.left(run, end)))
                 .collect();
-            let is_doubted = (unread && *rule == PULL_REQUESTS)
-                || (!read.iter().any(|run| run.kind == CUSTOM_RUN)
-                    && (accounts.iter().any(|account| account.unread(&read, end))
-                        || repositories.iter().any(|known| {
-                            match scheduled.get(known.repository_id.as_str()) {
-                                Some(run) if *rule == PULL_REQUESTS => {
-                                    known.unread(provider, &[*run], end)
-                                }
-                                _ => known.unread(provider, &read, end),
+            let is_custom = read.iter().any(|run| run.kind == CUSTOM_RUN);
+            let returned: Vec<&ReturnedRepository> = repositories
+                .iter()
+                .filter(|known| {
+                    !is_custom
+                        && match scheduled.get(known.repository_id.as_str()) {
+                            Some(run) if *rule == PULL_REQUESTS => {
+                                known.unread(provider, &[*run], end)
                             }
-                        })));
+                            _ => known.unread(provider, &read, end),
+                        }
+                })
+                .collect();
+            let is_doubted = (unread && *rule == PULL_REQUESTS)
+                || (!is_custom && accounts.iter().any(|account| account.unread(&read, end)))
+                || !returned.is_empty();
             let standing: Vec<&RunRow> = read
                 .into_iter()
                 .filter(|run| match run.result {
                     CheckStatus::NotApplicable => false,
-                    _ => run.counts_in(position),
+                    _ => {
+                        run.counts_in(position)
+                            || returned.iter().any(|known| known.is_read_by(run))
+                    }
                 })
                 .collect();
             let judged = |run: &RunRow| {
-                if is_doubted && run.result == CheckStatus::Passed {
+                if !run.counts_in(position) || (is_doubted && run.result == CheckStatus::Passed) {
                     CheckStatus::InsufficientEvidence
                 } else {
                     run.result

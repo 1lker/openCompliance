@@ -842,8 +842,9 @@ async fn latest_results(
          SELECT latest.*, NOT counted.counts AS lapsed,
                 CASE WHEN NOT counted.counts THEN (
                     SELECT known.returned_at FROM connector_repositories_left known
-                    WHERE (known.workspace_id, known.provider, known.repository_id) = ($1, latest.provider, latest.target_id)
-                      AND latest.checked_at <= known.returned_at
+                    WHERE (known.workspace_id, known.provider, known.repository_id)
+                          = ($1, latest.provider, split_part(latest.target_id, '#', 1))
+                      AND connector_repository_unread($1, latest.provider, latest.rule_id, latest.target_id)
                 ) END AS unread_since
          FROM (
              SELECT DISTINCT ON (rule_id, target_id) *,
@@ -933,12 +934,9 @@ fn add_unread_accounts(
     }
 }
 
-/// Shows each repository that is back in scope and was not read since as insufficient evidence, once
-/// another place has a result that counts, so the test does not pass on the repositories read so far.
+/// Shows each repository that is back in scope and was not read since as insufficient evidence: its
+/// old result does not count, and the results of the other repositories do not speak for it.
 fn hold_back_unread(scopes: &mut [ScopeState]) {
-    if scopes.iter().all(|scope| scope.lapsed) {
-        return;
-    }
     for scope in scopes {
         let Some(returned_at) = scope.unread_since else {
             continue;
