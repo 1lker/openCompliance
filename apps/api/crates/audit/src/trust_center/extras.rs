@@ -10,10 +10,10 @@ use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
-use super::{TrustCenterDocumentAccess, public_download_path};
+use super::{TrustCenterDocumentAccess, UnprovenStatus, public_download_path};
 use crate::{
-    AppError,
-    errors::{self, invalid},
+    AppError, ErrorCode,
+    errors::{self, conflict, invalid},
     framework_packs::{Origin, families::family_of},
     limits::TITLE_MAX,
     validation::{parse_positive_id, single_line_text, valid_email},
@@ -542,6 +542,73 @@ fn merge_part(listed: &mut PublicFramework, part: PublicFramework) {
     if listed.certificate.is_none() {
         listed.certificate = part.certificate;
     }
+}
+
+/// Restates the frameworks shown as compliant with publication `proof`, which is being withdrawn,
+/// and tells whether any changed. Refused while one is listed and `status` is not given: visitors
+/// would read "Compliant" with nothing behind it, and nobody would have decided that.
+pub(crate) async fn restate_unproven(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    member_id: &str,
+    proof: &str,
+    status: Option<UnprovenStatus>,
+) -> Result<bool, AppError> {
+    // A save of the settings holds this row while it replaces the frameworks.
+    sqlx::query("SELECT 1 FROM trust_center_settings WHERE workspace_id = $1 FOR UPDATE")
+        .bind(workspace_id)
+        .execute(&mut *connection)
+        .await
+        .map_err(errors::database_unavailable)?;
+    let next = match status {
+        Some(UnprovenStatus::Keep) => return Ok(false),
+        Some(UnprovenStatus::InProgress) => Some("in_progress"),
+        Some(UnprovenStatus::Unset) => None,
+        None => {
+            let statement = format!(
+                "SELECT EXISTS (SELECT 1 FROM {ACTIVE_FRAMEWORKS}
+                 WHERE p.workspace_id = $1 AND f.status = 'compliant'
+                   AND f.certificate_publication_id = $2)"
+            );
+            let listed: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(&statement[..]))
+                .bind(workspace_id)
+                .bind(proof)
+                .fetch_one(connection)
+                .await
+                .map_err(errors::database_unavailable)?;
+            return if listed {
+                Err(conflict(ErrorCode::FrameworkStatusUndecided))
+            } else {
+                Ok(false)
+            };
+        }
+    };
+    let restated = sqlx::query(
+        "UPDATE trust_center_frameworks SET status = $3
+         WHERE workspace_id = $1 AND certificate_publication_id = $2 AND status = 'compliant'",
+    )
+    .bind(workspace_id)
+    .bind(proof)
+    .bind(next)
+    .execute(&mut *connection)
+    .await
+    .map_err(errors::database_input)?
+    .rows_affected()
+        > 0;
+    if restated {
+        // Settings opened before this must not write the old status back.
+        sqlx::query(
+            "UPDATE trust_center_settings
+             SET updated_at = statement_timestamp(), updated_by_member_id = $2
+             WHERE workspace_id = $1",
+        )
+        .bind(workspace_id)
+        .bind(member_id)
+        .execute(connection)
+        .await
+        .map_err(errors::database_input)?;
+    }
+    Ok(restated)
 }
 
 /// Replaces what the public page says about the workspace's frameworks. Each entry names an

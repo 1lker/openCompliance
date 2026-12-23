@@ -6,6 +6,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { DividerRows, EmptyState as SearchEmpty, FilterBar, InlineFact, InlineFacts, ItemLines } from "../../ui/layout";
 import { Mark } from "../../ui/marks/Mark";
 import { Region } from "../../ui/Region";
+import { StatusMark } from "../../ui/status/StatusMark";
 import { FrameworkStatusText } from "../TrustStatus";
 import { groupTrustFrameworks } from "./frameworkGroups";
 import type { TrustCenterDocument, TrustCenterFramework } from "../types";
@@ -63,6 +64,9 @@ export default function FrameworksSection({
                       {parts && <InlineFact>{parts}</InlineFact>}
                       {framework.status && <InlineFact><FrameworkStatusText state={framework.status} /></InlineFact>}
                       {certificate && <InlineFact><bdi>{certificate}</bdi></InlineFact>}
+                      {framework.status === "compliant" && !certificate && (
+                        <InlineFact><StatusMark form="attention" label={t("framework.noProof")} /></InlineFact>
+                      )}
                     </InlineFacts>
                   ) : undefined}
                 />

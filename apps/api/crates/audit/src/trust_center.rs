@@ -422,12 +422,26 @@ pub struct UpdateTrustCenterDocument {
     expected_updated_at: Option<DateTime<Utc>>,
 }
 
+/// What a framework shown as compliant reads once its proof is withdrawn.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum UnprovenStatus {
+    /// Stays as it is, without a proof.
+    Keep,
+    InProgress,
+    /// Listed by name only.
+    Unset,
+}
+
 /// Request body to withdraw a published Trust Center document immediately.
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct WithdrawTrustCenterDocument {
     workspace_id: String,
     member_id: String,
+    /// What the frameworks shown as compliant with this document as their proof read from now on.
+    /// Required while there is one.
+    framework_status: Option<UnprovenStatus>,
 }
 
 /// One currently published document as anonymous Trust Center visitors see it.
@@ -2130,6 +2144,7 @@ async fn update_pass(
         (status = 200, description = "Document withdrawn immediately from public Trust Center access and recorded in Activity", body = TrustCenterDocumentResponse),
         (status = 400, description = "Invalid withdrawal request", body = ApiError),
         (status = 404, description = "Published Trust Center document not found in this workspace", body = ApiError),
+        (status = 409, description = "A framework shown as compliant names this document as its proof, and frameworkStatus does not say what it reads from now on (framework_status_undecided)", body = ApiError),
         (status = 500, description = "Document could not be withdrawn", body = ApiError)
     )
 )]
@@ -2175,6 +2190,26 @@ pub async fn withdraw_document(
         .execute(&mut *tx)
         .await
         .map_err(errors::database_unavailable)?;
+
+        if extras::restate_unproven(
+            &mut tx,
+            &member.workspace_id,
+            &member.member_id,
+            &id,
+            input.framework_status,
+        )
+        .await?
+        {
+            access::event(
+                &mut tx,
+                &member.workspace_id,
+                &member.member_id,
+                EVENT_SETTINGS_UPDATED,
+                None,
+            )
+            .await
+            .map_err(errors::database_unavailable)?;
+        }
     }
 
     let document = load_document(&mut tx, &member.workspace_id, &id)
