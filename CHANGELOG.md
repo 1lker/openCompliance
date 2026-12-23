@@ -420,6 +420,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   rest after the content.
 - A test's page opens with what its last run found, in one sentence. A test that reads several repositories or accounts
   shows how many failed, passed or have no current result, and lists each with its own state.
+- Tests, connector coverage, the setup checklist and audit request lists load faster in a workspace with many test
+  results, and a long activity export takes about half the time.
 
 ## 0.2.0 (2026-12-23)
 
