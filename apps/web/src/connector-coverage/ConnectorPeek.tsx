@@ -11,7 +11,7 @@ import { controlHref } from "../controls/links";
 import { workspaceHref } from "../routes/paths";
 import { serverHealthHref } from "../settings/links";
 import { testHref } from "../test-catalog/display";
-import { titleWithoutProvider } from "../connectors/ExampleConnectorSummary";
+import { titleWithoutProvider } from "../connectors/catalogueRow";
 import { DateText } from "../ui/DateText";
 import { CommaList, DividerRows, Facts, InlineFacts, InlineRow, ItemLines, TightStack } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";

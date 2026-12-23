@@ -566,6 +566,11 @@ async fn drafting_and_prechecks(scratch: ScratchPool) {
         "waiting"
     );
     drain().await;
+    // Checked before the join, which would wait for ever for a call that was never made.
+    assert_eq!(
+        notes(&cookie, dated).await.1["prechecks"][0]["state"],
+        "done"
+    );
     let sent = server.join().unwrap();
     assert!(sent.contains("Signed 5 October 2026") && !sent.contains("salary"));
     assert!(!sent.contains(['\u{e0041}', '\u{3164}']));
