@@ -688,6 +688,8 @@
     "noneSince": "確認された変更なし。比較の開始日:",
     "lastRead": "最終取得日:",
     "someUnread": "取得していない公開情報があります。",
+    "securityTxtNotCompared": "{{domain}}のsecurity.txtは比較されていません。",
+    "pageUnread": "取得できなかったセキュリティページ:",
     "notCompared": "比較できる以前の取得がまだない公開情報があります。",
     "breachOn": "漏えい日",
     "expiredOn": "期限切れの日",

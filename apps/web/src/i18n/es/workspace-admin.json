@@ -1901,6 +1901,7 @@
     "accessReviewLeft_many": "Quedan {{value}} cuentas",
     "accessReviewReady": "Lista para el visto bueno",
     "accessReviewNoSigner": "Falta otro responsable para el visto bueno",
+    "accessReviewSoleDecider": "Otra persona debe decidir sobre una cuenta",
     "overdueAcknowledgements": "{{value}} vencidos",
     "auditRequestsUnassigned_one": "{{value}} solicitud por asignar",
     "auditRequestsUnassigned_other": "{{value}} solicitudes por asignar",

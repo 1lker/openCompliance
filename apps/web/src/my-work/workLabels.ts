@@ -74,6 +74,7 @@ export function generatedDetail(item: WorkItem, detail: string): string {
   }
   if (item.kind === "access_review") {
     if (detail === "Ready to sign off") return translate("myWork.accessReviewReady");
+    if (detail === "Needs somebody else to decide an account") return translate("myWork.accessReviewSoleDecider");
     if (detail === "Needs another manager to sign off") return translate("myWork.accessReviewNoSigner");
     const left = /^(\d+) accounts? left$/.exec(detail);
     if (left) {

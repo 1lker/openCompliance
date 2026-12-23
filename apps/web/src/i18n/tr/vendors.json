@@ -688,6 +688,8 @@
     "noneSince": "Doğrulanmış değişiklik yok. Karşılaştırmanın başlangıcı:",
     "lastRead": "Son okuma:",
     "someUnread": "Bazı sinyaller okunmadı.",
+    "securityTxtNotCompared": "{{domain}} için security.txt karşılaştırılmadı.",
+    "pageUnread": "Okunamayan güvenlik sayfası:",
     "notCompared": "Henüz her sinyalin karşılaştırılacak daha önceki bir okuması yok.",
     "breachOn": "İhlal tarihi",
     "expiredOn": "Bitiş tarihi",

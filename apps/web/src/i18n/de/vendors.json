@@ -688,6 +688,8 @@
     "noneSince": "Keine bestätigte Änderung seit",
     "lastRead": "Letzter Abruf am",
     "someUnread": "Einige Signale wurden nicht abgerufen.",
+    "securityTxtNotCompared": "Die security.txt von {{domain}} wurde nicht verglichen.",
+    "pageUnread": "Nicht abgerufene Sicherheitsseite:",
     "notCompared": "Noch liegt nicht für jedes Signal ein früherer Abruf zum Vergleich vor.",
     "breachOn": "Datenleck am",
     "expiredOn": "Abgelaufen am",

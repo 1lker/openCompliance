@@ -626,6 +626,8 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
           action={<Button label={t("cancelReview")} variant="ghost" onClick={close} />}
         />
       ) : undefined}
+      plainFacts
+      leadFacts={[t("status"), t("assignee")]}
       facts={<RequestFacts control={control} request={request} />}
       overlays={overlays}
     >
