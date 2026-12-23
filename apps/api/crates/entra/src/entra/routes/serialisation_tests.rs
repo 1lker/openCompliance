@@ -369,6 +369,18 @@ fn empty_roster_connected_and_unread_runs_replay_offline_and_never_claim_registr
         &IdentityProtectionSettings::defaults(),
         AuthError::Refused,
     );
+    // Every test of the run names the refused credential, never an outage or a missing permission.
+    for check in std::iter::once(&unread.primary.0).chain(&unread.additional) {
+        let collection = check.collection();
+        let reasons = collection.coverage.reasons();
+        assert!(
+            reasons.contains(&CoverageReason::CredentialRefused)
+                && !reasons.contains(&CoverageReason::SourceUnavailable)
+                && !reasons.contains(&CoverageReason::MissingPermission),
+            "{}: {reasons:?}",
+            collection.rule.id
+        );
+    }
     let (unread_check, unread_evidence) = unread.primary;
     assert_eq!(unread_evidence.registration_details, ReadState::Unread);
     assert_eq!(

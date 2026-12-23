@@ -645,14 +645,7 @@ pub(crate) fn add_m365_gap(coverage: Coverage, observed: bool, error: SourceErro
             .and(observed, CoverageReason::MissingPermission)
             .and(observed, CoverageReason::OutOfLicence),
         SourceError::NotFound => coverage.and(observed, CoverageReason::OutOfLicence),
-        SourceError::Unauthorized
-        | SourceError::NoToken
-        | SourceError::Unavailable
-        | SourceError::ResponseTooLarge => {
-            coverage.and(observed, CoverageReason::SourceUnavailable)
-        }
-        SourceError::RateLimited => coverage.and(observed, CoverageReason::RateLimit),
-        SourceError::PaginationGap => coverage.and(observed, CoverageReason::PaginationGap),
+        other => coverage.and(observed, other.reason()),
     }
 }
 
