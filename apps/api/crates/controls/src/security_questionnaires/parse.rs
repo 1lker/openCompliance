@@ -1926,7 +1926,7 @@ fn questions(
                     .answer_column
                     .filter(|_| is_ours && is_certain && doubt == Doubt::None)
                     .filter(|_| about.closed_from.is_none_or(|from| *number < from))
-                    .filter(|_| !others_ask || asks(&question))
+                    .filter(|_| !others_ask || asks(&question) || is_sentence(&question))
                     // "Auditor signature" beside an empty cell, with no header above.
                     .filter(|_| {
                         !about.in_document

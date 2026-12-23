@@ -579,11 +579,10 @@ impl<'n> Document<'n> {
                         format!("{UNNAMED}{}", document.tables.len() + 1)
                     };
                     let table = Table::read(xml, name, block, closing.is_closed());
-                    closing.is_fresh &= !table.asks(xml);
+                    closing.is_first &= !table.asks(xml);
                     if let Some(title) = table.last_title(xml) {
                         closing.pass(&title, None);
                     }
-                    closing.is_first = false;
                     // A long text in one box is an instruction.
                     if let [row] = table.rows.as_slice()
                         && let [cell] = row.as_slice()
@@ -629,10 +628,10 @@ struct Closing {
     level: Option<u32>,
     /// The level of the last heading.
     heading: u32,
-    /// A line that is no heading has closed and nothing was asked since: the next heading belongs
-    /// to the closed part, as do the ones of its level after it.
+    /// A line that is no heading has closed: the next heading belongs to the closed part, as do
+    /// the ones of its level after it.
     is_fresh: bool,
-    /// Nothing but text has come yet.
+    /// Nothing has been asked yet.
     is_first: bool,
 }
 
@@ -663,7 +662,7 @@ impl Closing {
                 self.level = None;
             }
         }
-        self.is_fresh &= level.is_none() && !asks(text);
+        self.is_fresh &= level.is_none();
         // "Classification: internal use only" at the top is about the document.
         let is_label = self.is_first
             && level.is_none()
@@ -672,10 +671,10 @@ impl Closing {
                 .is_some_and(|(name, _)| !closes(name, true));
         if self.level.is_none() && !is_label && closes(text, level.is_some()) {
             self.level = Some(level.unwrap_or(self.heading));
-            // A line at the top is about what stands before the first heading.
+            // A line before the first question may be about the whole document.
             self.is_fresh = level.is_none() && !self.is_first;
         }
-        self.is_first &= level.is_none() && !asks(text);
+        self.is_first &= !asks(text);
     }
 }
 
@@ -691,18 +690,12 @@ impl<'n> Table<'n> {
 
     /// The title in the last row with text, when it leaves what follows the table to the customer.
     fn last_title(&self, xml: &str) -> Option<String> {
-        let texts = self.rows.iter().rev().find_map(|cells| {
-            let texts: Vec<String> = cells
-                .iter()
-                .map(|cell| cell.text(xml))
-                .filter(|text| !text.is_empty())
-                .collect();
-            (!texts.is_empty()).then_some(texts)
-        })?;
-        if texts.iter().any(|text| asks(text)) {
-            return None;
-        }
-        texts.into_iter().find(|text| closes(text, true))
+        let last = self
+            .rows
+            .iter()
+            .rev()
+            .find(|cells| cells.iter().any(|cell| !cell.text(xml).is_empty()))?;
+        title_of(xml, last).filter(|title| closes(title, true))
     }
 
     fn read(xml: &str, name: String, block: &Block<'n>, is_closed: bool) -> Self {
@@ -731,14 +724,8 @@ impl<'n> Table<'n> {
                     }
                 }
             }
-            // A title in a cell of its own, with nothing but a number beside it.
-            let mut named = cells
-                .iter()
-                .map(|cell| cell.text(xml))
-                .filter(|text| text.contains(char::is_alphabetic));
             if closed_from.is_none()
-                && named.next().is_some_and(|text| closes(&text, true))
-                && named.next().is_none()
+                && title_of(xml, cells).is_some_and(|title| closes(&title, true))
             {
                 closed_from = Some(number);
             }
@@ -781,6 +768,27 @@ fn is_card(xml: &str, rows: &[Vec<Cell<'_>>]) -> bool {
         && !question.is_empty()
         && !names_answer(&question)
         && names_answer(&answer.text(xml))
+}
+
+/// The fewest letters of a title; "B" or "2.1" only numbers it.
+const TITLE_LETTERS_MIN: usize = 3;
+
+/// The text of a row that has nothing but a title in it, and its number. An empty cell before it
+/// makes it the name of a column.
+fn title_of(xml: &str, cells: &[Cell<'_>]) -> Option<String> {
+    let mut title = None;
+    for cell in cells {
+        let text = cell.text(xml);
+        let letters = text.chars().filter(|character| character.is_alphabetic());
+        if letters.count() >= TITLE_LETTERS_MIN {
+            if title.replace(text).is_some() {
+                return None;
+            }
+        } else if title.is_none() && text.is_empty() {
+            return None;
+        }
+    }
+    title
 }
 
 /// Whether a line leaves what stands below it to the customer: a title of any length, or a short
@@ -1200,7 +1208,8 @@ fn outline_level(xml: &str, node: &Node) -> Option<u32> {
     Some(level.saturating_add(1))
 }
 
-/// The levels of the styles that are headings, or that are based on one and are plain text. The names of Word's own ones are in English in every language.
+/// The levels of the styles that are headings, or that are based on one and are plain text. The
+/// names of Word's own ones are in English in every language.
 fn headings(xml: &str) -> Option<HashMap<String, u32>> {
     let root = tree(xml)?;
     let mut levels = HashMap::new();
