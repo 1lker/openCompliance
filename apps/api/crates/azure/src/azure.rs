@@ -49,9 +49,12 @@ pub(crate) const DEFAULT_NOTIFIED_ROLES: &[&str] = &["Owner"];
 pub(crate) const DEFAULT_MINIMUM_TLS_VERSION: &str = "TLS1_2";
 /// `internetSourcePrefixes`: the source values that mean any address on the internet. The
 /// security rule reference: "Asterisk '*' can also be used to match all source IPs" and the
-/// `Internet` service tag; `0.0.0.0/0` is every IPv4 address.
+/// `Internet` service tag; `0.0.0.0/0` is every IPv4 address and `::/0` every IPv6
+/// address.
 /// https://learn.microsoft.com/en-us/rest/api/virtualnetwork/security-rules/get
-pub(crate) const DEFAULT_INTERNET_SOURCES: &[&str] = &["*", "Internet", "0.0.0.0/0"];
+pub(crate) const DEFAULT_INTERNET_SOURCES: &[&str] = &["*", "Internet", "0.0.0.0/0", "::/0"];
+/// The default before IPv6 was added. A setting that only repeats it reads as the default.
+const FORMER_INTERNET_SOURCES: &[&str] = &["*", "Internet", "0.0.0.0/0"];
 /// `rdpPorts` and `sshPorts`: "22 - SSH, 3389 - RDP" in Defender for Cloud just-in-time access.
 /// https://learn.microsoft.com/en-us/azure/defender-for-cloud/just-in-time-access-usage
 pub(crate) const DEFAULT_RDP_PORTS: &[u16] = &[3389];
@@ -414,7 +417,16 @@ fn parameters(values: [Option<String>; 11]) -> io::Result<Parameters> {
             })?;
     }
     if let Some(sources) = sources {
-        parameters.internet_sources = list(&sources);
+        let sources = list(&sources);
+        let former = sources.len() == FORMER_INTERNET_SOURCES.len()
+            && FORMER_INTERNET_SOURCES.iter().all(|former| {
+                sources
+                    .iter()
+                    .any(|source| source.eq_ignore_ascii_case(former))
+            });
+        if !former {
+            parameters.internet_sources = sources;
+        }
     }
     if let Some(rdp) = rdp {
         parameters.rdp_ports = port_list("RDP_PORTS", rdp)?;

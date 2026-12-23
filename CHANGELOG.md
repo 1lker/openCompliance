@@ -7,6 +7,20 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- Some connector tests that passed before can now fail or read insufficient evidence at their next run, with nothing
+  changed on your side. Earlier results stay as recorded.
+  - Google Cloud and Azure firewall tests (SSH, RDP and all ports open to the internet) count `::/0`, every IPv6
+    address, as the internet by default. If you set `OPEN_COMPLIANCE_GCP_PUBLIC_SOURCE_RANGES` or
+    `OPEN_COMPLIANCE_AZURE_INTERNET_SOURCES` to the former default, it reads as the new one. Any other list stays as you
+    set it.
+  - The same tests, the Cloud SQL, DigitalOcean firewall, database and Kubernetes tests, and the Supabase network
+    test also fail when the ranges of one rule or list only together hold every address, such as `0.0.0.0/1` with
+    `128.0.0.0/1`.
+  - Confluence spaces: access given to anonymous visitors by a space role counts too. A space whose permissions or
+    roles cannot be read, or name nobody, reads insufficient evidence.
+  - Azure DevOps auditing: the two auditing tests count only entries of the last 8 days, so an old entry no longer
+    shows that auditing is on. In an organization without a recent entry they read insufficient evidence and say what
+    to check.
 - When a member account of an AWS Organization lists no IAM Identity Center instance in any Region, the three Identity
   Center tests can now read "Not applicable" for it instead of insufficient evidence. That needs another connected
   account of the same organization that read the organization's instance in full in the same run. It follows AWS's
