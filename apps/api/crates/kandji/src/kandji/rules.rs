@@ -52,7 +52,7 @@ pub const RULES: [RuleIdentity; 1] = [FILEVAULT_RULE];
 pub const FILEVAULT_CATALOG: CatalogRule = CatalogRule {
     rule: FILEVAULT_RULE,
     resource_scope: "Managed Macs (`mdm_enabled = true`, `device__family = Mac`) of one Kandji (Iru) tenant, excluding members of the operator's excluded blueprints.",
-    how_to_fix: "Enable FileVault disk encryption with recovery key escrow through a Kandji (Iru) FileVault Library Item on every managed Mac and reconcile any device missing from the managed roster or reporting a missing serial number. When evidence is insufficient, grant the API token read-only Device information and FileVault Prism permissions (never FileVault recovery key access), set the Check-in age window in this test's Settings section, and run the check again.",
+    how_to_fix: "Enable FileVault disk encryption with recovery key escrow through a Kandji (Iru) FileVault Library Item on every managed Mac and reconcile any device missing from the managed roster or reporting a missing serial number. Where a device's last contact is dated in the future, check the clock of the server that runs Open Compliance first, then the device's own clock, and let the device report again. When evidence is insufficient, grant the API token read-only Device information and FileVault Prism permissions (never FileVault recovery key access), set the Check-in age window in this test's Settings section, and run the check again.",
     versions: &[RuleVersion {
         version: FILEVAULT_RULE_VERSION,
         checks: "Reads managed device inventory from GET /api/v1/prism/device_information and FileVault encryption and escrow status from GET /api/v1/prism/filevault. Never calls recovery-key, bypass-code, or recovery-password endpoints.",

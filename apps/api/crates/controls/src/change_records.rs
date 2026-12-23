@@ -14,10 +14,9 @@ mod tell;
 pub use store::{ChangeForHandoff, change_open_to, for_handoff};
 
 pub use model::{
-    CHECKLIST_LEN, CHECKLIST_STEPS, ChangeCategory, ChangeEvidenceDocument, ChangeHistoryAction,
-    ChangeHistoryEvent, ChangeOutcome, ChangeRecord, ChangeSettings, ChangeSource, ChangeState,
-    ChangeSystemChoice, ChangeSystemKind, ChangeType, EMERGENCY_WINDOW_MIN_HOURS,
-    EmergencyApprovalStatus,
+    CHECKLIST_LEN, ChangeCategory, ChangeEvidenceDocument, ChangeHistoryAction, ChangeHistoryEvent,
+    ChangeOutcome, ChangeRecord, ChangeSettings, ChangeSource, ChangeState, ChangeSystemChoice,
+    ChangeSystemKind, ChangeType, EMERGENCY_WINDOW_MIN_HOURS, EmergencyApprovalStatus,
 };
 
 /// Largest JSON body a change record create/edit/transition write accepts.

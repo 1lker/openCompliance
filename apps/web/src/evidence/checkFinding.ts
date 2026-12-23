@@ -102,6 +102,9 @@ export function openingFinding(check: Check): Finding | undefined {
   return failingFinding(summaryStatesFinding(check) ? check : { ...check, description: "" });
 }
 
+/** What a redacted copy of a receipt holds in place of a hidden value. */
+export const REDACTED_VALUE = "[REDACTED]";
+
 /** What a failed check found: the finding in words, where it was read, and those observations (none for a summary). */
 export type Finding = { text: string; from: "parts" | "summary" | "observation"; observations: string[] };
 
@@ -127,5 +130,5 @@ export function failingFinding(check: Pick<Check, "title" | "description" | "rul
   if (description && !restatesTest(check)) return { text: description, from: "summary", observations: [] };
   const only = check.observations.length === 1 ? check.observations[0]! : undefined;
   const text = only ? partOf(only.detail).text.trim() : "";
-  return only && text ? { text, from: "observation", observations: [only.label] } : undefined;
+  return only && text && text !== REDACTED_VALUE ? { text, from: "observation", observations: [only.label] } : undefined;
 }

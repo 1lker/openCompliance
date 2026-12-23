@@ -44,9 +44,6 @@ pub const ONE_TASK_PER_VENDOR_FINDING: &str = "remediation_tasks_one_per_vendor_
 /// The unique index that gives a control review at most one task, ever.
 pub const ONE_TASK_PER_CONTROL_REVIEW: &str = "remediation_tasks_one_per_control_review";
 
-/// The unique index that gives a nonconformity at most one task, ever.
-pub const ONE_TASK_PER_NONCONFORMITY: &str = "remediation_tasks_one_per_nonconformity";
-
 /// SQL: the current title of the nonconformity `nonconformity`.
 pub fn nonconformity_title(nonconformity: &str) -> String {
     format!(

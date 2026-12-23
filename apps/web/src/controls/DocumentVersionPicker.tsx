@@ -15,7 +15,7 @@ import {
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { useStableRequestId } from "../audit-engagements/useStableRequestId";
-import { allowedTypesText, uploadFailureMessages } from "../evidence-documents/DocumentUploadDrawer";
+import { allowedTypesText, uploadFailureMessages } from "../evidence-documents/uploadText";
 import {
   acceptedFiles,
   classificationLabels,
