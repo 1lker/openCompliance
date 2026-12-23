@@ -19,6 +19,7 @@ import {
   reassignControlOwners,
   type BulkControlOwnerOutcome,
 } from "./transport";
+import { CONTROL_OWNER } from "../shared/ownerEligibility";
 
 type OwnerField = "owner";
 
@@ -55,6 +56,8 @@ export type OwnerBatchRegister<Outcome> = {
   noun: RecordNoun;
   /** Prefix of the request ID that makes a retried batch replay the first attempt's outcome. */
   requestPrefix: string;
+  /** Which operators may own these records, when not every operator may. */
+  eligible?: typeof CONTROL_OWNER;
   /** The dialog's explanation of what the batch changes, for this many selected records. */
   describe: (count: number) => string;
   reassign: (access: WorkspaceAccess, ids: readonly string[], ownerMemberId: string, requestId: string, signal: AbortSignal) => Promise<Outcome>;
@@ -64,6 +67,7 @@ const controlOwnerBatch: OwnerBatchRegister<BulkControlOwnerOutcome> = {
   noun: { get one() { return translate("controlNoun"); }, get many() { return translate("controlsNoun"); } },
   requestPrefix: "ctrl-owner",
   describe: (count) => translate("chooseANewOwnerFor1SelectedControls", { count, value: formatCount(count) }),
+  eligible: CONTROL_OWNER,
   reassign: reassignControlOwners,
 };
 
@@ -196,6 +200,7 @@ export function OwnerBatchDialog<Outcome>({
       <PersonPicker
         access={access}
         role="operator"
+        {...register.eligible}
         label={t("newOwner")}
         value={ownerMemberId}
         onChange={(value) => {

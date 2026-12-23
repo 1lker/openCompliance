@@ -85,6 +85,8 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
 }) {
   const { t } = useTranslation("evidence-connectors");
   const [file, setFile] = useState<File | null>(null);
+  // The file field drops a type it does not accept and reports no file, so the drawer remembers that one was tried.
+  const [typeRefused, setTypeRefused] = useState(false);
   const [title, setTitle] = useState("");
   const [classification, setClassification] = useState<Classification>("internal");
   const [ownerMemberId, setOwnerMemberId] = useState(access.memberId);
@@ -112,6 +114,7 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
   useEffect(() => {
     if (!isOpen) return;
     setFile(null);
+    setTypeRefused(false);
     setTitle(item?.name ?? "");
     setClassification("internal");
     setOwnerMemberId(access.memberId);
@@ -129,7 +132,7 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
   const fileProblem = storedUpload !== null
     ? null
     : file === null
-      ? t("evidence.chooseAFileToUpload")
+      ? typeRefused && limits ? t("evidence.upload", { value: allowedTypesText(limits) }) : t("evidence.chooseAFileToUpload")
       : file.size === 0
         ? t("evidence.thisFileIsEmpty")
         : limits !== null && file.size > limits.maxBytes
@@ -279,6 +282,7 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
         value={file}
         onChange={(next) => {
           const chosen = Array.isArray(next) ? next[0] ?? null : next;
+          setTypeRefused(chosen === null && file === null);
           setFile(chosen);
           if (chosen && target?.kind === "new" && !title.trim()) setTitle(titleFromFile(chosen.name));
         }}
@@ -337,6 +341,7 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
           isOptional
           controls={controlChoices.controls}
           isLoading={controlChoices.isLoading}
+          isLoadingAll={controlChoices.isLoadingAll}
           isDenied={controlChoices.isDenied}
           isLoadError={controlChoices.isLoadError}
           hasNextPage={controlChoices.hasNextPage}

@@ -110,6 +110,7 @@ export function PinToControlDrawer({
         label={t("evidence.controls")}
         controls={controlChoices.controls}
         isLoading={controlChoices.isLoading}
+        isLoadingAll={controlChoices.isLoadingAll}
         isDenied={controlChoices.isDenied}
         isLoadError={controlChoices.isLoadError}
         hasNextPage={controlChoices.hasNextPage}

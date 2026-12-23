@@ -10,6 +10,13 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Two people editing the same policy draft no longer overwrite each other without notice: the second save is
   refused, says that the policy changed and keeps the typed text. An entry of the Statement of Applicability closes
   after it is saved, and the name and description of a program scope entry can be changed again.
+- Owner choices for controls, tests, corrective actions and remediation tasks list only people who may own them, so
+  the save is no longer refused.
+- A control's next review date set by its last review is shown as such in the edit form, instead of an older date
+  whose change did nothing.
+- Submitting evidence says why a file was refused, and pinning a document searches every control.
+- Once a Statement of Applicability is approved, starting again from the adopted controls asks first and says that
+  the approved exclusions and justifications are not carried over.
 - Changing the server address of a connector asks for its token or key again: the saved one is kept only for the
   address it was entered for.
 - A file attached to an answer in an open audit is no longer deleted when its retention period ends.

@@ -21,6 +21,9 @@ export function todayUtcIso(): ISODateString {
   return new Date().toISOString().slice(0, 10) as ISODateString;
 }
 
+/** Pages the control choice reads on its own, so its search covers every control of an ordinary register. */
+const AUTO_PAGES_MAX = 20;
+
 /** Hands a pin's 401 to the page's session check; every other refusal stays in the drawer. */
 export function pinAccessError(onAccessChange?: (error?: ApiError) => void) {
   return (failure: unknown): boolean => {
@@ -49,6 +52,13 @@ export function usePinControlChoices(
     }
   }, [query.error, onUnauthorized]);
 
+  const { hasNextPage, isFetchingNextPage, isError, fetchNextPage } = query;
+  const loadedPages = query.data?.pages.length ?? 0;
+  const readsOn = enabled && hasNextPage && !isError && loadedPages < AUTO_PAGES_MAX;
+  useEffect(() => {
+    if (readsOn && !isFetchingNextPage) void fetchNextPage();
+  }, [readsOn, isFetchingNextPage, fetchNextPage]);
+
   const controls = useMemo<Control[]>(() => {
     const pages = query.data?.pages ?? [];
     const seen = new Set<string>();
@@ -71,7 +81,8 @@ export function usePinControlChoices(
     isLoading: enabled && query.isPending,
     isDenied,
     isLoadError,
-    hasNextPage: Boolean(query.hasNextPage),
+    isLoadingAll: readsOn,
+    hasNextPage: Boolean(query.hasNextPage) && !readsOn,
     isFetchingNextPage: query.isFetchingNextPage,
     fetchNextPage: query.fetchNextPage,
     refetch: query.refetch,
@@ -87,6 +98,7 @@ export function ControlPinFields({
   isOptional = false,
   controls,
   isLoading,
+  isLoadingAll,
   isDenied,
   isLoadError,
   hasNextPage,
@@ -107,6 +119,8 @@ export function ControlPinFields({
   isOptional?: boolean;
   controls: readonly Control[];
   isLoading: boolean;
+  /** Later pages are still being read, so a search may not cover every control yet. */
+  isLoadingAll: boolean;
   isDenied: boolean;
   isLoadError: boolean;
   hasNextPage: boolean;
@@ -162,8 +176,8 @@ export function ControlPinFields({
           hasClear
           searchPlaceholder={t("evidence.searchControls")}
           placeholder={isLoading ? t("evidence.loadingControlsLabel") : t("evidence.chooseControls")}
-          emptyText={isLoading ? t("evidence.loadingControlsLabel") : t("evidence.noControlsAvailable")}
-          isLoading={isLoading}
+          emptyText={isLoading || isLoadingAll ? t("evidence.loadingControlsLabel") : t("evidence.noControlsAvailable")}
+          isLoading={isLoading || isLoadingAll}
           status={controlsProblem ? { type: "error", message: controlsProblem } : undefined}
           isDisabled={isDisabled}
         />
