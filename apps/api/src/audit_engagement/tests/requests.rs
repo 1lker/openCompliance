@@ -90,7 +90,8 @@ async fn the_audit_team_sees_only_sent_answers_and_the_shared_thread_of_its_requ
     assert_eq!(status, StatusCode::BAD_REQUEST);
 
     // The audit team asks; the request is numbered within the engagement.
-    let (status, made) = call(&app, &requests, &reviewer, Some(with("reviewer", ask))).await;
+    let ask = with("reviewer", ask);
+    let (status, made) = call(&app, &requests, &reviewer, Some(ask.clone())).await;
     assert_eq!(status, StatusCode::CREATED, "{made}");
     assert_eq!(made["request"]["number"], 1);
     assert_eq!(made["request"]["title"], "Access review evidence");
@@ -98,6 +99,10 @@ async fn the_audit_team_sees_only_sent_answers_and_the_shared_thread_of_its_requ
     assert_eq!(made["request"]["requestedByRole"], "reviewer");
     assert_eq!(made["request"]["owner"], Value::Null);
     assert_eq!(made["request"]["internalDueState"], "none");
+    // Sent again because the answer got lost, it is still the one request.
+    let (status, again) = call(&app, &requests, &reviewer, Some(ask)).await;
+    assert_eq!(status, StatusCode::OK, "{again}");
+    assert_eq!(again["request"]["id"], made["request"]["id"]);
     let request = made["request"]["id"].as_str().unwrap().to_owned();
     let one = format!("{requests}/{request}");
     // Its day passes while it waits on the organization.

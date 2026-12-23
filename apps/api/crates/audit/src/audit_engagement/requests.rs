@@ -900,10 +900,15 @@ async fn require_date_to_come(
     Ok(())
 }
 
+/// The same request, or the same message right after itself, from the same person within this many
+/// seconds is one sent twice.
+const RESEND_SECONDS: f64 = 120.0;
+
 #[utoipa::path(
     post, path = "/api/audit-engagements/{id}/requests", operation_id = "createAuditEngagementRequest",
     params(("id" = String, Path, description = "Audit engagement ID")), request_body = NewAuditRequest,
     responses(
+        (status = 200, description = "The same request sent again within two minutes: the first is returned and nothing is recorded", body = AuditRequestDetail),
         (status = 201, description = "Request recorded", body = AuditRequestDetail),
         (status = 400, description = "Invalid title, detail, control, sample or date", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
@@ -968,6 +973,37 @@ pub async fn create(
         if !sampled {
             return Err(not_found());
         }
+    }
+    // The engagement row is locked, so a repeat of a send whose answer got lost finds the first one.
+    let repeated: Option<i64> = sqlx::query_scalar(
+        "SELECT id FROM audit_engagement_requests
+         WHERE workspace_id = $1 AND engagement_id = $2
+           AND requested_by_member_id = $3 AND title = $4 AND detail = $5
+           AND control_id IS NOT DISTINCT FROM $6
+           AND population_id IS NOT DISTINCT FROM $7
+           AND sample_ordinal IS NOT DISTINCT FROM $8
+           AND auditor_due_on IS NOT DISTINCT FROM $9
+           AND import_key IS NULL AND state <> 'withdrawn'
+           AND requested_at > statement_timestamp() - make_interval(secs => $10)
+         ORDER BY number DESC LIMIT 1",
+    )
+    .bind(&member.workspace_id)
+    .bind(&engagement.id)
+    .bind(&member.member_id)
+    .bind(&title)
+    .bind(&request_detail)
+    .bind(control_id)
+    .bind(sample.map(|(population, _)| population))
+    .bind(sample.map(|(_, ordinal)| ordinal))
+    .bind(input.auditor_due_on)
+    .bind(RESEND_SECONDS)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if let Some(first) = repeated {
+        let detail = load_detail(&mut tx, member, &engagement, &first.to_string()).await?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
+        return Ok((StatusCode::OK, Json(detail)));
     }
     let last = require_room(&mut tx, &member, &engagement, 1).await?;
     let (request_id, sent_as): (i64, String) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -1199,9 +1235,6 @@ pub async fn assign(
     Ok(Json(detail))
 }
 
-/// The same text from the same person right after itself, within this many seconds, is one message sent twice.
-const MESSAGE_RESEND_SECONDS: f64 = 120.0;
-
 #[utoipa::path(
     post, path = "/api/audit-engagements/{id}/requests/{request_id}/messages", operation_id = "postAuditEngagementRequestMessage",
     params(("id" = String, Path, description = "Audit engagement ID"), ("request_id" = String, Path, description = "Request ID")),
@@ -1251,7 +1284,7 @@ pub async fn post_message(
     .bind(thread)
     .bind(&member.member_id)
     .bind(&body)
-    .bind(MESSAGE_RESEND_SECONDS)
+    .bind(RESEND_SECONDS)
     .fetch_one(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;

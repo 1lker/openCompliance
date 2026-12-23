@@ -35,6 +35,7 @@ import "./forms/markdown.css";
 import "./displayOptions.css";
 import "./people/owner-field.css";
 import "./account-menu.css";
+import "./large-text.css";
 import "./motion.css";
 import "./states/states.css";
 import "./start-failure.css";

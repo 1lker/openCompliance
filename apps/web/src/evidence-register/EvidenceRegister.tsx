@@ -60,6 +60,7 @@ import {
   RowSummary,
   SelectionToolbarFrame,
   SelectionToolbarSlot,
+  TightStack,
   NarrowFilters,
 } from "../ui/layout";
 import { CodeTags, LateFact, PersonCell } from "../ui/layout/RowFacts";
@@ -68,7 +69,7 @@ import { noOwnerLabel, PersonFact } from "../ui/Person";
 import { personName } from "../ui/personName";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
-import { EVIDENCE_REQUEST_STATE_LABELS, EvidenceRequestStateText } from "../ui/status/EvidenceRequestStateText";
+import { EVIDENCE_REQUEST_STATE_LABELS, EvidenceRequestStateText, EvidenceReviewStageText } from "../ui/status/EvidenceRequestStateText";
 import { MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import CreateRegisterRequestDrawer from "./CreateRegisterRequestDrawer";
@@ -116,6 +117,14 @@ type FacetKey = "state" | "owner" | "framework" | "control";
 
 function requestCount(count: number) {
   return evidenceCount("requests", count);
+}
+
+/**
+ * Whether the row says where the last submission stands with its reviewer: not before the first one, nor for a returned
+ * one nobody has to send again because other evidence covers the request.
+ */
+function showsReviewStage(request: RegisterRequest) {
+  return Boolean(request.lastSubmittedAt) && (request.lastDecision !== "returned" || request.awaitingSubmission);
 }
 
 /** The row's muted line: control, owner, and the requirement codes short (the peek lists them in full). */
@@ -206,7 +215,8 @@ function failureMessage(failure: unknown, unconfirmed: boolean, input: BulkInput
     : code === "invalid_due_date" ? evidenceText("evidence.chooseTodayOrALaterUTCDate")
       : failure instanceof ApiError && failure.status === 422 ? evidenceText("evidence.thatMemberMayNotBeAskedFor")
         : null;
-  if (unconfirmed && !reason) {
+  // A refused step ends the run: it was not lost, and no Continue is offered, even if an earlier change lost its answer.
+  if (unconfirmed && !reason && (!done || retryable(failure))) {
     return done
       ? evidenceText("evidence.theAnswerToTheLastStepDid", { done })
       : evidenceText("evidence.theAnswerDidNotArriveSoThe");
@@ -691,7 +701,12 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
                 {request.prompt}
               </Link>
             )}
-            status={<EvidenceRequestStateText state={request.state} />}
+            status={(
+              <TightStack>
+                <EvidenceRequestStateText state={request.state} />
+                {showsReviewStage(request) && <EvidenceReviewStageText decision={request.lastDecision} />}
+              </TightStack>
+            )}
             meta={<InlineFacts items={narrow ? [control, owner, requirements] : facts} />}
             note={narrow ? threads : undefined}
             metaTitle={requestMetaTitle(request, commentCounts?.get(request.id))}
@@ -711,7 +726,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
               },
               { key: "requirements", size: "reference", content: <CodeTags codes={request.requirements.map(({ identifier }) => identifier)} /> },
               ...(showThreads ? [commentColumn(commentCounts?.get(request.id), "short")] : []),
-              { key: "due", size: hasSubmissions ? "detail" : "person", content: <DueFact request={request} underHeader /> },
+              { key: "due", size: hasSubmissions ? "detail" : "person", content: <DueFact request={request} underHeader />, namesItself: true },
             ]}
           />
         );

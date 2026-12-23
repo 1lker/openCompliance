@@ -285,8 +285,8 @@ async fn reactivating_deactivated_member_closes_departure_immediately_without_mu
     let rejoin_day = f.today_utc().await;
     let rejoin_day_str = rejoin_day.format("%Y-%m-%d").to_string();
 
-    // 2. Re-add erin in workspace_members and simulate past reactivation at -5d.
-    let _erin_cookie = f.participant("erin").await;
+    // 2. Simulate a past reactivation of erin at -5d, then re-add them in workspace_members. The
+    // grant alone would reactivate them today.
     sqlx::query(
         "UPDATE workspace_member_profiles
          SET deactivated_at = NULL,
@@ -299,6 +299,7 @@ async fn reactivating_deactivated_member_closes_departure_immediately_without_mu
     .execute(&f.pool)
     .await
     .unwrap();
+    let _erin_cookie = f.participant("erin").await;
 
     // 3. Immediately (BEFORE sync_people): DB directory rows are active and departures are closed.
     for (pid, label) in [(dave_pid, "dave"), (erin_pid, "erin")] {

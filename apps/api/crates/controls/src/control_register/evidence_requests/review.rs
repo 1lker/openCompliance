@@ -90,7 +90,7 @@ pub struct ReviewEvidenceRequest {
     type_name = "control_evidence_request_review_kind",
     rename_all = "snake_case"
 )]
-enum ReviewDecision {
+pub(super) enum ReviewDecision {
     Accepted,
     FollowUpRequested,
     Returned,

@@ -888,11 +888,3 @@ pub fn assess(inputs: &Inputs, settings: &Settings) -> Assessment {
     .map(|(assessment, _)| assessment)
     .unwrap_or_else(|_| fallback_assessment())
 }
-
-/// Evaluates access-request `inputs` under `settings`.
-pub fn assess_access(inputs: &Inputs, settings: &Settings) -> Assessment {
-    let parameters = AccessParameters::from_settings(settings);
-    evaluate_access_checked(inputs, &parameters)
-        .map(|(assessment, _)| assessment)
-        .unwrap_or_else(|_| fallback_assessment())
-}
