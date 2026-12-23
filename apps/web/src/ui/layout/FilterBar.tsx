@@ -42,6 +42,8 @@ const DEFAULT_FILTER_WIDTH = 120;
 const INITIAL_OVERFLOW_BUTTON_WIDTH = 88;
 /** Below 600 px (for example, SplitView list panes), wrap filters naturally rather than collapsing into a Filters popover. */
 const NARROW_PANE_THRESHOLD_PX = 600;
+/** A bar with more facets than this holds them all behind `Filters`, so the records lead the page and not the controls. */
+const MAX_OPEN_FACETS = 2;
 
 /**
  * Default trigger label for filter-bar `MultiSelector` controls: show the chosen option's own label when
@@ -517,8 +519,6 @@ export function FilterFooter({ total, matching, onClear }: {
 export type FilterBarProps = {
   /** Keep wide-screen facets visible when trailing actions need a second line. */
   wrapFacets?: boolean;
-  /** Keeps every facet behind `Filters` at every width, so the records lead the page and not the controls. */
-  isFolded?: boolean;
   /** On a tabs row, take the line under the tabs before folding a filter into "Filters". */
   wrapBeforeFolding?: boolean;
   /** Fold facets into Filters below 40rem, keeping search and count inline. */
@@ -548,14 +548,14 @@ export type FilterBarProps = {
  *   `FilterBar`, renders controls directly unless the phone row opts into `foldOnNarrow`.
  * - Scope pickers (every `SegmentedControl`, and `FilterSelector` with `isScope`) always stay
  *   inline and never count toward `"Filters (N)"`.
- * - `isFolded` keeps every facet behind `"Filters"` at every width; a view switch (`isViewSwitch`) stays on the row,
- *   and the line under it names every applied filter.
+ * - A bar with more than `MAX_OPEN_FACETS` facets folds them all into `"Filters"` at every width; a view switch
+ *   (`isViewSwitch`) stays on the row, and the line under it names every applied filter.
  * - When the row has no room for every filter, the applied ones keep their place and the unapplied
  *   ones fold into `"Filters"` first. The line
  *   under the row names every applied filter, including the ones behind the overflow button.
  * - A first and a last day are one filter, `DateRangeFilter`, never two date fields.
  */
-export function FilterBar({ label, extraFilters, committedSearch, count, endContent, children, overflowLabels, foldOnNarrow, wrapFacets, wrapBeforeFolding = false, isFolded = false }: FilterBarProps) {
+export function FilterBar({ label, extraFilters, committedSearch, count, endContent, children, overflowLabels, foldOnNarrow, wrapFacets, wrapBeforeFolding = false }: FilterBarProps) {
   const narrow = useIsNarrow();
   // Keep page shortcuts available when a filter leaves no rows.
   useListKeyboard();
@@ -623,7 +623,7 @@ export function FilterBar({ label, extraFilters, committedSearch, count, endCont
   const sig = filterSignature(filterItems);
   const foldFacets = narrow && !insideFilterBar && foldOnNarrow;
   const viewSwitchCount = filterItems.filter(isViewSwitch).length;
-  const foldsAllFacets = !wrapFacets && !narrow && !insideFilterBar && isFolded && filterItems.length > viewSwitchCount;
+  const foldsAllFacets = !narrow && !insideFilterBar && filterItems.length - viewSwitchCount > MAX_OPEN_FACETS;
   const maxVisible = foldsAllFacets ? viewSwitchCount : filterItems.length;
   const effectiveVisibleCount = foldFacets ? 0 : manageOverflow
     ? Math.min(visibleFilterCount, maxVisible)

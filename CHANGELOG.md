@@ -7,12 +7,6 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
-- An auditor who opens a vulnerability or a data subject request sees what was selected for them: the history no
-  longer lists selections for audits, and the document that proves a closure shows once their audit selects it.
-- The audit handoff package now holds the vendors, incidents, change records and vulnerabilities selected for the
-  audit, one signed file each under `records/`, with no more than the audit team reads in the app. Data subject
-  requests stay out, and the package says how many were selected. Packages exported earlier stay valid, and an
-  earlier verifier reads the new ones.
 - When a member account of an AWS Organization lists no IAM Identity Center instance in any Region, the three Identity
   Center tests can now read "Not applicable" for it instead of insufficient evidence. That needs another connected
   account of the same organization that read the organization's instance in full in the same run. It follows AWS's
@@ -122,6 +116,22 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   else saved the same part keeps what was typed and shows both values. Scripts that change it with
   `PUT /api/trust-center/settings` must send the settings' `updatedAt` as `expectedUpdatedAt`, or `null` when they were
   never saved.
+- When the saved key or token of a source no longer works, the test result, the evidence record and the connector's
+  page say so and ask for a current one. They used to say that the source could not be reached. In `/api` answers this
+  is the new coverage reason `credential_refused`; results recorded before keep `source_unavailable`.
+- A person without an account who has several policies to acknowledge gets one mail that lists them, each with its own
+  link, instead of one mail per policy.
+- An ISO 27001 register is approved as independent only by someone who wrote none of what the approval covers: every
+  edit since the last approval counts, not only the latest one, and so does retiring a record. A single-operator approval
+  stays possible.
+- A monthly task due at the end of the month returns to its day after a shorter month, the offboarding list and its
+  export hold every leaver instead of the first 2,000, and a retired policy no longer waits under Needs attention.
+- An auditor who opens a vulnerability or a data subject request sees what was selected for them: the history no
+  longer lists selections for audits, and the document that proves a closure shows once their audit selects it.
+- The audit handoff package now holds the vendors, incidents, change records and vulnerabilities selected for the
+  audit, one signed file each under `records/`, with no more than the audit team reads in the app. Data subject
+  requests stay out, and the package says how many were selected. Packages exported earlier stay valid, and an
+  earlier verifier reads the new ones.
 
 ## 0.2.0 (2026-12-23)
 

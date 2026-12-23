@@ -698,6 +698,7 @@
     "verified": "検証済み",
     "partialRead": "一部のみ読み取り",
     "credentialsRefused": "認証情報が拒否されました",
+    "savedCredentialRefused": "保存済みの認証情報を使用できませんでした。",
     "cloudHosting": "クラウドとホスティング",
     "identityWorkspace": "IDとワークスペース",
     "codeDelivery": "コードと配信",

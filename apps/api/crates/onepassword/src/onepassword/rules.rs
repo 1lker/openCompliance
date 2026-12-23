@@ -245,8 +245,8 @@ pub(crate) fn coverage_reason(error: SourceError) -> CoverageReason {
         SourceError::ScopeDenied => CoverageReason::MissingPermission,
         SourceError::RateLimited => CoverageReason::RateLimit,
         SourceError::PaginationGap => CoverageReason::PaginationGap,
-        SourceError::Authentication
-        | SourceError::ScimUnsupported
+        SourceError::Authentication => CoverageReason::CredentialRefused,
+        SourceError::ScimUnsupported
         | SourceError::AccountMismatch
         | SourceError::Unavailable
         | SourceError::InvalidResponse

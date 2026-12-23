@@ -144,12 +144,12 @@ fn missing_permission_auth_error_rate_limit_and_paging_gaps_are_classified_and_n
     }));
     assert_eq!(replayed(&missing), Outcome::InsufficientEvidence);
 
-    // Expired/revoked credential (HTTP 401): SourceUnavailable, NEVER MissingPermission.
+    // Expired/revoked credential (HTTP 401): CredentialRefused, NEVER MissingPermission.
     let auth = judged(&Err(Gap::authentication()), &approved);
     assert_eq!(auth.outcome(), Outcome::InsufficientEvidence);
     assert_eq!(
         auth.collection().coverage.reasons(),
-        &[CoverageReason::SourceUnavailable]
+        &[CoverageReason::CredentialRefused]
     );
     assert!(
         !auth
@@ -505,7 +505,7 @@ async fn synthetic_github_collects_paged_owners_and_classifies_permission_auth_a
     );
     assert_eq!(replayed(&partial_result), Outcome::InsufficientEvidence);
 
-    // HTTP 401 (expired/revoked credential) classifies as SourceUnavailable, NOT MissingPermission.
+    // HTTP 401 (expired/revoked credential) classifies as CredentialRefused, NOT MissingPermission.
     source.with(|github| {
         github.refused.clear();
         github.refused.insert(
@@ -519,7 +519,7 @@ async fn synthetic_github_collects_paged_owners_and_classifies_permission_auth_a
     assert_eq!(auth_result.outcome(), Outcome::InsufficientEvidence);
     assert_eq!(
         auth_result.collection().coverage.reasons(),
-        &[CoverageReason::SourceUnavailable]
+        &[CoverageReason::CredentialRefused]
     );
     assert!(
         !auth_result

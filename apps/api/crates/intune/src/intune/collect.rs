@@ -54,10 +54,10 @@ impl SourceError {
             Self::MissingPermission => CoverageReason::MissingPermission,
             Self::RateLimited => CoverageReason::RateLimit,
             Self::FailedPage => CoverageReason::PaginationGap,
-            Self::ExpiredCredential
-            | Self::Unavailable
-            | Self::ResponseTooLarge
-            | Self::DeadlineExceeded => CoverageReason::SourceUnavailable,
+            Self::ExpiredCredential => CoverageReason::CredentialRefused,
+            Self::Unavailable | Self::ResponseTooLarge | Self::DeadlineExceeded => {
+                CoverageReason::SourceUnavailable
+            }
         }
     }
 
