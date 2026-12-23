@@ -1887,6 +1887,7 @@
   "dateRangeLast7": "過去7日間",
   "dateRangeLast30": "過去30日間",
   "dateRangeLast90": "過去90日間",
+  "dateRangeLast365": "過去12か月",
   "dateRangeThisYear": "今年",
   "dateRangeBetween": "{{from}} – {{to}}",
   "dateRangeFrom": "{{date}} 以降",

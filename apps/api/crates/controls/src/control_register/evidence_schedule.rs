@@ -304,12 +304,17 @@ pub(crate) struct OnDay<'a> {
     /// A `timestamptz` expression; a record made at or after it is left out. A `NULL` value, or
     /// `None`, keeps every record.
     pub(crate) recorded_before: Option<&'a str>,
+    /// A relation holding the results the controls' own tests had at the cut-off, one row per
+    /// test, with the columns of [`control_test_results`] and `provider`. `None` leaves own tests
+    /// out of a past day; today always reads today's results.
+    pub(crate) recorded_tests: Option<&'a str>,
 }
 
 impl OnDay<'_> {
     pub(crate) const TODAY: OnDay<'static> = OnDay {
         day: TODAY_UTC,
         recorded_before: None,
+        recorded_tests: None,
     };
 
     /// SQL: ` AND <column> was recorded before the cut-off`, or nothing without one.
@@ -357,14 +362,22 @@ impl CheckResults {
 /// SQL: the tests that check a control, by rule ID without its version: the automated test of
 /// its current definition, the connector tests of the starter entry it was adopted from (as the
 /// entry was offered) and the rule of each active evidence item.
-pub(super) fn control_test_rules(workspace: &str, control: &str) -> String {
+/// With `on`'s cut-off, the definitions recorded before it.
+pub(crate) fn control_test_rules(workspace: &str, control: &str, on: OnDay<'_>) -> String {
+    let revised = on.recorded("r.revised_at");
+    let item_created = on.recorded("item.created_at");
+    let version_recorded = on.recorded("version.recorded_at");
+    let custom_active = on.recorded_before.map_or_else(
+        || "custom.retired_at IS NULL".to_owned(),
+        |before| format!("(custom.retired_at IS NULL OR custom.retired_at>={before})"),
+    );
     format!(
         "SELECT DISTINCT split_part(named.rule,'@',1) AS rule_id FROM (
              SELECT COALESCE(latest.definition,jsonb_build_object('automatedRule',pc.automated_rule))->>'automatedRule' AS rule
              FROM program_controls pc
              LEFT JOIN LATERAL (
                  SELECT r.definition FROM program_control_revisions r
-                 WHERE (r.workspace_id,r.control_id)=(pc.workspace_id,pc.id)
+                 WHERE (r.workspace_id,r.control_id)=(pc.workspace_id,pc.id){revised}
                  ORDER BY r.revision DESC LIMIT 1
              ) latest ON TRUE
              WHERE (pc.workspace_id,pc.id)=({workspace},{control})
@@ -379,16 +392,21 @@ pub(super) fn control_test_rules(workspace: &str, control: &str) -> String {
              SELECT item_latest.definition->>'rule' FROM control_evidence_items item
              CROSS JOIN LATERAL (
                  SELECT r.definition,r.status FROM control_evidence_item_revisions r
-                 WHERE (r.workspace_id,r.item_id)=(item.workspace_id,item.id)
+                 WHERE (r.workspace_id,r.item_id)=(item.workspace_id,item.id){revised}
                  ORDER BY r.revision DESC LIMIT 1
              ) item_latest
              WHERE (item.workspace_id,item.control_id)=({workspace},{control})
-               AND item_latest.status='active'
+               AND item_latest.status='active'{item_created}
              UNION ALL
-             -- A custom test on connected data names the controls it checks.
+             -- A custom test on connected data names the controls it checks, in each version.
              SELECT custom.id FROM custom_rules custom
-             WHERE custom.workspace_id={workspace} AND custom.conditions IS NOT NULL
-               AND custom.retired_at IS NULL AND {control}=ANY(custom.control_ids)
+             CROSS JOIN LATERAL (
+                 SELECT version.conditions,version.control_ids FROM custom_rule_versions version
+                 WHERE (version.workspace_id,version.rule_id)=(custom.workspace_id,custom.id){version_recorded}
+                 ORDER BY version.version DESC LIMIT 1
+             ) named_by
+             WHERE custom.workspace_id={workspace} AND named_by.conditions IS NOT NULL
+               AND {custom_active} AND {control}=ANY(named_by.control_ids)
          ) named
          WHERE named.rule IS NOT NULL AND named.rule<>''"
     )
@@ -402,7 +420,8 @@ pub(super) fn control_test_rules(workspace: &str, control: &str) -> String {
 /// later run on its target replaces it), with that run's `check_id`, `title` and `checked_at`, the
 /// time of its newest run as `latest_at`, and the test's `rule_id` and `provider`. A removed check, a run
 /// that was not applicable and a test the workspace does not count (`test_rule_needed`, read once per test) are left out. These are
-/// today's results only: a past day's readiness reads the checks attached to the control alone.
+/// today's results only: a past day reads the ones its caller recorded ([`recorded_test_results`]),
+/// or the checks attached to the control alone.
 /// A pull request that passed proves nothing about the ones that were not read, so while a
 /// repository's latest scheduled run did not read its whole window the pull requests' passes read
 /// as insufficient evidence ([`unread_github_window`]).
@@ -411,7 +430,7 @@ pub(super) fn control_test_rules(workspace: &str, control: &str) -> String {
 /// control's own rules and checks. Without them PostgreSQL overestimates the rows and scans every
 /// live result and every check of the workspace once per control.
 pub(crate) fn control_test_results(workspace: &str, control: &str) -> String {
-    let rules = control_test_rules(workspace, control);
+    let rules = control_test_rules(workspace, control, OnDay::TODAY);
     let counts = crate::checks::result_counts(
         workspace,
         "counted.provider",
@@ -461,7 +480,7 @@ pub(crate) fn control_test_results(workspace: &str, control: &str) -> String {
                   CASE judged.result WHEN 'failed' THEN 0 WHEN 'insufficient_evidence' THEN 1 ELSE 2 END,
                   ch.checked_at DESC,ch.id",
         pull_requests = crate::connector_contract::github::RULE.id,
-        unread_window = unread_github_window(workspace),
+        unread_window = unread_github_window(workspace, "statement_timestamp()"),
     )
 }
 
@@ -477,22 +496,40 @@ pub fn own_tests_not_passing(workspace: &str, control: &str) -> String {
     )
 }
 
-/// SQL: whether the latest scheduled GitHub run of any repository, among those of the last
+/// SQL: whether, at the moment `at`, the latest scheduled GitHub run of any repository, among those of the last
 /// [`PASS_COUNTS_DAYS`](crate::checks::PASS_COUNTS_DAYS) days, stopped before it read its whole window. The Tests page shows
 /// that repository as insufficient evidence.
-fn unread_github_window(workspace: &str) -> String {
+pub fn unread_github_window(workspace: &str, at: &str) -> String {
     format!(
         "EXISTS (
              SELECT 1 FROM (
                  SELECT DISTINCT ON (run.repository_id) run.complete
                  FROM github_scheduled_check_runs run
                  WHERE run.workspace_id={workspace}
-                   AND run.recorded_at>=statement_timestamp()-make_interval(days=>{days})
+                   AND run.recorded_at<={at} AND run.recorded_at>={at}-make_interval(days=>{days})
                  ORDER BY run.repository_id,run.id DESC
              ) latest_run
              WHERE NOT latest_run.complete
          )",
         days = crate::checks::PASS_COUNTS_DAYS,
+    )
+}
+
+/// SQL: the results of the control's own tests on a past day, from the relation `recorded`
+/// ([`OnDay::recorded_tests`]), which holds every test's result at the cut-off by the rule of
+/// [`control_test_results`], without its title, which decides nothing. The tests are the ones the
+/// control named by then.
+pub(crate) fn recorded_test_results(
+    workspace: &str,
+    control: &str,
+    recorded: &str,
+    on: OnDay<'_>,
+) -> String {
+    format!(
+        "SELECT recorded.check_id,''::text AS title,recorded.result,recorded.checked_at,
+                recorded.rule_id,recorded.provider,recorded.latest_at
+         FROM {recorded} recorded WHERE recorded.rule_id IN ({rules})",
+        rules = control_test_rules(workspace, control, on),
     )
 }
 
@@ -733,16 +770,23 @@ pub(crate) fn freshness_join_on(
     let covers_previous = period_answer_on(workspace, control, "period.previous_period", on);
     let periods = on.schedule_periods(workspace, control, "schedule.day");
     // A control without recurring manual evidence is evidenced today while its own tests pass on
-    // every target they read and none fails; a past day reads only the evidence recorded for it.
+    // every target they read and none fails; a past day reads only the evidence recorded for it,
+    // and its own tests only when the caller hands their results of that day.
     let today = on
         .recorded_before
         .map_or_else(|| "TRUE".to_owned(), |before| format!("{before} IS NULL"));
+    let own_results = match on.recorded_tests {
+        None => format!(
+            "SELECT * FROM ({}) results WHERE {today}",
+            control_test_results(workspace, control)
+        ),
+        Some(recorded) => recorded_test_results(workspace, control, recorded, on),
+    };
     let own_tests = format!(
         "SELECT CASE WHEN bool_and(own.result='passed')
                      THEN max((own.latest_at AT TIME ZONE 'UTC')::date) END AS latest
-         FROM ({}) own
-         WHERE {today} AND NOT schedule.periodic",
-        control_test_results(workspace, control)
+         FROM ({own_results}) own
+         WHERE NOT schedule.periodic"
     );
     format!(
         "LEFT JOIN LATERAL (

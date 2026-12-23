@@ -120,6 +120,19 @@ pub fn reported_at(latest: &str, cadence_hours: &str, at: &str) -> String {
     )
 }
 
+/// SQL: the cadence, in hours, of the definition of the rule `rule` in force at `before`: its version
+/// recorded last before then, its first when none was.
+pub fn cadence_in_force(before: &str) -> String {
+    format!(
+        "(SELECT in_force.cadence_hours
+          FROM custom_rule_versions in_force
+          WHERE (in_force.workspace_id, in_force.rule_id) = (rule.workspace_id, rule.id)
+            AND (in_force.version = 1 OR in_force.recorded_at < {before})
+          ORDER BY in_force.version DESC
+          LIMIT 1)"
+    )
+}
+
 /// SQL: whether the check `check` of workspace `workspace` (column expressions) is a custom rule's
 /// result and that rule is not reported at `at` ([`reported_at`]) or the source the result was
 /// judged on is disconnected ([`source_gone`]), judged from the results
@@ -142,14 +155,8 @@ pub fn check_not_reported(
         || "rule.cadence_hours".to_owned(),
         |before| {
             format!(
-                "(CASE WHEN {before} IS NULL THEN rule.cadence_hours ELSE (
-                     SELECT in_force.cadence_hours
-                     FROM custom_rule_versions in_force
-                     WHERE (in_force.workspace_id, in_force.rule_id) = (rule.workspace_id, rule.id)
-                       AND (in_force.version = 1 OR in_force.recorded_at < {before})
-                     ORDER BY in_force.version DESC
-                     LIMIT 1
-                 ) END)"
+                "(CASE WHEN {before} IS NULL THEN rule.cadence_hours ELSE {} END)",
+                cadence_in_force(before)
             )
         },
     );

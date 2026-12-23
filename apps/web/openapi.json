@@ -104621,6 +104621,196 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
+    "/api/workspace/trends": {
+      "get": {
+        "tags": [
+          "open_compliance_views::trends"
+        ],
+        "operationId": "readTrends",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "description": "First day of the period (UTC), 90 days by default",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Last day of the period (UTC), today by default and at the latest",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Test results and requirements met per framework over the period, from the recorded history; steps nothing was collected in are marked as gaps",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Trends"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The period is not a range of days up to today of at most two years",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The history could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/workspace/trends/pdf": {
+      "get": {
+        "tags": [
+          "open_compliance_views::trends"
+        ],
+        "operationId": "downloadTrendsPdf",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "description": "First day of the period (UTC), 90 days by default",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Last day of the period (UTC), today by default and at the latest",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "allowMissingCharacters",
+            "in": "query",
+            "description": "Take the file with a mark in the place of each character it cannot show",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The period's figures as a PDF report for a management review",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The period is not a range of days up to today of at most two years",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The PDF cannot show some characters of the text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissingCharacters"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The report could not be read or written as PDF",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/workspace/website": {
       "put": {
         "tags": [
@@ -215832,6 +216022,246 @@
           "total": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "TrendConnector": {
+        "type": "object",
+        "description": "One connector's tests over the period.",
+        "required": [
+          "provider",
+          "tests"
+        ],
+        "properties": {
+          "provider": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ConnectorProvider",
+                "description": "The connector the tests read; null for the workspace's custom tests."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrendTestCounts"
+            },
+            "description": "One entry per step."
+          }
+        }
+      },
+      "TrendFramework": {
+        "type": "object",
+        "description": "One active framework over the period.",
+        "required": [
+          "origin",
+          "framework",
+          "edition",
+          "name",
+          "parts",
+          "activeSince",
+          "requirements",
+          "tests"
+        ],
+        "properties": {
+          "activeSince": {
+            "type": "string",
+            "format": "date",
+            "description": "The first day of its current stretch of being active."
+          },
+          "edition": {
+            "type": "string"
+          },
+          "framework": {
+            "type": "string",
+            "description": "The framework's identifier; a framework shipped in parts (SOC 2) is listed once, under its\nfamily's."
+          },
+          "name": {
+            "type": "string"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/Origin"
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The identifiers of its active packs: one, or the active parts of a framework shipped in\nparts, whose figures are added up."
+          },
+          "requirements": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/TrendRequirementCount"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "description": "One entry per step; null while the framework was not active, and where results that counted\nthen have been deleted."
+          },
+          "tests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrendTestCounts"
+            },
+            "description": "The tests that support the framework, one entry per step. Empty when no test that ran in\nor before the period supports it."
+          }
+        }
+      },
+      "TrendRequirementCount": {
+        "type": "object",
+        "description": "The requirements a framework met at the end of one step.",
+        "required": [
+          "met",
+          "applicable"
+        ],
+        "properties": {
+          "applicable": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Requirements that applied then."
+          },
+          "met": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "TrendSpan": {
+        "type": "object",
+        "description": "One step of the period, both days counted (UTC). The first and the last may be shorter than\nthe others.",
+        "required": [
+          "from",
+          "to"
+        ],
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "TrendStep": {
+        "type": "string",
+        "description": "How long one step of the period is.",
+        "enum": [
+          "day",
+          "week",
+          "month"
+        ]
+      },
+      "TrendTestCounts": {
+        "type": "object",
+        "description": "How many tests stood at each result at the end of one step.",
+        "required": [
+          "collected",
+          "failed",
+          "insufficientEvidence",
+          "passed",
+          "noResult",
+          "resultsDeleted"
+        ],
+        "properties": {
+          "collected": {
+            "type": "boolean",
+            "description": "Whether any of the tests ran in the step. When false, the step is a gap."
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "insufficientEvidence": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "noResult": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Tests that had run before and had no result that still counted: their passes were older than\n8 days (for a custom test, than its cadence), or their source was disconnected or turned off."
+          },
+          "passed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "resultsDeleted": {
+            "type": "boolean",
+            "description": "Whether a result that counted then has been deleted since, so that the counts can differ\nfrom what they were."
+          }
+        }
+      },
+      "Trends": {
+        "type": "object",
+        "description": "How the workspace's tests and active frameworks stood over a period, from what was recorded.",
+        "required": [
+          "access",
+          "from",
+          "to",
+          "step",
+          "steps",
+          "firstResultOn",
+          "tests",
+          "connectors",
+          "frameworks"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "connectors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrendConnector"
+            }
+          },
+          "firstResultOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The day of the first test result the workspace still has; null before any."
+          },
+          "frameworks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrendFramework"
+            }
+          },
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "step": {
+            "$ref": "#/components/schemas/TrendStep"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrendSpan"
+            },
+            "description": "The steps of the period, oldest first. Every list of figures has one entry per step."
+          },
+          "tests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrendTestCounts"
+            },
+            "description": "Every test together, one entry per step."
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
           }
         }
       },

@@ -189,6 +189,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - The Trust Center of a new workspace starts closed and opens when you choose **Publish Trust Center**. Migration
   `0605_trust_center_starts_closed` keeps the page of every workspace in use as it is, so the update closes no page that
   is public now.
+- Audits has a Trends tab: how test results and the requirements met in each framework changed over a chosen period, by
+  connector and framework, with a PDF for a management review. It reads the results already recorded. A period without
+  results is shown as a gap. Where results were deleted under the retention rules, the test counts say so and the
+  requirements met have no figure. Upgrade applies migration `0606_deleted_connector_results`.
 
 ## 0.2.0 (2026-12-23)
 
