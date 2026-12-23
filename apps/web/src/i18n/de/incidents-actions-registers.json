@@ -1049,6 +1049,7 @@
   "permanentActionToPreventRecurrenceRequiredBefore": "Dauerhafte Maßnahme zur Vermeidung eines erneuten Auftretens. Vor Abschluss als wirksam erforderlich.",
   "anotherMemberMustReviewEffectiveness": "Ein anderes Mitglied muss die Wirksamkeit prüfen.",
   "chooseTheReviewDate": "Wählen Sie das Überprüfungsdatum aus.",
+  "dateAfterToday": "Das Datum darf nicht nach dem heutigen Tag liegen (UTC).",
   "chooseWhetherTheCorrectiveActionWasEffective": "Wählen Sie aus, ob die Korrekturmaßnahme wirksam war.",
   "recordACorrectiveActionPlanBeforeClosing": "Erfassen Sie vor dem Abschluss als wirksam einen Korrekturmaßnahmenplan.",
   "describeTheEvidenceVerifiedDuringThisEffectiveness": "Beschreiben Sie die bei dieser Wirksamkeitsprüfung verifizierten Nachweise.",

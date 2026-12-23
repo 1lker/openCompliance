@@ -1068,6 +1068,7 @@
   "permanentActionToPreventRecurrenceRequiredBefore": "Intervento permanente per evitare che il problema si ripeta. Obbligatorio prima della chiusura con esito efficace.",
   "anotherMemberMustReviewEffectiveness": "Un altro membro deve riesaminare l’efficacia.",
   "chooseTheReviewDate": "Scegliere la data del riesame.",
+  "dateAfterToday": "La data non può essere successiva a oggi (UTC).",
   "chooseWhetherTheCorrectiveActionWasEffective": "Indicare se l’azione correttiva è stata efficace.",
   "recordACorrectiveActionPlanBeforeClosing": "Registrare un piano di azione correttiva prima della chiusura con esito efficace.",
   "describeTheEvidenceVerifiedDuringThisEffectiveness": "Descrivere le evidenze verificate durante il riesame dell’efficacia.",

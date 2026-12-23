@@ -753,6 +753,7 @@
     "requiredFor": "Obbligatorio per {{domains}}",
     "availableFor": "Disponibile per {{domains}}",
     "loading": "Caricamento di SAML",
+    "loadFailed": "Impossibile caricare SAML.",
     "retry": "Riprova con SAML",
     "manage": "Gestisci SAML",
     "setup": "Configura SAML",

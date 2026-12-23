@@ -18,6 +18,7 @@ import {
   isInventoryProvider, type Connector, type ConnectorProvider, type ConnectorRefusal, type InventoryProvider,
 } from "./transport";
 import { TASK_SYNC_PROVIDERS, taskSyncSettingsQuery, type TaskSyncProvider } from "../task-sync/transport";
+import { ApiError } from "../shared/apiError";
 import { TASK_SYNC_ROW } from "./providerDisplay";
 
 /** What a connector's own read says of its credential, for the Secret reference column. */
@@ -77,6 +78,9 @@ export type TaskSyncRow = { provider: typeof TASK_SYNC_ROW; kind: "task_sync"; c
 
 /** Every row the Connectors list draws: the release's connectors, then the file-import sources and task sync where the member may open them. */
 export type ConnectorListRow = ConnectorRow | FileImportRow | TaskSyncRow;
+
+/** The first status by which a server says that it failed; one below it refuses the request. */
+const SERVER_ERROR_STATUS = 500;
 
 type OwnProvider = Exclude<ConnectorProvider, InventoryProvider>;
 
@@ -187,15 +191,20 @@ function useFileImportRows(access: WorkspaceAccess) {
 
 /**
  * Task sync's row, read through the query its page uses. It is drawn once the read answers; a server that does not
- * offer task sync (one that hosts several workspaces) answers with a refusal, and the row is left out.
+ * offer task sync (one that hosts several workspaces) answers with a refusal, and the row is left out. Any other failure
+ * is reported, so the row never goes missing without a word.
  */
-function useTaskSyncRows(access: WorkspaceAccess): TaskSyncRow[] {
+function useTaskSyncRows(access: WorkspaceAccess) {
   const enabled = access.workspaceId !== "demo"
     && !isRoleRestricted(access, "task-sync") && !lacksViewCapability(access, "task-sync");
   const settings = useQuery({ ...taskSyncSettingsQuery(access), enabled, retry: false, meta: { shellBackground: true } });
-  if (!enabled || !settings.data) return [];
-  const data = settings.data;
-  return [{ provider: TASK_SYNC_ROW, kind: "task_sync", connected: TASK_SYNC_PROVIDERS.filter((provider) => data[provider] !== undefined) }];
+  const data = enabled ? settings.data : undefined;
+  const isRefused = settings.error instanceof ApiError && settings.error.status < SERVER_ERROR_STATUS;
+  const isFailed = enabled && !data && settings.isError && !isRefused;
+  const rows: TaskSyncRow[] = data
+    ? [{ provider: TASK_SYNC_ROW, kind: "task_sync", connected: TASK_SYNC_PROVIDERS.filter((provider) => data[provider] !== undefined) }]
+    : [];
+  return { rows, isFailed, retry: () => { if (isFailed) void settings.refetch(); } };
 }
 
 function exampleRead(entries: readonly TestCatalogEntry[] | undefined, provider: ConnectorProvider): OwnRead {
@@ -223,7 +232,7 @@ export function useConnectorRows(
   };
   const own = useOwnConnections(access);
   const fileImports = useFileImportRows(access);
-  const taskSyncRows = useTaskSyncRows(access);
+  const taskSync = useTaskSyncRows(access);
   const { isExampleWorkspace } = useExampleIdentity(access);
   const exampleTests = useQuery(exampleTestsQuery(access, isExampleWorkspace));
   const rows = (Object.keys(providerDisplay) as ConnectorProvider[]).map((provider): ConnectorRow => {
@@ -245,9 +254,10 @@ export function useConnectorRows(
     /** The file-import sources this member may open, listed after the connectors. */
     fileImportRows: fileImports.rows,
     /** Task sync, listed with them for a member who may open its page. */
-    taskSyncRows,
+    taskSyncRows: taskSync.rows,
+    isTaskSyncUnread: taskSync.isFailed,
     failed: own.failed,
     failedFileImports: fileImports.failed,
-    retry: () => { own.retry(); fileImports.retry(); },
+    retry: () => { own.retry(); fileImports.retry(); taskSync.retry(); },
   };
 }

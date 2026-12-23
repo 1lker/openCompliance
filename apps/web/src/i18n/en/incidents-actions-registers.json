@@ -1049,6 +1049,7 @@
   "permanentActionToPreventRecurrenceRequiredBefore": "Permanent action to prevent recurrence. Required before closing as effective.",
   "anotherMemberMustReviewEffectiveness": "Another member must review effectiveness.",
   "chooseTheReviewDate": "Choose the review date.",
+  "dateAfterToday": "The date cannot be after today (UTC).",
   "chooseWhetherTheCorrectiveActionWasEffective": "Choose whether the corrective action was effective.",
   "recordACorrectiveActionPlanBeforeClosing": "Record a corrective action plan before closing it as effective.",
   "describeTheEvidenceVerifiedDuringThisEffectiveness": "Describe the evidence verified during this effectiveness review.",

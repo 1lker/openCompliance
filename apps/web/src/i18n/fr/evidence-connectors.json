@@ -1130,6 +1130,7 @@
     "exampleDataThisConnectionReadsASynthetic": "Données de démonstration : cette connexion lit un compte fictif",
     "everyRunAndResultBelowIsExample": "Toutes les exécutions et tous les résultats ci-dessous sont fictifs. Connectez votre compte dans votre espace de travail.",
     "couldNotLoadThisConnectorSTests": "Impossible de charger les tests de ce connecteur",
+    "couldNotLoadThisConnector": "Impossible de charger ce connecteur",
     "schedule": "Planification",
     "onRequest": "Sur demande",
     "latestRun": "Dernière exécution",

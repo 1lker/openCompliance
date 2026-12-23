@@ -8,6 +8,7 @@
     "save": "Salva siti",
     "saved": "Siti consentiti salvati",
     "failed": "Impossibile caricare i siti consentiti.",
+    "retry": "Riprova",
     "saveFailed": "Impossibile salvare i siti. Riprovare.",
     "origins": "Origini HTTPS consentite",
     "hint": "Inserire fino a 16 origini, una per riga, ad esempio https://portal.example.org. La rimozione di un sito termina le sue sessioni incorporate. Lasciare vuoto per bloccare tutti i siti.",

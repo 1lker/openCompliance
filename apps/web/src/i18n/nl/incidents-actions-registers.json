@@ -1049,6 +1049,7 @@
   "permanentActionToPreventRecurrenceRequiredBefore": "Blijvende actie om herhaling te voorkomen. Vereist vóór sluiting als doeltreffend.",
   "anotherMemberMustReviewEffectiveness": "Een ander lid moet de doeltreffendheid beoordelen.",
   "chooseTheReviewDate": "Kies de beoordelingsdatum.",
+  "dateAfterToday": "De datum mag niet na vandaag liggen (UTC).",
   "chooseWhetherTheCorrectiveActionWasEffective": "Geef aan of de corrigerende maatregel doeltreffend was.",
   "recordACorrectiveActionPlanBeforeClosing": "Leg een plan voor corrigerende maatregelen vast voordat je de maatregel als doeltreffend sluit.",
   "describeTheEvidenceVerifiedDuringThisEffectiveness": "Beschrijf het bewijs dat tijdens deze doeltreffendheidsbeoordeling is geverifieerd.",

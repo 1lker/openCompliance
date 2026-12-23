@@ -8,6 +8,7 @@
     "save": "Sites opslaan",
     "saved": "Toegestane sites opgeslagen",
     "failed": "De toegestane sites konden niet worden geladen.",
+    "retry": "Opnieuw proberen",
     "saveFailed": "De sites konden niet worden opgeslagen. Probeer het opnieuw.",
     "origins": "Toegestane HTTPS-origins",
     "hint": "Voer maximaal 16 origins in, één per regel, zoals https://portal.example.org. Als je een site verwijdert, eindigen de ingesloten sessies ervan. Laat leeg om alle sites te blokkeren.",

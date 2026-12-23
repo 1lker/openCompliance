@@ -1049,6 +1049,7 @@
   "permanentActionToPreventRecurrenceRequiredBefore": "Tekrarı önleyecek kalıcı faaliyet. Faaliyetin etkili olarak kapatılması için zorunludur.",
   "anotherMemberMustReviewEffectiveness": "Etkinliği başka bir üye değerlendirmelidir.",
   "chooseTheReviewDate": "Değerlendirme tarihini seçin.",
+  "dateAfterToday": "Tarih bugünden sonra olamaz (UTC).",
   "chooseWhetherTheCorrectiveActionWasEffective": "Düzeltici faaliyetin etkili olup olmadığını seçin.",
   "recordACorrectiveActionPlanBeforeClosing": "Faaliyeti etkili olarak kapatmadan önce düzeltici faaliyet planını kaydedin.",
   "describeTheEvidenceVerifiedDuringThisEffectiveness": "Bu etkinlik değerlendirmesinde doğrulanan kanıtları açıklayın.",

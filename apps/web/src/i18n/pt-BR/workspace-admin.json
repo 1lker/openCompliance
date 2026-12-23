@@ -8,6 +8,7 @@
     "save": "Salvar sites",
     "saved": "Sites permitidos salvos",
     "failed": "Não foi possível carregar os sites permitidos.",
+    "retry": "Tentar novamente",
     "saveFailed": "Não foi possível salvar os sites. Tente novamente.",
     "origins": "Origens HTTPS permitidas",
     "hint": "Informe até 16 origens, uma por linha, como https://portal.example.org. Remover um site encerra as sessões incorporadas dele. Deixe em branco para bloquear todos os sites.",

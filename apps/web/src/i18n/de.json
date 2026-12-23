@@ -335,6 +335,7 @@
     "requiredFor": "Erforderlich für {{domains}}",
     "availableFor": "Verfügbar für {{domains}}",
     "loading": "SAML wird geladen",
+    "loadFailed": "SAML konnte nicht geladen werden.",
     "retry": "SAML erneut versuchen",
     "manage": "SAML verwalten",
     "setup": "SAML einrichten",

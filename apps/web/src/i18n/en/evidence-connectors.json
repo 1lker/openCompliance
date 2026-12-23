@@ -1115,6 +1115,7 @@
     "exampleDataThisConnectionReadsASynthetic": "Example data: this connection reads a synthetic account",
     "everyRunAndResultBelowIsExample": "Every run and result below is example data. Connect your own account in your own workspace.",
     "couldNotLoadThisConnectorSTests": "Could not load this connector's tests",
+    "couldNotLoadThisConnector": "Could not load this connector",
     "schedule": "Schedule",
     "onRequest": "On request",
     "latestRun": "Latest run",

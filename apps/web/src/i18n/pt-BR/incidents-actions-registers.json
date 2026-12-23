@@ -1068,6 +1068,7 @@
   "permanentActionToPreventRecurrenceRequiredBefore": "Ação permanente para evitar recorrência. Obrigatória para encerrar como eficaz.",
   "anotherMemberMustReviewEffectiveness": "Outro membro deve analisar a eficácia.",
   "chooseTheReviewDate": "Escolha a data da análise.",
+  "dateAfterToday": "A data não pode ser posterior a hoje (UTC).",
   "chooseWhetherTheCorrectiveActionWasEffective": "Escolha se a ação corretiva foi eficaz.",
   "recordACorrectiveActionPlanBeforeClosing": "Registre um plano de ação corretiva antes de encerrar como eficaz.",
   "describeTheEvidenceVerifiedDuringThisEffectiveness": "Descreva as evidências verificadas nesta análise de eficácia.",

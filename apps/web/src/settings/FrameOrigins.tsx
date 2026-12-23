@@ -45,7 +45,7 @@ export function FrameOrigins({ access }: { access: WorkspaceAccess }) {
     <SettingRow label={t("frames.title")}
       description={query.isError ? t("frames.failed") : query.data?.length ? t("frames.enabled") : t("frames.off")}
       value={query.isPending ? <InlineTextSkeleton label={t("frames.loading")} />
-        : query.isError ? <Button variant="secondary" label={t("saml.retry")} onClick={() => void query.refetch()} />
+        : query.isError ? <Button variant="secondary" label={t("frames.retry")} onClick={() => void query.refetch()} />
         : <Button variant="secondary" label={t("frames.edit")} onClick={() => { save.reset(); setDraft(initial); }} />} />
     <FormDialog isOpen={draft !== undefined} title={t("frames.title")} cancelLabel={t("cancel")}
       submitLabel={t("frames.save")} isSubmitting={save.isPending} isDirty={draft !== initial}

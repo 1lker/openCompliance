@@ -1115,6 +1115,7 @@
     "exampleDataThisConnectionReadsASynthetic": "Örnek veri: Bu bağlantı yapay bir hesabı okuyor",
     "everyRunAndResultBelowIsExample": "Aşağıdaki tüm çalıştırmalar ve sonuçlar örnek veridir. Kendi hesabınızı kendi çalışma alanınızda bağlayın.",
     "couldNotLoadThisConnectorSTests": "Bu entegrasyonun testleri yüklenemedi",
+    "couldNotLoadThisConnector": "Bu entegrasyon yüklenemedi",
     "schedule": "Zamanlama",
     "onRequest": "İstek üzerine",
     "latestRun": "En son çalıştırma",

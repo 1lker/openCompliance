@@ -335,6 +335,7 @@
     "requiredFor": "{{domains}} için zorunlu",
     "availableFor": "{{domains}} için kullanılabilir",
     "loading": "SAML ayarları yükleniyor",
+    "loadFailed": "SAML yüklenemedi.",
     "retry": "SAML ayarlarını yeniden yükle",
     "manage": "SAML ayarlarını yönet",
     "setup": "SAML ayarlarını yap",

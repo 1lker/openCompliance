@@ -1051,6 +1051,7 @@
   "permanentActionToPreventRecurrenceRequiredBefore": "Action permanente pour éviter que le problème se reproduise. Obligatoire avant de clore l’action corrective comme efficace.",
   "anotherMemberMustReviewEffectiveness": "Un autre membre doit examiner l’efficacité.",
   "chooseTheReviewDate": "Choisissez la date d’examen.",
+  "dateAfterToday": "La date ne peut pas être postérieure à aujourd’hui (UTC).",
   "chooseWhetherTheCorrectiveActionWasEffective": "Choisissez si l’action corrective a été efficace.",
   "recordACorrectiveActionPlanBeforeClosing": "Consignez un plan d’action corrective avant de clore l’action comme efficace.",
   "describeTheEvidenceVerifiedDuringThisEffectiveness": "Décrivez les preuves vérifiées au cours de cet examen de l’efficacité.",
