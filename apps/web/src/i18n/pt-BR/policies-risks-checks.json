@@ -2200,7 +2200,16 @@
     "chooseResources": "Escolha pelo menos um recurso ou aceite o teste inteiro.",
     "accepts": "Aceita",
     "stillFailing": "Ainda falhando",
-    "partlyAccepted": "Aceito em parte por uma exceção"
+    "partlyAccepted": "Aceito em parte por uma exceção",
+    "passedEnds": "O teste passou em <date/>, portanto esta exceção não cobre nenhuma falha posterior.",
+    "passedSince": "O teste passou desde então, em <date/>.",
+    "openPass": "Abrir a verificação aprovada",
+    "testPassed": "Teste aprovado",
+    "countPassed_one": "{{value}} com teste aprovado",
+    "countPassed_other": "{{value}} com teste aprovado",
+    "decideOnCheck": "Abrir a verificação para decidir",
+    "openCheck": "Abrir a verificação",
+    "countPassed_many": "{{value}} com teste aprovado"
   },
   "status": {
     "ended": "Encerrada",

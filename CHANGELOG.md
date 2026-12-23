@@ -7,6 +7,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- A failed test that an approved exception covers says so, with the date the exception ends, in the Tests list and
+  on the test's page, and no longer offers a second exception. Under Evidence > Exceptions a pending exception
+  opens the check where it is decided. When the test passes again, its approved exception moves to Closed with the
+  time of the passing run. "Choose verified retest" shows only when there is a verified retest to link.
 - When a member account of an AWS Organization lists no IAM Identity Center instance in any Region, the three Identity
   Center tests can now read "Not applicable" for it instead of insufficient evidence. That needs another connected
   account of the same organization that read the organization's instance in full in the same run. It follows AWS's

@@ -2200,7 +2200,16 @@
     "countRejected_many": "{{value}} rejetées",
     "countLapsed_many": "{{value}} sans décision dans le délai",
     "countWithdrawn_many": "{{value}} retirées",
-    "countUndecidable_many": "Décision impossible pour {{value}} dérogations"
+    "countUndecidable_many": "Décision impossible pour {{value}} dérogations",
+    "passedEnds": "Le test a réussi le <date/> : cette dérogation ne couvre aucun échec ultérieur.",
+    "passedSince": "Le test a réussi depuis, le <date/>.",
+    "openPass": "Ouvrir la vérification réussie",
+    "testPassed": "Test réussi",
+    "countPassed_one": "{{value}} avec un test réussi",
+    "countPassed_other": "{{value}} avec un test réussi",
+    "decideOnCheck": "Ouvrir la vérification pour décider",
+    "openCheck": "Ouvrir la vérification",
+    "countPassed_many": "{{value}} avec un test réussi"
   },
   "status": {
     "ended": "Terminée",

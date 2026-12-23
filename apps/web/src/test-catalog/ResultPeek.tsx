@@ -17,7 +17,7 @@ import type { CheckResult } from "../ui/status/CheckResultBadge";
 import { ResultCard } from "../ui/overlay/ResultCard";
 import { reachesSection } from "../workspace-session/capabilities";
 import { CHANGE_APPROVAL_TEST, PEEK_FINDING_ITEMS } from "./constants";
-import { enteredSettingsText, firstSentence, isUnreadTarget, lapsedText, reasonText, rosterAction, scopeReason, testEntryResult } from "./display";
+import { coveredText, enteredSettingsText, firstSentence, isUnreadTarget, lapsedText, reasonText, rosterAction, scopeReason, testEntryResult } from "./display";
 import { answeredGaps } from "./gapSteps";
 import { testRecordHref } from "./route";
 import { runFromPeek } from "./runFromPeek";
@@ -70,7 +70,10 @@ export function ResultPeek({ access, result, entry, check, lastComplete, setting
   // A test that ran, but whose last result is only kept: its source is gone, or was connected again or not read since.
   const lapsed = !check && result === "not_run" && scopes.length > 0 && entry !== undefined && entry.state !== "never_run"
     && testEntryResult(entry) === null;
-  const primary = scopes.find((scope) => (lapsed || scope.result === result) && scope.checkId)
+  const failedFirst = (scope: TestCatalogEntry["scopes"][number]) =>
+    scope.result === "failed" && !scope.lapsed && scope.checkId && !scope.exceptionUntil;
+  const primary = scopes.find((scope) => failedFirst(scope) && scope.result === result)
+    ?? scopes.find((scope) => (lapsed || scope.result === result) && scope.checkId)
     ?? scopes.find((scope) => scope.result === result);
   const failed = result === "failed";
   const gap = result === "insufficient_evidence";
@@ -154,8 +157,10 @@ export function ResultPeek({ access, result, entry, check, lastComplete, setting
   }
   const entered = result === "passed"
     ? enteredSettingsText(run?.source?.enteredSettings ?? primary?.enteredSettings) : undefined;
+  // Several targets each say it on their own row.
+  const covered = failed && !check && primary && scopes.length === 1 ? coveredText(primary) : undefined;
   const href = mayRead && checkId ? openHref ?? evidenceHref(checkId) : undefined;
-  const propose = failed && mayRead && checkId && access.workspaceId !== "demo" && reachesSection(access, "proposeException");
+  const propose = failed && !(!check && primary?.exceptionUntil) && mayRead && checkId && access.workspaceId !== "demo" && reachesSection(access, "proposeException");
   const items = (failed || gap) && finding ? finding.itemLabels.slice(0, PEEK_FINDING_ITEMS) : [];
   // Change approval needs a repository and a collection window chosen on the GitHub page.
   const needsWindow = provider === "github" && (!ruleId || ruleId === CHANGE_APPROVAL_TEST);
@@ -171,7 +176,7 @@ export function ResultPeek({ access, result, entry, check, lastComplete, setting
         items={items}
         remaining={finding ? finding.failing - items.length : 0}
         href={href}
-        limitation={limitation ?? completeSentence(entered, i18n.language)}
+        limitation={limitation ?? completeSentence(entered ?? covered, i18n.language)}
         actions={(
           <>
             {fix && <Button variant="primary" href={fix} label={t(fixSettings ? "tests.peekFixSetting" : "tests.peekFixAccess")} />}

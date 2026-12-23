@@ -2200,7 +2200,16 @@
     "chooseResources": "Elija al menos un recurso o acepte la prueba completa.",
     "accepts": "Acepta",
     "stillFailing": "Sigue fallando",
-    "partlyAccepted": "Aceptado en parte por una excepción"
+    "partlyAccepted": "Aceptado en parte por una excepción",
+    "passedEnds": "La prueba se superó el <date/>, así que esta excepción no cubre ningún fallo posterior.",
+    "passedSince": "La prueba se ha superado desde entonces, el <date/>.",
+    "openPass": "Abrir la comprobación superada",
+    "testPassed": "Prueba superada",
+    "countPassed_one": "{{value}} con la prueba superada",
+    "countPassed_other": "{{value}} con la prueba superada",
+    "decideOnCheck": "Abrir la comprobación para decidir",
+    "openCheck": "Abrir la comprobación",
+    "countPassed_many": "{{value}} con la prueba superada"
   },
   "status": {
     "ended": "Finalizada",

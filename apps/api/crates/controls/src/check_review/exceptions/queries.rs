@@ -15,7 +15,7 @@ use crate::{
     check_review::{EvidenceRevision, database_error, workspace_evidence_revision},
     control_register::PAGE_SIZE,
     errors::{conflict, not_found},
-    people,
+    github_remediation_store, people,
     validation::positive_id,
 };
 
@@ -415,6 +415,11 @@ pub(super) async fn respond(
         Some(own) if matches!(own.state, ExceptionState::Approved) => None,
         _ => coverage::partly_accepted(&mut tx, &access, &check_id).await?,
     };
+    let later_pass = coverage::later_pass(&mut tx, &access, &check_id).await?;
+    let retest_available = access.is_operator()
+        && github_remediation_store::has_verified_retest(&mut tx, &access.workspace_id, &check_id)
+            .await
+            .map_err(database_error)?;
     tx.commit().await.map_err(database_error)?;
     Ok(ExceptionResponse {
         access,
@@ -430,5 +435,7 @@ pub(super) async fn respond(
         proposal_waits_for: None,
         failing_resources,
         partly_accepted,
+        later_pass,
+        retest_available,
     })
 }

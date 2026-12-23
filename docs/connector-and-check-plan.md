@@ -40,7 +40,7 @@ Store the edition and criterion identifier with each mapping. Operators supply t
 
 For a failed GitHub change-approval check or a failed check recorded by any connector (Google Workspace included), an operator can propose an exception against the exact evidence revision. The proposal records the reason, responsible operator, and UTC expiry. A reviewer with access to the check can approve or reject it. The proposer and owner cannot decide that proposal. PostgreSQL time determines when a pending or approved exception expires, and the recorded decision remains visible after expiry. The labeled approval example supports the same workflow in its dedicated workspace with private loopback example mode enabled.
 
-The operator readiness view groups pending and approved exceptions as open, and expired and rejected exceptions as closed. The recorded decision stays visible when an approval expires. Each row links to the exact saved failed receipt and shows whether the owner is still an active operator and a verified retest is linked.
+The operator readiness view groups pending and approved exceptions as open, and expired and rejected exceptions as closed. An approved exception whose test has passed since is closed too, with the time of the passing run: it covers no later failure. The recorded decision stays visible when an approval expires or its test passes. Each row links to the exact saved failed receipt and shows whether the owner is still an active operator and a verified retest is linked.
 
 An operator may select one current or historical control revision as a compensating control when proposing an exception. The selection stays with that proposal, and reviewers see its saved title and revision through the existing check grant.
 

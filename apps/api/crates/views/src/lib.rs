@@ -30,6 +30,7 @@ mod routes;
 pub mod setup_checklist;
 pub mod test_catalog_routes;
 pub mod test_catalog_view;
+mod test_exceptions;
 pub mod test_owners;
 pub mod test_selection_routes;
 pub mod test_settings_routes;

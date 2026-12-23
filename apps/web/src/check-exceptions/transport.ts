@@ -123,6 +123,7 @@ export type CoveredRun = {
   evidenceRevisionDigest: string;
   recordedAt: string;
 };
+export type LaterPass = { checkId: string; checkedAt: string };
 export type CoveredRunPage = { runs: CoveredRun[]; nextBefore: string | null };
 export type EarlierExceptionPage = { earlier: CheckException[]; nextBefore: string | null };
 export type ExceptionResponse = {
@@ -142,6 +143,10 @@ export type ExceptionResponse = {
   /** The resources this run failed on, which a proposal may accept one by one. */
   failingResources: FailingResource[];
   partlyAccepted: PartlyAccepted | null;
+  /** The first complete passing run after this failed one; an exception decided here covers no failure after it. */
+  laterPass: LaterPass | null;
+  /** A remediation task of this check has a passing retest that the exception can link. */
+  retestAvailable: boolean;
   serverClockOffset: number;
 };
 export type ExceptionScope = {
@@ -297,6 +302,13 @@ function decodePartlyAccepted(value: unknown): PartlyAccepted | null {
   return { exceptionId: id, checkId, expiresAt, accepted: resources };
 }
 
+function decodeLaterPass(value: unknown): LaterPass | null {
+  if (value == null) return null;
+  const { checkId, checkedAt } = record(value);
+  if (typeof checkId !== "string" || !checkId || !timestamp(checkedAt)) throw new ExceptionScopeError();
+  return { checkId, checkedAt };
+}
+
 export function decodeException(value: unknown): CheckException | null {
   if (value === null) return null;
   const raw = record(value);
@@ -428,7 +440,7 @@ async function request(scope: ExceptionScope, path: string, signal: AbortSignal,
   }
   const {
     access, checkId, evidenceRevisionDigest, eligible, exception, earlier = [], earlierNextBefore, latestExpiresAt, maximumMonths,
-    coveredBy, proposalWaitsFor, failingResources = [], partlyAccepted,
+    coveredBy, proposalWaitsFor, failingResources = [], partlyAccepted, laterPass, retestAvailable,
   } = record(value);
   let actual: WorkspaceAccess;
   try {
@@ -457,6 +469,8 @@ async function request(scope: ExceptionScope, path: string, signal: AbortSignal,
     proposalWaitsFor: typeof proposalWaitsFor === "string" ? proposalWaitsFor : null,
     failingResources: decodeResources(failingResources),
     partlyAccepted: decodePartlyAccepted(partlyAccepted),
+    laterPass: decodeLaterPass(laterPass),
+    retestAvailable: retestAvailable === true,
   };
 }
 

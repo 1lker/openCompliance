@@ -2110,7 +2110,15 @@
     "chooseResources": "Kies minstens één resource of accepteer de hele test.",
     "accepts": "Accepteert",
     "stillFailing": "Faalt nog steeds",
-    "partlyAccepted": "Deels geaccepteerd door een uitzondering"
+    "partlyAccepted": "Deels geaccepteerd door een uitzondering",
+    "passedEnds": "De test is geslaagd op <date/>. Deze uitzondering dekt geen latere mislukking.",
+    "passedSince": "De test is sindsdien geslaagd, op <date/>.",
+    "openPass": "Geslaagde controle openen",
+    "testPassed": "Test geslaagd",
+    "countPassed_one": "{{value}} met een geslaagde test",
+    "countPassed_other": "{{value}} met een geslaagde test",
+    "decideOnCheck": "Controle openen om te beslissen",
+    "openCheck": "Controle openen"
   },
   "status": {
     "ended": "Beëindigd",

@@ -2,7 +2,7 @@ use std::num::NonZeroU64;
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize, de::IgnoredAny};
-use sqlx::{FromRow, Postgres, Transaction};
+use sqlx::{FromRow, PgConnection, Postgres, Transaction};
 use utoipa::ToSchema;
 
 use crate::{
@@ -448,6 +448,29 @@ impl RunCapture {
         }
         Ok((record.pull_request, merge))
     }
+}
+
+/// Whether a remediation task of the failed check has a passing retest an exception can link: what
+/// [`peek_verified_retest`] finds for one of its tasks.
+pub async fn has_verified_retest(
+    connection: &mut PgConnection,
+    workspace: &str,
+    failure_check_id: &str,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (
+             SELECT 1 FROM remediation_tasks task
+             WHERE task.workspace_id = $1 AND task.failure_check_id = $2
+               AND task.source_kind IN ('connector_check', 'github_scheduled_check')
+               AND (task.proof_check_id IS NOT NULL
+                    OR (task.source_kind = 'connector_check' AND task.verified_at IS NULL
+                        AND task.closure_note IS NULL
+                        AND connector_check_fixed_by(task.workspace_id, task.failure_check_id) IS NOT NULL)))",
+    )
+    .bind(workspace)
+    .bind(failure_check_id)
+    .fetch_one(connection)
+    .await
 }
 
 pub async fn peek_verified_retest(

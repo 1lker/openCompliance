@@ -16,6 +16,7 @@ import { CHECK_RESULT_FORMS, CheckResultBadge, type CheckResult } from "../ui/st
 import { RESULT_TONES } from "../ui/status/resultTones";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import {
+  coveredText,
   disabledReason,
   enteredSettingsText,
   heldBackByUnsharedAccounts,
@@ -159,9 +160,10 @@ function useRunOpening({ access, entry, reviewer, hasRuns }: {
   };
 }
 
-/** Why a target's result is short of decided, or the unchecked value its pass rests on. */
+/** Why a target's result is short of decided, the unchecked value its pass rests on, or the exception that covers it. */
 function rowReason(entry: TestCatalogEntry, scope: TestScopeState) {
-  return scopeReason(scope, entry.ruleId) ?? (scope.lapsed ? undefined : enteredSettingsText(scope.enteredSettings));
+  const reason = scopeReason(scope, entry.ruleId) ?? (scope.lapsed ? undefined : enteredSettingsText(scope.enteredSettings));
+  return [reason, coveredText(scope)].filter(Boolean).join(". ") || undefined;
 }
 
 /** One target's result with its day, and its reason when the opening sentence does not hold it. */

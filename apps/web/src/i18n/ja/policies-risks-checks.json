@@ -2110,7 +2110,15 @@
     "chooseResources": "リソースを1つ以上選択するか、テスト全体を受け入れてください。",
     "accepts": "受け入れ対象",
     "stillFailing": "引き続き不合格",
-    "partlyAccepted": "例外により一部受け入れ済み"
+    "partlyAccepted": "例外により一部受け入れ済み",
+    "passedEnds": "テストは<date/>に合格しました。この例外は、それ以降の不合格には適用されません。",
+    "passedSince": "テストはその後、<date/>に合格しました。",
+    "openPass": "合格したチェックを開く",
+    "testPassed": "テスト合格",
+    "countPassed_one": "テスト合格済み{{value}}件",
+    "countPassed_other": "テスト合格済み{{value}}件",
+    "decideOnCheck": "チェックを開いて決定する",
+    "openCheck": "チェックを開く"
   },
   "status": {
     "ended": "終了済み",

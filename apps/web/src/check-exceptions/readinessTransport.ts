@@ -31,6 +31,8 @@ export type ExceptionListRow = {
   /** The proposer or an owner approved it without an independent approver. */
   singleOperator: boolean;
   hasVerifiedRetest: boolean;
+  /** When the test of an approved exception first passed again, which ends what it covers. */
+  passedAt: string | null;
 };
 
 export type ExceptionListPage = {
@@ -55,7 +57,7 @@ function invalid(): Error {
 function decodeCounts(raw: unknown): ExceptionCounts {
   if (!isRecord(raw)) throw invalid();
   const counts = {} as ExceptionCounts;
-  for (const state of STATES) {
+  for (const state of [...STATES, "passed"] as const) {
     const value = raw[state];
     if (!Number.isSafeInteger(value) || (value as number) < 0) throw invalid();
     counts[state] = value as number;
@@ -77,6 +79,7 @@ function decodeRow(raw: unknown): ExceptionListRow {
     || !STATES.includes(raw.state as ExceptionState)
     || typeof raw.singleOperator !== "boolean"
     || typeof raw.hasVerifiedRetest !== "boolean"
+    || (raw.passedAt !== null && !isTimestamp(raw.passedAt))
   ) {
     throw invalid();
   }
@@ -94,6 +97,7 @@ function decodeRow(raw: unknown): ExceptionListRow {
     state: raw.state as ExceptionState,
     singleOperator: raw.singleOperator,
     hasVerifiedRetest: raw.hasVerifiedRetest,
+    passedAt: raw.passedAt as string | null,
   };
 }
 

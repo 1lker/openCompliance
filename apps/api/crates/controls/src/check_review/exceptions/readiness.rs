@@ -9,7 +9,7 @@ use sqlx::{FromRow, types::Json as DbJson};
 use utoipa::ToSchema;
 
 use super::{
-    ExceptionDecisionKind, ExceptionState,
+    EXCEPTION_STATE, ExceptionDecisionKind, ExceptionState,
     undecidable::{settled_state_sql, undecidable_ids},
 };
 use crate::{
@@ -79,13 +79,20 @@ struct ExceptionReadinessRow {
     /// The proposer or an owner approved it without an independent approver.
     single_operator: bool,
     has_verified_retest: bool,
+    /// For an approved exception before its expiry: when its test first passed again. It covers no
+    /// failure after that, so it is listed among the closed ones.
+    #[schema(required = true)]
+    passed_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
 struct ExceptionReadinessCounts {
     /// Waiting for a decision an approver can still make.
     pending: i64,
+    /// Approved, before its date, and its test has not passed since.
     approved: i64,
+    /// Approved, before its date, and its test has passed since.
+    passed: i64,
     rejected: i64,
     /// Approved, and past its date.
     expired: i64,
@@ -120,7 +127,7 @@ pub struct ExceptionReadinessPage {
 #[utoipa::path(
     get, path = "/api/workspace/readiness/exceptions", operation_id = "listExceptionReadiness",
     params(
-        ("scope" = Option<ExceptionReadinessScope>, Query, description = "Open (default) for pending and approved, closed for expired, lapsed, rejected, withdrawn and undecidable"),
+        ("scope" = Option<ExceptionReadinessScope>, Query, description = "Open (default) for pending and approved, closed for expired, lapsed, rejected, withdrawn and undecidable, and for approved ones whose test has passed since"),
         ("afterExpiresAt" = Option<String>, Query, description = "UTC expiry from nextAfter"),
         ("afterExceptionId" = Option<String>, Query, description = "Exception ID from nextAfter"),
         ("afterCheckId" = Option<String>, Query, description = "Check ID from nextAfter")
@@ -163,9 +170,9 @@ pub async fn list(
         _ => return Err(invalid()),
     };
     let scope = match query.scope {
-        ExceptionReadinessScope::Open => "state IN ('pending','approved')",
+        ExceptionReadinessScope::Open => "state IN ('pending','approved') AND passed_at IS NULL",
         ExceptionReadinessScope::Closed => {
-            "state IN ('rejected','expired','lapsed','withdrawn','undecidable')"
+            "(state IN ('rejected','expired','lapsed','withdrawn','undecidable') OR passed_at IS NOT NULL)"
         }
     };
     let undecidable = undecidable_ids(&state, &mut tx, &member.workspace_id, None).await?;
@@ -173,7 +180,11 @@ pub async fn list(
     let snapshot = sqlx::query_as::<_, Snapshot>(sqlx::AssertSqlSafe(format!(
         "WITH classified AS MATERIALIZED (
              SELECT p.workspace_id,p.check_id,p.id,p.evidence_revision_digest,p.owner_member_id,p.expires_at,
-                    d.decision,d.decided_as,d.single_operator,{state_sql} AS state
+                    d.decision,d.decided_as,d.single_operator,{state_sql} AS state,
+                    (SELECT proof.checked_at FROM checks proof
+                     WHERE (proof.workspace_id,proof.id)=(p.workspace_id,
+                         CASE WHEN ({EXCEPTION_STATE})='approved'
+                              THEN connector_check_fixed_by(p.workspace_id,p.check_id) END)) AS passed_at
              FROM check_exception_proposals p
              LEFT JOIN check_exception_decisions d
                ON (d.workspace_id,d.check_id,d.exception_id)=(p.workspace_id,p.check_id,p.id)
@@ -192,7 +203,8 @@ pub async fn list(
          SELECT statement_timestamp() AS as_of,
                 (SELECT jsonb_build_object(
                     'pending',count(*) FILTER (WHERE state='pending'),
-                    'approved',count(*) FILTER (WHERE state='approved'),
+                    'approved',count(*) FILTER (WHERE state='approved' AND passed_at IS NULL),
+                    'passed',count(*) FILTER (WHERE passed_at IS NOT NULL),
                     'rejected',count(*) FILTER (WHERE state='rejected'),
                     'expired',count(*) FILTER (WHERE state='expired'),
                     'lapsed',count(*) FILTER (WHERE state='lapsed'),
@@ -210,6 +222,7 @@ pub async fn list(
                         SELECT 1 FROM workspace_members owner WHERE owner.workspace_id=page.workspace_id
                         AND owner.member_id=page.owner_member_id AND owner.role='operator'
                     ),
+                    'passedAt',page.passed_at,
                     'hasVerifiedRetest',EXISTS (
                         SELECT 1 FROM check_exception_retests retest
                         WHERE (retest.workspace_id,retest.check_id,retest.exception_id)=(page.workspace_id,page.check_id,page.id)

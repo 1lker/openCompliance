@@ -2110,7 +2110,15 @@
     "chooseResources": "Wählen Sie mindestens eine Ressource oder akzeptieren Sie den gesamten Test.",
     "accepts": "Akzeptiert",
     "stillFailing": "Weiterhin fehlgeschlagen",
-    "partlyAccepted": "Teilweise durch eine Ausnahme akzeptiert"
+    "partlyAccepted": "Teilweise durch eine Ausnahme akzeptiert",
+    "passedEnds": "Der Test wurde am <date/> bestanden. Diese Ausnahme deckt danach keinen Fehlschlag mehr ab.",
+    "passedSince": "Der Test wurde seitdem bestanden, am <date/>.",
+    "openPass": "Bestandene Prüfung öffnen",
+    "testPassed": "Test bestanden",
+    "countPassed_one": "{{value}} mit bestandenem Test",
+    "countPassed_other": "{{value}} mit bestandenem Test",
+    "decideOnCheck": "Prüfung öffnen, um zu entscheiden",
+    "openCheck": "Prüfung öffnen"
   },
   "status": {
     "ended": "Beendet",

@@ -2110,7 +2110,15 @@
     "chooseResources": "En az bir kaynak seçin ya da testin tamamını kabul edin.",
     "accepts": "Kabul ettikleri",
     "stillFailing": "Hâlâ başarısız",
-    "partlyAccepted": "Kısmen istisna kapsamında"
+    "partlyAccepted": "Kısmen istisna kapsamında",
+    "passedEnds": "Test <date/> tarihinde başarılı oldu. Bu istisna sonraki başarısızlıkları kapsamaz.",
+    "passedSince": "Test o zamandan beri başarılı oldu: <date/>.",
+    "openPass": "Başarılı doğrulamayı aç",
+    "testPassed": "Test başarılı oldu:",
+    "countPassed_one": "{{value}} istisnanın testi başarılı oldu",
+    "countPassed_other": "{{value}} istisnanın testi başarılı oldu",
+    "decideOnCheck": "Karar vermek için doğrulamayı aç",
+    "openCheck": "Doğrulamayı aç"
   },
   "status": {
     "ended": "Sona erdi",

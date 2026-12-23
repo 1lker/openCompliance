@@ -27810,7 +27810,10 @@ export interface components {
         /** @enum {string} */
         ExceptionDecisionKind: "approved" | "rejected";
         ExceptionReadinessCounts: {
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Approved, before its date, and its test has not passed since.
+             */
             approved: number;
             /**
              * Format: int64
@@ -27822,6 +27825,11 @@ export interface components {
              * @description Proposed, never decided, and past its date.
              */
             lapsed: number;
+            /**
+             * Format: int64
+             * @description Approved, before its date, and its test has passed since.
+             */
+            passed: number;
             /**
              * Format: int64
              * @description Waiting for a decision an approver can still make.
@@ -27872,6 +27880,12 @@ export interface components {
             owner: components["schemas"]["PersonRef"];
             ownerActive: boolean;
             ownerMemberId: string;
+            /**
+             * Format: date-time
+             * @description For an approved exception before its expiry: when its test first passed again. It covers no
+             *     failure after that, so it is listed among the closed ones.
+             */
+            passedAt: string | null;
             pinnedCheckResult: components["schemas"]["PinnedExceptionCheckResult"];
             recordedDecision: components["schemas"]["ExceptionDecisionKind"] | null;
             /** @description The proposer or an owner approved it without an independent approver. */
@@ -27904,6 +27918,7 @@ export interface components {
              *     run names none and an exception can only accept its whole rule and target.
              */
             failingResources: components["schemas"]["FailingResource"][];
+            laterPass: components["schemas"]["LaterPass"] | null;
             /**
              * Format: date-time
              * @description Latest expiry a proposal made now may have: the maximum exception length from now. Set
@@ -27923,6 +27938,11 @@ export interface components {
              *     on write responses, and only when that exception is listed in `earlier`.
              */
             proposalWaitsFor?: string | null;
+            /**
+             * @description Whether a remediation task of this check has a passing retest that the exception can link.
+             *     Operators only.
+             */
+            retestAvailable: boolean;
         };
         /** @enum {string} */
         ExceptionState: "pending" | "approved" | "rejected" | "expired" | "lapsed" | "withdrawn" | "undecidable";
@@ -32823,6 +32843,12 @@ export interface components {
             nameManagedByDirectory: boolean;
             /** @description Used only on Auto when no browser language is available. */
             workspaceDefault: string;
+        };
+        /** @description The first complete passing run after a failed one, which ends what an exception covers. */
+        LaterPass: {
+            checkId: string;
+            /** Format: date-time */
+            checkedAt: string;
         };
         LatestRelease: {
             /** @description Its release notes. */
@@ -47734,6 +47760,12 @@ export interface components {
              *     they were entered in the workspace and are not checked.
              */
             enteredSettings?: string[];
+            /**
+             * Format: date-time
+             * @description Until when an approved exception in force accepts everything the failed result found. The
+             *     result stays failed and keeps counting as such. Left out for a reviewer.
+             */
+            exceptionUntil?: string;
             /**
              * @description Present and true when the result no longer counts: it passed and is too old or its source was
              *     disconnected, turned off or set up again since, or, whatever it says, its repository was taken
@@ -134459,7 +134491,7 @@ export interface operations {
     listExceptionReadiness: {
         parameters: {
             query?: {
-                /** @description Open (default) for pending and approved, closed for expired, lapsed, rejected, withdrawn and undecidable */
+                /** @description Open (default) for pending and approved, closed for expired, lapsed, rejected, withdrawn and undecidable, and for approved ones whose test has passed since */
                 scope?: components["schemas"]["ExceptionReadinessScope"];
                 /** @description UTC expiry from nextAfter */
                 afterExpiresAt?: string;
