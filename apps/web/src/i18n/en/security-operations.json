@@ -1256,7 +1256,28 @@
     "options": "Options",
     "currentPolicy": "Current policy",
     "fixByDays": "Fix-by days",
-    "scans": "Scans"
+    "scans": "Scans",
+    "opening": {
+      "open": "This vulnerability is open.",
+      "inProgress": "This vulnerability is being worked on.",
+      "openLate": "This vulnerability is still open after its deadline.",
+      "due": "It is due by {{date}}.",
+      "wasDue": "It was due by {{date}}.",
+      "acceptanceWaits": "A proposal to accept the risk waits for a decision.",
+      "falsePositiveWaits": "A false positive report waits for confirmation.",
+      "fixedOnTime": "This vulnerability was fixed on time.",
+      "fixedLate": "This vulnerability was fixed after its deadline.",
+      "fixed": "This vulnerability was fixed.",
+      "earlierLate": "An earlier fix came after the deadline.",
+      "acceptedUntil": "The risk of this vulnerability is accepted until {{date}}.",
+      "accepted": "The risk of this vulnerability is accepted.",
+      "notFixed": "It is not fixed.",
+      "falsePositive": "This vulnerability was confirmed as a false positive.",
+      "steps": "Steps of this vulnerability",
+      "stepNotFixed": "Not fixed yet",
+      "stepAccepted": "Risk accepted",
+      "stepAcceptanceEnds": "Acceptance ends"
+    }
   },
   "changes": {
     "hoursRule": "Enter a positive whole number of hours (1 or more).",

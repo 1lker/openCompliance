@@ -2193,10 +2193,10 @@ a:has(.oc-break-at-separators) {
     row-gap: var(--spacing-1);
   }
 
+  /* A count stays on its title's line; words that do not fit beside the title go under it, close to it. */
   .oc-region-title > .oc-region-title-group {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0;
+    align-items: baseline;
+    row-gap: 0;
   }
 }
 
