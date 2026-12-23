@@ -450,6 +450,16 @@ pub(crate) enum UnprovenStatus {
     Unset,
 }
 
+impl UnprovenStatus {
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::Keep => "keep",
+            Self::InProgress => "in_progress",
+            Self::Unset => "unset",
+        }
+    }
+}
+
 /// Request body to withdraw a published Trust Center document immediately.
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -2202,10 +2212,19 @@ pub async fn withdraw_document(
     .map_err(errors::database_input)?;
 
     if let Some((document_id, document_version)) = withdrawn {
+        let restated = extras::restate_unproven(
+            &mut tx,
+            &member.workspace_id,
+            &member.member_id,
+            &id,
+            input.framework_status,
+        )
+        .await?;
         sqlx::query(
             "INSERT INTO access_events
-                 (workspace_id, member_id, kind, document_id, document_version, trust_center_document_id)
-             VALUES ($1, $2, $3, $4, $5, $6)",
+                 (workspace_id, member_id, kind, document_id, document_version,
+                  trust_center_document_id, trust_center_unproven_status)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)",
         )
         .bind(&member.workspace_id)
         .bind(&member.member_id)
@@ -2213,19 +2232,11 @@ pub async fn withdraw_document(
         .bind(document_id)
         .bind(document_version)
         .bind(&id)
+        .bind(restated.decided.map(UnprovenStatus::as_str))
         .execute(&mut *tx)
         .await
         .map_err(errors::database_unavailable)?;
-
-        if extras::restate_unproven(
-            &mut tx,
-            &member.workspace_id,
-            &member.member_id,
-            &id,
-            input.framework_status,
-        )
-        .await?
-        {
+        if restated.changed {
             access::event(
                 &mut tx,
                 &member.workspace_id,

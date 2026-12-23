@@ -198,7 +198,7 @@
     "request": "Op aanvraag",
     "existing": "Bezoekers vragen het aan. Eerder verstuurde links blijven werken tot ze verlopen.",
     "validUntil": "Geldig tot en met",
-    "validUntilHint": "Voor een certificaat of rapport met een einddatum. Na deze dag staat bij frameworks die op dit document steunen niet meer “Voldoet”. U krijgt 30 dagen van tevoren bericht.",
+    "validUntilHint": "Voor een certificaat of rapport met een einddatum. Na deze dag staat bij normenkaders die op dit document steunen niet meer “Voldoet”. U krijgt 30 dagen van tevoren bericht.",
     "name": "Document",
     "version": "Versie",
     "notFound": "Document niet gevonden",

@@ -26,6 +26,14 @@ ALTER TABLE access_events ADD CONSTRAINT access_events_trust_center_update_check
     END
 );
 
+-- What visitors read about the frameworks a withdrawn document proved, as the member who withdrew it chose.
+ALTER TABLE access_events ADD COLUMN trust_center_unproven_status text
+    CONSTRAINT access_events_trust_center_unproven_status_check CHECK (
+        trust_center_unproven_status IS NULL
+        OR (kind = 'trust_center_document_withdrawn'
+            AND trust_center_unproven_status IN ('keep', 'in_progress', 'unset'))
+    );
+
 -- Program management is told before and after a proof ends.
 DO $$
 DECLARE

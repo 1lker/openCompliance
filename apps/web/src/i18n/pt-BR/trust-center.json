@@ -201,7 +201,7 @@
     "request": "Sob solicitação",
     "existing": "Os visitantes solicitam o documento. Os links já enviados continuam válidos até expirar.",
     "validUntil": "Válido até",
-    "validUntilHint": "Para um certificado ou relatório com vencimento. Depois desse dia, os frameworks que se apoiam neste documento deixam de mostrar “Conformidade declarada”. Você recebe um aviso 30 dias antes.",
+    "validUntilHint": "Para um certificado ou relatório com vencimento. Depois desse dia, os referenciais que se apoiam neste documento deixam de mostrar “Conformidade declarada”. Você recebe um aviso 30 dias antes.",
     "name": "Documento",
     "version": "Versão",
     "notFound": "Documento não encontrado",

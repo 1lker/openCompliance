@@ -1540,6 +1540,12 @@ async fn update_published_document_preserves_publisher_and_post_idempotency_acro
     let (status, withdrawn) = withdraw(Some("unset")).await;
     assert_eq!(status, StatusCode::OK, "{withdrawn}");
     assert_eq!(shown().await, (true, None));
+    let path = "/api/workspace/activity?kind=trust_center_document_withdrawn";
+    let (_, activity) = call_json(&fx.app, Method::GET, path, Some(&fx.operator), None).await;
+    assert_eq!(
+        activity["events"][0]["trustCenterUnprovenStatus"], "unset",
+        "{activity}"
+    );
 
     // A deactivated framework asks nothing, and doesn't come back as compliant without its proof.
     for statement in [

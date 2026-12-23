@@ -198,7 +198,7 @@
     "request": "Auf Anfrage",
     "existing": "Besucher fordern das Dokument an. Bereits versendete Links bleiben bis zum Ablauf gültig.",
     "validUntil": "Gültig bis",
-    "validUntilHint": "Für ein Zertifikat oder einen Bericht mit Ablaufdatum. Nach diesem Tag steht bei Frameworks, die sich auf dieses Dokument stützen, nicht mehr „Konform“. Sie werden 30 Tage vorher benachrichtigt.",
+    "validUntilHint": "Für ein Zertifikat oder einen Bericht mit Ablaufdatum. Nach diesem Tag steht bei Regelwerken, die sich auf dieses Dokument stützen, nicht mehr „Konform“. Sie werden 30 Tage vorher benachrichtigt.",
     "name": "Dokument",
     "version": "Version",
     "notFound": "Dokument nicht gefunden",

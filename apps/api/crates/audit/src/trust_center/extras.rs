@@ -564,8 +564,16 @@ fn merge_part(listed: &mut PublicFramework, part: PublicFramework) {
     }
 }
 
+/// What a withdrawal did to the frameworks its document proved.
+pub(crate) struct Restated {
+    /// What a framework is stated as changed.
+    pub(crate) changed: bool,
+    /// The answer that decided about a listed framework; one that decided nothing is not recorded.
+    pub(crate) decided: Option<UnprovenStatus>,
+}
+
 /// Restates the frameworks shown as compliant with publication `proof`, which is being withdrawn,
-/// and tells whether any changed. Refused while one is listed and `status` is not given: visitors
+/// and tells what it did. Refused while one is listed and `status` is not given: visitors
 /// would read "Compliant" with nothing behind it, and nobody would have decided that. A framework
 /// that is not active is on no page, so nobody can be asked about it: it loses its status, or it
 /// would read "Compliant" as soon as it is activated again.
@@ -575,7 +583,7 @@ pub(crate) async fn restate_unproven(
     member_id: &str,
     proof: &str,
     status: Option<UnprovenStatus>,
-) -> Result<bool, AppError> {
+) -> Result<Restated, AppError> {
     // A save of the settings holds this lock while it replaces the frameworks, also the first
     // save, when there is no row to lock yet.
     sqlx::query(
@@ -631,7 +639,10 @@ pub(crate) async fn restate_unproven(
         .await
         .map_err(errors::database_input)?;
     }
-    Ok(inactive > 0 || (active > 0 && !matches!(status, Some(UnprovenStatus::Keep))))
+    Ok(Restated {
+        changed: inactive > 0 || (active > 0 && !matches!(status, Some(UnprovenStatus::Keep))),
+        decided: status.filter(|_| active > 0),
+    })
 }
 
 /// Replaces what the public page says about the workspace's frameworks. Each entry names an
