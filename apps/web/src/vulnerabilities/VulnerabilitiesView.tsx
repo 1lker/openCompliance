@@ -171,7 +171,7 @@ export default function VulnerabilitiesView({
 }) {
   const { t } = useTranslation("security-operations");
   const stacked = useIsNarrow();
-  const operator = access.role === "operator";
+  const operator = reachesSection(access, "manageVulnerabilities");
   const route = useMemo(() => parseVulnerabilityRegisterRoute(search), [search]);
   const [searchDraft, setSearchDraft] = useState(route.filters.q ?? "");
 
@@ -984,7 +984,8 @@ export default function VulnerabilitiesView({
           title={t("vulnerabilities.empty")}
           description={operator
             ? t("vulnerabilities.addOrConnect")
-            : t("vulnerabilities.auditEmpty")}
+            : reachesSection(access, "decideVulnerabilityAcceptance")
+              ? t("vulnerabilities.approverEmpty") : t("vulnerabilities.auditEmpty")}
           actions={operator ? (
             <InlineRow justify="center" role="group" aria-label={t("vulnerabilities.scannerConnectors")}>
               <InlineFacts tone="body">

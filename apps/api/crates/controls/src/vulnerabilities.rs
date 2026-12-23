@@ -54,8 +54,8 @@ use store::{
     EFFECTIVE_STATUS_SQL, Reader, VulnerabilityRow, bind_session, check_history_replay,
     due_soon_days, load_detail, load_history_page, load_vulnerability, lock_vulnerability,
     materialize_expired_acceptance_if_needed, max_found_day, record_event, record_history,
-    request_digest, require_active_scope_entry, require_readable_vulnerability,
-    reviewer_visible_sql, timeliness_sql, today_utc, vulnerability_fields, vulnerability_reader,
+    request_digest, require_active_scope_entry, require_readable_vulnerability, timeliness_sql,
+    today_utc, vulnerability_fields, vulnerability_reader,
 };
 use types::{
     compute_due_date, format_human_date, normalize_cvss_score, normalize_cvss_vector,
@@ -84,37 +84,36 @@ pub async fn list(
     let Query(query) = query.map_err(|_| invalid())?;
     let filters = query.normalize()?;
     let due_soon = due_soon_days(window);
-    let fields = vulnerability_fields("$14");
-    let timeliness = timeliness_sql("$14");
-    let visible = reviewer_visible_sql("$3");
+    let fields = vulnerability_fields("$13");
+    let timeliness = timeliness_sql("$13");
+    let visible = reader.visible_sql("$2");
 
     let rows = sqlx::query_as::<_, VulnerabilityRow>(sqlx::AssertSqlSafe(format!(
         "SELECT {fields}
          FROM vulnerabilities v
          WHERE v.workspace_id = $1
-           AND ($2 OR {visible})
-           AND ($4::bigint IS NULL OR v.id < $4)
-           AND ($5::text IS NULL OR (
-                strpos(lower(v.title), lower($5)) > 0
-                OR strpos(lower(v.description), lower($5)) > 0
-                OR (v.external_key IS NOT NULL AND strpos(lower(v.external_key), lower($5)) > 0)
-                OR (v.scanner_name IS NOT NULL AND strpos(lower(v.scanner_name), lower($5)) > 0)
-                OR strpos(lower(v.references_json::text), lower($5)) > 0
+           AND {visible}
+           AND ($3::bigint IS NULL OR v.id < $3)
+           AND ($4::text IS NULL OR (
+                strpos(lower(v.title), lower($4)) > 0
+                OR strpos(lower(v.description), lower($4)) > 0
+                OR (v.external_key IS NOT NULL AND strpos(lower(v.external_key), lower($4)) > 0)
+                OR (v.scanner_name IS NOT NULL AND strpos(lower(v.scanner_name), lower($4)) > 0)
+                OR strpos(lower(v.references_json::text), lower($4)) > 0
            ))
-           AND ($6::text IS NULL OR ({EFFECTIVE_STATUS_SQL}) = $6)
-           AND ($7::text IS NULL OR v.severity = $7)
-           AND ($8::text IS NULL OR v.source = $8)
-           AND ($9::text IS NULL OR ({timeliness}) = $9)
-           AND ($10::bigint IS NULL OR v.affected_scope_id = $10)
-           AND ($11::text IS NULL OR v.owner_member_id = $11)
-           AND ($12::date IS NULL OR v.found_at >= $12)
-           AND ($13::date IS NULL OR v.found_at <= $13)
+           AND ($5::text IS NULL OR ({EFFECTIVE_STATUS_SQL}) = $5)
+           AND ($6::text IS NULL OR v.severity = $6)
+           AND ($7::text IS NULL OR v.source = $7)
+           AND ($8::text IS NULL OR ({timeliness}) = $8)
+           AND ($9::bigint IS NULL OR v.affected_scope_id = $9)
+           AND ($10::text IS NULL OR v.owner_member_id = $10)
+           AND ($11::date IS NULL OR v.found_at >= $11)
+           AND ($12::date IS NULL OR v.found_at <= $12)
          ORDER BY {order}
-         LIMIT $15 OFFSET $16",
+         LIMIT $14 OFFSET $15",
         order = filters.sort.order_sql(),
     )))
     .bind(&member.workspace_id)
-    .bind(reader == Reader::Operator)
     .bind(&member.member_id)
     .bind(filters.before)
     .bind(filters.q.as_deref())
@@ -146,7 +145,7 @@ pub async fn list(
         .flatten();
 
     // Summary reflects the reader's visible register within the active period filter.
-    let summary_timeliness = timeliness_sql("$6");
+    let summary_timeliness = timeliness_sql("$5");
     let summary = sqlx::query_as::<_, VulnerabilitySummary>(sqlx::AssertSqlSafe(format!(
         "SELECT
             COUNT(*)::bigint AS total,
@@ -159,12 +158,11 @@ pub async fn list(
             COUNT(*) FILTER (WHERE ({EFFECTIVE_STATUS_SQL}) = 'false_positive')::bigint AS false_positive
          FROM vulnerabilities v
          WHERE v.workspace_id = $1
-           AND ($2 OR {visible})
-           AND ($4::date IS NULL OR v.found_at >= $4)
-           AND ($5::date IS NULL OR v.found_at <= $5)"
+           AND {visible}
+           AND ($3::date IS NULL OR v.found_at >= $3)
+           AND ($4::date IS NULL OR v.found_at <= $4)"
     )))
     .bind(&member.workspace_id)
-    .bind(reader == Reader::Operator)
     .bind(&member.member_id)
     .bind(filters.found_from)
     .bind(filters.found_to)
