@@ -574,6 +574,9 @@ pub async fn update(
     input.linked_control_ids = control_ids.iter().map(i64::to_string).collect();
     input.linked_risk_ids = risk_ids.iter().map(i64::to_string).collect();
     input.linked_document_ids = document_ids.iter().map(i64::to_string).collect();
+    let expected_updated_at = input
+        .expected_updated_at
+        .ok_or_else(|| invalid_code(ErrorCode::ExpectedUpdatedAtRequired))?;
     let digest = request_digest("update_incident", &input)?;
 
     let now = db_now(&mut tx).await?;
@@ -631,7 +634,7 @@ pub async fn update(
         return Err(conflict(ErrorCode::IncidentClosed));
     }
 
-    if input.expected_updated_at != current_updated_at {
+    if expected_updated_at != current_updated_at {
         return Err(conflict(ErrorCode::RevisionChanged));
     }
 
@@ -1552,6 +1555,10 @@ pub async fn upsert_breach(
         }
     }
 
+    let expected_updated_at = input
+        .expected_updated_at
+        .ok_or_else(|| invalid_code(ErrorCode::ExpectedUpdatedAtRequired))?;
+
     let digest = request_digest("upsert_breach", &input)?;
     let now = db_now(&mut tx).await?;
     // A notification that is still to come would end the 72 hours before anyone was told.
@@ -1618,7 +1625,7 @@ pub async fn upsert_breach(
     .fetch_optional(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
-    if input.expected_updated_at != stored_updated_at {
+    if expected_updated_at != stored_updated_at {
         return Err(conflict(ErrorCode::RevisionChanged));
     }
 

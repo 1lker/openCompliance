@@ -713,6 +713,7 @@ async fn breach_72h_deadline_late_delay_reason_and_close_refusal() {
                 "workspaceId": f.workspace,
                 "memberId": "priya",
                 "requestId": request,
+                "expectedUpdatedAt": null,
                 "processingRole": "controller",
                 "awareAt": "2026-06-01T12:00:00Z",
                 "authorityNotificationDecision": "notify",
@@ -1494,6 +1495,96 @@ async fn single_fact_updates_immutable_exercise_flag_and_reopen_flow() {
     assert_eq!(st, StatusCode::OK, "{reopened}");
     assert_eq!(reopened["incident"]["state"], "investigating");
     assert!(reopened["incident"]["closedAt"].is_null());
+
+    // An exercise is approved as the approver read it: an approval that names no version, or an older one, is refused.
+    let write = |request: &str, fields: Value| {
+        let mut body = json!({
+            "workspaceId": f.workspace, "memberId": "priya", "requestId": request
+        });
+        body.as_object_mut()
+            .unwrap()
+            .extend(fields.as_object().unwrap().clone());
+        Some(body)
+    };
+    let (st, exercise) = send_json(
+        &f.app,
+        Method::POST,
+        INCIDENTS,
+        Some(&f.operator),
+        write(
+            "sf-ex-create",
+            json!({
+                "title": "Restore drill", "description": "Restore the evidence database.",
+                "kind": "security", "isExercise": true, "severity": "low",
+                "detectedAt": "2026-12-01T10:00:00Z", "ownerMemberId": "sam"
+            }),
+        ),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{exercise}");
+    let exercise_path = format!(
+        "{INCIDENTS}/{}",
+        exercise["incident"]["id"].as_str().unwrap()
+    );
+    let (st, body) = send_json(
+        &f.app,
+        Method::PUT,
+        &format!("{exercise_path}/exercise"),
+        Some(&f.operator),
+        write(
+            "sf-ex-results",
+            json!({
+                "exerciseType": "technical_restore", "scenario": "Database lost",
+                "participants": ["Sam Patel"], "startedAt": "2026-12-01T10:00:00Z",
+                "rtoTargetMinutes": 60, "rtoMeasuredMinutes": 40,
+                "rpoTargetMinutes": 60, "rpoMeasuredMinutes": 10
+            }),
+        ),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{body}");
+    let (st, closed) = send_json(
+        &f.app,
+        Method::POST,
+        &format!("{exercise_path}/close"),
+        Some(&f.operator),
+        write(
+            "sf-ex-close",
+            json!({ "rootCause": "Planned drill.", "correctiveActions": "None needed." }),
+        ),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{closed}");
+    for (request, read, expected, code) in [
+        (
+            "sf-ex-none",
+            Value::Null,
+            StatusCode::BAD_REQUEST,
+            Some("expected_updated_at_required"),
+        ),
+        (
+            "sf-ex-older",
+            exercise["incident"]["updatedAt"].clone(),
+            StatusCode::CONFLICT,
+            Some("revision_changed"),
+        ),
+        (
+            "sf-ex-read",
+            closed["incident"]["updatedAt"].clone(),
+            StatusCode::OK,
+            None,
+        ),
+    ] {
+        let (st, body) = send_json(
+            &f.app,
+            Method::POST,
+            &format!("{exercise_path}/exercise/approval"),
+            Some(&f.operator),
+            write(request, json!({ "expectedUpdatedAt": read })),
+        )
+        .await;
+        assert_eq!((st, body["error"].as_str()), (expected, code), "{body}");
+    }
 }
 
 #[tokio::test]

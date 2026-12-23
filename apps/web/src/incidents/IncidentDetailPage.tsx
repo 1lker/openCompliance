@@ -1239,6 +1239,7 @@ export default function IncidentDetailPage({
         <ApproveExerciseDialog
           access={access}
           incident={incident}
+          onStale={detail.retry}
           onClose={() => setApprovingExercise(false)}
           onSaved={handleSaved}
           onAccessChange={onAccessChange}
