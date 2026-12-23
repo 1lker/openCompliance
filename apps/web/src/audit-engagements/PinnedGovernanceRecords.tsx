@@ -8,8 +8,8 @@ import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
 import {
   MANAGEMENT_REVIEW_INPUTS,
-  SEVERITY_LABELS,
 } from "../internal-audits/constants";
+import { SeverityFact } from "../internal-audits/rowFacts";
 import {
   internalAuditHref,
   managementReviewHref,
@@ -216,7 +216,7 @@ function PinnedNonconformity({
         <InlineFacts
           items={[
             auditT("revisionRevision", { revision: inlineCount(nc.revision) }),
-            SEVERITY_LABELS[nc.severity],
+            <SeverityFact key="severity" severity={nc.severity} isLabelled />,
             auditT("ownerValue", { value: nc.owner ? personName(nc.owner) : translate("unknownMember") }),
           ]}
         />

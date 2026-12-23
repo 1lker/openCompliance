@@ -307,6 +307,10 @@ pub struct AuditRequestDetail {
     answers: Vec<AuditRequestAnswer>,
     /// Oldest first. The audit team sees the shared thread only.
     messages: Vec<AuditRequestMessage>,
+    /// Operators only: whether another member may send an answer the reader prepared, so the
+    /// reader may not send it themselves.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    another_sender: Option<bool>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -408,7 +412,7 @@ pub struct PrepareAuditRequestAnswer {
 pub struct SendAuditRequestAnswer {
     workspace_id: String,
     member_id: String,
-    /// The preparer sends it themselves and says they are the only operator.
+    /// The preparer sends it themselves, as the only member who may answer audit requests.
     #[serde(default)]
     single_operator: bool,
 }
@@ -751,12 +755,36 @@ async fn load_detail(
     let id = positive_id(&request.id)?;
     let answers = answers(connection, &member, id).await?;
     let messages = messages(connection, &member, id).await?;
+    let another_sender = if member.is_operator() {
+        Some(has_another_sender(connection, &member).await?)
+    } else {
+        None
+    };
     Ok(AuditRequestDetail {
         access: member,
         request,
         answers,
         messages,
+        another_sender,
     })
+}
+
+/// Whether anybody but `member` may answer audit requests now. A member who was invited and never signed in cannot yet.
+async fn has_another_sender(
+    connection: &mut PgConnection,
+    member: &Member,
+) -> Result<bool, AppError> {
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT EXISTS (SELECT 1 FROM workspace_members member
+                        WHERE member.workspace_id = $1 AND member.member_id <> $2 AND {} AND {})",
+        MANAGE_PROGRAM.member_sql("member"),
+        super::team::has_signed_in_sql!("member")
+    )))
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .fetch_one(connection)
+    .await
+    .map_err(errors::database_unavailable)
 }
 
 async fn require_room(
@@ -1430,7 +1458,7 @@ async fn waiting_answer(
         (status = 200, description = "Answer sent to the audit team", body = AuditRequestDetail),
         (status = 400, description = "singleOperator set by someone other than the preparer", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
-        (status = 403, description = "Actor binding refused, or the preparer sending without saying they are the only operator", body = ApiError),
+        (status = 403, description = "Actor binding refused, or the preparer sending without saying they are the only operator, or while another member may send it", body = ApiError),
         (status = 404, description = "Engagement, request or answer unavailable in this scope", body = ApiError),
         (status = 409, description = "The engagement or request is closed, or the answer was sent or discarded", body = ApiError)
     )
@@ -1455,6 +1483,9 @@ pub async fn send_answer(
     match (preparer == member.member_id, input.single_operator) {
         (true, false) => return Err(forbidden(ErrorCode::AnswerSenderIsPreparer)),
         (false, true) => return Err(invalid()),
+        (true, true) if has_another_sender(&mut tx, &member).await? => {
+            return Err(forbidden(ErrorCode::AnswerSenderIsPreparer));
+        }
         _ => {}
     }
     sqlx::query(

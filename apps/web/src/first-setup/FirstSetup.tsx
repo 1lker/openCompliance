@@ -66,6 +66,8 @@ export default function FirstSetup({ setupCode, hostInstall, onCreated }: {
     if (submitting.current || !setupCode) return;
     if (!displayName.trim()) {
       setNameMissing(true);
+      const form = event.currentTarget;
+      requestAnimationFrame(() => form.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
       return;
     }
     submitting.current = true;

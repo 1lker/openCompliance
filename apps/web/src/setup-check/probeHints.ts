@@ -1,4 +1,4 @@
-import { i18n } from "../i18n";
+import { englishMessage } from "../i18n";
 import { translate } from "../i18n/securityOperations";
 import type { SetupProbe } from "./transport";
 
@@ -46,7 +46,7 @@ export function localizedProbeHint(probe: SetupProbe, text: string, isExampleWor
     keys.unshift(`${specific}_host`);
   }
   for (const key of keys) {
-    if (i18n.getResource("en", "security-operations", key) === text) {
+    if (englishMessage("security-operations", key) === text) {
       return translate(isExampleWorkspace && code === "preview_sign_in" ? "probeHints.examplePreview" : key);
     }
   }

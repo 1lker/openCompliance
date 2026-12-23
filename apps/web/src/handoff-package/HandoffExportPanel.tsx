@@ -237,6 +237,7 @@ export function HandoffExportPanel({
             role="alert"
             collapsible={false}
             title={t("thisHandoffExceedsTheMaximumExportSize")}
+            description={t("handoffTooLargeNext")}
           />
         )}
         {previewStatus === "error" && !preview && (
