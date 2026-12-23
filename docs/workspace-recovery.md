@@ -108,7 +108,7 @@ problem: restore the file before you rely on a backup.
 Every restored or cloned database starts with **collection paused** (`mode = unconfirmed`), recording the source backup timestamp (`restoredFromBackupAt`) and digest (`sourceBackupDigest`). While paused:
 - Every background connector schedule, catch-up loop, evidence-schedule job, AI reading of new evidence, and notification delivery worker skips work and makes **zero provider requests**.
 - Every interactive connector run, verification, capture, secret validation, AI draft or connection test, and live connector setup probe refuses or skips with `collection_paused` (`HTTP 409`) so a drill copy or unconfirmed restore cannot collect alongside production.
-- The Trust Center approves no request on its own, also not one from an approved domain: it waits for a member. On a shared installation without sign-up approval, confirmed company requests are kept, the newest of each address, until the copy is confirmed as production; on a drill copy they expire. The running app keeps them, so start it before you confirm the copy. An invitation the server still had to send again waits on a clone or snapshot for up to 24 hours after it was queued. After that, and on a copy restored from a backup made by the script, which holds no unused invitations, issue it again.
+- The Trust Center approves no request on its own, also not one from an approved domain: it waits for a member. On a shared installation with [open sign-up](self-hosting.md#deployment-mode), confirmed company requests are kept, the newest of each address, until the copy is confirmed as production; on a drill copy they expire. The running app keeps them, so start it before you confirm the copy. An invitation the server still had to send again waits on a clone or snapshot for up to 24 hours after it was queued. After that, and on a copy restored from a backup made by the script, which holds no unused invitations, issue it again.
 - **Add domain**, **Read again** and **Check website** on a vendor refuse the same way, and a recorded vendor review keeps the [public signals](vendor-register.md#public-signals) read before.
 - Even if a database is cloned or restored outside `scripts/workspace-recovery.sh` (for example, via managed cloud snapshots or raw `pg_restore` into a new database, cluster, or `APP_ORIGIN`), startup detects the environment fingerprint change and automatically transitions the instance into `unconfirmed` paused mode before starting any scheduler.
 
@@ -240,6 +240,7 @@ Only a workspace administrator (or an operator with database CLI access) can con
   - First stop the old production instance so only one instance collects.
   - CLI: `open-compliance-api confirm-instance production`
   - API: `POST /api/installation/identity` with `{"workspaceId": "...", "memberId": "...", "mode": "production"}` (requires `workspace_administration:workspace`)
+  - On a shared installation with open sign-up, the company requests that were kept now go through: each new company gets its workspace, and its first administrator an invitation by email.
 
 Reading identity via API (`GET /api/installation/identity`) also requires `workspace_administration:workspace`.
 

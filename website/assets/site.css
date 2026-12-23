@@ -86,9 +86,6 @@ code, pre { font-family: var(--mono); }
 .shot-frame picture { display: block; }
 .shot figcaption { margin-top: 12px; font-size: 14px; color: var(--muted); }
 
-.badge { justify-self: start; display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 13px; font-weight: 500; }
-.badge-pass { background: var(--accent-soft); color: var(--accent-ink); }
-
 /* Framework list */
 .chips { list-style: none; margin: 0 auto; padding: 0; max-width: 980px; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 .chips a, .chips span { display: inline-flex; align-items: center; height: 38px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--card); font-size: 15px; text-decoration: none; color: var(--ink); }

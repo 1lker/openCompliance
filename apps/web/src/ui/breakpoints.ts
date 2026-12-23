@@ -8,7 +8,6 @@ import { useSyncExternalStore } from "react";
  * - Below 1024 px (`64rem`): side rail collapses to mobile drawer, split view stacks.
  */
 export const NARROW_BREAKPOINT_PX = 640;
-export const COMPACT_BREAKPOINT_PX = 1024;
 const NARROW_BREAKPOINT_REM = 40;
 
 export const NARROW_MEDIA_QUERY = `(width < ${NARROW_BREAKPOINT_REM}rem)`;
