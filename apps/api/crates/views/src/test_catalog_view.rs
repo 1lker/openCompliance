@@ -463,6 +463,75 @@ pub struct Catalog {
     pub(crate) access: Option<Member>,
 }
 
+/// The places a test read whose latest results are the same, as one.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = TestOutcome)]
+struct Outcome {
+    result: CheckStatus,
+    /// Present and true when the results no longer count, as in the catalog's `lapsed`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    lapsed: bool,
+    /// Present and true when no run has read the places yet, so `checkedAt` is not when one did.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    unread: bool,
+    /// When the oldest of them was checked.
+    checked_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = TestOutcomes)]
+struct RuleOutcomes {
+    state: RuleState,
+    /// Whether the workspace follows the test's results, as in the catalog's `needed`.
+    needed: bool,
+    scopes: Vec<Outcome>,
+}
+
+/// What a count of the tests by result needs of the catalog: every entry in its order, without the
+/// places it read.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = TestCatalogOutcomes)]
+pub struct CatalogOutcomes {
+    entries: Vec<RuleOutcomes>,
+    access: Member,
+}
+
+impl CatalogOutcomes {
+    pub(crate) fn of(catalog: Catalog, access: Member) -> Self {
+        let entries = catalog
+            .entries
+            .into_iter()
+            .map(|entry| {
+                let mut scopes: Vec<Outcome> = Vec::new();
+                for scope in &entry.scopes {
+                    let unread = scope.awaits_first_run();
+                    match scopes.iter_mut().find(|known| {
+                        (known.result, known.lapsed, known.unread)
+                            == (scope.result, scope.lapsed, unread)
+                    }) {
+                        Some(known) => known.checked_at = known.checked_at.min(scope.checked_at),
+                        None => scopes.push(Outcome {
+                            result: scope.result,
+                            lapsed: scope.lapsed,
+                            unread,
+                            checked_at: scope.checked_at,
+                        }),
+                    }
+                }
+                RuleOutcomes {
+                    state: entry.state,
+                    needed: entry.needed,
+                    scopes,
+                }
+            })
+            .collect();
+        Self { entries, access }
+    }
+}
+
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = TestRun)]
@@ -609,6 +678,15 @@ impl ScopeState {
     /// Whether the scope only says that no run has read it yet ([`unread_scope`]).
     pub(crate) fn never_read(&self) -> bool {
         self.check_id.is_none() && self.coverage == CoverageState::Unknown
+    }
+
+    /// Whether the scope names a target that no run has read since it was added, selected or put back
+    /// in scope, as the web app's `isUnreadTarget` tells it from a run that found its source
+    /// unavailable.
+    fn awaits_first_run(&self) -> bool {
+        self.never_read()
+            && self.run_reason.is_none()
+            && self.coverage_reasons == [CoverageReason::SourceUnavailable]
     }
 }
 

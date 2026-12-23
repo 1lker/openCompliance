@@ -327,8 +327,7 @@ impl Fixture {
         .unwrap();
     }
 
-    /// The states of the accounts on a person's own record, sorted, and whether they share an email.
-    async fn accounts_of(&self, name: &str) -> (Value, Value) {
+    async fn person_record(&self, name: &str) -> Value {
         let id: i64 = sqlx::query_scalar(
             "SELECT id FROM policy_directory_people WHERE workspace_id = $1 AND display_name = $2",
         )
@@ -340,6 +339,12 @@ impl Fixture {
         let path = format!("{PEOPLE}/{id}");
         let (status, body) = call(&self.app, &path, Some(&self.priya), None).await;
         assert_eq!(status, StatusCode::OK, "{body}");
+        body
+    }
+
+    /// The states of the accounts on a person's own record, sorted, and whether they share an email.
+    async fn accounts_of(&self, name: &str) -> (Value, Value) {
+        let body = self.person_record(name).await;
         let accounts = body["accounts"].as_array().unwrap();
         let mut states: Vec<_> = accounts
             .iter()
@@ -3071,6 +3076,13 @@ async fn connected_identities_cannot_decide_or_complete_their_own_access() {
     assert_eq!(created, StatusCode::CREATED, "{detail}");
     assert_eq!(repeated, StatusCode::OK, "{replay}");
     assert_eq!(detail["review"]["id"], replay["review"]["id"]);
+    // The member's own record shows the roles the connected system stated for their account.
+    let (status, _) = call(&f.app, PEOPLE, Some(&f.priya), None).await;
+    assert_eq!(status, StatusCode::OK);
+    let record = f.person_record("Dana Okafor").await;
+    let accounts = record["accounts"].as_array().unwrap();
+    let owner = accounts.iter().find(|a| a["account"] == "priya-shah");
+    assert_eq!(owner.unwrap()["groups"], json!(["Owner"]));
     let review = detail["review"]["id"].as_str().unwrap();
     let today = f.today().await;
     let mut unlinked = Vec::new();

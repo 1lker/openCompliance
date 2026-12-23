@@ -62,6 +62,8 @@ pub enum ParseFailure {
     TextTooLong,
     /// The chosen sheets name a sheet the file does not have, twice, or an impossible column.
     UnknownChoice,
+    /// The cells hold more text than is read.
+    TooLarge,
 }
 
 /// Where a sheet's questions are.
@@ -567,6 +569,9 @@ fn each_sheet(
                     Some((cells, formats)) => (Some(cells.into_iter().collect()), formats),
                     None => (None, None),
                 };
+            if workbook.is_too_large() {
+                return Err(ParseFailure::TooLarge);
+            }
             if visitor && rows.is_none() {
                 return Err(ParseFailure::Unreadable);
             }
@@ -2436,6 +2441,34 @@ mod tests {
             .map(|row| format!(r#"<c r="B{row}" t="s"><v>0</v></c>"#))
             .collect::<Vec<_>>()
             .join("");
+        // A member's workbook has room for far more text than a real one holds, over all sheets.
+        let full = |copies: usize| {
+            let cells = (2..copies + 2)
+                .map(|row| format!(r#"<c r="B{row}" t="s"><v>0</v></c>"#))
+                .collect::<String>();
+            parse(zip(&[
+                (
+                    "xl/workbook.xml",
+                    r#"<workbook><sheet name="One" id="one"/><sheet name="Two" id="one"/></workbook>"#,
+                ),
+                (
+                    "xl/_rels/workbook.xml.rels",
+                    r#"<Relationships><Relationship Id="one" Target="worksheets/sheet1.xml"/></Relationships>"#,
+                ),
+                (
+                    "xl/sharedStrings.xml",
+                    &format!("<sst><si><t>{}</t></si></sst>", "a".repeat(1024 * 1024)),
+                ),
+                (
+                    "xl/worksheets/sheet1.xml",
+                    &format!(
+                        r#"<worksheet><c r="A1"><v>Question</v></c><c r="A2"><v>Encrypted?</v></c>{cells}</worksheet>"#
+                    ),
+                ),
+            ]))
+        };
+        assert_eq!(full(16).unwrap()[0].question, "Encrypted?");
+        assert_eq!(full(40), Err(ParseFailure::TooLarge));
         let repeated = format!(
             r#"<worksheet><c r="A1"><v>Question</v></c><c r="A2"><v>Encrypted?</v></c>{cells}</worksheet>"#
         );

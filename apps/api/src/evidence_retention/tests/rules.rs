@@ -1176,7 +1176,7 @@ async fn scheduled_noop_run_preserves_last_run_and_delete_tombstoned_doc_returns
     );
 
     // Scheduled pass with deleted_count == 0 && held_count > 0 MUST ALSO skip inserting a row
-    // so 30s ticks do not flood evidence_retention_runs or overwrite overview.lastRun while
+    // so repeated passes do not flood evidence_retention_runs or overwrite overview.lastRun while
     // expired records remain held.
     let held_doc_bytes = format!("%PDF-1.7 held-356-36 {workspace}").into_bytes();
     let held_doc_id = upload_document(
@@ -1291,7 +1291,7 @@ async fn w2_356_11_18_25_37_38_limits_body_size_pagination_csv_nested_id_and_dow
         .and_then(|e| e.get(super::super::EVIDENCE_RETENTION_LIMITS_EXTENSION))
         .expect("x-evidence-retention-limits must be published in OpenAPI");
     assert_eq!(ext["minRetentionDays"], 1);
-    assert_eq!(ext["pollIntervalSeconds"], 30);
+    assert_eq!(ext["pollIntervalSeconds"], 600);
     assert_eq!(
         ext["protectedCheckFields"],
         json!(["id", "status", "rule", "checkedAt"])
