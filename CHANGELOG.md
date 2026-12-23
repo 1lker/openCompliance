@@ -7,6 +7,13 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- When a member account of an AWS Organization lists no IAM Identity Center instance in any Region, the three Identity
+  Center tests can now read "Not applicable" for it instead of insufficient evidence. That needs another connected
+  account of the same organization that read the organization's instance in full in the same run. It follows AWS's
+  documentation and was not tried on a real organization yet.
+- Removing the AWS connection also removes the accounts added beside it, so a later setup does not read them unasked.
+  A leaver's record keeps one AWS system when the connection moves to another account.
+
 ## 0.2.0 (2026-12-23)
 
 Open Compliance is in **alpha**: screens and features still change quickly from one release to the next. From this
