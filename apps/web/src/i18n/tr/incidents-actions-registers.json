@@ -1209,6 +1209,7 @@
   "specifyHowThisObjectiveIsMeasured": "Bu hedefin nasıl ölçüldüğünü belirtin.",
   "targetDate": "Hedef tarih",
   "chooseATargetDate": "Hedef tarih seçin.",
+  "targetDateHasPassed": "Bu tarih geçti, bu yüzden hedef gecikmiş görünecek.",
   "linkedWorkspaceControls": "Çalışma alanındaki bağlı kontroller",
   "informationSecurityObjectives62": "Bilgi güvenliği hedefleri (6.2)",
   "objective": "Hedef",

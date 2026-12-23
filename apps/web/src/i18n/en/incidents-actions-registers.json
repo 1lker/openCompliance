@@ -1209,6 +1209,7 @@
   "specifyHowThisObjectiveIsMeasured": "Specify how this objective is measured.",
   "targetDate": "Target date",
   "chooseATargetDate": "Choose a target date.",
+  "targetDateHasPassed": "This date has passed, so the objective will show as overdue.",
   "linkedWorkspaceControls": "Linked workspace controls",
   "informationSecurityObjectives62": "Information security objectives (6.2)",
   "objective": "Objective",

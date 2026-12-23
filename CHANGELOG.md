@@ -306,6 +306,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - A restored copy waits for an administrator to confirm it before it approves Trust Center requests automatically or
   creates workspaces from confirmed company sign-ups. The newest sign-up of each address is kept until then; on a copy
   confirmed as a drill they expire. On a clone, invitations still to be sent again wait up to 24 hours.
+- Marking a management review complete asks first: it says what can no longer be changed, and when no decision is
+  recorded yet.
+- A requirement that waits only for a policy says "Policy not in force" beside "Not met", in its panel and, on wider
+  screens, in the list.
+- An active information security objective whose target date has passed shows as overdue, and the form says so when
+  such a date is chosen.
 
 ## 0.2.0 (2026-12-23)
 
