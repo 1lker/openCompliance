@@ -10,6 +10,7 @@ import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
 import { API_LIMITS, TEXT_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { Actions, ContentStack, DividerRows, InlineRow, TightStack, TimelineEntry } from "../ui/layout";
+import { useUnsavedText } from "../ui/overlay/useUnsavedText";
 import { StatusMark } from "../ui/status/StatusMark";
 import { WrittenText } from "../ui/WrittenText";
 import { CheckTimestamp } from "../WorkspaceOverview";
@@ -116,6 +117,9 @@ function FollowUpCard({
     return () => window.cancelAnimationFrame(frame);
   }, [checkId, replyOpen, requestedFollowUpId]);
 
+  const hasText = (replyOpen && Boolean(replyNote.trim() || sourceReference.trim())) || (resolveOpen && resolutionNote.trim() !== "");
+  const unsaved = useUnsavedText(hasText, t("followUpRequests"), { isSaving: hasText && busy });
+
   async function submitReply(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const trimmed = replyNote.trim();
@@ -149,6 +153,7 @@ function FollowUpCard({
       tabIndex={-1}
       containerRef={cardRef}
     >
+      {unsaved.dialog}
       <TimelineEntry
         title={<FollowUpTargetText target={target} isTitle />}
         status={<StatusMark form={followUp.status === "resolved" ? "done" : followUp.status === "superseded" ? "plain" : "progress"} label={t(followUp.status)} />}

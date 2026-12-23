@@ -5,13 +5,12 @@ import { Selector, SelectorOption, type SelectorOptionData } from "@astryxdesign
 import { Switch } from "@astryxdesign/core/Switch";
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useBlocker } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { withRequestTimeout } from "../requestTimeout";
 import { useActionToast } from "../ui/feedback";
 import { Actions, InlineRow, Notice, PageFailure, Region, SettingControlPair, SettingRow, SettingRows } from "../ui/layout";
-import { DiscardChangesDialog } from "../ui/overlay/Dialogs";
+import { useUnsavedText } from "../ui/overlay/useUnsavedText";
 import { InlineTextSkeleton } from "../ui/states/PageSkeleton";
 import {
   notificationChoiceKeys,
@@ -118,26 +117,6 @@ function sameChoices(a: ChoiceInput[], b: ChoiceInput[]) {
   return a.length === b.length && a.every((entry, index) => (
     entry.category === b[index]?.category && entry.choice === b[index]?.choice && entry.inApp === b[index]?.inApp
   ));
-}
-
-/**
- * Holds a form's unsaved edits until Save changes: leaving the page or closing Settings while it has any asks
- * first (DESIGN.md 1.6's discard prompt), and so does closing the tab.
- */
-function useUnsavedGuard(isDirty: boolean, subject: string) {
-  const blocker = useBlocker({
-    shouldBlockFn: () => isDirty,
-    enableBeforeUnload: () => isDirty,
-    withResolver: true,
-  });
-  return (
-    <DiscardChangesDialog
-      isOpen={blocker.status === "blocked"}
-      subject={subject}
-      onKeepEditing={() => blocker.reset?.()}
-      onDiscard={() => blocker.proceed?.()}
-    />
-  );
 }
 
 /** One kind of event's row: its in-app switch and its email menu, each named for the event. */
@@ -247,7 +226,7 @@ export function MyNotificationChoices({ access }: { access: WorkspaceAccess }) {
     },
     onError: () => toast.failed(t("notifications.couldNotSaveYourNotificationChoices")),
   });
-  const guard = useUnsavedGuard(isDirty, t("notifications.yourNotificationChoices"));
+  const unsaved = useUnsavedText(isDirty, t("notifications.yourNotificationChoices"), { isSaving: save.isPending });
   useEffect(() => {
     if (draft && !isDirty) setDraft(null);
   }, [draft, isDirty]);
@@ -331,7 +310,7 @@ export function MyNotificationChoices({ access }: { access: WorkspaceAccess }) {
           onDiscard={() => setDraft(null)}
         />
       </Region>
-      {guard}
+      {unsaved.dialog}
     </>
   );
 }
@@ -365,7 +344,7 @@ export function WorkspaceNotificationDefaults({ access }: { access: WorkspaceAcc
     },
     onError: () => toast.failed(t("notifications.couldNotSaveTheDefaultsTry")),
   });
-  const guard = useUnsavedGuard(isDirty, t("notifications.theDefaultsForMembers"));
+  const unsaved = useUnsavedText(isDirty, t("notifications.theDefaultsForMembers"), { isSaving: save.isPending });
   useEffect(() => {
     if (draft && !isDirty) setDraft(null);
   }, [draft, isDirty]);
@@ -419,7 +398,7 @@ export function WorkspaceNotificationDefaults({ access }: { access: WorkspaceAcc
         onSave={() => save.mutate(current)}
         onDiscard={() => setDraft(null)}
       />
-      {guard}
+      {unsaved.dialog}
     </Region>
   );
 }

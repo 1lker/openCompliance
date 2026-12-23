@@ -590,7 +590,7 @@ function RequestPanel({ access, engagement, request, locked, onClose, onChanged,
     return true;
   }
 
-  const unsaved = useUnsavedText(Boolean(message.trim() || note.trim()), requestLabel(current));
+  const unsaved = useUnsavedText(Boolean(message.trim() || note.trim()), requestLabel(current), { isSaving: write.busy });
   const waiting = isWaitingOnOrganization(current);
   const canAnswer = operator && !locked && (current.state === "open" || current.state === "returned");
   const canDecide = !operator && !locked && current.state === "submitted" && lastSent !== undefined;

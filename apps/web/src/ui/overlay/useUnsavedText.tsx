@@ -1,14 +1,31 @@
-import { useBlocker } from "@tanstack/react-router";
-import { useCallback, useRef, useState, type ReactNode } from "react";
+import { Banner } from "@astryxdesign/core/Banner";
+import { useBlocker, type ShouldBlockFn } from "@tanstack/react-router";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { useTrackUnsavedChanges } from "../../shared/unsavedChanges";
 import { DiscardChangesDialog } from "./Dialogs";
+import { isSessionLocked } from "./formAuthGuard";
+import { SessionLock } from "./SessionLock";
+import { useRefusedSave } from "./useRefusedSave";
+
+type UnsavedTextOptions = {
+  /** True while the text is being saved. */
+  isSaving?: boolean;
+  /** Whether a move to this address keeps the text on the page, such as another tab of the same settings. */
+  isKept?: (move: Pick<Parameters<ShouldBlockFn>[0], "current" | "next">) => boolean;
+};
 
 /**
- * Guards text typed into a panel that is no `FormDrawer`, such as a reply under a thread. While `isDirty` holds, leaving
- * the page or running a guarded action asks to discard the text first. Render `dialog`, and pass what the panel's own
- * Close or Back does through `guard`.
+ * Guards text typed outside a form drawer or dialog, such as a comment or a reply under a thread. While `isDirty`
+ * holds, leaving the page or running a guarded action asks to discard the text first, and an ended session hides the
+ * page and keeps the text for the same member (`useRefusedSave`). Render `dialog` beside the field, and pass what the
+ * panel's own Close or Back does through `guard`.
  */
-export function useUnsavedText(isDirty: boolean, subject: string): { guard: (action: () => void) => void; dialog: ReactNode } {
+export function useUnsavedText(isDirty: boolean, subject: string, { isSaving = false, isKept }: UnsavedTextOptions = {}): {
+  guard: (action: () => void) => void;
+  dialog: ReactNode;
+} {
+  const { t } = useTranslation("shell-home");
   useTrackUnsavedChanges(isDirty, subject);
   const dirty = useRef(isDirty);
   dirty.current = isDirty;
@@ -16,12 +33,25 @@ export function useUnsavedText(isDirty: boolean, subject: string): { guard: (act
   if (!isDirty) discarded.current = false;
   const [waiting, setWaiting] = useState<{ action: () => void }>();
   const holds = useCallback(() => dirty.current && !discarded.current, []);
+  const rootRef = useRef<HTMLElement>(null);
+  const refused = useRefusedSave({
+    isOpen: isDirty || isSaving,
+    isDirty: holds,
+    // Text beside a record has no press of a form's primary to start its save: it is told of one as it runs.
+    isSubmitting: false,
+    isSecondarySubmitting: isSaving,
+    rootRef,
+  });
   const blocker = useBlocker({
-    shouldBlockFn: holds,
+    shouldBlockFn: (move) => holds() && !isKept?.(move),
     enableBeforeUnload: holds,
     disabled: !isDirty,
     withResolver: true,
   });
+  // While the page is hidden for an ended session, Back only holds it: the question would open above the lock.
+  useEffect(() => {
+    if (blocker.status === "blocked" && isSessionLocked()) blocker.reset();
+  }, [blocker]);
 
   function guard(action: () => void) {
     if (holds()) setWaiting({ action });
@@ -31,20 +61,27 @@ export function useUnsavedText(isDirty: boolean, subject: string): { guard: (act
   return {
     guard,
     dialog: (
-      <DiscardChangesDialog
-        isOpen={waiting !== undefined || blocker.status === "blocked"}
-        subject={subject}
-        onKeepEditing={() => {
-          setWaiting(undefined);
-          if (blocker.status === "blocked") blocker.reset();
-        }}
-        onDiscard={() => {
-          discarded.current = true;
-          setWaiting(undefined);
-          if (blocker.status === "blocked") blocker.proceed();
-          else waiting?.action();
-        }}
-      />
+      <>
+        {refused.isDenied && (
+          <Banner status="error" role="alert" collapsible={false} title={t("refusedSave.denied")} description={t("refusedSave.checkRole")} />
+        )}
+        <DiscardChangesDialog
+          isOpen={waiting !== undefined || (blocker.status === "blocked" && !isSessionLocked())}
+          subject={subject}
+          onKeepEditing={() => {
+            setWaiting(undefined);
+            if (blocker.status === "blocked") blocker.reset();
+          }}
+          onDiscard={() => {
+            discarded.current = true;
+            refused.dismiss();
+            setWaiting(undefined);
+            if (blocker.status === "blocked") blocker.proceed();
+            else waiting?.action();
+          }}
+        />
+        {refused.isSessionEnded && <SessionLock onDiscard={() => { discarded.current = true; refused.abandon(); }} />}
+      </>
     ),
   };
 }

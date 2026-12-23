@@ -18,6 +18,7 @@ import {
   EmptyState, ListRow, Page, Rows, SettingCode, SettingRow, SettingRows, SettingsGroup, ViewTabs,
 } from "../../ui/layout";
 import { ToggleRow } from "../../ui/layout/SettingRow";
+import { useUnsavedText } from "../../ui/overlay/useUnsavedText";
 import { Notice } from "../../ui/states/Notice";
 import { WorkspacePending } from "../../WorkspaceFeedback";
 import { viewSearchForLocation, workspaceHref } from "../paths";
@@ -51,6 +52,11 @@ function Cookies({ access }: { access: WorkspaceAccess }) {
     language,
     title: t("cookies.defaultTitle", { lng: language }),
     message: t("cookies.defaultMessage", { lng: language }),
+  });
+  const unsaved = useUnsavedText(draft !== undefined, t("cookies.name"), {
+    isSaving: busy,
+    // The tabs of this page keep what was typed.
+    isKept: ({ current, next }) => current.pathname === next.pathname,
   });
   const settings = draft?.settings ?? notice?.settings ?? {
     origin: "", categories: ["analytics"], texts: [defaults(languages.find(language => language === i18n.language) ?? "en")],
@@ -157,6 +163,7 @@ function Cookies({ access }: { access: WorkspaceAccess }) {
         </SettingsGroup>
       ) : (
         <>
+          {unsaved.dialog}
           {error && <Notice status="error" title={t(`cookies.${error}`)} action={error === "conflict"
             ? <Button variant="secondary" label={t("cookies.refresh")} onClick={() => { setDraft(undefined); setError(undefined); void refetch(); }} />
             : undefined} />}
