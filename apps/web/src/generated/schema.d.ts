@@ -69736,7 +69736,7 @@ export interface operations {
                     "application/json": components["schemas"]["GitlabConnectionStatus"];
                 };
             };
-            /** @description Invalid GitLab URL, forbidden address, private CA PEM, scope, or unexpected credential field */
+            /** @description Invalid GitLab URL, forbidden address, private CA PEM, scope, or unexpected credential field, or a new address with the token kept from the previous one */
             400: {
                 headers: {
                     [name: string]: unknown;
