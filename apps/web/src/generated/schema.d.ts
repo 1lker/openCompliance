@@ -46929,8 +46929,8 @@ export interface components {
             to: string;
             /**
              * @description Whether the step has all its days behind it. A step cut short by the period's edge, or
-             *     still under way, leaves out tests that have not run in it yet, so its counts are not
-             *     compared with a whole step's. A week that ends today is whole.
+             *     that ends today, leaves out tests that have not run in it yet, so its counts are not
+             *     compared with a whole step's.
              */
             whole: boolean;
         };
