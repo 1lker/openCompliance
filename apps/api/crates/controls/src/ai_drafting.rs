@@ -63,7 +63,7 @@ pub struct SaveDraftingSettings {
     api_key: Option<String>,
     /// Omit to keep the current choice on the same endpoint. On another endpoint it turns off,
     /// so files never go to an address nobody turned it on for. Removing the key turns it off too,
-    /// and one request cannot remove the key and turn it on.
+    /// and one request cannot remove a saved key and turn it on.
     evidence_prechecks: Option<bool>,
     version: i64,
 }
@@ -321,7 +321,8 @@ pub async fn save(
         return Err(invalid());
     }
     // Removing the key takes back the consent to send evidence to its address.
-    let is_key_removed = key.as_ref().is_some_and(|key| key.is_empty());
+    let is_key_removed =
+        current.sealed_key.is_some() && key.as_ref().is_some_and(|key| key.is_empty());
     if is_key_removed && input.evidence_prechecks == Some(true) {
         return Err(invalid());
     }

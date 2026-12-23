@@ -16,6 +16,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import type { WorkspaceAccess } from "../api";
 import { formatBytes, listDocuments, type EvidenceDocument } from "../evidence-documents/transport";
+import { reachesSection } from "../workspace-session/capabilities";
 import { sameMemberScope } from "../shared/access";
 import { isAuthError, isNotFoundError, isRecordLevelForbiddenError, type ApiError } from "../shared/apiError";
 import { SEARCH_DEBOUNCE_MS, TEXT_MAX } from "../shared/limits";
@@ -251,7 +252,7 @@ export function FollowUpThreadPanel({
   onAuthFailureRef.current = onAuthFailure;
 
   useEffect(() => {
-    if (access.role !== "operator" || !isActiveEngagement || thread?.resolved) {
+    if (!reachesSection(access, "evidenceDocuments") || !isActiveEngagement || thread?.resolved) {
       return undefined;
     }
     docsControllerRef.current?.abort();

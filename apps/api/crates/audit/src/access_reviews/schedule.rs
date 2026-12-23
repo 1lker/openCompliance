@@ -344,7 +344,7 @@ async fn start_one(
         drop(connection);
         connections
             .fetch(state, &due.workspace_id, &due.providers)
-            .await
+            .await?
     };
 
     let mut tx = state

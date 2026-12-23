@@ -192,6 +192,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   one press away.
   On the pages of GitHub, Azure and Google Cloud a test no longer stands under Passed while a selected repository, a
   configured subscription or a configured project has no result for it, so some tests can stop reading "Passed" there.
+  A pass older than eight days, or from before Azure or Google Cloud was disconnected, no longer counts on their pages
+  either, as on Tests.
 - The Trust Center of a new workspace starts closed and opens when you choose **Publish Trust Center**. Migration
   `0605_trust_center_starts_closed` keeps the page of every workspace in use as it is, so the update closes no page that
   is public now.
@@ -249,6 +251,46 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   `OPEN_COMPLIANCE_VENDOR_SIGNAL_READS=off` to prevent that, or `weekly` to read less often.
 - On a restored or drill copy whose collection is paused, **Add domain**, **Read again** and **Check website** on a
   vendor are refused, so the copy contacts no vendor. Reviews are still recorded, with the signals read before.
+- When a decision in an access review can't be saved because the review changed in the meantime, its dialog stays open
+  with the reason that was typed and says what happened. A decision for several accounts drops those that can no longer
+  be decided, and the rest can be saved again. The list keys (J, K, X, Enter and Escape) now work on the accounts of a
+  review.
+- An audit engagement opens for a custom role that manages the program without contributing to it. The page leaves out
+  what that role cannot read: corrective actions raised from exceptions, the evidence document picker in answers, and
+  the owner picker of a request with the action that raises a corrective action. Checks that it cannot add say why.
+- When the server has no free database connection, starting an access review says to try again. It could name a system
+  such as Okta as unreadable, although nothing was wrong with it. Policy decisions, policy imports, acknowledgements and
+  changes to evidence requests that the busy server refused now say that nothing was saved.
+- **Mark left** asks, already ticked, whether the person's app membership ends too, so somebody who left can no longer
+  sign in. The form names the account by its email. Without the right to manage members, or when a connected directory
+  reports the leaver, My work asks the administrators to close it. The last administrator, the SAML recovery account and
+  your own membership are never closed this way, and the form says so. **Undo departure** puts back a person marked by
+  mistake, and opens the membership that closed with the departure again with the risks and remediation tasks it owned.
+  The dialog names the role it opens with. API tokens and assistant connections that have not expired work again.
+  Notification choices, places on audits and assigned reviews do not come back. A membership that was ended again since,
+  under Members or by the directory, stays closed, and so does one whose email another member has now.
+- While an installation is paused, as after a restore, AI drafts of policies, answers and questionnaires and the AI
+  connection test are refused, and the app says why. Before, a restored copy still sent their text to the AI provider.
+- An audit engagement opens for a custom role that manages the program without contributing to it. It cannot
+  attach evidence documents to answers, choose the owner of a request or raise a corrective action there. Internal
+  audits, management reviews and corrective actions show as text instead of links, and checks it cannot add say why.
+- An audit engagement offers "Open GitHub connection" only to members who can open that page, and tells other program
+  managers whom to ask.
+- No test result of a GitHub, GitLab, Bitbucket or Azure DevOps repository counts while the repository is out of scope,
+  a failure included, because no run can replace it. The check stays readable and says since when and by whose decision.
+  Back in scope, a GitHub pull request that did not pass counts again at once and everything else from the next run.
+  Until that run the test shows insufficient evidence, whatever the other repositories say. A check result attached
+  to a control by hand is a dated record and still counts there. A pass also stops counting for good once a connector
+  reads another account than before, where the connector's settings or the source name the account. After the update the
+  number of failed and passed tests can go down where a repository is out of scope. A remediation task whose source is
+  gone (repository out of scope, connector or AWS account disconnected) shows "Close by decision", which closes it with
+  a note. Upgrade applies migration `0611_connector_results_left_behind`.
+- A published Trust Center document can have a last valid day. Program managers are told 30 days before the proof of a
+  framework shown as "Compliant" ends, and once after it. After that day the public page lists the framework by name
+  only, until a later day is set or the day is removed; publishing a newer version keeps the old day unless a new one
+  is entered. Withdrawing a document past its day covers every part of the framework and can no longer leave
+  "Compliant" behind. Documents published before have no such day and stay as they are. API clients set it as
+  `validUntil`. Activity also records what a member chose for the public page when they withdrew such a proof.
 
 ## 0.2.0 (2026-12-23)
 

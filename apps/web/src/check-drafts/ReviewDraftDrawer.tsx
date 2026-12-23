@@ -12,6 +12,7 @@ const FAILURE_TEXT: Record<DraftFailure, string> = {
   unavailable: "drafts.saveFailed",
   timed_out: "drafts.saveFailed",
   changed: "drafts.outdated",
+  paused: "drafts.saveFailed",
   unverified: "drafts.unmatchedCitation",
   failed: "drafts.saveFailed",
 };

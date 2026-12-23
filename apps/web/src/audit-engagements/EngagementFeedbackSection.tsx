@@ -54,6 +54,7 @@ export function EngagementFeedbackSection({
   loadingMore: boolean;
   error: string;
   operator?: boolean;
+  /** The corrective action raised from each disposition; left out when the member may not read them. */
   nonconformitiesByFeedbackId?: ReadonlyMap<string, string>;
   headingLevel?: 2 | 3;
   onRetry: () => void;
@@ -102,7 +103,7 @@ export function EngagementFeedbackSection({
                 entry.message
                 || entry.sourceReference?.trim()
                 || entry.attachment
-                || (isException && (linkedNonconformityId || (operator && onRaiseNonconformity))),
+                || (isException && (linkedNonconformityId || (operator && nonconformitiesByFeedbackId && onRaiseNonconformity))),
               );
               return (
                 <ListRow
@@ -144,7 +145,7 @@ export function EngagementFeedbackSection({
                         {isException && linkedNonconformityId && (
                           <Link href={nonconformityHref(linkedNonconformityId)} color="inherit">{auditT("viewNonconformity")}</Link>
                         )}
-                        {isException && !linkedNonconformityId && operator && onRaiseNonconformity && (
+                        {isException && nonconformitiesByFeedbackId && !linkedNonconformityId && operator && onRaiseNonconformity && (
                           <Text type="supporting" color="secondary">{auditT("noCorrectiveActionYet")}</Text>
                         )}
                       </TightStack>

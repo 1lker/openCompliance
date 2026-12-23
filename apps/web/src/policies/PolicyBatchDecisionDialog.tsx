@@ -4,7 +4,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
-import { isTransientFailure } from "../data/queryClient";
+import { isOutcomeUnknown } from "../data/queryClient";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { ConfirmDialog, ReasonDialog } from "../ui/overlay/Dialogs";
@@ -120,7 +120,7 @@ function ownConfirmation(targets: readonly PolicyBatchTarget[], own: OwnRevision
 function skipReason(failure: unknown): PolicyBatchSkipReason {
   // Without the server's own answer (a timeout, a network error or a gateway's 502, 503 or 504) the decision may
   // have been recorded.
-  if (!(failure instanceof ApiError) || isTransientFailure(failure)) return "unconfirmed";
+  if (!(failure instanceof ApiError) || isOutcomeUnknown(failure)) return "unconfirmed";
   if (failure.code === "independent_approver_required") return "independent_approver";
   if (failure.status === 422) return "placeholders";
   if (failure.status === 404) return "unavailable";

@@ -4,7 +4,8 @@ import { isValidMemberId } from "../assignment-members/transport";
 import { isRevisionNumber } from "../controls/controlChoices";
 import { ControlScopeError, isControlDate, requestControlResponse } from "../controls/transport";
 import type { components, paths } from "../generated/schema";
-import { peopleOf, personOf, type OptionalPeople } from "../people/personRecord";
+import { isClosedRole } from "../members/transport";
+import { isPersonOf, peopleOf, personOf, type OptionalPeople } from "../people/personRecord";
 import {
   decodeRosterCounts,
   isPolicyRecipientState,
@@ -25,6 +26,7 @@ import {
   isNonNegativeSafeInteger,
   isNullableString,
   isNullableTimestamp,
+  isOneOf,
   isPositiveSafeInteger,
   isRecord,
   isTimestamp,
@@ -135,6 +137,9 @@ const ROLES: ReadonlySet<string> = new Set<Schemas["Role"]>([
   "tester",
   "participant",
 ]);
+const APP_MEMBERSHIPS = ["open", "last_administrator", "recovery_account", "closed_with_departure",
+  "closed_since", "several_accounts"] as const satisfies
+  readonly Schemas["AppMembership"][];
 const HR_CONFLICT_KINDS: ReadonlySet<string> = new Set<HrPersonConflictKind>([
   "conflicting_status",
   "unmapped_status",
@@ -552,6 +557,10 @@ function decodeDirectoryPerson(value: unknown): PolicyDirectoryPerson {
     joinedOn,
     leftOn,
     leftAt,
+    appMembership,
+    appAccount,
+    appAccountEmail,
+    closedRole,
     groups,
     activeWorkspaceExclusion,
   } = raw;
@@ -568,6 +577,10 @@ function decodeDirectoryPerson(value: unknown): PolicyDirectoryPerson {
     !isControlDate(joinedOn) ||
     !isNullableDate(leftOn) ||
     (leftAt !== null && !isTimestamp(leftAt)) ||
+    (appMembership !== null && !isOneOf(APP_MEMBERSHIPS, appMembership)) ||
+    (appAccount !== null && !(isRecord(appAccount) && isValidMemberId(appAccount.id) && isPersonOf(appAccount, appAccount.id))) ||
+    !isNullableString(appAccountEmail) ||
+    (closedRole !== null && !isClosedRole(closedRole)) ||
     !Array.isArray(groups)
   ) {
     throw new ControlScopeError();
@@ -584,6 +597,10 @@ function decodeDirectoryPerson(value: unknown): PolicyDirectoryPerson {
     joinedOn,
     leftOn,
     leftAt,
+    appMembership,
+    appAccount,
+    appAccountEmail,
+    closedRole,
     groups: groups.map(decodeGroupRef),
     activeWorkspaceExclusion:
       activeWorkspaceExclusion === null ? null : decodeExclusionSummary(activeWorkspaceExclusion),
@@ -834,10 +851,12 @@ export async function markAudiencePersonLeft(
       signal,
     },
   );
-  if (status !== 200 || !isNonNegativeSafeInteger(payload.closedRecipientsCount)) throw new ControlScopeError();
+  if (status !== 200 || !isNonNegativeSafeInteger(payload.closedRecipientsCount)
+    || typeof payload.membershipClosed !== "boolean") throw new ControlScopeError();
   return {
     access,
     closedRecipientsCount: payload.closedRecipientsCount,
+    membershipClosed: payload.membershipClosed,
     person: decodeDirectoryPerson(payload.person),
   };
 }

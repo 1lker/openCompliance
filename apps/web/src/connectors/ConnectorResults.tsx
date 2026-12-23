@@ -96,7 +96,8 @@ function sentence(reads: ConnectorReads, rows: readonly ConnectorTestRow[]): { l
       : insufficient > 0 ? say("insufficient", ofTotal(insufficient))
         : passed > 0 ? say("passed", { count: passed, value: formatCount(passed) }) : null;
   const hasLapsed = rows.some((row) => row.isLapsed);
-  const without = notRun > 0 && say(hasLapsed ? "noCurrent" : "notRun", { count: notRun, value: formatCount(notRun) });
+  const missing = hasLapsed ? "noCurrent" : "notRun";
+  const without = notRun > 0 && say(results ? `${missing}Besides` : missing, { count: notRun, value: formatCount(notRun) });
   const waiting = results && without;
   if (reads.disconnected) {
     return { lead: say("disconnected", { name: reads.name }), rest: newest ? say("resultsFrom", { date: formatDate(newest) }) : say("noResults") };

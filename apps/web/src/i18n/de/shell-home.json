@@ -803,7 +803,9 @@
     "auditRequestAnswered": "Prüfungsanfrage beantwortet",
     "auditRequestReturned": "Antwort zurückgegeben",
     "auditRequestMessage": "Nachricht zur Prüfungsanfrage",
-    "auditCompleted": "Prüfung abgeschlossen"
+    "auditCompleted": "Prüfung abgeschlossen",
+    "trustCenterProofExpiring": "Trust-Center-Beleg läuft bald ab",
+    "trustCenterProofExpired": "Trust-Center-Beleg abgelaufen"
   },
   "inbox": {
     "accessEnded": "Sie haben keinen Zugriff mehr auf diesen Eintrag",
@@ -1578,6 +1580,7 @@
     "people_person_added": "hat <target/> als Person hinzugefügt",
     "people_person_corrected": "hat die Angaben von <target/> korrigiert",
     "people_person_left": "hat <target/> als ausgeschieden markiert",
+    "people_departure_undone": "hat den Austritt von <target/> rückgängig gemacht",
     "people_manager_changed": "hat die Führungskraft von <target/> geändert",
     "scope_entry_added": "hat <target/> zum Geltungsbereich hinzugefügt",
     "scope_entry_revised": "hat den Eintrag im Geltungsbereich geändert: <target/>",
@@ -1981,7 +1984,9 @@
     "audit_request_answered": "Ihre Prüfungsanfrage {{title}} wurde beantwortet",
     "audit_request_returned": "Ein Auditor hat die Antwort zu {{title}} zurückgegeben",
     "audit_request_message": "Neue Nachricht zur Prüfungsanfrage {{title}}",
-    "audit_completed": "Die Prüfung {{title}} wurde vom Prüfer abgeschlossen"
+    "audit_completed": "Die Prüfung {{title}} wurde vom Prüfer abgeschlossen",
+    "trust_center_proof_expiring": "{{title}} ist gültig bis {{date}}. Danach zeigt Ihr Trust Center nur den Namen des Regelwerks, ohne „Konform“.",
+    "trust_center_proof_expired": "{{title}} war gültig bis {{date}}. Ihr Trust Center zeigt jetzt nur den Namen des Regelwerks, ohne „Konform“."
   },
   "mention": {
     "control": "{{author}} hat Sie in einem Kommentar zur Maßnahme {{title}} erwähnt.",

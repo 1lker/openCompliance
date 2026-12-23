@@ -38,7 +38,7 @@ import {
 import ReassignEvidenceRequestDialog from "../controls/ReassignEvidenceRequestDialog";
 import { submissionFailure } from "../controls/RequestSubmissionDrawer";
 import { ControlScopeError } from "../controls/transport";
-import { isTransientFailure } from "../data/queryClient";
+import { isOutcomeUnknown } from "../data/queryClient";
 import { EvidenceSections } from "../evidence-documents/EvidenceSections";
 import { hrefForViewSearch } from "../routes/paths";
 import { ApiError, apiErrorCode, isAuthError } from "../shared/apiError";
@@ -181,19 +181,11 @@ function startRun(total: number): MatchingRun {
 }
 
 /**
- * Whether a call that failed may still have been saved: its answer never arrived (a network failure, its time limit, a
- * gateway) or arrived in a shape the register cannot read.
- */
-function outcomeUnknown(failure: unknown) {
-  return !(failure instanceof ApiError) || isTransientFailure(failure);
-}
-
-/**
  * Whether sending the same call again can succeed. A refusal (4xx) answers the same until something else changes: the
  * matching requests, the assignee's role, or the date against today in UTC. A run it stops ends there.
  */
 function retryable(failure: unknown) {
-  return outcomeUnknown(failure) || (failure instanceof ApiError && failure.status >= 500);
+  return isOutcomeUnknown(failure) || (failure instanceof ApiError && failure.status >= 500);
 }
 
 function failureMessage(failure: unknown, input: BulkInput, run: MatchingRun | null) {
@@ -203,7 +195,7 @@ function failureMessage(failure: unknown, input: BulkInput, run: MatchingRun | n
       count: run.updated.length, amount: formatNumber(run.updated.length), requests: requestCount(run.total), left,
     })
     : null;
-  if (outcomeUnknown(failure)) {
+  if (isOutcomeUnknown(failure)) {
     return done
       ? evidenceText("evidence.theAnswerToTheLastStepDid", { done })
       : evidenceText("evidence.theAnswerDidNotArriveSoThe");
@@ -489,7 +481,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
       else setError(failureMessage(err, input, reached));
       // What a run changed before it stopped is real, and a call whose answer never arrived may have changed more: the
       // register and those requests are read again.
-      const unknown = stopped || outcomeUnknown(err);
+      const unknown = stopped || isOutcomeUnknown(err);
       for (const target of reached ? reached.updated : unknown ? requests : []) {
         void queryClient.invalidateQueries({ queryKey: evidenceRequestKeys.detail(access, target.controlId, target.id) });
       }

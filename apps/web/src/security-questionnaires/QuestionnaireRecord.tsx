@@ -254,6 +254,7 @@ export default function QuestionnaireRecord({
         if (end.failed > 0) toast.failed(t("questionnaires.draftsFailed", { count: end.failed, value: formatInlineCount(end.failed) }));
         else toast.done(t("questionnaires.drafted", { count: end.filled, value: formatInlineCount(end.filled) }));
       } else if (end.kind === "off") toast.failed(t("questionnaires.draftAllOff"));
+      else if (end.kind === "paused") toast.failed(t("aiDraft.paused"));
       else if (!refuse(end.error)) {
         if (apiErrorCode(end.error) === "questionnaire_completed") stale();
         else toast.failed(t("questionnaires.draftAllFailed"));

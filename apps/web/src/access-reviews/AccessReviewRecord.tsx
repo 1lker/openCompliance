@@ -139,6 +139,12 @@ export default function AccessReviewRecord({
     void queryClient.invalidateQueries({ queryKey: accessReviewKeys.detail(access, reviewId), exact: true });
   };
 
+  /** After a refused save: the dialog stays open with what was typed and says what became of its accounts. */
+  const readAgain = async () => {
+    const { data, isSuccess } = await query.refetch();
+    return isSuccess ? data : undefined;
+  };
+
   async function exportEvidence() {
     setExporting(true);
     try {
@@ -238,7 +244,7 @@ export default function AccessReviewRecord({
                 onClose={() => setOpened(null)}
                 onSaved={(next) => saved(next, [active.account.id])}
                 onAuthFailure={onAccessChange}
-                onStale={stale}
+                onRefused={readAgain}
               />
             )}
           </OverlayPresence>
@@ -252,7 +258,7 @@ export default function AccessReviewRecord({
                 onClose={() => setOpened(null)}
                 onSaved={(next) => saved(next, active.accounts.map(({ id }) => id))}
                 onAuthFailure={onAccessChange}
-                onStale={stale}
+                onRefused={readAgain}
               />
             )}
           </OverlayPresence>
@@ -266,7 +272,7 @@ export default function AccessReviewRecord({
                 onClose={() => setOpened(null)}
                 onSaved={(next) => saved(next, [active.account.id])}
                 onAuthFailure={onAccessChange}
-                onStale={stale}
+                onRefused={readAgain}
               />
             )}
           </OverlayPresence>

@@ -170,6 +170,7 @@ const labels = new Map<string, () => string>([
   ["framework_deactivated", () => translate("events.framework_deactivated")],
   ["people_person_added", () => translate("events.people_person_added")],
   ["people_person_left", () => translate("events.people_person_left")],
+  ["people_departure_undone", () => translate("events.people_departure_undone")],
   ["people_manager_changed", () => translate("events.people_manager_changed")],
   ["access_review_started", () => translate("events.access_review_started")],
   ["access_review_signed_off", () => translate("events.access_review_signed_off")],
@@ -857,11 +858,18 @@ export type NamedTarget = {
   link?: ActivityRecordLink | ActivityPageLink | null;
 };
 
+const unprovenStatusLabels = {
+  keep: "visitorsReadCompliant",
+  in_progress: "visitorsReadInProgress",
+  unset: "visitorsReadName",
+} as const;
+
 const trustCenterChangedFieldLabels = {
   get title() { return translate("publicTitle"); },
   get summary() { return translate("publicSummary"); },
   get version() { return translate("versionLower"); },
   get access() { return translate("publicAccess"); },
+  get valid_until() { return translate("validUntil"); },
 } as const;
 
 /**
@@ -1025,6 +1033,13 @@ export function namedTargets(event: ActivityEvent): NamedTarget[] {
       value: previousDocumentVersion !== null
         ? translate("previousVersion", { changed, version: formatCount(previousDocumentVersion) })
         : changed,
+      supporting: true,
+    });
+  }
+  if (event.trustCenterUnprovenStatus !== null) {
+    named.push({
+      label: translate("visitorsRead"),
+      value: translate(unprovenStatusLabels[event.trustCenterUnprovenStatus]),
       supporting: true,
     });
   }

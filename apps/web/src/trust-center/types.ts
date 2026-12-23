@@ -88,6 +88,8 @@ export interface PublishDocumentInput {
   publicSummary?: string | null;
   confirmNonPublicDisclosure?: boolean;
   access?: TrustCenterDocumentAccess;
+  /** The last day the document is valid (`YYYY-MM-DD`). */
+  validUntil?: string;
 }
 
 /** Input accepted by `updateTrustCenterDocument` (scope is added by the transport). */
@@ -98,6 +100,8 @@ export interface UpdatePublishedDocumentInput {
   publicSummary?: string | null;
   confirmNonPublicDisclosure?: boolean;
   access?: TrustCenterDocumentAccess;
+  /** The last day the document is valid; null clears it, omitted keeps it. */
+  validUntil?: string | null;
   /** When the publication last changed as the operator read it; the server refuses the update if it changed since. */
   expectedUpdatedAt: string;
 }

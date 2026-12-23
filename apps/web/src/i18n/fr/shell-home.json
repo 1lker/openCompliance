@@ -824,7 +824,9 @@
     "auditRequestAnswered": "Réponse à une demande d’audit",
     "auditRequestReturned": "Réponse d’audit renvoyée",
     "auditRequestMessage": "Message sur une demande d’audit",
-    "auditCompleted": "Audit terminé"
+    "auditCompleted": "Audit terminé",
+    "trustCenterProofExpiring": "Justificatif du Trust Center bientôt expiré",
+    "trustCenterProofExpired": "Justificatif du Trust Center expiré"
   },
   "inbox": {
     "accessEnded": "Vous n’avez plus accès à cet enregistrement",
@@ -1620,6 +1622,7 @@
     "people_person_added": "a ajouté une personne · <target/>",
     "people_person_corrected": "a corrigé les informations d’une personne · <target/>",
     "people_person_left": "a enregistré le départ d’une personne · <target/>",
+    "people_departure_undone": "a annulé un départ · <target/>",
     "people_manager_changed": "a modifié le supérieur hiérarchique d’une personne · <target/>",
     "scope_entry_added": "a ajouté une entrée au périmètre · <target/>",
     "scope_entry_revised": "a modifié une entrée du périmètre · <target/>",
@@ -2023,7 +2026,9 @@
     "audit_request_answered": "Votre demande d’audit {{title}} a reçu une réponse",
     "audit_request_returned": "Un auditeur a renvoyé la réponse à {{title}}",
     "audit_request_message": "Nouveau message sur la demande d’audit {{title}}",
-    "audit_completed": "L’auditeur a terminé l’audit {{title}}"
+    "audit_completed": "L’auditeur a terminé l’audit {{title}}",
+    "trust_center_proof_expiring": "{{title}} est valable jusqu’au {{date}}. Ensuite, votre Trust Center n’affiche que le nom du référentiel, sans « Conformité déclarée ».",
+    "trust_center_proof_expired": "{{title}} était valable jusqu’au {{date}}. Votre Trust Center n’affiche plus que le nom du référentiel, sans « Conformité déclarée »."
   },
   "mention": {
     "control": "{{author}} vous a mentionné dans un commentaire sur la mesure {{title}}.",

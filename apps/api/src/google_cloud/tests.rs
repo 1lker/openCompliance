@@ -3921,6 +3921,25 @@ mod routes {
             assert_eq!(test["partialReasons"], json!([]), "{test}");
         }
 
+        // A project the walk listed and no run has read is named, so no pass speaks for it.
+        sqlx::query(
+            "UPDATE google_cloud_runs SET listed_projects = listed_projects || $2::text
+             WHERE workspace_id = $1",
+        )
+        .bind(&workspace)
+        .bind(NEW_PROJECT)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let connection = shown(&state, &config, &operator).await;
+        let projects = connection["projects"].as_array().unwrap();
+        assert_eq!(projects.len(), 2, "{connection}");
+        for project in projects {
+            let tests = project["tests"].as_array().unwrap();
+            assert_eq!(tests.is_empty(), project["projectId"] == NEW_PROJECT);
+            assert!(tests.iter().all(|test| test["lapsed"] == false));
+        }
+
         // The next walk could not list every folder and found a project it cannot read.
         let summary = run::collect_and_record(
             &pool,

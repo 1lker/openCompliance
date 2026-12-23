@@ -803,7 +803,9 @@
     "auditRequestAnswered": "Denetim isteği yanıtlandı",
     "auditRequestReturned": "Denetim yanıtı geri gönderildi",
     "auditRequestMessage": "Denetim isteği mesajı",
-    "auditCompleted": "Denetim tamamlandı"
+    "auditCompleted": "Denetim tamamlandı",
+    "trustCenterProofExpiring": "Trust Center dayanağının süresi doluyor",
+    "trustCenterProofExpired": "Trust Center dayanağının süresi doldu"
   },
   "inbox": {
     "accessEnded": "Bu kayda artık erişimin yok",
@@ -1578,6 +1580,7 @@
     "people_person_added": "kişi ekledi · <target/>",
     "people_person_corrected": "kişinin bilgilerini düzeltti · <target/>",
     "people_person_left": "kişiyi ayrıldı olarak işaretledi · <target/>",
+    "people_departure_undone": "ayrılışı geri aldı · <target/>",
     "people_manager_changed": "kişinin yöneticisini değiştirdi · <target/>",
     "scope_entry_added": "kapsam kaydı ekledi · <target/>",
     "scope_entry_revised": "kapsam kaydını değiştirdi · <target/>",
@@ -1981,7 +1984,9 @@
     "audit_request_answered": "Denetim isteğiniz yanıtlandı: {{title}}",
     "audit_request_returned": "Denetçi yanıtı geri gönderdi: {{title}}",
     "audit_request_message": "Denetim isteğinde yeni mesaj var: {{title}}",
-    "audit_completed": "Denetçi denetimi tamamladı: {{title}}"
+    "audit_completed": "Denetçi denetimi tamamladı: {{title}}",
+    "trust_center_proof_expiring": "{{title}} için geçerlilik sonu {{date}}. O günden sonra Trust Center’ınız çerçevenin yalnızca adını gösterir, “Uyum beyan edildi” yazmaz.",
+    "trust_center_proof_expired": "{{title}} için geçerlilik sonu {{date}} idi. Trust Center’ınız artık çerçevenin yalnızca adını gösteriyor, “Uyum beyan edildi” yazmıyor."
   },
   "mention": {
     "control": "{{author}} şu kontrol ile ilgili bir yorumda sizden bahsetti: {{title}}.",
