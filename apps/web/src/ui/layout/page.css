@@ -797,10 +797,6 @@
     align-items: center;
     column-gap: var(--spacing-2);
   }
-
-  .oc-page-type-connection .oc-region-tools > .oc-region-actions > .oc-actions > .oc-action-link:first-child {
-    margin-inline: calc(-1 * var(--spacing-3));
-  }
 }
 
 /*

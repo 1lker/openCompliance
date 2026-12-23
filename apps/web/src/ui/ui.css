@@ -1385,7 +1385,14 @@ form:has(.oc-selection-footer) input[type="checkbox"] {
   justify-content: flex-start;
   text-align: start;
   white-space: normal;
+  --_astryx-text-overflow-wrap: anywhere;
+  overflow-wrap: anywhere;
   padding-block: var(--spacing-2);
+}
+
+/* A word wider than its column has to show as overflow, or `RegisterTable` never learns that it should stack. */
+.oc-register-table[data-oc-whole-words="true"] .oc-row-trigger > span > span {
+  overflow: visible;
 }
 
 .oc-row-trigger:is(:hover, :active, [data-astryx-press="on"]) {
@@ -2154,12 +2161,17 @@ a:has(.oc-break-at-separators) {
   }
 
   /* On its own line an action without a fill starts with its words under the title, not with its padding. */
-  .oc-region-tools:has(> .oc-region-actions > .oc-actions > button[data-variant="ghost"]:first-child) {
+  .oc-region-tools:has(> .oc-region-actions > .oc-actions > :is(button[data-variant="ghost"], .oc-action-link):first-child) {
     margin-inline-start: calc(-1 * var(--spacing-3));
   }
 
   .oc-region-actions > .oc-actions > button[data-variant="ghost"]:first-child {
     text-align: start;
+  }
+
+  /* A help button stays beside a title that wraps. */
+  .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions > .oc-help-trigger:only-child) {
+    flex-wrap: nowrap;
   }
 
   .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)) > .oc-region-heading > .oc-region-title {
