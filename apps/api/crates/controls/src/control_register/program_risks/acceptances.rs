@@ -213,7 +213,7 @@ pub struct RiskAcceptance {
     /// Up to 2,000 characters.
     pub(super) reason: String,
     /// UTC date on which the acceptance is reviewed; past it, the risk returns to the queue.
-    review_on: NaiveDate,
+    pub(super) review_on: NaiveDate,
     proposed_at: DateTime<Utc>,
     proposed_by_member_id: String,
     proposed_by: PersonRef,

@@ -137,12 +137,26 @@ fn treatment(treatment: Option<&RiskTreatment>) -> &'static str {
     treatment.map_or("Not decided", |plan| strategy(plan.strategy))
 }
 
+/// The next review the snapshot holds. One frozen before risks had their own review dates holds
+/// only that of an approved acceptance.
+fn next_review(risk: &FrozenRiskEntry) -> Option<NaiveDate> {
+    risk.next_review_on.or_else(|| {
+        risk.acceptance.as_ref().and_then(|acceptance| {
+            matches!(
+                acceptance.state,
+                RiskAcceptanceState::Approved | RiskAcceptanceState::ReviewDue
+            )
+            .then_some(acceptance.review_on)
+        })
+    })
+}
+
 fn review_overdue(risk: &FrozenRiskEntry, captured_on: NaiveDate) -> bool {
-    risk.next_review_on.is_some_and(|date| date < captured_on)
+    next_review(risk).is_some_and(|date| date < captured_on)
 }
 
 fn review(risk: &FrozenRiskEntry, captured_on: NaiveDate) -> String {
-    match risk.next_review_on {
+    match next_review(risk) {
         None => NO_REVIEW_DATE.to_owned(),
         Some(date) if review_overdue(risk, captured_on) => format!("{} (overdue)", day(date)),
         Some(date) => day(date),

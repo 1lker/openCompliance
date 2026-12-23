@@ -173,7 +173,7 @@ export default function RiskSnapshotDrawer({
                           <WrittenText>{risk.treatment.rationale}</WrittenText>
                         </MetadataListItem>
                       )}
-                      {risk.nextReviewOn && !risk.acceptance && (
+                      {risk.nextReviewOn && risk.acceptance?.state !== "approved" && risk.acceptance?.state !== "review_due" && (
                         <MetadataListItem label={t("nextReview")}>
                           <DateText value={risk.nextReviewOn} />
                         </MetadataListItem>
