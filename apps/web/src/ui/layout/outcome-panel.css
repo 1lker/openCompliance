@@ -241,9 +241,10 @@
     min-block-size: 2.75rem;
   }
 
+  /* The space is the label's own, so a name on two lines keeps the same distance to the note under it. */
   .oc-outcome-steps > li > .oc-outcome-step-label {
     margin-block: 0;
-    padding-block: 0;
+    padding-block: var(--spacing-3);
   }
 }
 
