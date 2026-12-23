@@ -1,6 +1,8 @@
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsFetching, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRouterState } from "@tanstack/react-router";
+import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
 import type { ConnectorProvider } from "../connectors/transport";
@@ -11,6 +13,7 @@ import { useActionToast } from "../ui/feedback";
 import { SettingRow, SettingRows, SettingsGroup } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { InlineTextSkeleton } from "../ui/states/PageSkeleton";
+import { testSelectionHeadingId } from "./links";
 import {
   saveConnectorTestSelection,
   saveTestSelection,
@@ -32,6 +35,15 @@ export function TestSelectionSettings({ access }: { access: WorkspaceAccess }) {
   const client = useQueryClient();
   const toast = useActionToast();
   const query = useQuery(testSelectionQuery(access));
+  // A connector's menu links here. The groups above grow while they load, so the heading is brought up again after them.
+  const isLinked = useRouterState({ select: (state) => state.location.hash === testSelectionHeadingId });
+  const isLoading = useIsFetching({ predicate: ({ state }) => state.status === "pending" }) > 0;
+  const isShown = useRef(false);
+  useEffect(() => {
+    if (!isLinked || isLoading || isShown.current) return;
+    isShown.current = true;
+    document.getElementById(testSelectionHeadingId)?.scrollIntoView();
+  }, [isLinked, isLoading]);
   useWorkspaceRead("testSelection", {
     failed: query.isError,
     hasResult: !!query.data,
@@ -60,7 +72,7 @@ export function TestSelectionSettings({ access }: { access: WorkspaceAccess }) {
   const pending = save.isPending ? save.variables : undefined;
 
   return (
-    <SettingsGroup title={t("testSelection.title")}>
+    <SettingsGroup title={t("testSelection.title")} headingId={testSelectionHeadingId}>
       <SettingRows aria-label={t("testSelection.title")}>
         <SettingRow
           keepValueWhole
