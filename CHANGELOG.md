@@ -11,6 +11,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   text together, and the files of a staged migration archive 256 MiB, or four times its compressed size when that is
   more. A larger file is refused. One workbook and one archive are read at a time; a request that waits
   longer than 5 seconds is told that the server is busy.
+- The CSV export of the record of processing activities writes every cell as text, as the other CSV exports do. Files
+  that were kept before stay as they are.
 - When a member account of an AWS Organization lists no IAM Identity Center instance in any Region, the three Identity
   Center tests can now read "Not applicable" for it instead of insufficient evidence. That needs another connected
   account of the same organization that read the organization's instance in full in the same run. It follows AWS's
