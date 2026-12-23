@@ -95,8 +95,11 @@ export function updateDeferredFormAuthFailure(
   kind: FormAuthErrorKind,
   deferred: FormAuthDeferred,
 ): boolean {
-  const entry = guardFor(kind);
-  if (!entry) return false;
+  if (kind === 401 && signedOutOnPurpose()) return false;
+  const entry = activeEntry((candidate) =>
+    candidate.isGuardingSave() && (kind === 403 || candidate.isGuardingSessionEnd()));
+  // The form that held the refusal may not be kept past its session, while another one that is open may.
+  if (!entry) return deferFormAuthFailure(kind, deferred);
   entry.defer(kind, deferred, { updateOnly: true });
   return true;
 }
@@ -134,12 +137,26 @@ export function stopUnlessDeferred(stop: () => void): void {
   if (!isFormAuthFailureDeferred()) stop();
 }
 
+const releaseListeners = new Set<() => void>();
+
+/** Calls back once a session that ended is settled: the same member is back, or what was kept is dropped. */
+export function onSessionEndReleased(listener: () => void): () => void {
+  releaseListeners.add(listener);
+  return () => { releaseListeners.delete(listener); };
+}
+
+function notifyReleased(): void {
+  for (const listener of [...releaseListeners]) listener();
+}
+
 /** Ends deferred sign-ins once a session check started after `sessionSeq` confirms the same member again. */
 export function releaseDeferredFormSignIns(sessionSeq: number): void {
   for (const entry of entries) entry.releaseSignIn(sessionSeq);
+  notifyReleased();
 }
 
 /** Drops deferred auth teardowns when the member explicitly signs out or replaces the session. */
 export function clearDeferredFormAuthFailures(): void {
   for (const entry of entries) entry.clearDeferred();
+  notifyReleased();
 }

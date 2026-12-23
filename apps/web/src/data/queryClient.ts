@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react";
 import { ApiError, isExampleReadOnlyError, isRecordLevelForbiddenError, isServerBusyError } from "../shared/apiError";
 import { sessionScopeKey } from "../shared/access";
 import { REVALIDATE_INTERVAL_MS } from "../shared/queryTiming";
-import { isSessionEndHeld } from "../ui/overlay/formAuthGuard";
+import { isSessionEndHeld, onSessionEndReleased } from "../ui/overlay/formAuthGuard";
 
 export { sessionScopeKey };
 
@@ -14,22 +14,6 @@ const TRANSIENT_STATUSES: ReadonlySet<number> = new Set([502, 503, 504]);
 export function isTransientFailure(error: unknown): boolean {
   return error instanceof TypeError || (error instanceof ApiError && TRANSIENT_STATUSES.has(error.status));
 }
-
-/**
- * Whether a read waits for the sign-in: the session ended while an open form held typed input, so the page is hidden
- * until the same member is back. A read that failed instead would let its screen take the form away.
- */
-export function isWaitingForSignIn(error: unknown): boolean {
-  return error instanceof ApiError && error.status === 401 && isSessionEndHeld();
-}
-
-/** The library's own delay before another try: a second, doubled each time, up to half a minute. */
-const FIRST_RETRY_DELAY_MS = 1_000;
-const MAX_RETRY_DELAY_MS = 30_000;
-
-/** A read that waits for the sign-in asks again as often as the session is read. */
-const retryDelay = (failureCount: number, error: unknown) =>
-  isWaitingForSignIn(error) ? REVALIDATE_INTERVAL_MS : Math.min(FIRST_RETRY_DELAY_MS * 2 ** failureCount, MAX_RETRY_DELAY_MS);
 
 /**
  * Whether a write that failed may still have been saved: its answer never arrived (a network failure, a time limit, a
@@ -49,19 +33,62 @@ export function isOutcomeStillUnknown(error: unknown, before: boolean): boolean 
   return before && error instanceof ApiError && (error.status >= 500 || error.status === 429);
 }
 
+const isSessionEnd = (error: unknown): error is ApiError => error instanceof ApiError && error.status === 401;
+
+/** Resolves once a form that was kept for the sign-in is released, or after the session's own interval at the latest. */
+function sessionAnswered(signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const settle = (finish: () => void) => {
+      window.clearTimeout(timer);
+      stopWaiting();
+      signal.removeEventListener("abort", abort);
+      finish();
+    };
+    const abort = () => settle(() => reject(signal.reason));
+    const timer = window.setTimeout(() => settle(resolve), REVALIDATE_INTERVAL_MS);
+    const stopWaiting = onSessionEndReleased(() => settle(resolve));
+    signal.addEventListener("abort", abort);
+    if (signal.aborted) abort();
+  });
+}
+
+/**
+ * Its reads wait, instead of failing, while the session has ended and an open form with typed input is kept for the
+ * sign-in: a screen that shows its refusal takes the form away. Each is read again as soon as the member is back.
+ */
+class WorkspaceQueryClient extends QueryClient {
+  /** Tells the session that a waiting read found it ended. */
+  onSessionEnd: ((error: ApiError) => void) | undefined;
+
+  override defaultQueryOptions: QueryClient["defaultQueryOptions"] = (options) => {
+    const defaulted = super.defaultQueryOptions(options);
+    const { queryFn } = defaulted;
+    if (options._defaulted || typeof queryFn !== "function") return defaulted;
+    return {
+      ...defaulted,
+      queryFn: async (context) => {
+        for (;;) {
+          try {
+            return await queryFn(context);
+          } catch (error) {
+            if (!isSessionEnd(error) || !isSessionEndHeld()) throw error;
+            if (context.meta?.shellBackground !== true) this.onSessionEnd?.(error);
+            await sessionAnswered(context.signal);
+          }
+        }
+      },
+    };
+  };
+}
+
 /**
  * The workspace's one QueryClient. A read that failed on the way (a network error, or 502, 503 or 504) is read
  * once more, after the library's default delay; any other failure, a 4xx or a 500, shows the screen's failure
- * banner at once, and its Retry reads again (DESIGN.md 4.5). A 401 waits while a form is kept for the sign-in. Writes are never repeated on their own.
+ * banner at once, and its Retry reads again (DESIGN.md 4.5). Writes are never repeated on their own.
  */
 export function createWorkspaceQueryClient() {
-  return new QueryClient({
-    defaultOptions: {
-      queries: {
-        retry: (failureCount, error) => isWaitingForSignIn(error) || (failureCount < 1 && isTransientFailure(error)),
-        retryDelay,
-      },
-    },
+  return new WorkspaceQueryClient({
+    defaultOptions: { queries: { retry: (failureCount, error) => failureCount < 1 && isTransientFailure(error) } },
   });
 }
 
@@ -94,10 +121,9 @@ export function useQuerySessionScope(sessionKey: string | undefined, onAccessCha
         onAccessChangeRef.current(error);
       }
     };
+    if (queryClient instanceof WorkspaceQueryClient) queryClient.onSessionEnd = expire;
     const stopQueries = queryClient.getQueryCache().subscribe((event) => {
-      // A read that waits for the sign-in only reports a failed try, and the session still has to learn of it.
-      if (event.type === "updated" && (event.action.type === "error"
-        || (event.action.type === "failed" && isWaitingForSignIn(event.action.error)))) {
+      if (event.type === "updated" && event.action.type === "error") {
         const isBackgroundOnly = event.query.observers.length > 0
           ? event.query.observers.every((observer) => observer.options.meta?.shellBackground === true)
           : event.query.meta?.shellBackground === true;
@@ -109,6 +135,7 @@ export function useQuerySessionScope(sessionKey: string | undefined, onAccessCha
       if (event.type === "updated" && event.action.type === "error") expire(event.action.error);
     });
     return () => {
+      if (queryClient instanceof WorkspaceQueryClient) queryClient.onSessionEnd = undefined;
       stopQueries();
       stopMutations();
     };

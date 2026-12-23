@@ -19,12 +19,16 @@ export function requestOpenFormClose(): boolean {
 }
 
 let isLeavingSite = false;
+/** After this long the page did not leave after all (the member stopped it, or it failed), and its text is guarded again. */
+const LEAVING_TIMEOUT_MS = 10_000;
 
 /** Leaves for a provider's page as the result of a save: what the open form holds was sent, so nothing asks about it. */
 export function leaveSite(go: () => void): void {
   isLeavingSite = true;
+  const stay = () => { isLeavingSite = false; };
   // The browser can bring this page back as it was, with the form still open.
-  window.addEventListener("pageshow", () => { isLeavingSite = false; }, { once: true });
+  window.addEventListener("pageshow", stay, { once: true });
+  window.setTimeout(stay, LEAVING_TIMEOUT_MS);
   go();
 }
 
