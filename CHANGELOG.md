@@ -62,7 +62,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   of an Azure network security group. A
   Cloudflare zone listed without a status is now checked like any other active zone.
 - More connector tests say "The source didn't state enough to decide" where the source answered without the needed
-  detail: GitHub, Google Workspace, Okta, Render, Supabase, MongoDB Atlas, Vercel, Snowflake, PagerDuty, Netlify,
+  detail: GitHub, Google Workspace, Okta, Render, MongoDB Atlas, Vercel, Snowflake, PagerDuty, Netlify,
   JumpCloud, Jira, Linear, Bitbucket, 1Password, KnowBe4, DigitalOcean, Doppler, Anthropic and the people joins.
   Earlier results keep their recorded reason.
 - More connector tests read insufficient evidence, or judge the item, when the source leaves out a fact: the admin

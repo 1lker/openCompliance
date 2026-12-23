@@ -1419,7 +1419,7 @@ fn evaluate_org_admins_mfa(workspace: &str, inputs: &Inputs) -> CheckResult {
         .count();
 
     if inputs.members_error.is_none() && (members.is_empty() || admins.is_empty()) {
-        coverage = coverage.and(false, CoverageReason::NotStated);
+        coverage = coverage.and(false, CoverageReason::SourceUnavailable);
         base_facts.push(observation(
             inputs,
             "gap-no-admins",
@@ -1433,7 +1433,7 @@ fn evaluate_org_admins_mfa(workspace: &str, inputs: &Inputs) -> CheckResult {
         ));
     }
     if missing_roles_count > 0 {
-        coverage = coverage.and(!admins.is_empty(), CoverageReason::NotStated);
+        coverage = coverage.and(!admins.is_empty(), CoverageReason::SourceUnavailable);
         base_facts.push(observation(
             inputs,
             "gap-missing-roles",
@@ -1447,7 +1447,7 @@ fn evaluate_org_admins_mfa(workspace: &str, inputs: &Inputs) -> CheckResult {
     if unknown_mfa_count > 0 {
         coverage = coverage.and(
             passed_count > 0 || failed_count > 0,
-            CoverageReason::NotStated,
+            CoverageReason::SourceUnavailable,
         );
     }
     let evaluated = if failed_count > 0 {
@@ -1539,7 +1539,7 @@ fn evaluate_org_members_mfa(workspace: &str, inputs: &Inputs) -> CheckResult {
         ));
     }
     if inputs.members_error.is_none() && members.is_empty() {
-        coverage = coverage.and(false, CoverageReason::NotStated);
+        coverage = coverage.and(false, CoverageReason::SourceUnavailable);
         base_facts.push(observation(
             inputs,
             "gap-empty-members",
@@ -1572,7 +1572,7 @@ fn evaluate_org_members_mfa(workspace: &str, inputs: &Inputs) -> CheckResult {
     if unknown_count > 0 {
         coverage = coverage.and(
             passed_count > 0 || failed_count > 0,
-            CoverageReason::NotStated,
+            CoverageReason::SourceUnavailable,
         );
     }
     let evaluated = if failed_count > 0 {
@@ -1934,7 +1934,7 @@ fn evaluate_org_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult
     if members.is_empty() {
         return leaver_not_judged(
             inputs,
-            Coverage::interrupted(false, CoverageReason::NotStated),
+            Coverage::interrupted(false, CoverageReason::SourceUnavailable),
             observation(
                 inputs,
                 "gap-empty-members",
@@ -2094,7 +2094,10 @@ fn evaluate_org_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult
         coverage = coverage.and(true, CoverageReason::SettingNotSet);
     }
     if total > 0 && email_less_count > 0 {
-        coverage = coverage.and(!members_by_email.is_empty(), CoverageReason::NotStated);
+        coverage = coverage.and(
+            !members_by_email.is_empty(),
+            CoverageReason::SourceUnavailable,
+        );
     }
     let source = recorded.roster.source_label(recorded.provider);
     let summary_detail = if conflicts == 0 {
@@ -2536,7 +2539,7 @@ fn evaluate_network_restrictions(workspace: &str, inputs: &Inputs) -> CheckResul
                 Some(entitlement) if entitlement.eq_ignore_ascii_case("allowed") => {}
                 other => {
                     return ProjectVerdict::Insufficient(
-                        CoverageReason::NotStated,
+                        CoverageReason::SourceUnavailable,
                         format!(
                             "Unexpected network restrictions entitlement ({}).",
                             other.unwrap_or("missing")
@@ -2560,7 +2563,7 @@ fn evaluate_network_restrictions(workspace: &str, inputs: &Inputs) -> CheckResul
             }
             if !nr.has_config {
                 return ProjectVerdict::Insufficient(
-                    CoverageReason::NotStated,
+                    CoverageReason::SourceUnavailable,
                     "Network restrictions reported applied without a config object.".to_owned(),
                 );
             }
@@ -2635,7 +2638,7 @@ fn evaluate_ssl_enforcement(workspace: &str, inputs: &Inputs) -> CheckResult {
                         .to_owned(),
                 ),
                 _ => ProjectVerdict::Insufficient(
-                    CoverageReason::NotStated,
+                    CoverageReason::SourceUnavailable,
                     "SSL enforcement response lacked required configuration fields.".to_owned(),
                 ),
             }
@@ -2736,7 +2739,7 @@ fn plan_gate_result(
             collection(
                 rule,
                 inputs,
-                Coverage::interrupted(false, CoverageReason::NotStated),
+                Coverage::interrupted(false, CoverageReason::SourceUnavailable),
             ),
             ContractOutcome::InsufficientEvidence,
             vec![observation(
@@ -2869,7 +2872,7 @@ fn evaluate_database_backups(workspace: &str, inputs: &Inputs) -> CheckResult {
                     }
                 }
                 None => ProjectVerdict::Insufficient(
-                    CoverageReason::NotStated,
+                    CoverageReason::SourceUnavailable,
                     "Database backups response lacked pitr_enabled.".to_owned(),
                 ),
             }
@@ -3081,7 +3084,7 @@ fn org_plan_unverified(inputs: &Inputs) -> (CoverageReason, String) {
             error_detail(ORGANIZATION_ADMIN_READ, err, "organization plan"),
         ),
         None => (
-            CoverageReason::NotStated,
+            CoverageReason::SourceUnavailable,
             "Organization plan could not be determined.".to_owned(),
         ),
     }
@@ -3142,7 +3145,7 @@ fn classify_advisor_lint(
                 }
             }
             None => AdvisorLintDisposition::Unverified(
-                CoverageReason::NotStated,
+                CoverageReason::SourceUnavailable,
                 "Database backups did not report pitr_enabled.".to_owned(),
             ),
         };
@@ -3175,7 +3178,7 @@ fn classify_advisor_lint(
                 }
             }
             _ => AdvisorLintDisposition::Unverified(
-                CoverageReason::NotStated,
+                CoverageReason::SourceUnavailable,
                 "Network restrictions entitlement could not be determined.".to_owned(),
             ),
         };
@@ -3535,7 +3538,7 @@ fn evaluate_storage_buckets(workspace: &str, inputs: &Inputs) -> CheckResult {
         if missing_flag {
             unread_projects.push((
                 project.ref_id.clone(),
-                CoverageReason::NotStated,
+                CoverageReason::SourceUnavailable,
                 format!(
                     "Project {} had a bucket with a missing public flag or invalid name.",
                     project_label(project)
@@ -3728,7 +3731,7 @@ fn evaluate_database_pitr(workspace: &str, inputs: &Inputs) -> CheckResult {
                         .to_owned(),
                 ),
                 None => ProjectVerdict::Insufficient(
-                    CoverageReason::NotStated,
+                    CoverageReason::SourceUnavailable,
                     "Database backups response lacked pitr_enabled.".to_owned(),
                 ),
             }
@@ -3809,7 +3812,7 @@ fn evaluate_auth_mfa(workspace: &str, inputs: &Inputs, legacy: bool) -> CheckRes
             }
             if !enabled_factors.is_empty() && !legacy && auth.mfa_max_enrolled_factors.is_none() {
                 return ProjectVerdict::Insufficient(
-                    CoverageReason::NotStated,
+                    CoverageReason::SourceUnavailable,
                     "The MFA enrollment limit was missing or null.".to_owned(),
                 );
             }
@@ -3834,7 +3837,7 @@ fn evaluate_auth_mfa(workspace: &str, inputs: &Inputs, legacy: bool) -> CheckRes
                 )
             } else {
                 ProjectVerdict::Insufficient(
-                    CoverageReason::NotStated,
+                    CoverageReason::SourceUnavailable,
                     "Auth configuration response had null or missing MFA enrollment/verification flags so MFA status could not be determined."
                         .to_owned(),
                 )
@@ -3881,11 +3884,7 @@ fn evaluate_auth_setting(
                 Some((true, _)) => ProjectVerdict::Passed(format!("{}.", rule.title)),
                 Some((false, reported)) => ProjectVerdict::Failed(reported),
                 None => ProjectVerdict::Insufficient(
-                    if snapshot.is_some_and(|s| s.auth_config.is_some()) {
-                        CoverageReason::NotStated
-                    } else {
-                        CoverageReason::SourceUnavailable
-                    },
+                    CoverageReason::SourceUnavailable,
                     "The required Auth setting was missing or null.".to_owned(),
                 ),
             }
