@@ -33,9 +33,10 @@ use crate::{
     control_register::{PAGE_SIZE, date_overdue},
     errors::{self, conflict, invalid, not_found},
     limits::{TEXT_MAX, TITLE_MAX},
+    notices::{self, Change},
     people::{self, NamesPeople, PersonRef, person_json},
     remediation_tasks::Severity,
-    route_guard::{Admits, Internal},
+    route_guard::{Admits, Internal, MANAGE_PROGRAM},
     valid_id,
     validation::{optional_text, positive_id, text},
 };
@@ -2124,12 +2125,13 @@ pub async fn create_action(
             &digest,
         )
         .await?;
-        sqlx::query(
+        let action_id: i64 = sqlx::query_scalar(
             "INSERT INTO management_review_actions (
                  workspace_id, review_id, created_in_revision, title, description,
                  owner_member_id, due_on, status, created_by_member_id, request_id, request_digest
              )
-             VALUES ($1, $2, $3, $4, $5, $6, $7, 'open', $8, $9, $10)",
+             VALUES ($1, $2, $3, $4, $5, $6, $7, 'open', $8, $9, $10)
+             RETURNING id",
         )
         .bind(&member.workspace_id)
         .bind(review_id)
@@ -2141,9 +2143,24 @@ pub async fn create_action(
         .bind(&member.member_id)
         .bind(&binding.request_id)
         .bind(digest.as_slice())
-        .execute(&mut *tx)
+        .fetch_one(&mut *tx)
         .await
         .map_err(errors::database_input)?;
+        notices::became_owner(
+            &mut tx,
+            Change {
+                workspace: &member.workspace_id,
+                actor: Some(&member.member_id),
+                kind: "management_review_action",
+                id: &action_id.to_string(),
+                title: &title,
+                link: &format!("/audits/internal?review={review_id}&tab=decisions"),
+            },
+            &input.owner_member_id,
+            MANAGE_PROGRAM,
+        )
+        .await
+        .map_err(errors::database_unavailable)?;
         StatusCode::CREATED
     };
 

@@ -119,6 +119,8 @@ pub(super) async fn still_open(
             None => Ok(MANAGE_PROGRAM.admits(member)),
         },
         "assigned-policies" => Ok(true),
+        // Internal audits and management reviews; an external auditor is never sent there.
+        "audits" if record == Some("internal") => Ok(MANAGE_PROGRAM.admits(member)),
         "audits" if record == Some("questionnaires") => Ok(MANAGE_PROGRAM.admits(member)),
         "audits" if record == Some("engagements") => match link.get("engagement") {
             Some(engagement) => engagement_open(connection, member, engagement).await,

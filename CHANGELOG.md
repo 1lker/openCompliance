@@ -309,7 +309,7 @@ anonymous access was never set. Nothing in your systems changed; the new result 
   action leaves its owner's queue once they report it completed, because only someone else may verify it.
 - A message on an audit request that is sent twice, for example after a lost connection, is stored once.
 - A member is told when they become the owner of a control, a risk, a vendor, a vulnerability or an incident they can
-  open, and when an incident's follow-up or a corrective action is given to them.
+  open, and when an incident's follow-up, a corrective action or an action of a management review is given to them.
 - A check that could not be decided is no longer announced as failed: it has a notice of its own, which says that
   the evidence was insufficient and opens those checks. Program managers are told when the lead auditor completes
   an audit. Upgrade applies migration `0596_audit_completed_notice`.
