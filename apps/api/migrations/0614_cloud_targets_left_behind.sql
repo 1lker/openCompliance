@@ -32,7 +32,8 @@ BEGIN
 END
 $$;
 
--- The targets `back` are read again: what was read since `read_from` counts, and nothing older.
+-- The targets `back` are read again: what was read since `read_from` counts, and nothing older. A run
+-- that began before a target left, and ends after it, says nothing about it.
 CREATE FUNCTION connector_targets_back(
     workspace text, provider_name text, back text[], read_from timestamptz
 ) RETURNS void LANGUAGE plpgsql AS $$
@@ -41,9 +42,10 @@ DECLARE
 BEGIN
     WITH returning_targets AS (
         UPDATE connector_repositories_left known
-        SET returned_at = GREATEST(known.left_at, read_from)
+        SET returned_at = read_from
         WHERE (known.workspace_id, known.provider) = (workspace, provider_name)
           AND known.repository_id = ANY(back) AND known.returned_at IS NULL
+          AND known.left_at <= read_from
         RETURNING known.repository_id
     )
     SELECT array_agg(repository_id) INTO changed FROM returning_targets;
@@ -55,8 +57,9 @@ BEGIN
 END
 $$;
 
--- Records everything a connector reads: a target with a result that is not among `targets` leaves, and
--- one of them that had left is back.
+-- Records everything a connector reads, as known at `read_from`: a target with a result that is not
+-- among `targets` leaves, and one of them that had left is back. One that was read or came back after
+-- `read_from` stays: a run that began before then does not know of it.
 CREATE FUNCTION note_connector_targets(
     workspace text, provider_name text, targets text[], read_from timestamptz
 ) RETURNS void LANGUAGE plpgsql AS $$
@@ -66,9 +69,16 @@ BEGIN
         RETURN;
     END IF;
     PERFORM connector_targets_gone(workspace, provider_name, ARRAY(
-        SELECT DISTINCT head.target_id FROM live_connector_heads head
+        SELECT head.target_id FROM live_connector_heads head
         WHERE (head.workspace_id, head.provider) = (workspace, provider_name)
           AND NOT head.target_id = ANY(targets) AND head.target_id NOT LIKE 'prowler:%'
+        GROUP BY head.target_id
+        HAVING max(head.checked_at) <= read_from
+           AND NOT EXISTS (
+               SELECT 1 FROM connector_repositories_left known
+               WHERE (known.workspace_id, known.provider, known.repository_id)
+                     = (workspace, provider_name, head.target_id)
+                 AND known.returned_at > read_from)
     ));
     PERFORM connector_targets_back(workspace, provider_name, targets, read_from);
 END

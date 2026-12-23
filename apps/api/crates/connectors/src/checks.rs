@@ -808,7 +808,7 @@ pub async fn note_targets(
 }
 
 /// Records that a run begun at `read_from` reads these targets, without a word on any other: one that
-/// had left is back.
+/// had left before then is back.
 pub async fn note_targets_read(
     connection: &mut PgConnection,
     workspace: &str,
@@ -839,7 +839,13 @@ pub async fn note_configured_targets(
     if open_compliance_core::installation_identity::is_paused_held(&mut tx).await? {
         return Ok(false);
     }
-    note_targets(&mut tx, workspace, provider, targets, Utc::now()).await?;
+    // The database's time, as every `left_at`: a run that began before is told from one that did not.
+    sqlx::query("SELECT note_connector_targets($1, $2, $3, statement_timestamp())")
+        .bind(workspace)
+        .bind(provider.as_str())
+        .bind(targets)
+        .execute(&mut *tx)
+        .await?;
     tx.commit().await?;
     Ok(true)
 }
