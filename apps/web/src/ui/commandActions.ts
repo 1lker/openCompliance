@@ -41,7 +41,7 @@ const PEEK_CONTROLS = [
   ".oc-result-actions :is(button, a[href])",
   ".oc-owner-field",
 ].join(", ");
-const PAGE_CONTROLS = ".oc-page-header :is(button, a[href])";
+const PAGE_CONTROLS = ".oc-page-header :is(button, a[href]), .oc-empty-state [data-create-action=\"true\"]";
 /** On a record's page, its result card and its owner join the header's buttons. */
 const RECORD_CONTROLS = `${PAGE_CONTROLS}, main .oc-result-actions :is(button, a[href]), main .oc-owner-field`;
 

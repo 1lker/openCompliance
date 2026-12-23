@@ -21,6 +21,7 @@ import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { starterRiskKeys, starterRisksQuery } from "./queries";
 import { adoptStarterRisks, type OfferedRisk } from "./transport";
+import { MissingNote, useMissingInput } from "../ui/forms/useMissingInput";
 
 /** How many of the controls the entry names are already in the register. */
 function controlsFact(entry: OfferedRisk): string {
@@ -112,6 +113,9 @@ export default function StarterRisksDrawer({ access, isOpen, onClose, onAccessCh
     adopt.mutate({ entryIds: selected, ownerMemberId: owner, libraryVersion: library.version });
   };
 
+  const { showMissing, missingStatus } = useMissingInput(
+    library && offered.length > 0 && selected.length === 0 ? ["risks", t("risks.selectOne")] : null, isOpen);
+
   const content = !library ? (
     libraryRead.isError ? (
       <PageFailure kind="load" title={t("risks.commonFailed")} onRetry={() => void libraryRead.refetch()} />
@@ -139,6 +143,7 @@ export default function StarterRisksDrawer({ access, isOpen, onClose, onAccessCh
         <Button label={t("risks.clear")} variant="ghost" isDisabled={busy || selected.length === 0}
           onClick={() => { setSelected([]); changed(); }} />
       </InlineRow>
+      <MissingNote status={missingStatus("risks")} />
       {adoptedCount > 0 && (
         <Text color="secondary">
           {t("risks.commonInRegister", { count: adoptedCount, value: formatInlineCount(adoptedCount) })}
@@ -188,7 +193,7 @@ export default function StarterRisksDrawer({ access, isOpen, onClose, onAccessCh
       submitLabel={selected.length > 0 ? t("risks.addCount", { count: selected.length, value: formatInlineCount(selected.length) }) : t("risks.addRisks")}
       cancelLabel={offered.length === 0 && library ? t("risks.close") : t("risks.cancel")}
       isSubmitting={busy} isSubmitDisabled={!library}
-      disabledReason={library && offered.length > 0 && selected.length === 0 ? t("risks.selectOne") : undefined}
+      onMissing={showMissing}
       error={error || undefined}>
       {content}
     </FormDrawer>

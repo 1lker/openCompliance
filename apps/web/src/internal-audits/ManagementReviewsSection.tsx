@@ -42,7 +42,7 @@ import { reviewDateFact } from "./rowFacts";
 import { ReviewStatusText } from "./StatusBadges";
 import { listManagementReviews } from "./transport";
 import type { ManagementReview, ManagementReviewStatus } from "./types";
-import { Pager } from "../ui/states";
+import { EmptyState as OcEmptyState, Pager } from "../ui/states";
 
 const STATUS_OPTIONS = (Object.keys(REVIEW_STATUS_LABELS) as ManagementReviewStatus[]).map((value) => ({
   value,
@@ -410,14 +410,13 @@ export default function ManagementReviewsSection({
                 }
               />
             ) : list.loaded ? (
-              <EmptyState
-                headingLevel={2}
-                title={operator ? t("noManagementReviewsRecorded") : t("noManagementReviewsShared")}
-                description={operator
+              <OcEmptyState variant="first-use" keepsFilters headingLevel={2}
+                hint={operator
                   ? t("recordAManagementReviewWithAttendeesRequiredReview")
                   : t("managementReviewsSelectedInYourAuditEngagementsAppear")}
-                actions={operator ? <Button label={t("newManagementReview")} variant="secondary" onClick={onCreateReview} /> : undefined}
-              />
+                action={operator ? <Button data-create-action="true" label={t("newManagementReview")} variant="secondary" onClick={onCreateReview} /> : undefined}>
+                {operator ? t("noManagementReviewsRecorded") : t("noManagementReviewsShared")}
+              </OcEmptyState>
             ) : null}
           </>
         )}

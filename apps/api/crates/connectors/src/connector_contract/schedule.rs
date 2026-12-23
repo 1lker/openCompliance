@@ -205,6 +205,24 @@ pub fn hours_after_run() -> String {
     )
 }
 
+/// SQL for whether a schedule that is still due may be claimed again, for the connectors in
+/// [`DUE_UNTIL_RECORDED`]: at once when its last run ended, and [`UNRECORDED_RETRY_HOURS`] after the
+/// lease of a run that ran out without recording anything. `lease` names the column.
+pub fn may_claim(lease: &str) -> String {
+    format!(
+        "({lease} IS NULL
+          OR {lease} <= statement_timestamp() - make_interval(hours => {UNRECORDED_RETRY_HOURS}))"
+    )
+}
+
+/// The schedules that stay due until a run is recorded, and their lease columns.
+const DUE_UNTIL_RECORDED: [(&str, &str); 4] = [
+    ("github_check_schedules", "lease_expires_at"),
+    ("google_workspace_schedules", "lease_expires_at"),
+    ("email_domain_schedules", "lease_expires_at"),
+    ("gitlab_connections", "lease_until"),
+];
+
 /// Calls [`resume_interrupted`] for as long as the server runs.
 pub async fn run_resume(pool: sqlx::PgPool) {
     let started_at = Utc::now();
@@ -234,7 +252,7 @@ pub async fn resume_interrupted(
 ) -> Result<u64, sqlx::Error> {
     // Most connectors' schedules hold both columns, in a schedule table or beside the connection.
     // Google Cloud, Azure and Entra keep the lease with each run and resume it in their own task;
-    // GitHub, Google Workspace and the email domains move the due time only when a run ends.
+    // [`DUE_UNTIL_RECORDED`] follows below.
     let scheduled: Vec<String> = sqlx::query_scalar(
         "SELECT quote_ident(table_name) FROM information_schema.columns
          WHERE table_schema = current_schema() AND column_name IN ('lease_until', 'next_due_at')
@@ -254,6 +272,18 @@ pub async fn resume_interrupted(
         .bind(started_at)
         .bind(f64::from(LEASE_SECONDS))
         .bind(UNRECORDED_RETRY_HOURS)
+        .execute(pool)
+        .await?
+        .rows_affected();
+    }
+    // A run that was cut off by the last stop recorded nothing either, but need not wait an hour.
+    for (table, lease) in DUE_UNTIL_RECORDED {
+        resumed += sqlx::query(sqlx::AssertSqlSafe(format!(
+            "UPDATE {table} SET {lease} = NULL
+             WHERE {lease} <= LEAST(statement_timestamp(), $1 + make_interval(secs => $2))"
+        )))
+        .bind(started_at)
+        .bind(f64::from(LEASE_SECONDS))
         .execute(pool)
         .await?
         .rows_affected();

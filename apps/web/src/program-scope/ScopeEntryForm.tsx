@@ -104,9 +104,6 @@ export default function ScopeEntryForm({ editing, busy, error, save, close }: {
     if (!busy && input && dayValid) save(input, editing ? undefined : inScopeFrom);
   }
 
-  const isComplete = trimProgramText(name) !== "" && trimProgramText(description) !== "";
-  const missing = !kind ? t("scope.chooseType") : !isComplete ? t("scope.enterBoth") : !input ? t("scope.shorten")
-    : !dayValid ? t("scope.chooseFirstDay") : "";
   const isDirty = kind !== editing?.kind || name !== (editing?.name ?? "") || description !== (editing?.description ?? "")
     || (editing === undefined && inScopeFrom !== today);
   return (
@@ -123,7 +120,6 @@ export default function ScopeEntryForm({ editing, busy, error, save, close }: {
       submitLabel={editing ? t("scope.saveRevision") : t("scope.saveEntry")}
       isSubmitting={busy}
       isDirty={isDirty}
-      disabledReason={missing || undefined}
       error={error || undefined}
     >
       <ScopeEntryFields

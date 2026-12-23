@@ -40,6 +40,7 @@ import { NotSetUp } from "../ui/NotSetUp";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { reachesSection } from "../workspace-session/capabilities";
+import { useMissingInput, type MissingStatus } from "../ui/forms/useMissingInput";
 
 const STORAGE_UNAVAILABLE = "document_storage_unavailable";
 
@@ -87,6 +88,7 @@ export function DocumentVersionField({
   hasDocument = true,
   isLoading = false,
   isDisabled = false,
+  status,
   onLoadOlder,
 }: {
   versions: readonly DocumentVersion[] | undefined;
@@ -95,6 +97,7 @@ export function DocumentVersionField({
   hasDocument?: boolean;
   isLoading?: boolean;
   isDisabled?: boolean;
+  status?: MissingStatus;
   onLoadOlder?: () => void;
 }) {
   const { t } = useTranslation("controls-frameworks");
@@ -115,6 +118,7 @@ export function DocumentVersionField({
         options={(versions ?? []).map((item) => ({ value: String(item.version), label: documentVersionLabel(item) }))}
         renderOption={renderWrappedOption}
         renderValue={renderWrappedValue}
+        status={status}
         isDisabled={isDisabled || !versions || versions.length === 0}
       />
       {onLoadOlder && (
@@ -147,6 +151,8 @@ export function useDocumentVersionPicker(
   const canUpload = canUploadDocuments(access);
   const resolvedInitialMode: DocumentPickerMode = canUpload ? initialMode : "existing";
   const [mode, setMode] = useState<DocumentPickerMode>(resolvedInitialMode);
+  // The person picked the source themselves, so the first read no longer moves it.
+  const choseMode = useRef(false);
   const [search, setSearch] = useState("");
   const [documents, setDocuments] = useState<EvidenceDocument[]>();
   const [limits, setLimits] = useState<DocumentLimits | null>(null);
@@ -188,7 +194,7 @@ export function useDocumentVersionPicker(
   const { getRequestId, rotateRequestId } = useStableRequestId(uploadKey);
   const uploadedChoice = stored?.key === uploadKey ? stored.choice : null;
 
-  function readDocuments(term: string, before: string | null) {
+  function readDocuments(term: string, before: string | null, isFirst = false) {
     documentsRead.current?.abort();
     const controller = new AbortController();
     documentsRead.current = controller;
@@ -206,6 +212,8 @@ export function useDocumentVersionPicker(
           ? [...current, ...page.documents.filter((item) => !current.some(({ id }) => id === item.id))]
           : page.documents);
         setOlderDocuments(page.nextBefore);
+        // With no document to choose, the drawer opens on the way that works.
+        if (isFirst && !choseMode.current && canUpload && page.limits && page.documents.length === 0) setMode("upload");
       },
       (failure: unknown) => {
         if (controller.signal.aborted) return;
@@ -252,6 +260,7 @@ export function useDocumentVersionPicker(
   }
 
   useEffect(() => {
+    choseMode.current = false;
     if (isOpen) {
       setMode(resolvedInitialMode);
       return;
@@ -288,7 +297,7 @@ export function useDocumentVersionPicker(
     if (!isOpen) return;
     setDocuments(undefined);
     setOlderDocuments(null);
-    const controller = readDocuments("", null);
+    const controller = readDocuments("", null, true);
     return () => controller.abort();
   }, [isOpen]);
 
@@ -353,7 +362,7 @@ export function useDocumentVersionPicker(
 
   function retry() {
     if (!loadError) return;
-    if (loadError.kind === "documents") readDocuments(search, loadError.before);
+    if (loadError.kind === "documents") readDocuments(search, loadError.before, documents === undefined && !search);
     else readVersions(loadError.documentId, loadError.before);
   }
 
@@ -384,17 +393,22 @@ export function useDocumentVersionPicker(
 
   const waitingForVersions = Boolean(chosen) && loadingVersions && version === undefined;
 
-  const existingDisabledReason = !chosen
+  // What no choice in the fields can fix. Anything else that is missing shows under its field once the member submits.
+  const existingBlock = !chosen
     ? documents !== undefined && documents.length === 0 && !search.trim() && !loadError
       ? t("noDocumentsAreAvailableToChoose")
-      : t("chooseADocument")
+      : undefined
     : waitingForVersions
       ? t("loadingDocumentVersions")
-      : version === undefined
-        ? versions !== undefined && versions.length === 0
-          ? t("thisDocumentHasNoVersions")
-          : t("chooseAVersionText")
+      : version === undefined && versions !== undefined && versions.length === 0
+        ? t("thisDocumentHasNoVersions")
         : undefined;
+  const { showMissing, missingStatus } = useMissingInput(
+    mode === "upload" || existingBlock ? null
+      : !chosen ? ["document", t("chooseADocument")]
+        : version === undefined ? ["version", t("chooseAVersionText")] : null,
+    isOpen && mode,
+  );
 
   const fileProblem = file === null
     ? t("chooseAFileToUpload")
@@ -479,6 +493,7 @@ export function useDocumentVersionPicker(
     mode,
     setMode: (next: DocumentPickerMode) => {
       if (!canUpload && next === "upload") return;
+      choseMode.current = true;
       setMode(next);
       setUploadError(null);
     },
@@ -518,17 +533,17 @@ export function useDocumentVersionPicker(
     fileProblem: uploadSubmitted ? fileProblem : null,
     titleProblem: uploadSubmitted ? titleProblem : null,
     ownerProblem: uploadSubmitted ? ownerProblem : null,
-    uploadMissing: uploadSubmitted ? uploadMissing : null,
     uploading,
     uploadError,
     uploadedChoice,
     uploadAndSelect,
     onAccessChange,
     isDirty: isExistingDirty || isUploadDirty,
-    isSubmitDisabled: mode === "upload" ? storageSetUp !== true : !selectedChoice,
-    disabledReason: mode === "upload"
-      ? (storageSetUp === true && uploadSubmitted && uploadMissing ? uploadMissing : undefined)
-      : existingDisabledReason,
+    isSubmitDisabled: mode === "upload" ? storageSetUp !== true : existingBlock !== undefined,
+    disabledReason: mode === "upload" ? undefined : existingBlock,
+    /** For the drawer's `onMissing`: set while the member still has to choose the document or its version. */
+    showMissing,
+    missingStatus,
     selectedChoice,
   };
 }
@@ -540,13 +555,11 @@ export type DocumentVersionPickerState = ReturnType<typeof useDocumentVersionPic
  * `FormDrawer`, so picking or uploading never stacks a second drawer or detours to Evidence.
  * `children` are the caller's own fields, kept in the same stack below these.
  */
-export function DocumentVersionPickerFields({ picker, containerRef, isDisabled = false, documentProblem, children }: {
+export function DocumentVersionPickerFields({ picker, containerRef, isDisabled = false, children }: {
   picker: DocumentVersionPickerState;
   containerRef: RefObject<HTMLDivElement | null>;
   /** Locks every field, such as while the caller sends the chosen version. */
   isDisabled?: boolean;
-  /** Shown on the Document field after the caller's submit found no document chosen. */
-  documentProblem?: string | null;
   children?: ReactNode;
 }) {
   const { t } = useTranslation("controls-frameworks");
@@ -685,7 +698,7 @@ export function DocumentVersionPickerFields({ picker, containerRef, isDisabled =
             hasClear
             maxMenuItems={100}
             startIcon="search"
-            status={documentProblem ? { type: "error", message: documentProblem } : undefined}
+            status={picker.missingStatus("document")}
             emptySearchText={t("noDocumentsMatchText")}
             isDisabled={locked}
             renderItem={(item) => <TypeaheadItem item={item} />}
@@ -708,6 +721,7 @@ export function DocumentVersionPickerFields({ picker, containerRef, isDisabled =
             hasDocument={Boolean(picker.documentId)}
             isLoading={picker.loadingVersions}
             isDisabled={locked}
+            status={picker.missingStatus("version")}
             onLoadOlder={picker.documentId && picker.olderVersions ? picker.loadOlderVersions : undefined}
           />
         </>

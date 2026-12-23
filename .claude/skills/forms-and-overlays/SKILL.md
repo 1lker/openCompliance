@@ -42,7 +42,12 @@ Never import Astryx `Drawer`, `Dialog` or `AlertDialog` in a screen (lint). Neve
 
 - `OverlayFooterActions` builds it: `Cancel` (outlined secondary), any secondary (`Back`, `Save changes`), the primary
   last, named verb + object. Never `Submit`, never a ghost `Cancel` (lint).
-- `disabledReason` is a full sentence that says how to unblock ("Enter a title to add the risk."); from 640 px it
+- The primary stays on while a field is missing or wrong. Pressing it saves nothing and puts the message under the
+  first field that needs input: `useMissingInput` (`ui/forms/useMissingInput.tsx`) gives `showMissing` for the
+  overlay's `onMissing` and `missingStatus(field)` for the field's `status`; a picker without `status` gets a
+  `MissingNote` after it. A form that already marks its own fields after a press needs neither.
+- `disabledReason` is only for what no field in the form can fix (no permission, still loading, nothing changed, the
+  record changed meanwhile): a full sentence that says how to unblock ("Change a field to save."). From 640 px it
   sits at the start of the footer row, below 640 px above the buttons.
 - For two related text actions follow [links-and-actions.md](../../../docs/design/reference/links-and-actions.md) §4.4. Use `Actions sharePair` in peeks and
   `inlineFooterActions="share"` in form drawers. Check equal widths, long translations and keyboard order.

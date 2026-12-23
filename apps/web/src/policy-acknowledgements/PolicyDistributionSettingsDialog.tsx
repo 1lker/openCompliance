@@ -103,15 +103,9 @@ export default function PolicyDistributionSettingsDialog({
   const dueDays = parseOptionalInt(dueDaysText);
   const renewalMonths = parseOptionalInt(renewalText);
 
-  let disabledReason: string | undefined;
-  if (dueDays === "invalid") {
-    disabledReason = t("ack.invalidWindow");
-  } else if (renewalMonths === "invalid") {
-    disabledReason = t("ack.invalidInterval");
-  }
 
   async function handleSubmit() {
-    if (loading || submitting || disabledReason || dueDays === "invalid" || renewalMonths === "invalid") return;
+    if (loading || submitting || dueDays === "invalid" || renewalMonths === "invalid") return;
     const input = {
       dueDays,
       renewalIntervalMonths: renewalMonths,
@@ -165,7 +159,6 @@ export default function PolicyDistributionSettingsDialog({
       submitLabel={t("ack.saveSettings")}
       isSubmitting={submitting}
       isSubmitDisabled={loading}
-      disabledReason={disabledReason}
       error={error || undefined}
     >
       <Text color="secondary">

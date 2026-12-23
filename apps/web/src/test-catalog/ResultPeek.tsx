@@ -70,11 +70,10 @@ export function ResultPeek({ access, result, entry, check, lastComplete, setting
   // A test that ran, but whose last result is only kept: its source is gone, or was connected again or not read since.
   const lapsed = !check && result === "not_run" && scopes.length > 0 && entry !== undefined && entry.state !== "never_run"
     && testEntryResult(entry) === null;
-  const failedFirst = (scope: TestCatalogEntry["scopes"][number]) =>
-    scope.result === "failed" && !scope.lapsed && scope.checkId && !scope.exceptionUntil;
-  const primary = scopes.find((scope) => failedFirst(scope) && scope.result === result)
-    ?? scopes.find((scope) => (lapsed || scope.result === result) && scope.checkId)
-    ?? scopes.find((scope) => scope.result === result);
+  // The card speaks of a result that still counts, as the steps under it do, and first of a failure no exception covers.
+  const deciding = lapsed ? scopes : scopes.filter((scope) => !scope.lapsed && scope.result === result);
+  const primary = deciding.find((scope) => scope.checkId && !scope.exceptionUntil)
+    ?? deciding.find((scope) => scope.checkId) ?? deciding.find((scope) => scope.result === result);
   const failed = result === "failed";
   const gap = result === "insufficient_evidence";
   const checkId = check?.id ?? primary?.checkId;

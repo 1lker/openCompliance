@@ -69,6 +69,7 @@ import {
 } from "./transport";
 import { useAudiencePeoplePicker } from "./useAudiencePeoplePicker";
 import { saveBlob } from "../shared/download";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 type StatusFilter = "all" | PolicyRecipientState;
 
@@ -1583,6 +1584,8 @@ export default function PolicyAcknowledgements({
     overview && (overview.rounds.length > 0 || overview.legacyAssignmentsCount > 0),
   );
 
+  const { showMissing, missingStatus } = useMissingInput(addPersonIds.length === 0 ? ["people", t("ack.selectPeopleToAdd")]
+    : addDueDateRejected ? ["due", t("ack.optionalDueDate")] : null, addRecipientsOpen);
   return (
     <>
       <Region
@@ -1978,7 +1981,6 @@ export default function PolicyAcknowledgements({
             actionVariant="destructive"
             isOpen={excludeTarget !== null}
             isSubmitting={excludeBusy}
-            isSubmitDisabled={!excludeReason.trim()}
             error={excludeSubmitError || undefined}
             onClose={() => {
               if (!excludeBusy) {
@@ -2021,13 +2023,7 @@ export default function PolicyAcknowledgements({
             submitLabel={t("ack.addRecipients")}
             isSubmitting={addBusy}
             isSubmitDisabled={!addPeoplePicker.hasLoaded && addPeoplePicker.loading}
-            disabledReason={
-              addPersonIds.length === 0
-                ? t("ack.selectPeopleToAdd")
-                : addDueDateRejected
-                  ? t("ack.optionalDueDate")
-                  : undefined
-            }
+            onMissing={showMissing}
             error={addError || undefined}
           >
             <TightStack>
@@ -2046,7 +2042,7 @@ export default function PolicyAcknowledgements({
               )}
               <MultiSelector
                 triggerDisplay="labels"
-                label={t("ack.people")}
+                label={t("ack.people")} status={missingStatus("people")}
                 placeholder={!addPeoplePicker.hasLoaded && addPeoplePicker.loading ? t("ack.loadingPeople") : t("ack.selectPeople")}
                 options={addCandidateOptions}
                 value={addPersonIds}
@@ -2083,7 +2079,7 @@ export default function PolicyAcknowledgements({
               )}
             </TightStack>
             <DateField
-              label={t("ack.dueDateUtc")}
+              label={t("ack.dueDateUtc")} status={missingStatus("due")}
               isOptional
               labelTooltip={t("ack.dueWindowHint")}
               presentation="popover"
