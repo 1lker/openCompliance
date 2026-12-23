@@ -1020,14 +1020,12 @@ async fn leave_out(
     }
 }
 
-/// Marking a person as left on the People page answers for their account in the source too.
-pub(crate) async fn record_person_left(
+/// The account a person has in the chosen source of people, if they come from it.
+async fn person_account(
     connection: &mut PgConnection,
     workspace: &str,
     person_id: i64,
-    left_on: NaiveDate,
-    member_id: &str,
-) -> Result<(), AppError> {
+) -> Result<Option<(Provider, store::Account)>, AppError> {
     let external_ref: Option<String> = sqlx::query_scalar(
         "SELECT external_ref FROM policy_directory_people WHERE workspace_id = $1 AND id = $2",
     )
@@ -1040,29 +1038,67 @@ pub(crate) async fn record_person_left(
         .await
         .map_err(errors::database_unavailable)?
     else {
-        return Ok(());
+        return Ok(None);
     };
     let provider = source.provider();
     let Some(id) = external_ref
         .as_deref()
         .and_then(|reference| reference.strip_prefix(provider.as_str())?.strip_prefix(':'))
     else {
-        return Ok(());
+        return Ok(None);
     };
     let accounts = store::accounts(&mut *connection, workspace, provider)
         .await
         .map_err(errors::database_unavailable)?;
-    if let Some(account) = accounts
-        .iter()
-        .find(|account| account.account_id == id && account.standing().0 != Standing::Left)
+    Ok(accounts
+        .into_iter()
+        .find(|account| account.account_id == id)
+        .map(|account| (provider, account)))
+}
+
+/// Marking a person as left on the People page answers for their account in the source too.
+pub(crate) async fn record_person_left(
+    connection: &mut PgConnection,
+    workspace: &str,
+    person_id: i64,
+    left_on: NaiveDate,
+    member_id: &str,
+) -> Result<(), AppError> {
+    if let Some((provider, account)) = person_account(connection, workspace, person_id).await?
+        && account.standing().0 != Standing::Left
     {
         store::decide(
             connection,
             workspace,
             provider,
-            account,
+            &account,
             Decision::Left,
             Some(left_on),
+            member_id,
+        )
+        .await
+        .map_err(errors::database_input)?;
+    }
+    Ok(())
+}
+
+/// Undoing a departure on the People page answers that the person of the account works here.
+pub(crate) async fn record_person_stayed(
+    connection: &mut PgConnection,
+    workspace: &str,
+    person_id: i64,
+    member_id: &str,
+) -> Result<(), AppError> {
+    if let Some((provider, account)) = person_account(connection, workspace, person_id).await?
+        && account.standing().0 != Standing::Person
+    {
+        store::decide(
+            connection,
+            workspace,
+            provider,
+            &account,
+            Decision::Here,
+            None,
             member_id,
         )
         .await

@@ -170,6 +170,7 @@ const labels = new Map<string, () => string>([
   ["framework_deactivated", () => translate("events.framework_deactivated")],
   ["people_person_added", () => translate("events.people_person_added")],
   ["people_person_left", () => translate("events.people_person_left")],
+  ["people_departure_undone", () => translate("events.people_departure_undone")],
   ["people_manager_changed", () => translate("events.people_manager_changed")],
   ["access_review_started", () => translate("events.access_review_started")],
   ["access_review_signed_off", () => translate("events.access_review_signed_off")],

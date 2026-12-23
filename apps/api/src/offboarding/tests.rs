@@ -577,6 +577,457 @@ async fn participants_and_auditors_cannot_read_leavers_and_other_workspaces_read
     assert_eq!(page["summary"]["leavers"], 2001);
 
     new_hires_start_after_the_first_read_and_only_proof_completes_a_step(&fixture, &other).await;
+    a_departure_closes_a_membership_only_for_who_manages_members(&fixture, &other).await;
+}
+
+/// Part of `participants_and_auditors_cannot_read_leavers_and_other_workspaces_read_as_missing`:
+/// whether somebody who left can still sign in, and who may change that.
+async fn a_departure_closes_a_membership_only_for_who_manages_members(
+    fixture: &Fixture,
+    other: &Fixture,
+) {
+    let administrator = [Preset::Administrator, Preset::ComplianceManager];
+    let Fixture {
+        pool,
+        app,
+        workspace,
+        ..
+    } = fixture;
+    let ada = member(
+        pool,
+        app,
+        workspace,
+        "ada",
+        "Ada Cole",
+        Role::Operator,
+        &administrator,
+    )
+    .await;
+    let kim = member(
+        pool,
+        app,
+        workspace,
+        "kim",
+        "Kim Reyes",
+        Role::Participant,
+        &[],
+    )
+    .await;
+    let (status, people) = fixture
+        .get("/api/program/policy-audience/people", &fixture.priya)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{people}");
+    let person = |member: &str| {
+        let people = people["people"].as_array().unwrap();
+        let person = people.iter().find(|person| person["memberId"] == member);
+        person.unwrap().clone()
+    };
+    assert_eq!(person("kim")["appMembership"], "open");
+    assert_eq!(person("ada")["appMembership"], "last_administrator");
+    let id = person("kim")["id"].as_str().unwrap().to_owned();
+    let leave = format!("/api/program/policy-audience/people/{id}/leave");
+    let undo = format!("/api/program/people/{id}/departure/undo");
+    let mark_account = |request: &str, close: Value, account: &str| json!({ "requestId": request, "closeMembership": close, "accountMemberId": account });
+    let mark = |request: &str, close: Value| mark_account(request, close, "kim");
+
+    // A compliance manager records the departure, and the open membership becomes the
+    // administrators' work.
+    let (status, body) = fixture
+        .post(&leave, &fixture.priya, "priya", mark("left-1", json!(true)))
+        .await;
+    assert_eq!(
+        (status, body["error"].as_str()),
+        (StatusCode::FORBIDDEN, Some("role_not_allowed"))
+    );
+    let (status, body) = fixture
+        .post(&leave, &fixture.priya, "priya", mark("left-2", Value::Null))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["membershipClosed"], false);
+    assert_eq!(fixture.get("/api/my-work", &kim).await.0, StatusCode::OK);
+    let asked = async |cookie: &str| {
+        let (status, work) = fixture.get("/api/my-work", cookie).await;
+        assert_eq!(status, StatusCode::OK, "{work}");
+        work["groups"].to_string().contains("leaver_membership")
+    };
+    assert!(asked(&ada).await);
+    assert!(!asked(&fixture.priya).await);
+
+    // A session embedded in another site neither closes nor opens a membership.
+    let embedded = embedded_session(pool, workspace, "ada").await;
+    let (status, body) = fixture
+        .post(&leave, &embedded, "ada", mark("left-embedded", json!(true)))
+        .await;
+    assert_eq!(
+        (status, body["error"].as_str()),
+        (StatusCode::FORBIDDEN, Some("role_not_allowed"))
+    );
+
+    // Undone, nothing is asked, and the administrator's own mark closes the membership, also after
+    // another tab chose to keep it.
+    let risk: i64 = sqlx::query_scalar(
+        "INSERT INTO program_risks (workspace_id, title, risk_statement, owner_member_id,
+             active_owner_member_id, created_by_member_id, request_id)
+         VALUES ($1, 'Lost laptop', 'A laptop is lost.', 'kim', 'kim', 'priya', 'kim-risk')
+         RETURNING id",
+    )
+    .bind(workspace)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    let (status, body) = fixture
+        .post(&undo, &fixture.priya, "priya", json!({}))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(!asked(&ada).await);
+    let (status, body) = fixture
+        .post(&leave, &ada, "ada", mark("left-kept", json!(false)))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, body) = fixture
+        .post(&leave, &ada, "ada", mark("left-3", json!(true)))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["membershipClosed"], true);
+    assert_eq!(body["person"]["appMembership"], "closed_with_departure");
+    assert_eq!(
+        fixture.get("/api/my-work", &kim).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    assert!(!asked(&ada).await);
+
+    // Opening it again takes the same right, gives the old role back and revives no session.
+    let (status, _) = fixture
+        .post(&undo, &fixture.priya, "priya", json!({}))
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = fixture.post(&undo, &embedded, "ada", json!({})).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = other.post(&undo, &other.priya, "priya", json!({})).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, body) = fixture.post(&undo, &ada, "ada", json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["membershipOpened"], true);
+    let role: String = sqlx::query_scalar(
+        "SELECT role::text FROM workspace_members WHERE workspace_id = $1 AND member_id = 'kim'",
+    )
+    .bind(workspace)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    assert_eq!(role, "participant");
+    assert_eq!(
+        fixture.get("/api/my-work", &kim).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+
+    let owns_risk = async || {
+        sqlx::query_scalar::<_, Option<String>>(
+            "SELECT active_owner_member_id FROM program_risks WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(workspace)
+        .bind(risk)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+        .as_deref()
+            == Some("kim")
+    };
+    assert!(owns_risk().await);
+
+    // The source lists the same person a second time. Closing the membership from there makes both
+    // rows leavers, undoing either puts both back, and nobody who never left is a new hire.
+    let listed: i64 = sqlx::query_scalar(
+        "INSERT INTO policy_directory_people
+             (workspace_id, external_ref, display_name, email, joined_on, joined_on_known)
+         VALUES ($1, 'rippling:kim', 'Kim Reyes', 'kim@example.com', $2, true) RETURNING id",
+    )
+    .bind(workspace)
+    .bind(today() - Days::new(400))
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    let mut left = mark("left-listed", json!(true));
+    left["leftOn"] = json!(today() - Days::new(60));
+    let (status, body) = fixture
+        .post(
+            &format!("/api/program/policy-audience/people/{listed}/leave"),
+            &ada,
+            "ada",
+            left,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["membershipClosed"], true);
+    assert!(!owns_risk().await);
+    let (status, body) = fixture
+        .post(
+            "/api/program/policy-audience/people/sync",
+            &ada,
+            "ada",
+            json!({ "requestId": "sync-both" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, body) = fixture.post(&undo, &ada, "ada", json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["membershipOpened"], true);
+    assert!(owns_risk().await);
+    let working: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM policy_directory_people
+         WHERE workspace_id = $1 AND email = 'kim@example.com' AND active",
+    )
+    .bind(workspace)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    assert_eq!(working, 2);
+    let (status, hires) = fixture.get(NEW_HIRES, &fixture.priya).await;
+    assert_eq!(status, StatusCode::OK, "{hires}");
+    assert!(!hires.to_string().contains("Kim Reyes"), "{hires}");
+
+    // Marked in the member's row, the other row stays in use and does not stand in the way of undoing.
+    let (status, body) = fixture
+        .post(&leave, &ada, "ada", mark("left-member-row", json!(true)))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, body) = fixture.post(&undo, &ada, "ada", json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["membershipOpened"], true);
+
+    // Nobody closes their own membership this way.
+    let own = person("ada")["id"].as_str().unwrap().to_owned();
+    let (status, _) = fixture
+        .post(
+            &format!("/api/program/policy-audience/people/{own}/leave"),
+            &ada,
+            "ada",
+            mark_account("left-4", json!(true), "ada"),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    undoing_opens_only_what_the_departure_closed(fixture, &ada, &id, listed).await;
+}
+
+/// Part of `participants_and_auditors_cannot_read_leavers_and_other_workspaces_read_as_missing`:
+/// undoing a departure gives back neither a role that was taken away since nor an address somebody
+/// else has. `kim` is the member with the directory row `linked`; `listed` is their other row.
+async fn undoing_opens_only_what_the_departure_closed(
+    fixture: &Fixture,
+    ada: &str,
+    linked: &str,
+    listed: i64,
+) {
+    use open_compliance_identity::members::store;
+
+    let Fixture {
+        pool, workspace, ..
+    } = fixture;
+    let leave = |person: &str| format!("/api/program/policy-audience/people/{person}/leave");
+    let undo = |person: &str| format!("/api/program/people/{person}/departure/undo");
+    let listed = listed.to_string();
+    let close = |request: &str, account: &str| json!({ "requestId": request, "closeMembership": true, "accountMemberId": account });
+    let open = async |member: &str, role: Role, presets: &[Preset]| {
+        let mut connection = pool.acquire().await.unwrap();
+        sqlx::query(
+            "INSERT INTO workspace_members (workspace_id, member_id, role, presets)
+             VALUES ($1, $2, $3, $4)
+             ON CONFLICT (workspace_id, member_id) DO UPDATE SET role = $3, presets = $4",
+        )
+        .bind(workspace)
+        .bind(member)
+        .bind(role)
+        .bind(presets)
+        .execute(&mut *connection)
+        .await
+        .unwrap();
+        store::save_profile(
+            &mut connection,
+            workspace,
+            member,
+            member,
+            Some("kim@example.com"),
+            Some("ada"),
+        )
+        .await
+        .unwrap();
+    };
+    let presets = async || {
+        sqlx::query_scalar::<_, Vec<Preset>>(
+            "SELECT presets FROM workspace_members WHERE workspace_id = $1 AND member_id = 'kim'",
+        )
+        .bind(workspace)
+        .fetch_optional(pool)
+        .await
+        .unwrap()
+    };
+
+    // An administrator who left, was added again as a participant and removed stays removed.
+    open("kim", Role::Operator, &[Preset::Administrator]).await;
+    let (status, body) = fixture
+        .post(&leave(&listed), ada, "ada", close("left-admin", "kim"))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        body["person"]["closedRole"]["presets"],
+        json!(["administrator"])
+    );
+    let departure: i64 = sqlx::query_scalar(
+        "SELECT id FROM policy_directory_person_departures
+         WHERE workspace_id = $1 AND person_id = $2 AND rejoined_at IS NULL",
+    )
+    .bind(workspace)
+    .bind(listed.parse::<i64>().unwrap())
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    open("kim", Role::Participant, &[]).await;
+    store::deactivate(&mut pool.acquire().await.unwrap(), workspace, "kim", "ada")
+        .await
+        .unwrap();
+    let (status, body) = fixture.post(&undo(&listed), ada, "ada", json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["membershipOpened"], false);
+    assert_eq!(body["membershipLost"], true);
+    assert_eq!(presets().await, None);
+
+    // Nothing is left to do for a departure that was undone.
+    let record = format!("{OFFBOARDING}/{departure}");
+    let (status, _) = fixture.get(&record, &fixture.priya).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // Two open accounts have the address: neither is closed by guessing, and undoing does not add
+    // a second one to it.
+    open("kai", Role::Participant, &[]).await;
+    open("kim", Role::Participant, &[]).await;
+    sqlx::query(
+        "UPDATE policy_directory_people SET member_id = 'kim' WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(workspace)
+    .bind(linked.parse::<i64>().unwrap())
+    .execute(pool)
+    .await
+    .unwrap();
+    let (status, body) = fixture
+        .post(&leave(&listed), ada, "ada", close("left-other", "kai"))
+        .await;
+    assert_eq!(
+        (status, body["error"].as_str()),
+        (StatusCode::CONFLICT, Some("person_account_changed"))
+    );
+    let (status, body) = fixture
+        .post(&leave(linked), ada, "ada", close("left-shared", "kim"))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, body) = fixture.post(&undo(linked), ada, "ada", json!({})).await;
+    assert_eq!(
+        (status, body["error"].as_str()),
+        (StatusCode::CONFLICT, Some("member_exists"))
+    );
+    store::deactivate(&mut pool.acquire().await.unwrap(), workspace, "kai", "ada")
+        .await
+        .unwrap();
+    let (status, body) = fixture.post(&undo(linked), ada, "ada", json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(presets().await, Some(vec![]));
+
+    // The directory took the group away while the membership was closed, then ended the account.
+    open("kim", Role::Operator, &[Preset::Contributor]).await;
+    let user: i64 = sqlx::query_scalar(
+        "INSERT INTO scim_users (workspace_id, member_id, user_name, applied_presets)
+         VALUES ($1, 'kim', 'kim@example.com', ARRAY['contributor']::member_preset[]) RETURNING id",
+    )
+    .bind(workspace)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    let (status, body) = fixture
+        .post(&leave(linked), ada, "ada", close("left-group", "kim"))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, body) = fixture.post(&undo(linked), ada, "ada", json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(presets().await, Some(vec![]));
+
+    let (status, body) = fixture
+        .post(&leave(linked), ada, "ada", close("left-directory", "kim"))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let token = open_compliance_core::api_tokens::mint().unwrap();
+    sqlx::query(
+        "INSERT INTO api_tokens (workspace_id, public_id, secret_digest, name, scopes,
+             created_by_member_id, expires_at, request_id)
+         VALUES ($1, $2, $3, 'Directory', ARRAY['scim'], 'ada', now() + interval '1 hour', 'scim')",
+    )
+    .bind(workspace)
+    .bind(token.public_id)
+    .bind(token.secret_digest)
+    .execute(pool)
+    .await
+    .unwrap();
+    let answer = fixture
+        .app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::PATCH)
+                .uri(format!("/api/v1/scim/v2/{workspace}/Users/{user}"))
+                .header(header::AUTHORIZATION, format!("Bearer {}", token.value))
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({ "Operations": [{ "op": "replace", "path": "active", "value": false }] })
+                        .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(answer.status(), StatusCode::OK);
+    let (status, body) = fixture.post(&undo(linked), ada, "ada", json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["membershipOpened"], false);
+    assert_eq!(presets().await, None);
+}
+
+/// The cookie of a session of `member` in a page embedded in another site.
+async fn embedded_session(pool: &PgPool, workspace: &str, member: &str) -> String {
+    const SITE: &str = "https://intranet.example.org";
+    sqlx::query("UPDATE workspaces SET frame_origins = ARRAY[$2::text] WHERE id = $1")
+        .bind(workspace)
+        .bind(SITE)
+        .execute(pool)
+        .await
+        .unwrap();
+    let token = open_compliance_core::api_tokens::mint().unwrap();
+    let id: i64 = sqlx::query_scalar(
+        "INSERT INTO api_tokens (workspace_id, public_id, secret_digest, name, scopes,
+             created_by_member_id, expires_at, request_id)
+         VALUES ($1, $2, $3, 'Embedded pages', ARRAY['embed_sign_in'], $4,
+                 now() + interval '1 hour', 'embedded') RETURNING id",
+    )
+    .bind(workspace)
+    .bind(token.public_id)
+    .bind(token.secret_digest)
+    .bind(member)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    let value = access::random_token().unwrap();
+    sqlx::query(
+        "INSERT INTO sessions (digest, workspace_id, member_id, embedded_origin,
+             embedded_token_id, embedded_grantor)
+         VALUES ($1, $2, $3, $4, $5, $3)",
+    )
+    .bind(access::digest_token(&value).unwrap().as_slice())
+    .bind(workspace)
+    .bind(member)
+    .bind(SITE)
+    .bind(id)
+    .execute(pool)
+    .await
+    .unwrap();
+    format!("__Host-oc_embed={value}")
 }
 
 /// Part of `participants_and_auditors_cannot_read_leavers_and_other_workspaces_read_as_missing`:
