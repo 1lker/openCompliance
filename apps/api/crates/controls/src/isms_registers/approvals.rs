@@ -318,7 +318,7 @@ fn in_register(records: &[FrozenRecord]) -> Vec<FrozenRecord> {
 
 /// Whether `member`, themselves or through a service account they issued, recorded the current
 /// revision of a record the register holds, or any revision of one since the latest approval.
-/// Their approval is then not independent.
+/// Retiring a record that approval holds counts too. Their approval is then not independent.
 async fn edited_by(
     db: &mut PgConnection,
     member: &Member,
@@ -347,7 +347,7 @@ async fn edited_by(
              JOIN isms_register_revisions written
                ON written.workspace_id = $1 AND written.record_id = current.record_id
              LEFT JOIN approved ON approved.record_id = current.record_id
-             WHERE current.status <> 'retired'
+             WHERE (current.status <> 'retired' OR approved.record_id IS NOT NULL)
                AND (written.revision = current.revision
                     OR written.revision > COALESCE(approved.revision, 0))
                AND NOT {independent}

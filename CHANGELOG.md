@@ -106,7 +106,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   newer values beside it.
 - The server log gives a reason of its own when the shared OIDC provider could not be reached during a sign-in.
 - An ISO 27001 register is approved as independent only by someone who wrote none of what the approval covers: every
-  edit since the last approval counts, not only the latest one. A single-operator approval stays possible.
+  edit since the last approval counts, not only the latest one, and so does retiring a record. A single-operator approval
+  stays possible.
 - A monthly task due at the end of the month returns to its day after a shorter month, the offboarding list and its
   export hold every leaver instead of the first 2,000, and a retired policy no longer waits under Needs attention.
 

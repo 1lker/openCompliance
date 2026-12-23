@@ -1980,7 +1980,7 @@ async fn isms_registers_snapshots_replay_and_isolation() {
     last["requestId"] = json!("small-edit");
     last["expectedRevision"] = json!(2);
     last["title"] = json!("Growth plan");
-    let (status, body) = req_json(&app, Method::PUT, &path, &owner, Some(last)).await;
+    let (status, body) = req_json(&app, Method::PUT, &path, &owner, Some(last.clone())).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let approvals = format!("{PATH}/approvals?kind=context");
     let (_, state) = req_json(&app, Method::GET, &approvals, &cookie, None).await;
@@ -2003,6 +2003,15 @@ async fn isms_registers_snapshots_replay_and_isolation() {
     // The next approval looks at what was written after this one.
     let (_, state) = req_json(&app, Method::GET, &approvals, &cookie, None).await;
     assert_eq!(state["editedByYou"], false);
+    // Retiring a record that approval holds changes the register, so it counts as an edit.
+    last["memberId"] = json!("cm");
+    last["requestId"] = json!("retire");
+    last["expectedRevision"] = json!(3);
+    last["status"] = json!("retired");
+    let (status, body) = put(last).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (_, state) = req_json(&app, Method::GET, &approvals, &cookie, None).await;
+    assert_eq!(state["editedByYou"], true);
 
     edit["workspaceId"] = json!(other);
     for (method, url, body) in [
@@ -2036,5 +2045,5 @@ async fn isms_registers_snapshots_replay_and_isolation() {
     .fetch_one(&pool)
     .await
     .unwrap();
-    assert_eq!(events, 3);
+    assert_eq!(events, 4);
 }
