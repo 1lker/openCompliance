@@ -69,7 +69,7 @@
     "title": "Invia questionario",
     "contact": "Dati di contatto",
     "name": "Nome completo",
-    "emailHint": "Il team conserva nome ed email per rispondere finché non li cancella o rifiuta il questionario.",
+    "emailHint": "Il team conserva nome, email e file per rispondere finché non li cancella o rifiuta il questionario.",
     "file": "Questionario di sicurezza",
     "format": "CSV o XLSX, fino a {{size}} MB",
     "hint": "Usa una colonna intitolata «Question» oppure scrivi una domanda per riga. Fino a {{limit}} domande.",

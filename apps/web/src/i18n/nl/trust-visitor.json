@@ -69,7 +69,7 @@
     "title": "Vragenlijst versturen",
     "contact": "Contactgegevens",
     "name": "Volledige naam",
-    "emailHint": "Het team bewaart je naam en e-mailadres om te antwoorden totdat het ze wist of je vragenlijst afwijst.",
+    "emailHint": "Het team bewaart je naam, e-mailadres en bestand om te antwoorden totdat het ze wist of je vragenlijst afwijst.",
     "file": "Beveiligingsvragenlijst",
     "format": "CSV of XLSX, tot {{size}} MB",
     "hint": "Gebruik een kolom met de kop ‘Question’ of zet één vraag per rij. Maximaal {{limit}} vragen.",

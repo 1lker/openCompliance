@@ -3,7 +3,7 @@
     "title": "Send questionnaire",
     "contact": "Contact details",
     "name": "Full name",
-    "emailHint": "The team keeps your name and email to reply until it erases them or declines your questionnaire.",
+    "emailHint": "The team keeps your name, email and file to reply until it erases them or declines your questionnaire.",
     "file": "Security questionnaire",
     "format": "CSV or XLSX, up to {{size}} MB",
     "hint": "Use a column headed “Question” or list one question per row. Up to {{limit}} questions.",
