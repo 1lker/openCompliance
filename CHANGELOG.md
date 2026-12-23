@@ -530,6 +530,20 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   Tenable), and projects, sites, services, incidents and issues by their title. A record without a name keeps its ID,
   and accepted exceptions still match on the ID. When a Cloudflare account has no active domain, the test says so and
   says it once.
+- When you add checks to an existing audit engagement, the Add evidence panel says that unredacted checks can show names
+  and email addresses of people. An engagement limited to redacted check copies does not show it.
+- `opencompliance update` on a cloud install that checks who built the image takes its backup before it downloads the
+  new one. A server that restarts after a failed backup then still starts the version it had.
+- Test titles are shown in your language on every screen, not only on some connector pages: Tests, Evidence, Exceptions,
+  Controls, Activity and the connector pages. So are the entries the server adds to an incident's timeline, also the
+  ones already recorded, what each Slack test covered, and why a connector's settings were refused. Records you write
+  and exports keep their wording. The search on Evidence and My work, in Activity's record filter, in the command
+  menu and in an audit's evidence picker finds a test by the title you see.
+- CSV files open in Excel on Windows with names such as Şule or Çağrı intact. This covers audit populations, vendor and
+  security questionnaires, the activity log, access review and policy acknowledgement evidence, processing activities,
+  HIPAA risk assessments, new hires, offboarding and the import templates. Exports already stored stay as they were.
+- In a vendor questionnaire, **None currently held** clears the other certifications, and picking a certification clears
+  it. An older answer that held both reads as unanswered.
 - A test on Azure or Google Cloud reads "Insufficient evidence" while a subscription or project the connector is to read
   was never read, instead of "Passed" on the strength of the others, as for a selected repository. Of a Google
   Cloud organization these are the projects its last complete read found, and any found since, also when the run stopped

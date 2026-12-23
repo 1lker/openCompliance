@@ -1,5 +1,6 @@
 use super::text_matcher::LeftmostLongestMatcher;
 use crate::{AppError, ErrorCode, errors::invalid};
+use open_compliance_core::attachment::CSV_BOM;
 
 struct BoundedCsvWriter {
     buf: Vec<u8>,
@@ -33,7 +34,8 @@ fn map_csv_write_err(err: csv::Error) -> AppError {
 
 /// RFC 4180 cell-by-cell CSV redaction: builds the Aho-Corasick matcher once, parses every CSV
 /// cell, streams redacted fields directly into the bounded writer, and writes RFC 4180
-/// quote-preserved output bounded by `max_bytes`.
+/// quote-preserved output bounded by `max_bytes`. The reader drops a leading byte order mark, so an
+/// input that starts with one gets it back.
 pub fn redact_csv_terms_bounded(
     input: &str,
     terms: &[String],
@@ -44,10 +46,11 @@ pub fn redact_csv_terms_bounded(
         .has_headers(false)
         .flexible(true)
         .from_reader(input.as_bytes());
-    let mut writer = csv::WriterBuilder::new().from_writer(BoundedCsvWriter {
-        buf: Vec::with_capacity(input.len().min(max_bytes)),
-        max_bytes,
-    });
+    let mut buf = Vec::with_capacity(input.len().min(max_bytes));
+    if input.starts_with(CSV_BOM) {
+        buf.extend_from_slice(CSV_BOM.as_bytes());
+    }
+    let mut writer = csv::WriterBuilder::new().from_writer(BoundedCsvWriter { buf, max_bytes });
     let mut record = csv::StringRecord::new();
     let mut any_changed = false;
     let mut min_output_bytes = 0usize;

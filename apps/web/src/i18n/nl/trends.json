@@ -33,7 +33,7 @@
   },
   "tests": {
     "title": "Testresultaten",
-    "help": "Elke test telt één keer mee in elk getoond tijdvak, met het slechtste van de laatste resultaten aan het einde ervan. Een mislukt of onvoldoende resultaat telt tot een latere uitvoering het vervangt. Een geslaagd resultaat telt niet meer zodra de bron is losgekoppeld of uitgeschakeld, of als het ouder is dan 8 dagen, of dan het rapportage-interval van een aangepaste test. De test heeft dan geen resultaat. Een tijdvak waarin geen test is uitgevoerd, is leeg. Zijn resultaten die meetelden verwijderd volgens uw bewaarregels, dan staat dat bij het tijdvak.",
+    "help": "Elke test telt één keer mee in elk getoond tijdvak, met het slechtste van de laatste resultaten aan het einde ervan. Een mislukt of onvoldoende resultaat telt tot een latere uitvoering het vervangt. Een geslaagd resultaat telt niet meer zodra de bron is losgekoppeld of uitgeschakeld, of als het ouder is dan 8 dagen, of dan het rapportage-interval van een aangepaste test. De test heeft dan geen resultaat. Een tijdvak waarin geen test is uitgevoerd, is leeg. Zijn resultaten die meetelden verwijderd volgens je bewaarregels, dan staat dat bij het tijdvak.",
     "recordedSince": "Eerste vastgelegde resultaat: {{date}}",
     "none": "In deze periode is geen test uitgevoerd",
     "noneHint": "Resultaten verschijnen hier zodra een connector of een eigen test ze heeft vastgelegd.",
@@ -44,7 +44,7 @@
     "of": "Eisen waaraan is voldaan: {{name}}",
     "unit": "van {{total}} voldaan",
     "metOf": "{{met}} van {{total}}",
-    "help": "Eisen waaraan aan het einde van elk getoond tijdvak was voldaan, op basis van het bewijs en de beoordelingen die toen waren vastgelegd. De bovenste lijn staat voor alle toepasselijke eisen. Grenzen van het verleden: een tijdvak staat als niet vastgelegd wanneer een resultaat dat toen meetelde door uw bewaarregels is verwijderd. Verwijderde bewijsdocumenten en gekoppelde resultaten tellen in geen enkel tijdvak mee, dus eerdere cijfers kunnen lager zijn dan ze waren. Is een oude verbreking niet vastgelegd, dan tellen die dagen alsof de connector verbonden was gebleven. Alleen de tests die u nu volgt tellen mee.",
+    "help": "Eisen waaraan aan het einde van elk getoond tijdvak was voldaan, op basis van het bewijs en de beoordelingen die toen waren vastgelegd. De bovenste lijn staat voor alle toepasselijke eisen. Grenzen van het verleden: een tijdvak staat als niet vastgelegd wanneer een resultaat dat toen meetelde door je bewaarregels is verwijderd. Verwijderde bewijsdocumenten en gekoppelde resultaten tellen in geen enkel tijdvak mee, dus eerdere cijfers kunnen lager zijn dan ze waren. Is een oude verbreking niet vastgelegd, dan tellen die dagen alsof de connector verbonden was gebleven. Alleen de tests die je nu volgt tellen mee.",
     "none": "Geen actieve normenkaders",
     "noneHint": "Activeer een normenkader om te volgen aan welke eisen is voldaan.",
     "openFrameworks": "Normenkaders openen"

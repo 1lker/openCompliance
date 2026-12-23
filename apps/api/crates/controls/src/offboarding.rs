@@ -2421,7 +2421,11 @@ fn evidence_text(item: &OffboardingItem) -> String {
 pub fn render_csv(records: &[OffboardingRecord], removal_days: i32) -> Result<Vec<u8>, AppError> {
     let mut writer = csv::WriterBuilder::new()
         .terminator(csv::Terminator::CRLF)
-        .from_writer(Vec::new());
+        .from_writer(
+            open_compliance_core::attachment::CSV_BOM
+                .as_bytes()
+                .to_vec(),
+        );
     let fail = |_| AppError::internal(ErrorCode::AccessUnavailable);
     writer
         .write_record([
