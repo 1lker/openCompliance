@@ -923,7 +923,7 @@
     "clerkRefused": "Örnek kimliğini ve gizli anahtarı kontrol edip testi yeniden çalıştırın.",
     "clerkRequired": "Kuruluş yöneticilerinin çok faktörlü kimlik doğrulama durumunu kontrol etmek için bir Clerk örneği bağlayın.",
     "dopplerMfaRule": "Doppler üyelerinde MFA",
-    "dopplerTokensRule": "Doppler hizmet hesabı belirteçleri",
+    "dopplerTokensRule": "Doppler hizmet hesabı token'ları",
     "dopplerWorkplace": "Workplace kimliği",
     "dopplerSaml": "SAML SSO",
     "dopplerScim": "SCIM hazırlama",

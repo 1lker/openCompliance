@@ -3051,7 +3051,7 @@
       "couldNotLoadTheCrowdStrikeFalconConnection": "CrowdStrike Falcon bağlantısı yüklenemedi",
       "covered": "Kapsanıyor",
       "crowdStrikeThresholds": "CrowdStrike varsayılan eşik belirtmez. <part0/> üzerinden bu parametreleri yapılandırıp yeniden çalıştırın.",
-      "crowdstrikeFalconAlertsAreTriagedWithinTheOperator": "CrowdStrike Falcon uyarıları operatörün SLA süresi içinde önceliklendiriliyor",
+      "crowdstrikeFalconAlertsAreTriagedWithinTheOperator": "CrowdStrike Falcon uyarıları operatörün SLA süresi içinde değerlendiriliyor",
       "crowdstrikeFalconChecksCannotRunUntilAnAdministrator": "Bir yönetici salt okunur bir API istemcisiyle bir kiracı bağlayana kadar CrowdStrike Falcon doğrulamaları çalıştırılamaz.",
       "crowdstrikeFalconConnectionActions": "CrowdStrike Falcon bağlantı işlemleri",
       "crowdstrikeFalconConnectionDetailsAreShownBelowBut": "CrowdStrike Falcon bağlantı ayrıntıları aşağıda gösteriliyor ancak test kataloğu bağlantıları okunamadı. Tekrar deneyin.",
