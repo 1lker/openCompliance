@@ -179695,6 +179695,7 @@
           "provider",
           "account",
           "role",
+          "groups",
           "state",
           "removedOn",
           "changedOn",
@@ -179718,6 +179719,16 @@
             "format": "date",
             "description": "The day a requested change was made in the system."
           },
+          "groups": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The roles a connected system gives the account; null when it stated none."
+          },
           "provider": {
             "type": [
               "string",
@@ -179740,7 +179751,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "The role a pasted list or the workspace gives the account."
           },
           "source": {
             "$ref": "#/components/schemas/AccessReviewSource"

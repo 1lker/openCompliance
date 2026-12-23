@@ -37653,6 +37653,8 @@ export interface components {
              * @description The day a requested change was made in the system.
              */
             changedOn: string | null;
+            /** @description The roles a connected system gives the account; null when it stated none. */
+            groups: string[] | null;
             /** @description The connected system; null for a pasted list and for workspace members. */
             provider: string | null;
             /**
@@ -37661,6 +37663,7 @@ export interface components {
              */
             removedOn: string | null;
             reviewId: string;
+            /** @description The role a pasted list or the workspace gives the account. */
             role: string | null;
             source: components["schemas"]["AccessReviewSource"];
             state: components["schemas"]["AccessReviewAccountState"];
