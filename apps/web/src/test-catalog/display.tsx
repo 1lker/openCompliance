@@ -12,6 +12,7 @@ import { formatDate } from "../ui/format";
 import { InlineRow, MachineText, TightStack } from "../ui/layout";
 import { CHECK_RESULT_FORMS, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { LIFECYCLES, LifecycleText } from "../ui/status/LifecycleText";
+import { notInUseReason } from "./gapSteps";
 import type { TestStatusFilter } from "./route";
 import type { CoverageReason, TestCadence, TestCatalogEntry, TestRequirement, TestRuleVersion, TestRun, TestScopeState } from "./transport";
 
@@ -92,12 +93,13 @@ export function reasonText(
   reasons: CoverageReason[],
   unsetSettings?: readonly string[],
   overlappingSettings?: readonly string[],
+  ruleOrProvider?: string | null,
 ) {
   return reasons
     .map((reason) => {
       if (reason === "setting_not_set") return settingNotSetText(unsetSettings);
       if (reason === "overlapping_settings") return overlappingSettingsText(overlappingSettings);
-      return translate(REASON_LABELS[reason]);
+      return translate((reason === "not_in_use" && notInUseReason(ruleOrProvider)) || REASON_LABELS[reason]);
     })
     // Each reason is a sentence of its own ("A permission is missing"), so they join as sentences.
     .join(". ");
@@ -109,10 +111,11 @@ export function partialReadReason(
   coverageReasons: CoverageReason[],
   unsetSettings?: readonly string[],
   overlappingSettings?: readonly string[],
+  ruleId?: string,
 ) {
   const scheduled = runReason ? RUN_REASONS.get(runReason) : undefined;
   if (scheduled) return scheduled;
-  return coverageReasons.length > 0 ? reasonText(coverageReasons, unsetSettings, overlappingSettings) : undefined;
+  return coverageReasons.length > 0 ? reasonText(coverageReasons, unsetSettings, overlappingSettings, ruleId) : undefined;
 }
 
 const FEATURE_OFF_REASONS: Record<string, string> = {
@@ -135,7 +138,7 @@ export function runReason(run: TestRun, ruleId?: string): string | undefined {
   if (run.result === "passed") return enteredSettingsText(run.enteredSettings);
   if (run.result !== "insufficient_evidence") return undefined;
   if (run.coverageReasons.length > 0) {
-    return reasonText(run.coverageReasons, run.unsetSettings, run.overlappingSettings);
+    return reasonText(run.coverageReasons, run.unsetSettings, run.overlappingSettings, ruleId);
   }
   return run.coverage === "complete" && ruleId ? featureOffReason(ruleId) : undefined;
 }
@@ -157,7 +160,7 @@ export function coveredText(scope: TestScopeState): string | undefined {
 /** Why a scope's latest run could not decide, in the same words as the GitHub schedule. */
 export function scopeReason(scope: TestScopeState, ruleId?: string) {
   if (isUnreadTarget(scope)) return translate("tests.notReadYet");
-  const reason = partialReadReason(scope.runReason, scope.coverageReasons, scope.unsetSettings, scope.overlappingSettings);
+  const reason = partialReadReason(scope.runReason, scope.coverageReasons, scope.unsetSettings, scope.overlappingSettings, ruleId);
   if (reason) return reason;
   if (scope.coverage === "complete") {
     return scope.result === "insufficient_evidence" && ruleId ? featureOffReason(ruleId) : undefined;

@@ -278,7 +278,7 @@
       "identifier": "3.1.4.9",
       "title": "Blocking risky, unauthorised and executable file types",
       "parent": "3.1.4",
-      "description": "Kurum politikaları ile belirlenmiş olan risk içeren izinsiz ve/veya çalıştırılabilir dosya türleri içeren e-posta veya e- posta ekleri engellenmelidir.",
+      "description": "Kurum politikaları ile belirlenmiş olan risk içeren izinsiz ve/veya çalıştırılabilir dosya türleri içeren e-posta veya e-posta ekleri engellenmelidir.",
       "criticalityLevel": "1"
     },
     {
@@ -320,7 +320,7 @@
       "identifier": "3.1.4.15",
       "title": "Use of approved browser and email client add-ons",
       "parent": "3.1.4",
-      "description": "Sadece kurum tarafından onaylı internet tarayıcısı ve e- posta istemcisi eklentileri kullanılmalıdır.",
+      "description": "Sadece kurum tarafından onaylı internet tarayıcısı ve e-posta istemcisi eklentileri kullanılmalıdır.",
       "criticalityLevel": "2"
     },
     {
@@ -334,7 +334,7 @@
       "identifier": "3.1.4.17",
       "title": "Encrypted and signed email exchanges",
       "parent": "3.1.4",
-      "description": "Kurum politikalarına göre gizlilik dereceli bilgi/veri içeren e-posta alışverişleri şifreli ve imzalı olarak yapılmalıdır. E- posta alışverişleri şifreli ve imzalı olarak yapıldığı durumda kullanılan sertifikalar kuruma özel olarak üretilmelidir.",
+      "description": "Kurum politikalarına göre gizlilik dereceli bilgi/veri içeren e-posta alışverişleri şifreli ve imzalı olarak yapılmalıdır. E-posta alışverişleri şifreli ve imzalı olarak yapıldığı durumda kullanılan sertifikalar kuruma özel olarak üretilmelidir.",
       "criticalityLevel": "2"
     },
     {
@@ -4897,7 +4897,7 @@
       "identifier": "5.3.1.17",
       "title": "Using protective HTTP security headers",
       "parent": "5.3.1",
-      "description": "Sunucu tarafında koruyucu HTTP başlıkları (X-Frame- Options, Strict-Transport-Security vb.) yapılandırılmalıdır.",
+      "description": "Sunucu tarafında koruyucu HTTP başlıkları (X-Frame-Options, Strict-Transport-Security vb.) yapılandırılmalıdır.",
       "criticalityLevel": "1"
     },
     {

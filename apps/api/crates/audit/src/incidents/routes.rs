@@ -2235,11 +2235,11 @@ pub async fn list_follow_up_items(
     ),
     request_body = CompleteFollowUp,
     responses(
-        (status = 200, description = "Follow-up item marked completed", body = IncidentFollowUpResponse),
+        (status = 200, description = "Follow-up item marked completed by its owner or a member who manages the program", body = IncidentFollowUpResponse),
         (status = 400, description = "Invalid ID or note", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding, or capability refused", body = ApiError),
-        (status = 404, description = "Incident or follow-up item not found in this workspace", body = ApiError),
+        (status = 404, description = "Incident or follow-up item not found in this workspace, or owned by somebody else when the member does not manage the program", body = ApiError),
         (status = 409, description = "Follow-up already completed or request ID conflict", body = ApiError),
         (status = 500, description = "Follow-up could not be updated", body = ApiError)
     )
@@ -2250,7 +2250,7 @@ pub async fn complete_follow_up(
     headers: HeaderMap,
     payload: Result<Json<CompleteFollowUp>, JsonRejection>,
 ) -> Result<Json<IncidentFollowUpResponse>, AppError> {
-    let (mut tx, member, _) = incident_member(&state, &headers).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let incident_id = positive_id(&id)?;
     let fu_id = positive_id(&follow_up_id)?;
     let Json(mut input) = payload.map_err(|_| invalid())?;
@@ -2293,17 +2293,21 @@ pub async fn complete_follow_up(
         .execute(&mut *tx)
         .await
         .map_err(errors::database_unavailable)?;
-    let current_status = sqlx::query_scalar::<_, super::types::IncidentFollowUpStatus>(
-        "SELECT status FROM incident_follow_ups
-         WHERE workspace_id = $1 AND incident_id = $2 AND id = $3 FOR UPDATE",
-    )
-    .bind(&member.workspace_id)
-    .bind(incident_id)
-    .bind(fu_id)
-    .fetch_optional(&mut *tx)
-    .await
-    .map_err(errors::database_unavailable)?
-    .ok_or_else(not_found)?;
+    let (current_status, title) =
+        sqlx::query_as::<_, (super::types::IncidentFollowUpStatus, String)>(
+            "SELECT status, title FROM incident_follow_ups
+         WHERE workspace_id = $1 AND incident_id = $2 AND id = $3
+           AND ($4::text IS NULL OR owner_member_id = $4)
+         FOR UPDATE",
+        )
+        .bind(&member.workspace_id)
+        .bind(incident_id)
+        .bind(fu_id)
+        .bind(member.program_work_scope())
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(not_found)?;
 
     if current_status == super::types::IncidentFollowUpStatus::Completed {
         return Err(conflict(ErrorCode::FollowUpAlreadyCompleted));
@@ -2327,6 +2331,30 @@ pub async fn complete_follow_up(
     .await
     .map_err(errors::database_input)?;
 
+    append_system_timeline_entry(
+        &mut tx,
+        &member.workspace_id,
+        incident_id,
+        &member.member_id,
+        now,
+        TimelineEntryKind::Note,
+        None,
+        "Follow-up item completed",
+        &title,
+        "complete_follow_up",
+        &input.request_id,
+        &digest,
+    )
+    .await?;
+    record_incident_event(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+        "incident_timeline_recorded",
+        incident_id,
+        None,
+    )
+    .await?;
     touch_incident(&mut tx, &member, incident_id, now).await?;
 
     let mut follow_up = load_follow_up(&mut tx, &member.workspace_id, incident_id, fu_id).await?;
