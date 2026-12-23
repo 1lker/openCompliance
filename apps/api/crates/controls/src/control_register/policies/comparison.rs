@@ -10,6 +10,7 @@ use utoipa::{IntoParams, ToSchema};
 
 use super::{
     PolicyLifecycleState, PolicyReviewDecision, PolicyRevision, PolicyTemplateOrigin,
+    pdf::{date, timestamp},
     require_policy, revision, revision_number, summary,
 };
 use crate::{
@@ -217,9 +218,9 @@ fn document(saved: &PolicyRevision) -> String {
         format!("- Revision: {}", saved.revision),
         format!("- State: {}", state_label(saved.state)),
         format!(
-            "- Author: {} at {}",
-            saved.created_by_member_id,
-            saved.created_at.to_rfc3339()
+            "- Author: {}, {}",
+            saved.created_by.display_name,
+            timestamp(saved.created_at)
         ),
     ];
     if let Some(change) = &saved.change {
@@ -235,9 +236,9 @@ fn document(saved: &PolicyRevision) -> String {
     }
     if let Some(review) = &saved.review {
         record.push(format!(
-            "- Approved by: {} at {}",
-            review.reviewed_by_member_id,
-            review.reviewed_at.to_rfc3339()
+            "- Approved by: {}, {}",
+            review.reviewed_by.display_name,
+            timestamp(review.reviewed_at)
         ));
         if review.single_operator {
             record.push("- Independent approver: none (approved by the author)".to_owned());
@@ -245,9 +246,12 @@ fn document(saved: &PolicyRevision) -> String {
         record.push(format!("- Approval reason: {}", review.reason));
     }
     if let Some(publication) = &saved.publication {
-        record.push(format!("- Effective from: {}", publication.effective_from));
+        record.push(format!(
+            "- Effective from: {}",
+            date(publication.effective_from)
+        ));
         if let Some(next) = publication.next_review_on {
-            record.push(format!("- Next review: {next}"));
+            record.push(format!("- Next review: {}", date(next)));
         }
         if let Some(previous) = publication.supersedes_revision {
             record.push(format!("- Supersedes revision: {previous}"));

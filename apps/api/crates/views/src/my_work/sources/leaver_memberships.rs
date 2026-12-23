@@ -20,7 +20,7 @@ fn items() -> String {
         "SELECT membership.member_id AS id,NULL::text AS parent_id,NULL::integer AS revision,
                 NULL::text AS check_id,NULL::text AS evidence_revision_digest,
                 person.display_name AS title,NULL::text AS detail,
-                departure.left_on AS due_on,NULL::date AS waiting_since,
+                departure.left_on AS due_on,NULL::timestamptz AS waiting_since,
                 NULL::text AS owner_member_id,NULL::boolean AS owner_active,
                 FALSE AS can_move_due_date
          FROM policy_directory_person_departures departure
