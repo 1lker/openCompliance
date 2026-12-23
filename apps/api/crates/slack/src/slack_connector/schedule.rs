@@ -278,20 +278,30 @@ pub async fn run(pool: PgPool, config: Arc<Config>) {
     }
 }
 
-/// Use only users.list and the same workspace binding as the scheduled read.
+/// Use only users.list and the same workspace binding as the scheduled read. `None` when
+/// Slack could not be read, an error when our own database could not.
 pub async fn review_accounts(
     config: &Config,
     pool: &PgPool,
+) -> Result<Option<Vec<open_compliance_connectors::ReviewIdentity>>, sqlx::Error> {
+    let stored = {
+        let mut db = pool.acquire().await?;
+        store::connection(&mut db, config.workspace(), false).await?
+    };
+    Ok(match stored {
+        Some(stored) => workspace_accounts(config, stored).await,
+        None => None,
+    })
+}
+
+async fn workspace_accounts(
+    config: &Config,
+    stored: store::Stored,
 ) -> Option<Vec<open_compliance_connectors::ReviewIdentity>> {
     use open_compliance_connectors::ReviewIdentity;
-    let workspace = config.workspace();
-    let stored = {
-        let mut db = pool.acquire().await.ok()?;
-        store::connection(&mut db, workspace, false).await.ok()??
-    };
     let token = config
         .seal
-        .open(workspace, &stored.team_id, &stored.sealed_token)?;
+        .open(config.workspace(), &stored.team_id, &stored.sealed_token)?;
     let identity = config.slack.identify(&token).await.ok()?;
     if (identity.team_id != stored.team_id
         && identity.enterprise_id.as_deref() != Some(stored.team_id.as_str()))

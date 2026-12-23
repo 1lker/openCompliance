@@ -254,6 +254,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - An audit engagement opens for a custom role that manages the program without contributing to it. The page leaves out
   what that role cannot read: corrective actions raised from exceptions, the evidence document picker in answers, and
   the owner picker of a request with the action that raises a corrective action. Checks that it cannot add say why.
+- When the server has no free database connection, starting an access review says to try again. It could name a system
+  such as Okta as unreadable, although nothing was wrong with it. Policy decisions, policy imports, acknowledgements and
+  changes to evidence requests that the busy server refused now say that nothing was saved.
 
 ## 0.2.0 (2026-12-23)
 
