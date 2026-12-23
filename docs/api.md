@@ -339,6 +339,8 @@ The guard accepts up to 60 calls per source address per minute on each server, a
 | `GET /signup-requests` | In approval mode, lists up to 100 confirmed applications in confirmation order. Pass the `X-Next-After` response header as `?after=…` for the next page. The last page omits the header. |
 | `POST /signup-requests/{id}/approve` | Creates the company with a server-generated ID and emails its first administrator a single-use invitation. A 204 means delivery succeeded. A 202 means the workspace is committed and the invitation is queued for retry. |
 | `POST /signup-requests/{id}/reject` | Removes the application without creating a workspace or membership. |
+| `POST /workspaces/{id}/exports` | Asks for an export of one workspace and returns its `jobId` and `state`. The job stays queued: this version produces no file. |
+| `GET /workspaces/{id}/exports/{job_id}` | Returns the state of that request. |
 | `DELETE /workspaces/{id}` | Permanently removes the company after 30 continuous days of suspension. An active evidence legal hold or an incomplete wait returns 409. |
 
 **Workspace limits and usage.** Only in multi mode, `OPEN_COMPLIANCE_WORKSPACE_REQUESTS_PER_MINUTE` sets a second limit shared by all tokens of one workspace across servers. The default is 1,200 so a single SCIM token can use its usual allowance. Both the setting and overrides accept whole numbers from 1 to 2147483647. Each window starts with the first request after the previous minute ends. A workspace refusal returns `429 rate_limited` with `Retry-After`. Other workspaces keep their own budgets.
@@ -362,7 +364,7 @@ Send JSON when creating a workspace. Choose a unique lowercase ID using letters,
 
 Deliver `invitationLink` privately to the named administrator. The fragment is a one-time credential. A duplicate ID returns 409 and never reissues a link. The platform key cannot read workspace records, evidence, member lists or Activity, or establish a member session.
 
-**Deletion is irreversible.** The deletion procedure removes signed documents and append-only history for that company. Ordinary edits and deletes remain forbidden on those records. Evidence objects shared with other workspaces are retained. There is no workspace export endpoint or pre-deletion export. [Workspace-scoped recovery is tracked separately in #1401](https://github.com/1lker/openCompliance/issues/1401). Installation backups contain all companies and must never be handed to a customer.
+**Deletion is irreversible.** The deletion procedure removes signed documents and append-only history for that company. Ordinary edits and deletes remain forbidden on those records. Evidence objects shared with other workspaces are retained. There is no usable export of one workspace before you delete it: the export requests above are accepted, but no file is produced yet. [Workspace-scoped recovery is tracked separately in #1401](https://github.com/1lker/openCompliance/issues/1401). Installation backups contain all companies and must never be handed to a customer.
 
 ## Company sign-up
 
