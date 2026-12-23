@@ -172,7 +172,12 @@ fn a_save_refuses_what_the_form_does_not_hold() {
     // the server's environment sets the account: its own identity reads it.
     let account = "OPEN_COMPLIANCE_AWS_ACCOUNT_ID";
     let aws = connection(Provider::Aws).expect("AWS connects from the app");
-    let keys: Vec<&str> = aws.keys().filter(|key| *key != account).collect();
+    let keys: Vec<&str> = aws
+        .fields
+        .iter()
+        .map(|field| field.key)
+        .filter(|key| *key != account)
+        .collect();
     let saved_with = |account_from| -> Vec<Current> {
         aws.fields
             .iter()
