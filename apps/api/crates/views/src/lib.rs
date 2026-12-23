@@ -122,3 +122,14 @@ async fn skip_query_compilation(
         .map_err(errors::database_unavailable)?;
     Ok(())
 }
+
+// My work is one statement over every source, and PostgreSQL needs longer to plan it than to run it
+// in a small workspace. It keeps such a plan for the connection only when told to: the plan does not
+// depend on the parameters. The setting ends with the caller's transaction.
+async fn reuse_query_plans(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>) -> Result<(), AppError> {
+    sqlx::query("SET LOCAL plan_cache_mode = force_generic_plan")
+        .execute(&mut **tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+    Ok(())
+}

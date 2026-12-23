@@ -761,9 +761,22 @@ pub fn left_by_aws_account(
 /// one of the repository itself from its next run. What is left behind asks nothing of anyone.
 pub fn left_behind(workspace: &str, provider: &str, target: &str, checked_at: &str) -> String {
     let account = left_by_aws_account(workspace, provider, target, checked_at);
+    let has_left = target_has_left(workspace, provider, target);
     format!(
-        "({account} OR connector_repository_left({workspace}, {provider}, {target}, 'failed', \
-         {checked_at}, statement_timestamp()))"
+        "({account} OR ({has_left}
+          AND connector_repository_left({workspace}, {provider}, {target}, 'failed', \
+         {checked_at}, statement_timestamp())))"
+    )
+}
+
+/// SQL condition: the workspace ever recorded that the target left. Only then can
+/// `connector_repository_left` be true, a function that costs a call per result; PostgreSQL reads
+/// this from the table's primary key, or hashes the targets that left once for a large query.
+fn target_has_left(workspace: &str, provider: &str, target: &str) -> String {
+    format!(
+        "EXISTS (SELECT 1 FROM connector_repositories_left known
+                 WHERE known.workspace_id = {workspace} AND known.provider = {provider}
+                   AND known.repository_id = split_part({target}, '#', 1))"
     )
 }
 
@@ -984,9 +997,13 @@ pub fn result_counts_at(
     checked_at: &str,
     at: &str,
 ) -> String {
+    let has_left = target_has_left(workspace, provider, target);
+    // The whole rule costs a call per result, and only these results need it.
     format!(
-        "connector_result_counts({workspace}, {provider}, {target}, {result}, {checked_at}, {at}, \
-         {PASS_COUNTS_DAYS})"
+        "(CASE WHEN {provider} IN (SELECT stopped.provider FROM connector_sources_stopped({workspace}) stopped)
+                 OR {has_left}
+               THEN connector_result_counts({workspace}, {provider}, {target}, {result}, {checked_at}, {at}, {PASS_COUNTS_DAYS})
+               ELSE connector_result_in_time({result}, {checked_at}, {at}, {PASS_COUNTS_DAYS}) END)"
     )
 }
 

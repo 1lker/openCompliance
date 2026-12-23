@@ -535,6 +535,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   and email addresses of people. An engagement limited to redacted check copies does not show it.
 - `opencompliance update` on a cloud install that checks who built the image takes its backup before it downloads the
   new one. A server that restarts after a failed backup then still starts the version it had.
+- Home, My work and the setup checklist answer faster in a workspace with many test results. Home reads only what its
+  test counts need instead of the whole list of tests, and My work reads the details of a row only for the rows it
+  shows.
 
 ## 0.2.0 (2026-12-23)
 

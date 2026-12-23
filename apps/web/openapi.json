@@ -88455,6 +88455,67 @@
         "x-required-capability": "contribution:own_controls | test_settings:workspace | reviewer"
       }
     },
+    "/api/test-catalog/outcomes": {
+      "get": {
+        "tags": [
+          "test_catalog::routes"
+        ],
+        "operationId": "listTestOutcomes",
+        "responses": {
+          "200": {
+            "description": "The entries of /api/test-catalog with only what counts them by result: whether each runs and is followed, and the different latest results it has",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestCatalogOutcomes"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator or reviewer access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in the public demo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The catalog could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "contribution:own_controls | test_settings:workspace | reviewer"
+      }
+    },
     "/api/test-catalog/{ruleId}": {
       "get": {
         "tags": [
@@ -214379,6 +214440,25 @@
           }
         }
       },
+      "TestCatalogOutcomes": {
+        "type": "object",
+        "description": "What a count of the tests by result needs of the catalog: every entry in its order, without the\nplaces it read.",
+        "required": [
+          "entries",
+          "access"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TestOutcomes"
+            }
+          }
+        }
+      },
       "TestDetachedControl": {
         "type": "object",
         "description": "A control the workspace adopted from a starter entry that names the rule, whose current\nrevision no longer names it.",
@@ -214425,6 +214505,55 @@
           },
           "title": {
             "type": "string"
+          }
+        }
+      },
+      "TestOutcome": {
+        "type": "object",
+        "description": "The places a test read whose latest results are the same, as one.",
+        "required": [
+          "result",
+          "checkedAt"
+        ],
+        "properties": {
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the oldest of them was checked."
+          },
+          "lapsed": {
+            "type": "boolean",
+            "description": "Present and true when the results no longer count, as in the catalog's `lapsed`."
+          },
+          "result": {
+            "$ref": "#/components/schemas/CheckStatus"
+          },
+          "unread": {
+            "type": "boolean",
+            "description": "Present and true when no run has read the places yet, so `checkedAt` is not when one did."
+          }
+        }
+      },
+      "TestOutcomes": {
+        "type": "object",
+        "required": [
+          "state",
+          "needed",
+          "scopes"
+        ],
+        "properties": {
+          "needed": {
+            "type": "boolean",
+            "description": "Whether the workspace follows the test's results, as in the catalog's `needed`."
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TestOutcome"
+            }
+          },
+          "state": {
+            "$ref": "#/components/schemas/TestRuleState"
           }
         }
       },
