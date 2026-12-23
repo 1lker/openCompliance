@@ -210,8 +210,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   asks the database for less too.
 - Evidence requests and accepted evidence show the size, fingerprint and download of a file made from an access review
   only to people who may open that file, as the list of pinned documents already did. A change record gives a linked
-  document's fingerprint only to people who can open the document. The download link of a stored file, there and in an
-  audit's manual evidence, no longer shows to people who cannot open the document library, for whom it never worked.
+  document's fingerprint only to people who can open the document. The download link of a stored file, on evidence
+  requests, on accepted evidence and in an audit's manual evidence, no longer shows to people who cannot open the
+  document library, for whom it never worked.
 - Withdrawing a Trust Center document that stands behind a framework shown as "Compliant" now asks what visitors read
   from then on: "In progress", only the framework's name, or still "Compliant". The list of frameworks marks each one
   that reads "Compliant" with no document behind it. API clients send the answer as `frameworkStatus`; without it such a
