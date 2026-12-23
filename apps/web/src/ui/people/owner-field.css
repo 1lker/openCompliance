@@ -9,6 +9,13 @@
   margin-block: calc((1lh - var(--size-element-md)) / 2);
 }
 
+/* A note about the owner wraps under the name: the trigger grows with it, and the name keeps its line. */
+.oc-owner-field:has(.oc-fact) {
+  block-size: auto;
+  min-block-size: var(--size-element-md);
+  padding-block: calc((var(--size-element-md) - 1lh) / 2);
+}
+
 /*
  * In a table cell the trigger starts on the cell's padding edge and the cell clips, so its focus ring is drawn on the
  * trigger's own edge and stays whole.

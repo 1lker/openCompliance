@@ -12,7 +12,8 @@ export function PersonCell({ person, label }: { person: PersonRecord; label: str
   return (
     <span className="oc-person-cell">
       <PersonAvatar name={personName(person)} />
-      <span>{label}</span>
+      {/* A narrow column cuts a note after the name short: the whole text shows on hover. */}
+      <span title={label}>{label}</span>
     </span>
   );
 }

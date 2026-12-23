@@ -924,7 +924,8 @@ async fn bulk_assign_five_mixed_items_moves_them_to_new_owner_and_is_idempotent(
         &app,
         &workspace,
         "marcus-owner",
-        &[Preset::ControlOwner],
+        // The vendor among the items takes an owner who can open vendors.
+        &[Preset::ControlOwner, Preset::Approver],
     )
     .await;
     let _sofia = sign_in(&pool, &app, &workspace, "sofia-rossi", Role::Participant).await;
