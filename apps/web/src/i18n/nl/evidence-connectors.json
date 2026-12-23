@@ -3493,6 +3493,7 @@
       "coverageStaysPartialUntilEachDifferenceIsDecided": "De dekking blijft gedeeltelijk totdat er over elk verschil is beslist. Beslissingen gelden vanaf de volgende uitvoering.",
       "disconnectMicrosoftEntraID": "Verbinding met Microsoft Entra ID verbreken?",
       "eachFactShowsWhenItWasReadRegistration": "Bij elk gegeven staat wanneer het is gelezen. Volgens Microsoft kan het na een wijziging tot {{v0}} uur duren voordat registratiegegevens zijn bijgewerkt. Recente wijzigingen zijn daardoor mogelijk nog niet zichtbaar.",
+      "eligibleGroupMembers": "In aanmerking komende leden van groepen met een rol",
       "eligibleRoleAssignments": "Activeerbare roltoewijzingen",
       "eligibleThroughPIM": "Activeerbaar via PIM",
       "eligibleThroughPIM2": "activeerbaar via PIM",

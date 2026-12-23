@@ -140156,6 +140156,7 @@
           "enforcement",
           "securityDefaults",
           "eligibleAssignments",
+          "eligibleGroupMembers",
           "registrationDetails",
           "conditionalAccess",
           "accounts",
@@ -140183,6 +140184,17 @@
           },
           "eligibleAssignments": {
             "$ref": "#/components/schemas/EntraReadState"
+          },
+          "eligibleGroupMembers": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EntraReadState",
+                "description": "Who can activate a membership of a role-holding group. Null on a run made before Open\nCompliance read it."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "enforcement": {
             "$ref": "#/components/schemas/EntraPart"

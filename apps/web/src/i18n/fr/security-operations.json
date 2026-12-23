@@ -2361,6 +2361,7 @@
     "readIdentityRiskDetections": "Lire les risques détectés liés aux identités",
     "readDefenderDevices": "Lire les appareils Defender",
     "readTenantSecurityPolicies": "Lire les politiques de sécurité du tenant",
+    "readPrivilegedGroupEligibilitySchedules": "Lire les calendriers d’éligibilité aux groupes privilégiés",
     "readPrivilegedRoleEligibilitySchedules": "Lire les calendriers d’éligibilité aux rôles privilégiés",
     "readDirectoryRoleAssignments": "Lire les attributions de rôles dans l’annuaire",
     "readSecurityAlerts": "Lire les alertes de sécurité",

@@ -2291,18 +2291,11 @@ fn leaver_roster_fact(recorded: &RecordedRoster, observed_at: DateTime<Utc>) -> 
                 if conflicts == 1 { "record" } else { "records" },
             )
         }
-    } else if recorded.roster.sources.len() >= 2 {
-        let incomplete = crate::hr_roster::format_provider_names(
-            &recorded.roster.incomplete_providers(recorded.provider),
-        );
-        format!(
-            "Read from {source} on {}, not in full (incomplete: {incomplete}).",
-            recorded.roster.as_of.format("%-d %b %Y, %H:%M UTC"),
-        )
     } else {
         format!(
-            "Read from {source} on {}, not in full.",
+            "Read from {source} on {}, {}.",
             recorded.roster.as_of.format("%-d %b %Y, %H:%M UTC"),
+            recorded.roster.shortfall(recorded.provider)
         )
     };
     Observation {

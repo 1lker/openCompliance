@@ -26531,6 +26531,7 @@ export interface components {
             conditionalAccess: components["schemas"]["EntraReadState"];
             differences: components["schemas"]["EntraRosterDifference"][];
             eligibleAssignments: components["schemas"]["EntraReadState"];
+            eligibleGroupMembers: components["schemas"]["EntraReadState"] | null;
             enforcement: components["schemas"]["EntraPart"];
             otherHolders: components["schemas"]["EntraRoleHolder"][];
             registrationDetails: components["schemas"]["EntraReadState"];

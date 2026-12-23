@@ -2310,6 +2310,7 @@
     "readIdentityRiskDetections": "Detecties van identiteitsrisico’s lezen",
     "readDefenderDevices": "Defender-apparaten lezen",
     "readTenantSecurityPolicies": "Tenantbeveiligingsbeleid lezen",
+    "readPrivilegedGroupEligibilitySchedules": "Schema’s voor beschikbaarheid van geprivilegieerde groepen lezen",
     "readPrivilegedRoleEligibilitySchedules": "Schema’s voor beschikbaarheid van geprivilegieerde rollen lezen",
     "readDirectoryRoleAssignments": "Toewijzingen van directoryrollen lezen",
     "readSecurityAlerts": "Beveiligingswaarschuwingen lezen",

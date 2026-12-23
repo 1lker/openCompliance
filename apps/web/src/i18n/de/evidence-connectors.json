@@ -3493,6 +3493,7 @@
       "coverageStaysPartialUntilEachDifferenceIsDecided": "Die Abdeckung bleibt unvollständig, bis über alle Abweichungen entschieden wurde. Entscheidungen gelten ab dem nächsten Lauf.",
       "disconnectMicrosoftEntraID": "Verbindung zu Microsoft Entra ID trennen?",
       "eachFactShowsWhenItWasReadRegistration": "Zu jeder Angabe sehen Sie, wann sie gelesen wurde. Laut Microsoft können Registrierungsdetails um bis zu {{v0}} Stunden verzögert sein. Neuere Änderungen sind daher möglicherweise noch nicht sichtbar.",
+      "eligibleGroupMembers": "Berechtigte Mitglieder von Gruppen mit einer Rolle",
       "eligibleRoleAssignments": "Berechtigte Rollenzuweisungen",
       "eligibleThroughPIM": "Über PIM berechtigt",
       "eligibleThroughPIM2": "über PIM berechtigt",

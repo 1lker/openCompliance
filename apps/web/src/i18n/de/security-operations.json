@@ -2310,6 +2310,7 @@
     "readIdentityRiskDetections": "Erkannte Identitätsrisiken lesen",
     "readDefenderDevices": "Defender-Geräte lesen",
     "readTenantSecurityPolicies": "Sicherheitsrichtlinien des Mandanten lesen",
+    "readPrivilegedGroupEligibilitySchedules": "Zeitpläne für die Berechtigung zu privilegierten Gruppen lesen",
     "readPrivilegedRoleEligibilitySchedules": "Zeitpläne für die Berechtigung zu privilegierten Rollen lesen",
     "readDirectoryRoleAssignments": "Verzeichnisrollenzuweisungen lesen",
     "readSecurityAlerts": "Sicherheitswarnungen lesen",

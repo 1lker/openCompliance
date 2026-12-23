@@ -2310,6 +2310,7 @@
     "readIdentityRiskDetections": "Read identity risk detections",
     "readDefenderDevices": "Read Defender devices",
     "readTenantSecurityPolicies": "Read tenant security policies",
+    "readPrivilegedGroupEligibilitySchedules": "Read privileged group eligibility schedules",
     "readPrivilegedRoleEligibilitySchedules": "Read privileged role eligibility schedules",
     "readDirectoryRoleAssignments": "Read directory role assignments",
     "readSecurityAlerts": "Read security alerts",

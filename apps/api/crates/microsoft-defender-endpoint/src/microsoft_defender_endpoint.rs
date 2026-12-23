@@ -1090,7 +1090,9 @@ pub async fn run(
             return Err(RunError::Disconnected);
         }
         let settings = RuleSettings::resolve(&mut connection, &config.workspace).await?;
-        let roster = device_roster::latest(&mut connection, &config.workspace).await?;
+        let roster =
+            device_roster::latest_for_checks(&mut connection, &config.workspace, Utc::now())
+                .await?;
         drop(connection);
         let collected = observe_all(config, roster, &settings, deadline).await;
         let mut tx = pool.begin().await?;

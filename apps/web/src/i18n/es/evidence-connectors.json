@@ -3560,6 +3560,7 @@
       "coverageStaysPartialUntilEachDifferenceIsDecided": "La cobertura sigue siendo parcial hasta que se resuelva cada diferencia. Las decisiones se aplican a partir de la próxima ejecución.",
       "disconnectMicrosoftEntraID": "¿Desconectar Microsoft Entra ID?",
       "eachFactShowsWhenItWasReadRegistration": "Cada dato indica cuándo se leyó. Según Microsoft, los cambios en los datos de registro pueden tardar hasta {{v0}} horas en aparecer. Es posible que un cambio reciente aún no sea visible.",
+      "eligibleGroupMembers": "Miembros elegibles de grupos que tienen un rol",
       "eligibleRoleAssignments": "Asignaciones de roles aptas",
       "eligibleThroughPIM": "Apto mediante PIM",
       "eligibleThroughPIM2": "apto mediante PIM",

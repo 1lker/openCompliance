@@ -7,6 +7,22 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- Some results can change after the update, because seven connector rules no longer pass where the source shows too
+  little. Nothing changes in your systems, and stored results stay as they were recorded.
+  - Tests that compare accounts or devices with a people or device list read insufficient evidence once that list is
+    more than 7 days old. Google Workspace, Snowflake and Anthropic keep the age set on the test.
+  - Tests for leavers read insufficient evidence while the HR system lists someone whose status Open Compliance does
+    not know.
+  - A vulnerability marked fixed is reopened when a later Snyk, Qualys or Tenable scan still finds it. A CSV import
+    carries no scan time and reopens nothing.
+  - The two DigitalOcean tests for open ports no longer pass when a public Droplet runs and the team has no Cloud
+    Firewall.
+  - A GitLab approval rule counts only when enough people can approve it, because GitLab approves the others by itself.
+  - The Google Cloud test for vulnerability deadlines needs a vulnerability scanner that is on, or a finding.
+  - Microsoft Entra ID also reads who can become an administrator through a group. Where a group holds a role, add
+    `PrivilegedEligibilitySchedule.Read.AzureADGroup` to the app registration and grant admin consent; until then
+    the administrator tests read insufficient evidence
+    ([permissions](docs/connectors/microsoft-entra-id-setup.md#microsoft-entra-id-permissions)).
 - When a member account of an AWS Organization lists no IAM Identity Center instance in any Region, the three Identity
   Center tests can now read "Not applicable" for it instead of insufficient evidence. That needs another connected
   account of the same organization that read the organization's instance in full in the same run. It follows AWS's

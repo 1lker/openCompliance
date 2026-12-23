@@ -728,6 +728,13 @@ async fn redirect_refusal_path_segment_validation_and_offline_replay_tamper_dete
     };
     let now = Utc::now();
     let inputs = passing_inputs(now);
+    let mut unfiltered = passing_inputs(now);
+    unfiltered.firewalls.clear();
+    assert_eq!(
+        eval(FIREWALL_NO_OPEN_ADMIN_PORTS, &unfiltered).outcome(),
+        Outcome::InsufficientEvidence,
+        "a public Droplet without any Cloud Firewall must not pass"
+    );
     let result = eval(FIREWALL_NO_OPEN_ADMIN_PORTS, &inputs);
     let mut bundle = portable::export("northwind", &result).expect("export");
     let raw = serde_json::to_vec(&bundle).expect("serialize");

@@ -2310,6 +2310,7 @@
     "readIdentityRiskDetections": "ID リスクの検出結果を読み取る",
     "readDefenderDevices": "Defender のデバイスを読み取る",
     "readTenantSecurityPolicies": "テナントのセキュリティポリシーを読み取る",
+    "readPrivilegedGroupEligibilitySchedules": "特権グループの資格スケジュールを読み取る",
     "readPrivilegedRoleEligibilitySchedules": "特権ロールの資格スケジュールを読み取る",
     "readDirectoryRoleAssignments": "ディレクトリロールの割り当てを読み取る",
     "readSecurityAlerts": "セキュリティアラートを読み取る",
