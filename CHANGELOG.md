@@ -11,9 +11,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   department in their **People** entry. The entry stays under the member ID, because policy rounds and trainings refer
   to it, and the next read of an HR system or directory does not fill it again. The update finishes earlier erasures:
   migration `0680_erased_members_in_people` clears the entries of members whose details were erased before, which cannot
-  be undone. It leaves alone anyone who works here again, and an entry that the last read of an HR system
-  or directory still lists as working here. Such an entry keeps its details, and that member cannot be erased a second
-  time.
+  be undone. It leaves alone anyone who works here again, an entry that the last read of an HR system or directory still
+  lists as working here, and an entry under an open legal hold on people records. Such an entry keeps its details, and
+  that member cannot be erased a second time.
   [Privacy](docs/privacy.md#erase-a-persons-details) lists what an erasure removes and what stays as evidence.
 - When a member account of an AWS Organization lists no IAM Identity Center instance in any Region, the three Identity
   Center tests can now read "Not applicable" for it instead of insufficient evidence. That needs another connected

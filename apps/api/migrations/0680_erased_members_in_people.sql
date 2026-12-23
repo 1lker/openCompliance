@@ -1,7 +1,8 @@
 -- Erasing a former member now also clears their entry in People. Finish that for members whose
 -- details were erased before: the entry keeps its place in policy rounds and trainings under the
 -- member ID. It cannot be undone, so it leaves alone anyone who is a member or works here again, who
--- left again after the erasure, and whose entry a people source still lists as working here.
+-- left again after the erasure, whose entry a people source still lists as working here, and whom an
+-- open legal hold covers.
 UPDATE policy_directory_people person
 SET display_name = left(person.member_id, 160), email = NULL, department = NULL,
     updated_at = statement_timestamp()
@@ -14,6 +15,13 @@ WHERE (profile.workspace_id, profile.member_id) = (person.workspace_id, person.m
   AND NOT EXISTS (
       SELECT 1 FROM workspace_members member
       WHERE (member.workspace_id, member.member_id) = (person.workspace_id, person.member_id)
+  )
+  AND NOT EXISTS (
+      SELECT 1 FROM evidence_legal_holds hold
+      WHERE hold.workspace_id = person.workspace_id
+        AND hold.evidence_class = 'people_records'
+        AND hold.released_at IS NULL
+        AND (hold.record_id IS NULL OR hold.record_id = 'member:' || person.member_id)
   )
   AND NOT EXISTS (
       SELECT 1 FROM people_source_accounts account
