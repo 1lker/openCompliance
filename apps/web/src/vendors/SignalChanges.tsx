@@ -63,9 +63,9 @@ export function SignalChanges({ changes, domains, isMarking, onSeen }: {
       ) : (
         <Text color="secondary">
           {since ? <>{t("signalChanges.noneSince")} <DateText value={since} /></> : t("signalChanges.notCompared")}
-          {domains.some(hasUnread) && <> {t("signalChanges.someUnread")}</>}
         </Text>
       )}
+      {domains.some(hasUnread) && <Text color="secondary">{t("signalChanges.someUnread")}</Text>}
       {shown.length < changes.length && (
         <Button label={t("signalChanges.showAll", { value: formatCount(changes.length) })} variant="ghost"
           onClick={() => { setShowsAll(true); focusHeading(); }} />
@@ -76,7 +76,7 @@ export function SignalChanges({ changes, domains, isMarking, onSeen }: {
 
 /** Whether the last read left a signal unknown. The server dates breach notices only when it kept older ones. */
 function hasUnread({ signals }: VendorSignalDomain): boolean {
-  return !!signals && (signals.breaches == null || signals.breachesReadAt != null
+  return !!signals && (signals.website == null || signals.breaches == null || signals.breachesReadAt != null
     || signals.tls.state === "unknown" || signals.securityTxt.state === "unknown"
     || signals.email.checks.some((check) => check.outcome === "insufficient_evidence"));
 }

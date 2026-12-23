@@ -58,7 +58,7 @@ const WEBSITES_PER_TICK: i64 = 20;
 const RETRY_SECONDS: f64 = 3600.0;
 
 /// After a first sign that a signal was lost, the domain is read again this soon to confirm it.
-const CONFIRM_SECONDS: f64 = 86_400.0;
+pub(super) const CONFIRM_SECONDS: f64 = 86_400.0;
 
 /// The share of the interval a domain's next read may move, so domains read together drift apart.
 const SPREAD: f64 = 0.1;

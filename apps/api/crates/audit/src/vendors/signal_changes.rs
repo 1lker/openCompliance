@@ -315,6 +315,16 @@ struct Compared {
 /// passed no longer does, and back once no lost test is left.
 fn turn_email(known: &mut BTreeMap<String, Held>, signals: &DomainSignals) -> Turn {
     let mut overall = Turn::Same;
+    if !signals.email.checks.is_empty() {
+        // A test that is no longer read can neither come back nor be confirmed lost.
+        known.retain(|title, _| {
+            signals
+                .email
+                .checks
+                .iter()
+                .any(|check| check.title == *title)
+        });
+    }
     for check in &signals.email.checks {
         let now_holds = match check.outcome.as_str() {
             "passed" => Some(true),
@@ -437,10 +447,11 @@ fn compare(
                 Turn::Lost => compared
                     .found
                     .push(Found::at(K::SecurityPageGone, Some(page.clone()))),
-                Turn::Back => compared
+                // Also a page that was not followed for a while closes its change once it answers.
+                Turn::Back | Turn::Same if *is_there => compared
                     .ended
                     .push((K::SecurityPageGone, Some(page.clone()))),
-                Turn::Same => {}
+                Turn::Back | Turn::Same => {}
             }
             if let Some(held) = held {
                 known.pages.insert(page.clone(), held);

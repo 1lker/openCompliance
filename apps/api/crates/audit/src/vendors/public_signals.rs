@@ -463,6 +463,9 @@ pub(super) async fn store_read(
         "UPDATE vendor_signal_domains
          SET read_at = $4, reader_version = $6, known_signals = $7,
              compared_since = CASE WHEN $7::jsonb IS NOT NULL THEN COALESCE(compared_since, $4) END,
+             -- On the schedule, a loss is read again soon to confirm it, whoever's read found it.
+             next_read_at = CASE WHEN $8 AND next_read_at IS NOT NULL THEN LEAST(next_read_at,
+                 statement_timestamp() + make_interval(secs => $9)) ELSE next_read_at END,
              -- A breach catalogue that was not read keeps the notices known before, with their date.
              signals = CASE
                  WHEN $5::jsonb->>'breaches' IS NULL AND signals->>'breaches' IS NOT NULL
@@ -480,6 +483,8 @@ pub(super) async fn store_read(
     .bind(sqlx::types::Json(signals))
     .bind(READER_VERSION)
     .bind((!known.is_empty()).then_some(sqlx::types::Json(known)))
+    .bind(is_loss_open)
+    .bind(CONFIRM_SECONDS)
     .execute(connection)
     .await
     .map_err(errors::database_input)?;

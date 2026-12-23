@@ -694,7 +694,7 @@
     "seenFailed": "The changes could not be marked as seen. Try again.",
     "showAll": "Show all {{value}}",
     "noneSince": "No confirmed change since",
-    "someUnread": "Some signals could not be read.",
+    "someUnread": "Some signals were not read.",
     "notCompared": "Changes show here from the second read on.",
     "breachOn": "Breach on",
     "expiredOn": "Expired on",

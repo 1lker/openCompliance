@@ -707,7 +707,7 @@
     "seenFailed": "Les changements n’ont pas pu être marqués comme vus. Réessayez.",
     "showAll": "Tout afficher ({{value}})",
     "noneSince": "Aucun changement confirmé depuis le",
-    "someUnread": "Certains signaux n’ont pas pu être relevés.",
+    "someUnread": "Certains signaux n’ont pas été relevés.",
     "notCompared": "Les changements s’affichent ici à partir du deuxième relevé.",
     "breachOn": "Violation du",
     "expiredOn": "Expiré le",

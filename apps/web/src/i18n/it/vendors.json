@@ -707,7 +707,7 @@
     "seenFailed": "Impossibile segnare le modifiche come viste. Riprova.",
     "showAll": "Mostra tutti ({{value}})",
     "noneSince": "Nessuna modifica confermata dal",
-    "someUnread": "Non è stato possibile leggere alcuni segnali.",
+    "someUnread": "Alcuni segnali non sono stati letti.",
     "notCompared": "Le modifiche compaiono qui a partire dalla seconda lettura.",
     "breachOn": "Violazione del",
     "expiredOn": "Scaduto il",

@@ -694,7 +694,7 @@
     "seenFailed": "Değişiklikler görüldü olarak işaretlenemedi. Yeniden deneyin.",
     "showAll": "Tümünü göster ({{value}})",
     "noneSince": "Doğrulanmış değişiklik yok. Karşılaştırmanın başlangıcı:",
-    "someUnread": "Bazı sinyaller okunamadı.",
+    "someUnread": "Bazı sinyaller okunmadı.",
     "notCompared": "Değişiklikler ikinci okumadan sonra burada görünür.",
     "breachOn": "İhlal tarihi",
     "expiredOn": "Bitiş tarihi",
