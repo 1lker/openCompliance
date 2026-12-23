@@ -96,6 +96,7 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   "internal-audits": { route: "GET /api/nonconformities", requires: "contribution:assigned_work | reviewer" },
   "access-reviews": { route: "GET /api/access-reviews", requires: "any_internal_member" },
   questionnaires: { route: "GET /api/security-questionnaires", requires: "program_management:workspace" },
+  "soc2-documents": { route: "GET /api/soc2-documents", requires: "program_management:workspace | approval:workspace" },
   controls: { route: "GET /api/controls", requires: "contribution:own_controls" },
   "program-scope": { route: "GET /api/program/scope", requires: "program_management:workspace" },
   responsibilities: { route: "GET /api/program/responsibilities", requires: "program_management:workspace" },
@@ -105,7 +106,7 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   people: { route: "GET /api/program/people", requires: "program_management:workspace" },
   incidents: { route: "GET /api/incidents", requires: "program_management:workspace | reviewer" },
   vendors: { route: "GET /api/vendors", requires: "program_management:workspace | approval:workspace | reviewer" },
-  changes: { route: "GET /api/changes", requires: "program_management:workspace | participant | reviewer" },
+  changes: { route: "GET /api/changes", requires: "program_management:workspace | approval:workspace | participant | reviewer" },
   "applicability-statements": { route: "GET /api/program/applicability-statements", requires: "program_management:workspace" },
   policies: { route: "GET /api/program/policies", requires: "program_management:workspace | approval:workspace" },
   frameworks: { route: "GET /api/framework-packs", requires: "program_management:workspace" },
@@ -129,7 +130,7 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
     route: "GET /api/data-subject-requests",
     requires: "privacy:workspace | program_management:workspace | workspace_administration:workspace | contribution:own_controls | reviewer",
   },
-  vulnerabilities: { route: "GET /api/vulnerabilities", requires: "program_management:workspace | reviewer" },
+  vulnerabilities: { route: "GET /api/vulnerabilities", requires: "program_management:workspace | approval:workspace | reviewer" },
   "trust-center": { route: "GET /api/trust-center", requires: "program_management:workspace" },
 };
 
@@ -223,6 +224,7 @@ export const sectionRequirements = {
   manageRisks: { route: "POST /api/program/risks", requires: "program_management:workspace" },
   riskVendorFindings: { route: "GET /api/program/risks/{id}/vendor-findings", requires: "program_management:workspace" },
   riskHistory: { route: "GET /api/program/risks/{id}/revisions", requires: "program_management:workspace" },
+  manageVulnerabilities: { route: "POST /api/vulnerabilities", requires: "program_management:workspace" },
   decideVulnerabilityAcceptance: {
     route: "POST /api/vulnerabilities/{id}/acceptances/{acceptance_id}/decision", requires: "approval:workspace",
   },
@@ -322,6 +324,14 @@ export const sectionRequirements = {
   },
   approveIsmsRegister: {
     route: "POST /api/iso-27001/registers/approvals",
+    requires: "approval:workspace",
+  },
+  manageSoc2Documents: {
+    route: "POST /api/soc2-documents",
+    requires: "program_management:workspace",
+  },
+  approveSoc2Document: {
+    route: "POST /api/soc2-documents/{id}/approval",
     requires: "approval:workspace",
   },
   manageRiskAssessment: {

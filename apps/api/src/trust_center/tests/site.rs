@@ -8,7 +8,7 @@ use std::{
 };
 
 use futures_util::future::BoxFuture;
-use open_compliance_core::trust_center_site::TrustCenterSite;
+use open_compliance_core::{signin_throttle::SignInThrottle, trust_center_site::TrustCenterSite};
 use open_compliance_email_domain::email_domain::resolver::{Answer, DnsResolver, Dnssec, Read};
 
 use super::*;
@@ -46,8 +46,9 @@ async fn site_fixture() -> SiteFixture {
         oidc: None,
         github: None,
     };
-    let app = crate::app(state.clone(), dist.path());
-    let site = crate::route_guard_app::trust_center_site(state, dist.path());
+    let throttle = SignInThrottle::default();
+    let app = crate::app(state.clone(), dist.path()).layer(axum::Extension(throttle.clone()));
+    let site = crate::route_guard_app::trust_center_site(state, dist.path(), throttle);
     let operator = sign_in_as(&pool, &app, &workspace, "priya", Role::Operator, &[]).await;
     SiteFixture {
         pool,
@@ -166,6 +167,39 @@ async fn the_site_answers_only_its_workspaces_public_trust_center() {
         sitemap.contains("<loc>https://trust.example.test/</loc><lastmod>"),
         "{sitemap}"
     );
+
+    // A visitor has one share of a form, whichever of the two addresses it is sent to. This server
+    // sends no mail, so a subscription within the share is answered 503.
+    let subscribe = async |router: &Router, visitor: &str| {
+        let proxy = std::net::SocketAddr::from(([172, 18, 0, 3], 443));
+        let request = Request::post(format!("{public}/subscriptions"))
+            .extension(axum::extract::ConnectInfo(proxy))
+            .header("x-forwarded-for", visitor)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(
+                json!({ "email": "ana@buyer.example", "language": "en" }).to_string(),
+            ))
+            .unwrap();
+        router.clone().oneshot(request).await.unwrap().status()
+    };
+    for _ in 0..25 {
+        for router in [&fx.app, &fx.site] {
+            assert_eq!(
+                subscribe(router, "8.8.8.8").await,
+                StatusCode::SERVICE_UNAVAILABLE
+            );
+        }
+    }
+    for router in [&fx.app, &fx.site] {
+        assert_eq!(
+            subscribe(router, "8.8.8.8").await,
+            StatusCode::TOO_MANY_REQUESTS
+        );
+        assert_eq!(
+            subscribe(router, "9.9.9.9").await,
+            StatusCode::SERVICE_UNAVAILABLE
+        );
+    }
 
     // The two icon addresses a client tries without reading the page lead to this workspace's
     // public icon routes and nowhere else. It has no logo, so the picture made from one answers
@@ -328,7 +362,11 @@ async fn workspaces_share_the_listener_by_host_name(fx: &SiteFixture) {
     let dns = Arc::new(PublishedDns::default());
     let resolver: Arc<dyn DnsResolver> = dns.clone();
     let app = crate::app(state.clone(), fx._dist.path()).layer(axum::Extension(resolver));
-    let site = crate::route_guard_app::trust_center_site(state, fx._dist.path());
+    let site = crate::route_guard_app::trust_center_site(
+        state,
+        fx._dist.path(),
+        SignInThrottle::default(),
+    );
 
     let mut tenants = Vec::new();
     for title in ["Northwind SOC 2", "Southwind SOC 2"] {
@@ -469,7 +507,8 @@ async fn before_anyone_signs_in_the_site_shows_its_own_not_found_page_not_the_wo
         oidc: None,
         github: None,
     };
-    let site = crate::route_guard_app::trust_center_site(state, dist.path());
+    let site =
+        crate::route_guard_app::trust_center_site(state, dist.path(), SignInThrottle::default());
 
     let (status, headers, body) = send_raw(&site, Method::GET, "/", None, None).await;
     let page = text(&body);

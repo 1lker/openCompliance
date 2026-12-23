@@ -19,7 +19,7 @@ use std::{
     time::Duration,
 };
 
-use chrono::{DateTime, NaiveDateTime, Utc};
+use chrono::{DateTime, NaiveDateTime, TimeDelta, Utc};
 use reqwest::{Client, Method, StatusCode, header};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -45,6 +45,14 @@ use crate::{
 /// Published Tenable VM Assets Export v2 chunk size (published range 100..=10,000).
 /// Source: <https://developer.tenable.com/reference/export-assets-v2.md>
 pub(crate) const ASSET_EXPORT_CHUNK_SIZE: usize = 1000;
+
+/// How far back the export of open findings reaches. Without a time filter Tenable leaves out every
+/// finding not found or fixed in the last 30 days, so an open one on an asset scanned less often,
+/// or not retested by a later scan, would be missing. `since` compares `last_found` of an open
+/// finding.
+/// Sources: <https://developer.tenable.com/reference/exports-vulnerabilities>,
+/// <https://developer.tenable.com/docs/refine-vulnerability-export-requests>
+const OPEN_FINDING_REACH_DAYS: i64 = 730;
 
 /// Published Tenable VM Vulns Export `num_assets` default (published range 50..=5,000).
 /// Source: <https://developer.tenable.com/reference/exports-vulns-request-export.md>
@@ -1284,7 +1292,34 @@ impl TenableVmClient {
     }
 
     /// Initiates, polls, and downloads Tenable VM Vulnerability Export (`POST /vulns/export`).
+    ///
+    /// Open findings are read back over [`OPEN_FINDING_REACH_DAYS`]. Fixed ones keep Tenable's own
+    /// 30 days: years of them would only make the export too large to read.
     pub async fn export_vulns(&self, keys: &ApiKeys, deadline: Instant) -> Listing<TenableFinding> {
+        let since = (Utc::now() - TimeDelta::days(OPEN_FINDING_REACH_DAYS)).timestamp();
+        let mut open = self
+            .export_findings(&["OPEN", "REOPENED"], Some(since), keys, deadline)
+            .await;
+        if open.error.is_some() {
+            return open;
+        }
+        let fixed = self.export_findings(&["FIXED"], None, keys, deadline).await;
+        open.items.extend(fixed.items);
+        Listing {
+            items: deduplicate_findings(open.items),
+            // The open findings were read, so what is missing is a part of the whole.
+            error: fixed.error,
+        }
+    }
+
+    /// One vulnerability export of the findings in `states`, reaching back to `since`.
+    async fn export_findings(
+        &self,
+        states: &[&str],
+        since: Option<i64>,
+        keys: &ApiKeys,
+        deadline: Instant,
+    ) -> Listing<TenableFinding> {
         let init_url = match self.endpoint_url(&["vulns", "export"]) {
             Ok(url) => url,
             Err(error) => {
@@ -1294,12 +1329,17 @@ impl TenableVmClient {
                 };
             }
         };
+        let mut filters = json!({
+            "severity": ["critical", "high", "medium", "low"],
+            "state": states
+        });
+        if let Some(since) = since {
+            filters["since"] = json!(since);
+        }
         let init_body = json!({
             "num_assets": self.vuln_num_assets,
-            "filters": {
-                "severity": ["critical", "high", "medium", "low"],
-                "state": ["OPEN", "REOPENED", "FIXED"]
-            }
+            "include_unlicensed": true,
+            "filters": filters
         });
         let init_bytes = match self
             .fetch_request(Method::POST, init_url, Some(&init_body), keys, deadline)

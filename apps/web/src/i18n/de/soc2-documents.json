@@ -1,0 +1,161 @@
+{
+  "title": "SOC-2-Dokumente",
+  "actions": {
+    "cancel": "Abbrechen",
+    "save": "Speichern",
+    "edit": "Bearbeiten"
+  },
+  "state": {
+    "draft": "Entwurf",
+    "approved": "Genehmigt",
+    "signed": "Unterzeichnet"
+  },
+  "kind": {
+    "systemDescription": "Systembeschreibung",
+    "managementAssertion": "Erklärung der Geschäftsleitung",
+    "bridgeLetter": "Bridge Letter"
+  },
+  "kindHint": {
+    "systemDescription": "Das System, das der Bericht abdeckt: Dienste, Infrastruktur, Personen, Daten und Anbieter.",
+    "managementAssertion": "Die eigene Aussage der Geschäftsleitung zur Beschreibung und zu den Kontrollen.",
+    "bridgeLetter": "Für Kunden: die Zeit zwischen dem letzten Typ-2-Bericht und heute."
+  },
+  "reportType": {
+    "label": "Berichtstyp",
+    "type1": "SOC 2 Typ 1",
+    "type2": "SOC 2 Typ 2"
+  },
+  "list": {
+    "document": "Dokument",
+    "changed": "Geändert <date/>",
+    "toFill_one": "{{value}} Lücke zu füllen",
+    "toFill_other": "{{value}} Lücken zu füllen",
+    "empty": "Keine SOC-2-Dokumente",
+    "emptyHint": "Ein neues Dokument beginnt mit Ihrem erfassten Geltungsbereich, Ihren Anbietern, Richtlinien und Kontrollen und markiert, was fehlt.",
+    "emptyReader": "Dokumente erscheinen hier, sobald jemand, der das Programm verwaltet, eines beginnt.",
+    "pages": "Seiten der SOC-2-Dokumente",
+    "pageFailed": "Weitere Dokumente konnten nicht geladen werden",
+    "loading": "SOC-2-Dokumente werden geladen",
+    "failed": "SOC-2-Dokumente konnten nicht geladen werden"
+  },
+  "create": {
+    "title": "Neues Dokument",
+    "submit": "Entwurf erstellen",
+    "done": "Entwurf erstellt",
+    "document": "Dokument",
+    "kind": "Was erstellt wird",
+    "audit": "Audit",
+    "auditHint": "Übernimmt Zeitraum und Prüfungsgesellschaft und begrenzt den Entwurf auf den Geltungsbereich des Audits.",
+    "noAudit": "Kein Audit",
+    "auditsLoading": "Audits werden geladen",
+    "auditsFailed": "Audits konnten nicht geladen werden. Sie können die Angaben selbst eintragen."
+  },
+  "details": {
+    "report": "Angaben zum Bericht",
+    "emptyHint": "Ein leeres Feld wird im Entwurf als fehlend markiert.",
+    "signatory": "Unterzeichnet für die Geschäftsleitung",
+    "title": "Titel",
+    "companyName": "Name des Unternehmens",
+    "auditorFirm": "Prüfungsgesellschaft",
+    "asOf": "Stichtag des Berichts",
+    "period": "Prüfungszeitraum",
+    "periodFrom": "Beginn des Zeitraums",
+    "periodThrough": "Ende des Zeitraums",
+    "reportDate": "Datum des Berichts",
+    "bridgeThrough": "Schreiben gilt bis",
+    "signatoryName": "Name",
+    "signatoryTitle": "Position",
+    "edit": "Angaben bearbeiten",
+    "fill": "Angaben ergänzen",
+    "saved": "Angaben gespeichert"
+  },
+  "section": {
+    "next": "Nächste Lücke füllen",
+    "saveNext": "Speichern und zur nächsten Lücke",
+    "edit": "{{section}} bearbeiten",
+    "text": "Text",
+    "saved": "Abschnitt gespeichert",
+    "recorded": "Aktueller Stand Ihrer Aufzeichnungen",
+    "recordedHint": "Ihre Aufzeichnungen haben sich geändert, seit dieser Abschnitt geschrieben wurde. Beim Speichern bleibt der Text oben erhalten.",
+    "useRecorded": "Diesen Text verwenden",
+    "recordsDiffer": "Ihre Aufzeichnungen haben sich seitdem geändert.",
+    "changed_one": "Aufzeichnungen zu {{value}} Abschnitt geändert",
+    "changed_other": "Aufzeichnungen zu {{value}} Abschnitten geändert",
+    "changedHint": "Bearbeiten Sie einen markierten Abschnitt, um den Text mit dem aktuellen Stand zu vergleichen.",
+    "changedApprover": "Jemand, der das Programm verwaltet, vergleicht sie mit dem Text, bevor das Dokument genehmigt werden kann.",
+    "compare": "Mit Aufzeichnungen vergleichen"
+  },
+  "approve": {
+    "open": "Genehmigen",
+    "title": "Dokument genehmigen",
+    "submit": "Dokument genehmigen",
+    "body": "Sie genehmigen Revision {{revision}} als eigenen Text der Geschäftsleitung. Ihr Name und der Zeitpunkt werden festgehalten. Eine spätere Änderung braucht eine neue Genehmigung.",
+    "ownRevision": "Sie haben einen Teil dieses Textes geschrieben. Lassen Sie ihn von jemand anderem genehmigen oder bestätigen Sie, dass Sie allein genehmigen.",
+    "alone": "Ohne unabhängige Genehmigung freigeben",
+    "aloneHint": "Der Verlauf zeigt, dass der Verfasser genehmigt hat.",
+    "aloneMark": "Vom Verfasser genehmigt",
+    "done": "Dokument genehmigt",
+    "periodOpen": "Genehmigung ab {{date}} möglich",
+    "periodOpenHint": "Der Zeitraum dieses Dokuments ist noch nicht vorbei."
+  },
+  "signed": {
+    "title": "Unterzeichnete Exemplare",
+    "add": "Unterzeichnetes Exemplar hinzufügen",
+    "submit": "Unterzeichnetes Exemplar hinzufügen",
+    "done": "Unterzeichnetes Exemplar hinzugefügt",
+    "remove": "Unterzeichnetes Exemplar entfernen",
+    "removeTitle": "{{name}} als unterzeichnetes Exemplar entfernen?",
+    "removeHint": "Die Datei bleibt in den Nachweisdokumenten. Das Aktivitätsprotokoll hält fest, wer sie entfernt hat.",
+    "removed": "Unterzeichnetes Exemplar entfernt",
+    "more": "Weitere Aktionen für {{name}}",
+    "empty": "Kein unterzeichnetes Exemplar",
+    "emptyDraft": "Laden Sie das Dokument nach der Genehmigung herunter, lassen Sie es unterzeichnen und fügen Sie die Datei hier hinzu.",
+    "emptyApproved": "Laden Sie das Dokument herunter, lassen Sie es unterzeichnen und fügen Sie die Datei hier hinzu. Sie wird in den Nachweisdokumenten aufbewahrt."
+  },
+  "revision": {
+    "history": "Verlauf",
+    "number": "Revision {{revision}}",
+    "earlier": "Sie lesen Revision {{revision}}, eine frühere Fassung",
+    "openCurrent": "Aktuelle Fassung öffnen",
+    "newDraft": "Beim Speichern entsteht ein neuer Entwurf",
+    "newDraftHint": "Die genehmigte Revision {{revision}} bleibt im Verlauf. Der neue Entwurf braucht eine eigene Genehmigung."
+  },
+  "record": {
+    "navigation": "Navigation der SOC-2-Dokumente",
+    "sections": "Bereiche des Dokuments",
+    "notFound": "SOC-2-Dokument nicht gefunden",
+    "back": "Zurück zu den SOC-2-Dokumenten",
+    "loading": "SOC-2-Dokument wird geladen",
+    "failed": "Dokument konnte nicht geladen werden",
+    "refreshFailed": "Dokument konnte nicht aktualisiert werden",
+    "more": "Weitere Dokumentaktionen",
+    "audit": "Audit",
+    "gaps": "Zu füllende Lücken",
+    "changedBy": "Zuletzt geändert",
+    "approvedBy": "Genehmigt von"
+  },
+  "download": {
+    "word": "Word herunterladen",
+    "pdf": "PDF herunterladen",
+    "done": "Dokument heruntergeladen",
+    "failed": "Dokument konnte nicht heruntergeladen werden. Versuchen Sie es erneut."
+  },
+  "problem": {
+    "title": "Geben Sie einen Titel ein.",
+    "tooLong": "Verwenden Sie höchstens {{limit}} Zeichen.",
+    "periodOrder": "Der Zeitraum endet vor seinem Beginn.",
+    "future": "Dieses Datum liegt in der Zukunft.",
+    "beforePeriodEnd": "Der Bericht ist vor dem Ende seines Zeitraums datiert.",
+    "afterPeriodEnd": "Das Schreiben muss mindestens einen Tag nach dem Zeitraum abdecken.",
+    "section": "Schreiben Sie den Text dieses Abschnitts.",
+    "sectionTooLong": "Verwenden Sie höchstens {{limit}} Zeichen."
+  },
+  "refusal": {
+    "changed": "Jemand hat das Dokument inzwischen geändert. Kopieren Sie Ihren Text, schließen Sie das Formular und laden Sie die Seite neu.",
+    "invalid": "Die Angaben wurden nicht angenommen. Prüfen Sie Daten und Text und versuchen Sie es erneut.",
+    "incomplete": "Das Dokument hat noch Lücken. Füllen Sie sie vor der Genehmigung.",
+    "recordsChanged": "Ihre Aufzeichnungen haben sich seitdem geändert. Schließen Sie dies und laden Sie die Seite neu, um sie zu vergleichen.",
+    "periodOpen": "Der Zeitraum dieses Dokuments ist noch nicht vorbei, daher kann es nicht genehmigt werden.",
+    "failed": "Speichern fehlgeschlagen. Versuchen Sie es erneut."
+  }
+}

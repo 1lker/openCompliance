@@ -37,7 +37,7 @@ import { SortMenu } from "../ui/SortMenu";
 import { Pager } from "../ui/states";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
-import { canCreateChange, canManageChanges, type ChangeActionKind } from "./changeActions";
+import { canApproveChanges, canCreateChange, canManageChanges, type ChangeActionKind } from "./changeActions";
 import {
   ApproveChangeDialog,
   CloseChangeDialog,
@@ -721,7 +721,7 @@ export default function ChangeRegisterView({
             title={t("changes.empty")}
             description={canCreate
               ? t("changes.emptyHelp")
-              : t("changes.auditEmptyHelp")}
+              : canApproveChanges(access) ? t("changes.approverEmptyHelp") : t("changes.auditEmptyHelp")}
             actions={canCreate
               ? <Button label={t("changes.newChange")} variant="secondary" onClick={() => setCreating(true)} />
               : undefined}

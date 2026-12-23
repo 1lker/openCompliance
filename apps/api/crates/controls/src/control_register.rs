@@ -421,12 +421,18 @@ fn restore_drill_evidence_on(workspace: &str, control: &str, revision: &str) -> 
 }
 
 // A reason for non-applicability stays pinned for review but cannot cover a period
-// or make a control current. Later versions of the same document are independent.
+// or make a control current, and neither can a version whose file retention or an erasure
+// deleted. Later versions of the same document are independent.
 const APPLICABLE_PIN: &str = "NOT EXISTS (
     SELECT 1 FROM evidence_forms ef
     WHERE (ef.workspace_id,ef.document_id,ef.document_version)
         = (pin.workspace_id,pin.document_id,pin.document_version)
       AND ef.not_applicable
+) AND NOT EXISTS (
+    SELECT 1 FROM evidence_document_versions deleted
+    WHERE (deleted.workspace_id,deleted.document_id,deleted.version)
+        = (pin.workspace_id,pin.document_id,pin.document_version)
+      AND deleted.tombstoned_at IS NOT NULL
 )";
 
 /// SQL predicate: an applicable document version is pinned to the given control revision.
