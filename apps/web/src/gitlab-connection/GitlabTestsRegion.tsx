@@ -18,6 +18,7 @@ type GitlabTestRow = {
   title: string;
   status: "ready" | "loading" | "unavailable";
   result: CheckResult | null;
+  isLapsed?: boolean;
   coverage: Coverage | null;
   coverageReasons: CoverageReason[];
   unsetSettings: string[];
@@ -84,7 +85,10 @@ export function buildGitlabTestRows(
   const toRow = (ruleId: string, fallbackTitle: string): GitlabTestRow => {
     const entry = byId.get(ruleId);
     const title = entry?.title ?? fallbackTitle;
-    const runChecks = latestRun?.checks.filter((check) => check.ruleId === ruleId) ?? [];
+    // A result that no longer counts, such as one of a project taken out of scope, says nothing about the test.
+    const counted = entry?.scopes.filter((scope) => !scope.lapsed) ?? [];
+    const lapsed = new Set(entry?.scopes.filter((scope) => scope.lapsed).map((scope) => scope.checkId));
+    const runChecks = latestRun?.checks.filter((check) => check.ruleId === ruleId && !lapsed.has(check.checkId)) ?? [];
     const newestScope = latestScope(entry);
     const runTime = latestRun ? timestampMs(latestRun.finishedAt) : Number.NEGATIVE_INFINITY;
     const scopeTime = newestScope ? timestampMs(newestScope.checkedAt) : Number.NEGATIVE_INFINITY;
@@ -106,20 +110,21 @@ export function buildGitlabTestRows(
     }
 
     if (entry && entry.scopes.length > 0 && newestScope) {
-      const lead = primaryScope(entry.scopes) ?? newestScope;
-      const reasons = [...new Set(entry.scopes.flatMap((scope) => scope.coverageReasons))];
-      const unsetSettings = [...new Set(entry.scopes.flatMap((scope) => scope.unsetSettings ?? []))];
+      const lead = primaryScope(counted) ?? newestScope;
+      const reasons = [...new Set(counted.flatMap((scope) => scope.coverageReasons))];
+      const unsetSettings = [...new Set(counted.flatMap((scope) => scope.unsetSettings ?? []))];
       return {
         ruleId,
         title,
         status: "ready",
-        result: worstResult(entry.scopes.map((scope) => scope.result as CheckResult)),
-        coverage: worstCoverage(entry.scopes.map((scope) => COVERAGE_KINDS[scope.coverage])),
+        result: worstResult(counted.map((scope) => scope.result as CheckResult)),
+        isLapsed: counted.length === 0,
+        coverage: worstCoverage(counted.map((scope) => COVERAGE_KINDS[scope.coverage])),
         coverageReasons: reasons,
         unsetSettings,
         checkedAt: newestScope.checkedAt,
         checkId: lead.checkId,
-        projectCount: entry.scopes.length,
+        projectCount: counted.length,
       };
     }
 

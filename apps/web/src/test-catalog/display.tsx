@@ -278,7 +278,7 @@ export function EntryState({
       ))}
       {/* The peek's result card says this in its own words. */}
       {!singleResultInHeading && testEntryLapsed(entry) && (
-        <Text>{t("tests.resultLapsed", { provider: providerDisplay[entry.provider].label })}</Text>
+        <Text>{lapsedText(entry.provider)}</Text>
       )}
     </TightStack>
   );
@@ -327,6 +327,15 @@ export function testEntryResult(entry: TestCatalogEntry): CheckResult | null {
   const worst = RESULT_PRIORITY.find((candidate) => counted.some((scope) => scope.result === candidate)) ?? "not_run";
   if (disabled && worst !== "failed" && worst !== "insufficient_evidence") return null;
   return worst;
+}
+
+/** The connectors whose tests read repositories, which a member can take out of scope. */
+const REPOSITORY_PROVIDERS: ReadonlySet<TestCatalogEntry["provider"]> = new Set(["github", "gitlab", "bitbucket", "azure_devops"]);
+
+/** Why a connected test's last result no longer counts. */
+export function lapsedText(provider: TestCatalogEntry["provider"]): string {
+  return translate(REPOSITORY_PROVIDERS.has(provider) ? "tests.repositoryResultLapsed" : "tests.resultLapsed",
+    { provider: providerDisplay[provider].label });
 }
 
 /** Whether a connected test has only results that no longer count, so it needs a new run. */

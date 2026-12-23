@@ -597,6 +597,10 @@ pub(super) const TABLES: &[Table] = &[
         Never(Secret) => [secret_reference, previous_secret_reference],
         Never(Operational) => [connection_generation],
     ),
+    table!(connector_repositories_left, Export(Workspace),
+        Export(Portable) => [workspace_id, provider, repository_id, left_at, left_by_member_id,
+            returned_at, dropped_at],
+    ),
     // Connections are made again after a recovery, so a workspace's own settings stay out too.
     table!(connector_settings, InstallationLevel,
         InstallationLevel => [provider, setting, updated_by_member_id, updated_at, workspace_id],
