@@ -306,6 +306,7 @@ pub(crate) fn limit_fields(
                             | "access_review_assigned"
                             | "access_review_overdue"
                             | "access_review_not_started"
+                            | "vendor_signal_changed"
                             | "audit_requests_added"
                             | "trust_center_proof_expiring"
                             | "trust_center_proof_expired",

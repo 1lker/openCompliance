@@ -1667,6 +1667,7 @@
       "engagement": "Denetim çalışması",
       "vendor_review": "Tedarikçi incelemesi",
       "vendor_certificate": "Tedarikçi sertifikası",
+      "vendor_signal_change": "Tedarikçi sinyali",
       "failed_check": "Başarısız doğrulama",
       "insufficient_evidence": "Yetersiz kanıt",
       "policy_approval": "Politika onayı",

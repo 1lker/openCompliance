@@ -97142,6 +97142,98 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/vendors/{id}/public-signals/changes/seen": {
+      "post": {
+        "tags": [
+          "vendors::signal_changes"
+        ],
+        "operationId": "markVendorSignalChangesSeen",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Vendor ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarkVendorSignalChangesSeen"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The named changes are seen; one seen before keeps who saw it first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorPublicSignals"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid vendor ID or request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vendor not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The changes could not be marked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/vendors/{id}/public-signals/domains": {
       "post": {
         "tags": [
@@ -157313,7 +157405,7 @@
           },
           "editedByYou": {
             "type": "boolean",
-            "description": "You recorded the current revision of a record the register holds, or one since the latest\napproval: your approval then needs `singleOperator`."
+            "description": "You recorded the current revision of a record the register holds, or one since the latest\nindependent approval: your approval then needs `singleOperator`."
           },
           "kind": {
             "$ref": "#/components/schemas/IsmsRegisterKind"
@@ -165119,6 +165211,31 @@
             ]
           },
           "requestId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "MarkVendorSignalChangesSeen": {
+        "type": "object",
+        "description": "Marks changes of a vendor's public signals as seen.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "ids"
+        ],
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The changes the member had in front of them, at most 50."
+          },
+          "memberId": {
             "type": "string"
           },
           "workspaceId": {
@@ -206058,6 +206175,26 @@
         },
         "additionalProperties": false
       },
+      "SignalChangeKind": {
+        "type": "string",
+        "description": "What changed.",
+        "enum": [
+          "breach_listed",
+          "certificate_expired",
+          "tls_lost",
+          "email_lost",
+          "security_txt_lost",
+          "security_page_gone"
+        ]
+      },
+      "SignalSchedule": {
+        "type": "string",
+        "description": "How often every listed domain is read.",
+        "enum": [
+          "daily",
+          "weekly"
+        ]
+      },
       "SignalState": {
         "type": "string",
         "description": "Whether a signal holds for the domain. `Unknown` is never read as met or as not met: the\ndomain could not be read, so nothing is claimed about it.",
@@ -221109,17 +221246,37 @@
           "vendorId",
           "domains",
           "trustPage",
-          "summary"
+          "summary",
+          "schedule",
+          "changes"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorSignalChange"
+            },
+            "description": "What reads found changed, the changes nobody has seen yet first, at most 50."
           },
           "domains": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/VendorSignalDomain"
             }
+          },
+          "schedule": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SignalSchedule",
+                "description": "How often the server reads the domains on its own; null when it does not."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "summary": {
             "oneOf": [
@@ -221595,6 +221752,99 @@
         },
         "additionalProperties": false
       },
+      "VendorSignalChange": {
+        "type": "object",
+        "description": "One change found by a read.",
+        "required": [
+          "id",
+          "domain",
+          "kind",
+          "sourceUrl",
+          "title",
+          "accounts",
+          "occurredOn",
+          "foundAt",
+          "endedAt",
+          "seenAt",
+          "seenBy",
+          "open"
+        ],
+        "properties": {
+          "accounts": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How many accounts the catalogue counts in the breach."
+          },
+          "domain": {
+            "type": "string"
+          },
+          "endedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When a later read found the signal in place again."
+          },
+          "foundAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the read that found it was made."
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SignalChangeKind"
+          },
+          "occurredOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The day of the breach, or the day the certificate or file expired."
+          },
+          "open": {
+            "type": "boolean",
+            "description": "Whether it still waits for someone to see it."
+          },
+          "seenAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "seenBy": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sourceUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The public address the change was read from; null for public DNS."
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The breach, as the catalogue names it."
+          }
+        }
+      },
       "VendorSignalDomain": {
         "type": "object",
         "description": "One listed domain and what was last read for it.",
@@ -221602,7 +221852,9 @@
           "domain",
           "addedAt",
           "addedBy",
-          "signals"
+          "signals",
+          "nextReadAt",
+          "comparedSince"
         ],
         "properties": {
           "addedAt": {
@@ -221612,8 +221864,24 @@
           "addedBy": {
             "$ref": "#/components/schemas/PersonRef"
           },
+          "comparedSince": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The read every signal known now has been compared with since; null while the last read is\nthe first of one of them."
+          },
           "domain": {
             "type": "string"
+          },
+          "nextReadAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the schedule reads it next; null when it is not read on a schedule."
           },
           "signals": {
             "oneOf": [
@@ -223962,6 +224230,7 @@
           "review_audit",
           "record_vendor_review",
           "renew_vendor_agreement",
+          "review_vendor_signals",
           "review_policy",
           "assign_owner",
           "open_connection",
@@ -224278,6 +224547,7 @@
           "vendor_review",
           "vendor_certificate",
           "vendor_agreement_renewal",
+          "vendor_signal_change",
           "failed_check",
           "insufficient_evidence",
           "policy_approval",

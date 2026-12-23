@@ -794,6 +794,7 @@
     },
     "offboardingOverdue": "退職手続きの期限超過",
     "newHireOverdue": "入社手続きの期限超過",
+    "vendorSignalChanged": "ベンダーの公開情報の変更",
     "accessReviewAssigned": "アクセス権レビューの割り当て",
     "accessReviewOverdue": "アクセス権レビューの期限超過",
     "accessReviewNotStarted": "予定されたアクセス権レビューが未開始",
@@ -840,6 +841,7 @@
     "providerFailed_other": "チェック{{value}}件が不合格（{{provider}}）",
     "digest": "ワークスペースに期限間近または期限超過の項目が{{value}}件あります。",
     "assigned": "{{value}}件の項目が割り当てられました",
+    "vendorSignals": "ベンダー{{value}}社の公開情報に変更があります",
     "approvals": "{{value}} 件の承認を求められています",
     "updates_one": "ワークスペースに期限間近または期限超過の項目が{{value}}件、更新が{{updates}}件あります。",
     "updates_other": "ワークスペースに期限間近または期限超過の項目が{{value}}件、更新が{{updates}}件あります。"

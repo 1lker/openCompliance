@@ -170,10 +170,13 @@ export function DecideAccounts({ access, detail, emptyState, tabHref, decidedHer
   }
 
   function clearSelection() {
-    // The bar leaves with the button that was pressed, so the focus goes to a row that was selected.
+    // The bar leaves with the button that was pressed, so the focus goes to a row that was selected. Escape on a row
+    // presses the same button and leaves the focus alone. Safari never focuses a clicked button, so the bar is no test.
+    const isOnRow = document.activeElement?.closest(".oc-decision-row") != null;
     const first = joining.find((id) => selectedIds.has(id));
     setSelectedIds(new Set());
     anchor.current = null;
+    if (isOnRow) return;
     ((first && document.getElementById(rowId(first))?.querySelector("input")) || area.current)?.focus();
   }
 

@@ -71,9 +71,13 @@ export function WebsiteSuggestions({ access, vendor, questions, answers, onConfi
 }) {
   const { t } = useTranslation("vendor-vetting");
   const client = useQueryClient();
-  const domain = websiteDomain(vendor);
+  const website = websiteDomain(vendor);
   const query = vendorPublicSignalsQuery(access, vendor.id);
-  const signals = useQuery({ ...query, enabled: Boolean(domain) });
+  const signals = useQuery({ ...query, enabled: Boolean(website) });
+  // The server lists a website without its www, where a company keeps its email records: both names are the website's.
+  const listed = [website, website.replace(/^www\./, "")]
+    .flatMap((name) => signals.data?.domains.find((item) => item.domain === name) ?? []).at(0);
+  const domain = listed?.domain ?? website;
   const check = useMutation({
     mutationFn: () => addVendorSignalDomain(access, vendor.id, domain),
     onSuccess: (data) => {
@@ -84,12 +88,11 @@ export function WebsiteSuggestions({ access, vendor, questions, answers, onConfi
       if (error instanceof ApiError && (error.status === 401 || error.status === 403)) onAccessChange(error);
     },
   });
-  if (!domain) return null;
+  if (!website) return null;
   if (signals.isPending) return <RegionSkeleton label={t("title")} rows={1} />;
   if (signals.isError) {
     return <PageFailure kind="load" headingLevel={2} title={t("load")} onRetry={() => void signals.refetch()} />;
   }
-  const listed = signals.data.domains.find((d) => d.domain === domain);
   const full = !listed && signals.data.domains.length >= MAX_SIGNAL_DOMAINS;
   const read = listed?.signals;
   const items = (read?.website ?? []).flatMap((item) => {

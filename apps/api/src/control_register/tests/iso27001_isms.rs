@@ -1913,6 +1913,7 @@ async fn isms_registers_snapshots_replay_and_isolation() {
     let cookie = sign_in_presets(&pool, &app, &workspace, "cm", Role::Operator, presets).await;
     let foreign = sign_in_presets(&pool, &app, &other, "cm", Role::Operator, presets).await;
     let owner = sign_in_presets(&pool, &app, &workspace, "owner", Role::Operator, presets).await;
+    let lead = sign_in_presets(&pool, &app, &workspace, "lead", Role::Operator, presets).await;
     let (status, control) = req_json(
         &app,
         Method::POST,
@@ -1985,22 +1986,27 @@ async fn isms_registers_snapshots_replay_and_isolation() {
     let approvals = format!("{PATH}/approvals?kind=context");
     let (_, state) = req_json(&app, Method::GET, &approvals, &cookie, None).await;
     assert_eq!(state["editedByYou"], true);
-    let approve = |single_operator: bool| {
+    let approve = |member: &'static str, state: &Value, single_operator: bool| {
         let body = json!({
-            "workspaceId": workspace, "memberId": "cm", "requestId": "author-approves",
+            "workspaceId": workspace, "memberId": member, "requestId": "approves",
             "kind": "context", "expectedDigest": state["currentDigest"],
             "singleOperator": single_operator
         });
         let path = format!("{PATH}/approvals");
-        let (app, cookie) = (&app, &cookie);
+        let (app, cookie) = (&app, if member == "cm" { &cookie } else { &lead });
         async move { req_json(app, Method::POST, &path, cookie, Some(body)).await }
     };
-    let (status, refused) = approve(false).await;
+    let (status, refused) = approve("cm", &state, false).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{refused}");
     assert_eq!(refused["error"], "independent_approver_required");
-    let (status, approved) = approve(true).await;
+    let (status, approved) = approve("cm", &state, true).await;
     assert_eq!(status, StatusCode::CREATED, "{approved}");
-    // The next approval looks at what was written after this one.
+    // Their own single-operator approval does not make what they wrote independent.
+    let (_, state) = req_json(&app, Method::GET, &approvals, &cookie, None).await;
+    assert_eq!(state["editedByYou"], true);
+    let (status, approved) = approve("lead", &state, false).await;
+    assert_eq!(status, StatusCode::CREATED, "{approved}");
+    // After an independent approval, the next one looks at what was written since.
     let (_, state) = req_json(&app, Method::GET, &approvals, &cookie, None).await;
     assert_eq!(state["editedByYou"], false);
     // Retiring a record that approval holds changes the register, so it counts as an edit.

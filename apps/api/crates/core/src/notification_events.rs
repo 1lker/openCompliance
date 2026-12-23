@@ -107,6 +107,8 @@ pub enum NotificationEventKind {
     AccessReviewOverdue,
     /// A scheduled access review did not start because accounts could not be read.
     AccessReviewNotStarted,
+    /// A scheduled read found that public signals of a vendor changed.
+    VendorSignalChanged,
     /// The audit team asked the organization for something.
     AuditRequestAsked,
     /// The audit team added several requests at once, with a list or a sample.
@@ -126,7 +128,7 @@ pub enum NotificationEventKind {
 }
 
 impl NotificationEventKind {
-    pub const ALL: [Self; 26] = [
+    pub const ALL: [Self; 27] = [
         Self::WorkDigest,
         Self::CollectionIncomplete,
         Self::ConnectorAttention,
@@ -145,6 +147,7 @@ impl NotificationEventKind {
         Self::AccessReviewAssigned,
         Self::AccessReviewOverdue,
         Self::AccessReviewNotStarted,
+        Self::VendorSignalChanged,
         Self::AuditRequestAsked,
         Self::AuditRequestsAdded,
         Self::AuditRequestAnswered,
@@ -175,6 +178,7 @@ impl NotificationEventKind {
             Self::AccessReviewAssigned => "access_review_assigned",
             Self::AccessReviewOverdue => "access_review_overdue",
             Self::AccessReviewNotStarted => "access_review_not_started",
+            Self::VendorSignalChanged => "vendor_signal_changed",
             Self::AuditRequestAsked => "audit_request_asked",
             Self::AuditRequestsAdded => "audit_requests_added",
             Self::AuditRequestAnswered => "audit_request_answered",
@@ -206,6 +210,7 @@ impl NotificationEventKind {
             "access_review_assigned" => Some(Self::AccessReviewAssigned),
             "access_review_overdue" => Some(Self::AccessReviewOverdue),
             "access_review_not_started" => Some(Self::AccessReviewNotStarted),
+            "vendor_signal_changed" => Some(Self::VendorSignalChanged),
             "audit_request_asked" => Some(Self::AuditRequestAsked),
             "audit_requests_added" => Some(Self::AuditRequestsAdded),
             "audit_request_answered" => Some(Self::AuditRequestAnswered),
@@ -232,7 +237,8 @@ impl NotificationEventKind {
             | Self::AccessReviewOverdue
             | Self::AccessReviewNotStarted
             | Self::TrustCenterProofExpiring
-            | Self::TrustCenterProofExpired => NotificationCategory::DueReminders,
+            | Self::TrustCenterProofExpired
+            | Self::VendorSignalChanged => NotificationCategory::DueReminders,
             Self::PolicyApprovalRequested | Self::ApprovalRequested | Self::ApprovalDecided => {
                 NotificationCategory::Approvals
             }

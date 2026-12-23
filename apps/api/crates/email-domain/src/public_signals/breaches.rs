@@ -1,7 +1,8 @@
 //! Public breach notices for a domain, from Have I Been Pwned's breach catalogue: the one request
 //! is `GET /api/v3/breaches?Domain=<domain>`, which needs no key. The catalogue is licensed
 //! CC BY 4.0, so every place that shows a notice names Have I Been Pwned and links to it. A domain
-//! is asked for when an operator adds it, and then by a read or a review at most once a minute.
+//! is asked for when an operator adds it, by a read or a review at most once a minute, and by the
+//! vendor schedule once in its interval.
 //!
 //! A notice is a fact with the time it was read: which breach the catalogue lists for the domain,
 //! its date, how many accounts and which kinds of data. It is never a rating, and it is not
@@ -9,7 +10,7 @@
 
 use std::{io, time::Duration};
 
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use open_compliance_core::{
     config::invalid_setting,
     net_guard::{self, HttpGuardPolicy},
@@ -18,9 +19,12 @@ use reqwest::{Url, header};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use super::Lookup;
+use super::{Lookup, is_public, security_txt::STORABLE_YEARS};
 
 const CATALOGUE: &str = "https://haveibeenpwned.com/api/v3/breaches";
+
+/// The catalogue's own page, named wherever a notice shows: its licence asks for it.
+pub const SOURCE: &str = "https://haveibeenpwned.com/";
 
 /// How long the catalogue may take. Shorter than a review's read budget, so a slow catalogue
 /// leaves the notices unread and never costs the domain's other signals.
@@ -110,6 +114,8 @@ pub fn parse(body: &str, domain: &str) -> Option<Vec<BreachNotice>> {
                 && !item.is_fabricated
                 && !item.is_spam_list
                 && item.pwn_count >= 0
+                && STORABLE_YEARS.contains(&item.breach_date.year())
+                && STORABLE_YEARS.contains(&item.added_date.year())
         })
         .filter_map(|item| {
             Some(BreachNotice {
@@ -145,6 +151,10 @@ pub(super) async fn read(domain: &str, lookup: &Lookup) -> Option<Vec<BreachNoti
 }
 
 async fn fetch(domain: &str, lookup: &Lookup) -> Option<Vec<BreachNotice>> {
+    // The name of a host inside somebody's network must not leave it.
+    if !is_public(domain, lookup).await {
+        return None;
+    }
     let url = Url::parse_with_params(CATALOGUE, [("Domain", site(domain))]).ok()?;
     let target = net_guard::resolve_and_validate_http_url_with_lookup(
         url.as_str(),
