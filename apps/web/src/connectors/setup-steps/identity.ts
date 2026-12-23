@@ -43,7 +43,7 @@ const GOOGLE_WORKSPACE_SCOPES = [
 ].join("\n");
 
 /** Microsoft Graph application permissions the administrator MFA check needs (entra crate rules.rs). */
-const ENTRA_PERMISSIONS = "RoleManagement.Read.Directory\nGroupMember.ReadBasic.All\nUser.Read.All\nAuditLog.Read.All\nPolicy.Read.All";
+const ENTRA_PERMISSIONS = "RoleManagement.Read.Directory\nGroupMember.ReadBasic.All\nPrivilegedEligibilitySchedule.Read.AzureADGroup\nUser.Read.All\nAuditLog.Read.All\nPolicy.Read.All";
 const INTUNE_PERMISSIONS = "DeviceManagementManagedDevices.Read.All\nDeviceManagementConfiguration.Read.All";
 const DEFENDER_PERMISSIONS = "WindowsDefenderATP: Machine.Read.All, Vulnerability.Read.All\nMicrosoft Graph: SecurityAlert.Read.All, SecurityIncident.Read.All";
 const OKTA_SCOPES = "okta.users.read\nokta.roles.read\nokta.groups.read\nokta.policies.read";

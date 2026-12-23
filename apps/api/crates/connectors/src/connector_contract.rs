@@ -265,6 +265,9 @@ pub enum CoverageReason {
     PaginationGap,
     RateLimit,
     SourceUnavailable,
+    /// The saved credential did not work: the source refused it (for example HTTP 401), or the server
+    /// could not read it. Not a missing permission, and not an outage.
+    CredentialRefused,
     OutOfLicence,
     /// The source names records the operator has not yet accepted into or excluded from the
     /// expected population.
@@ -295,6 +298,7 @@ impl CoverageReason {
             Self::PaginationGap => "pagination_gap",
             Self::RateLimit => "rate_limit",
             Self::SourceUnavailable => "source_unavailable",
+            Self::CredentialRefused => "credential_refused",
             Self::OutOfLicence => "out_of_licence",
             Self::UnconfirmedRoster => "unconfirmed_roster",
             Self::SettingNotSet => "setting_not_set",

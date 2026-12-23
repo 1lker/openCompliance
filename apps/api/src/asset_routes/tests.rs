@@ -36,7 +36,12 @@ fn router(pool: &PgPool) -> Router {
     )
 }
 
-async fn put(app: &Router, path: &str, cookie: &str, body: Value) -> (StatusCode, Value) {
+/// Changes an asset on the version it has now, unless `body` names another.
+async fn put(app: &Router, path: &str, cookie: &str, mut body: Value) -> (StatusCode, Value) {
+    if body.get("expectedChangedAt").is_none() {
+        let (_, read) = call(app, path, Some(cookie), None).await;
+        body["expectedChangedAt"] = read["asset"]["changedAt"].clone();
+    }
     let response = app
         .clone()
         .oneshot(
@@ -154,6 +159,24 @@ async fn members_decide_owner_scope_and_review_and_only_program_roles_read_asset
     .await;
     assert_eq!(status, StatusCode::OK, "{updated}");
     assert_eq!(updated["asset"]["owner"]["id"], "omar");
+    // An older version than the saved one, or none, is refused, so nobody's change is written over.
+    let before = updated["asset"]["firstSeenAt"].clone();
+    for (version, answer) in [
+        (before, (StatusCode::CONFLICT, "revision_changed")),
+        (
+            Value::Null,
+            (StatusCode::BAD_REQUEST, "expected_changed_at_required"),
+        ),
+    ] {
+        let (status, refused) = put(
+            &app,
+            &format!("{ASSETS}/{api}"),
+            &operator,
+            json!({"classification": [], "expectedChangedAt": version}),
+        )
+        .await;
+        assert_eq!((status, refused["error"].as_str().unwrap()), answer);
+    }
     assert_eq!(updated["asset"]["classification"], json!(["production"]));
     let events: Vec<&str> = updated["history"]
         .as_array()

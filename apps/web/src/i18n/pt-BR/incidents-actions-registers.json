@@ -332,12 +332,14 @@
   "itRecordsWhatTheAuditTeamWas": "O pacote registra o que foi mostrado à equipe de auditoria. Não contém decisão de certificação nem parecer de auditoria.",
   "selectedNotInPackage": "Selecionados, fora do pacote",
   "selectedNotInPackageHelp": "Este pacote não inclui estes tipos de registro.",
-  "notInPackage": {
+  "packageRecords": {
     "vendors": "Fornecedores",
-    "dataSubjectRequests": "Solicitações de titulares",
     "incidents": "Incidentes",
     "changes": "Registros de mudanças",
-    "vulnerabilities": "Vulnerabilidades",
+    "vulnerabilities": "Vulnerabilidades"
+  },
+  "notInPackage": {
+    "dataSubjectRequests": "Solicitações de titulares",
     "processingRecords": "Registros de tratamento",
     "impactAssessments": "Relatórios de impacto à proteção de dados",
     "transferAssessments": "Avaliações de transferência",
@@ -1290,7 +1292,7 @@
   "addedStatus": "Adicionado",
   "edited": "Editado · {{value}}",
   "registerApproved": "Registro aprovado",
-  "youMadeTheLatestEditToA": "Você fez a última edição de um item deste registro. Peça a outro aprovador que aprove ou confirme abaixo a aprovação por um único operador.",
+  "youWroteOrEditedARecordOfThis": "Você escreveu ou editou um item deste registro. Peça a outro aprovador que aprove. Se ninguém mais puder, confirme abaixo a aprovação por um único operador.",
   "addARecordBeforeApprovingTheRegister": "Adicione um item antes de aprovar o registro.",
   "couldNotApproveTheRegisterTryAgain": "Não foi possível aprovar o registro. Tente novamente.",
   "recordCount_one": "{{recordCount}} registro",
@@ -1303,7 +1305,7 @@
   "approvalNote": "Nota de aprovação",
   "keepTheNoteWithinCharacters": "Use até {{limit}} caracteres na nota.",
   "approveWithoutAnIndependentApprover": "Aprovar sem aprovação independente",
-  "recordASingleOperatorApprovalBecauseYou": "Registre a aprovação por um único operador porque você fez a última edição de um item deste registro.",
+  "recordASingleOperatorApprovalBecauseYou": "Registre a aprovação por um único operador porque você escreveu ou editou um item deste registro.",
   "maxCharacters": "Use até {{max}} caracteres.",
   "completeThisField": "Preencha este campo.",
   "reviewRecord": "Analisar {{noun}}",

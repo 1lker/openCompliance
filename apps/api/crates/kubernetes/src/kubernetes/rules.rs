@@ -179,8 +179,8 @@ pub(crate) fn coverage_reason(error: SourceError) -> CoverageReason {
         SourceError::PermissionDenied => CoverageReason::MissingPermission,
         SourceError::RateLimited => CoverageReason::RateLimit,
         SourceError::PaginationGap => CoverageReason::PaginationGap,
+        SourceError::Authentication => CoverageReason::CredentialRefused,
         SourceError::SecretUnreadable
-        | SourceError::Authentication
         | SourceError::NotFound
         | SourceError::Unavailable
         | SourceError::InvalidResponse

@@ -7,6 +7,7 @@ import type { PeriodFailure } from "../hr-roster/HrRosterRegion";
 import { DateText } from "../ui/DateText";
 import { PageFailure, SettingCode } from "../ui/layout";
 import type { BamboohrConnection, BamboohrCredentialSource, BamboohrRunFailure } from "./transport";
+import { sourceNotRead } from "../connectors/connectionState";
 
 export type DataFailure = {
   connectionRefetchFailed: boolean;
@@ -283,7 +284,7 @@ export default function BambooHRNotice({ connection, dataFailure }: {
     if (connection.health === "revoked") {
       return revokedBanner;
     }
-    if (assessment.coverageReasons.includes("source_unavailable")) {
+    if (sourceNotRead(assessment.coverageReasons)) {
       return (
         <Banner
           status="warning"

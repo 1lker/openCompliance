@@ -445,6 +445,8 @@
     "updates": "Updates"
   },
   "failure": {
+    "itemChanged": "Iemand heeft dit item gewijzigd of verwijderd nadat je het opende. Er is niets opgeslagen. De huidige lijst wordt getoond.",
+    "itemGone": "Iemand heeft dit item gewijzigd of verwijderd nadat je het opende. Er is niets opgeslagen. Sla opnieuw op om het jouwe aan het einde van de lijst toe te voegen.",
     "changedSince": "Dit document is gewijzigd nadat je het had geopend. Er is niets opgeslagen. Controleer het en probeer het opnieuw.",
     "decided": "Iemand heeft al over dit verzoek beslist. Je ziet de actuele lijst.",
     "ended": "Deze toegang is beëindigd. Keur een nieuw verzoek goed.",

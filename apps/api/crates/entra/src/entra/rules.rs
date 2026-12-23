@@ -66,6 +66,7 @@ pub use super::risk_detections::{
 
 pub const ROLE_MANAGEMENT: &str = "RoleManagement.Read.Directory";
 pub const ROLE_ELIGIBILITY: &str = "RoleEligibilitySchedule.Read.Directory";
+pub const GROUP_ELIGIBILITY: &str = "PrivilegedEligibilitySchedule.Read.AzureADGroup";
 pub const GROUP_MEMBERS: &str = "GroupMember.ReadBasic.All";
 pub const USERS: &str = "User.Read.All";
 pub const AUDIT_LOG: &str = "AuditLog.Read.All";
@@ -95,7 +96,7 @@ pub struct Permission {
     pub licence: Option<&'static str>,
 }
 
-pub const PERMISSIONS: [Permission; 18] = [
+pub const PERMISSIONS: [Permission; 19] = [
     Permission {
         permission: ROLE_MANAGEMENT,
         unlocks: "Active directory role assignments and role names",
@@ -110,6 +111,11 @@ pub const PERMISSIONS: [Permission; 18] = [
         permission: GROUP_MEMBERS,
         unlocks: "Members of groups that hold a role",
         licence: None,
+    },
+    Permission {
+        permission: GROUP_ELIGIBILITY,
+        unlocks: "Who can activate a membership of a group that holds a role",
+        licence: Some(PIM_LICENCE),
     },
     Permission {
         permission: USERS,
@@ -212,6 +218,7 @@ pub const RULE: RuleIdentity = RuleIdentity {
         ROLE_MANAGEMENT,
         ROLE_ELIGIBILITY,
         GROUP_MEMBERS,
+        GROUP_ELIGIBILITY,
         USERS,
         AUDIT_LOG,
         POLICIES,
@@ -224,7 +231,7 @@ pub const RULE: RuleIdentity = RuleIdentity {
 
 pub const CATALOG: CatalogRule = CatalogRule {
     rule: RULE,
-    resource_scope: "The selected accounts that hold a Microsoft Entra directory role in the tenant: active, eligible through Privileged Identity Management, or through a group they are an active member of. An eligible membership of such a group (Privileged Identity Management for Groups) is not read.",
+    resource_scope: "The selected accounts that hold a Microsoft Entra directory role in the tenant: active, eligible through Privileged Identity Management, or through a group they are a member of or can become one of through Privileged Identity Management for Groups.",
     how_to_fix: "Require MFA for every administrator role with Conditional Access, or turn on security defaults, and have each administrator register a method that makes them MFA capable.",
     versions: &[RuleVersion {
         version: "microsoft-entra-id-admin-mfa@1",
@@ -444,6 +451,11 @@ pub struct Evidence {
     #[schema(required = true)]
     pub security_defaults: Option<bool>,
     pub eligible_assignments: ReadState,
+    /// Who can activate a membership of a role-holding group. Null on a run made before Open
+    /// Compliance read it.
+    #[serde(default)]
+    #[schema(required = true)]
+    pub eligible_group_members: Option<ReadState>,
     pub registration_details: ReadState,
     pub conditional_access: ReadState,
     pub accounts: Vec<AccountEvidence>,
@@ -785,12 +797,7 @@ pub fn evaluate_with_roster(
     let expected = decisions.expected();
     let excluded_ids = decisions.excluded_ids();
     let active_exclusions = decisions.active_exclusions(as_of);
-    let holdings: Vec<_> = [&snapshot.active, &snapshot.eligible, &snapshot.via_groups]
-        .into_iter()
-        .filter_map(|read| read.value.as_ref().ok())
-        .flatten()
-        .chain(&snapshot.unfinished)
-        .collect();
+    let holdings: Vec<_> = snapshot.holdings().collect();
     let roles_of = |id: &str| -> Vec<RoleHolding> {
         let mut roles: Vec<RoleHolding> = holdings
             .iter()
@@ -807,7 +814,8 @@ pub fn evaluate_with_roster(
     };
     let roles_read = snapshot.active.value.is_ok()
         && snapshot.eligible.value.is_ok()
-        && snapshot.via_groups.value.is_ok();
+        && snapshot.via_groups.value.is_ok()
+        && snapshot.eligible_via_groups.value.is_ok();
     // Conditional Access names roles by template: without the role definitions a role held
     // under another ID may be one a policy includes or excludes.
     let templates_known = roles_read && snapshot.roles.value.is_ok();
@@ -829,7 +837,8 @@ pub fn evaluate_with_roster(
         .active
         .observed_at
         .max(snapshot.eligible.observed_at)
-        .max(snapshot.via_groups.observed_at);
+        .max(snapshot.via_groups.observed_at)
+        .max(snapshot.eligible_via_groups.observed_at);
     let enforcement_observed_at = snapshot
         .security_defaults
         .observed_at
@@ -1063,6 +1072,7 @@ pub fn evaluate_with_roster(
         (&snapshot.active.value.as_ref().err(), false),
         (&snapshot.eligible.value.as_ref().err(), true),
         (&snapshot.via_groups.value.as_ref().err(), false),
+        (&snapshot.eligible_via_groups.value.as_ref().err(), true),
         (&snapshot.roles.value.as_ref().err(), false),
         (&snapshot.policies.value.as_ref().err(), true),
         (&snapshot.security_defaults.value.as_ref().err(), false),
@@ -1106,6 +1116,7 @@ pub fn evaluate_with_roster(
         enforcement: enforced,
         security_defaults: snapshot.security_defaults.value.ok(),
         eligible_assignments: read_state(&snapshot.eligible),
+        eligible_group_members: Some(read_state(&snapshot.eligible_via_groups)),
         registration_details: if snapshot
             .registration
             .values()
@@ -1242,6 +1253,16 @@ fn observations(snapshot: &Snapshot, evidence: &Evidence) -> Vec<Observation> {
                 Some(PIM_LICENCE),
             ),
             snapshot.eligible.observed_at,
+        ),
+        observation(
+            "eligible-group-members".into(),
+            "Eligible members of role-holding groups",
+            refusal(
+                first_error([&snapshot.eligible_via_groups]),
+                GROUP_ELIGIBILITY,
+                Some(PIM_LICENCE),
+            ),
+            snapshot.eligible_via_groups.observed_at,
         ),
         observation(
             "registration-details".into(),

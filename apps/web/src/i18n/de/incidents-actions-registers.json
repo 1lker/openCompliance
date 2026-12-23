@@ -328,12 +328,14 @@
   "itRecordsWhatTheAuditTeamWas": "Es dokumentiert, was dem Auditteam gezeigt wurde. Es enthält weder eine Zertifizierungsentscheidung noch ein Prüfungsurteil.",
   "selectedNotInPackage": "Ausgewählt, nicht im Paket",
   "selectedNotInPackageHelp": "Dieses Paket enthält diese Datensatztypen nicht.",
-  "notInPackage": {
+  "packageRecords": {
     "vendors": "Anbieter",
-    "dataSubjectRequests": "Betroffenenanfragen",
     "incidents": "Vorfälle",
     "changes": "Änderungsdatensätze",
-    "vulnerabilities": "Schwachstellen",
+    "vulnerabilities": "Schwachstellen"
+  },
+  "notInPackage": {
+    "dataSubjectRequests": "Betroffenenanfragen",
     "processingRecords": "Verzeichnisse von Verarbeitungstätigkeiten",
     "impactAssessments": "Datenschutz-Folgenabschätzungen",
     "transferAssessments": "Transferbewertungen",
@@ -1266,7 +1268,7 @@
   "addedStatus": "Hinzugefügt",
   "edited": "Bearbeitet · {{value}}",
   "registerApproved": "Register genehmigt",
-  "youMadeTheLatestEditToA": "Sie haben zuletzt einen Datensatz dieses Registers bearbeitet. Bitten Sie eine andere berechtigte Person um Genehmigung oder bestätigen Sie unten die Genehmigung durch einen einzelnen Operator.",
+  "youWroteOrEditedARecordOfThis": "Sie haben einen Datensatz dieses Registers verfasst oder bearbeitet. Bitten Sie eine andere berechtigte Person um Genehmigung. Wenn das niemand sonst kann, bestätigen Sie unten die Genehmigung durch einen einzelnen Operator.",
   "addARecordBeforeApprovingTheRegister": "Fügen Sie vor der Genehmigung des Registers einen Datensatz hinzu.",
   "couldNotApproveTheRegisterTryAgain": "Register konnte nicht genehmigt werden. Versuchen Sie es erneut.",
   "recordCount_one": "{{recordCount}} Datensatz",
@@ -1278,7 +1280,7 @@
   "approvalNote": "Genehmigungsnotiz",
   "keepTheNoteWithinCharacters": "Beschränken Sie die Notiz auf {{limit}} Zeichen.",
   "approveWithoutAnIndependentApprover": "Ohne unabhängige Genehmigung freigeben",
-  "recordASingleOperatorApprovalBecauseYou": "Erfassen Sie eine Genehmigung durch einen einzelnen Operator, da Sie zuletzt einen Datensatz dieses Registers bearbeitet haben.",
+  "recordASingleOperatorApprovalBecauseYou": "Erfassen Sie eine Genehmigung durch einen einzelnen Operator, da Sie einen Datensatz dieses Registers verfasst oder bearbeitet haben.",
   "maxCharacters": "Höchstens {{max}} Zeichen.",
   "completeThisField": "Füllen Sie dieses Feld aus.",
   "reviewRecord": "{{noun}} überprüfen",

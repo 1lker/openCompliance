@@ -6,7 +6,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import FrameworkPacks from "../../framework-packs/FrameworkPacks";
 import ImportPackDrawer from "../../framework-packs/ImportPackDrawer";
 import { packSearch } from "../../framework-packs/pack-display";
-import { ADD_STARTER_CONTROLS_BUTTON_ID, frameworkActionOpener, IMPORT_PACK_BUTTON_ID } from "../../framework-packs/PackImportAction";
+import { ADD_STARTER_CONTROLS_BUTTON_ID, frameworkActionOpener } from "../../framework-packs/PackImportAction";
 import { packKeys } from "../../framework-packs/queries";
 import { packKey, type PackSummary } from "../../framework-packs/transport";
 import { isScopeFailure } from "../../framework-packs/useFrameworkPacks";
@@ -81,7 +81,7 @@ function FrameworksScreenContent() {
   useLayoutEffect(() => {
     if (pendingFocus.current === "import" && !packImportOpen) {
       pendingFocus.current = undefined;
-      return focusAfterClosingModals(() => frameworkActionOpener(IMPORT_PACK_BUTTON_ID));
+      return focusAfterClosingModals(() => frameworkActionOpener());
     }
     if (pendingFocus.current === "starter" && starter.openOn === undefined) {
       pendingFocus.current = undefined;

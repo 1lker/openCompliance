@@ -821,14 +821,23 @@
     "auditRequestsAdded": "Solicitudes de auditoría añadidas",
     "auditRequestAnswered": "Solicitud de auditoría respondida",
     "auditRequestReturned": "Respuesta de auditoría devuelta",
-    "auditRequestMessage": "Mensaje en una solicitud de auditoría"
+    "auditRequestMessage": "Mensaje en una solicitud de auditoría",
+    "auditCompleted": "Auditoría completada"
   },
   "inbox": {
+    "accessEnded": "Ya no tienes acceso a este registro",
     "selectNotification": "Seleccione una notificación para leerla aquí.",
     "unavailable": "Esta notificación ya no está disponible.",
     "resizePane": "Cambiar el tamaño del panel de notificaciones",
     "openRecord": "Abrir registro",
     "viewFailedChecks": "Ver las comprobaciones con fallos",
+    "viewChecks": "Ver comprobaciones",
+    "undecided_one": "{{value}} comprobaciones con evidencia insuficiente",
+    "providerUndecided_one": "{{value}} comprobaciones con evidencia insuficiente en {{provider}}",
+    "undecided_many": "{{value}} comprobaciones con evidencia insuficiente",
+    "providerUndecided_many": "{{value}} comprobaciones con evidencia insuficiente en {{provider}}",
+    "undecided_other": "{{value}} comprobaciones con evidencia insuficiente",
+    "providerUndecided_other": "{{value}} comprobaciones con evidencia insuficiente en {{provider}}",
     "searchLoaded": "Buscar en las notificaciones cargadas",
     "searchLoadedPlaceholder": "Buscar notificaciones",
     "trustQuestionnaire": "Nuevo cuestionario de seguridad del Centro de confianza",
@@ -1983,6 +1992,7 @@
   },
   "headline": {
     "check_failed": "Falló una comprobación: {{title}}",
+    "check_undecided": "Comprobación con evidencia insuficiente: {{title}}",
     "connector_attention": "{{title}} requiere atención",
     "revoked": "{{title}} perdió el acceso y debe volver a conectarse",
     "collection_incomplete": "La recopilación programada de {{title}} está incompleta",
@@ -2005,7 +2015,8 @@
     "audit_requests_added": "Un auditor añadió solicitudes a la auditoría {{title}}",
     "audit_request_answered": "Se respondió a su solicitud de auditoría {{title}}",
     "audit_request_returned": "Un auditor devolvió la respuesta a {{title}}",
-    "audit_request_message": "Hay un mensaje nuevo en la solicitud de auditoría {{title}}"
+    "audit_request_message": "Hay un mensaje nuevo en la solicitud de auditoría {{title}}",
+    "audit_completed": "El auditor completó la auditoría {{title}}"
   },
   "mention": {
     "control": "{{author}} le mencionó en un comentario sobre el control {{title}}.",

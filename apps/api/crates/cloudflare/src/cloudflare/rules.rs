@@ -2441,18 +2441,11 @@ fn roster_observation(recorded: &StoredRoster, observed_at: DateTime<Utc>) -> Ob
                 if conflicts == 1 { "record" } else { "records" },
             )
         }
-    } else if recorded.roster.sources.len() >= 2 {
-        let incomplete = crate::hr_roster::format_provider_names(
-            &recorded.roster.incomplete_providers(recorded.provider),
-        );
-        format!(
-            "Read from {source} on {}, not in full (incomplete: {incomplete}).",
-            format_timestamp(recorded.roster.as_of)
-        )
     } else {
         format!(
-            "Read from {source} on {}, not in full.",
-            format_timestamp(recorded.roster.as_of)
+            "Read from {source} on {}, {}.",
+            format_timestamp(recorded.roster.as_of),
+            recorded.roster.shortfall(recorded.provider)
         )
     };
     Observation {

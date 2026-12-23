@@ -1029,13 +1029,10 @@ fn roster_fact(recorded: &Recorded) -> (String, String, String) {
     let source = recorded.source_label();
     let as_of = recorded.roster.as_of.format("%-d %b %Y, %H:%M UTC");
     if !recorded.roster.complete {
-        let detail = if recorded.roster.sources.len() >= 2 {
-            let incomplete =
-                crate::hr_roster::format_provider_names(&recorded.incomplete_providers());
-            format!("Read from {source} on {as_of}, not in full (incomplete: {incomplete}).")
-        } else {
-            format!("Read from {source} on {as_of}, not in full.")
-        };
+        let detail = format!(
+            "Read from {source} on {as_of}, {}.",
+            recorded.roster.shortfall(recorded.provider)
+        );
         return fact("roster".to_owned(), "People roster", detail);
     }
     let current = recorded

@@ -385,6 +385,15 @@ async fn insert_revision(
     scope_ids: &[i64],
     request_id: &str,
 ) -> Result<(), AppError> {
+    let previous_owner: Option<String> = sqlx::query_scalar(
+        "SELECT owner_member_id FROM program_risk_snapshots
+         WHERE workspace_id = $1 AND risk_id = $2 ORDER BY revision DESC LIMIT 1",
+    )
+    .bind(&member.workspace_id)
+    .bind(risk_id)
+    .fetch_optional(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
     sqlx::query(
         "INSERT INTO program_risk_revisions (workspace_id,risk_id,revision,title,risk_statement,
              owner_member_id,active_owner_member_id,likelihood,impact,residual_likelihood,residual_impact,
@@ -432,9 +441,19 @@ async fn insert_revision(
     .bind(&member.workspace_id)
     .bind(&member.member_id)
     .bind(risk_id)
-    .execute(connection)
+    .execute(&mut *connection)
     .await
     .map_err(errors::database_unavailable)?;
+    if previous_owner.as_deref() != Some(fields.owner_member_id) {
+        super::tell_owner(
+            connection,
+            member,
+            risk_id,
+            fields.title,
+            fields.owner_member_id,
+        )
+        .await?;
+    }
     Ok(())
 }
 

@@ -661,15 +661,17 @@ export function useCreateDpiaRecordMutation(access: WorkspaceAccess) {
   return useMutation({
     mutationFn: ({
       activityId,
+      expectedVersion,
       input,
       requestId,
       signal,
     }: {
       activityId: string;
+      expectedVersion: number;
       input: CreateDpiaRecordInput;
       requestId: string;
       signal?: AbortSignal;
-    }) => createDpiaRecord(access, activityId, input, requestId, signal ?? new AbortController().signal),
+    }) => createDpiaRecord(access, activityId, expectedVersion, input, requestId, signal ?? new AbortController().signal),
     onSuccess: ({ activity, record }) => {
       void queryClient.invalidateQueries({ queryKey: assessmentKeys.options(access), exact: true });
       void queryClient.invalidateQueries({ queryKey: assessmentKeys.pages(access, "dpia") });

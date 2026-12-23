@@ -326,6 +326,9 @@ fn object_schema(arguments: &[Argument]) -> Value {
             "expected_updated_at" => {
                 "The record's updatedAt exactly as read. Read again on conflict."
             }
+            "expected_changed_at" => {
+                "The record's changedAt exactly as read. Read again on conflict."
+            }
             "expected_version" => "Current version from get_task.",
             "period_until" => "First excluded date of the operating period.",
             "detected_at" | "reported_at" | "resolved_at" | "aware_at" => {

@@ -454,6 +454,50 @@ pub(super) async fn latest(
     .map_err(errors::database_unavailable)
 }
 
+/// Every review of a vendor for a handoff package, newest first. The caller leaves out the
+/// documents the package does not carry; linked risks stay out, as reviewers never see them.
+pub(super) async fn for_handoff(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    vendor_id: i64,
+) -> Result<Vec<VendorReview>, AppError> {
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT {} FROM vendor_reviews r {REVIEW_JOIN}
+         WHERE (r.workspace_id,r.vendor_id)=($1,$2) ORDER BY r.reviewed_on DESC,r.id DESC",
+        review_fields("true", "NULL::text", "false", "NULL", "false")
+    )))
+    .bind(workspace_id)
+    .bind(vendor_id)
+    .fetch_all(connection)
+    .await
+    .map_err(errors::database_unavailable)
+}
+
+impl VendorReview {
+    /// Keeps only the examined documents `packaged` names, under the file name it gives, and
+    /// counts the others as not shared.
+    pub(super) fn keep_documents(&mut self, packaged: impl Fn(&str, i32) -> Option<String>) {
+        let certificate = self.certificate.as_mut().map(|held| &mut held.document);
+        for examined in [
+            Some(&mut self.report),
+            Some(&mut self.questionnaire),
+            certificate,
+        ]
+        .into_iter()
+        .flatten()
+        {
+            let Some(document) = examined else { continue };
+            match packaged(&document.document_id, document.version) {
+                Some(file_name) => document.file_name = file_name,
+                None => {
+                    *examined = None;
+                    self.documents_not_shared += 1;
+                }
+            }
+        }
+    }
+}
+
 async fn by_revision(
     connection: &mut PgConnection,
     member: &Member,

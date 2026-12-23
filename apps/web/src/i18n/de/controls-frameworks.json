@@ -1673,6 +1673,7 @@
   "paginationGap": "Lücke beim Seitenabruf",
   "rateLimit": "Anfragelimit",
   "sourceUnavailable": "Quelle nicht verfügbar",
+  "credentialRefused": "Anmeldedaten funktionieren nicht",
   "outOfLicence": "außerhalb des Lizenzumfangs",
   "undecidedRosterDifference": "ungeklärte Abweichung von der Liste",
   "testSettingNotSet": "Testeinstellung fehlt",

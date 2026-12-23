@@ -811,7 +811,7 @@ pub const CATALOG: &[CatalogRule] = &[
             checks: "Reads GET /v2/firewalls (only firewall:read needed) and checks inbound TCP allow rules covering port 22, port 3389, or all ports ('0') from 0.0.0.0/0 or ::/0.",
             passes_when: "No in-scope Cloud Firewall permits inbound TCP 22, 3389, or all ports from 0.0.0.0/0 or ::/0.",
             fails_when: "At least one in-scope Cloud Firewall allows inbound TCP 22, 3389, or all ports from 0.0.0.0/0 or ::/0.",
-            insufficient_when: "The token lacks firewall:read, or GET /v2/firewalls failed or did not complete pagination.",
+            insufficient_when: "The token lacks firewall:read, GET /v2/firewalls failed or did not complete pagination, or the team has no active Cloud Firewall while a public Droplet runs or the Droplets cannot be read.",
             ..RuleVersion::BASE
         }],
     },
@@ -824,7 +824,7 @@ pub const CATALOG: &[CatalogRule] = &[
             checks: "Reads GET /v2/firewalls and checks inbound allow rules exposing any port in sensitivePorts or all ports ('0') to 0.0.0.0/0 or ::/0.",
             passes_when: "No in-scope Cloud Firewall permits inbound traffic on any configured sensitive port or all ports from 0.0.0.0/0 or ::/0.",
             fails_when: "At least one in-scope Cloud Firewall permits inbound traffic on a configured sensitive port or all ports from 0.0.0.0/0 or ::/0.",
-            insufficient_when: "sensitivePorts is unset or empty, the token lacks firewall:read, or GET /v2/firewalls did not complete pagination.",
+            insufficient_when: "sensitivePorts is unset or empty, the token lacks firewall:read, GET /v2/firewalls did not complete pagination, or the team has no active Cloud Firewall while a public Droplet runs or the Droplets cannot be read.",
             ..RuleVersion::BASE
         }],
     },
