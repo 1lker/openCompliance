@@ -61,10 +61,9 @@ BEGIN
                      = (workspace, provider_name, head.target_id)
                  AND known.returned_at > read_from)
     ));
-    UPDATE connector_read_targets known SET removed_at = read_from
+    UPDATE connector_read_targets known SET removed_at = GREATEST(known.removed_at, read_from)
     WHERE (known.workspace_id, known.provider) = (workspace, provider_name)
-      AND NOT known.target_id = ANY(targets) AND known.since <= read_from
-      AND known.removed_at IS NULL;
+      AND NOT known.target_id = ANY(targets) AND known.since <= read_from;
     PERFORM note_connector_targets_read(workspace, provider_name, targets, read_from);
 END
 $$;
