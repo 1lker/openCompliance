@@ -299,7 +299,7 @@ function decodeScope(value: unknown, expected?: WorkScope): WorkScope | undefine
 function decodeItem(value: unknown, group: WorkGroupKey): WorkItem {
   if (!isRecord(value)) throw new MyWorkScopeError();
   const {
-    kind, primaryAction, id, parentId, revision, checkId, evidenceRevisionDigest, title, detail, dueOn, waitingSince, count, selfReported,
+    kind, primaryAction, id, parentId, revision, checkId, evidenceRevisionDigest, title, detail, dueOn, waitingSince, waitingSinceAt, count, selfReported,
     owner, ownerActive, canAssignOwner, canMoveDueDate,
   } = value;
   const isDate = (item: unknown): item is string => typeof item === "string" && datePattern.test(item);
@@ -307,7 +307,8 @@ function decodeItem(value: unknown, group: WorkGroupKey): WorkItem {
   if (!workKinds.includes(kind as WorkKind) || !workActions.includes(primaryAction as WorkAction)
     || !isText(id) || !isNullable(parentId, isText) || !isNullable(revision, isRevision) || !isNullable(checkId, isText)
     || !isNullable(evidenceRevisionDigest, isText) || !isText(title) || !isNullable(detail, isText)
-    || !isNullable(dueOn, isDate) || !isNullable(waitingSince, isDate) || !isNonNegativeSafeInteger(count) || count === 0
+    || !isNullable(dueOn, isDate) || !isNullable(waitingSince, isDate)
+    || !(waitingSinceAt === undefined || isTimestamp(waitingSinceAt)) || !isNonNegativeSafeInteger(count) || count === 0
     || (dueOn !== null) !== datedGroups.includes(group) || (waitingSince !== null) !== (group === "waiting")
     || !(selfReported === undefined || selfReported === true)
     || (ownerActive !== undefined && ownerActive !== null && typeof ownerActive !== "boolean")
@@ -325,7 +326,9 @@ function decodeItem(value: unknown, group: WorkGroupKey): WorkItem {
     : undefined;
   const decodedOwner = decodeOwner(owner);
   return {
-    kind: kind as WorkKind, primaryAction: primaryAction as WorkAction, id, parentId, revision, checkId, evidenceRevisionDigest, title, detail, dueOn, waitingSince, count,
+    kind: kind as WorkKind, primaryAction: primaryAction as WorkAction, id, parentId, revision, checkId, evidenceRevisionDigest, title, detail, dueOn, count,
+    // The instant, where the server sends it, so every row shows the viewer's own day, as other screens do.
+    waitingSince: waitingSinceAt ?? waitingSince,
     ...(checkAccount ? { checkAccount } : {}),
     ...(selfReported ? { selfReported } : {}),
     ...(decodedOwner !== undefined ? { owner: decodedOwner } : {}),

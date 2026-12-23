@@ -41,7 +41,7 @@ use crate::{
     connector_contract::{
         CheckResult, CoverageReason, LiveProbeOutcome, Provider,
         health::{self, HealthChange, HealthState},
-        schedule::{LEASE_SECONDS, POLL_INTERVAL},
+        schedule::{LEASE_SECONDS, POLL_INTERVAL, release_unrecorded},
         store as check_store,
     },
     connector_inventory::{
@@ -1106,13 +1106,7 @@ pub(crate) async fn run_scheduled(
     .await;
 
     if outcome.is_err() {
-        let released = match pool.acquire().await {
-            Ok(mut connection) => store::release(&mut connection, claim).await,
-            Err(error) => Err(error),
-        };
-        if released.is_err() {
-            tracing::error!(workspace = %workspace, "MongoDB Atlas run lease could not be released");
-        }
+        release_unrecorded(pool, Provider::MongodbAtlas, &claim.workspace, claim.fence).await;
     }
     outcome
 }

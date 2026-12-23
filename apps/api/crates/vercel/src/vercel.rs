@@ -31,7 +31,7 @@ use crate::{
     connector_contract::{
         CoverageReason, CoverageState, Provider,
         health::{self, HealthChange, HealthState},
-        schedule::{LEASE_SECONDS, POLL_INTERVAL},
+        schedule::{LEASE_SECONDS, POLL_INTERVAL, release_unrecorded},
         store,
     },
     connector_inventory, hr_roster,
@@ -526,8 +526,8 @@ pub fn deadline() -> tokio::time::Instant {
 /// A run's hold on the workspace's schedule row: only the newest claim may record.
 #[derive(Clone, Debug)]
 pub struct Claim {
-    workspace: String,
-    fence: i64,
+    pub(crate) workspace: String,
+    pub(crate) fence: i64,
 }
 
 /// Stores a run in the caller's transaction: all ten checks through the connector contract,
@@ -657,13 +657,7 @@ pub async fn run(
     }
     .await;
     if recorded.is_err() {
-        let released = match pool.acquire().await {
-            Ok(mut connection) => release(&mut connection, claim).await,
-            Err(error) => Err(error),
-        };
-        if released.is_err() {
-            tracing::error!("Vercel run lease could not be released");
-        }
+        release_unrecorded(pool, Provider::Vercel, &claim.workspace, claim.fence).await;
     }
     recorded
 }
