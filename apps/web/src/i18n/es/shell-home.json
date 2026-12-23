@@ -380,6 +380,8 @@
     "tierVendors": "Clasificar proveedores por nivel",
     "addVendors": "Añadir proveedores",
     "assessRisks": "Apreciar los riesgos",
+    "reviewTrainings": "Revisar la formación",
+    "reviewAcceptedRisks": "Revisar riesgos aceptados",
     "inviteAnAuditor": "Invitar a un auditor",
     "createAnEngagement": "Crear un encargo de auditoría",
     "noFrameworkActive": "Sin marcos activos",
@@ -1002,6 +1004,12 @@
     "risks_assessed_one": "{{done}} de {{total}} riesgo apreciado y tratado",
     "risks_assessed_many": "{{done}} de {{total}} riesgos apreciados y tratados",
     "risks_assessed_other": "{{done}} de {{total}} riesgos apreciados y tratados",
+    "training_completed_one": "{{done}} de {{total}} formación asignada completada",
+    "training_completed_many": "{{done}} de {{total}} formaciones asignadas completadas",
+    "training_completed_other": "{{done}} de {{total}} formaciones asignadas completadas",
+    "risks_approved_one": "{{done}} de {{total}} riesgo aceptado aprobado",
+    "risks_approved_many": "{{done}} de {{total}} riesgos aceptados aprobados",
+    "risks_approved_other": "{{done}} de {{total}} riesgos aceptados aprobados",
     "auditor_invited_one": "{{done}} de {{total}} encargo con auditor",
     "auditor_invited_many": "{{done}} de {{total}} encargos tienen auditor",
     "auditor_invited_other": "{{done}} de {{total}} encargos tienen auditor"
@@ -1020,6 +1028,8 @@
     "connectors_working": "Aún no hay conectores configurados",
     "vendors_tiered": "Aún no hay proveedores en la lista",
     "risks_assessed": "Aún no hay riesgos registrados",
+    "training_completed": "Aún no hay formación asignada",
+    "risks_approved": "Aún no hay riesgos aceptados",
     "auditor_invited": "Aún no hay encargos"
   },
   "noneMapped": {

@@ -35,6 +35,14 @@ export function phaseSteps(phase: Phase) {
   return STEP_KEYS.filter((key) => phaseByStep[key] === phase);
 }
 
+/**
+ * The one phase the checklist shows outside its stage view: the first with an open step. The company profile counts as
+ * a step of the first phase.
+ */
+export function openPhase(isOpen: (key: StepKey) => boolean, isProfileOpen: boolean) {
+  return SETUP_PHASES.find((phase) => (phase === "getSetUp" && isProfileOpen) || phaseSteps(phase).some(isOpen));
+}
+
 /** A step's place in the checklist's reading order; a step only the stage view lists comes last. */
 export function setupOrder(key: StepKey) {
   return isRoadmapStep(key) ? STEP_KEYS.indexOf(key) : STEP_KEYS.length;

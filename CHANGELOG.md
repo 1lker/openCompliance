@@ -458,6 +458,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Only when nobody else may send it can the person who prepared an answer to an audit request send it themselves; a
   member who has not signed in yet does not count. The audit team list gives a reviewer a new sign-in link, an
   auditor's email address needs a complete domain, and a handoff package that is too large says what to do next.
+- The setup checklist on Home counts finished training and approved risk acceptances, once a workspace assigns training
+  or accepts a risk. A checklist that read complete can open again for them.
 
 ## 0.2.0 (2026-12-23)
 

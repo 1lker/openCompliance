@@ -135196,7 +135196,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Each stage of a first audit with its steps, every step counted from the workspace's records: done out of total, for the workspace or for each active framework, and whether it is done, to do or not available yet */
+            /** @description Each stage of a first audit with its steps, every step counted from the workspace's records: done out of total, for the workspace or for each active framework, and whether it is done, to do or asks nothing of the workspace (not available) */
             200: {
                 headers: {
                     [name: string]: unknown;
