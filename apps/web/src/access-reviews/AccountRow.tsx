@@ -1,0 +1,136 @@
+import { Link } from "@astryxdesign/core/Link";
+import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import { DateText } from "../ui/DateText";
+import { InlineFacts } from "../ui/layout";
+import { DecisionDone, DecisionFlags, DecisionLines, DecisionRow, DecisionValue } from "../ui/layout/DecisionRows";
+import { Mark } from "../ui/marks/Mark";
+import { personFact } from "../ui/Person";
+import { accountRisk, lastActivityLabel, type SystemGaps } from "./accountRisk";
+import { memberRole, systemName } from "./accountText";
+import { serviceResponsible } from "./serviceAccounts";
+import { systemLabel } from "./systems";
+import type { AccessReviewAccount, AccessReviewDetail } from "./transport";
+
+/**
+ * One account of a review: who it is, what it holds, and what stands out about it or came of it. An open review adds
+ * the row's buttons (`end`) and opens the decision from the name (`onOpen`); its dialog holds the other facts, so only
+ * a row that opens none keeps them behind its arrow.
+ */
+export function AccountRow({ account, detail, gaps, end, likelyKept, isBusy, rowId, openHref, onOpen }: {
+  account: AccessReviewAccount;
+  detail: AccessReviewDetail;
+  /** What the note over the row's group already says its system left out; without it the row names every gap itself. */
+  gaps?: SystemGaps;
+  end?: ReactNode;
+  /** Nothing speaks against keeping the access, so the last of the row's buttons, Keep, stands out. */
+  likelyKept?: boolean;
+  isBusy?: boolean;
+  rowId?: string;
+  /** The page's own address, for the name's link while `onOpen` opens the decision over it. */
+  openHref?: string;
+  onOpen?: () => void;
+}) {
+  const { t } = useTranslation("access-reviews");
+  const { review } = detail;
+  const isMembers = review.source === "workspace_members";
+  const isOpenReview = review.status === "in_review";
+  const isUndecided = account.state === "to_decide";
+  const isPending = account.state === "removal_open" || (account.state === "changed" && !account.changedOn);
+  const isDone = account.state === "removed" || Boolean(account.changedOn);
+  const role = account.role && isMembers ? memberRole(account.role) : account.role;
+  const groups = account.groups?.length ? account.groups.join(", ") : null;
+  const held = role ?? groups;
+  const risk = accountRisk(account, review);
+  const system = account.provider;
+  const recorder = account.removalRecordedBy ?? account.changeRecordedBy;
+  const decided = account.decidedBy && account.decidedAt && <>{personFact(account.decidedBy)}, <DateText value={account.decidedAt} /></>;
+  const reference = account.removalReference ?? account.changeReference;
+  // An account that waits for a decision shows every fact the decision rests on.
+  const isWaiting = isOpenReview && isUndecided;
+  const unknown = (key: (typeof risk.missing)[number]["key"]) => risk.missing.find((fact) => fact.key === key)?.text;
+  const lastUse = account.lastActivity && <>{lastActivityLabel(account)} <DateText value={account.lastActivity} /></>;
+  const missing = gaps
+    ? risk.missing.filter(({ key }) => key !== "reach" && (!system || !gaps.get(system)?.has(key)))
+    : risk.missing;
+  const name = <bdi>{account.displayName ?? (isMembers ? t("unnamed") : account.account)}</bdi>;
+  const heldText = held ? (
+    <DecisionValue detail={role && groups ? <bdi>{groups}</bdi> : null}>
+      <bdi>{isDone ? t("wasRole", { role: held }) : held}</bdi>
+    </DecisionValue>
+  ) : system ? systemName(system) : null;
+  return (
+    <DecisionRow
+      id={rowId}
+      person={account.serviceAccount ? undefined : account.displayName ?? undefined}
+      isService={Boolean(account.serviceAccount)}
+      isBusy={isBusy}
+      title={onOpen && openHref ? (
+        <Link href={openHref} onClick={(event) => {
+          event.preventDefault();
+          onOpen();
+        }}>{name}</Link>
+      ) : name}
+      detail={<InlineFacts items={[
+        account.serviceAccount && t("serviceAccount"),
+        account.serviceAccount && t("serviceResponsible", { person: serviceResponsible(account.serviceAccount) }),
+        !isMembers && account.displayName && account.account !== account.displayName && <bdi>{account.account}</bdi>,
+        account.email && account.email !== account.account && <bdi>{account.email}</bdi>,
+      ]} />}
+      holds={(
+        <>
+          {system ? <Mark kind="connector" id={system} inline label={systemLabel(system)}>{heldText}</Mark> : heldText}
+          <DecisionLines lines={[account.reason && <bdi>{account.reason}</bdi>, isWaiting && unknown("reach") && t("heldReachUnknown")]} />
+          {!account.reason && !isUndecided && (risk.attention === "first" || risk.attention === "high"
+            ? <DecisionFlags reasons={[t("noReason")]} />
+            : <DecisionLines lines={[t("noReason")]} />)}
+        </>
+      )}
+      note={isDone ? (
+        <DecisionDone reference={reference && <bdi>{reference}</bdi>}>
+          {account.state === "removed" ? t("removed") : t("changed")} <DateText value={(account.removedOn ?? account.changedOn)!} />
+        </DecisionDone>
+      ) : isPending ? (
+        <>
+          <DecisionFlags reasons={[t(account.state === "changed" ? "changeRequested" : "removalOpen")]} />
+          <DecisionLines lines={[decided]} />
+        </>
+      ) : isOpenReview && account.state === "kept" ? (
+        <>
+          <DecisionValue>{t("kept")}</DecisionValue>
+          <DecisionLines lines={[decided, system && !account.isMember && t("needsConfirmation")]} />
+        </>
+      ) : isWaiting ? (
+        // Always the same two facts in the same order, so a list of accounts is scanned and not read.
+        <>
+          <DecisionFlags reasons={risk.isHighAccess && risk.flags.length > 0 ? [t("highAccess")] : []} />
+          {account.mfa === false ? <DecisionFlags reasons={[t("noMfa")]} /> : <DecisionLines lines={[unknown("mfa") ?? (account.mfa && t("enabledMfa"))]} />}
+          {risk.isIdle ? <DecisionFlags reasons={risk.flags.slice(-1)} /> : <DecisionLines lines={[unknown("activity") ?? lastUse]} />}
+          <DecisionLines lines={[unknown("role"), account.own && t(account.serviceAccount ? "ownService" : "own")]} />
+        </>
+      ) : (
+        <>
+          <DecisionFlags reasons={[...(risk.isHighAccess && risk.flags.length > 0 ? [t("highAccess")] : []), ...risk.flags]} />
+          <DecisionLines lines={[
+            ...missing.map(({ text }) => text),
+            !risk.isIdle && lastUse,
+          ]} />
+        </>
+      )}
+      end={end}
+      choices={isUndecided && isOpenReview ? (likelyKept ? "last" : "even") : undefined}
+      details={onOpen ? undefined : (
+        <InlineFacts items={[
+          !isDone && !isPending && account.decidedAt && <>{t("kept")} <DateText value={account.decidedAt} /></>,
+          account.decidedBy && t("decidedByPerson", { person: personFact(account.decidedBy) }),
+          recorder && t("recordedByPerson", { person: personFact(recorder) }),
+          isDone && risk.isHighAccess && t("highAccess"),
+          account.lastActivity && <>{lastActivityLabel(account)} <DateText value={account.lastActivity} withTime /></>,
+          account.mfa != null && (account.mfa ? t("enabledMfa") : t("disabledMfa")),
+          ...risk.missing.map(({ text }) => text),
+          system && !account.isMember && t("noMember"),
+        ]} />
+      )}
+    />
+  );
+}

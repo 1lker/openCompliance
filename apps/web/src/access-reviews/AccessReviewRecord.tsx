@@ -1,14 +1,9 @@
 import { useTranslation } from "react-i18next";
 import { formatCount } from "../ui/format";
 import { translate } from "../i18n/accessReviews";
-import { TabCount } from "../ui/layout/TabCount";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Link } from "@astryxdesign/core/Link";
-import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLayoutEffect, useRef, useState } from "react";
@@ -20,104 +15,42 @@ import { ApiError, apiErrorCode } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { LateFact } from "../ui/layout/RowFacts";
+import { TitleFacts } from "../ui/layout/TitleFacts";
 import { ActionLink } from "../ui/layout/ActionLink";
 import { lacksViewCapability, MANAGE_ACCESS_REVIEWS_REQUIRES, meets } from "../workspace-session/capabilities";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
-import { ContentStack, Facts, InlineFacts, Page, PageFailure, RegisterTable, RowSummary, ViewTabs } from "../ui/layout";
+import { Page, PageFailure } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { Person, personFact } from "../ui/Person";
+import { Person } from "../ui/Person";
 import { RecordNotFound } from "../ui/states";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { ReviewStatus } from "./AccessReviewList";
 import { AddEvidenceDrawer } from "./AddEvidenceDrawer";
 import { DecideAccountDialog, RecordCompletionDialog } from "./AccountDialogs";
-import { accountLabel, memberRole } from "./accountText";
+import { accountLabel } from "./accountText";
+import { DecideAccounts, type AccountAction } from "./DecideAccounts";
 import { FinishedReview, FinishedReviewFacts } from "./FinishedReview";
 import { accessReviewKeys, accessReviewQuery, rememberAccessReview } from "./queries";
 import { accessReviewsHref, type AccessReviewRoute } from "./route";
-import { StatusMark } from "../ui/status/StatusMark";
-import { Mark } from "../ui/marks/Mark";
 import { systemLabel } from "./systems";
-import { serviceResponsible } from "./serviceAccounts";
-import { exportAccessReview, signOffAccessReview, type AccessReviewAccount, type AccessReviewDetail } from "./transport";
+import { exportAccessReview, signOffAccessReview, type AccessReviewDetail } from "./transport";
 import { saveBlob } from "../shared/download";
 
-type AccountTab = "to_decide" | "revoked" | "changed" | "kept";
-type Opened = { kind: "decide" | "completion"; account: AccessReviewAccount } | { kind: "sign_off"; read: AccessReviewDetail } | { kind: "evidence" } | null;
+type Opened = AccountAction | { kind: "sign_off"; read: AccessReviewDetail } | { kind: "evidence" } | null;
 
-function inTab(account: AccessReviewAccount, tab: AccountTab): boolean {
-  if (tab === "to_decide") return account.state === "to_decide";
-  if (tab === "changed") return account.state === "changed";
-  if (tab === "kept") return account.state === "kept";
-  return account.state === "removal_open" || account.state === "removed";
-}
-
-function AccountStatus({ account }: { account: AccessReviewAccount }) {
-  const { t } = useTranslation("access-reviews");
-  switch (account.state) {
-    case "to_decide": return <StatusMark form="attention" label={t("toDecide")} />;
-    case "kept": return <StatusMark form="plain" label={t("kept")} />;
-    case "removal_open": return <StatusMark form="attention" label={t("removalOpen")} />;
-    case "removed": return <StatusMark form="done" label={t("removed")} />;
-    case "changed": return account.changedOn
-      ? <StatusMark form="done" label={t("changed")} />
-      : <StatusMark form="attention" label={t("changeRequested")} />;
-  }
-}
-
-/** At most three short facts per row: who the account is, then what happened to it. */
-function accountFacts(account: AccessReviewAccount, byName: boolean) {
-  const service = account.serviceAccount;
-  const who = service ? translate("serviceAccount")
-    : !byName && account.displayName ? <bdi>{account.displayName}</bdi> : account.role && <bdi>{account.role}</bdi>;
-  const decided = account.decidedBy && account.decidedAt
-    && <>{personFact(account.decidedBy)}, <DateText value={account.decidedAt} /></>;
-  if (account.state === "to_decide" && service) {
-    return [who, translate("serviceResponsible", { person: serviceResponsible(service) }), account.own && translate("ownService")];
-  }
-  if (account.state === "to_decide") {
-    return [who, !byName && account.displayName && account.role && <bdi>{account.role}</bdi>, account.own && translate("own")];
-  }
-  if (account.changedOn) return [who, <>{translate("changed")} <DateText value={account.changedOn} /></>,
-    account.changeReference && <bdi>{account.changeReference}</bdi>, account.changeRecordedBy && personFact(account.changeRecordedBy)];
-  if (account.state === "kept" || account.state === "changed") return [who, account.reason && <bdi>{account.reason}</bdi>, decided];
-  if (account.state === "removal_open") return [who, account.reason && <bdi>{account.reason}</bdi>, decided];
-  return [
-    who,
-    account.removedOn && <>{translate("removed")} <DateText value={account.removedOn} /></>,
-    account.removalReference && <bdi>{account.removalReference}</bdi>,
-  ];
-}
-
-function emptyTabDescription(tab: AccountTab, ready: boolean, detail: AccessReviewDetail): string {
-  if (tab === "revoked") return translate("revokedHint");
-  if (tab === "changed") return translate("changesHint");
-  if (tab === "kept") return translate("keptHint");
+/** What still has to happen once every account is decided. */
+function allDecidedText(ready: boolean, detail: AccessReviewDetail): string {
   if (!ready) return translate("pendingHint");
   if (detail.lacksSigner) return translate("noSigner");
   return detail.canSignOff ? translate("signHint") : translate("signerHint");
 }
 
-/** The whole row in words, shown on hover where the one meta line ends in an ellipsis. */
-function accountTitle(account: AccessReviewAccount, byName: boolean): string | undefined {
-  const parts = [
-    byName ? null : account.displayName,
-    account.role,
-    account.serviceAccount ? translate("serviceResponsible", { person: serviceResponsible(account.serviceAccount) }) : null,
-    account.reason, account.changeReference,
-    account.decidedBy ? translate("decidedBy", { name: personFact(account.decidedBy) }) : null,
-    account.removalReference,
-  ].filter((part): part is string => Boolean(part));
-  return parts.length > 0 ? parts.join(", ") : undefined;
-}
-
 /**
- * DESIGN.md pattern 1 (record detail): one access review with the facts an auditor asks for in the
- * strip (reviewer, due, when the list was frozen, its source, progress), the frozen accounts as list
- * rows under To decide, Revoked and Kept tabs, a row click to decide or to record a removal, and Sign off
- * (pattern 11) as the page's one primary action.
+ * DESIGN.md pattern 1 (record detail): one access review. An open one is a list to work through (`DecideAccounts`)
+ * under who reviews it, its due date and the day its accounts are from, with Sign off (pattern 11) as the page's one
+ * primary action; a finished one says what it came to (`FinishedReview`).
  */
 export default function AccessReviewRecord({
   access,
@@ -137,7 +70,6 @@ export default function AccessReviewRecord({
   const query = useQuery(accessReviewQuery(access, reviewId));
   const heading = useRef<HTMLHeadingElement>(null);
   const [exporting, setExporting] = useState(false);
-  const [chosenTab, setTab] = useState<AccountTab | null>(null);
   const [opened, setOpened] = useState<Opened>(null);
   const [signing, setSigning] = useState(false);
   const [signError, setSignError] = useState("");
@@ -191,14 +123,8 @@ export default function AccessReviewRecord({
   // The confirmation names, and signs, the decisions as they stood when it was opened.
   const unlinked = (opened?.kind === "sign_off" ? opened.read.accounts : accounts).filter((row) => row.provider && !row.isMember && row.decision === "keep");
   const exportNotice = t("exportNotice");
-  const counts = {
-    to_decide: accounts.filter((account) => inTab(account, "to_decide")).length,
-    revoked: accounts.filter((account) => inTab(account, "revoked")).length,
-    changed: accounts.filter((account) => inTab(account, "changed")).length,
-    kept: accounts.filter((account) => inTab(account, "kept")).length,
-  };
-  const tab = chosenTab ?? "to_decide";
-  const shown = accounts.filter((account) => inTab(account, tab));
+  const undecided = review.accountCount - review.decidedCount;
+  const toCarryOut = review.openRemovalCount + review.openChangeCount;
 
   const saved = (next: AccessReviewDetail) => {
     rememberAccessReview(queryClient, access, next);
@@ -259,65 +185,6 @@ export default function AccessReviewRecord({
     ).finally(() => setSigning(false));
   }
 
-  const actionFor = (account: AccessReviewAccount): Opened => {
-    if (!open || !detail.canDecide || account.own) return null;
-    if (account.changedOn) return null;
-    if (account.state === "removal_open" || account.state === "changed") return { kind: "completion", account };
-    if (account.state === "removed") return null;
-    return { kind: "decide", account };
-  };
-
-  const byName = review.source === "workspace_members";
-  const rowsHaveMenus = shown.some((account) => actionFor(account)?.kind === "completion");
-  const columns: TableColumn<AccessReviewAccount>[] = [{
-    key: "account",
-    header: t("account"),
-    width: proportional(1, { minWidth: 0 }),
-    renderCell: (account) => {
-      const action = actionFor(account);
-      const displayAccount = byName && account.role ? { ...account, role: memberRole(account.role) } : account;
-      const name = byName ? accountLabel(review, account) : account.account;
-      const title = action ? (
-        <Link
-          href={accessReviewsHref(route)}
-          onClick={(event) => {
-            event.preventDefault();
-            setOpened(action);
-          }}
-        >
-          <bdi>{name}</bdi>
-        </Link>
-      ) : <Text><bdi>{name}</bdi></Text>;
-      return (
-        <RowSummary
-          title={account.provider ? <Mark kind="connector" id={account.provider}>{title}</Mark> : title}
-          status={<AccountStatus account={account} />}
-          meta={<InlineFacts items={[
-            account.provider && systemLabel(account.provider),
-            ...accountFacts(displayAccount, byName),
-            account.provider && !account.isMember && account.decision === "keep" && t("needsConfirmation"),
-            account.email && account.email !== account.account && <bdi>{account.email}</bdi>,
-            account.groups?.length ? <bdi>{account.groups.join(", ")}</bdi> : null,
-            account.provider && (account.mfa == null ? t("unknownMfa") : account.mfa ? t("enabledMfa") : t("disabledMfa")),
-            account.lastActivity && <>{t("lastActive")} <DateText value={account.lastActivity} withTime /></>,
-          ]} />}
-          metaTitle={accountTitle(displayAccount, byName)}
-          menu={action?.kind === "completion" ? (
-            <MoreMenu
-              alignment="end"
-              label={t("actions", { name })}
-              items={[
-                { label: account.state === "changed" ? t("recordChange") : t("recordRemoval"), onClick: () => setOpened({ kind: "completion", account }) },
-                { label: t("changeDecision"), onClick: () => setOpened({ kind: "decide", account }) },
-              ]}
-            />
-          ) : undefined}
-          keepsMenuSlot={rowsHaveMenus}
-        />
-      );
-    },
-  }];
-
   return (
     <Page
       type="record"
@@ -325,8 +192,12 @@ export default function AccessReviewRecord({
       title={review.systemName}
       status={<ReviewStatus review={review} />}
       headingRef={heading}
-      secondaryActions={open ? (
-        <Button label={t("export")} variant="secondary" isDisabled tooltip={exportNotice} />
+      secondaryActions={open && detail.canSignOff && !ready ? (
+        <Text color="secondary">
+          {undecided > 0
+            ? t("leftToDecide", { count: undecided, formattedCount: formatCount(undecided) })
+            : t("leftToCarryOut", { count: toCarryOut, formattedCount: formatCount(toCarryOut) })}
+        </Text>
       ) : undefined}
       primaryAction={!open && detail.allAccounts ? (
         <Button label={t("export")} variant="secondary" isDisabled={exporting} onClick={() => void exportEvidence()} />
@@ -343,38 +214,13 @@ export default function AccessReviewRecord({
         <PageFailure kind="refresh" title={t("refreshFailed")} onRetry={() => void query.refetch()} />
       ) : undefined}
       plainFacts={!open}
+      factsOnTab={open}
       facts={!open ? <FinishedReviewFacts detail={detail} onAddEvidence={canAddEvidence ? () => setOpened({ kind: "evidence" }) : undefined} /> : (
-        <Facts placement="page">
-          <MetadataListItem label={t("reviewer")}><Person person={review.reviewer} inline /></MetadataListItem>
-          {review.systemReviewers.map(({ provider, reviewer }) => (
-            <MetadataListItem key={provider} label={t("systemReviewer", { system: systemLabel(provider) })}>
-              <Person person={reviewer} inline />
-            </MetadataListItem>
-          ))}
-          <MetadataListItem label={t("due")}>{review.overdue ? <LateFact><DateText value={review.dueOn} /></LateFact> : <DateText value={review.dueOn} />}</MetadataListItem>
-          {review.repeat && (
-            <MetadataListItem label={t("repeat")}>
-              {t(`repeats.${review.repeat.interval}`)}
-            </MetadataListItem>
-          )}
-          {review.repeat && (
-            <MetadataListItem label={t("nextReview")}>
-              <DateText value={review.repeat.nextOn} />
-            </MetadataListItem>
-          )}
-          <MetadataListItem label={t("snapshot")}><DateText value={review.asOf} withTime /></MetadataListItem>
-          <MetadataListItem label={t("source")}>
-            {review.source === "connected"
-              ? review.sourceNote?.split(", ").map(systemLabel).join(", ")
-              : review.sourceNote ? <bdi>{review.sourceNote}</bdi> : t("workspaceMembers")}
-          </MetadataListItem>
-          {[...new Map(accounts.map((row) => [row.provider, row.fetchedAt])).entries()].map(([provider, fetched]) =>
-            provider && fetched && <MetadataListItem key={provider} label={t("providerFetched", { system: systemLabel(provider) })}>
-              <DateText value={fetched} withTime />
-            </MetadataListItem>)}
-          {review.openChangeCount > 0 && <MetadataListItem label={t("pendingChanges")}>{formatCount(review.openChangeCount)}</MetadataListItem>}
-          <MetadataListItem label={t("decided")}>{t("decidedCount", { decided: formatCount(review.decidedCount), total: formatCount(review.accountCount) })}</MetadataListItem>
-        </Facts>
+        <TitleFacts facts={[
+          { label: t("reviewer"), value: <Person person={review.reviewer} inline /> },
+          { label: t("due"), value: review.overdue ? <LateFact><DateText value={review.dueOn} /></LateFact> : <DateText value={review.dueOn} /> },
+          { label: t("snapshot"), value: <DateText value={review.asOf} /> },
+        ]} />
       )}
       overlays={(
         <>
@@ -385,6 +231,7 @@ export default function AccessReviewRecord({
                 reviewId={reviewId}
                 account={active.account}
                 label={accountLabel(review, active.account)}
+                initialDecision={active.decision}
                 onClose={() => setOpened(null)}
                 onSaved={saved}
                 onAuthFailure={onAccessChange}
@@ -430,44 +277,28 @@ export default function AccessReviewRecord({
         </>
       )}
     >
-      {!open ? <FinishedReview detail={detail} /> : <ContentStack>
-        <ViewTabs
-          label={t("accounts")}
-          tabs={[
-            { id: "to_decide", label: t("toDecide"), endContent: <TabCount value={counts.to_decide} />, href: accessReviewsHref(route) },
-            { id: "changed", label: t("changes"), endContent: <TabCount value={counts.changed} />, href: accessReviewsHref(route) },
-            { id: "revoked", label: t("revoked"), endContent: <TabCount value={counts.revoked} />, href: accessReviewsHref(route) },
-            { id: "kept", label: t("kept"), endContent: <TabCount value={counts.kept} />, href: accessReviewsHref(route) },
-          ]}
-          currentId={tab}
-          onSelect={(id) => setTab(id === "changed" ? "changed" : id === "revoked" ? "revoked" : id === "kept" ? "kept" : "to_decide")}
-          end={(
-            <Text type="supporting" color="secondary" hasTabularNumbers>
-              {t("accountCount", { count: review.accountCount, formattedCount: formatCount(review.accountCount) })}
-            </Text>
+      {!open ? <FinishedReview detail={detail} /> : (
+        <DecideAccounts
+          access={access}
+          detail={detail}
+          tabHref={accessReviewsHref(route)}
+          onAction={setOpened}
+          onSaved={saved}
+          onStale={stale}
+          onAuthFailure={onAccessChange}
+          emptyState={(
+            <EmptyState
+              isCompact
+              headingLevel={2}
+              title={t("allDecided")}
+              description={allDecidedText(ready, detail)}
+              actions={ready && detail.lacksSigner && meets(access, "workspace_administration:workspace")
+                ? <ActionLink href={workspaceHref("members")} label={t("addSigner")} />
+                : undefined}
+            />
           )}
         />
-        {shown.length === 0 ? (
-          <EmptyState
-            isCompact
-            headingLevel={2}
-            title={tab === "to_decide" ? t("allDecided") : tab === "revoked" ? t("noRevoked") : tab === "changed" ? t("noChanges") : t("noKept")}
-            description={emptyTabDescription(tab, ready, detail)}
-            actions={tab === "to_decide" && ready && detail.lacksSigner && meets(access, "workspace_administration:workspace")
-              ? <ActionLink href={workspaceHref("members")} label={t("addSigner")} />
-              : undefined}
-          />
-        ) : (
-          <RegisterTable
-            kind="records"
-            aria-label={t("accounts")}
-            data={shown}
-            idKey="id"
-            columns={columns}
-            isOneColumnList
-          />
-        )}
-      </ContentStack>}
+      )}
     </Page>
   );
 }

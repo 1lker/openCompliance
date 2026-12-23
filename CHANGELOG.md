@@ -7,6 +7,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- An open access review lists the accounts to look at first, then those with high access, those a system left something
+  out about, and those with nothing unusual. Each is decided on its row, and the last group can be kept in one press.
+- On a finished access review, an AWS account kept without a console sign-in for more than 90 days is flagged.
+
 ## 0.2.0 (2026-12-23)
 
 Open Compliance is in **alpha**: screens and features still change quickly from one release to the next. From this

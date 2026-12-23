@@ -3277,6 +3277,11 @@ a:has(.oc-break-at-separators) {
   line-height: var(--spacing-5);
 }
 
+/* The tabs under the bar belong to the list below them, so they stand a step off it. */
+:has(> .oc-segmented-bar[data-lead]) + .oc-view-tabs {
+  margin-block-start: var(--spacing-3);
+}
+
 /* On the lead bar the part nobody acts on stays in the background, so the parts that changed carry the picture. */
 .oc-segmented-bar[data-lead][data-tone="solid"] :is(.oc-segment, .oc-segment-swatch)[data-variant="neutral"] {
   background-color: var(--oc-gray-6);
