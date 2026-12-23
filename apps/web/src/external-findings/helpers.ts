@@ -1,6 +1,6 @@
 import { auditText } from "../i18n/audit-review";
 import { formatDate, translate } from "../i18n/incidents-actions-registers";
-import { allowedTypesText } from "../evidence-documents/DocumentUploadDrawer";
+import { allowedTypesText } from "../evidence-documents/uploadText";
 import { declaredContentType, formatBytes, type DocumentLimits } from "../evidence-documents/transport";
 import { ApiError } from "../shared/apiError";
 import { codePointLength, isValidId } from "../shared/decoders";

@@ -2,6 +2,7 @@
 //! pinned versions, downloads, new links, revocation, expiry, declines, limits and isolation.
 
 use super::*;
+use crate::framework_packs::publisher::fixtures::{part, questionnaire_book};
 
 async fn publish(fx: &Fixture, request_id: &str, document_id: &str, access: &str) -> String {
     let (status, body) = call_json(
@@ -811,7 +812,9 @@ async fn questionnaire_intake(fx: &Fixture, other: &str, other_workspace: &str) 
         .bind(slug).execute(&fx.pool).await.unwrap();
     let mut next = form.clone();
     next["requestId"] = json!("second");
-    next["file"] = json!(STANDARD.encode("Question\nEncrypted?"));
+    next["fileName"] = json!("Review.xlsx");
+    // A file no other workspace holds, so erasing the contact details removes it from storage.
+    next["file"] = json!(STANDARD.encode(questionnaire_book(&format!("Is {slug} encrypted?"))));
     assert_eq!(
         call_json(&fx.app, Method::POST, &upload, None, Some(next.clone()))
             .await
@@ -857,7 +860,7 @@ async fn questionnaire_intake(fx: &Fixture, other: &str, other_workspace: &str) 
     let path = format!("/api/security-questionnaires/{second}");
     let actor = json!({"workspaceId":slug,"memberId":"manager"});
     let mut answer = actor.clone();
-    answer["answer"] = json!("Yes");
+    answer["choice"] = json!("Yes");
     answer["approved"] = json!(true);
     answer["revision"] = json!(1);
     assert_eq!(
@@ -881,6 +884,19 @@ async fn questionnaire_intake(fx: &Fixture, other: &str, other_workspace: &str) 
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{completed}");
+    // The visitor's own file comes back with the answer, until their contact details are erased.
+    let answered = format!("{path}/answered-file");
+    let (status, _, filled) = send_raw(&fx.app, Method::GET, &answered, Some(&manager), None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(part(&filled, "xl/worksheets/sheet1.xml").contains(">Yes</t>"));
+    let digest: String =
+        sqlx::query_scalar("SELECT original_digest FROM security_questionnaires WHERE id=$1")
+            .bind(second)
+            .fetch_one(&fx.pool)
+            .await
+            .unwrap();
+    let store = EvidenceStore::open(fx._store_dir.path().to_path_buf()).unwrap();
+    assert!(store.read(&digest).await.is_ok());
     let action = format!("{path}/visitor-action");
     assert_eq!(
         call_json(
@@ -896,6 +912,7 @@ async fn questionnaire_intake(fx: &Fixture, other: &str, other_workspace: &str) 
     );
     for statement in [
         "UPDATE security_questionnaires SET requester='—', requester_email=NULL, title='changed' WHERE workspace_id=$1 AND id=$2",
+        "UPDATE security_questionnaires SET original_name='changed.xlsx' WHERE workspace_id=$1 AND id=$2",
         "DELETE FROM security_questionnaire_questions WHERE workspace_id=$1 AND questionnaire_id=$2",
     ] {
         let err = sqlx::query(statement)
@@ -918,6 +935,13 @@ async fn questionnaire_intake(fx: &Fixture, other: &str, other_workspace: &str) 
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{erased}");
+    assert_eq!(
+        send_raw(&fx.app, Method::GET, &answered, Some(&manager), None)
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+    assert!(store.read(&digest).await.is_err());
     let (_, detail) = call_json(&fx.app, Method::GET, &path, Some(&manager), None).await;
     assert_eq!(detail["questionnaire"]["requester"], "—");
     assert_eq!(detail["questionnaire"]["requesterEmail"], Value::Null);

@@ -11,7 +11,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { firstProblem } from "../controls/formProblems";
 import { ControlScopeError } from "../controls/transport";
-import { allowedTypesText } from "../evidence-documents/DocumentUploadDrawer";
+import { allowedTypesText } from "../evidence-documents/uploadText";
 import { acceptedFiles, declaredContentType, formatBytes, type DocumentLimits } from "../evidence-documents/transport";
 import AudiencePicker from "../policy-acknowledgements/AudiencePicker";
 import { useAudienceGroupsPicker } from "../policy-acknowledgements/useAudienceGroupsPicker";

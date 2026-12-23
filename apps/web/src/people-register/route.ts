@@ -1,8 +1,9 @@
 import { workspaceHref } from "../routes/paths";
 import { TITLE_MAX } from "../shared/limits";
 import { parsePageParam } from "../shared/pageParam";
-import { DEVICE_FILTERS, type DeviceFilter } from "./devicesTransport";
-import { SOURCE_VIEWS, type SourceView } from "./sourceTransport";
+import type { DeviceFilter } from "./devicesTransport";
+import { DEVICE_FILTERS, SOURCE_VIEWS } from "./listFilters";
+import type { SourceView } from "./sourceTransport";
 import type { PeopleQuery, PeopleStatus } from "./transport";
 
 export type PeopleTab = "people" | "devices" | "org-chart" | "trainings" | "new-hires" | "leavers" | "source";

@@ -1098,37 +1098,6 @@ pub(crate) async fn for_controls_on(
     Ok(by_control)
 }
 
-#[cfg(any(test, feature = "test-support"))]
-pub async fn for_controls_on_for_test(
-    connection: &mut PgConnection,
-    workspace_id: &str,
-    member_id: &str,
-    controls: &[i64],
-    day: NaiveDate,
-    before: DateTime<Utc>,
-) -> Result<HashMap<i64, Vec<(String, Option<NaiveDate>, bool)>>, AppError> {
-    let member = Member::new(workspace_id, member_id, crate::access::Role::Operator, &[]);
-    let by_control = for_controls_on(connection, &member, controls, day, before).await?;
-    Ok(by_control
-        .into_iter()
-        .map(|(control, standings)| {
-            (
-                control,
-                standings
-                    .into_iter()
-                    .map(|standing| {
-                        (
-                            standing.policy_id,
-                            standing.next_review_on,
-                            standing.review_due,
-                        )
-                    })
-                    .collect(),
-            )
-        })
-        .collect())
-}
-
 struct LinkPage {
     links: Vec<PolicyControlLink>,
     next_before: Option<String>,

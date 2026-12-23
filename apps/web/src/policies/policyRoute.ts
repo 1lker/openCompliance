@@ -3,7 +3,8 @@ import { isProgramRecordId } from "../program-scope/transport";
 import { hrefForViewSearch } from "../routes/paths";
 import { POLICY_OWNER_FILTER_MAX } from "../shared/limits";
 import { parsePageParam } from "../shared/pageParam";
-import { isPolicyRecipientState, type PolicyRecipientState, type PolicyReviewFilter, type PolicyState } from "./transport";
+import { isPolicyRecipientState } from "./recipientState";
+import type { PolicyRecipientState, PolicyReviewFilter, PolicyState } from "./transport";
 
 export const POLICY_RECORD_TABS = ["revision", "acknowledgements", "controls", "history", "comments"] as const;
 export type PolicyRecordTab = (typeof POLICY_RECORD_TABS)[number];

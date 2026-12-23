@@ -25,6 +25,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   in that of the members who can assign them, and such assets count as assets without an owner. A corrective
   action leaves its owner's queue once they report it completed, because only someone else may verify it.
 - A message on an audit request that is sent twice, for example after a lost connection, is stored once.
+  The same goes for an audit request itself when the same person sends it again within two minutes.
+- Trouble in one workspace no longer keeps a server's other workspaces waiting for policy rounds,
+  overdue access review notices or notices about expiring Trust Center proof.
+- The exported document of an ISMS register says when a later approval replaced the one it shows, or when
+  the records changed since.
 - PDFs print Japanese, Chinese, Korean, Arabic, Hebrew, Thai, Hindi, Armenian and Georgian, in names too: policies,
   signature documents and their certificates, ISMS registers, SOC 2 documents, and the record of accepted Trust Center
   terms, which also prints Greek, Cyrillic and every Turkish letter now. The app names the characters a PDF still
@@ -313,8 +318,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   confirmed as a drill they expire. On a clone, invitations still to be sent again wait up to 24 hours.
 - Marking a management review complete asks first: it says what can no longer be changed, and when no decision is
   recorded yet.
-- A requirement that waits only for a policy says "Policy not in force" beside "Not met", in its panel and, on wider
-  screens, in the list.
+- A requirement that waits only for a policy says "Policy not in force" beside "Not met", or "No policy linked" when none
+  is linked yet, in its panel and, on wider screens, in the list.
 - An active information security objective whose target date has passed shows as overdue, and the form says so when
   such a date is chosen.
 - The Vulnerabilities list keeps its named columns on a wide screen for people who can change an owner. The owner
@@ -341,6 +346,66 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
     unknown. Clocks may differ by two minutes.
   - The JumpCloud and Render tests for leavers no longer count someone as removed while an account that is still in use
     has no email address, because it could be theirs. Add the address, or close the account.
+- Some results can change after the update, because rules of five connectors no longer pass, or say so, where the
+  source shows too little. Nothing changes in your systems, and stored results stay as they were recorded.
+  - Google Cloud: a BigQuery dataset that Google returns without its access list reads insufficient evidence. So does
+    the test for Internet Explorer 11 and .NET Framework 3.5 when a Windows VM runs, because VM Manager does not list
+    Windows features; projects without Windows VMs are not affected.
+  - AWS: both Amazon Inspector tests name the scan types that are off. They read insufficient evidence when Inspector
+    scans none of EC2, ECR and Lambda, and the test for vulnerability deadlines also while EC2 instances run and
+    Inspector does not scan EC2.
+  - DigitalOcean: the tests for open ports also judge a Cloud Firewall whose status is failed. The HTTPS test lists
+    load balancers that only forward TCP or UDP, and reads insufficient evidence for one that lists no forwarding
+    rule or forwards port 80 as TCP and not port 443.
+  - Snyk: both tests read insufficient evidence while an active project names no target, because its repository is
+    unknown.
+  - Netlify: a site for which Netlify gives no `ssl_url` reads insufficient evidence.
+- A customer's security questionnaire goes back in the Excel file it came in. Upload the workbook, approve the
+  answers, and **Download answered file** writes them into the customer's own cells, dropdowns included; everything
+  else in the file stays as it was. Only approved answers are written, and never as formulas. A file with macros,
+  embedded objects, data connections, links to other files or functions that fetch data is answered as before and
+  exported as CSV. **Download email draft** attaches the answered file, and the CSV when something did not fit.
+  Workspaces that receive questionnaires through the Trust Center keep the visitor's workbook until it is declined or
+  the contact details are erased.
+- A test reads "Insufficient evidence" while a selected repository or project of GitHub, GitLab, Bitbucket or Azure
+  DevOps was never read, instead of "Passed" on the strength of the others. An AWS account already worked that way.
+  Tests names the repository and says that the next run reads it. After the update, passed tests, control figures and
+  framework progress can drop until that run, and past days in Trends too. A control's change approval test
+  waits for such a repository only while its schedule runs. Azure subscriptions and Google Cloud projects are not covered
+  yet.
+- A control whose test reads "Insufficient evidence" no longer counts as passing because a check of that test that passed
+  is attached to it. The attached check stays, and the test counts beside it.
+- A check shared with an auditor opens as a page of its own, laid out like the check page your team sees: the result
+  and what it means first, then the observations and the rule, with the facts of the shared revision beside them. It
+  says how much was read and whether the check still needs review, and leads to the previous and the next shared check.
+- The app opens faster. The server no longer holds back small answers on a connection that is already in use, about
+  40 ms for each one. The code most screens share is one file that arrives after the first page's own code, a screen
+  loads ahead when you point at its link, and the sidebar's screens load while the browser is idle (not when the
+  browser saves data or the connection is slow).
+- No result counts any more for an email domain a member removed, for a project of an Azure DevOps organization the
+  connection left, and for the account a connector read before it was set to another one (Okta, Entra ID, Google
+  Workspace, AWS, Slack, Jira and the other connectors that read one account). Before, the last failures of the old one
+  stayed on Tests, Home and the controls for good. The old account's results stop counting when the first run on the new
+  one is stored, also when that run could not read everything; until then they stay. A custom test keeps its result.
+  Results of an old GitHub, GitLab, Bitbucket or Azure DevOps account and its repositories stay as before. After the
+  update the number of failed tests can go down, a control held back only by such a failure can read differently, and an
+  open task on one offers "Close by decision". Upgrade applies migration `0618_connector_accounts_left_behind`.
+- Connector pages name what failed and say why. Cloudflare and Okta tests name failing members, zones and
+  administrators by email or domain instead of their provider ID, and an Okta administrator the last run could not
+  read keeps the login an earlier run saw, or shows its Okta ID. The Cloudflare zone tests say why an account without
+  active zones gives no result. A pull request number GitHub does not know is reported as not found. A test setting that
+  cannot be saved says which values it takes, and an empty list can be confirmed in its dialog. An Okta address
+  copied from the Admin Console is saved without its "-admin" part, the form that replaces a key says how to change
+  the account, and turning a connector back on waits until its connection is loaded.
+- Deactivating a member names what else they still own and a handover does not move: vendors, processing activities,
+  data subject requests, incidents, vulnerabilities, risk treatment actions, audit requests, tasks and assets.
+- Evidence requests say where the last submission stands: waiting for review, returned for changes, accepted, rejected
+  or followed up. A check linked to a control names the later result of the same test on the same target when it reads
+  differently; the link keeps the result it was made with. The list to link a check from has a search and names later
+  results too. The Prowler page says before an import when the server has no private evidence storage.
+- An AI assistant whose connection was refreshed but which did not get the answer can ask again within a minute and gets
+  the same tokens. A refresh token that was used longer ago now ends its connection, and the member connects the
+  assistant again.
 
 ## 0.2.0 (2026-12-23)
 

@@ -69,7 +69,7 @@
     "title": "Enviar cuestionario",
     "contact": "Datos de contacto",
     "name": "Nombre completo",
-    "emailHint": "El equipo conserva tu nombre y tu correo para responderte hasta que los borre o rechace tu cuestionario.",
+    "emailHint": "El equipo conserva tu nombre, tu correo y tu archivo para responderte hasta que los borre o rechace tu cuestionario.",
     "file": "Cuestionario de seguridad",
     "format": "CSV o XLSX, hasta {{size}} MB",
     "hint": "Usa una columna titulada «Question» o escribe una pregunta por fila. Hasta {{limit}} preguntas.",

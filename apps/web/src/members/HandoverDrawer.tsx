@@ -7,7 +7,7 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { useState } from "react";
 import { formatNumber, i18n } from "../i18n";
 import type { WorkspaceAccess } from "../api";
-import { memberLabel } from "./memberText";
+import { memberLabel, otherWorkSentence } from "./memberText";
 import type { ApiError } from "../shared/apiError";
 import { codePointLength, trimProgramText } from "../shared/decoders";
 import { TEXT_MAX } from "../shared/limits";
@@ -17,8 +17,8 @@ import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { Notice } from "../ui/states";
 import {
-  listHandoverOwners, type HandedOverItem, type HandoverAssignment, type MemberRow, type OwnedKind, type OwnedWorkGroup,
-  type OwnedWorkItem, type SkippedHandoverItem,
+  listHandoverOwners, type HandedOverItem, type HandoverAssignment, type MemberRow, type OtherOwnedWork, type OwnedKind,
+  type OwnedWorkGroup, type OwnedWorkItem, type SkippedHandoverItem,
 } from "./transport";
 
 /** What the handover leads to once it is saved. */
@@ -79,6 +79,7 @@ export default function HandoverDrawer({
   member,
   purpose,
   groups,
+  otherWork,
   deactivatedOwners,
   waiting,
   busy,
@@ -92,6 +93,8 @@ export default function HandoverDrawer({
   purpose: HandoverPurpose;
   /** The groups left to hand over: only those with items, in the order the API lists them. None once everything moved. */
   groups: readonly OwnedWorkGroup[];
+  /** What a leaving member owns that this handover does not move. */
+  otherWork: readonly OtherOwnedWork[];
   /** New owners the server found deactivated when the handover was saved. */
   deactivatedOwners: ReadonlySet<string>;
   /** What the last save moved and left when it could not make the deactivation or role change. */
@@ -207,6 +210,7 @@ export default function HandoverDrawer({
     );
   }
 
+  const others = purpose === "deactivate" ? otherWorkSentence(otherWork) : "";
   const moved = waiting ? movedSentence(waiting.handedOver) : "";
   return (
     <FormDrawer
@@ -264,6 +268,7 @@ export default function HandoverDrawer({
           </FormSection>
         );
       })}
+      {others && <Text color="secondary">{others}</Text>}
       {(leftCount > 0 || handingOver) && (
         <FormSection title={t("confirmation")}>
       {leftCount > 0 && (
