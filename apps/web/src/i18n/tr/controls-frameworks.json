@@ -836,6 +836,7 @@
   "enterADocumentReferenceOrLocationOfUp": "En fazla {{value}} karakterlik bir belge referansı veya konumu girin.",
   "enter64HexadecimalCharactersOptionallyPrefixedWithSha256": "İsteğe bağlı sha256: ön ekiyle 64 onaltılık karakter girin.",
   "thatOwner": "bu sorumlu",
+  "getEvidenceRequests": "kanıt iste",
   "changeOwner": "sorumluyu değiştir",
   "thatStatus": "bu durum",
   "changeStatus": "durumu değiştir",

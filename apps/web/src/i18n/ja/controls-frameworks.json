@@ -836,6 +836,7 @@
   "enterADocumentReferenceOrLocationOfUp": "文書の参照先または保存場所を{{value}}文字以内で入力してください。",
   "enter64HexadecimalCharactersOptionallyPrefixedWithSha256": "16進数で64文字入力してください。先頭にsha256:を付けることもできます。",
   "thatOwner": "指定した責任者",
+  "getEvidenceRequests": "証拠の依頼",
   "changeOwner": "責任者の変更",
   "thatStatus": "指定したステータス",
   "changeStatus": "ステータスの変更",

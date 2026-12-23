@@ -137,7 +137,7 @@ export function useControlRegister(
   filters: ControlListFilters | null,
 ) {
   const { t } = useTranslation("controls-frameworks");
-  const { q, framework, owner, review, applicability, evidenceCadence, freshness, sort, page } = filters ?? {};
+  const { q, framework, owner, review, applicability, includeRetired, evidenceCadence, freshness, sort, page } = filters ?? {};
   const enabled = filters !== null;
   const queryClient = useQueryClient();
   const activeFilters = useMemo<ControlListFilters | null>(() => (enabled ? {
@@ -146,11 +146,12 @@ export function useControlRegister(
     ...(owner ? { owner } : {}),
     ...(review ? { review } : {}),
     ...(applicability ? { applicability } : {}),
+    ...(includeRetired ? { includeRetired } : {}),
     ...(evidenceCadence ? { evidenceCadence } : {}),
     ...(freshness ? { freshness } : {}),
     ...(sort ? { sort } : {}),
     ...(page && page > 1 ? { page } : {}),
-  } : null), [enabled, q, framework, owner, review, applicability, evidenceCadence, freshness, sort, page]);
+  } : null), [enabled, q, framework, owner, review, applicability, includeRetired, evidenceCadence, freshness, sort, page]);
   const [state, setState] = useState<State>(() => {
     if (!activeFilters) return { kind: "loading" };
     const cached = queryClient.getQueryData<ControlPage>(controlRegisterKeys.page(access, activeFilters));

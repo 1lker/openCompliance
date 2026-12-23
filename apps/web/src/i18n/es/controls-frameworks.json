@@ -847,6 +847,7 @@
   "enterADocumentReferenceOrLocationOfUp": "Introduzca una referencia o ubicación de documento de hasta {{value}} caracteres.",
   "enter64HexadecimalCharactersOptionallyPrefixedWithSha256": "Introduzca 64 caracteres hexadecimales con el prefijo opcional «sha256:».",
   "thatOwner": "ese responsable",
+  "getEvidenceRequests": "solicitar evidencias",
   "changeOwner": "cambiar de responsable",
   "thatStatus": "ese estado",
   "changeStatus": "cambiar de estado",

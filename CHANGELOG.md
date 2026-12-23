@@ -23,9 +23,6 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   in place, with the control's own tests among them. Owner, review date and frameworks stay in view on the right.
 - The Controls list opens with a bar of how the controls stand, and each row says why in words ("2 of 18 checks
   failed") instead of a status badge. The filters are together behind one button, which can also show retired controls.
-- A passing test whose source was disconnected no longer counts as current evidence. After the update a control, the
-  progress of its frameworks, the Statement of Applicability and an evidence request it covered can go down until the
-  source is connected and read again.
 - One workspace can read several AWS accounts, each through its own read-only role. A test passes only when every
   connected account was read and passed, an account that could not be read is named, and each check says which
   account it came from. Custom tests and access reviews cover every account. A workspace with one account keeps

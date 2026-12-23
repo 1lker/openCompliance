@@ -27,7 +27,7 @@ export type ControlsRegisterRoute = ListDisplay & {
   retired?: true;
   evidence?: EvidenceTypeFilter;
   freshness?: FreshnessState;
-  /** The one health group shown, chosen in the bar over the list; read only while the list is grouped by health. */
+  /** The one health group shown, chosen in the bar over the list; the address has it only while the list is grouped by health. */
   health?: ControlSectionKey;
   /** Non-default sort order in the URL; omitted means the default (`next_review_asc`). */
   sort?: Exclude<ControlSort, "next_review_asc">;
@@ -104,6 +104,11 @@ export function capSearchQuery(value: string): string {
   return chars.length <= TITLE_MAX ? value : chars.slice(0, TITLE_MAX).join("");
 }
 
+/** Whether the list stands in its health groups: only the first page does. */
+function isGrouped({ grouped, page }: Pick<ControlsRegisterRoute, "grouped" | "page">): boolean {
+  return Boolean(grouped) && page === 1;
+}
+
 export function parseControlsRegisterRoute(search: string): ControlsRegisterRoute {
   const params = new URLSearchParams(search);
   const q = capSearchQuery(params.get("q") ?? "");
@@ -120,11 +125,12 @@ export function parseControlsRegisterRoute(search: string): ControlsRegisterRout
   const evidence = parseEvidenceTypeFilter(search);
   const rawFreshness = params.get("freshness");
   const freshness = isFreshnessState(rawFreshness) ? rawFreshness : undefined;
-  const health = parseHealthGroup(params.get("health"));
   const sort = parseControlSort(params.get("sort"));
   const page = parsePage(params.get("page"));
   const peek = parsePeek(params);
-  return { ...display.read(params), q, framework, owner, review, applicability, retired, evidence, freshness, health, sort, page, peek };
+  const shownProperties = display.read(params);
+  const health = isGrouped({ ...shownProperties, page }) ? parseHealthGroup(params.get("health")) : undefined;
+  return { ...shownProperties, q, framework, owner, review, applicability, retired, evidence, freshness, health, sort, page, peek };
 }
 
 export function hasActiveFilters(route: ControlsRegisterRoute): boolean {
@@ -158,7 +164,7 @@ function registerParams(route: ControlsRegisterRoute): URLSearchParams {
   if (route.retired) params.set("retired", "include");
   if (route.evidence) params.set(EVIDENCE_PARAM, route.evidence);
   if (route.freshness) params.set("freshness", route.freshness);
-  if (route.health) params.set("health", route.health);
+  if (route.health && isGrouped(route)) params.set("health", route.health);
   display.write(params, route);
   if (route.sort) params.set("sort", route.sort);
   if (route.page > 1) params.set("page", String(route.page));

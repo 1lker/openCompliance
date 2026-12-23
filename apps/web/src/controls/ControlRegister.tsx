@@ -77,7 +77,7 @@ import { RequestEvidenceDrawer } from "./EvidenceRequestForm";
 import type { EvidenceRequest } from "./evidenceRequestTransport";
 import { evidenceTypeFilterOptions } from "./evidenceType";
 import { controlRecordHref, controlRecordSearch } from "./links";
-import { skippedNoticeDescription, skippedNoticeTitle, type SkippedOwnerItem, type SkippedOwnerNotice } from "./ownerBatch";
+import { EVIDENCE_REQUEST, OWNER_CHANGE, skippedNoticeDescription, skippedNoticeTitle, type BatchChange, type SkippedOwnerItem, type SkippedOwnerNotice } from "./ownerBatch";
 import {
   APPLICABILITY_OPTIONS,
   controlsCountText,
@@ -159,13 +159,13 @@ function ReviewFact({ control, inColumn = false }: { control: Control; inColumn?
   const { t } = useTranslation("controls-frameworks");
   const date = nextReviewDate(control);
   if (!date) return null;
-  // A control that is out of use asks for no review, so its date is not late.
-  const isSettled = control.applicability === "excluded" || Boolean(control.retirement);
-  if (!isSettled && control.reviewState === "overdue") {
+  // A retired control asks for no review, so its date is not late.
+  const isRetired = Boolean(control.retirement);
+  if (!isRetired && control.reviewState === "overdue") {
     const lateness = formatLateness(date, new Date().toISOString());
     return <LateFact>{!inColumn && <>{t("review")} </>}<DateText value={date} />{lateness && `, ${lateness}`}</LateFact>;
   }
-  if (!isSettled && control.reviewState === "due_soon") {
+  if (!isRetired && control.reviewState === "due_soon") {
     return <Text type="supporting" color="primary">{t("reviewDue")} <DateText value={date} /></Text>;
   }
   return inColumn ? <DateText value={date} /> : <>{t("review")} <DateText value={date} /></>;
@@ -254,8 +254,13 @@ export default function ControlRegister({
   const [bulkTargets, setBulkTargets] = useState<BulkTarget[] | null>(null);
   const [bulkEvidenceTargets, setBulkEvidenceTargets] = useState<BulkTarget[] | null>(null);
   const bulkTargetIds = useMemo(() => bulkTargets?.map((target) => target.id) ?? null, [bulkTargets]);
-  const bulkEvidenceIds = useMemo(() => bulkEvidenceTargets?.map((target) => target.id) ?? null, [bulkEvidenceTargets]);
-  const [skippedNotice, setSkippedNotice] = useState<SkippedOwnerNotice | null>(null);
+  // Every retired control read here: a ticked one stays selected after the list stops showing it.
+  const retiredIds = useRef(new Set<string>()).current;
+  const bulkEvidenceIds = useMemo(
+    () => bulkEvidenceTargets?.map((target) => target.id).filter((id) => !retiredIds.has(id)) ?? null,
+    [bulkEvidenceTargets, retiredIds],
+  );
+  const [skippedNotice, setSkippedNotice] = useState<(SkippedOwnerNotice & { change: BatchChange }) | null>(null);
   const skippedBannerRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (skippedNotice) skippedBannerRef.current?.scrollIntoView({ block: "nearest" });
@@ -309,8 +314,9 @@ export default function ControlRegister({
   const controls = state.kind === "ready" ? state.controls : EMPTY_CONTROLS;
 
   // Without a review or evidence-state filter, the first page is grouped by health over the whole register: the
-  // pages after it are read with the same filters and order (the API filters and sorts, it does not group).
-  const groupsByHealth = route.grouped && route.page === 1 && !route.review && !route.freshness;
+  // pages after it are read with the same filters and order (the API filters and sorts, it does not group). A group
+  // chosen in the bar keeps the groups beside such a filter, so both narrow the list.
+  const groupsByHealth = route.grouped && route.page === 1 && (Boolean(route.health) || (!route.review && !route.freshness));
   const remainingPages = useRemainingControlPages(
     access,
     groupsByHealth ? listFilters : null,
@@ -329,23 +335,27 @@ export default function ControlRegister({
   if (!groupsByHealth && lastWhole) setLastWhole(null);
   const wholeControls = groupsByHealth && !remainingFailed ? (currentWhole ?? lastWhole) : null;
   const groupsPending = groupsByHealth && !remainingFailed && !currentWhole;
+  for (const control of wholeControls ?? controls) if (control.retirement) retiredIds.add(control.id);
   const searching = route.q.trim() !== "";
   const sections = useMemo(() => {
     if (!wholeControls) return null;
     const groups = CONTROL_SECTIONS
       .map((section) => ({ ...section, rows: wholeControls.filter((control) => controlSection(control) === section.key) }))
-      .filter((section) => section.rows.length > 0);
+      .filter((section) => section.rows.length > 0 || section.key === route.health);
     // One group says nothing a plain list does not: the register stays one paged list.
-    if (groups.length < 2) return null;
+    if (groups.length < 2 && !route.health) return null;
     return groups.map((section) => ({
       ...section,
       // Someone who asks for the retired controls came for that group, so it opens.
       startsOpen: searching || section.isOpen || (section.key === "excluded" && Boolean(route.retired)),
       foldKey: searching ? `search:${section.key}` : section.key === "excluded" && route.retired ? "retired" : section.key,
     }));
-  }, [route.retired, searching, wholeControls, t]);
-  // The bar over the list narrows it to one group; a group the search or a filter has emptied narrows nothing.
-  const chosenGroup = sections?.some(({ key }) => key === route.health) ? route.health! : null;
+  }, [route.health, route.retired, searching, wholeControls, t]);
+  // The bar over the list narrows it to one group, also one the search or a filter has emptied. Folding that group is
+  // for this look at it only, so the whole list keeps the groups as the member left them.
+  const chosenGroup = (sections && route.health) ?? null;
+  const [foldedChoice, setFoldedChoice] = useState<ControlSectionKey | null>(null);
+  if (foldedChoice && foldedChoice !== chosenGroup) setFoldedChoice(null);
   const shownSections = useMemo(
     () => (sections && chosenGroup ? sections.filter(({ key }) => key === chosenGroup) : sections),
     [chosenGroup, sections],
@@ -353,9 +363,9 @@ export default function ControlRegister({
   const { groupOpen, toggle: toggleGroup, setOpen } = usePageGroups(access, "controls");
   const openFoldKeys = useMemo(
     () => new Set((shownSections ?? [])
-      .filter(({ key, foldKey, startsOpen }) => key === chosenGroup || groupOpen(foldKey, startsOpen))
+      .filter(({ key, foldKey, startsOpen }) => (key === chosenGroup ? key !== foldedChoice : groupOpen(foldKey, startsOpen)))
       .map(({ foldKey }) => foldKey)),
-    [chosenGroup, groupOpen, shownSections],
+    [chosenGroup, foldedChoice, groupOpen, shownSections],
   );
   const firstOpenFoldKey = shownSections?.find(({ foldKey }) => openFoldKeys.has(foldKey))?.foldKey;
   const [shownInFull, setShownInFull] = useState<ReadonlySet<ControlSectionKey>>(() => new Set());
@@ -497,10 +507,18 @@ export default function ControlRegister({
     setBulkTargets(chosen);
   }
 
+  function evidenceSkips(chosen: readonly BulkTarget[], updatedCount: number) {
+    const skipped = chosen.filter(({ id }) => retiredIds.has(id)).map((target) => ({ ...target, reason: "retired" as const }));
+    return skipped.length > 0 ? { updatedCount, skipped, change: EVIDENCE_REQUEST } : null;
+  }
+
   function openBulkRequestEvidence() {
     const chosen = selectedTargets();
     if (chosen.length === 0) return;
-    setBulkEvidenceTargets(chosen);
+    // The server refuses the whole request for one retired control, so those are left out and named.
+    const active = chosen.filter(({ id }) => !retiredIds.has(id));
+    if (active.length === 0) setSkippedNotice(evidenceSkips(chosen, 0));
+    else setBulkEvidenceTargets(chosen);
   }
 
   function handleBulkReassignSuccess(outcome: BulkControlOwnerOutcome) {
@@ -517,7 +535,7 @@ export default function ControlRegister({
     setBulkTargets(null);
     setSkippedNotice(
       skipped.length > 0
-        ? { updatedCount: outcome.updated.length, skipped }
+        ? { updatedCount: outcome.updated.length, skipped, change: OWNER_CHANGE }
         : null,
     );
     if (outcome.updated.length === 1) {
@@ -539,6 +557,7 @@ export default function ControlRegister({
   function handleBulkEvidenceSuccess(created: EvidenceRequest[]) {
     pendingFocus.current = "table";
     bulkSelection.clear();
+    setSkippedNotice(evidenceSkips(bulkEvidenceTargets ?? [], created.length));
     setBulkEvidenceTargets(null);
     if (created.length === 1) {
       markSaved(created[0]!.controlId);
@@ -772,7 +791,9 @@ export default function ControlRegister({
   const countLabel = filtering || (sections && groupsPending)
     ? t("loadingControls")
     : sections && wholeControls
-      ? controlsCountText(shownSections!.reduce((sum, { rows }) => sum + rows.length, 0), wholeControls.length, 1, wholeControls.length, false)
+      ? chosenGroup
+        ? t("partOfTotal", { value: formatCount(shownSections![0]!.rows.length), second: formatCount(wholeControls.length) })
+        : controlsCountText(wholeControls.length, wholeControls.length, 1, wholeControls.length, false)
       : controlsCountText(controls.length, state.totalCount, route.page, REGISTER_PAGE_SIZE, state.hasMore);
   const secondaryFilterCount = (route.framework ? 1 : 0)
     + (route.owner ? 1 : 0)
@@ -989,6 +1010,9 @@ export default function ControlRegister({
         if (remainingPages.isError) void remainingPages.refetch();
       }}
     />
+  ) : remainingFailed && route.health ? (
+    // Without the later pages there are no groups, so the list is not narrowed to the chosen one.
+    <PageFailure kind="refresh" title={t("couldNotLoadControls")} isRetrying={remainingPages.isFetching} onRetry={() => void remainingPages.refetch()} />
   ) : undefined;
 
   const skippedBanner = skippedNotice ? (
@@ -996,8 +1020,8 @@ export default function ControlRegister({
       ref={skippedBannerRef}
       status="info"
       role="status"
-      title={skippedNoticeTitle(skippedNotice, CONTROL_NOUN)}
-      description={skippedNoticeDescription(skippedNotice.skipped, CONTROL_NOUN)}
+      title={skippedNoticeTitle(skippedNotice, CONTROL_NOUN, skippedNotice.change)}
+      description={skippedNoticeDescription(skippedNotice.skipped, CONTROL_NOUN, skippedNotice.change)}
       isDismissable
       onDismiss={() => setSkippedNotice(null)}
     />
@@ -1089,6 +1113,15 @@ export default function ControlRegister({
     1,
   );
 
+  const noMatch = (
+    <EmptyState
+      title={t("noControlsMatch")}
+      headingLevel={2}
+      description={t("changeOrClearTheSearchAndFiltersTo")}
+      actions={<Button label={t("clearFilters")} variant="secondary" onClick={clearFilters} />}
+    />
+  );
+
   return (
     <>
       <Page type="register" toolbar={toolbar} notice={notice} overlays={overlays}>
@@ -1103,7 +1136,7 @@ export default function ControlRegister({
             />
           </PageHeaderActions>
         )}
-        {sections ? (
+        {chosenGroup && shownSections![0]!.rows.length === 0 ? noMatch : sections ? (
           <ContentStack>
             {tablePlugins && <SelectAllRow selectAll={bulkSelection.selectAll} />}
             <RowSections>
@@ -1121,7 +1154,7 @@ export default function ControlRegister({
                     } : undefined}
                     count={section.rows.length}
                     isOpen={isOpen}
-                    onOpenChange={(open) => toggleGroup(section.foldKey, open)}
+                    onOpenChange={(open) => (chosenGroup ? setFoldedChoice(open ? null : section.key) : toggleGroup(section.foldKey, open))}
                   >
                     <RegisterTable
                       kind="records"
@@ -1199,14 +1232,7 @@ export default function ControlRegister({
             description={t("theControlsChangedSinceThisPageWasRead")}
             actions={<ActionLink href={controlsRegisterHref({ ...route, page: 1, peek: undefined })} label={t("goToTheFirstPage")} />}
           />
-        ) : filtered ? (
-          <EmptyState
-            title={t("noControlsMatch")}
-            headingLevel={2}
-            description={t("changeOrClearTheSearchAndFiltersTo")}
-            actions={<Button label={t("clearFilters")} variant="secondary" onClick={clearFilters} />}
-          />
-        ) : !form ? (
+        ) : filtered ? noMatch : !form ? (
           <EmptyState
             title={t("noControlsYet")}
             headingLevel={2}

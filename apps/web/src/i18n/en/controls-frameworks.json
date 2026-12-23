@@ -836,6 +836,7 @@
   "enterADocumentReferenceOrLocationOfUp": "Enter a document reference or location of up to {{value}} characters.",
   "enter64HexadecimalCharactersOptionallyPrefixedWithSha256": "Enter 64 hexadecimal characters, optionally prefixed with sha256:.",
   "thatOwner": "that owner",
+  "getEvidenceRequests": "get evidence requests",
   "changeOwner": "change owner",
   "thatStatus": "that status",
   "changeStatus": "change status",

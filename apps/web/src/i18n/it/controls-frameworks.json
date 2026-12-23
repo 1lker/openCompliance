@@ -847,6 +847,7 @@
   "enterADocumentReferenceOrLocationOfUp": "Inserire un riferimento o un percorso del documento di massimo {{value}} caratteri.",
   "enter64HexadecimalCharactersOptionallyPrefixedWithSha256": "Inserire 64 caratteri esadecimali, con prefisso facoltativo sha256:.",
   "thatOwner": "quel responsabile",
+  "getEvidenceRequests": "richiedere evidenze",
   "changeOwner": "cambiare responsabile",
   "thatStatus": "quello stato",
   "changeStatus": "cambiare stato",
