@@ -19,6 +19,7 @@
     "loadingDraft": "Entwurfseinstellungen werden geladen",
     "unavailable": "Nicht verfügbar",
     "connected": "Modell verbunden",
+    "testPaused": "Diese Installation ist eine wiederhergestellte Kopie, daher wird nichts an den KI-Anbieter gesendet.",
     "testFailed": "Verbindung fehlgeschlagen. Prüfen Sie den gespeicherten Endpunkt, das Modell und den Schlüssel.",
     "removedKey": "Schlüssel entfernt",
     "on": "Ein",

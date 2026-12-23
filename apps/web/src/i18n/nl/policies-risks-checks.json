@@ -139,6 +139,7 @@
     "accept": "Concept gebruiken",
     "cancel": "Annuleren",
     "loading": "Concept voorbereiden op basis van records in de werkruimte…",
+    "paused": "Deze installatie is een herstelde kopie, dus er wordt niets naar de AI-aanbieder gestuurd.",
     "off": "Opstellen met AI staat uit of de instellingen zijn gewijzigd. Je tekst is ongewijzigd.",
     "missing": "Het geselecteerde sjabloon is niet beschikbaar.",
     "failed": "De AI-aanbieder kon geen concept leveren. Je tekst is ongewijzigd.",

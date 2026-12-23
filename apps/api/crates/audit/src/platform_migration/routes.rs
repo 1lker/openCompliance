@@ -27,6 +27,7 @@ use serde::Deserialize;
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
+    connection_wait,
     errors::{self, conflict, invalid, not_found},
     evidence_documents::{self, Classification, settings::DocumentLimits},
     evidence_store, valid_id,
@@ -275,6 +276,7 @@ pub async fn append_upload_chunk(
     }
 
     // Re-acquire guard + sign-in policy lock and serialize concurrent appends via FOR UPDATE.
+    connection_wait::restart();
     let (mut tx, member) = access::guard(&state, &headers).await?;
     if member.workspace_id != initial_member.workspace_id
         || member.member_id != initial_member.member_id
@@ -436,6 +438,7 @@ pub async fn preview(
 
     let doc_limits = evidence_documents::configured(limits);
 
+    connection_wait::restart();
     let (mut tx, member) = access::guard(&state, &headers).await?;
     if member.workspace_id != initial_member.workspace_id
         || member.member_id != initial_member.member_id
@@ -559,6 +562,7 @@ pub async fn run(
 
     let doc_limits = evidence_documents::configured(limits);
     // Re-acquire guard + sign-in policy lock for the full atomic write transaction.
+    connection_wait::restart();
     let (tx, member) = access::guard(&state, &headers).await?;
     bind_write_request(
         &member,

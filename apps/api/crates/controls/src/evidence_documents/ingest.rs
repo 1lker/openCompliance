@@ -135,6 +135,8 @@ pub async fn read_limited(mut body: Body, max_bytes: usize) -> Result<Bytes, App
         }
         bytes.extend_from_slice(&data);
     }
+    // A file takes long to arrive, so what the caller waited for a connection before it is over.
+    open_compliance_core::connection_wait::restart();
     Ok(Bytes::from(bytes))
 }
 

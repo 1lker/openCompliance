@@ -1276,17 +1276,22 @@ pub async fn schedule(pool: PgPool, config: Arc<Config>) {
 /// Every user of every connected account, or none when one account could not be read: a review never
 /// starts from a list that leaves an account out. Added accounts put their own account before the
 /// user, because two accounts can hold a user of the same name.
+/// Every configured account's users: `None` when AWS could not be read, an error when our own
+/// database could not.
 pub async fn review_accounts(
     pool: &PgPool,
     config: &Config,
-) -> Option<Vec<open_compliance_connectors::ReviewIdentity>> {
-    let configs = accounts::configs_from(pool, config).await.ok()?;
+) -> Result<Option<Vec<open_compliance_connectors::ReviewIdentity>>, sqlx::Error> {
+    let configs = accounts::configs_from(pool, config).await?;
     let read = futures_util::future::join_all(configs.iter().map(review_account)).await;
     let mut reviewed = Vec::new();
     for users in read {
-        reviewed.extend(users?);
+        let Some(users) = users else {
+            return Ok(None);
+        };
+        reviewed.extend(users);
     }
-    Some(reviewed)
+    Ok(Some(reviewed))
 }
 
 async fn review_account(
