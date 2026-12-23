@@ -21,12 +21,12 @@
     "vendorAgreementRenewal": "ベンダー契約の更新"
   },
   "impact": {
-    "title": "移転影響評価",
+    "title": "移転に関する決定の履歴",
     "new": "TIAを作成",
     "form": "移転影響評価を作成",
     "save": "判断を記録",
     "saved": "移転影響評価を記録しました。",
-    "empty": "EEA域外への移転はまだ評価されていません。",
+    "empty": "EEA域外への移転に関する決定はまだ記録されていません。",
     "destination": "EEA域外の移転先",
     "choose": "移転先を選択",
     "description": "データと利用目的",

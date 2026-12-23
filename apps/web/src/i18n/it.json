@@ -1,11 +1,11 @@
 {
   "impact": {
-    "title": "Valutazioni d’impatto sui trasferimenti",
+    "title": "Cronologia delle decisioni sui trasferimenti",
     "new": "Nuova TIA",
     "form": "Nuova valutazione d’impatto sul trasferimento",
     "save": "Registra decisione",
     "saved": "Valutazione del trasferimento registrata.",
-    "empty": "Nessun trasferimento al di fuori del SEE valutato.",
+    "empty": "Nessuna decisione registrata per trasferimenti al di fuori del SEE.",
     "destination": "Destinazione fuori dal SEE",
     "choose": "Scegli una destinazione",
     "description": "Dati e finalità",

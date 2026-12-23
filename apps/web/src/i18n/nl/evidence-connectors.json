@@ -37,8 +37,8 @@
     "answered_other": "{{total}} beantwoorde vervolgvragen",
     "waiting_one": "{{total}} vervolgvraag wacht op een operator",
     "waiting_other": "{{total}} vervolgvragen wachten op een operator",
-    "showing_one": "{{total}} controle, nieuwste eerst",
-    "showing_other": "{{total}} controles, nieuwste eerst",
+    "showing_one": "{{total}} controle, per resultaat de nieuwste eerst",
+    "showing_other": "{{total}} controles, per resultaat de nieuwste eerst",
     "unloaded_one": "Kan één auditopdracht niet laden",
     "unloaded_other": "Kan {{total}} auditopdrachten niet laden",
     "updated_one": "De basisbibliotheek bevat {{total}} nieuw of bijgewerkt bewijsstuk voor deze maatregel.",
@@ -273,12 +273,12 @@
     "uploadedLabel": "· Geüpload",
     "downloadVersionLabel": "{{fileName}}, versie {{version}} downloaden",
     "checksPages": "Pagina’s met controles",
-    "newestChecks": "Nieuwste controles",
-    "olderChecks": "Oudere controles",
+    "newestChecks": "Eerste pagina",
+    "olderChecks": "Volgende pagina",
     "searchChecks": "Controles zoeken",
     "noChecksOnThisPage": "Geen controles op deze pagina",
     "noChecksMatch": "Geen overeenkomende controles",
-    "theChecksChangedSinceThisPageWas": "De controles zijn gewijzigd sinds deze pagina is geladen. De lijst begint weer op de nieuwste pagina.",
+    "theChecksChangedSinceThisPageWas": "De controles zijn gewijzigd. Ga terug naar de eerste pagina om de bijgewerkte lijst te bekijken.",
     "tryAnotherSearchOrClearTheActive": "Probeer een andere zoekopdracht of wis de actieve filters.",
     "clearFilters": "Filters wissen",
     "result": "Resultaat",
@@ -1362,7 +1362,7 @@
       },
       "ONEPASSWORD_CLIENT_ID": {
         "label": "Client-ID",
-        "hint": "Integrations > Directory > OAuth Application, grant-type Client credentials"
+        "hint": "Open onder Integrations Directory als dat wordt getoond, en daarna OAuth Application > Client credentials"
       },
       "ONEPASSWORD_CLIENT_SECRET_FILE": {
         "label": "Clientgeheim",
@@ -1450,7 +1450,7 @@
       },
       "CLOUDFLARE_TOKEN_FILE": {
         "label": "API-token voor account",
-        "hint": "Alleen-lezen, uit Manage account > Account API tokens"
+        "hint": "Alleen-lezen, uit Manage account > Settings > Account settings > Access management > Account API tokens"
       },
       "CROWDSTRIKE_FALCON_BASE_URL": {
         "label": "API-adres",
@@ -1466,7 +1466,7 @@
       },
       "DATADOG_SITE": {
         "label": "Site",
-        "hint": "Het domein in je Datadog-adres, zoals datadoghq.com of datadoghq.eu"
+        "hint": "datadoghq.com voor app.datadoghq.com of datadoghq.eu voor app.datadoghq.eu"
       },
       "DATADOG_API_KEY_FILE": {
         "label": "API-sleutel",
@@ -1474,7 +1474,7 @@
       },
       "DATADOG_APP_KEY_FILE": {
         "label": "Toepassingssleutel",
-        "hint": "Uit de Application Keys van het serviceaccount, beperkt tot de vier leesrechten"
+        "hint": "Application Key van het serviceaccount met de vier leesmachtigingen. Dit veld accepteert geen service access tokens"
       },
       "DEEL_TOKEN_FILE": {
         "label": "API-token voor organisatie",
@@ -1490,7 +1490,7 @@
       },
       "FLEET_TEAM_ID": {
         "label": "Team-ID",
-        "hint": "Het getal na team_id= in het adres van de teampagina. Leeg controleert alle hosts"
+        "hint": "Teamnummer in Fleet 4. Laat bij Fleet 5 leeg en beperk de toegang van de gebruiker tot de gewenste vloot."
       },
       "FLEET_API_TOKEN_FILE": {
         "label": "API-token",
@@ -1522,11 +1522,11 @@
       },
       "NOTION_NAME": {
         "label": "Naam van de Notion-workspace",
-        "hint": "De naam van de workspace waartoe de integratie behoort"
+        "hint": "De workspace waarin je de interne verbinding hebt gemaakt"
       },
       "NOTION_TOKEN_FILE": {
         "label": "Integratietoken",
-        "hint": "Het Internal Integration Secret van een integratie die gebruikersgegevens met e-mailadressen mag lezen"
+        "hint": "Selecteer User information with email addresses en kopieer daarna het API-token uit Configuration."
       },
       "CONFLUENCE_SITE": {
         "label": "Site",
@@ -1554,11 +1554,11 @@
       },
       "ZENDESK_EMAIL": {
         "label": "E-mailadres van de beheerder",
-        "hint": "Van de beheerder waartoe het API-token behoort"
+        "hint": "E-mailadres van de beheerder van wie het bestaande token is"
       },
       "ZENDESK_API_TOKEN_FILE": {
         "label": "API-token",
-        "hint": "Uit Admin Center > Apps and integrations > APIs > Zendesk API"
+        "hint": "Gebruik een bestaand token vóór 30 april 2027"
       },
       "GITHUB_APP_ID": {
         "label": "App-ID",
@@ -1574,7 +1574,7 @@
       },
       "GITLAB_TOKEN_FILE": {
         "label": "Toegangstoken",
-        "hint": "Uit Settings > Access tokens, alleen met read_api"
+        "hint": "Gebruik alleen read_api. Ga voor een groep of project naar Settings > Access tokens. Kies voor een persoonlijk token Legacy token onder Generate token"
       },
       "GCP_ORGANIZATION_ID": {
         "label": "Organisatie-ID",
@@ -1590,7 +1590,7 @@
       },
       "GOOGLE_CUSTOMER": {
         "label": "Klant-ID",
-        "hint": "Google Beheerconsole > Accountinstellingen > Profiel. Zoals C01234567, niet my_customer"
+        "hint": "Google Admin Console > Account > Account settings > Profile. Zoals C01234567, niet my_customer"
       },
       "GOOGLE_CLIENT_ID": {
         "label": "OAuth-client-ID",
@@ -1606,7 +1606,7 @@
       },
       "JAMF_PRO_CLIENT_ID": {
         "label": "API-client-ID",
-        "hint": "Via Settings > API roles and clients in Jamf Pro"
+        "hint": "Open in Jamf Pro Settings > System > API Roles and Clients > API Clients"
       },
       "JAMF_PRO_CLIENT_SECRET_FILE": {
         "label": "API-clientgeheim",
@@ -1617,16 +1617,16 @@
         "hint": "Een UUID; open https://<site>.atlassian.net/_edge/tenant_info om hem te zien"
       },
       "JIRA_TOKEN_FILE": {
-        "label": "API-token",
-        "hint": "Een API-token met scopes uit id.atlassian.com > Security > API tokens, of een OAuth-toegangstoken"
+        "label": "API-token of OAuth-toegangstoken",
+        "hint": "Een Atlassian-API-token met scopes of een OAuth 2.0-toegangstoken (3LO)"
       },
       "JIRA_ACCOUNT_EMAIL": {
         "label": "E-mailadres van account",
-        "hint": "Van het Atlassian-account waarvan het API-token is"
+        "hint": "Verplicht voor een API-token met scopes. Vul het e-mailadres van de tokeneigenaar in. Laat leeg voor OAuth 2.0"
       },
       "JIRA_SITE_URL": {
         "label": "Siteadres",
-        "hint": "Bijvoorbeeld https://example.atlassian.net"
+        "hint": "Alleen voor weergave, bijvoorbeeld https://example.atlassian.net zonder pad, query of fragment"
       },
       "JUMPCLOUD_API_KEY_FILE": {
         "label": "API-sleutel voor beheerders",
@@ -1634,7 +1634,7 @@
       },
       "JUMPCLOUD_REGION": {
         "label": "Regio",
-        "hint": "us (standaard) of eu"
+        "hint": "us (standaard), eu of in"
       },
       "KANDJI_URL": {
         "label": "API-adres",
@@ -1758,7 +1758,7 @@
       },
       "PAGERDUTY_API_KEY_FILE": {
         "label": "API-sleutel met alleen leesrechten",
-        "hint": "Uit Integrations > API Access Keys, alleen-lezen; of hieronder een OAuth-app"
+        "hint": "Een alleen-lezensleutel uit Integrations > Developer Tools > API Access Keys of de OAuth-app hieronder"
       },
       "PAGERDUTY_SUBDOMAIN": {
         "label": "Subdomein",
@@ -1774,7 +1774,7 @@
       },
       "QUALYS_VMDR_PLATFORM": {
         "label": "Platform",
-        "hint": "Uit het adres waarop je je aanmeldt: qualysguard.qualys.com is US1, qualysguard.qualys.eu is EU1"
+        "hint": "Zie de platform-URL in je registratie-e-mail: US1 voor qualysguard.qualys.com, EU1 voor qualysguard.qualys.eu."
       },
       "QUALYS_VMDR_USERNAME_FILE": {
         "label": "Gebruikersnaam",
@@ -1814,11 +1814,11 @@
       },
       "SLACK_TOKEN_FILE": {
         "label": "OAuth-token van gebruiker",
-        "hint": "Van de pagina Install App van de app; begint met xoxp-"
+        "hint": "OAuth & Permissions > OAuth Tokens. Gebruik het gebruikerstoken dat begint met xoxp-"
       },
       "SNOWFLAKE_ACCOUNT": {
         "label": "Account-ID",
-        "hint": "Zoals myorg-myaccount, uit je accountmenu > Account > View account details in Snowsight"
+        "hint": "Kies in de accountkiezer van Snowsight View account details en kopieer de ID, bijvoorbeeld myorg-myaccount"
       },
       "SNOWFLAKE_USER": {
         "label": "Gebruiker",
@@ -1850,7 +1850,7 @@
       },
       "SOPHOS_CENTRAL_CLIENT_ID": {
         "label": "API-client-ID",
-        "hint": "Via Global Settings > API Credentials Management in Sophos Central"
+        "hint": "Open in Sophos Fusion Admin Global Settings > Access Control > API Credentials"
       },
       "SOPHOS_CENTRAL_CLIENT_SECRET_FILE": {
         "label": "API-clientgeheim",
@@ -1862,11 +1862,11 @@
       },
       "SUPABASE_TOKEN_FILE": {
         "label": "Toegangstoken met beperkt bereik",
-        "hint": "Alleen-lezen, begint met sbp_, uit Account Settings > Access Tokens"
+        "hint": "Alleen-lezen, begint met sbp_fc, uit Account Settings > Access Tokens"
       },
       "TENABLE_VM_ACCESS_KEY_FILE": {
         "label": "Toegangssleutel",
-        "hint": "Via Settings > My Account > API Keys in Tenable Vulnerability Management"
+        "hint": "Open in Tenable VM het gebruikersmenu > My Profile > API Keys"
       },
       "TENABLE_VM_SECRET_KEY_FILE": {
         "label": "Geheime sleutel",
@@ -2328,7 +2328,7 @@
       "completedWithoutAnIndependentApproval": "Voltooid zonder onafhankelijke goedkeuring",
       "confirmOrganisationAuditingIsTurnedOff": "Bevestigen dat auditregistratie voor de organisatie uitstaat",
       "connectAndVerify": "Verbinden en verifiëren",
-      "connectAzureDevOps": "Azure DevOps verbinden",
+      "connectAzureDevOps": "Verbinding maken met Azure DevOps",
       "couldNotLoadTheAzureDevOpsConnection": "Kan de Azure DevOps-verbinding niet laden",
       "couldNotSaveTheSetting": "Kan de instelling niet opslaan.",
       "credentialsAreReadFromTheServerConfigurationNo": "Meldt aan met de toegangsgegevens op de server. Dit formulier vraagt geen geheim.",
@@ -3347,7 +3347,7 @@
       "checkTheTeamSDigitalOceanPlanEntitlementsAnd": "Controleer de rechten van het DigitalOcean-abonnement van het team en probeer opnieuw te verifiëren.",
       "collectionIsPaused": "Gegevensverzameling gepauzeerd",
       "collectionStoppedSoEvidenceFromAnotherTeamIs": "De gegevensverzameling is gestopt om te voorkomen dat bewijs van een ander team bij deze verbinding terechtkomt. Verbind DigitalOcean opnieuw om van account te wisselen.",
-      "connectDigitalOcean": "DigitalOcean verbinden",
+      "connectDigitalOcean": "Verbinding maken met DigitalOcean",
       "connectDigitalOceanBeforeVerifyingTheConnection": "Verbind DigitalOcean voordat je de verbinding verifieert.",
       "connectVerifiesTheServerSCustomScopedRead": "Bij het verbinden wordt het Personal Access Token met aangepaste leesrechten op de server geverifieerd voor je DigitalOcean-team. Alle 32 automatische tests van de beveiligingsstatus worden ingeschakeld.",
       "connected": "Verbonden",
@@ -3783,15 +3783,15 @@
       "appSavedToTheConnection": "App-ID en privésleutel zijn opgeslagen in de GitHub-verbinding. Installeer nu de app.",
       "connectStep1SaveTheAppIdAndKey": "1. Sla de app-ID en privésleutel op in de GitHub-verbinding van deze workspace. De server bewaart de sleutel versleuteld.",
       "connectStep2InstallTheApp": "2. Installeer de app op de repository's binnen de scope.",
-      "connectStep3GitHubReturnsHere": "3. GitHub brings you back to this page and the connection finishes by itself. Then verify and select repositories.",
-      "appInstalledConnecting": "GitHub App installed. The server is connecting.",
-      "installTheAppToFinish": "Install the App on GitHub to finish",
-      "gitHubReturnsHereAndConnects": "After the install GitHub brings you back here and the connection finishes by itself. There is no number to copy.",
-      "iInstalledItConnect": "I installed it, connect",
+      "connectStep3GitHubReturnsHere": "3. GitHub brengt je terug naar deze pagina en de verbinding wordt automatisch voltooid. Verifieer en selecteer daarna de repository's.",
+      "appInstalledConnecting": "GitHub App geïnstalleerd. De server maakt verbinding.",
+      "installTheAppToFinish": "Installeer de app op GitHub om af te ronden",
+      "gitHubReturnsHereAndConnects": "Na de installatie brengt GitHub je hier terug en wordt de verbinding automatisch voltooid. Je hoeft geen nummer te kopiëren.",
+      "iInstalledItConnect": "App is geïnstalleerd, verbinden",
       "iStoredThisPrivateKey": "Ik heb deze privésleutel opgeslagen",
-      "theAppIsInstalledOnSeveralAccounts": "The App is installed on several accounts",
-      "chooseConnectGitHubAndEnterTheInstallation": "Choose Connect GitHub and enter the ID of the installation this workspace uses.",
-      "couldNotAskGitHubWhereTheAppIsInstalled": "Could not ask GitHub where the App is installed. Try again.",
+      "theAppIsInstalledOnSeveralAccounts": "De app is op meerdere accounts geïnstalleerd",
+      "chooseConnectGitHubAndEnterTheInstallation": "Kies „Verbinding maken met GitHub” en vul de ID in van de installatie die deze werkruimte gebruikt.",
+      "couldNotAskGitHubWhereTheAppIsInstalled": "Kan bij GitHub niet opvragen waar de app is geïnstalleerd. Probeer het opnieuw.",
       "noCollectionWindowHasBeenRecorded": "Er is nog geen verzamelperiode vastgelegd.",
       "noCollectionWindowRecorded": "Geen verzamelperiode vastgelegd.",
       "noCompleteCheckpointRecorded": "Geen volledig controlepunt vastgelegd.",
@@ -3913,7 +3913,7 @@
       "collectionDidNotCompleteCheckWorkspaceSettingsAnd": "Het verzamelen is niet voltooid. Controleer de werkruimte-instellingen en voer de controles opnieuw uit.",
       "confirmTheConfiguredTokenCanAccessEverySelected": "Controleer of het ingestelde token toegang heeft tot elk geselecteerd project en voer de controles opnieuw uit.",
       "connectAGitLabInstanceToDiscoverGroupsAnd": "Verbind een GitLab-instantie om groepen en projecten te zoeken en compliancetests uit te voeren.",
-      "connectGitLab": "GitLab verbinden",
+      "connectGitLab": "Verbinding maken met GitLab",
       "connectGitLabToDiscoverGroupsAndProjectsVisible": "Verbind GitLab om te zien welke groepen en projecten toegankelijk zijn met het servertoken.",
       "connectGitLabToRecordRetrospectiveApprovalsForEmergency": "Verbind GitLab om goedkeuringen achteraf vast te leggen voor spoedeisende merge requests.",
       "couldNotLoadTheGitLabConnection": "Kan de GitLab-verbinding niet laden",
@@ -4137,7 +4137,7 @@
       "theConnectionCouldNotBeReadTryAgain": "Kan de verbinding niet uitlezen. Probeer het opnieuw."
     },
     "googleWorkspace": {
-      "aReadOnlyScopeWasNotGrantedOr": "Een vereiste leesscope ontbreekt of Google heeft een leesverzoek geweigerd.",
+      "aReadOnlyScopeWasNotGrantedOr": "Google heeft een leesverzoek geweigerd. Controleer of alle scopes hieronder zijn toegekend, of de API's Admin SDK, Cloud Identity, Chrome Policy en Chrome Management zijn ingeschakeld in het Google Cloud-project van de OAuth-client en of een superbeheerder toestemming heeft gegeven. Voer de controle daarna opnieuw uit.",
       "googleApisAreNotEnabled": "Google-API's zijn niet ingeschakeld",
       "enableTheseApisInProjectThenRunAgain": "Google heeft de leesverzoeken geweigerd omdat deze API's niet zijn ingeschakeld in Google Cloud-project {{project}}, waar de OAuth-client staat. Schakel ze elk in en voer daarna opnieuw uit.",
       "enableTheseApisThenRunAgain": "Google heeft de leesverzoeken geweigerd omdat deze API's niet zijn ingeschakeld in het Google Cloud-project waar de OAuth-client staat. Schakel ze elk in en voer daarna opnieuw uit.",
@@ -4160,7 +4160,7 @@
       "collection": "Verzameling {{v0}}",
       "collectionNotFound": "Verzameling niet gevonden",
       "configuredTestSettingsOverlap": "De ingestelde testwaarden overlappen.",
-      "connectGoogleWorkspace": "Google Workspace verbinden",
+      "connectGoogleWorkspace": "Verbinding maken met Google Workspace",
       "consented": "Toestemming gegeven op",
       "continueToGoogle": "Doorgaan naar Google",
       "couldNotDisableTheScheduleTryAgain": "Kan de planning niet uitschakelen. Probeer het opnieuw.",
@@ -4587,7 +4587,7 @@
       "activeUsersHaveMFAConfigured": "MFA is ingesteld voor actieve gebruikers",
       "checkTheOrganizationIDAndProviderIDAnd": "Controleer de organisatie-ID en de provider-ID en probeer het opnieuw.",
       "collectionIsPausedForThisWorkspace": "Het verzamelen van gegevens is gepauzeerd voor deze werkruimte.",
-      "connectJumpCloud": "JumpCloud verbinden",
+      "connectJumpCloud": "Verbinding maken met JumpCloud",
       "connectReadsTheAdministratorAPIKeyFromThe": "Bij het verbinden wordt de API-sleutel van de beheerder uit het ingestelde serverbestand gelezen, je JumpCloud-organisatie geverifieerd en de sleutel versleuteld opgeslagen.",
       "couldNotLoadTheJumpCloudConnection": "Kan de JumpCloud-verbinding niet laden",
       "directoryInsightsAndSystemInsightsAreNotEnabled": "Directory Insights en System Insights zijn niet ingeschakeld voor dit JumpCloud-abonnement",
@@ -4799,9 +4799,9 @@
       "peopleEnrolments": "Medewerkers en inschrijvingen",
       "readOnlyGETEndpointsCalledOnTheRegional": "GET-eindpunten met alleen leestoegang die worden aangeroepen via de regionale KnowBe4 Reporting API. De User Event API met schrijfrechten wordt nooit aangeroepen.",
       "replaceTheReadOnlyReportingAPIBearerToken": "Vervang het Bearer-token met alleen leesrechten voor de Reporting API in",
-      "reportingAPIAccessRequiresKnowBe4PlatinumDiamondSAT": "Voor toegang tot de Reporting API heb je KnowBe4 Platinum, Diamond, SAT Foundation of SAT Advanced nodig. Totdat de toegang tot de Reporting API is ingeschakeld, blijft er onvoldoende bewijs voor de afronding van de training.",
+      "reportingAPIAccessRequiresKnowBe4PlatinumDiamondSAT": "Voor toegang tot de Reporting API heb je KnowBe4 Platinum, Diamond, SAT Foundations of SAT Advanced nodig. Totdat de toegang tot de Reporting API is ingeschakeld, blijft er onvoldoende bewijs voor de afronding van de training.",
       "scheduledRunsReadKnowBe4AtThisIntervalIn": "Bij geplande uitvoeringen wordt KnowBe4 met dit interval uitgelezen (UTC) totdat je de planning uitschakelt.",
-      "securityAwarenessTrainingCompletionChecksCannotRunUntil": "Om te controleren of de training beveiligingsbewustzijn is afgerond, moet een beheerder eerst een KnowBe4-account (Platinum, Diamond, SAT Foundation of SAT Advanced) verbinden met een Bearer-token voor de Reporting API met alleen leesrechten.",
+      "securityAwarenessTrainingCompletionChecksCannotRunUntil": "Om te controleren of de training beveiligingsbewustzijn is afgerond, moet een beheerder eerst een KnowBe4-account (Platinum, Diamond, SAT Foundations of SAT Advanced) verbinden met een Bearer-token voor de Reporting API met alleen leesrechten.",
       "setBeforeDecidingTrainingCompletion": "Stel {{v0}} in voordat je de afronding van de training beoordeelt",
       "startDateNotReported": "Startdatum niet gemeld",
       "started": "Gestart",
