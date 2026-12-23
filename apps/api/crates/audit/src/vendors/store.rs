@@ -11,7 +11,7 @@ use crate::{
     access::{self, Member, Role},
     config::DueSoonWindow,
     errors::{self, conflict, invalid, not_found},
-    notices::{self, Change},
+    notices,
     route_guard::READ_VENDORS,
     validation::positive_id,
 };
@@ -186,7 +186,7 @@ pub async fn tell_owner(
 ) -> Result<(), AppError> {
     notices::became_owner(
         connection,
-        Change {
+        notices::Change {
             workspace: &member.workspace_id,
             actor: Some(&member.member_id),
             kind: "vendor",
