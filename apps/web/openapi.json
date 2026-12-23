@@ -33129,7 +33129,7 @@
             }
           },
           "400": {
-            "description": "A value is empty, too long or not one line, or the request is malformed",
+            "description": "A value is empty, too long or not one line, the server address changed without its secret, or the request is malformed",
             "content": {
               "application/json": {
                 "schema": {
@@ -39844,7 +39844,7 @@
             }
           },
           "409": {
-            "description": "Request already closed, or accepted request drops all erasure/rectification/restriction right types (dsr_not_actionable) or removes an affected system with a linked remediation task (dsr_system_has_task)",
+            "description": "Request already closed or changed since it was read, or accepted request drops all erasure/rectification/restriction right types (dsr_not_actionable) or removes an affected system with a linked remediation task (dsr_system_has_task)",
             "content": {
               "application/json": {
                 "schema": {
@@ -40967,7 +40967,7 @@
             }
           },
           "400": {
-            "description": "Invalid response date or missing refusal reason",
+            "description": "Response date before the receipt or after today, or missing refusal reason",
             "content": {
               "application/json": {
                 "schema": {
@@ -49281,7 +49281,7 @@
             }
           },
           "409": {
-            "description": "Incident is closed, breach assessment exists when downgrading to security-only, or request ID conflict",
+            "description": "Incident is closed or changed since it was read, breach assessment exists when downgrading to security-only, or request ID conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -49474,7 +49474,7 @@
             }
           },
           "409": {
-            "description": "Incident is closed or request ID conflict",
+            "description": "Incident is closed, the assessment changed since it was read, or request ID conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -70428,6 +70428,198 @@
           },
           "500": {
             "description": "Person could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/policy-audience/people/import/apply": {
+      "post": {
+        "tags": [
+          "control_register::policies::audience::import"
+        ],
+        "operationId": "applyPeopleImport",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyRegisterImport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Every new row of the confirmed preview added as someone who works here; nobody already in the directory is changed. A retry adds nothing and answers the same",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisterImportResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The import would no longer do what was previewed (import_preview_changed), or the request ID imported another file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "File larger than the configured import limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The people could not be stored; none was added",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/policy-audience/people/import/preview": {
+      "post": {
+        "tags": [
+          "control_register::policies::audience::import"
+        ],
+        "operationId": "previewPeopleImport",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterImportFile"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What importing the file would do, row by row, or why it cannot be read; nothing is saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisterImportPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "File larger than the configured import limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The people directory could not be read",
             "content": {
               "application/json": {
                 "schema": {
@@ -110286,6 +110478,13 @@
           "organization"
         ],
         "properties": {
+          "apiBaseUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Test-only loopback override; absent in production builds."
+          },
           "auditingPolicyConfirmed": {
             "type": [
               "string",
@@ -110319,6 +110518,13 @@
               "null"
             ],
             "description": "Required for deployment-configured Entra service principal authentication (GUID or\nverified Entra domain)."
+          },
+          "tokenEndpointUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Test-only loopback override; absent in production builds."
           }
         },
         "additionalProperties": false
@@ -111951,6 +112157,13 @@
             ],
             "description": "Optional Atlassian account email for Basic authentication with the scoped API token."
           },
+          "apiBaseUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Test-only loopback origin override; absent from production builds."
+          },
           "bbWorkspace": {
             "type": "string",
             "description": "Bitbucket Cloud workspace slug (lowercase letters, digits, hyphens, underscores, or braced UUID)."
@@ -112774,7 +112987,8 @@
           "dataSubjectsExemptionBasis",
           "art33Checklist",
           "art34Checklist",
-          "restrictedFieldsRedacted"
+          "restrictedFieldsRedacted",
+          "updatedAt"
         ],
         "properties": {
           "approximateDataSubjects": {
@@ -112975,6 +113189,14 @@
                 "type": "null"
               }
             ]
+          },
+          "updatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the stored assessment last changed, which a save sends back; null before anything is stored."
           }
         }
       },
@@ -136521,6 +136743,7 @@
           "connector_repository_not_selected",
           "connector_scope_changed",
           "connector_scope_set_by_repository_selection",
+          "connector_secret_required",
           "connector_setting_set_by_environment",
           "connector_unavailable",
           "control_already_linked",
@@ -147969,25 +148192,32 @@
           "invalid_characters",
           "invalid_date",
           "invalid_link",
+          "invalid_email",
           "unknown",
           "ambiguous",
           "needs_other",
           "repeated_in_file",
           "extra_cells",
           "owner_unknown",
-          "owner_ambiguous"
+          "owner_ambiguous",
+          "person_left",
+          "source_decides",
+          "same_name"
         ]
       },
       "ImportMatch": {
         "type": "object",
-        "description": "The record on the register that a row's name matches.",
+        "description": "The record on the register that a row's name or address matches.",
         "required": [
-          "id",
           "name"
         ],
         "properties": {
           "id": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Absent for a team member the people directory has no record of yet."
           },
           "name": {
             "type": "string",
@@ -185752,6 +185982,13 @@
           "notes"
         ],
         "properties": {
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The address a person is matched by. Absent for the other registers."
+          },
           "existing": {
             "oneOf": [
               {
@@ -191955,6 +192192,17 @@
           },
           "requestId": {
             "type": "string"
+          },
+          "startedFrom": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StartedFrom",
+                "description": "The draft text the editor started from. An in-place save keeps the revision number, so only this text\nshows that someone else saved the draft in between; the save is then refused with `revision_changed`."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "title": {
             "type": "string",
@@ -202134,6 +202382,25 @@
           }
         ]
       },
+      "StartedFrom": {
+        "type": "object",
+        "description": "Title and content of a draft as its editor read them.",
+        "required": [
+          "title",
+          "content"
+        ],
+        "properties": {
+          "content": {
+            "type": "string",
+            "maxLength": 16000
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 160
+          }
+        },
+        "additionalProperties": false
+      },
       "StarterLibrary": {
         "type": "object",
         "required": [
@@ -210013,6 +210280,7 @@
         "required": [
           "workspaceId",
           "memberId",
+          "expectedUpdatedAt",
           "intakeChannel",
           "processingRole",
           "requesterType",
@@ -210026,6 +210294,11 @@
             "items": {
               "type": "string"
             }
+          },
+          "expectedUpdatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The request's `updatedAt` as the editor read it. The save is refused when the request changed since."
           },
           "intakeChannel": {
             "$ref": "#/components/schemas/DsrIntakeChannel"
@@ -210385,6 +210658,7 @@
           "workspaceId",
           "memberId",
           "requestId",
+          "expectedUpdatedAt",
           "title",
           "description",
           "kind",
@@ -210418,6 +210692,11 @@
           "detectedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "expectedUpdatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The incident's `updatedAt` as the editor read it. The save is refused when the incident changed since."
           },
           "isExercise": {
             "type": "boolean"
@@ -211722,6 +212001,14 @@
               "string",
               "null"
             ]
+          },
+          "expectedUpdatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The assessment's `updatedAt` as the editor read it, or null when nothing was stored yet. The save is\nrefused when the stored assessment changed since."
           },
           "flagAsBreach": {
             "type": "boolean",

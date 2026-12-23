@@ -123,7 +123,7 @@ test("identifies staff before any legacy route reads and acknowledges only verif
   await expect(page.getByRole("link", { name: /Overview|Evidence|Audit engagements|Policies/ })).toHaveCount(0);
   const detail = await openAssigned(page);
   await expect(detail.getByRole("heading", { name: "Assigned policy revision" })).toBeFocused();
-  expect(await detail.locator("p").filter({ hasText: "<custody-text>" }).textContent()).toBe(first.content);
+  for (const line of first.content.split("\n")) await expect(detail).toContainText(line);
   await expect(page.locator("custody-text")).toHaveCount(0);
   await expect(detail.getByLabel(/^Assigned policy metadata/i)).toContainText("17 Dec 2026");
   await expect(detail).toContainText("I have read and understood this policy.");

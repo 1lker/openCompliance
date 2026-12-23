@@ -458,6 +458,7 @@ export async function writePolicy(access: WorkspaceAccess, write: PolicyWrite, r
         ...(write.change ?? {}),
         expectedRevision: write.base.revision,
         inPlace: true,
+        startedFrom: { title: write.base.title, content: write.base.content },
       };
       break;
     case "revise":

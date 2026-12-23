@@ -5,8 +5,11 @@ import { useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import AudienceDirectoryDrawer from "../policy-acknowledgements/AudienceDirectoryDrawer";
 import { ApiError } from "../shared/apiError";
+import RegisterImportDrawer from "../register-import/RegisterImportDrawer";
+import { useIsNarrow } from "../ui/breakpoints";
 import { Page, ViewTabs } from "../ui/layout";
 import { ActionLink } from "../ui/layout/ActionLink";
+import { PageHeaderMenu } from "../ui/PageHeader";
 import { Notice } from "../ui/states/Notice";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
@@ -57,11 +60,13 @@ export default function PeopleView({
   onNavigateSearch: (search: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const { t } = useTranslation("people");
+  const { t } = useTranslation(["people", "register-import"]);
   const route = parsePeopleRoute(search);
+  const isNarrow = useIsNarrow();
   const queryClient = useQueryClient();
   const [directoryOpen, setDirectoryOpen] = useState(false);
   const [addingPerson, setAddingPerson] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [creating, setCreating] = useState<"blank" | "catalogue" | null>(null);
   const [setupOpen, setSetupOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -98,7 +103,16 @@ export default function PeopleView({
         variant="secondary" isDisabled={!leavers.data} onClick={() => setSetupOpen(true)} />
       : <Button data-create-action="true" label={t("peopleView.addPerson")} variant="primary" onClick={() => setAddingPerson(true)} />;
   const secondaryActions = route.tab === "people" || route.tab === "devices" || route.tab === "org-chart"
-    ? <Button label={t("peopleView.groupsExclusions")} variant="secondary" onClick={() => setDirectoryOpen(true)} />
+    ? (
+      <>
+        <Button label={t("peopleView.groupsExclusions")} variant="secondary" onClick={() => setDirectoryOpen(true)} />
+        {/* On a phone the menu would take in the button beside it, so the import is offered from a tablet up. */}
+        {route.tab === "people" && !isNarrow && (
+          <PageHeaderMenu label={t("register-import:more.people")}
+            items={[{ label: t("register-import:open"), onClick: () => setImportOpen(true) }]} />
+        )}
+      </>
+    )
     : route.tab === "leavers"
     ? <Button label={t("peopleView.exportCSV")} variant="secondary" isLoading={exporting} onClick={exportLeavers} />
     : route.tab === "trainings"
@@ -136,6 +150,14 @@ export default function PeopleView({
             onClose={() => setDirectoryOpen(false)}
             onChanged={() => void queryClient.invalidateQueries({ queryKey: peopleKeys.all(access) })}
             onScopeError={onScopeError}
+          />
+          <RegisterImportDrawer
+            access={access}
+            register="people"
+            isOpen={importOpen}
+            onClose={() => setImportOpen(false)}
+            onChanged={() => void queryClient.invalidateQueries({ queryKey: peopleKeys.all(access) })}
+            onAccessChange={onScopeError}
           />
           <OffboardingSetupDrawer
             access={access}

@@ -619,9 +619,11 @@ function RecordOutcomeDialogBody({ access, request, onClose, onSaved, onAccessCh
     ? t("dsr.responseDateRequired")
     : respondedOn < request.receivedOn
       ? t("dsr.responseBefore", { date: formatDate(request.receivedOn) })
-      : mutation.reasonCode === "invalid_response_date"
-        ? t(dsrReasonKey(mutation.reasonCode, "dsr.invalidResponseDate"))
-        : "";
+      : respondedOn > todayUtcDate()
+        ? t("dsr.dateAfterToday")
+        : mutation.reasonCode === "invalid_response_date"
+          ? t(dsrReasonKey(mutation.reasonCode, "dsr.invalidResponseDate"))
+          : "";
 
   const outcomeError = outcome === null ? t("dsr.outcomeRequired") : "";
 
@@ -636,7 +638,9 @@ function RecordOutcomeDialogBody({ access, request, onClose, onSaved, onAccessCh
       ? t("dsr.invalidNoticeDateUtc")
       : art19NotifiedOn < request.receivedOn
         ? t("dsr.noticeBefore", { date: formatDate(request.receivedOn) })
-        : ""
+        : art19NotifiedOn > todayUtcDate()
+          ? t("dsr.dateAfterToday")
+          : ""
     : "";
 
   const willBeLate = isIsoDate(respondedOn) && respondedOn > request.effectiveDueOn;

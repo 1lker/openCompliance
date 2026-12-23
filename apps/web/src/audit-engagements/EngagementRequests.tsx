@@ -57,6 +57,7 @@ import {
   type AuditRequestDetail,
   type AuditRequestThread,
   type ImportPreview,
+  isWaitingOnOrganization,
 } from "./requestsTransport";
 import { StarterRequestListDrawer } from "./StarterRequestListDrawer";
 import { EngagementApiError, type AuditEngagement } from "./types";
@@ -64,10 +65,8 @@ import { EmptyState as OcEmptyState } from "../ui/states";
 
 type Filter = "open" | "answered" | "closed" | "all";
 
-const WAITING_ON_ORGANIZATION = new Set<AuditRequest["state"]>(["open", "in_review", "returned"]);
-
 function filterOf(request: AuditRequest): Exclude<Filter, "all"> {
-  if (WAITING_ON_ORGANIZATION.has(request.state)) return "open";
+  if (isWaitingOnOrganization(request)) return "open";
   return request.state === "submitted" ? "answered" : "closed";
 }
 
@@ -578,7 +577,7 @@ function RequestPanel({ access, engagement, request, locked, onClose, onChanged,
     return true;
   }
 
-  const waiting = WAITING_ON_ORGANIZATION.has(current.state);
+  const waiting = isWaitingOnOrganization(current);
   const canAnswer = operator && !locked && (current.state === "open" || current.state === "returned");
   const canDecide = !operator && !locked && current.state === "submitted" && lastSent !== undefined;
   // While an answer waits for its decision the audit team accepts or returns it; withdrawing sits

@@ -480,6 +480,7 @@ export function decodeBreachAssessment(value: unknown): BreachAssessment | null 
     art33Checklist: asStringArray(value.art33Checklist, "art33Checklist"),
     art34Checklist: asStringArray(value.art34Checklist, "art34Checklist"),
     restrictedFieldsRedacted: asBoolean(value.restrictedFieldsRedacted, "restrictedFieldsRedacted"),
+    updatedAt: asOptionalTimestamp(value.updatedAt, "breachAssessment updatedAt"),
   };
 }
 

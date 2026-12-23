@@ -14,6 +14,17 @@
     "back": "Voltar não está disponível enquanto este salvamento for recusado. {{submit}} tenta novamente e {{cancel}} fecha o painel.",
     "saving": "Salvando"
   },
+  "savedChanges": {
+    "title": "O registro mudou desde que você o abriu",
+    "keepBoth": "Nada foi salvo ainda. Suas alterações continuam aqui e os valores mais recentes abaixo já estão no formulário. Salve novamente para manter ambos.",
+    "replaces": "Nada foi salvo ainda. Suas alterações continuam aqui. Salvar novamente substitui os valores mais recentes listados primeiro.",
+    "alsoYours": "Também alterado por você",
+    "updated": "Atualizado neste formulário",
+    "savedValue": "Valor salvo",
+    "yourValue": "Seu valor",
+    "inField": "Sua escolha no campo abaixo",
+    "lastChangedBy": "Última alteração por"
+  },
   "nav": {
     "operator": "Operador",
     "reviewer": "Revisor",
@@ -458,6 +469,7 @@
     "everyCheckPasses": "Todas as verificações passaram",
     "checks": "Verificações",
     "checked": "Verificado",
+    "oldestResult": "Resultado mais antigo",
     "openEvidence": "Abrir Evidências",
     "frameworkCountsLoaded": "Contagens dos referenciais carregadas",
     "frameworkCountsNotAvailable": "Contagens dos referenciais indisponíveis",
@@ -2096,5 +2108,6 @@
     "blocked": "Se o GitHub não abrir, copie o link e use-o em outro dispositivo ou rede.",
     "continue": "Continuar no GitHub",
     "copyFailed": "Não foi possível copiar o link. Selecione-o aqui e copie manualmente."
-  }
+  },
+  "rowDetails": "Detalhes"
 }

@@ -1,4 +1,8 @@
+import type { ConnectorProvider } from "../connectors/transport";
+import { providerDisplay } from "../connectors/providerDisplay";
+import { i18n } from "../i18n";
 import { translate } from "../i18n/accessReviews";
+import { systemLabel } from "./systems";
 import type { AccessReviewAccount, AccessReviewDetail } from "./transport";
 
 /**
@@ -17,4 +21,14 @@ export function memberRole(role: string): string {
   const presets = index < 0 ? role : role.slice(0, index);
   const roles = presets.split(", ").map((name) => translate(`roles.${name}`, { defaultValue: name })).join(", ");
   return index < 0 ? roles : translate("customRole", { roles, name: role.slice(index + marker.length) });
+}
+
+/** A system by its own name, without the note on what is read from it that `systemLabel` adds. */
+export function systemName(provider: string): string {
+  return Object.hasOwn(providerDisplay, provider) ? providerDisplay[provider as ConnectorProvider].label : systemLabel(provider);
+}
+
+/** Names as the reader's language lists them ("GitHub, Slack, and AWS"). */
+export function listText(items: string[]): string {
+  return new Intl.ListFormat(i18n.language, { type: "conjunction" }).format(items);
 }

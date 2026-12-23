@@ -468,7 +468,7 @@ async fn prepare_replacement(
     request_body = SaveRequest,
     responses(
         (status = 200, description = "Saved. The server reloads its connectors, unless it hosts several workspaces. Replacing an active token preserves the schedule. Initial setup makes a first read due unless scheduling is off.", body = Settings),
-        (status = 400, description = "A value is empty, too long or not one line, or the request is malformed", body = ApiError),
+        (status = 400, description = "A value is empty, too long or not one line, the server address changed without its secret, or the request is malformed", body = ApiError),
         (status = 401, description = "A session is required", body = ApiError),
         (status = 403, description = "Administrator access or request origin was refused", body = ApiError),
         (status = 404, description = "No such connector, a setting outside its form, or unavailable in public demo mode", body = ApiError),
@@ -609,6 +609,20 @@ pub async fn save(
             if !valid_setup(&fields, &changes) {
                 return Err(errors::invalid());
             }
+        }
+    }
+    if saved_settings::takes_any_host(connection) {
+        // Two saves take turns, so neither misses the other's address or secret.
+        sqlx::query("SELECT pg_advisory_xact_lock(hashtext('connector_settings:' || $1))")
+            .bind(connection.provider.as_str())
+            .execute(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?;
+        let fields = saved_settings::current(&mut *tx, scope, connection)
+            .await
+            .map_err(errors::database_unavailable)?;
+        if saved_settings::sends_kept_secret_elsewhere(&fields, &changes) {
+            return Err(errors::invalid_code(ErrorCode::ConnectorSecretRequired));
         }
     }
     if connection.provider == Provider::Zendesk {

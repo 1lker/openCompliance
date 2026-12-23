@@ -328,6 +328,28 @@ async fn in_place_draft_edits_preserve_author_enforce_independence_and_keep_appe
     assert_eq!(edited_2["revision"]["createdByMemberId"], "alice");
     assert_eq!(edited_2["revision"]["content"], "Edited V2 by Bob.");
 
+    // Alice still has the text of edit 1 open: her save must not replace edit 2, which she never saw.
+    let (status, overwrite) = call(
+        &app,
+        &revisions_path,
+        Some(&alice),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "alice",
+            "requestId": "alice-outdated-edit",
+            "expectedRevision": 1,
+            "title": "Change control policy",
+            "content": "Written over edit 1.",
+            "inPlace": true,
+            "startedFrom": { "title": "Change control policy", "content": "Edited V1 by Bob." }
+        })),
+    )
+    .await;
+    assert_eq!(
+        (status, overwrite),
+        (StatusCode::CONFLICT, json!({"error": "revision_changed"}))
+    );
+
     let edit_rows: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM program_policy_draft_edits
          WHERE workspace_id = $1 AND policy_id = $2 AND revision = 1",

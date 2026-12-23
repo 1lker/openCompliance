@@ -13,6 +13,17 @@
     "back": "Zurück ist nicht verfügbar, solange dieses Speichern abgelehnt ist. {{submit}} versucht es erneut, und {{cancel}} schließt den Bereich.",
     "saving": "Wird gespeichert"
   },
+  "savedChanges": {
+    "title": "Der Eintrag wurde seit dem Öffnen geändert",
+    "keepBoth": "Noch wurde nichts gespeichert. Ihre Änderungen sind noch da, und die neueren Werte unten stehen jetzt im Formular. Speichern Sie erneut, um beides zu behalten.",
+    "replaces": "Noch wurde nichts gespeichert. Ihre Änderungen sind noch da. Erneutes Speichern ersetzt die zuerst aufgeführten neueren Werte.",
+    "alsoYours": "Auch von Ihnen geändert",
+    "updated": "In diesem Formular aktualisiert",
+    "savedValue": "Jetzt gespeichert",
+    "yourValue": "Ihr Wert",
+    "inField": "Ihre Auswahl im Feld unten",
+    "lastChangedBy": "Zuletzt geändert von"
+  },
   "nav": {
     "operator": "Operator",
     "reviewer": "Prüfer",
@@ -455,6 +466,7 @@
     "everyCheckPasses": "Alle Prüfungen bestanden",
     "checks": "Prüfungen",
     "checked": "Geprüft",
+    "oldestResult": "Ältestes Ergebnis",
     "openEvidence": "Nachweise öffnen",
     "frameworkCountsLoaded": "Anzahl der Regelwerke geladen",
     "frameworkCountsNotAvailable": "Anzahl der Regelwerke nicht verfügbar",
@@ -2056,5 +2068,6 @@
     "blocked": "Falls sich GitHub nicht öffnet, kopieren Sie den Link und verwenden Sie ihn auf einem anderen Gerät oder in einem anderen Netzwerk.",
     "continue": "Weiter auf GitHub",
     "copyFailed": "Der Link konnte nicht kopiert werden. Markieren Sie ihn hier und kopieren Sie ihn selbst."
-  }
+  },
+  "rowDetails": "Details"
 }

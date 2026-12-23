@@ -1360,6 +1360,7 @@ struct LockedDsr {
     accepted_by_member_id: Option<String>,
     accept_request_id: Option<String>,
     accept_request_digest: Option<Vec<u8>>,
+    updated_at: DateTime<Utc>,
 }
 
 async fn lock_dsr(
@@ -1372,7 +1373,8 @@ async fn lock_dsr(
                 closed_at, anonymised_at, identity_verification_status,
                 art19_applicable, art19_notice_status,
                 request_types, owner_member_id,
-                accepted_at, accepted_by_member_id, accept_request_id, accept_request_digest
+                accepted_at, accepted_by_member_id, accept_request_id, accept_request_digest,
+                updated_at
          FROM data_subject_requests
          WHERE workspace_id = $1 AND id = $2
          FOR UPDATE",
@@ -1386,6 +1388,7 @@ async fn lock_dsr(
 }
 
 pub struct UpdateParams {
+    pub expected_updated_at: DateTime<Utc>,
     pub intake_channel: DsrIntakeChannel,
     pub processing_role: DsrProcessingRole,
     pub requester_type: DsrRequesterType,
@@ -1405,6 +1408,9 @@ pub async fn update(
     let locked = lock_dsr(connection, &member.workspace_id, dsr_id).await?;
     if locked.closed_at.is_some() {
         return Err(conflict(ErrorCode::RequestAlreadyClosed));
+    }
+    if params.expected_updated_at != locked.updated_at {
+        return Err(conflict(ErrorCode::RevisionChanged));
     }
     access::require_admitted_member(
         connection,
@@ -2120,7 +2126,7 @@ pub async fn update_workflow(
             return Err(invalid());
         }
         validate_date(notified_on)?;
-        if notified_on < locked.received_on {
+        if notified_on < locked.received_on || notified_on > today_utc(connection).await? {
             return Err(invalid());
         }
     }
@@ -2552,7 +2558,9 @@ pub async fn record_response(
     if has_open_tasks {
         return Err(conflict(ErrorCode::DsrOpenRemediationTasks));
     }
-    if params.responded_on < locked.received_on {
+    // An answer given on a later day would close the request, on time, before anyone answered it.
+    let today = today_utc(connection).await?;
+    if params.responded_on < locked.received_on || params.responded_on > today {
         return Err(invalid_code(ErrorCode::InvalidResponseDate));
     }
     if params.outcome == DsrOutcome::Refused && params.refusal_reason.is_none() {
@@ -2574,12 +2582,11 @@ pub async fn record_response(
             return Err(invalid());
         }
         validate_date(notified_on)?;
-        if notified_on < locked.received_on {
+        if notified_on < locked.received_on || notified_on > today {
             return Err(invalid());
         }
     }
     let paused = completed_pause_days(connection, &member.workspace_id, dsr_id).await?;
-    let today = today_utc(connection).await?;
     let (effective_due_on, _) = compute_effective_due_on(
         locked.initial_due_on,
         locked.extended_due_on,

@@ -13,6 +13,17 @@
     "back": "Back is unavailable while this save is refused. {{submit}} tries again, and {{cancel}} closes the drawer.",
     "saving": "Saving"
   },
+  "savedChanges": {
+    "title": "The record changed since you opened it",
+    "keepBoth": "Nothing was saved yet. Your changes are still here, and the newer values below are now in the form. Save again to keep both.",
+    "replaces": "Nothing was saved yet. Your changes are still here. Saving again replaces the newer values listed first.",
+    "alsoYours": "You changed these too",
+    "updated": "Updated in this form",
+    "savedValue": "Saved now",
+    "yourValue": "Yours",
+    "inField": "Your choice in the field below",
+    "lastChangedBy": "Last changed by"
+  },
   "nav": {
     "operator": "Operator",
     "reviewer": "Reviewer",
@@ -455,6 +466,7 @@
     "everyCheckPasses": "Every check passes",
     "checks": "Checks",
     "checked": "Checked",
+    "oldestResult": "Oldest result",
     "openEvidence": "Open Evidence",
     "frameworkCountsLoaded": "Framework counts loaded",
     "frameworkCountsNotAvailable": "Framework counts not available",
@@ -2056,5 +2068,6 @@
     "blocked": "If GitHub does not open, copy the link and use it on another device or network.",
     "continue": "Continue on GitHub",
     "copyFailed": "The link could not be copied. Select it here and copy it yourself."
-  }
+  },
+  "rowDetails": "Details"
 }
