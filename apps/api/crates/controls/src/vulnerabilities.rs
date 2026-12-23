@@ -11,13 +11,17 @@ use axum::{
     },
     http::{HeaderMap, StatusCode},
 };
+use sqlx::PgConnection;
 
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
-    access::{self, Role},
+    access::{self, Member, Role},
     config::DueSoonWindow,
     errors::{self, conflict, invalid, invalid_code},
-    people, valid_id,
+    notices::{self, Change},
+    people,
+    route_guard::MANAGE_PROGRAM,
+    valid_id,
     validation::positive_id,
 };
 
@@ -376,6 +380,7 @@ pub async fn create(
     )
     .await?;
     record_event(&mut tx, &member, "vulnerability_created", Some(created_id)).await?;
+    tell_owner(&mut tx, &member, created_id).await?;
 
     let vulnerability = load_vulnerability(
         &mut tx,
@@ -604,6 +609,9 @@ pub async fn update(
     )
     .await?;
     record_event(&mut tx, &member, "vulnerability_updated", Some(id)).await?;
+    if locked.owner_member_id != input.owner_member_id {
+        tell_owner(&mut tx, &member, id).await?;
+    }
 
     let vulnerability = load_vulnerability(
         &mut tx,
@@ -718,6 +726,7 @@ pub async fn change_owner(
         )
         .await?;
         record_event(&mut tx, &member, "vulnerability_updated", Some(id)).await?;
+        tell_owner(&mut tx, &member, id).await?;
     }
 
     let vulnerability = load_vulnerability(
@@ -733,4 +742,35 @@ pub async fn change_owner(
         access: member,
         vulnerability,
     }))
+}
+
+/// Tells the member who became the owner of the vulnerability.
+async fn tell_owner(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+) -> Result<(), AppError> {
+    let (title, owner): (String, String) = sqlx::query_as(
+        "SELECT title, owner_member_id FROM vulnerabilities WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .fetch_one(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    notices::became_owner(
+        connection,
+        Change {
+            workspace: &member.workspace_id,
+            actor: Some(&member.member_id),
+            kind: "vulnerability",
+            id: &id.to_string(),
+            title: &title,
+            link: &format!("/vulnerabilities/{id}"),
+        },
+        &owner,
+        MANAGE_PROGRAM,
+    )
+    .await
+    .map_err(errors::database_unavailable)
 }
