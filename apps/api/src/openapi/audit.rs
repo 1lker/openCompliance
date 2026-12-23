@@ -291,6 +291,7 @@ define_openapi! {
         access_reviews::read,
         access_reviews::decide,
         access_reviews::keep::keep,
+        access_reviews::keep::several,
         access_reviews::record_removal,
         access_reviews::record_change,
         access_reviews::export,

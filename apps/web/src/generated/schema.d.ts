@@ -132,6 +132,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/access-reviews/{id}/decisions/several": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Records one decision and one reason on several undecided accounts, all or none; each account keeps them as its own. The web app offers this only for accounts without a warning. The server does not judge an account's risk and does not refuse one that has a warning. */
+        post: operations["decideAccessReviewAccounts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/access-reviews/{id}/evidence": {
         parameters: {
             query?: never;
@@ -7155,6 +7172,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/documents/{id}/prechecks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listEvidencePrechecks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/documents/{id}/uses": {
         parameters: {
             query?: never;
@@ -7405,6 +7438,23 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["submitEvidenceForm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/evidence-prechecks/availability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Tells a screen that could not read the notes whether there are any to miss. */
+        get: operations["readEvidencePrecheckAvailability"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -20237,7 +20287,8 @@ export interface components {
         };
         ChangeEvidenceDocument: {
             classification: string;
-            digest: string;
+            /** @description Absent when the member may not read the document. */
+            digest?: string;
             documentId: string;
             fileName: string;
             /** Format: date-time */
@@ -24290,6 +24341,15 @@ export interface components {
             /** Format: int32 */
             other: number;
         };
+        /** @description One decision, with one reason, for several undecided accounts. Changes and revocations require a reason. */
+        DecideAccessAccounts: {
+            /** @description Each account once, at most 1,000. */
+            accountIds: string[];
+            decision: components["schemas"]["AccessDecision"];
+            memberId: string;
+            reason?: string | null;
+            workspaceId: string;
+        };
         DecideAuditRequestAnswer: {
             decision: components["schemas"]["AuditAnswerDecision"];
             memberId: string;
@@ -25855,6 +25915,8 @@ export interface components {
             access: components["schemas"]["Member"];
             baseUrl: string;
             enabled: boolean;
+            /** @description Whether the model reads files newly added as evidence and writes a note for the reviewer. */
+            evidencePrechecks: boolean;
             hasKey: boolean;
             model: string;
             /** Format: int64 */
@@ -27355,6 +27417,33 @@ export interface components {
         };
         /** @enum {string} */
         EvidencePeriodState: "covered" | "gap" | "open" | "not_required";
+        EvidencePrecheck: {
+            /** Format: int32 */
+            attempt: number | null;
+            /** Format: date-time */
+            checkedAt: string | null;
+            controlId: string;
+            controlTitle: string;
+            /** @description The evidence request the file answers; null when it was added to the control itself. */
+            evidenceRequestId: string | null;
+            findings: components["schemas"]["PrecheckFinding"][];
+            /** @description The evidence item the file was added to; null when it answers none. */
+            itemName: string | null;
+            /** @description The model that read the file; null when none did. */
+            model: string | null;
+            state: components["schemas"]["PrecheckState"];
+            /** Format: int32 */
+            version: number;
+        };
+        EvidencePrecheckAvailability: {
+            access: components["schemas"]["Member"];
+            enabled: boolean;
+        };
+        EvidencePrechecks: {
+            access: components["schemas"]["Member"];
+            /** @description Newest first. Empty while the pre-check is off and has never read the document. */
+            prechecks: components["schemas"]["EvidencePrecheck"][];
+        };
         /** @description The report's four counts without the underlying gap lists. */
         EvidenceProgress: {
             checks: components["schemas"]["EvidenceCount"];
@@ -31178,7 +31267,7 @@ export interface components {
             currentDigest: string;
             /**
              * @description You recorded the current revision of a record the register holds, or one since the latest
-             *     approval: your approval then needs `singleOperator`.
+             *     independent approval: your approval then needs `singleOperator`.
              */
             editedByYou: boolean;
             kind: components["schemas"]["IsmsRegisterKind"];
@@ -39173,6 +39262,77 @@ export interface components {
              */
             userNamed: boolean;
         };
+        /**
+         * @description What a finding is about.
+         * @enum {string}
+         */
+        PrecheckAspect: "readable" | "subject" | "date" | "period" | "missing" | "steering";
+        PrecheckFinding: {
+            /** @description Words of the request or the control that nothing in the file answers. */
+            asked?: string | null;
+            aspect: components["schemas"]["PrecheckAspect"];
+            /**
+             * Format: date
+             * @description The day the file is dated, or the first day it covers.
+             */
+            from?: string | null;
+            outcome: components["schemas"]["PrecheckOutcome"];
+            reason: components["schemas"]["PrecheckReason"];
+            source?: components["schemas"]["PrecheckSource"] | null;
+            /**
+             * Format: date
+             * @description The last day the file covers.
+             */
+            to?: string | null;
+        };
+        /**
+         * @description How a finding reads for the reviewer. None of them accepts or refuses the evidence.
+         * @enum {string}
+         */
+        PrecheckOutcome: "seems_to_fit" | "look_closer" | "cannot_tell";
+        /** @description Where a part of the text stands in its file. */
+        PrecheckPlace: {
+            /** @enum {string} */
+            kind: "page";
+            /** Format: int32 */
+            number: number;
+        } | {
+            /** @enum {string} */
+            kind: "slide";
+            /** Format: int32 */
+            number: number;
+        } | {
+            /** @enum {string} */
+            kind: "row";
+            /** Format: int32 */
+            number: number;
+            sheet: string;
+        } | {
+            /** @enum {string} */
+            kind: "paragraph";
+            /** Format: int32 */
+            number: number;
+        } | {
+            /** @enum {string} */
+            kind: "margin";
+        } | {
+            /** @enum {string} */
+            kind: "line";
+            /** Format: int32 */
+            number: number;
+        };
+        /**
+         * @description Why a finding reads as it does.
+         * @enum {string}
+         */
+        PrecheckReason: "text_read" | "text_partly_read" | "no_text" | "file_unreadable" | "subject_fits" | "subject_differs" | "subject_unclear" | "date_found" | "date_in_future" | "date_not_found" | "date_unclear" | "period_found" | "period_covered" | "period_partly_covered" | "period_outside" | "period_not_stated" | "asked_part_not_found" | "text_addresses_model";
+        /** @description The words of the file a finding relies on, and where they stand. */
+        PrecheckSource: {
+            place: components["schemas"]["PrecheckPlace"];
+            quote: string;
+        };
+        /** @enum {string} */
+        PrecheckState: "waiting" | "done" | "failed" | "not_sent";
         PrepareAuditRequestAnswer: {
             attachment?: components["schemas"]["AuditRequestAttachmentInput"] | null;
             memberId: string;
@@ -43737,6 +43897,12 @@ export interface components {
             apiKey?: string | null;
             baseUrl: string;
             enabled: boolean;
+            /**
+             * @description Omit to keep the current choice on the same endpoint. On another endpoint it turns off,
+             *     so files never go to an address nobody turned it on for. Removing the key turns it off too,
+             *     and one request cannot remove the key and turn it on.
+             */
+            evidencePrechecks?: boolean | null;
             memberId: string;
             model: string;
             /** Format: int64 */
@@ -51372,6 +51538,87 @@ export interface operations {
                 };
             };
             /** @description The review is signed off (access_review_completed), or an account is already decided (access_review_account_decided); nothing is kept */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Decisions could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    decideAccessReviewAccounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Access review ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecideAccessAccounts"];
+            };
+        };
+        responses: {
+            /** @description Every account is decided; the review as it stands now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessReviewDetail"];
+                };
+            };
+            /** @description No account, more than 1,000, an account named twice, or a change or revoke without a reason */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description One is the viewer's own account (access_review_own_account), or the session does not match; nothing is decided; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Access review or an account unavailable in this scope; nothing is decided */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The review is signed off (access_review_completed), or an account is already decided (access_review_account_decided); nothing is decided */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -85673,6 +85920,65 @@ export interface operations {
             };
         };
     };
+    listEvidencePrechecks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Document ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the workspace's model noted about the document for its reviewers */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidencePrechecks"];
+                };
+            };
+            /** @description Invalid document ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description This role cannot open the document; the attempt is recorded; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Document not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     listEvidenceDocumentUses: {
         parameters: {
             query?: never;
@@ -87336,6 +87642,44 @@ export interface operations {
             };
             /** @description Private storage unavailable */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readEvidencePrecheckAvailability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Whether the workspace's model reads new evidence */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidencePrecheckAvailability"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description This role cannot open evidence documents; or the route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

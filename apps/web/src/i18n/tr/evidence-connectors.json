@@ -616,6 +616,60 @@
       "controlRetired": "Kontrol kullanımdan kaldırıldı",
       "fileDeletedHere": "Dosya silindi",
       "couldNotLoadVersions": "Diğer sürümler yüklenemedi"
+    },
+    "precheck": {
+      "title": "Yapay zekâ notu",
+      "canBeWrong": "Bu notu bir yapay zekâ modeli dosyadan yazdı. Yanılabilir ve hiçbir şeye karar vermez.",
+      "notAsked": "Bu dosya hiçbir yapay zekâ modeline sorulmadı.",
+      "readBy": "{{model}} dosyayı <date/> tarihinde okudu.",
+      "forControl": "Kontrol: <control>{{control}}</control>",
+      "forItem": "Kontrol: <control>{{control}}</control>: {{item}}",
+      "couldNotLoad": "Yapay zekâ notu yüklenemedi",
+      "state": {
+        "waiting": "Yapay zekâ modeli bu dosyayı henüz okumadı.",
+        "failed": "Yapay zekâ modeli bu dosyayı inceleyemedi.",
+        "not_sent": "Bu belge kısıtlı olduğu için yapay zekâ modeline gönderilmedi."
+      },
+      "needsALook": "Bakılmalı",
+      "nothingToLookAt": "Not, yakından bakılması gereken bir şey göstermiyor.",
+      "moreLines_one": "{{length}} satır daha",
+      "moreLines_other": "{{length}} satır daha",
+      "aspect": {
+        "readable": "Metin",
+        "subject": "Konu",
+        "date": "Tarih",
+        "period": "Dönem",
+        "missing": "İstenen",
+        "steering": "Yapay zekâya yazılmış sözler"
+      },
+      "reason": {
+        "text_partly_read": "Dosya metninin yalnızca bir bölümü okunabildi.",
+        "no_text": "Dosyada okunabilecek metin yok. Taranmış bir sayfa ya da resim olabilir.",
+        "file_unreadable": "Dosya açılamadı. Kilitli ya da bozuk olabilir.",
+        "subject_fits": "Dosya, istenen konuyla ilgili görünüyor.",
+        "subject_differs": "Dosya başka bir konuyla ilgili görünüyor.",
+        "subject_unclear": "Not, dosyanın istenen konuyla ilgili olup olmadığını anlayamıyor.",
+        "date_found": "Dosyanın tarihi {{date}}.",
+        "date_in_future": "Dosyanın tarihi {{date}}; bu tarih gelecekte.",
+        "date_not_found": "Dosyada tarih bulunamadı.",
+        "date_unclear": "Not, dosyanın ne zaman hazırlandığını anlayamıyor.",
+        "period_found": "Dosyanın kapsadığı dönem: {{from}} – {{to}}.",
+        "period_covered": "Dosyanın kapsadığı dönem: {{from}} – {{to}}. Kanıtın ait olduğu tarihleri içeriyor.",
+        "period_partly_covered": "Dosyanın kapsadığı dönem: {{from}} – {{to}}. Kanıtın ait olduğu tarihlerin yalnızca bir bölümünü içeriyor.",
+        "period_outside": "Dosyanın kapsadığı dönem: {{from}} – {{to}}. Kanıtın ait olduğu tarihleri içermiyor.",
+        "period_not_stated": "Not, dosyanın hangi dönemi kapsadığını anlayamıyor.",
+        "asked_part_not_found": "Dosyada bulunamadı: “{{asked}}”",
+        "text_addresses_model": "Dosyada bir yapay zekâ modeline yazılmış sözler var; bu yüzden bu not dosya hakkında başka bir şey söylemiyor."
+      },
+      "place": {
+        "page": "Sayfa {{number}}",
+        "slide": "Slayt {{number}}",
+        "row": "{{sheet}}, satır {{number}}",
+        "paragraph": "Paragraf {{number}}",
+        "line": "Satır {{number}}",
+        "margin": "Üst ya da alt bilgi"
+      },
+      "source": "{{place}}: “{{quote}}”"
     }
   },
   "connectors": {

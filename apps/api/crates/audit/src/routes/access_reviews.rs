@@ -52,6 +52,11 @@ pub(super) fn routes(registry: Registry) -> ApiRoutes {
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
         )
         .route(
+            "/access-reviews/{id}/decisions/several",
+            route_guard::post(Members(ANY_INTERNAL_MEMBER), access_reviews::keep::several)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
             "/access-reviews/{id}/removals",
             route_guard::post(Members(ANY_INTERNAL_MEMBER), access_reviews::record_removal)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),

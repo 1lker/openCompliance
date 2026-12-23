@@ -16,6 +16,7 @@ pub mod devices;
 pub mod document_files;
 pub mod evidence_documents;
 pub mod evidence_forms;
+pub mod evidence_prechecks;
 pub mod evidence_upload;
 pub mod external_findings;
 pub mod framework_packs;

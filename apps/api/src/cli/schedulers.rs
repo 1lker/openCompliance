@@ -217,6 +217,11 @@ pub(super) async fn start_and_layer(
             state.evidence_store.clone(),
         ))
     });
+    let evidence_prechecks = (background && !state.access.approval_example).then(|| {
+        tokio::spawn(open_compliance_controls::evidence_prechecks::run(
+            state.clone(),
+        ))
+    });
     let policy_distribution_schedule = background.then(|| {
         tokio::spawn(control_register::policies::distribution::run_schedule(
             state.pool.clone(),
@@ -918,6 +923,7 @@ pub(super) async fn start_and_layer(
         access_review_schedule,
         receipt_cleanup,
         evidence_retention_job,
+        evidence_prechecks,
         policy_distribution_schedule,
         email_domains,
         google_scheduler,

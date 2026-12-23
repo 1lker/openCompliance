@@ -7,12 +7,6 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
-- Vendors' public signals are now read on a schedule, every day by default. A new breach notice, an expired website
-  certificate, lost email protection, or a `security.txt` or security page that disappeared shows under **What
-  changed** on the vendor, in its owner's My work and, collected into one message a day, in their inbox. The first read after the
-  update announces nothing. A vendor without a listed domain gets the one of its website. **Before you update:** the
-  server now contacts vendors' domains and the breach catalogue on its own; set
-  `OPEN_COMPLIANCE_VENDOR_SIGNAL_READS=off` to prevent that, or `weekly` to read less often.
 - When a member account of an AWS Organization lists no IAM Identity Center instance in any Region, the three Identity
   Center tests can now read "Not applicable" for it instead of insufficient evidence. That needs another connected
   account of the same organization that read the organization's instance in full in the same run. It follows AWS's
@@ -52,6 +46,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   document is evidence for and until when, and which uses do not count today: waiting for review, replaced, recorded on
   an earlier revision, a deleted file, or a retired item or control. Scripts can read the same with
   `GET /api/documents/{id}/uses`.
+- Linear change approvals no longer read insufficient evidence because of an issue that is not implemented yet, or was
+  implemented before the audit period, and was approved and assigned in the same step.
 - Home, My work, Controls and Frameworks load much faster in a workspace with many test results.
 - An audit request asks before it is withdrawn, and an auditor can no longer ask for something by a date that has
   passed, alone or in an imported list.
@@ -128,8 +124,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - A person without an account who has several policies to acknowledge gets one mail that lists them, each with its own
   link, instead of one mail per policy.
 - An ISO 27001 register is approved as independent only by someone who wrote none of what the approval covers: every
-  edit since the last approval counts, not only the latest one, and so does retiring a record. A single-operator approval
-  stays possible.
+  edit since the last independent approval counts, not only the latest one, and so does retiring a record. A
+  single-operator approval stays possible, and what its approver wrote still counts as theirs afterwards.
 - A monthly task due at the end of the month returns to its day after a shorter month, the offboarding list and its
   export hold every leaver instead of the first 2,000, and a retired policy no longer waits under Needs attention.
 - An auditor who opens a vulnerability or a data subject request sees what was selected for them: the history no
@@ -192,6 +188,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - A connector's page opens with one sentence and a bar: how many tests failed or have insufficient evidence, what the last
   run could not read, and when the next run is. The tests follow by result, those that need work first, and a failed
   test names what failed. The list of connectors opens with a bar that filters it.
+  GitHub's page counts each test once over all repositories, change approval included, and a repository's own results are
+  one press away.
+  On the pages of GitHub, Azure and Google Cloud a test no longer stands under Passed while a selected repository, a
+  configured subscription or a configured project has no result for it, so some tests can stop reading "Passed" there.
 - The Trust Center of a new workspace starts closed and opens when you choose **Publish Trust Center**. Migration
   `0605_trust_center_starts_closed` keeps the page of every workspace in use as it is, so the update closes no page that
   is public now.
@@ -215,16 +215,15 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   `GET /api/framework-packs?readiness=false` answers without those figures. The job that opens tasks for failing tests
   asks the database for less too.
 - Evidence requests and accepted evidence show the size, fingerprint and download of a file made from an access review
-  only to people who may open that file, as the list of pinned documents already did.
+  only to people who may open that file, as the list of pinned documents already did. A change record gives a linked
+  document's fingerprint only to people who can open the document. The download link of a stored file, on evidence
+  requests, on accepted evidence and in an audit's manual evidence, no longer shows to people who cannot open the
+  document library, for whom it never worked.
 - Withdrawing a Trust Center document that stands behind a framework shown as "Compliant" now asks what visitors read
   from then on: "In progress", only the framework's name, or still "Compliant". The list of frameworks marks each one
   that reads "Compliant" with no document behind it. API clients send the answer as `frameworkStatus`; without it such a
   withdrawal is refused with `framework_status_undecided`. A framework that is not active loses the status with its
   document, so it doesn't read "Compliant" when it is activated again.
-  GitHub's page counts each test once over all repositories, change approval included, and a repository's own results are
-  one press away.
-  On the pages of GitHub, Azure and Google Cloud a test no longer stands under Passed while a selected repository, a
-  configured subscription or a configured project has no result for it, so some tests can stop reading "Passed" there.
 - More people can open Home at the same time. The server opens up to 20 database connections instead of 5, and a
   request that still gets none after about 8 seconds answers `503 server_busy` instead of `500 access_unavailable`. In a
   large workspace that can still happen when many people open Home at the same moment. A database that admits fewer
@@ -232,6 +231,22 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   `OPEN_COMPLIANCE_DATABASE_MAX_CONNECTIONS` ([Database connections](docs/self-hosting.md#database-connections)).
 - A "No DPIA needed" screening that waits for approval without a reason leaves My work once its activity becomes large
   scale with special categories, because nobody can approve it any more. The activity then asks to be screened again.
+- In an open access review several accounts can be selected and decided together, with one reason that is recorded on
+  each of them. In the app, service accounts, members with a custom role, and accounts with a warning, with high access
+  or with a role whose name reads like it are still decided on their own. For scripts:
+  `POST /api/access-reviews/{id}/decisions/several`, which does not check for such accounts.
+- Home and Frameworks load faster in a workspace whose controls share tests with many results.
+- An AI model can read new evidence before a person does and leave a note for the reviewer: whether the file seems to
+  be about what was asked, its date and period, and what seems to be missing, each with its place in the file. It is off
+  until an administrator turns it on in Settings, uses the workspace's own AI model, decides nothing, and never sends
+  restricted documents. A model on your own network works once the server's `OPEN_COMPLIANCE_AI_PRIVATE_ENDPOINTS`
+  names its address. See [AI drafting](docs/ai-drafting.md#read-new-evidence).
+- Vendors' public signals are now read on a schedule, every day by default. A new breach notice, an expired website
+  certificate, lost email protection, or a `security.txt` or security page that disappeared shows under **What
+  changed** on the vendor, in its owner's My work and, collected into one message a day, in their inbox. The first read after the
+  update announces nothing. A vendor without a listed domain gets the one of its website. **Before you update:** the
+  server now contacts vendors' domains and the breach catalogue on its own; set
+  `OPEN_COMPLIANCE_VENDOR_SIGNAL_READS=off` to prevent that, or `weekly` to read less often.
 
 ## 0.2.0 (2026-12-23)
 
