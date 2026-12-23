@@ -67,7 +67,13 @@ scripts/verify-image.sh 0.4.0
 It prints the version with the exact image behind it, `0.4.0@sha256:…`, or says why it refuses.
 
 - **Docker Compose:** `scripts/verify-image.sh --update 0.4.0` checks the image, then writes that line to `.env` and starts it. It takes the place of steps 2 and 3 [above](#docker-compose-by-hand). A refused image changes nothing.
-- **Helm:** use the printed line as `image.tag`, for example `--set-string image.tag="$(scripts/verify-image.sh 0.4.0)"`. In a pipeline, stop when the command fails.
+- **Helm:** use the printed line as `image.tag`, and upgrade only when the check passed. Add your release's other [options](helm.md#upgrade):
+
+  ```sh
+  tag=$(scripts/verify-image.sh 0.4.0) && helm upgrade office "$CHART" -n compliance -f site.yaml \
+    --set-string image.tag="$tag" --wait --timeout 15m
+  ```
+
 - **On a schedule, instead of Watchtower:** Watchtower can't check signatures, and a version with `@sha256:…` never moves. Remove `deploy/compose/auto-update.yaml` from `COMPOSE_FILE` and let `cron` run `scripts/verify-image.sh --update latest` after your backup.
 
 ## Update automatically

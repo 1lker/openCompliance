@@ -30,6 +30,9 @@ OC_VERIFY_REPOSITORY=${OPEN_COMPLIANCE_VERIFY_REPOSITORY:-1lker/openCompliance}
 for tool in gh jq; do command -v "$tool" >/dev/null || fail "Install $tool first."; done
 if [ "$update" = true ]; then
     [ -f "$root/.env" ] || fail '--update needs the .env that scripts/setup.sh wrote.'
+    # The file is replaced below, so the new one must keep its owner and stay the same file for others.
+    [ ! -L "$root/.env" ] && [ -O "$root/.env" ] && [ -r "$root/.env" ] \
+        || fail '.env must be a file of your own, not a link: run this as the user who owns it. Nothing was changed.'
     [ -z "${OPEN_COMPLIANCE_VERSION:-}" ] || fail 'OPEN_COMPLIANCE_VERSION is set in this terminal and would win over .env; unset it first.'
 fi
 
@@ -38,11 +41,15 @@ digest=$(verify_image "$version") || exit 1
 
 cd "$root"
 image="$version@$digest"
+OPEN_COMPLIANCE_VERSION=$image docker compose config --images | grep -qxF "$OC_IMAGE:$image" \
+    || fail "This server does not run $OC_IMAGE: COMPOSE_FILE in .env needs compose.image.yaml. Nothing was changed."
 docker pull -q "$OC_IMAGE:$image" >/dev/null
 umask 077
 next=$(mktemp .env.XXXXXX)
 trap 'rm -f "$next"' EXIT
-grep -v '^OPEN_COMPLIANCE_VERSION=' .env >"$next" || true
+# sed, unlike grep, fails only when it can't read the file.
+sed '/^OPEN_COMPLIANCE_VERSION=/d' .env >"$next"
+[ -z "$(tail -c 1 "$next")" ] || printf '\n' >>"$next"
 printf 'OPEN_COMPLIANCE_VERSION=%s\n' "$image" >>"$next"
 mv "$next" .env
 docker compose up -d --wait
