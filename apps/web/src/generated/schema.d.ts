@@ -16412,7 +16412,7 @@ export interface components {
             windowSeconds: number;
         };
         ActivityTrustCenterDocumentUpdate: {
-            /** @description Which fields changed in the in-place update (`title`, `summary`, or `version`). */
+            /** @description Which fields changed in the in-place update (`title`, `summary`, `version`, or `access`). */
             changedFields: components["schemas"]["TrustCenterDocumentChangedField"][];
             /**
              * Format: int32
@@ -46989,7 +46989,7 @@ export interface components {
          */
         TrustCenterDocumentAccess: "public" | "on_request";
         /** @enum {string} */
-        TrustCenterDocumentChangedField: "title" | "summary" | "version";
+        TrustCenterDocumentChangedField: "title" | "summary" | "version" | "access";
         /** @description Response after publishing or withdrawing a Trust Center document. */
         TrustCenterDocumentResponse: {
             access: components["schemas"]["Member"];

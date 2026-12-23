@@ -759,6 +759,7 @@ const trustCenterChangedFieldLabels = {
   get title() { return translate("publicTitle"); },
   get summary() { return translate("publicSummary"); },
   get version() { return translate("versionLower"); },
+  get access() { return translate("publicAccess"); },
 } as const;
 
 /**
