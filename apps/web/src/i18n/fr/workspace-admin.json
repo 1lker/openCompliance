@@ -1903,6 +1903,7 @@
     "accessReviewLeft_many": "{{value}} comptes restants",
     "accessReviewReady": "Prête à valider",
     "accessReviewNoSigner": "Un autre responsable doit valider",
+    "vendorRelationshipToEnd": "Relation à terminer",
     "accessReviewSoleDecider": "Une autre personne doit statuer sur un compte",
     "overdueAcknowledgements": "{{value}} en retard",
     "auditRequestsUnassigned_one": "{{value}} demande à attribuer",
