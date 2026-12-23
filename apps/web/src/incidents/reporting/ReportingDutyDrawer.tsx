@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import type { ApiError, WorkspaceAccess } from "../../api";
 import type { SavedField } from "../../shared/savedChanges";
 import { DateTimeField, isoToDraft, type UtcDateTimeDraft } from "../../ui/DateTimeField";
+import { useMissingInput } from "../../ui/forms/useMissingInput";
 import { SavedChangesNotice } from "../../ui/forms/SavedChangesNotice";
 import { FormDrawer } from "../../ui/overlay/FormDrawer";
 import { MAX_TEXT_CHARS, trimText } from "../forms/formHelpers";
@@ -62,6 +63,9 @@ export function ReportingDutyDrawer({ access, incident: current, law, onClose, o
     access, current, read: (incident) => readDraft(incident, law), fields, onSaved, onAccessChange,
   });
   const { draft, write } = form;
+  const { showMissing, missingStatus } = useMissingInput<"decision">(
+    draft.decision ? null : ["decision", t("reporting.chooseFirst", { law: name })],
+  );
   const applies = draft.decision === "applies";
   // Only an incident that was still ongoing at its progress report counts from the end of handling.
   const duty = form.incident.reporting.find((item) => item.law === law);
@@ -101,8 +105,7 @@ export function ReportingDutyDrawer({ access, incident: current, law, onClose, o
       subtitle={`${form.incident.reference} · ${form.incident.title}`}
       cancelLabel={t("cancel")}
       submitLabel={t("reporting.saveDecision")}
-      disabledReason={draft.decision ? undefined : t("reporting.chooseFirst", { law: name })}
-      isSubmitDisabled={!draft.decision}
+      onMissing={showMissing}
       isSubmitting={write.busy}
       isDirty={form.isDirty}
       error={write.error || undefined}
@@ -120,6 +123,7 @@ export function ReportingDutyDrawer({ access, incident: current, law, onClose, o
           if (decision) form.patch({ decision });
         }}
         isDisabled={write.busy}
+        status={missingStatus("decision")}
       >
         {REPORTING_DECISIONS.map((decision) => (
           <RadioListItem key={decision} value={decision} label={t(`reporting.decision.${decision}`)} />
