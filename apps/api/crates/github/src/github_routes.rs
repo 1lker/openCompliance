@@ -20,6 +20,7 @@ use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, AccessPolicy, Member},
     config::{Lookup, invalid_setting, setting},
+    connection_wait,
     connector_contract::health::HealthState,
     connector_inventory::SecretProblem,
     errors,
@@ -605,9 +606,7 @@ pub(crate) async fn connection_for<'a>(
         .filter(|item| item.workspace == member.workspace_id)
         .ok_or_else(errors::not_found)?;
     if connection.key_unreadable() {
-        let mut database = state
-            .pool
-            .acquire()
+        let mut database = connection_wait::acquire(&state.pool)
             .await
             .map_err(errors::database_unavailable)?;
         reload_unreadable_key(&mut database, connection)

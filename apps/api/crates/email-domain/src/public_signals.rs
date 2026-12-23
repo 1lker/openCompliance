@@ -29,6 +29,7 @@ pub mod security_txt;
 mod tls;
 mod website;
 pub use breaches::BreachNotice;
+pub use security_txt::HIDDEN_CONTACT;
 pub use tls::EXPIRED as TLS_EXPIRED;
 pub use website::{WebsiteFinding, WebsiteKind};
 
@@ -121,7 +122,8 @@ pub struct DomainSignals {
     /// Links and certification mentions found at readAt. Absent for legacy or failed reads.
     #[serde(default)]
     pub website: Option<Vec<WebsiteFinding>>,
-    /// Breaches the public catalogue listed for the domain at readAt; empty when it listed none.
+    /// Breaches the public catalogue listed for the domain at readAt; empty when it listed none that
+    /// could be read, so `breachesUnreadable` says whether it listed others.
     /// Absent when the catalogue could not be read, is switched off, or the read is older.
     #[serde(default)]
     pub breaches: Option<Vec<BreachNotice>>,
