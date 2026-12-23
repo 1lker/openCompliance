@@ -121,9 +121,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   is the new coverage reason `credential_refused`; results recorded before keep `source_unavailable`.
 - A person without an account who has several policies to acknowledge gets one mail that lists them, each with its own
   link, instead of one mail per policy.
-- The same now holds for the edit forms of a change record, a vulnerability and an impact assessment, and for the owner,
-  scope entry, classification, description and review date of an asset: a colleague's newer value is shown beside
-  what was typed. Scripts that change these through `/api` must send the version they read, or get a 400 that names
+- The edit forms of a change record, a vulnerability and an impact assessment, and of the owner, scope entry,
+  classification, description and review date of an asset, no longer save over a colleague's change: the newer value is
+  shown beside what was typed. Scripts that change these through `/api` must send the version they read, or get a 400 that names
   the field: `expectedUpdatedAt` for a change record or a vulnerability, `expectedChangedAt` for an asset, and
   `expectedVersion` for an impact assessment (0 for the first one).
   The assistant tools `update_change`, `update_vulnerability` and `update_asset` take the first three as
