@@ -1612,7 +1612,20 @@ pub(crate) async fn apply_roster_people_in_tx(
             .and_then(|day| validate_calendar_date(day).ok());
         match hr_person.status {
             HrStatus::Active => {
-                if let Some((person_id, _was_active)) = matched {
+                if let Some((person_id, was_active)) = matched {
+                    if !was_active {
+                        // Waits for an erasure of this person to finish, so that the update below
+                        // reads the profile as the erasure left it.
+                        sqlx::query(
+                            "SELECT 1 FROM policy_directory_people
+                             WHERE workspace_id = $1 AND id = $2 FOR NO KEY UPDATE",
+                        )
+                        .bind(workspace_id)
+                        .bind(person_id)
+                        .execute(&mut *connection)
+                        .await
+                        .map_err(errors::database_unavailable)?;
+                    }
                     let updated = sqlx::query(
                         "UPDATE policy_directory_people
                          SET external_ref = CASE
