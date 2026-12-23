@@ -7,6 +7,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- A two-person team can finish an access review. When nobody else is left who can sign it off, the second person signs,
+  also when they decided on some of the accounts. Nobody decides on their own access, the review's main reviewer never
+  signs, and somebody else must have decided at least one account. The page says so before the sign-off, and the record,
+  the evidence and the export show an auditor who decided each account and that the signer took part.
 - When a member account of an AWS Organization lists no IAM Identity Center instance in any Region, the three Identity
   Center tests can now read "Not applicable" for it instead of insufficient evidence. That needs another connected
   account of the same organization that read the organization's instance in full in the same run. It follows AWS's

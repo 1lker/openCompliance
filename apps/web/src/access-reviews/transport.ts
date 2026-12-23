@@ -31,6 +31,7 @@ export type AccessReviewDetail = {
   allAccounts: boolean;
   canDecide: boolean;
   canSignOff: boolean;
+  signsAsParticipant: boolean;
   lacksSigner: boolean;
   /** Where program management added the signed-off review as evidence, and the control to offer first. */
   evidence: AccessReviewEvidence | null;
@@ -78,6 +79,7 @@ function isAccessReview(value: unknown): value is AccessReview {
     && isPerson(value.reviewer) && isPerson(value.startedBy)
     && isOneOf(STATUSES, value.status)
     && isOptionalPerson(value.signedOffBy) && isOptional(value.signedOffAt, isTimestamp)
+    && typeof value.signerTookPart === "boolean"
     && (value.status === "completed") === isTimestamp(value.signedOffAt)
     && isNonNegativeSafeInteger(value.accountCount) && isNonNegativeSafeInteger(value.decidedCount)
     && isNonNegativeSafeInteger(value.openChangeCount) && value.openChangeCount <= value.decidedCount
@@ -134,14 +136,15 @@ function isEvidence(value: unknown): value is AccessReviewEvidence {
 }
 
 function decodeDetail(payload: Record<string, unknown>): AccessReviewDetail {
-  const { review, accounts, latestDecisionAt, allAccounts, canDecide, canSignOff, lacksSigner, evidence, suggestedControl } = payload;
+  const { review, accounts, latestDecisionAt, allAccounts, canDecide, canSignOff, signsAsParticipant, lacksSigner, evidence, suggestedControl } = payload;
   if (!isAccessReview(review) || !Array.isArray(accounts) || !accounts.every(isAccessReviewAccount)
     || !(latestDecisionAt === null || isTimestamp(latestDecisionAt))
-    || typeof allAccounts !== "boolean" || typeof canDecide !== "boolean" || typeof canSignOff !== "boolean" || typeof lacksSigner !== "boolean"
+    || typeof allAccounts !== "boolean" || typeof canDecide !== "boolean" || typeof canSignOff !== "boolean" || typeof signsAsParticipant !== "boolean"
+    || typeof lacksSigner !== "boolean"
     || (evidence !== null && !isEvidence(evidence)) || (suggestedControl !== null && !isControl(suggestedControl))) {
     throw new Error("Invalid access review");
   }
-  return { review, accounts, latestDecisionAt, allAccounts, canDecide, canSignOff, lacksSigner, evidence, suggestedControl };
+  return { review, accounts, latestDecisionAt, allAccounts, canDecide, canSignOff, signsAsParticipant, lacksSigner, evidence, suggestedControl };
 }
 
 type System = components["schemas"]["AccountSource"];

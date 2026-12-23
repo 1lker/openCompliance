@@ -180,6 +180,10 @@ fn day(value: Option<NaiveDate>) -> String {
 }
 
 /// The signed-off review as CSV: one line for each account, each naming the review it belongs to.
+fn yes_or_no(value: bool) -> String {
+    if value { "yes" } else { "no" }.to_owned()
+}
+
 fn render(review: &AccessReview, accounts: &[AccessReviewAccount]) -> Result<Vec<u8>, AppError> {
     let unavailable = || AppError::internal(ErrorCode::ExportUnavailable);
     let mut writer = csv::WriterBuilder::new()
@@ -212,6 +216,8 @@ fn render(review: &AccessReview, accounts: &[AccessReviewAccount]) -> Result<Vec
             "due_on",
             "signed_off_by",
             "signed_off_at",
+            "signer_took_part",
+            "decided_by_signer",
         ])
         .map_err(|_| unavailable())?;
     for account in accounts {
@@ -269,6 +275,11 @@ fn render(review: &AccessReview, accounts: &[AccessReviewAccount]) -> Result<Vec
                 day(Some(review.due_on)),
                 person(review.signed_off_by.as_ref()),
                 instant(review.signed_off_at),
+                yes_or_no(review.signer_took_part),
+                yes_or_no(
+                    account.decided_by.as_ref().map(|decided| &decided.id)
+                        == review.signed_off_by.as_ref().map(|signer| &signer.id),
+                ),
             ])
             .map_err(|_| unavailable())?;
     }

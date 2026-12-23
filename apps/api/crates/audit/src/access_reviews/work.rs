@@ -106,9 +106,9 @@ fn manages_program(member: &str) -> String {
     )
 }
 
-/// SQL: whether the member may sign the open review `review` off: active program management,
-/// without its reviewers and whoever decided one of its accounts.
-pub fn may_sign_off(member: &str) -> String {
+/// SQL: whether the member may sign the open review `review` off as somebody who took no part in
+/// it: active program management, without its reviewers and whoever decided one of its accounts.
+fn signs_independently(member: &str) -> String {
     format!(
         "({manages} AND {active} AND NOT {reviews} AND NOT EXISTS (
              SELECT 1 FROM access_review_accounts account
@@ -117,6 +117,27 @@ pub fn may_sign_off(member: &str) -> String {
         manages = manages_program(member),
         active = active(member),
         reviews = reviews(member),
+    )
+}
+
+/// SQL: whether the member may sign the open review `review` off: somebody who took no part in
+/// it, or while the workspace has nobody like that, another program manager than its reviewer, as
+/// long as they did not decide every account alone. The review keeps that such a signer took part.
+pub fn may_sign_off(member: &str) -> String {
+    format!(
+        "({independent} OR (
+             {manages} AND {active} AND review.reviewer_member_id<>{member}
+             AND EXISTS (
+                 SELECT 1 FROM access_review_accounts account
+                 WHERE (account.workspace_id,account.review_id)=(review.workspace_id,review.id)
+                   AND account.decided_by_member_id IS DISTINCT FROM {member})
+             AND NOT EXISTS (
+                 SELECT 1 FROM workspace_members independent
+                 WHERE independent.workspace_id=review.workspace_id AND {anybody})))",
+        independent = signs_independently(member),
+        manages = manages_program(member),
+        active = active(member),
+        anybody = signs_independently("independent.member_id"),
     )
 }
 
@@ -132,6 +153,33 @@ fn signers() -> String {
 /// SQL: whether the workspace has nobody who may sign the review `review` off.
 pub fn lacks_signer() -> String {
     format!("cardinality({})=0", signers())
+}
+
+/// How the member could sign the open review off.
+#[derive(Clone, Copy, Debug, sqlx::FromRow)]
+pub(super) struct Signing {
+    pub allowed: bool,
+    /// Whether they took no part in the review.
+    pub independent: bool,
+}
+
+pub(super) async fn read_signing(
+    connection: &mut PgConnection,
+    workspace: &str,
+    review: i64,
+    member: &str,
+) -> Result<Signing, sqlx::Error> {
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT {} AS allowed,{} AS independent
+         FROM access_reviews review WHERE review.workspace_id=$1 AND review.id=$2",
+        may_sign_off("$3"),
+        signs_independently("$3"),
+    )))
+    .bind(workspace)
+    .bind(review)
+    .bind(member)
+    .fetch_one(connection)
+    .await
 }
 
 /// Whether the workspace has nobody who may sign the review off, so that somebody has to be added.

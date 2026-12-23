@@ -1250,7 +1250,7 @@
             }
           },
           "403": {
-            "description": "Program management required, the signer is a reviewer of it (access_review_signer_is_reviewer) or decided one of its accounts (access_review_signer_decided), or the session does not match; or the route does not admit the member's role",
+            "description": "Program management required, the signer is a reviewer of it (access_review_signer_is_reviewer) or decided one of its accounts (access_review_signer_decided) and somebody else can sign or has to, or the session does not match; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -105814,6 +105814,7 @@
           "status",
           "signedOffBy",
           "signedOffAt",
+          "signerTookPart",
           "accountCount",
           "decidedCount",
           "revokedCount",
@@ -105891,6 +105892,10 @@
                 "type": "null"
               }
             ]
+          },
+          "signerTookPart": {
+            "type": "boolean",
+            "description": "Whether whoever signed off also decided accounts of the review or reviewed one of its\nsystems, because nobody else in the workspace could sign."
           },
           "source": {
             "$ref": "#/components/schemas/AccessReviewSource"
@@ -106177,6 +106182,7 @@
           "allAccounts",
           "canDecide",
           "canSignOff",
+          "signsAsParticipant",
           "lacksSigner",
           "evidence",
           "suggestedControl"
@@ -106202,7 +106208,7 @@
           },
           "canSignOff": {
             "type": "boolean",
-            "description": "Whether the viewer may sign the review off once it is ready: a program manager who is not\na reviewer of it and decided none of its accounts."
+            "description": "Whether the viewer may sign the review off once it is ready: a program manager who is not\na reviewer of it and decided none of its accounts, or while there is nobody like that,\nanother program manager than the review's reviewer."
           },
           "evidence": {
             "oneOf": [
@@ -106229,6 +106235,10 @@
           },
           "review": {
             "$ref": "#/components/schemas/AccessReview"
+          },
+          "signsAsParticipant": {
+            "type": "boolean",
+            "description": "Whether the viewer may sign off only because nobody else can, although they took part.\nThe signed-off review then says so."
           },
           "suggestedControl": {
             "oneOf": [

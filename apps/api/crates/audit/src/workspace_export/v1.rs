@@ -63,7 +63,7 @@ pub(super) const TABLES: &[Table] = &[
     table!(access_reviews, Export(Workspace),
         Export(Portable) => [workspace_id, id, request_id, system_name, source, source_note, as_of,
             due_on, reviewer_member_id, started_by_member_id, signed_off_by_member_id,
-            signed_off_at, schedule_id],
+            signed_off_at, signer_took_part, schedule_id],
     ),
     table!(ad_hoc_tasks, Export(Workspace),
         Export(Portable) => [workspace_id, id, title, details, owner_member_id, due_on, repeat,

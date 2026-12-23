@@ -44,6 +44,7 @@ type Opened = AccountAction | { kind: "sign_off"; read: AccessReviewDetail } | {
 function allDecidedText(ready: boolean, detail: AccessReviewDetail): string {
   if (!ready) return translate("pendingHint");
   if (detail.lacksSigner) return translate("noSigner");
+  if (detail.signsAsParticipant) return translate("signTookPart");
   return detail.canSignOff ? translate("signHint") : translate("signerHint");
 }
 
@@ -288,9 +289,12 @@ export default function AccessReviewRecord({
             cancelLabel={t("cancel")}
             isOpen={opened?.kind === "sign_off"}
             title={t("confirmSign")}
-            description={unlinked.length
-              ? t("unlinked", { accounts: unlinked.map((row) => t("namedAccount", { name: systemLabel(row.provider ?? ""), account: row.account })).join(", ") })
-              : t("locks")}
+            description={[
+              detail.signsAsParticipant && t("signTookPart"),
+              unlinked.length
+                ? t("unlinked", { accounts: unlinked.map((row) => t("namedAccount", { name: systemLabel(row.provider ?? ""), account: row.account })).join(", ") })
+                : t("locks"),
+            ].filter(Boolean).join(" ")}
             actionLabel={unlinked.length ? t("confirmAccess") : t("sign")}
             isBusy={signing}
             error={signError}

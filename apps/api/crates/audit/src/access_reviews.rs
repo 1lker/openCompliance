@@ -109,6 +109,9 @@ pub struct AccessReview {
     pub signed_off_by: Option<PersonRef>,
     #[schema(required = true)]
     pub signed_off_at: Option<DateTime<Utc>>,
+    /// Whether whoever signed off also decided accounts of the review or reviewed one of its
+    /// systems, because nobody else in the workspace could sign.
+    pub signer_took_part: bool,
     pub account_count: i64,
     pub decided_count: i64,
     pub revoked_count: i64,
@@ -284,8 +287,12 @@ pub struct AccessReviewDetail {
     /// Whether the viewer may decide accounts (other than their own) and record removals.
     pub can_decide: bool,
     /// Whether the viewer may sign the review off once it is ready: a program manager who is not
-    /// a reviewer of it and decided none of its accounts.
+    /// a reviewer of it and decided none of its accounts, or while there is nobody like that,
+    /// another program manager than the review's reviewer.
     pub can_sign_off: bool,
+    /// Whether the viewer may sign off only because nobody else can, although they took part.
+    /// The signed-off review then says so.
+    pub signs_as_participant: bool,
     /// Whether the open review has nobody in the workspace who may sign it off.
     pub lacks_signer: bool,
     /// For program management, where a signed-off review was added as evidence; null while it was not.
@@ -440,6 +447,7 @@ const REVIEW_SELECT: &str = concat!(
     person_sql!("review.workspace_id", "review.signed_off_by_member_id"),
     " AS signed_off_by,
             review.signed_off_at,
+            review.signer_took_part,
             counts.accounts AS account_count,
             counts.decided AS decided_count,
             counts.revoked AS revoked_count,
@@ -760,6 +768,21 @@ async fn read_detail(
         .await
         .map_err(errors::database_unavailable)?;
     let open = review.signed_off_at.is_none();
+    let signing = if open {
+        work::read_signing(
+            &mut *connection,
+            &member.workspace_id,
+            id,
+            &member.member_id,
+        )
+        .await
+        .map_err(errors::database_unavailable)?
+    } else {
+        work::Signing {
+            allowed: false,
+            independent: false,
+        }
+    };
     let lacks_signer = open
         && work::read_lacks_signer(&mut *connection, &member.workspace_id, id)
             .await
@@ -779,15 +802,10 @@ async fn read_detail(
             .system_reviewers
             .iter()
             .any(|system| system.reviewer.id == member.member_id);
-    let decided_any = accounts.iter().any(|account| {
-        account
-            .decided_by
-            .as_ref()
-            .is_some_and(|person| person.id == member.member_id)
-    });
     Ok(AccessReviewDetail {
         can_decide: open && (manages_program(member) || is_reviewer),
-        can_sign_off: open && manages_program(member) && !is_reviewer && !decided_any,
+        can_sign_off: signing.allowed,
+        signs_as_participant: signing.allowed && !signing.independent,
         lacks_signer,
         evidence: added,
         suggested_control,
@@ -1720,7 +1738,7 @@ async fn complete_action(
         (status = 200, description = "Review signed off and locked", body = AccessReviewDetail),
         (status = 400, description = "Invalid request", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
-        (status = 403, description = "Program management required, the signer is a reviewer of it (access_review_signer_is_reviewer) or decided one of its accounts (access_review_signer_decided), or the session does not match", body = ApiError),
+        (status = 403, description = "Program management required, the signer is a reviewer of it (access_review_signer_is_reviewer) or decided one of its accounts (access_review_signer_decided) and somebody else can sign or has to, or the session does not match", body = ApiError),
         (status = 404, description = "Access review unavailable in this scope", body = ApiError),
         (status = 409, description = "Already signed off (access_review_completed), or an account is undecided or a removal is not recorded (access_review_not_ready)", body = ApiError),
         (status = 500, description = "Sign-off could not be stored", body = ApiError)
@@ -1739,21 +1757,17 @@ pub async fn sign_off(
     let expected_latest_decision_at = input
         .expected_latest_decision_at
         .ok_or_else(|| errors::invalid_code(ErrorCode::ExpectedLatestDecisionAtRequired))?;
-    if lock_open_review(&mut tx, &member, id).await? {
-        return Err(errors::forbidden(ErrorCode::AccessReviewSignerIsReviewer));
-    }
-    let decided_any: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM access_review_accounts
-                        WHERE workspace_id = $1 AND review_id = $2 AND decided_by_member_id = $3)",
-    )
-    .bind(&member.workspace_id)
-    .bind(id)
-    .bind(&member.member_id)
-    .fetch_one(&mut *tx)
-    .await
-    .map_err(errors::database_unavailable)?;
-    if decided_any {
-        return Err(errors::forbidden(ErrorCode::AccessReviewSignerDecided));
+    let is_reviewer = lock_open_review(&mut tx, &member, id).await?;
+    // Read again under the lock: somebody who took no part may have joined since the page loaded.
+    let signing = work::read_signing(&mut tx, &member.workspace_id, id, &member.member_id)
+        .await
+        .map_err(errors::database_unavailable)?;
+    if !signing.allowed {
+        return Err(errors::forbidden(if is_reviewer {
+            ErrorCode::AccessReviewSignerIsReviewer
+        } else {
+            ErrorCode::AccessReviewSignerDecided
+        }));
     }
     let outstanding: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM access_review_accounts
@@ -1796,12 +1810,14 @@ pub async fn sign_off(
     }
     sqlx::query(
         "UPDATE access_reviews
-         SET signed_off_by_member_id = $3, signed_off_at = statement_timestamp()
+         SET signed_off_by_member_id = $3, signed_off_at = statement_timestamp(),
+             signer_took_part = $4
          WHERE workspace_id = $1 AND id = $2",
     )
     .bind(&member.workspace_id)
     .bind(id)
     .bind(&member.member_id)
+    .bind(!signing.independent)
     .execute(&mut *tx)
     .await
     .map_err(errors::database_input)?;

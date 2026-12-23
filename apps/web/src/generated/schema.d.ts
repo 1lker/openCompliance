@@ -16331,6 +16331,11 @@ export interface components {
             /** Format: date-time */
             signedOffAt: string | null;
             signedOffBy: components["schemas"]["PersonRef"] | null;
+            /**
+             * @description Whether whoever signed off also decided accounts of the review or reviewed one of its
+             *     systems, because nobody else in the workspace could sign.
+             */
+            signerTookPart: boolean;
             source: components["schemas"]["AccessReviewSource"];
             /** @description Export provenance or the selected providers. Null for workspace members. */
             sourceNote: string | null;
@@ -16408,7 +16413,8 @@ export interface components {
             canDecide: boolean;
             /**
              * @description Whether the viewer may sign the review off once it is ready: a program manager who is not
-             *     a reviewer of it and decided none of its accounts.
+             *     a reviewer of it and decided none of its accounts, or while there is nobody like that,
+             *     another program manager than the review's reviewer.
              */
             canSignOff: boolean;
             evidence: components["schemas"]["AccessReviewEvidence"] | null;
@@ -16420,6 +16426,11 @@ export interface components {
              */
             latestDecisionAt: string | null;
             review: components["schemas"]["AccessReview"];
+            /**
+             * @description Whether the viewer may sign off only because nobody else can, although they took part.
+             *     The signed-off review then says so.
+             */
+            signsAsParticipant: boolean;
             suggestedControl: components["schemas"]["AccessReviewControl"] | null;
         };
         /** @enum {string} */
@@ -51993,7 +52004,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Program management required, the signer is a reviewer of it (access_review_signer_is_reviewer) or decided one of its accounts (access_review_signer_decided), or the session does not match; or the route does not admit the member's role */
+            /** @description Program management required, the signer is a reviewer of it (access_review_signer_is_reviewer) or decided one of its accounts (access_review_signer_decided) and somebody else can sign or has to, or the session does not match; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;

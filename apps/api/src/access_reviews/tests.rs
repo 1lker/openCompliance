@@ -1262,7 +1262,7 @@ async fn a_review_is_signed_off_only_when_complete_and_then_never_changes() {
         fixture.told("access_review_overdue").await,
         [json!({ "kind": "members", "ids": ["lena"] })]
     );
-    // Without her nobody may sign, and program management is asked to bring a signer in.
+    // Without her nobody is left who took no part, so Priya is asked, though she decided an account.
     let presets_of_lena = async |presets: &[Preset]| {
         sqlx::query(
             "UPDATE workspace_members SET presets = $2 WHERE workspace_id = $1 AND member_id = 'lena'",
@@ -1278,7 +1278,7 @@ async fn a_review_is_signed_off_only_when_complete_and_then_never_changes() {
         fixture.work(&fixture.priya).await,
         [(
             "sign_off_access_review".to_owned(),
-            "Needs another manager to sign off".to_owned()
+            "Ready to sign off".to_owned()
         )]
     );
     assert!(fixture.work(&fixture.dana).await.is_empty());
@@ -1420,6 +1420,39 @@ async fn nobody_signs_off_a_review_whose_accounts_they_decided() {
     .await;
     assert_eq!(sqlstate(refused), "23514");
 
+    // Where two people decided and nobody else could sign, the one who is not the reviewer does,
+    // and the review keeps that they took part.
+    let shared = async |request: &str| {
+        let (status, detail) = fixture
+            .start(
+                request,
+                json!({
+                    "source": "pasted_list",
+                    "sourceNote": "CI service accounts, 3 Jan 2027",
+                    "accounts": [{ "account": "build-bot" }, { "account": "deploy-bot" }]
+                }),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{detail}");
+        let review = detail["review"]["id"].as_str().unwrap().to_owned();
+        for (cookie, member, account) in [
+            (&fixture.dana, "dana", "build-bot"),
+            (&fixture.priya, "priya", "deploy-bot"),
+        ] {
+            let account = account_id(&detail, account);
+            let (status, body) = fixture
+                .decide(cookie, member, &review, &account, "keep", None)
+                .await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+        }
+        review
+    };
+    let pair = shared("pair").await;
+    let (status, body) = fixture.sign_off(&fixture.priya, "priya", &pair).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["review"]["signerTookPart"], true);
+    let waiting = shared("waiting").await;
+
     let lena = member(
         &fixture.pool,
         &fixture.app,
@@ -1441,6 +1474,12 @@ async fn nobody_signs_off_a_review_whose_accounts_they_decided() {
     let (status, body) = fixture.sign_off(&lena, "lena", &review).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["review"]["signedOffBy"]["id"], "lena");
+    assert_eq!(body["review"]["signerTookPart"], false);
+
+    // Once somebody who took no part can sign, only they do.
+    let (status, body) = fixture.sign_off(&fixture.priya, "priya", &waiting).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert_eq!(body["error"], "access_review_signer_decided");
 }
 
 #[tokio::test]
