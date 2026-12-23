@@ -16,7 +16,7 @@
 //!
 //! Three things of the past can't be read any more, and the screen and the PDF say so: an evidence
 //! document or an attached result deleted under the retention rules no longer counts on any day,
-//! the days a connector was disconnected are not known once it is connected again, and which tests
+//! a disconnection that ended before reconnections were recorded is not known, and which tests
 //! the workspace followed on a past day is not recorded, so today's choice counts throughout.
 //! There is no figure across frameworks and none for the workspace.
 

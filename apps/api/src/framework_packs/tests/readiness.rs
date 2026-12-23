@@ -497,6 +497,23 @@ async fn a_past_day_counts_an_automated_item_through_the_controls_own_test() {
     .unwrap();
     assert_eq!(f.met_by_day().await, [Some(1), Some(0), Some(0), Some(0)]);
 
+    // Connecting it again leaves the days without it as they were, and the old pass gone.
+    for sql in [
+        "INSERT INTO connector_settings_removals
+             (workspace_id,provider,removed_at,removed_by_member_id,restored_at)
+         SELECT workspace_id,provider,disconnected_at,'operator',statement_timestamp()
+         FROM connector_inventory WHERE workspace_id=$1",
+        "UPDATE connector_inventory SET disconnected_at=NULL,disconnected_by_member_id=NULL
+         WHERE workspace_id=$1",
+    ] {
+        sqlx::query(sql)
+            .bind(&f.workspace)
+            .execute(&f.pool)
+            .await
+            .unwrap();
+    }
+    assert_eq!(f.met_by_day().await, [Some(1), Some(0), Some(0), Some(0)]);
+
     // Once retention has deleted the result, the days it counted on are a gap, never a figure.
     f.delete_result("run").await;
     assert_eq!(f.met_by_day().await, [None, None, None, Some(0)]);
