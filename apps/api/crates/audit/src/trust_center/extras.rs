@@ -546,7 +546,9 @@ fn merge_part(listed: &mut PublicFramework, part: PublicFramework) {
 
 /// Restates the frameworks shown as compliant with publication `proof`, which is being withdrawn,
 /// and tells whether any changed. Refused while one is listed and `status` is not given: visitors
-/// would read "Compliant" with nothing behind it, and nobody would have decided that.
+/// would read "Compliant" with nothing behind it, and nobody would have decided that. A framework
+/// that is not active is on no page, so nobody can be asked about it: it loses its status, or it
+/// would read "Compliant" as soon as it is activated again.
 pub(crate) async fn restate_unproven(
     connection: &mut PgConnection,
     workspace_id: &str,
@@ -554,36 +556,34 @@ pub(crate) async fn restate_unproven(
     proof: &str,
     status: Option<UnprovenStatus>,
 ) -> Result<bool, AppError> {
-    // A save of the settings holds this row while it replaces the frameworks.
-    sqlx::query("SELECT 1 FROM trust_center_settings WHERE workspace_id = $1 FOR UPDATE")
+    // A save of the settings holds this lock while it replaces the frameworks, also the first
+    // save, when there is no row to lock yet.
+    sqlx::query(
+        "SELECT pg_advisory_xact_lock(hashtextextended('trust_center_settings:' || $1, 0))",
+    )
+    .bind(workspace_id)
+    .execute(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let statement = format!(
+        "UPDATE trust_center_frameworks SET status = NULL
+         WHERE workspace_id = $1 AND certificate_publication_id = $2 AND status = 'compliant'
+           AND pack_id NOT IN (SELECT p.id FROM {ACTIVE_FRAMEWORKS} WHERE p.workspace_id = $1)"
+    );
+    let inactive = sqlx::query(sqlx::AssertSqlSafe(&statement[..]))
         .bind(workspace_id)
+        .bind(proof)
         .execute(&mut *connection)
         .await
-        .map_err(errors::database_unavailable)?;
+        .map_err(errors::database_input)?
+        .rows_affected();
+    // What is left is active.
     let next = match status {
-        Some(UnprovenStatus::Keep) => return Ok(false),
+        Some(UnprovenStatus::Keep) => Some("compliant"),
         Some(UnprovenStatus::InProgress) => Some("in_progress"),
-        Some(UnprovenStatus::Unset) => None,
-        None => {
-            let statement = format!(
-                "SELECT EXISTS (SELECT 1 FROM {ACTIVE_FRAMEWORKS}
-                 WHERE p.workspace_id = $1 AND f.status = 'compliant'
-                   AND f.certificate_publication_id = $2)"
-            );
-            let listed: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(&statement[..]))
-                .bind(workspace_id)
-                .bind(proof)
-                .fetch_one(connection)
-                .await
-                .map_err(errors::database_unavailable)?;
-            return if listed {
-                Err(conflict(ErrorCode::FrameworkStatusUndecided))
-            } else {
-                Ok(false)
-            };
-        }
+        Some(UnprovenStatus::Unset) | None => None,
     };
-    let restated = sqlx::query(
+    let active = sqlx::query(
         "UPDATE trust_center_frameworks SET status = $3
          WHERE workspace_id = $1 AND certificate_publication_id = $2 AND status = 'compliant'",
     )
@@ -593,10 +593,13 @@ pub(crate) async fn restate_unproven(
     .execute(&mut *connection)
     .await
     .map_err(errors::database_input)?
-    .rows_affected()
-        > 0;
-    if restated {
-        // Settings opened before this must not write the old status back.
+    .rows_affected();
+    if active > 0 && status.is_none() {
+        // The caller's transaction ends here, so nothing above is kept.
+        return Err(conflict(ErrorCode::FrameworkStatusUndecided));
+    }
+    if active + inactive > 0 {
+        // Settings opened before this must not write the old status or the withdrawn proof back.
         sqlx::query(
             "UPDATE trust_center_settings
              SET updated_at = statement_timestamp(), updated_by_member_id = $2
@@ -608,7 +611,7 @@ pub(crate) async fn restate_unproven(
         .await
         .map_err(errors::database_input)?;
     }
-    Ok(restated)
+    Ok(inactive > 0 || (active > 0 && !matches!(status, Some(UnprovenStatus::Keep))))
 }
 
 /// Replaces what the public page says about the workspace's frameworks. Each entry names an
