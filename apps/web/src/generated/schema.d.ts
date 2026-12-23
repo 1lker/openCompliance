@@ -47070,6 +47070,11 @@ export interface components {
             mappingUpdates: components["schemas"]["MappingUpdate"][];
             name: string;
             note: string;
+            /**
+             * @description Requirements of active shipped frameworks that a control the team wrote itself is mapped to,
+             *     directly or through a section above them. A starter control for them could double that one.
+             */
+            ownCoverage: components["schemas"]["RequirementRef"][];
             /** @description Shipped packs the library maps to. */
             packs: components["schemas"]["LibraryPack"][];
             /** Format: int32 */

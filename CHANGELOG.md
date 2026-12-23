@@ -123,6 +123,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   sub-clauses**, so today's readiness can drop after the update. Evidence, tests and applicability choices stay on the
   controls, and an audit whose period has ended keeps its 100 requirements and its figure, as do earlier days in Trends.
   Upgrade applies migration `0641_iso_27001_sub_clauses`.
+- The starter library offers a control for each of the nine ISO/IEC 27001 sub-clauses that had none: 4.4, 6.1.1, 6.2, 6.3,
+  7.1, 7.2, 8.1, 9.1 and 10.1. None is added until someone adds it with **Add starter controls**. There, for every
+  framework, a starter control whose requirements your own controls already cover no longer starts selected and says so.
 
 ## 0.3.0 (2026-12-24)
 
