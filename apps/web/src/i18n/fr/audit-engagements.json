@@ -1140,7 +1140,6 @@
   "controltitleControlControlId": "{{controlTitle}} (mesure de sécurité {{controlId}})",
   "controlControlId": "Mesure de sécurité {{controlId}}",
   "revisionControlRevision": "Révision {{controlRevision}}",
-  "scannerReportedVerdictCollectionCoverageAndFreshnessAtImport": "Le verdict du scanner, la couverture de la collecte et l’actualité des données à l’import restent distincts de l’état des mesures et de la décision de l’examinateur.",
   "prowlerResultID": "ID de résultat Prowler",
   "dispositionRecorded": "Décision enregistrée.",
   "thisEngagementRequiresARedactedCopyBeforeADisposition": "Cette mission nécessite une copie expurgée avant qu’une décision puisse être enregistrée.",

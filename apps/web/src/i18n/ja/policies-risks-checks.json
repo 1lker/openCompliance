@@ -1630,8 +1630,6 @@
     "scored": "{{label}}（{{score}}）",
     "noLikelihood": "発生可能性未評価",
     "noImpact": "影響未評価",
-    "levelLikelihood": "発生可能性：{{level}}",
-    "levelImpact": "影響：{{level}}",
     "likelihoodScore": "発生可能性 {{score}}",
     "impactScore": "影響 {{score}}",
     "controlsCount_one": "管理策{{value}}件",

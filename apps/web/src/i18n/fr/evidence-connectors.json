@@ -248,7 +248,6 @@
     "revisionFingerprint": "Empreinte de la révision",
     "revisionFingerprintLabel": "empreinte de la révision",
     "activeHolders": "Motifs de conservation en vigueur",
-    "moreEvidenceActions": "Autres actions sur les preuves",
     "couldNotSignOutTryAgain": "Impossible de se déconnecter. Réessayez.",
     "noneOfTheSelectedFieldsChangedThe": "Aucun champ sélectionné n’a modifié la copie de la vérification. Choisissez au moins un champ présent dans cette vérification.",
     "thisCheckRecordWasDeletedUnderRetention": "Cette vérification a été supprimée en application de la politique de conservation. Vous ne pouvez plus en créer de copie expurgée.",

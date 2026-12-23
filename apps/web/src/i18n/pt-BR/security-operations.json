@@ -62,7 +62,6 @@
     "failedCheckId": "verificação com falha",
     "observed": "Observada em",
     "scheduledRun": "Execução agendada",
-    "coverageWindow": "Período de cobertura",
     "laterProof": "Comprovante de sucesso posterior",
     "passingCheck": "Verificação bem-sucedida",
     "passingRun": "Execução agendada bem-sucedida",
@@ -174,7 +173,6 @@
     "assignedTo": "Atribuída a <owner/>",
     "window": "Período de <start/> a <end/>",
     "observedAt": "observada em <date/>",
-    "coverageDates": "<start/> a <end/>",
     "noPassingRun": "Ainda não houve execução bem-sucedida após <date/>.",
     "selfReported": "Autodeclaração pelo token de API <token/>",
     "right": {

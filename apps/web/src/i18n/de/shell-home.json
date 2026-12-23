@@ -475,8 +475,6 @@
     "openEvidence": "Nachweise öffnen",
     "frameworkCountsLoaded": "Anzahl der Regelwerke geladen",
     "frameworkCountsNotAvailable": "Anzahl der Regelwerke nicht verfügbar",
-    "checkCoverageAndRecentChecksFor": "Prüfabdeckung und letzte Prüfungen in diesem Arbeitsbereich.",
-    "whatNeedsAttentionProgramCoverageAnd": "Handlungsbedarf, Programmabdeckung und letzte Aktivitäten.",
     "preparation": "Vorbereitung",
     "auditPeriod": "Auditzeitraum",
     "auditorReview": "Überprüfung durch den Auditor",
@@ -1914,21 +1912,13 @@
     "not_applicable": "Nicht anwendbar"
   },
   "milestone": {
-    "asOfTitle": "{{title}} · Stand {{date}}",
     "asOf": "Stand {{date}}",
-    "startsTitle": "{{title}} · Zeitraum beginnt am {{date}}",
     "starts": "Zeitraum beginnt am {{date}}",
-    "endsTitle": "{{title}} · Zeitraum endet am {{date}}",
     "ends": "Zeitraum endet am {{date}}",
-    "accessStartsTitle": "{{title}} · Auditzugriff ab {{date}}",
     "accessStarts": "Auditzugriff ab {{date}}",
-    "accessEndsTitle": "{{title}} · Auditzugriff endet am {{date}}",
     "accessEnds": "Auditzugriff endet am {{date}}",
-    "next": "Nächster Auditmeilenstein: {{milestone}}.",
-    "workspace": "{{workspace}} · {{description}}",
     "phase": "Phase",
-    "phaseEnds": "{{phase}} endet am {{date}}",
-    "phaseEndsTitle": "{{title}} · {{phase}} endet am {{date}}"
+    "phaseEnds": "{{phase}} endet am {{date}}"
   },
   "roles": {
     "administrator": "Administrator",

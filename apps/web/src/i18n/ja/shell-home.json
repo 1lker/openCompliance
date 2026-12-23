@@ -475,8 +475,6 @@
     "openEvidence": "証拠を開く",
     "frameworkCountsLoaded": "フレームワークの件数を読み込みました",
     "frameworkCountsNotAvailable": "フレームワークの件数を取得できません",
-    "checkCoverageAndRecentChecksFor": "このワークスペースのチェックの網羅範囲と最近のチェックです。",
-    "whatNeedsAttentionProgramCoverageAnd": "要対応項目、プログラムの網羅範囲、最近のアクティビティです。",
     "preparation": "準備",
     "auditPeriod": "監査期間",
     "auditorReview": "監査人のレビュー",
@@ -1914,21 +1912,13 @@
     "not_applicable": "該当なし"
   },
   "milestone": {
-    "asOfTitle": "{{title}}（{{date}}時点）",
     "asOf": "{{date}}時点",
-    "startsTitle": "{{title}}の期間開始日：{{date}}",
     "starts": "期間開始日：{{date}}",
-    "endsTitle": "{{title}}の期間終了日：{{date}}",
     "ends": "期間終了日：{{date}}",
-    "accessStartsTitle": "{{title}}の監査アクセス開始日：{{date}}",
     "accessStarts": "監査アクセス開始日：{{date}}",
-    "accessEndsTitle": "{{title}}の監査アクセス終了日：{{date}}",
     "accessEnds": "監査アクセス終了日：{{date}}",
-    "next": "次の監査マイルストーン：{{milestone}}。",
-    "workspace": "{{workspace}} · {{description}}",
     "phase": "段階",
-    "phaseEnds": "{{phase}}の終了日 {{date}}",
-    "phaseEndsTitle": "{{title}}: {{phase}}の終了日 {{date}}"
+    "phaseEnds": "{{phase}}の終了日 {{date}}"
   },
   "roles": {
     "administrator": "管理者",

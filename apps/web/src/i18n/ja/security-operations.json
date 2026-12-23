@@ -62,7 +62,6 @@
     "failedCheckId": "不合格のチェック",
     "observed": "検出日時",
     "scheduledRun": "定期実行",
-    "coverageWindow": "対象期間",
     "laterProof": "その後の合格の裏付け",
     "passingCheck": "合格したチェック",
     "passingRun": "合格した定期実行",
@@ -174,7 +173,6 @@
     "assignedTo": "<owner/>に割り当て",
     "window": "期間 <start/>～<end/>",
     "observedAt": "確認日 <date/>",
-    "coverageDates": "<start/>～<end/>",
     "noPassingRun": "<date/>以降に合格した実行はまだありません。",
     "selfReported": "APIトークン <token/> 経由で自己申告",
     "right": {

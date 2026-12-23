@@ -1697,8 +1697,6 @@
     "scored": "{{label}} ({{score}})",
     "noLikelihood": "Probabilidad sin evaluar",
     "noImpact": "impacto sin evaluar",
-    "levelLikelihood": "Probabilidad: {{level}}",
-    "levelImpact": "Impacto: {{level}}",
     "likelihoodScore": "Probabilidad {{score}}",
     "impactScore": "Impacto {{score}}",
     "controlsCount_one": "{{value}} control",

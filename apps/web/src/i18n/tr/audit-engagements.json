@@ -1147,7 +1147,6 @@
   "controltitleControlControlId": "{{controlTitle}} (kontrol {{controlId}})",
   "controlControlId": "Kontrol {{controlId}}",
   "revisionControlRevision": "Revizyon {{controlRevision}}",
-  "scannerReportedVerdictCollectionCoverageAndFreshnessAtImport": "Tarayıcının bildirdiği sonuç, veri toplama kapsamı ve içe aktarma anındaki güncellik, kontrolün hazırlık durumundan ve denetçi kararından ayrı tutulur.",
   "prowlerResultID": "Prowler sonuç kimliği",
   "dispositionRecorded": "Karar kaydedildi.",
   "thisEngagementRequiresARedactedCopyBeforeADisposition": "Bu çalışmada karar kaydetmeden önce maskelenmiş kopya gerekir.",

@@ -1630,8 +1630,6 @@
     "scored": "{{label}} ({{score}})",
     "noLikelihood": "Likelihood not assessed",
     "noImpact": "impact not assessed",
-    "levelLikelihood": "{{level}} likelihood",
-    "levelImpact": "{{level}} impact",
     "likelihoodScore": "Likelihood {{score}}",
     "impactScore": "Impact {{score}}",
     "controlsCount_one": "{{value}} control",

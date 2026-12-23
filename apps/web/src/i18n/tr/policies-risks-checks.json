@@ -1630,8 +1630,6 @@
     "scored": "{{label}} ({{score}})",
     "noLikelihood": "Olasılık değerlendirilmedi",
     "noImpact": "etki değerlendirilmedi",
-    "levelLikelihood": "{{level}} olasılık",
-    "levelImpact": "{{level}} etki",
     "likelihoodScore": "Olasılık {{score}}",
     "impactScore": "Etki {{score}}",
     "controlsCount_one": "{{value}} kontrol",

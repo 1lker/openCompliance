@@ -62,7 +62,6 @@
     "failedCheckId": "comprobación fallida",
     "observed": "Observado",
     "scheduledRun": "Ejecución programada",
-    "coverageWindow": "Período de cobertura",
     "laterProof": "Prueba posterior satisfactoria",
     "passingCheck": "Comprobación satisfactoria",
     "passingRun": "Ejecución programada satisfactoria",
@@ -174,7 +173,6 @@
     "assignedTo": "Asignada a <owner/>",
     "window": "Período de <start/> a <end/>",
     "observedAt": "observado el <date/>",
-    "coverageDates": "de <start/> a <end/>",
     "noPassingRun": "Aún no hay ejecuciones satisfactorias posteriores al <date/>.",
     "selfReported": "Declaración propia mediante el token de API <token/>",
     "right": {

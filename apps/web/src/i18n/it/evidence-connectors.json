@@ -248,7 +248,6 @@
     "revisionFingerprint": "Impronta della revisione",
     "revisionFingerprintLabel": "impronta della revisione",
     "activeHolders": "Vincoli di conservazione attivi",
-    "moreEvidenceActions": "Altre azioni sulle evidenze",
     "couldNotSignOutTryAgain": "Impossibile disconnettersi. Riprovare.",
     "noneOfTheSelectedFieldsChangedThe": "Nessun campo selezionato ha modificato la copia della verifica. Scegliere almeno un campo presente nella verifica.",
     "thisCheckRecordWasDeletedUnderRetention": "Il record della verifica è stato eliminato in base alle regole di conservazione. Non è possibile oscurarlo.",

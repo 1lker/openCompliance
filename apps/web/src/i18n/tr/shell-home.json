@@ -475,8 +475,6 @@
     "openEvidence": "Kanıtları aç",
     "frameworkCountsLoaded": "Çerçeve sayıları yüklendi",
     "frameworkCountsNotAvailable": "Çerçeve sayıları kullanılamıyor",
-    "checkCoverageAndRecentChecksFor": "Bu çalışma alanındaki doğrulamaların kapsamı ve son doğrulamalar.",
-    "whatNeedsAttentionProgramCoverageAnd": "Öncelikli işler, program kapsamı ve son etkinlikler.",
     "preparation": "Hazırlık",
     "auditPeriod": "Dönem",
     "auditorReview": "İnceleme",
@@ -1914,21 +1912,13 @@
     "not_applicable": "Uygulanamaz"
   },
   "milestone": {
-    "asOfTitle": "{{title}} {{date}} itibarıyla",
     "asOf": "{{date}} itibarıyla",
-    "startsTitle": "{{title}} dönem başlangıcı {{date}}",
     "starts": "Dönem başlangıcı {{date}}",
-    "endsTitle": "{{title}} dönem sonu {{date}}",
     "ends": "Dönem sonu {{date}}",
-    "accessStartsTitle": "{{title}} denetim erişiminin başlangıcı {{date}}",
     "accessStarts": "Denetim erişiminin başlangıcı {{date}}",
-    "accessEndsTitle": "{{title}} denetim erişiminin sonu {{date}}",
     "accessEnds": "Denetim erişiminin sonu {{date}}",
-    "next": "Sonraki denetim aşaması: {{milestone}}.",
-    "workspace": "{{workspace}} · {{description}}",
     "phase": "Aşama",
-    "phaseEnds": "{{phase}} bitişi {{date}}",
-    "phaseEndsTitle": "{{title}}: {{phase}} bitişi {{date}}"
+    "phaseEnds": "{{phase}} bitişi {{date}}"
   },
   "roles": {
     "administrator": "Yönetici",

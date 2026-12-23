@@ -62,7 +62,6 @@
     "failedCheckId": "fehlgeschlagene Prüfung",
     "observed": "Beobachtet",
     "scheduledRun": "Geplanter Lauf",
-    "coverageWindow": "Abdeckungszeitraum",
     "laterProof": "Späterer Erfolgsbeleg",
     "passingCheck": "Bestandene Prüfung",
     "passingRun": "Bestandener geplanter Lauf",
@@ -174,7 +173,6 @@
     "assignedTo": "Zugewiesen an <owner/>",
     "window": "Zeitraum <start/> bis <end/>",
     "observedAt": "beobachtet am <date/>",
-    "coverageDates": "<start/> bis <end/>",
     "noPassingRun": "Noch kein bestandener Lauf nach dem <date/>.",
     "selfReported": "Selbstauskunft über das API-Token <token/>",
     "right": {

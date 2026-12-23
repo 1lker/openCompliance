@@ -1140,7 +1140,6 @@
   "controltitleControlControlId": "{{controlTitle}} (maatregel {{controlId}})",
   "controlControlId": "Maatregel {{controlId}}",
   "revisionControlRevision": "Versie {{controlRevision}}",
-  "scannerReportedVerdictCollectionCoverageAndFreshnessAtImport": "Het scanneroordeel, de verzameldekking en de actualiteit bij import staan los van de gereedheid van de maatregel en het oordeel van de beoordelaar.",
   "prowlerResultID": "Prowler-resultaat-ID",
   "dispositionRecorded": "Oordeel vastgelegd.",
   "thisEngagementRequiresARedactedCopyBeforeADisposition": "Voor deze opdracht is een afgeschermde kopie vereist voordat je een oordeel kunt vastleggen.",

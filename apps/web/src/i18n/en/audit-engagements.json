@@ -1147,7 +1147,6 @@
   "controltitleControlControlId": "{{controlTitle}} (control {{controlId}})",
   "controlControlId": "Control {{controlId}}",
   "revisionControlRevision": "Revision {{controlRevision}}",
-  "scannerReportedVerdictCollectionCoverageAndFreshnessAtImport": "Scanner reported verdict, collection coverage, and freshness at import remain separate from control readiness and reviewer disposition.",
   "prowlerResultID": "Prowler result ID",
   "dispositionRecorded": "Disposition recorded.",
   "thisEngagementRequiresARedactedCopyBeforeADisposition": "This engagement requires a redacted copy before a disposition can be recorded.",

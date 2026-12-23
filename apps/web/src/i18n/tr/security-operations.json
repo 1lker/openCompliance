@@ -62,7 +62,6 @@
     "failedCheckId": "başarısız doğrulama",
     "observed": "Gözlem zamanı",
     "scheduledRun": "Planlı çalıştırma",
-    "coverageWindow": "Kapsam aralığı",
     "laterProof": "Sonraki başarılı çalıştırmanın kanıtı",
     "passingCheck": "Başarılı doğrulama",
     "passingRun": "Başarılı planlı çalıştırma",
@@ -174,7 +173,6 @@
     "assignedTo": "Atanan kişi <owner/>",
     "window": "Zaman aralığı <start/> – <end/>",
     "observedAt": "gözlem zamanı <date/>",
-    "coverageDates": "<start/> – <end/>",
     "noPassingRun": "<date/> sonrasında henüz başarılı çalıştırma yok.",
     "selfReported": "<token/> API anahtarıyla beyan edildi",
     "right": {

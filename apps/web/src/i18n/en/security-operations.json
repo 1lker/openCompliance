@@ -62,7 +62,6 @@
     "failedCheckId": "failed check",
     "observed": "Observed",
     "scheduledRun": "Scheduled run",
-    "coverageWindow": "Coverage window",
     "laterProof": "Later passing proof",
     "passingCheck": "Passing check",
     "passingRun": "Passing scheduled run",
@@ -174,7 +173,6 @@
     "assignedTo": "Assigned to <owner/>",
     "window": "Window <start/> to <end/>",
     "observedAt": "observed <date/>",
-    "coverageDates": "<start/> to <end/>",
     "noPassingRun": "No passing run after <date/> yet.",
     "selfReported": "Self-reported through the API token <token/>",
     "right": {
