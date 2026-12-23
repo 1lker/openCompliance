@@ -7,6 +7,13 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- Two groups of tests can now read insufficient evidence where they passed or failed before. Stored results stay as
+  they were recorded.
+  - Device tests of Fleet, Kandji, Jamf Pro, JumpCloud, SentinelOne and Rippling, and the sensor coverage tests of
+    CrowdStrike, Microsoft Defender for Endpoint and Sophos Central, treat a last contact dated in the future as
+    unknown. Clocks may differ by two minutes.
+  - The JumpCloud and Render tests for leavers no longer count someone as removed while an account that is still in use
+    has no email address, because it could be theirs. Add the address, or close the account.
 - When a member account of an AWS Organization lists no IAM Identity Center instance in any Region, the three Identity
   Center tests can now read "Not applicable" for it instead of insufficient evidence. That needs another connected
   account of the same organization that read the organization's instance in full in the same run. It follows AWS's

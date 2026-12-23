@@ -77,7 +77,7 @@ Configure parameters for each Defender check on its **Settings** page under **Te
 
   | Setting | Parameter name | Meaning | Default |
   | --- | --- | --- | --- |
-  | Last-seen window | `maxDaysSinceLastSeen` (`max_days_since_last_seen`) | Longest whole days since a Defender machine's `lastSeen` report for it to count as reporting. | **7 days**, from Microsoft's [Check the device health at Microsoft Defender for Endpoint](https://learn.microsoft.com/en-us/defender-endpoint/check-sensor-status) documentation (devices that stop reporting for more than 7 days are marked inactive) |
+  | Last-seen window | `maxDaysSinceLastSeen` (`max_days_since_last_seen`) | Longest whole days since a Defender machine's `lastSeen` report for it to count as reporting. A timestamp in the future leaves the computer undecided. | **7 days**, from Microsoft's [Check the device health at Microsoft Defender for Endpoint](https://learn.microsoft.com/en-us/defender-endpoint/check-sensor-status) documentation (devices that stop reporting for more than 7 days are marked inactive) |
   | Excluded device names | `excludedDeviceNames` (`excluded_device_names`) | Device hostnames or serial numbers approved as out of scope or exempt. | None (unset until an operator sets it or confirms none) |
 
 - **`microsoft-defender-endpoint-alerts-triaged@1`:** `min_severity` (`high`, `medium`, or `low`), `high_triage_sla_hours`, `medium_triage_sla_hours`, `low_triage_sla_hours`, and optional `max_in_progress_hours` (all unset by default -> `insufficient_evidence`, because `ISM-1228` sets no universal numeric SLA).

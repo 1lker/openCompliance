@@ -58,7 +58,7 @@ pub const FILEVAULT_CATALOG: CatalogRule = CatalogRule {
         checks: "Reads managed device inventory from GET /api/v1/prism/device_information and FileVault encryption and escrow status from GET /api/v1/prism/filevault. Never calls recovery-key, bypass-code, or recovery-password endpoints.",
         passes_when: "At least one managed Mac is in scope, both Prism listings completed without pagination or permission gaps, every in-scope Mac has a non-empty serial number and a check-in within the operator's window, every in-scope Mac reports FileVault status = true without key_escrowed = false, and no FileVault device is missing from the managed device roster.",
         fails_when: "Any in-scope managed Mac with a recent check-in reports FileVault status = false, reports key_escrowed = false, or has no FileVault status report when the FileVault listing completed, or any FileVault Mac record is absent from a complete device_information roster.",
-        insufficient_when: "The API token file is unreadable, the token was refused (401), a read permission is missing (403), requests were rate-limited or a page failed, the check-in age window is unset, no managed Mac is in scope, a device omits mdm_enabled or device__family, or an in-scope Mac has a missing/stale check-in, missing serial number, or unknown FileVault status.",
+        insufficient_when: "The API token file is unreadable, the token was refused (401), a read permission is missing (403), requests were rate-limited or a page failed, the check-in age window is unset, no managed Mac is in scope, a device omits mdm_enabled or device__family, or an in-scope Mac has a missing/stale check-in or one dated in the future, missing serial number, or unknown FileVault status.",
         ..RuleVersion::BASE
     }],
 };
@@ -581,6 +581,14 @@ fn kandji_filevault_standing(
         );
     };
     // 5. CheckinStale
+    if effective_checkin(device)
+        .is_some_and(|contact| device_roster::is_future_contact(contact, inputs.observed_at))
+    {
+        return (
+            FileVaultStanding::CheckinStale,
+            device_roster::FUTURE_CONTACT_REASON.to_owned(),
+        );
+    }
     let recent = effective_checkin(device)
         .is_some_and(|checkin| inputs.observed_at - checkin <= Duration::days(i64::from(days)));
     if !recent {
@@ -1049,7 +1057,7 @@ struct FileVaultJudged {
     /// Rostered Macs with check-in timestamp that fail encryption/escrow/missing-report.
     failing_rostered: u32,
     newest_failing_checkin_at: Option<DateTime<Utc>>,
-    /// Rostered Macs that are undecided regardless of check-in window (no check-in timestamp,
+    /// Rostered Macs that are undecided regardless of check-in window (no check-in timestamp or one in the future,
     /// management/platform/state unknown, or missing serial on a non-failing Mac).
     undecided: u32,
 }
@@ -1083,7 +1091,9 @@ impl FileVaultJudged {
                 judged.undecided = judged.undecided.checked_add(1)?;
                 continue;
             }
-            let Some(checkin) = effective_checkin(device) else {
+            let Some(checkin) = effective_checkin(device)
+                .filter(|checkin| !device_roster::is_future_contact(*checkin, inputs.observed_at))
+            else {
                 judged.undecided = judged.undecided.checked_add(1)?;
                 continue;
             };
