@@ -174,6 +174,7 @@ const labels = new Map<string, () => string>([
   ["people_manager_changed", () => translate("events.people_manager_changed")],
   ["access_review_started", () => translate("events.access_review_started")],
   ["access_review_signed_off", () => translate("events.access_review_signed_off")],
+  ["access_review_signed_off_by_participant", () => translate("events.access_review_signed_off_by_participant")],
   ["access_review_repeat_started", () => translate("events.access_review_repeat_started")],
   ["access_review_repeat_stopped", () => translate("events.access_review_repeat_stopped")],
   ["scope_entry_added", () => translate("events.scope_entry_added")],
