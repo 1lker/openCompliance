@@ -305,6 +305,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - A restored copy waits for an administrator to confirm it before it approves Trust Center requests automatically or
   creates workspaces from confirmed company sign-ups. The newest sign-up of each address is kept until then; on a copy
   confirmed as a drill they expire. On a clone, invitations still to be sent again wait up to 24 hours.
+- Vulnerabilities, incidents and corrective actions show their severity as the same level chip as risks: bars for low,
+  medium and high, and a filled square for critical. Incidents keep their columns when a severity has a long name.
 
 ## 0.2.0 (2026-12-23)
 
