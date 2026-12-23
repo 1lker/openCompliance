@@ -145,7 +145,8 @@ export function DecideAccounts({ access, detail, emptyState, tabHref, decidedHer
   // The selection is kept through a search or a filter. An account someone else decided meanwhile drops out of it.
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set());
   const anchor = useRef<string | null>(null);
-  const joins = (account: AccessReviewAccount) => mayDecide(account)
+  // What a service account may do and who answers for it stand only in its own decision.
+  const joins = (account: AccessReviewAccount) => mayDecide(account) && !account.serviceAccount
     && !DECIDED_ALONE.includes(accountRisk(account, review).attention) && !mayReachFar(account, review.source);
   const selected = inTabs.to_decide.filter((account) => selectedIds.has(account.id) && joins(account));
   const joining = tab === "to_decide" ? groups.flatMap((group) => group.rows).filter(joins).map((account) => account.id) : [];
