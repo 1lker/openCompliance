@@ -5,7 +5,7 @@ import { PeekBand } from "../ui/overlay/ResultCard";
 import { WrittenText } from "../ui/WrittenText";
 import { gapSteps as steps } from "./gapSteps";
 import { CHANGE_APPROVAL_TEST } from "./constants";
-import { heldBackByUnsharedAccounts, isUnreadTarget } from "./display";
+import { heldBackByUnsharedAccounts, isUnreadTarget, isUnshared } from "./display";
 import type { TestCatalogEntry } from "./transport";
 
 function scheduledStep(reason: string | null) {
@@ -76,7 +76,9 @@ export function GapGuidance({ entry, showScope = false, stepsSaid = false }: {
   const actions = gapActions(entry, !showScope && entry.scopes.length > 1);
   const provider = providerDisplay[entry.provider].label;
   const permissions = actions.has(steps.missing_permission) ? entry.permissions : [];
-  const scope = entry.resourceScope.trim() || entry.current.checks.trim();
+  // Nothing was assessed in part where no run has read the target yet.
+  const isPartlyRead = entry.scopes.some((item) => item.result === "insufficient_evidence" && !isUnreadTarget(item) && !isUnshared(item));
+  const scope = isPartlyRead ? entry.resourceScope.trim() || entry.current.checks.trim() : "";
   return (
     <TightStack>
       {showScope && scope && <WrittenText>{t("tests.gapRead", { provider, scope })}</WrittenText>}

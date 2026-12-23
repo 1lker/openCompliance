@@ -60,7 +60,10 @@ export function ResultCard({ result, word, ran, lastComplete, sentence, items, r
             )}
             {lastComplete && (
               <span className="oc-result-complete">
-                <Trans ns="security-operations" i18nKey="tests.ran" components={{ date: <DateText value={lastComplete} withTime /> }} />
+                {ran
+                  ? <Trans ns="security-operations" i18nKey="tests.ran" components={{ date: <DateText value={lastComplete} withTime /> }} />
+                  // No run stands behind the result shown: it no longer counts, or a target not read yet decides it.
+                  : <>{t("tests.lastCompleteRun")} · <DateText value={lastComplete} withTime /></>}
               </span>
             )}
           </div>
