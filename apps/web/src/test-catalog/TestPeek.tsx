@@ -1,4 +1,5 @@
 import { formatInlineCount } from "../i18n/securityOperations";
+import { testTitle } from "../i18n/testTitles";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
@@ -95,7 +96,7 @@ export default function TestPeek({
   if (detail.status === "unavailable") {
     return (
       <PeekPanel
-        title={entry.title}
+        title={testTitle(entry.title)}
         mark={{ kind: "connector", id: entry.provider }}
         size="wide"
         isOpen
@@ -140,7 +141,7 @@ export default function TestPeek({
   }
   return (
     <PeekPanel
-      title={test.title}
+      title={testTitle(test.title)}
       mark={{ kind: "connector", id: test.provider }}
       subtitle={t("tests.providerVersion", { provider: provider.label, version: versionLabel(test.version) })}
       status={disabled ? (

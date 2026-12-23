@@ -4,6 +4,7 @@ import { requestControlPayload } from "../controls/transport";
 import { sessionScopeKey } from "../data/queryClient";
 import { isRecord } from "../shared/decoders";
 import { withRequestTimeout } from "../shared/timeouts";
+import { refusalReasonText } from "./serverText";
 import { setConnected, type ConnectorProvider } from "./transport";
 
 /** Where a connection setting's value comes from. */
@@ -103,7 +104,7 @@ export async function settingsAfterReload(access: WorkspaceAccess, provider: Con
 
 /** A refusal names settings by their server names; the form shows each by its label. */
 export function refusalText(refusal: string, fields: readonly ConnectorSettingField[]): string {
-  return fields.reduce((text, field) => text.split(field.key).join(`"${field.label}"`), refusal);
+  return refusalReasonText(fields.reduce((text, field) => text.split(field.key).join(`"${field.label}"`), refusal));
 }
 
 /** One field of a save: a new value, or null to forget the saved one. */

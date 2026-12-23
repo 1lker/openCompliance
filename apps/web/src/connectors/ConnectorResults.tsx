@@ -4,6 +4,7 @@ import { evidenceHref } from "../overview-workflow/workflowState";
 import { enteredSettingsText, reasonText, testHref } from "../test-catalog/display";
 import type { CoverageReason } from "../test-catalog/transport";
 import { translate } from "../i18n/securityOperations";
+import { testTitle } from "../i18n/testTitles";
 import { gapStep } from "../test-catalog/gapSteps";
 import { formatCount, formatDate } from "../ui/format";
 import { DecisionGroup } from "../ui/layout/DecisionRows";
@@ -218,7 +219,7 @@ function useTestRow({ rows, reasonOf, settingsNamed, isReasonNamed, withTime }: 
         key={item.id ?? item.ruleId}
         // A result that counts nowhere is said in words and asks for nothing.
         tone={item.isUncounted ? "idle" : RESULT_TONES[item.result ?? "not_run"]}
-        title={item.title}
+        title={testTitle(item.title)}
         href={item.openRecords ? undefined : testHref(item.ruleId)}
         onOpen={item.openRecords}
         menu={item.menu}

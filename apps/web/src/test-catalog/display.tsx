@@ -164,10 +164,10 @@ export function scopeReason(scope: TestScopeState, ruleId?: string) {
 
 /** The target ID the API gives the one row that stands for AWS accounts an auditor is not shown. */
 const UNSHARED_ACCOUNTS = "not-shared";
-/** The same for selected repositories that no run has read. */
+/** The same for repositories, subscriptions and projects that no run has read. */
 const UNSHARED_RESOURCES = "not-shared-resources";
 
-/** Whether the row stands for accounts or repositories an auditor is not shown, without naming them. */
+/** Whether the row stands for accounts, repositories, subscriptions or projects an auditor is not shown, without naming them. */
 export const isUnshared = (scope: TestScopeState) => scope.targetId === UNSHARED_ACCOUNTS || scope.targetId === UNSHARED_RESOURCES;
 
 /** What such a row stands for. */
