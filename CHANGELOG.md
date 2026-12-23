@@ -25,6 +25,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   in that of the members who can assign them, and such assets count as assets without an owner. A corrective
   action leaves its owner's queue once they report it completed, because only someone else may verify it.
 - A message on an audit request that is sent twice, for example after a lost connection, is stored once.
+  The same goes for an audit request itself when the same person sends it again within two minutes.
+- Trouble in one workspace no longer keeps a server's other workspaces waiting for policy rounds,
+  overdue access review notices or notices about expiring Trust Center proof.
+- The exported document of an ISMS register says when a later approval replaced the one it shows, or when
+  the records changed since.
 - PDFs print Japanese, Chinese, Korean, Arabic, Hebrew, Thai, Hindi, Armenian and Georgian, in names too: policies,
   signature documents and their certificates, ISMS registers, SOC 2 documents, and the record of accepted Trust Center
   terms, which also prints Greek, Cyrillic and every Turkish letter now. The app names the characters a PDF still
@@ -388,6 +393,22 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - The owner of an incident follow-up or of a treatment plan action now has it in My work and can complete it there,
   whatever their presets. They read only that action, not the incident or the risk register. The owner of a treatment
   plan action also gets a notice, and completing a follow-up is recorded on the incident's timeline.
+- Connector pages name what failed and say why. Cloudflare and Okta tests name failing members, zones and
+  administrators by email or domain instead of their provider ID, and an Okta administrator the last run could not
+  read keeps the login an earlier run saw, or shows its Okta ID. The Cloudflare zone tests say why an account without
+  active zones gives no result. A pull request number GitHub does not know is reported as not found. A test setting that
+  cannot be saved says which values it takes, and an empty list can be confirmed in its dialog. An Okta address
+  copied from the Admin Console is saved without its "-admin" part, the form that replaces a key says how to change
+  the account, and turning a connector back on waits until its connection is loaded.
+- Deactivating a member names what else they still own and a handover does not move: vendors, processing activities,
+  data subject requests, incidents, vulnerabilities, risk treatment actions, audit requests, tasks and assets.
+- Evidence requests say where the last submission stands: waiting for review, returned for changes, accepted, rejected
+  or followed up. A check linked to a control names the later result of the same test on the same target when it reads
+  differently; the link keeps the result it was made with. The list to link a check from has a search and names later
+  results too. The Prowler page says before an import when the server has no private evidence storage.
+- An AI assistant whose connection was refreshed but which did not get the answer can ask again within a minute and gets
+  the same tokens. A refresh token that was used longer ago now ends its connection, and the member connects the
+  assistant again.
 
 ## 0.2.0 (2026-12-23)
 

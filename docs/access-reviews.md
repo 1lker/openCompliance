@@ -1,8 +1,8 @@
-# People and access reviews
+# Access reviews
 
 ## Choose the account source
 
-Start in **People** to check who works on the team. For an access decision, compare that roster with the accounts on the system itself. A former employee can disappear from the roster while their account remains active.
+Start in [**People**](people.md) to check who works on the team. For an access decision, compare that roster with the accounts on the system itself. A former employee can disappear from the roster while their account remains active.
 
 In **Program → Access reviews**, choose **Start review**. Name the review and choose the **Account source**.
 

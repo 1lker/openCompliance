@@ -1,6 +1,6 @@
-# Platform migrations
+# Import data
 
-Operators migrate controls, evidence documents, plain-text policies, and framework mappings from another compliance platform under **Migrations**. Every migration starts with a dry-run preview that changes no workspace records, runs idempotently on confirmation, and records a persisted post-import report linking every migrated record to its source ID and explaining every unresolved item.
+Operators migrate controls, evidence documents, plain-text policies, and framework mappings from another compliance platform under **Settings → Import**. Every migration starts with a dry-run preview that changes no workspace records, runs idempotently on confirmation, and records a persisted post-import report linking every migrated record to its source ID and explaining every unresolved item.
 
 ## Supported platforms
 
@@ -37,9 +37,21 @@ The HTTPS ingress (`deploy/nginx/open-compliance.conf.template`) limits individu
 
 Decompression remains bounded against gzip bombs: single-request archives obey the 16 MiB tar stream cap (`MAX_ARCHIVE_TAR_BYTES`, matching `portable_bundle::MAX_ARCHIVE_BYTES`). Staged chunked uploads have no total decompression cap or compression-ratio ceiling and are bounded per entry by the existing limits: metadata payloads (`backup.json.gz`, `backup-manifest.jsonl`, `drata-snapshot.json`) are capped at 8 MiB each (`MAX_BACKUP_JSON_BYTES` and `MAX_MANIFEST_BYTES`), evidence entries up to 8 MiB (`evidence_store::MAX_OBJECT_BYTES`) are buffered, oversized individual evidence entries above 8 MiB are drained without buffering up to the per-entry `MAX_ARCHIVE_TAR_BYTES` (16 MiB) guard, and any entry or trailing stream exceeding its bound returns `413 archive_too_large`.
 
+## Add records from a CSV file
+
+A list you keep in a spreadsheet does not need a migration. **Risks**, **Vendors**, **Assets** (under **Connectors**) and **People** each have **Import from CSV** in the page's menu.
+
+1. Choose **Download template** and fill it in, or use your own file with the same column names. A file holds up to 1,000 rows. Save it as "CSV UTF-8".
+2. Choose **Check file**. The review names each problem by its line and shows which records are already there. Nothing is saved yet.
+3. Add the new rows. Rows to correct are left out. Correct them in the file and import it again: rows added before are not added twice.
+
+An import only adds records and never changes one that exists. Records are matched by name, and people by work email. Imported vendors start as **Proposed** and still need approval. Importing people is offered on a computer or tablet, not on a phone.
+
+Controls have an import of their own under [starter controls](self-hosting.md#starter-controls), and [vulnerabilities](vulnerabilities.md#bring-findings-in) and [changes](changes.md#bring-changes-in-from-another-tool) on their pages.
+
 ## Fetching a read-only Drata API v2 snapshot
 
-Drata does not offer a single bulk UI export with stable internal IDs, control-policy links, and backdated `filedAt` timestamps. Open Compliance includes a read-only CLI helper that reads a Drata workspace through the documented Drata Public API v2 `GET` endpoints (never mutating Drata state) and packages a self-contained `.tar.gz` snapshot bundle ready for upload under **Migrations**:
+Drata does not offer a single bulk UI export with stable internal IDs, control-policy links, and backdated `filedAt` timestamps. Open Compliance includes a read-only CLI helper that reads a Drata workspace through the documented Drata Public API v2 `GET` endpoints (never mutating Drata state) and packages a self-contained `.tar.gz` snapshot bundle ready for upload under **Settings → Import**:
 
 ```sh
 export DRATA_API_TOKEN="<read-only Drata API key or OAuth2 access token>"
