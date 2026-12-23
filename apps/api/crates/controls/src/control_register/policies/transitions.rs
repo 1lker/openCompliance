@@ -111,6 +111,10 @@ pub struct ReviewPolicy {
     /// Approve your own revision without an independent approver. The revision keeps this mark.
     #[serde(default)]
     single_operator: bool,
+    /// The revision's `draftEdits` as the reviewer read it. Required once the text was saved in place, because
+    /// the revision number alone no longer names the text that was read.
+    #[serde(default)]
+    expected_draft_edits: Option<i32>,
     /// UTC date from which an approved revision is in force; today or later.
     #[serde(default)]
     effective_from: Option<NaiveDate>,
@@ -399,6 +403,15 @@ pub async fn review(
         let current = revision(&mut tx, &member, id, number).await?;
         if current.review.is_some() {
             return Err(errors::conflict(ErrorCode::RevisionAlreadyReviewed));
+        }
+        match input.expected_draft_edits {
+            Some(read) if read != current.draft_edits => {
+                return Err(errors::conflict(ErrorCode::RevisionChanged));
+            }
+            None if current.draft_edits > 0 => {
+                return Err(errors::invalid_code(ErrorCode::ExpectedDraftEditsRequired));
+            }
+            _ => {}
         }
         if input.decision == PolicyReviewDecision::Approved {
             refuse_placeholders(&current.title, &current.content)?;

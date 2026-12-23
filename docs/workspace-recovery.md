@@ -20,9 +20,20 @@ PostgreSQL requires `pg_dump` to be the same or a newer major version than the s
 
 Run the helper on the deployment host with Python 3 and the same project, Compose files, and environment used to start the deployment. PostgreSQL takes a consistent snapshot while the app continues running. [PostgreSQL backup documentation](https://www.postgresql.org/docs/current/app-pgdump.html)
 
+The examples name the Compose project and files. Replace them with your own: `docker compose ls` prints the
+project (without `-p` it is the checkout's folder name in lower case) and the files it was started with. Name
+every overlay the deployment uses, such as `compose.image.yaml`, `compose.evidence-store.yaml` and
+`compose.encryption-secret.yaml`; the helper refuses a backup that leaves out the evidence volume.
+
 ### Bundled Compose PostgreSQL
 
-Pass the deployment's `OPEN_COMPLIANCE_POSTGRES_PASSWORD` (via `.env` or the shell environment):
+On a server set up with `scripts/setup.sh`, the settings are in `.env` and no options are needed:
+
+```sh
+scripts/workspace-recovery.sh backup /secure/backups/open-compliance/2026-12-07
+```
+
+Otherwise pass the deployment's `OPEN_COMPLIANCE_POSTGRES_PASSWORD` (via `.env` or the shell environment) and its files:
 
 ```sh
 scripts/workspace-recovery.sh backup /secure/backups/open-compliance/2026-12-07 \
@@ -79,7 +90,7 @@ own project, Compose files and database password, runs `verify-recovery`, and re
 when the encryption secret does not open what the backup holds sealed. The rest of this section is
 for an install you run with Compose yourself.
 
-Use a separate Compose project and a new empty database (and new evidence volume if split). Keep the restored service on loopback while checking it. Stop `app` before restoring.
+Use a separate Compose project and a new empty database (and new evidence volume if split). Copy the original server's encryption secret to it as well, or saved credentials and signing keys cannot be opened. Keep the restored service on loopback while checking it. Stop `app` before restoring.
 
 ```sh
 # Bundled Compose PostgreSQL (set OPEN_COMPLIANCE_POSTGRES_PASSWORD in .env or the environment)
@@ -120,15 +131,17 @@ Migrations only go forward. Before an update applies new migrations, the app cop
 To go back to the version you had, stop automatic updates first, so the newer version is not started again, then stop the app, swap the databases and start the previous image. With the bundled database:
 
 ```sh
-docker compose -f compose.yaml -f compose.image.yaml -f deploy/compose/auto-update.yaml stop watchtower app
-# without automatic updates: docker compose -f compose.yaml -f compose.image.yaml stop app
+docker compose stop watchtower app
+# without automatic updates: docker compose stop app
 docker compose exec -T db psql -U portable -d postgres \
   -c 'ALTER DATABASE portable RENAME TO portable_after_update' \
   -c 'ALTER DATABASE portable_before_576 RENAME TO portable' \
   -c 'COMMENT ON DATABASE portable IS NULL' \
   -c 'GRANT CONNECT, TEMPORARY ON DATABASE portable TO PUBLIC'
-OPEN_COMPLIANCE_VERSION=0.1.5 docker compose -f compose.yaml -f compose.image.yaml up -d app
+OPEN_COMPLIANCE_VERSION=0.1.5 docker compose up -d app
 ```
+
+These commands read the Compose files from `.env`. If yours has no `COMPOSE_FILE` line, add `-f` for each file the server uses, such as `docker compose -f compose.yaml -f compose.image.yaml stop app`.
 
 Pin `OPEN_COMPLIANCE_VERSION` to the release you went back to until the problem is fixed. On your own PostgreSQL server, apply database-level grants and settings again to the renamed database. Records written after the update are only in `portable_after_update`. Drop it with `DROP DATABASE portable_after_update` once you no longer need it.
 
@@ -167,13 +180,15 @@ host; they give the other members a new link under **Settings > Members**. The s
 offered, because an administrator exists.
 
 ```sh
-docker compose -p open-compliance-recovered -f compose.yaml exec -T app \
-  open-compliance-api issue-access default MEMBER_ID operator
+docker compose -p open-compliance-recovered -f compose.yaml exec -T app open-compliance-api sign-in-code
 ```
 
-Name a member who is an operator already. The command refuses a member with another role, and a
-member ID it does not know becomes a new operator. On an installed server, `sudo opencompliance sign-in-code` finds the administrator and prints
-the code.
+It finds the administrator. When there are several it lists them, and you add the workspace and member ID
+of one. It never makes a new member. On an installed server, `sudo opencompliance sign-in-code` does the same.
+
+The same command on your running server lets an administrator back in who has lost their password or
+authenticator. For ten minutes after signing in with the code, **Settings**, **Account**, **Password**
+offers **Set a new password** in its menu.
 
 ## Confirm instance identity (`production` vs `drill`)
 

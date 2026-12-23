@@ -48,6 +48,7 @@
     "asked": "Demande",
     "approve": "Approuver",
     "approveFor": "Approuver la demande de {{name}}",
+    "withdrawn": "Tous les documents demandés ont été retirés. Cette demande peut seulement être refusée.",
     "more": "Autres actions pour {{name}}",
     "decline": "Refuser",
     "actions": "Actions pour {{name}}",
@@ -302,7 +303,13 @@
     "replace": "Importez une nouvelle version du document dans Preuves pour remplacer la copie publiée au même emplacement.",
     "openEvidence": "Ouvrir dans Preuves",
     "renamed": "« {{documentTitle}} » (version {{version}}, {{fileName}}) est classé {{classificationLabel}} et sera publié sous le titre « {{publicTitle}} ». Toute personne disposant du lien du Trust Center pourra le télécharger. Vous pourrez le retirer ultérieurement.",
-    "disclosure": "« {{documentTitle}} » (version {{version}}, {{fileName}}) est classé {{classificationLabel}}. Toute personne disposant du lien du Trust Center pourra le télécharger. Vous pourrez le retirer ultérieurement."
+    "disclosure": "« {{documentTitle}} » (version {{version}}, {{fileName}}) est classé {{classificationLabel}}. Toute personne disposant du lien du Trust Center pourra le télécharger. Vous pourrez le retirer ultérieurement.",
+    "onRequest": {
+      "confirm": "Publier sur demande ce document classé {{classification}} ?",
+      "action": "Publier sur demande",
+      "renamed": "« {{documentTitle}} » (version {{version}}, {{fileName}}) est classé {{classificationLabel}} et sera publié sous le titre « {{publicTitle}} ». Le Trust Center l’affiche, et seules les personnes dont la demande est approuvée pourront le télécharger. Vous pourrez le retirer ultérieurement.",
+      "disclosure": "« {{documentTitle}} » (version {{version}}, {{fileName}}) est classé {{classificationLabel}}. Le Trust Center l’affiche, et seules les personnes dont la demande est approuvée pourront le télécharger. Vous pourrez le retirer ultérieurement."
+    }
   },
   "filter": {
     "all": "Tous",
@@ -445,6 +452,7 @@
     "updates": "Actualités"
   },
   "failure": {
+    "changedSince": "Ce document a changé après son ouverture. Rien n’a été enregistré. Vérifiez-le, puis réessayez.",
     "decided": "Une décision a déjà été prise. La liste à jour est affichée.",
     "ended": "Cet accès a pris fin. Approuvez une nouvelle demande.",
     "changed": "Cette demande a changé. La liste à jour est affichée.",

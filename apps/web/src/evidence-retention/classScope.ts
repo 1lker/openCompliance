@@ -3,12 +3,12 @@ import { meets, sectionRequirements, viewRequirements } from "../workspace-sessi
 import type { EvidenceRetentionClass } from "./types";
 
 /**
- * Capability requirement for reading each retention evidence class, matching the API's
- * `Member::reads_*` helpers (`apps/api/crates/core/src/access.rs`).
+ * Capability requirement for reading every record of each retention evidence class, matching the API's
+ * `require_class_read_access` (`apps/api/crates/audit/src/evidence_retention.rs`).
  */
 export const EVIDENCE_CLASS_READ_REQUIRES: Record<EvidenceRetentionClass, string> = {
   connector_receipts: "program_management:workspace | contribution:own_controls",
-  uploaded_documents: sectionRequirements.evidenceDocuments.requires,
+  uploaded_documents: `${sectionRequirements.evidenceDocuments.requires} & program_management:workspace`,
   people_records: viewRequirements.members!.requires,
   activity_log: viewRequirements.activity!.requires,
 };

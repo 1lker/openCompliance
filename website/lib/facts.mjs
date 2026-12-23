@@ -18,8 +18,7 @@ export const facts = {
   connectors: 57,
   starterControls: json("apps/api/starter-controls/library.json").entries.length,
   policyTemplates: json("apps/api/policy-templates/policy-templates.json").templates.length,
-  // Seeded by migration 0241_starter_risks.sql.
-  starterRisks: 58,
+  starterRisks: json("apps/api/starter-risks/library.json").entries.length,
 };
 
 // The frameworks a sentence names before "and N more".

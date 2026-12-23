@@ -48,6 +48,7 @@
     "asked": "Solicitado",
     "approve": "Aprobar",
     "approveFor": "Aprobar solicitud de {{name}}",
+    "withdrawn": "Se retiraron todos los documentos solicitados, por lo que esta solicitud solo se puede denegar.",
     "more": "Más acciones para {{name}}",
     "decline": "Denegar",
     "actions": "Acciones para {{name}}",
@@ -302,7 +303,13 @@
     "replace": "Suba una nueva versión de este documento en Evidencia para sustituir la copia publicada.",
     "openEvidence": "Abrir en Evidencia",
     "renamed": "«{{documentTitle}}» (versión {{version}}, {{fileName}}) tiene la clasificación {{classificationLabel}} y se publicará como «{{publicTitle}}». Cualquiera con el enlace al Centro de confianza podrá descargarlo. Podrá retirarlo más adelante.",
-    "disclosure": "«{{documentTitle}}» (versión {{version}}, {{fileName}}) tiene la clasificación {{classificationLabel}}. Cualquiera con el enlace al Centro de confianza podrá descargarlo. Podrá retirarlo más adelante."
+    "disclosure": "«{{documentTitle}}» (versión {{version}}, {{fileName}}) tiene la clasificación {{classificationLabel}}. Cualquiera con el enlace al Centro de confianza podrá descargarlo. Podrá retirarlo más adelante.",
+    "onRequest": {
+      "confirm": "¿Publicar previa solicitud el documento de clasificación {{classification}}?",
+      "action": "Publicar previa solicitud",
+      "renamed": "«{{documentTitle}}» (versión {{version}}, {{fileName}}) tiene la clasificación {{classificationLabel}} y se publicará como «{{publicTitle}}». Aparecerá en el Centro de confianza y solo podrán descargarlo las personas cuya solicitud se apruebe. Podrá retirarlo más adelante.",
+      "disclosure": "«{{documentTitle}}» (versión {{version}}, {{fileName}}) tiene la clasificación {{classificationLabel}}. Aparecerá en el Centro de confianza y solo podrán descargarlo las personas cuya solicitud se apruebe. Podrá retirarlo más adelante."
+    }
   },
   "filter": {
     "all": "Todos",
@@ -445,6 +452,7 @@
     "updates": "Novedades"
   },
   "failure": {
+    "changedSince": "Este documento cambió después de abrirlo. No se guardó nada. Revíselo e inténtelo de nuevo.",
     "decided": "Ya se ha decidido sobre esta solicitud. Se muestra la lista actual.",
     "ended": "Este acceso ha finalizado. Apruebe una nueva solicitud.",
     "changed": "Esta solicitud ha cambiado. Se muestra la lista actual.",

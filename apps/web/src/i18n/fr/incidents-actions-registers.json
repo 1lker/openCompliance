@@ -1269,7 +1269,6 @@
   "edited": "Édité · {{value}}",
   "registerApproved": "Registre approuvé",
   "youMadeTheLatestEditToA": "Vous avez effectué la dernière modification d’une fiche de ce registre. Demandez à un autre approbateur d’approuver le registre ou confirmez ci-dessous une approbation par un opérateur unique.",
-  "theRegisterChangedSinceYouOpenedThis": "Le registre a changé depuis son ouverture. Vérifiez les modifications et approuvez à nouveau.",
   "addARecordBeforeApprovingTheRegister": "Ajoutez une fiche avant d’approuver le registre.",
   "couldNotApproveTheRegisterTryAgain": "Impossible d’approuver le registre. Réessayez.",
   "recordCount_one": "{{recordCount}} fiche",

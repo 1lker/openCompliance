@@ -5,6 +5,7 @@
 /apps/web/test-results/
 /apps/web/playwright-report/
 .env
+/secrets/
 .DS_Store
 /open-compliance/
 /apps/web/open-compliance/

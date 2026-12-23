@@ -58,7 +58,9 @@ pub(crate) fn require_class_read_access(
 ) -> Result<(), crate::AppError> {
     let allowed = match evidence_class {
         EvidenceRetentionClass::ConnectorReceipts => member.reads_workspace_checks(),
-        EvidenceRetentionClass::UploadedDocuments => member.reads_uploaded_documents(),
+        EvidenceRetentionClass::UploadedDocuments => {
+            member.reads_uploaded_documents() && member.reads_access_reviews()
+        }
         EvidenceRetentionClass::PeopleRecords => member.reads_people_records(),
         EvidenceRetentionClass::ActivityLog => member.reads_activity_log(),
     };

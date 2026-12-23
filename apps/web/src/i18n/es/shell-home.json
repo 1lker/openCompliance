@@ -23,7 +23,8 @@
     "savedValue": "Valor guardado",
     "yourValue": "Su valor",
     "inField": "Su elección en el campo de abajo",
-    "lastChangedBy": "Último cambio de"
+    "lastChangedBy": "Último cambio de",
+    "decideAgain": "Esto cambió después de que lo abriera. No se registró nada. Cierre esta ventana para leer la versión más reciente y decida de nuevo."
   },
   "nav": {
     "operator": "Operador",

@@ -47,6 +47,7 @@
     "asked": "Angefragt",
     "approve": "Genehmigen",
     "approveFor": "Anfrage von {{name}} genehmigen",
+    "withdrawn": "Alle angefragten Dokumente wurden zurückgezogen. Die Anfrage kann nur noch abgelehnt werden.",
     "more": "Weitere Aktionen für {{name}}",
     "decline": "Ablehnen",
     "actions": "Aktionen für {{name}}",
@@ -299,7 +300,13 @@
     "replace": "Laden Sie unter „Nachweise“ eine neue Version dieses Dokuments hoch, um die veröffentlichte Kopie direkt zu ersetzen.",
     "openEvidence": "Unter „Nachweise“ öffnen",
     "renamed": "„{{documentTitle}}“ (Version {{version}}, {{fileName}}) ist als „{{classificationLabel}}“ eingestuft und wird als „{{publicTitle}}“ veröffentlicht. Alle mit dem Link zum Trust Center können das Dokument herunterladen. Sie können es später zurückziehen.",
-    "disclosure": "„{{documentTitle}}“ (Version {{version}}, {{fileName}}) ist als „{{classificationLabel}}“ eingestuft. Alle mit dem Link zum Trust Center können das Dokument herunterladen. Sie können es später zurückziehen."
+    "disclosure": "„{{documentTitle}}“ (Version {{version}}, {{fileName}}) ist als „{{classificationLabel}}“ eingestuft. Alle mit dem Link zum Trust Center können das Dokument herunterladen. Sie können es später zurückziehen.",
+    "onRequest": {
+      "confirm": "Dokument ({{classification}}) auf Anfrage veröffentlichen?",
+      "action": "Auf Anfrage veröffentlichen",
+      "renamed": "„{{documentTitle}}“ (Version {{version}}, {{fileName}}) ist als „{{classificationLabel}}“ eingestuft und wird als „{{publicTitle}}“ veröffentlicht. Das Trust Center führt es auf, und nur Personen mit genehmigter Anfrage können es herunterladen. Sie können es später zurückziehen.",
+      "disclosure": "„{{documentTitle}}“ (Version {{version}}, {{fileName}}) ist als „{{classificationLabel}}“ eingestuft. Das Trust Center führt es auf, und nur Personen mit genehmigter Anfrage können es herunterladen. Sie können es später zurückziehen."
+    }
   },
   "filter": {
     "all": "Alle",
@@ -438,6 +445,7 @@
     "updates": "Mitteilungen"
   },
   "failure": {
+    "changedSince": "Dieses Dokument wurde geändert, nachdem Sie es geöffnet haben. Es wurde nichts gespeichert. Prüfen Sie es und versuchen Sie es erneut.",
     "decided": "Über diese Anfrage wurde bereits entschieden. Die aktuelle Liste wird angezeigt.",
     "ended": "Dieser Zugriff ist abgelaufen. Genehmigen Sie eine neue Anfrage.",
     "changed": "Diese Anfrage hat sich geändert. Die aktuelle Liste wird angezeigt.",

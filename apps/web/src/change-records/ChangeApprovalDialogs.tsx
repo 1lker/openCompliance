@@ -36,6 +36,7 @@ import {
 } from "./transport";
 import type {
   ChangeActionDialogProps,
+  ChangeDecisionDialogProps,
   CloseChangeDialogProps,
   EmergencyWindowSettingDialogProps,
 } from "./types";
@@ -73,6 +74,10 @@ function handleActionFailure(
 
 type ActiveChangeActionDialogProps = Omit<ChangeActionDialogProps, "isOpen" | "record"> & {
   record: NonNullable<ChangeActionDialogProps["record"]>;
+};
+
+type ActiveChangeDecisionDialogProps = Omit<ChangeDecisionDialogProps, "isOpen" | "record"> & {
+  record: NonNullable<ChangeDecisionDialogProps["record"]>;
 };
 
 type ActiveCloseChangeDialogProps = Omit<CloseChangeDialogProps, "isOpen" | "record"> & {
@@ -351,16 +356,18 @@ export function ApproveChangeDialog({
   isOpen,
   access,
   record,
+  onStale,
   onClose,
   onSaved,
   onAccessChange,
-}: ChangeActionDialogProps) {
+}: ChangeDecisionDialogProps) {
   return (
     <OverlayPresence value={isOpen && record ? record : null}>
       {(activeRecord) => (
         <ApproveChangeDialogContent
           access={access}
           record={activeRecord}
+          onStale={onStale}
           onClose={onClose}
           onSaved={onSaved}
           onAccessChange={onAccessChange}
@@ -372,12 +379,16 @@ export function ApproveChangeDialog({
 
 function ApproveChangeDialogContent({
   access,
-  record,
+  record: current,
+  onStale,
   onClose,
   onSaved,
   onAccessChange,
-}: ActiveChangeActionDialogProps) {
+}: ActiveChangeDecisionDialogProps) {
   const { t } = useTranslation("security-operations");
+  // The page reads the record again while the dialog is open; the decision stays on the version it was opened with.
+  const [record] = useState(current);
+  const [stale, setStale] = useState(false);
   const [note, setNote] = useState("");
   const [noteError, setNoteError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -407,7 +418,7 @@ function ApproveChangeDialogContent({
   const isSelfApproval = isOwnRequest(access, record);
 
   async function submit() {
-    if (busy || isSelfApproval) return;
+    if (busy || stale || isSelfApproval) return;
     const validation = noteValidationError(note);
     if (validation) {
       setNoteError(validation);
@@ -423,7 +434,7 @@ function ApproveChangeDialogContent({
     try {
       const updated = await approveChangeRecord(
         access,
-        record.id,
+        record,
         requestIdRef.current,
         note.trim() || null,
         controller.signal,
@@ -438,6 +449,11 @@ function ApproveChangeDialogContent({
       );
     } catch (failure) {
       if (controller.signal.aborted) return;
+      if (failure instanceof ChangeApiError && failure.code === "revision_changed") {
+        setStale(true);
+        onStale(record.id);
+        return;
+      }
       if (failure instanceof ChangeApiError && failure.code === "request_id_reused") {
         requestIdRef.current = createRequestId();
       }
@@ -467,9 +483,9 @@ function ApproveChangeDialogContent({
       onSubmit={() => void submit()}
       submitLabel={isEmergencyPostHoc ? t("changes.approveEmergency") : t("changes.approve")}
       isSubmitting={busy}
-      isSubmitDisabled={isSelfApproval}
+      isSubmitDisabled={isSelfApproval || stale}
       disabledReason={isSelfApproval ? t("changes.askAnotherOperator") : undefined}
-      error={error ? t(error) : undefined}
+      error={stale ? t("shell-home:savedChanges.decideAgain") : error ? t(error) : undefined}
       formRef={formRef}
       useFormLayout={false}
     >
@@ -539,16 +555,18 @@ export function RejectChangeDialog({
   isOpen,
   access,
   record,
+  onStale,
   onClose,
   onSaved,
   onAccessChange,
-}: ChangeActionDialogProps) {
+}: ChangeDecisionDialogProps) {
   return (
     <OverlayPresence value={isOpen && record ? record : null}>
       {(activeRecord) => (
         <RejectChangeDialogContent
           access={access}
           record={activeRecord}
+          onStale={onStale}
           onClose={onClose}
           onSaved={onSaved}
           onAccessChange={onAccessChange}
@@ -560,12 +578,16 @@ export function RejectChangeDialog({
 
 function RejectChangeDialogContent({
   access,
-  record,
+  record: current,
+  onStale,
   onClose,
   onSaved,
   onAccessChange,
-}: ActiveChangeActionDialogProps) {
+}: ActiveChangeDecisionDialogProps) {
   const { t } = useTranslation("security-operations");
+  // The page reads the record again while the dialog is open; the decision stays on the version it was opened with.
+  const [record] = useState(current);
+  const [stale, setStale] = useState(false);
   const [reason, setReason] = useState("");
   const [touched, setTouched] = useState(false);
   const [reasonError, setReasonError] = useState<string | null>(null);
@@ -605,7 +627,7 @@ function RejectChangeDialogContent({
   }
 
   async function submit() {
-    if (busy || !canRejectChange(access, record)) return;
+    if (busy || stale || !canRejectChange(access, record)) return;
     const validation = validateReason(reason);
     if (validation) {
       setReasonError(validation);
@@ -621,7 +643,7 @@ function RejectChangeDialogContent({
     try {
       const updated = await rejectChangeRecord(
         access,
-        record.id,
+        record,
         requestIdRef.current,
         reason.trim(),
         controller.signal,
@@ -631,6 +653,11 @@ function RejectChangeDialogContent({
       onSaved(updated, t("changes.rejectionSaved", { title: updated.title }));
     } catch (failure) {
       if (controller.signal.aborted) return;
+      if (failure instanceof ChangeApiError && failure.code === "revision_changed") {
+        setStale(true);
+        onStale(record.id);
+        return;
+      }
       if (failure instanceof ChangeApiError && failure.code === "reason_required") {
         setReasonError("changes.reasonRequired");
         setFocusTick((count) => count + 1);
@@ -666,7 +693,8 @@ function RejectChangeDialogContent({
       submitLabel={t("changes.reject")}
       submitVariant="destructive"
       isSubmitting={busy}
-      error={error ? t(error) : undefined}
+      isSubmitDisabled={stale}
+      error={stale ? t("shell-home:savedChanges.decideAgain") : error ? t(error) : undefined}
       formRef={formRef}
       useFormLayout={false}
     >
