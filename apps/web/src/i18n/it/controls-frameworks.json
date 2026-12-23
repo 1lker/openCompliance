@@ -2047,5 +2047,11 @@
   "sayNotReported_other": "Verifiche senza risposta: {{value}} su {{total}}.",
   "sayNotReported_many": "Verifiche senza risposta: {{value}} su {{total}}.",
   "requestEvidenceFromAnOperatorOrParticipantWith": "Richiedere evidenze a un operatore o a un partecipante specificando una scadenza.",
-  "sayTestsUnread": "Non è stato possibile leggere i test di questo controllo."
+  "sayTestsUnread": "Non è stato possibile leggere i test di questo controllo.",
+  "controlsToPlace_one": "{{value}} controllo da collocare",
+  "controlsToPlace_many": "{{value}} controlli da collocare",
+  "controlsToPlace_other": "{{value}} controlli da collocare",
+  "controlsLinkedToTheWholeSection": "Associato all’intero punto. Scegliere i sottopunti coperti da ogni controllo. Fino ad allora non conta per nessuno.",
+  "chooseSubClauses": "Scegli sottopunti",
+  "chooseAtLeastOneSubClause": "Scegliere almeno un sottopunto."
 }

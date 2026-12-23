@@ -12,6 +12,7 @@ use crate::{
 };
 
 mod editor;
+mod iso_sub_clauses;
 mod official_headings_data;
 mod official_headings_migration;
 mod readiness;
@@ -962,7 +963,7 @@ async fn framework_pack_notes_migration_updates_unchanged_shipped_copies_only() 
                 old_source_note: "Identifiers follow ISO/IEC 27001:2022 (management system clauses 4 to 10 and Annex A). Titles are short paraphrases written for this project and are not the official text. Consult the official source for the requirement wording.",
                 old_licence_note: "The standard is copyrighted by ISO and IEC. This pack contains identifiers and project-written titles only.",
                 old_digest: "679b9b2cb6a58a03fa9cf6f10f67f8a18d598bcfe6c46849b1b2c827a2d21fc9",
-                new_digest: "aadb7c2d7925c218c6d3171285cfbbfd901923cbb10c529e65ca88e2c62fb83d",
+                new_digest: "f6294393d3932358598ee280c70a1c4c8ff37c1a2c419c3d17bd6d7500a8f14b",
             },
             ShippedNoteCopy {
                 framework: "eu-gdpr",
@@ -1065,6 +1066,7 @@ async fn framework_pack_notes_migration_updates_unchanged_shipped_copies_only() 
                 .unwrap();
         }
 
+        let linked = iso_sub_clauses::seed(&pool).await;
         full.run(&pool).await.unwrap();
 
         let app = crate::app(
@@ -1178,6 +1180,7 @@ async fn framework_pack_notes_migration_updates_unchanged_shipped_copies_only() 
                 );
             }
         }
+        iso_sub_clauses::check(&app, &legacy_op, linked).await;
     })
     .await;
 }
@@ -1413,7 +1416,7 @@ async fn unmapping_a_control_updates_readiness_preserves_closed_period_and_resto
     assert_eq!(closed_before["readiness"]["figure"]["percent"], 100);
 
     // Cross-workspace DELETE answers byte-identical 404 even when the foreign workspace holds the
-    // same active pack; malformed control ID returns 400 and section returns 409.
+    // same active pack; malformed control ID returns 400, and a section without a mapping answers like any other.
     let unmap_path = format!("{pack}/mappings/R1/{control}");
     let missing_resp = delete_call(
         &app,
@@ -1446,10 +1449,7 @@ async fn unmapping_a_control_updates_readiness_preserves_closed_period_and_resto
             Some(&operator)
         )
         .await,
-        (
-            StatusCode::CONFLICT,
-            json!({"error": "requirement_is_section"})
-        )
+        missing_resp
     );
 
     // Deactivating the pack refuses unmap with 409 pack_inactive, keeping both mappings intact.

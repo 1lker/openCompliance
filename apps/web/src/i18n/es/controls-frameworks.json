@@ -2047,5 +2047,11 @@
   "sayNotReported_other": "{{value}} de {{total}} comprobaciones no informaron.",
   "sayNotReported_many": "{{value}} de {{total}} comprobaciones no informaron.",
   "requestEvidenceFromAnOperatorOrParticipantWith": "Solicite evidencia a un operador o participante e indique una fecha límite.",
-  "sayTestsUnread": "No se pudieron leer las pruebas de este control."
+  "sayTestsUnread": "No se pudieron leer las pruebas de este control.",
+  "controlsToPlace_one": "{{value}} control por ubicar",
+  "controlsToPlace_many": "{{value}} controles por ubicar",
+  "controlsToPlace_other": "{{value}} controles por ubicar",
+  "controlsLinkedToTheWholeSection": "Asociado a la cláusula completa. Elija los apartados que cubre cada control. Hasta entonces no cuenta para ninguno.",
+  "chooseSubClauses": "Elegir apartados",
+  "chooseAtLeastOneSubClause": "Elija al menos un apartado."
 }

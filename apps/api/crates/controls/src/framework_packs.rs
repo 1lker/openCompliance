@@ -30,6 +30,19 @@ pub const REQUIREMENT_IS_SECTION: &str = "COALESCE(r.section, EXISTS (
              WHERE (child.workspace_id, child.pack_id, child.parent_identifier) = (r.workspace_id, r.pack_id, r.identifier)
          ))";
 
+/// SQL: [`REQUIREMENT_IS_SECTION`] as the pack stood before `before` (a `timestamptz` expression;
+/// as it stands now when it is null). A requirement that a later release divided was one that
+/// controls mapped to until then.
+pub(crate) fn requirement_was_section(before: &str) -> String {
+    format!(
+        "COALESCE(r.section, EXISTS (
+             SELECT 1 FROM framework_pack_requirements child
+             WHERE (child.workspace_id, child.pack_id, child.parent_identifier) = (r.workspace_id, r.pack_id, r.identifier)
+               AND ({before} IS NULL OR child.added_at IS NULL OR child.added_at < {before})
+         ))"
+    )
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "framework_pack_origin", rename_all = "snake_case")]

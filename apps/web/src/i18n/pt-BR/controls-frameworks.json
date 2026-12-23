@@ -2047,5 +2047,11 @@
   "sayNotReported_other": "{{value}} de {{total}} verificações não enviaram resultado.",
   "sayNotReported_many": "{{value}} de {{total}} verificações não enviaram resultado.",
   "requestEvidenceFromAnOperatorOrParticipantWith": "Solicite evidências a um operador ou participante e defina um prazo.",
-  "sayTestsUnread": "Não foi possível ler os testes deste controle."
+  "sayTestsUnread": "Não foi possível ler os testes deste controle.",
+  "controlsToPlace_one": "{{value}} controle a distribuir",
+  "controlsToPlace_many": "{{value}} controles a distribuir",
+  "controlsToPlace_other": "{{value}} controles a distribuir",
+  "controlsLinkedToTheWholeSection": "Mapeado para a seção inteira. Escolha as subseções que cada controle atende. Até lá, ele não conta para nenhuma.",
+  "chooseSubClauses": "Escolher subseções",
+  "chooseAtLeastOneSubClause": "Escolha pelo menos uma subseção."
 }

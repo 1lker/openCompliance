@@ -1998,5 +1998,10 @@
   "sayNotReported_one": "{{value}} of {{total}} checks did not report.",
   "sayNotReported_other": "{{value}} of {{total}} checks did not report.",
   "requestEvidenceFromAnOperatorOrParticipantWith": "Request evidence from an operator or participant with a due date.",
-  "sayTestsUnread": "The tests of this control could not be read."
+  "sayTestsUnread": "The tests of this control could not be read.",
+  "controlsToPlace_one": "{{value}} control to place",
+  "controlsToPlace_other": "{{value}} controls to place",
+  "controlsLinkedToTheWholeSection": "Linked to the whole clause. Choose the sub-clauses each control covers. Until then it counts toward none of them.",
+  "chooseSubClauses": "Choose sub-clauses",
+  "chooseAtLeastOneSubClause": "Choose at least one sub-clause."
 }
