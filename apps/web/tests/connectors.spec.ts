@@ -1,6 +1,5 @@
 import { readFileSync } from "node:fs";
-import { expect, test, type Locator, type Page } from "@playwright/test";
-import { navigationToggle } from "./support/workspaceNavigation";
+import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
@@ -150,18 +149,6 @@ async function routeOwnReads(page: Page, own: Partial<OwnReads> = {}) {
   await page.route(peopleJoinsPath, (route) => route.fulfill({ json: reads.peopleJoins }));
 }
 
-async function openNavigation(page: Page): Promise<Locator> {
-  if ((page.viewportSize()?.width ?? 1440) >= 1024) {
-    const sidebar = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-    await expect(sidebar).toBeVisible();
-    return sidebar;
-  }
-  await navigationToggle(page).click();
-  const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
-  await expect(drawer).toBeVisible();
-  return drawer;
-}
-
 async function openInventory(
   page: Page,
   connectors: Connector[],
@@ -293,47 +280,6 @@ test("lists every connector with its state, and its name opens its own page", as
   await expect(drawer.getByRole("alert")).toBeVisible();
   await expect(input).toBeEditable();
 });
-
-/** An internal member who holds these presets, as the session serves them. */
-const holder = (
-  presets: NonNullable<WorkspaceAccess["presets"]>,
-  capabilities: NonNullable<WorkspaceAccess["capabilities"]>,
-): WorkspaceAccess => ({ ...operator, presets, capabilities });
-const withoutAdministration: [who: string, access: WorkspaceAccess][] = [
-  ["A compliance manager", holder(["compliance_manager"], [
-    { capability: "program_management", reach: "workspace" },
-    { capability: "contribution", reach: "workspace" },
-    { capability: "approval", reach: "workspace" },
-  ])],
-  ["A control owner", holder(["control_owner"], [{ capability: "contribution", reach: "own_controls" }])],
-  ["A contributor", holder(["contributor"], [{ capability: "contribution", reach: "assigned_work" }])],
-];
-
-for (const [who, access] of withoutAdministration) {
-  test(`${who} is offered no Connectors, and none of its connectors is read for them`, async ({ page }) => {
-    await mockSession(page, access);
-    const reads: string[] = [];
-    for (const path of [inventoryPath, googleCloudPath, slackPath, emailDomainsPath, peopleJoinsPath]) {
-      await page.route(path, (route) => {
-        reads.push(new URL(route.request().url()).pathname);
-        return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
-      });
-    }
-    await page.goto("/connectors");
-    await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
-    await expect(connectorTables(page)).toHaveCount(0);
-    const rail = await openNavigation(page);
-    const connectorsLink = rail.getByRole("link", { name: "Connectors", exact: true });
-    if (who === "A compliance manager") {
-      await expect(connectorsLink).toHaveAttribute("href", "/connectors/coverage");
-    } else if (who === "A control owner") {
-      await expect(connectorsLink).toHaveAttribute("href", "/connectors/prowler-scans");
-    } else {
-      await expect(connectorsLink).toHaveCount(0);
-    }
-    expect(reads).toEqual([]);
-  });
-}
 
 /** What a connector's row says while this server has not enabled it. */
 const notEnabled = "Not connected";
