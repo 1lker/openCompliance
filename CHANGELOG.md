@@ -306,6 +306,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - A restored copy waits for an administrator to confirm it before it approves Trust Center requests automatically or
   creates workspaces from confirmed company sign-ups. The newest sign-up of each address is kept until then; on a copy
   confirmed as a drill they expire. On a clone, invitations still to be sent again wait up to 24 hours.
+- A check shared with an auditor opens as a page of its own, laid out like the check page your team sees: the result
+  and what it means first, then the observations and the rule, with the facts of the shared revision beside them. It
+  says how much was read and whether the check still needs review, and leads to the previous and the next shared check.
 
 ## 0.2.0 (2026-12-23)
 
