@@ -2050,5 +2050,26 @@
   },
   "showMoreRows": "さらに{{value}}件を表示",
   "stepLate": "遅延",
-  "rowDetails": "詳細"
+  "rowDetails": "詳細",
+  "feedback": {
+    "title": "フィードバックを送信",
+    "kind": "どのような内容ですか？",
+    "bug": "動作しない箇所がある",
+    "bugHint": "公開のバグ報告を開きます",
+    "idea": "アイデア",
+    "ideaHint": "公開のディスカッションを開きます",
+    "question": "質問",
+    "questionHint": "公開のディスカッションを開きます",
+    "security": "セキュリティの問題",
+    "securityHint": "メンテナーだけが読める非公開の報告を開きます",
+    "filled": "自動で入力される内容",
+    "page": "ページ",
+    "browser": "ブラウザー",
+    "language": "言語",
+    "public": "GitHub では誰でも読めるため、顧客データ、氏名、機密情報は書かないでください。GitHub で送信するまで、何も公開されません。",
+    "private": "報告は GitHub で記入します。自動で入力される内容はなく、GitHub で送信するまで何も送信されません。",
+    "blocked": "GitHub が開かない場合は、リンクをコピーして別のデバイスまたはネットワークで開いてください。",
+    "continue": "GitHub で続ける",
+    "copyFailed": "リンクをコピーできませんでした。ここで選択して手動でコピーしてください。"
+  }
 }

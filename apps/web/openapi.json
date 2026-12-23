@@ -45170,6 +45170,47 @@
         "x-required-capability": "program_management:workspace | tester"
       }
     },
+    "/api/feedback": {
+      "get": {
+        "tags": [
+          "feedback"
+        ],
+        "operationId": "getFeedbackDestination",
+        "responses": {
+          "200": {
+            "description": "Where Send feedback leads for this member: this project's public GitHub repository (internal members only), the address this server's operator named, or nowhere",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Feedback"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      }
+    },
     "/api/framework-packs": {
       "get": {
         "tags": [
@@ -141521,6 +141562,60 @@
           "confirmed",
           "rejected"
         ]
+      },
+      "Feedback": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "This project's public GitHub repository.",
+            "required": [
+              "destination"
+            ],
+            "properties": {
+              "destination": {
+                "type": "string",
+                "enum": [
+                  "github"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The address the operator of this server named.",
+            "required": [
+              "address",
+              "destination"
+            ],
+            "properties": {
+              "address": {
+                "type": "string"
+              },
+              "destination": {
+                "type": "string",
+                "enum": [
+                  "address"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Not offered to this member, or turned off on this server.",
+            "required": [
+              "destination"
+            ],
+            "properties": {
+              "destination": {
+                "type": "string",
+                "enum": [
+                  "off"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "Where feedback goes, for the member who asks."
       },
       "FeedbackDocumentAttachment": {
         "type": "object",

@@ -7443,6 +7443,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getFeedbackDestination"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/framework-packs": {
         parameters: {
             query?: never;
@@ -27146,6 +27162,18 @@ export interface components {
          * @enum {string}
          */
         FalsePositiveState: "pending" | "confirmed" | "rejected";
+        /** @description Where feedback goes, for the member who asks. */
+        Feedback: {
+            /** @enum {string} */
+            destination: "github";
+        } | {
+            address: string;
+            /** @enum {string} */
+            destination: "address";
+        } | {
+            /** @enum {string} */
+            destination: "off";
+        };
         FeedbackDocumentAttachment: {
             contentType: string;
             digest?: string | null;
@@ -85963,6 +85991,44 @@ export interface operations {
             };
             /** @description Private document storage is not configured */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getFeedbackDestination: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Where Send feedback leads for this member: this project's public GitHub repository (internal members only), the address this server's operator named, or nowhere */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Feedback"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
