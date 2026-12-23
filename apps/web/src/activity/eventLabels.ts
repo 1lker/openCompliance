@@ -111,6 +111,8 @@ const labels = new Map<string, () => string>([
   ["custom_rule_created", () => translate("events.custom_rule_created")],
   ["custom_rule_revised", () => translate("events.custom_rule_revised")],
   ["custom_rule_retired", () => translate("events.custom_rule_retired")],
+  ["aws_account_added", () => translate("events.aws_account_added")],
+  ["aws_account_removed", () => translate("events.aws_account_removed")],
   ["aws_schedule_configured", () => translate("events.aws_schedule_configured")],
   ["azure_schedule_configured", () => translate("events.azure_schedule_configured")],
   ["entra_roster_changed", () => translate("events.entra_roster_changed")],

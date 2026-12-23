@@ -295,6 +295,7 @@ pub async fn review_accounts(
             Some(open_compliance_connectors::ReviewIdentity {
                 subject: Some(id.to_owned()),
                 account: v["userPrincipalName"].as_str().unwrap_or(id).to_owned(),
+                user_name: None,
                 display_name: v["displayName"].as_str().map(str::to_owned),
                 email: v["mail"].as_str().map(str::to_owned),
                 roles,

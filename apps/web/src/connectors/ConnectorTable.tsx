@@ -24,6 +24,7 @@ import { ConnectorHealthText, MissingSettingsText, type ConnectionHealthState } 
 import { StatusMark } from "../ui/status/StatusMark";
 import { DisconnectedBy } from "./CollectionNotice";
 import { connectionEffort } from "./connectionEffort";
+import { AWS_ACCOUNT_ID } from "./constants";
 import { connectionState, connectorRowHealth, lastRunIncomplete } from "./connectionState";
 import { fileImportDisplay, providerDisplay, taskSyncDisplay } from "./providerDisplay";
 import { rowActionsLabel } from "./rowFocus";
@@ -112,8 +113,13 @@ const selectionText: Record<InventoryProvider, (connector: Connector) => string>
         ? connectorText("connectors.allOrganizations", { account: resources[0] })
         : resourceCount("countOrganization", resources.length)
   ),
-  // The AWS account comes first; the Regions follow, and none configured means every enabled Region.
-  aws: ({ resources }) => (resources.length <= 1 ? connectorText("connectors.everyEnabledRegion") : resourceCount("countRegion", resources.length - 1)),
+  // The accounts come first; the Regions chosen for the only one follow, and none means every enabled Region.
+  aws: ({ resources }) => {
+    const accounts = resources.filter((resource) => AWS_ACCOUNT_ID.test(resource)).length;
+    if (accounts > 1) return resourceCount("countAccount", accounts);
+    const regions = resources.length - accounts;
+    return regions === 0 ? connectorText("connectors.everyEnabledRegion") : resourceCount("countRegion", regions);
+  },
   // Project IDs start with a letter; an organization scope lists the numeric organization ID alone.
   google_cloud: ({ resources }) => (
     resources.length === 1 && /^[0-9]+$/.test(resources[0]!) ? connectorText("connectors.everyProjectInTheOrganization") : resourceCount("countProject", resources.length)

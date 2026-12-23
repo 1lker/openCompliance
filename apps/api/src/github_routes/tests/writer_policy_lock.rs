@@ -72,7 +72,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 272] {
+fn writers() -> [Writer; 274] {
     [
         Writer {
             name: "queue workspace recovery export",
@@ -925,6 +925,26 @@ fn writers() -> [Writer; 272] {
             path: "/api/connectors/aws/runs",
             body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
             event: None,
+        },
+        Writer {
+            name: "add an AWS account",
+            method: Method::POST,
+            path: "/api/connectors/aws/accounts",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member, "name": "Staging",
+                    "roleArn": "arn:aws:iam::444455556666:role/OpenComplianceReadOnly",
+                    "externalId": "synthetic-external-id", "regions": ["eu-west-1"],
+                })
+            },
+            event: Some("aws_account_added"),
+        },
+        Writer {
+            name: "remove an AWS account",
+            method: Method::POST,
+            path: "/api/connectors/aws/accounts/444455556666/remove",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("aws_account_removed"),
         },
         Writer {
             name: "configure the Microsoft Entra ID schedule",
