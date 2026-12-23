@@ -844,7 +844,7 @@ async fn slack_teams_webhook_test_delivery_signature_rotation_and_redirect_refus
     .await;
     assert_eq!(status, StatusCode::OK, "{rotated}");
     let secret_v2 = rotated["signingSecret"].as_str().unwrap().to_owned();
-    let (status, _) = call_method(
+    let (status, hook_test) = call_method(
         &app,
         Method::POST,
         &format!("{DESTINATIONS}/{hook_id}/test"),
@@ -853,6 +853,7 @@ async fn slack_teams_webhook_test_delivery_signature_rotation_and_redirect_refus
     )
     .await;
     assert_eq!(status, StatusCode::ACCEPTED);
+    let hook_delivery_id = hook_test["delivery"]["id"].as_i64().unwrap();
     wait_for_captured(&captured, 4).await;
     let hook_req_v2 = captured.lock().unwrap()[3].clone();
     let ts2: i64 = hook_req_v2.headers[TIMESTAMP_HEADER]
@@ -892,6 +893,8 @@ async fn slack_teams_webhook_test_delivery_signature_rotation_and_redirect_refus
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     assert!(sent_seen, "webhook test delivery should reach sent state");
+    // The task that sent it looks once more for waiting deliveries, and must not take the next one.
+    tokio::time::sleep(Duration::from_millis(200)).await;
 
     // 302 redirect to loopback is never followed.
     let target_hit = Arc::new(AtomicBool::new(false));
