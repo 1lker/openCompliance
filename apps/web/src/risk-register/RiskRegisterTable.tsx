@@ -68,7 +68,7 @@ function RiskRow({ risk, title, menu, columns, threads, hasLifecycle }: {
       menu={menu}
       statusSize={hasLifecycle ? undefined : "none"}
       status={lifecycle ? <RiskStatusCell risk={risk} isOneLine /> : !wide && rating}
-      meta={<InlineFacts items={meta.map(({ content }) => content)} />}
+      meta={<InlineFacts items={meta.map(({ key, content }) => (key === "review" ? <RiskReviewFact key={key} risk={risk} /> : content))} />}
       columns={columns}
       date={threads}
     />
