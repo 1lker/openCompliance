@@ -9,7 +9,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 - Marking a management review complete asks first: it says what can no longer be changed, and when no decision is
   recorded yet.
-- A requirement that waits only for a policy says "Policy not in force" beside "Not met", in the list and in its panel.
+- A requirement that waits only for a policy says "Policy not in force" beside "Not met", in its panel and, on wider
+  screens, in the list.
 - An active information security objective whose target date has passed shows as overdue, and the form says so when
   such a date is chosen.
 - When a member account of an AWS Organization lists no IAM Identity Center instance in any Region, the three Identity

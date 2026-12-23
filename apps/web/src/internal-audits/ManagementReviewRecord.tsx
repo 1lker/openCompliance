@@ -300,6 +300,7 @@ export default function ManagementReviewRecord({
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [completing, setCompleting] = useState(false);
   const [completeError, setCompleteError] = useState<{ title: string; description?: string; isUnexplained?: boolean } | null>(null);
+  const [actionError, setActionError] = useState<{ title: string; description: string } | null>(null);
   const [confirmingComplete, setConfirmingComplete] = useState(false);
   const [completingActionId, setCompletingActionId] = useState<string | null>(null);
   const completeRequestId = useRef(createRequestId("mcomp"));
@@ -320,7 +321,13 @@ export default function ManagementReviewRecord({
 
   useEffect(() => {
     setCompleteError(null);
+    setActionError(null);
   }, [review?.revision]);
+
+  // Somebody else may complete the review while the question is open.
+  useEffect(() => {
+    setConfirmingComplete(false);
+  }, [review?.id, review?.status]);
 
   const crumbs = (
     <Breadcrumbs label={t("managementReviewNavigation")}>
@@ -390,6 +397,14 @@ export default function ManagementReviewRecord({
           });
           return;
         }
+        if (failure.code === "management_review_completed") {
+          setCompleteError({
+            title: t("managementReviewChanged"),
+            description: t("thisManagementReviewIsAlreadyCompletedAndCannot"),
+          });
+          void detailQuery.refetch();
+          return;
+        }
         if (failure.code === "stale_revision") {
           setCompleteError({
             title: t("managementReviewChanged"),
@@ -413,6 +428,7 @@ export default function ManagementReviewRecord({
     const controller = new AbortController();
     mutationControllerRef.current = controller;
     setCompletingActionId(actionId);
+    setActionError(null);
     try {
       await completeManagementReviewAction(
         access,
@@ -428,7 +444,7 @@ export default function ManagementReviewRecord({
         onAccessChange(failure);
         return;
       }
-      setCompleteError({ title: t("couldNotUpdateReviewAction"), description: t("tryAgain") });
+      setActionError({ title: t("couldNotUpdateReviewAction"), description: t("tryAgain") });
     } finally {
       if (!controller.signal.aborted) setCompletingActionId(null);
     }
@@ -483,6 +499,15 @@ export default function ManagementReviewRecord({
         role="alert"
         title={completeError.title}
         description={completeError.description}
+      />
+    ) : null,
+    actionError ? (
+      <Banner
+        key="action-error"
+        status="error"
+        role="alert"
+        title={actionError.title}
+        description={actionError.description}
       />
     ) : null,
     detailQuery.isError ? (
@@ -600,7 +625,7 @@ export default function ManagementReviewRecord({
         <>
           {overlays}
           <ConfirmDialog
-            isOpen={confirmingComplete}
+            isOpen={confirmingComplete && canMutate && isDraft}
             title={t("completeReviewQuestion", { title: review.title })}
             description={review.decisions.length === 0 ? t("completeReviewWithoutDecisions") : t("completeReviewConsequence")}
             actionLabel={t("markComplete")}
