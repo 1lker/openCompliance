@@ -571,6 +571,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   lists as working here, and an entry under an open legal hold on people records. Such an entry keeps its details, and
   that member cannot be erased a second time.
   [Privacy](docs/privacy.md#erase-a-persons-details) lists what an erasure removes and what stays as evidence.
+- When two people add the same HIPAA threat to the risk register, the first linked risk stays linked, and the second
+  person is told. Linking another risk to that threat through `/api` answers 409 `threat_already_linked`.
 
 ## 0.2.0 (2026-12-23)
 
