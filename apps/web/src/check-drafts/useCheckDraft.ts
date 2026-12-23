@@ -17,13 +17,14 @@ export type DraftLoad =
   | { kind: "ready"; state: CheckDraftState }
   | { kind: "failed"; last?: CheckDraftState };
 
-export type DraftFailure = "unavailable" | "timed_out" | "changed" | "unverified" | "failed";
+export type DraftFailure = "unavailable" | "timed_out" | "changed" | "paused" | "unverified" | "failed";
 
 function failureOf(error: unknown): DraftFailure {
   if (!(error instanceof ApiError)) return "failed";
   if (error.status === 502 || (error.status === 503 && !isServerBusyError(error))) return "unavailable";
   if (error.status === 504) return "timed_out";
   if (error.code === "draft_citations_unverified") return "unverified";
+  if (error.code === "collection_paused") return "paused";
   if (error.status === 409) return "changed";
   return "failed";
 }

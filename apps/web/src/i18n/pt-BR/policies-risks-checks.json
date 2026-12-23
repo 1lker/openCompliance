@@ -139,6 +139,7 @@
     "accept": "Usar rascunho",
     "cancel": "Cancelar",
     "loading": "Preparando um rascunho a partir dos registros do espaço de trabalho…",
+    "paused": "Esta instalação é uma cópia restaurada, por isso nada é enviado ao provedor de IA.",
     "off": "A redação com IA está desativada ou as configurações mudaram. Seu texto não foi alterado.",
     "missing": "O modelo selecionado está indisponível.",
     "failed": "O provedor de IA não conseguiu retornar um rascunho. Seu texto não foi alterado.",

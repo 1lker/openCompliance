@@ -19,6 +19,7 @@
     "loadingDraft": "Conceptinstellingen laden",
     "unavailable": "Niet beschikbaar",
     "connected": "Model verbonden",
+    "testPaused": "Deze installatie is een herstelde kopie, dus er wordt niets naar de AI-aanbieder gestuurd.",
     "testFailed": "Verbinding mislukt. Controleer het opgeslagen eindpunt, het model en de sleutel.",
     "removedKey": "Sleutel verwijderd",
     "on": "Aan",

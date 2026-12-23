@@ -43900,7 +43900,7 @@ export interface components {
             /**
              * @description Omit to keep the current choice on the same endpoint. On another endpoint it turns off,
              *     so files never go to an address nobody turned it on for. Removing the key turns it off too,
-             *     and one request cannot remove the key and turn it on.
+             *     and one request cannot remove a saved key and turn it on.
              */
             evidencePrechecks?: boolean | null;
             memberId: string;
@@ -53015,7 +53015,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Drafting is off or settings changed */
+            /** @description Drafting is off or settings changed; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -53122,7 +53122,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Drafting is off or settings changed */
+            /** @description Drafting is off or settings changed; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -53294,7 +53294,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Drafting is off or settings changed */
+            /** @description Drafting is off or settings changed; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -118337,7 +118337,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description AI drafting is off or its settings changed (drafting_not_configured, draft_unavailable), the questionnaire is completed (questionnaire_completed), or the question changed or already has an answer (stale_revision) */
+            /** @description AI drafting is off or its settings changed (drafting_not_configured, draft_unavailable), the questionnaire is completed (questionnaire_completed), or the question changed or already has an answer (stale_revision); or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
