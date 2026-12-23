@@ -4,7 +4,8 @@ use sha2::{Digest, Sha256};
 use utoipa::{IntoParams, ToSchema};
 
 pub use open_compliance_parsers::change_records::{
-    ChangeCategory, ChangeOutcome, ChangeType, TICKET_REF_MAX, valid_day, valid_timestamp,
+    ChangeCategory, ChangeOutcome, ChangeType, TICKET_REF_MAX, has_happened, valid_day,
+    valid_timestamp,
 };
 
 use crate::{

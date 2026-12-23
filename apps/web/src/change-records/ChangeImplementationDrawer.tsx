@@ -369,6 +369,7 @@ export function ChangeImplementationDrawer({
         <DateField
           label={t("changes.actualDate")}
           value={toDateFieldValue(actualDate)}
+          max={toDateFieldValue(nowUtcParts().date)}
           isDisabled={busy}
           onChange={(next) => {
             const str = next ?? "";
