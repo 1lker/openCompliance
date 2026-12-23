@@ -232,7 +232,7 @@ pub fn self_reported_json(workspace: &str, check: &str) -> String {
 pub struct NewerResult {
     result: CheckStatus,
     checked_at: DateTime<Utc>,
-    /// Whether it is a failure that counts in place of the check's own pass.
+    /// Whether it is a failure that replaces an earlier pass. Read it only when the check itself passed.
     replaces_pass: bool,
 }
 

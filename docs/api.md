@@ -183,7 +183,7 @@ Supply a new `idempotency_key` for each create, publication, submission or messa
 
 The entire MCP request must fit in 64 KiB, including the JSON envelope. For `create_questionnaire`, the base64 field accepts at most 61,440 characters (45 KiB decoded). Long metadata reduces the usable file size.
 
-Use the app for approvals, signatures, access grants, credentials, evidence file uploads and changes to connected inventories. For questionnaires the create tool accepts base64 CSV or XLSX content and an edited answer is saved without approval.
+Use the app for approvals, signatures, access grants, credentials, evidence file uploads and changes to connected inventories. For questionnaires the create tool accepts a base64 CSV, XLSX or DOCX file or PDF form and an edited answer is saved without approval.
 
 ### Record coverage
 

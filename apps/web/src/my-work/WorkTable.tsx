@@ -26,6 +26,7 @@ import {
   type WorkGroupKey,
   type WorkItem,
   type WorkKind,
+  opensOwnAction,
 } from "./transport";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { useConnectionReasons } from "../connectors/useConnectionReasons";
@@ -101,7 +102,7 @@ function taskRecordView(item: WorkItem): "evidence" | "controls" | "vendors" | "
  * member cannot open it.
  */
 export function opensTaskInPlace(item: WorkItem, access: WorkspaceAccess): boolean {
-  if (opensFindingAssignment(item, access)) return true;
+  if (opensFindingAssignment(item, access) || opensOwnAction(item, access)) return true;
   if (item.kind !== "remediation_task" || isGroupedRow(item)) return false;
   const opensForFixFlow = Boolean(item.checkId) || !item.parentId || item.revision === null;
   if (opensForFixFlow && (item.primaryAction === "open_check" || item.primaryAction === "verify_fix")) return true;
@@ -427,7 +428,8 @@ export function WorkRows({
         const step = item.kind === "finding" && findingSteps.has(item.primaryAction)
           ? t(`myWork.step.${item.primaryAction}`) : undefined;
         if (!isHome) {
-          const canComplete = (item.primaryAction === "complete_task" || item.primaryAction === "complete_training")
+          const canComplete = (item.primaryAction === "complete_task" || item.primaryAction === "complete_training"
+            || opensOwnAction(item, access))
             && item.owner?.id === access.memberId && item.ownerActive !== false && !isGroupedRow(item);
           const selectable = selection && isBulkSelectable(item);
           const selected = selection?.selectedKeys.has(item.rowKey) ?? false;

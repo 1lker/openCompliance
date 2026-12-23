@@ -1757,7 +1757,7 @@
   "notionWorkspace": "Workspace Notion",
   "confluenceSite": "Sito Confluence",
   "zendeskAccount": "Account Zendesk",
-  "peopleJoins": "People joins",
+  "peopleJoins": "Abbinamento delle persone",
   "openTestSettings": "Apri impostazioni del test",
   "pinNewer": "È disponibile la versione più recente {{latest}}. Resta fissata la versione {{pinned}}.",
   "starterMappings": "Aggiunge ai controlli già adottati le associazioni previste per {{frameworks}} dall’insieme iniziale. Ogni controllo avrà una nuova revisione, senza modifiche a testo, responsabile o data di riesame.",
