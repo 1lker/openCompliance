@@ -92,7 +92,7 @@ export type ExerciseScheduleSetting = Schemas["ExerciseScheduleSetting"];
 export type ExerciseScheduleStatus = Schemas["ExerciseScheduleStatus"];
 export type ExerciseScheduleState = Schemas["ExerciseScheduleState"];
 const EXERCISE_SCHEDULE_STATES = ["not_scheduled", "never_held", "on_track", "due_soon", "overdue"] as const satisfies readonly ExerciseScheduleState[];
-export type UpsertExerciseInput = Omit<Schemas["UpsertExercise"], WriteEnvelopeKeys>;
+export type UpsertExerciseInput = Omit<Schemas["UpsertExercise"], WriteEnvelopeKeys | "expectedUpdatedAt">;
 
 export type PersonRef = Schemas["PersonRef"];
 export type SeverityTierSetting = Schemas["SeverityTierSetting"];
