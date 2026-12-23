@@ -722,7 +722,7 @@ impl<'a> Evidence<'a> {
         assert_eq!(body["error"], "access_review_not_ready");
     }
 
-    async fn stores_the_review_once(&self, signed: &Value) {
+    async fn stores_the_review_once(&self, signed: &Value) -> String {
         assert_eq!(signed["evidence"], Value::Null);
         assert_eq!(
             signed["suggestedControl"]["id"],
@@ -739,7 +739,10 @@ impl<'a> Evidence<'a> {
             added["evidence"]["controls"],
             json!([{ "id": self.control.to_string(), "title": "Quarterly access review" }])
         );
-        assert_eq!(self.add(self.control).await, (StatusCode::OK, added));
+        assert_eq!(
+            self.add(self.control).await,
+            (StatusCode::OK, added.clone())
+        );
         let stored: Vec<(String, i64)> = sqlx::query_as(
             "SELECT document.classification::text,
                     (SELECT count(*) FROM control_document_pins pin
@@ -751,6 +754,116 @@ impl<'a> Evidence<'a> {
         .await
         .unwrap();
         assert_eq!(stored, [("restricted".to_owned(), 1)]);
+
+        // A pin to an earlier revision of the control no longer counts, and can be renewed.
+        sqlx::query(
+            "INSERT INTO program_control_revisions
+                (workspace_id, control_id, revision, definition, revised_by_member_id, request_id)
+             SELECT workspace_id, id, 2, jsonb_build_object(
+                        'title', title, 'objective', objective, 'scope', scope,
+                        'ownerMemberId', 'kofi', 'applicability', applicability,
+                        'nextReviewOn', next_review_on, 'evidenceCadence', evidence_cadence),
+                    'priya', 'new-owner'
+             FROM program_controls WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(&self.fixture.workspace)
+        .bind(self.control)
+        .execute(&self.fixture.pool)
+        .await
+        .unwrap();
+        let review = self.path.trim_end_matches("/evidence");
+        let (_, stale) = call(&self.app, review, Some(self.cookie), None).await;
+        assert_eq!(stale["evidence"]["controls"], json!([]), "{stale}");
+        let (status, renewed) = self.add(self.control).await;
+        assert_eq!(status, StatusCode::OK, "{renewed}");
+        assert_eq!(renewed["evidence"], added["evidence"]);
+        renewed["evidence"]["documentId"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    }
+
+    /// The control's owner sees that the control has the evidence, and reads none of the accounts.
+    async fn hides_the_accounts_from_the_control_owner(&self, document: &str, system: &str) {
+        let fixture = self.fixture;
+        let kofi = member(
+            &fixture.pool,
+            &fixture.app,
+            &fixture.workspace,
+            "kofi",
+            "Kofi Mensah",
+            &[Preset::ControlOwner],
+        )
+        .await;
+        let owner = Some(kofi.as_str());
+        let pins = format!("/api/controls/{}/document-pins", self.control);
+        let (status, body) = call(&self.app, &pins, owner, None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["pins"][0]["documentId"], document);
+        assert!(!body.to_string().contains(system), "{body}");
+
+        for (cookie, total) in [(owner, 0), (Some(self.cookie), 1)] {
+            for path in ["/api/documents", "/api/documents?search=access"] {
+                let (status, body) = call(&self.app, path, cookie, None).await;
+                assert_eq!(status, StatusCode::OK, "{body}");
+                assert_eq!(body["total"], total, "{path}: {body}");
+                assert_eq!(body["documents"].as_array().unwrap().len(), total);
+            }
+        }
+        let (status, body) = call(
+            &self.app,
+            &format!("/api/documents/{document}"),
+            Some(self.cookie),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+
+        let redaction: i64 = sqlx::query_scalar(
+            "INSERT INTO evidence_redactions
+                (workspace_id, target_kind, document_id, document_version, original_digest,
+                 redacted_digest, redacted_content_digest, redacted_file_name,
+                 redacted_content_type, redacted_size_bytes, redacted_fields, reason,
+                 created_by_member_id, request_id, request_digest)
+             SELECT workspace_id, 'document_version', document_id, version,
+                    'sha256:' || content_digest, 'sha256:' || repeat('a', 64), repeat('a', 64),
+                    'redacted.csv', 'text/csv', 1, ARRAY['email'], 'Shared copy', 'lena',
+                    'redaction', decode(repeat('ab', 32), 'hex')
+             FROM evidence_document_versions WHERE workspace_id = $1 AND document_id = $2
+             RETURNING id",
+        )
+        .bind(&fixture.workspace)
+        .bind(document.parse::<i64>().unwrap())
+        .fetch_one(&fixture.pool)
+        .await
+        .unwrap();
+        for path in [
+            String::new(),
+            "/versions/1/download".to_owned(),
+            "/versions/1/download?purpose=preview".to_owned(),
+            "/versions/1/redactions".to_owned(),
+            format!("/versions/1/redactions/{redaction}/download"),
+        ] {
+            let read = async |id: &str| {
+                call(
+                    &self.app,
+                    &format!("/api/documents/{id}{path}"),
+                    owner,
+                    None,
+                )
+                .await
+            };
+            let hidden = read(document).await;
+            assert_eq!(hidden.0, StatusCode::NOT_FOUND, "{path}: {}", hidden.1);
+            assert_eq!(hidden, read("999999999").await, "{path}");
+        }
+        let pin = json!({
+            "workspaceId": fixture.workspace, "memberId": "kofi", "requestId": "pin-again",
+            "expectedRevision": 2, "documentId": document, "version": 1,
+            "evidenceOn": fixture.today().await,
+        });
+        let (status, body) = call(&self.app, &pins, owner, Some(pin)).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
     }
 }
 
@@ -944,7 +1057,13 @@ async fn a_review_is_signed_off_only_when_complete_and_then_never_changes() {
     evidence.refuses_an_open_review().await;
     let (status, body) = fixture.sign_off(&lena, "lena", &review).await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    evidence.stores_the_review_once(&body).await;
+    let document = evidence.stores_the_review_once(&body).await;
+    evidence
+        .hides_the_accounts_from_the_control_owner(
+            &document,
+            body["review"]["systemName"].as_str().unwrap(),
+        )
+        .await;
     assert_eq!(body["review"]["status"], "completed");
     assert_eq!(body["review"]["signedOffBy"]["id"], "lena");
     assert_eq!(body["canDecide"], false);
@@ -1343,6 +1462,19 @@ async fn the_reviewer_reads_only_their_reviews_and_another_workspace_reads_none(
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(foreign, nothing);
+    for (action, field, value) in [
+        ("decisions/keep", "accountIds", json!([priya])),
+        ("evidence", "controlId", json!("1")),
+    ] {
+        let write = async |review: &str| {
+            let body = json!({ "workspaceId": other, "memberId": "priya", field: value });
+            let path = format!("{REVIEWS}/{review}/{action}");
+            call(&fixture.app, &path, Some(&outsider), Some(body)).await
+        };
+        let foreign = write(&review).await;
+        assert_eq!(foreign.0, StatusCode::NOT_FOUND, "{}", foreign.1);
+        assert_eq!(foreign, write("999999999").await);
+    }
     let (status, body) = call(&fixture.app, REVIEWS, Some(&outsider), None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert!(body["reviews"].as_array().unwrap().is_empty(), "{body}");

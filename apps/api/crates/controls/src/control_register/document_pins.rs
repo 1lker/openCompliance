@@ -251,8 +251,8 @@ pub async fn pin(
 
 /// Pins one exact document version to the control at `revision` and records the attachment,
 /// naming the API token when `member`'s token pinned it. The caller holds the control's row lock.
-/// Returns the pin ID; a document version that is not in the workspace answers like a missing
-/// one. An evidence date that has not begun anywhere is refused (`evidence_date_after_upload`), as
+/// Returns the pin ID; a document version that is not in the workspace, or that `member` may not
+/// read, answers like a missing one. An evidence date that has not begun anywhere is refused (`evidence_date_after_upload`), as
 /// for every other record of evidence: a pin dated ahead would count as cover for a period
 /// that is still under way.
 pub async fn insert_pin(
@@ -265,6 +265,7 @@ pub async fn insert_pin(
     api_token_id: Option<i64>,
 ) -> Result<i64, AppError> {
     require_dated_by_upload(connection, evidence_on, None).await?;
+    crate::evidence_documents::require_readable(&mut *connection, member, document).await?;
     let version_row: Option<(Option<DateTime<Utc>>,)> = sqlx::query_as(
         "SELECT tombstoned_at FROM evidence_document_versions
          WHERE (workspace_id, document_id, version) = ($1, $2, $3)

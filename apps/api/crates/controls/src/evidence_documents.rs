@@ -27,8 +27,8 @@ pub use ingest::{
 };
 pub use storage::{
     attachment, deny, discard_unreferenced_object, documents_operator, lock_evidence_object_shared,
-    read_stored, read_stored_or_tombstoned, record_download, record_engagement_download, storage,
-    version_exists,
+    read_stored, read_stored_or_tombstoned, record_download, record_engagement_download,
+    require_readable, storage, version_exists,
 };
 pub use types::{
     Classification, Document, DocumentDetail, DocumentPage, DocumentUpload, DocumentVersion,
@@ -105,8 +105,10 @@ pub async fn list(
         .filter(|search| !search.trim().is_empty())
         .map(|search| text(search, TITLE_LIMIT))
         .transpose()?;
+    let readable = storage::readable_sql(&member, "d.workspace_id", "d.id");
     let total = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
-        "SELECT count(*) FROM evidence_documents d WHERE d.workspace_id = $1 AND {DOCUMENT_FILTER}"
+        "SELECT count(*) FROM evidence_documents d WHERE d.workspace_id = $1 AND {readable}
+           AND {DOCUMENT_FILTER}"
     )))
     .bind(&member.workspace_id)
     .bind(&search)
@@ -126,7 +128,8 @@ pub async fn list(
              WHERE (latest.workspace_id, latest.document_id) = (d.workspace_id, d.id)
              ORDER BY latest.version DESC LIMIT 1
          ) v ON TRUE
-         WHERE d.workspace_id = $1 AND {DOCUMENT_FILTER} AND ($4::bigint IS NULL OR d.id < $4)
+         WHERE d.workspace_id = $1 AND {readable} AND {DOCUMENT_FILTER}
+           AND ($4::bigint IS NULL OR d.id < $4)
          ORDER BY d.id DESC LIMIT $5"
     )))
     .bind(&member.workspace_id)
@@ -237,6 +240,7 @@ pub async fn download(
     let id = positive_id(&id)?;
     let version = i32::try_from(positive_id(&version)?).map_err(|_| invalid())?;
     let Query(query) = query.map_err(|_| invalid())?;
+    require_readable(&mut tx, &member, id).await?;
     let stored = sqlx::query_as::<_, DocumentVersion>(sqlx::AssertSqlSafe(format!(
         "SELECT {VERSION_FIELDS} FROM evidence_document_versions v
          WHERE (v.workspace_id, v.document_id, v.version) = ($1, $2, $3)"

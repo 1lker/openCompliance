@@ -308,7 +308,7 @@ async fn start_one(
     due: &DueSchedule,
 ) -> Result<(), AppError> {
     // The accounts are read with no transaction open, as for a review a member starts.
-    let (reads, mut failed) = if due.providers.is_empty() {
+    let (reads, failed) = if due.providers.is_empty() {
         (Vec::new(), Vec::new())
     } else {
         let mut connection = state
@@ -333,22 +333,41 @@ async fn start_one(
         .begin()
         .await
         .map_err(errors::database_unavailable)?;
-    if !lock_due(&mut tx, due).await? {
+    match start_locked(&mut tx, due, reads, failed).await {
+        Ok(()) => tx.commit().await.map_err(errors::database_unavailable),
+        Err(error) => {
+            // Awaited, so that the schedule's row is free when the failure is recorded on it.
+            let _ = tx.rollback().await;
+            Err(error)
+        }
+    }
+}
+
+/// Starts the review that is due, or records the systems that could not be read, unless another
+/// server or a member got to the schedule first.
+async fn start_locked(
+    tx: &mut sqlx::Transaction<'static, sqlx::Postgres>,
+    due: &DueSchedule,
+    reads: Vec<live::Snapshot>,
+    mut failed: Vec<String>,
+) -> Result<(), AppError> {
+    if !lock_due(&mut *tx, due).await? {
         return Ok(());
     }
     if !due.providers.is_empty() {
-        require_collection(&mut tx).await?;
+        require_collection(&mut *tx).await?;
     }
     for read in &reads {
-        read.check(&mut tx, &due.workspace_id, &mut failed).await?;
+        read.check(&mut *tx, &due.workspace_id, &mut failed).await?;
     }
     if !failed.is_empty() {
         failed.sort();
-        record_failure(&mut tx, due, &failed).await?;
-        return tx.commit().await.map_err(errors::database_unavailable);
+        return record_failure(&mut *tx, due, &failed).await;
     }
 
-    let today = today(&mut tx).await.map_err(errors::database_unavailable)?;
+    let today = today(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
     let next_on = next_start(due.first_on, due.interval, today).ok_or_else(errors::invalid)?;
     let valid = ValidStart {
         providers: due.providers.clone(),
@@ -364,7 +383,7 @@ async fn start_one(
     };
     // A reviewer who left stays named: their accounts then wait on program management.
     open_review(
-        &mut tx,
+        &mut *tx,
         &due.workspace_id,
         &due.created_by_member_id,
         valid,
@@ -380,10 +399,10 @@ async fn start_one(
     .bind(&due.workspace_id)
     .bind(due.id)
     .bind(next_on)
-    .execute(&mut *tx)
+    .execute(&mut **tx)
     .await
     .map_err(errors::database_input)?;
-    tx.commit().await.map_err(errors::database_unavailable)
+    Ok(())
 }
 
 /// Records a start that failed for a reason other than an unreadable system, unless the schedule

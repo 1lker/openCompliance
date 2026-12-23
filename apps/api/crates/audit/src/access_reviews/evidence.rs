@@ -30,7 +30,6 @@ use crate::{
         settings::DocumentLimits,
     },
     evidence_store::sha256,
-    limits::TITLE_MAX,
     people::PersonRef,
     validation,
 };
@@ -86,7 +85,8 @@ async fn stored(
     .map_err(errors::database_unavailable)
 }
 
-/// The evidence a review was added as, if any.
+/// The evidence a review was added as, if any, with the controls it counts for today: a pin to an
+/// earlier revision of a control is no evidence for the current one.
 pub(super) async fn read(
     connection: &mut PgConnection,
     workspace: &str,
@@ -97,8 +97,9 @@ pub(super) async fn read(
     };
     let controls: Vec<(String, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT current.id::text, current.definition->>'title' FROM ({}) current
-         WHERE current.id IN (SELECT control_id FROM control_document_pins
-                              WHERE workspace_id = $1 AND document_id = $2)
+         WHERE EXISTS (SELECT 1 FROM control_document_pins pin
+                       WHERE pin.workspace_id = $1 AND pin.document_id = $2
+                         AND (pin.control_id, pin.control_revision) = (current.id, current.revision))
          ORDER BY current.id",
         crate::control_register::current_control_definitions_including_retired()
     )))
@@ -274,10 +275,13 @@ fn render(review: &AccessReview, accounts: &[AccessReviewAccount]) -> Result<Vec
     writer.into_inner().map_err(|_| unavailable())
 }
 
-fn title(review: &AccessReview, signed_off_on: NaiveDate) -> String {
-    let date = format!(" · {}", signed_off_on.format("%d %b %Y"));
-    let name = TITLE_MAX - date.chars().count();
-    review.system_name.chars().take(name).collect::<String>() + &date
+/// Names the review by ID, not by its system: the title is also shown to those who may not read the
+/// review, such as the owner of a control it is evidence for.
+fn title(review: i64, signed_off_on: NaiveDate) -> String {
+    format!(
+        "Access review {review} · {}",
+        signed_off_on.format("%d %b %Y")
+    )
 }
 
 #[utoipa::path(
@@ -346,19 +350,21 @@ pub async fn add(
                 .await?
             }
         };
+        let revision = current_revision(&mut tx, &member, control).await?;
         let pinned: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM control_document_pins
-                            WHERE workspace_id = $1 AND control_id = $2 AND document_id = $3)",
+                            WHERE workspace_id = $1 AND control_id = $2 AND document_id = $3
+                              AND control_revision = $4)",
         )
         .bind(&member.workspace_id)
         .bind(control)
         .bind(document)
+        .bind(revision)
         .fetch_one(&mut *tx)
         .await
         .map_err(errors::database_unavailable)?;
         if !pinned {
-            let revision = current_revision(&mut tx, &member, control).await?;
-            let key = sha256(format!("access-review:{document}:{control}").as_bytes());
+            let key = sha256(format!("access-review:{document}:{control}:{revision}").as_bytes());
             insert_pin(
                 &mut tx,
                 &member,
@@ -413,20 +419,18 @@ async fn store_document(
             ),
             _ => errors::invalid(),
         })?;
-    // The document that retention emptied, if any, keeps its own request.
+    // The document that retention emptied, if any, keeps its own request and its own row, so that who
+    // may read it never widens.
     let emptied: Option<i64> = sqlx::query_scalar(
-        "SELECT document_id FROM access_review_evidence WHERE workspace_id = $1 AND review_id = $2",
+        "SELECT max(document_id) FROM access_review_evidence WHERE workspace_id = $1 AND review_id = $2",
     )
     .bind(&member.workspace_id)
     .bind(id)
-    .fetch_optional(&mut **tx)
+    .fetch_one(&mut **tx)
     .await
     .map_err(errors::database_unavailable)?;
     let request = sha256(format!("access-review:{id}:{}", emptied.unwrap_or_default()).as_bytes());
-    let title = title(
-        review,
-        review.signed_off_at.unwrap_or_default().date_naive(),
-    );
+    let title = title(id, review.signed_off_at.unwrap_or_default().date_naive());
     let staged = documents::stage_document(
         state,
         tx,
@@ -453,8 +457,7 @@ async fn store_document(
     let document = validation::positive_id(&upload.document.id)?;
     sqlx::query(
         "INSERT INTO access_review_evidence (workspace_id, review_id, document_id)
-         VALUES ($1, $2, $3)
-         ON CONFLICT (workspace_id, review_id) DO UPDATE SET document_id = EXCLUDED.document_id",
+         VALUES ($1, $2, $3)",
     )
     .bind(&member.workspace_id)
     .bind(id)

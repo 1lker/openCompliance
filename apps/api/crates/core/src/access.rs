@@ -299,7 +299,13 @@ impl Member {
         self.reach(Capability::WorkspaceAdministration) == Some(Reach::Workspace)
     }
 
-    /// Reads uploaded evidence documents and versions across the workspace.
+    /// Reads every access review and the documents made from them: program management.
+    pub fn reads_access_reviews(&self) -> bool {
+        self.reach(Capability::ProgramManagement) == Some(Reach::Workspace)
+    }
+
+    /// Reads uploaded evidence documents and versions across the workspace, except those made from
+    /// an access review ([`Self::reads_access_reviews`]).
     pub fn reads_uploaded_documents(&self) -> bool {
         self.reach(Capability::Contribution)
             .is_some_and(|reach| reach >= Reach::OwnControls)

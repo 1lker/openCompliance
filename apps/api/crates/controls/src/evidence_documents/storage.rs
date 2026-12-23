@@ -103,8 +103,38 @@ pub fn attachment(content_type: &str, file_name: &str, bytes: Vec<u8>) -> Respon
     open_compliance_core::attachment::response(content_type, file_name, bytes)
 }
 
-/// A document in the member's workspace. Another workspace's document is reported exactly
-/// like a missing one.
+/// SQL: whether `member` may read the document `id` of `workspace`. A document made from an access
+/// review holds the review's accounts, so only those who read every review read it.
+pub(super) fn readable_sql(member: &Member, workspace: &str, id: &str) -> String {
+    if member.reads_access_reviews() {
+        return "TRUE".to_owned();
+    }
+    format!(
+        "NOT EXISTS (SELECT 1 FROM access_review_evidence review
+                     WHERE (review.workspace_id, review.document_id) = ({workspace}, {id}))"
+    )
+}
+
+/// Reports a document the member may not read exactly like a missing one.
+pub async fn require_readable(
+    connection: &mut PgConnection,
+    member: &Member,
+    document: i64,
+) -> Result<(), AppError> {
+    let readable: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT {}",
+        readable_sql(member, "$1::text", "$2::bigint")
+    )))
+    .bind(&member.workspace_id)
+    .bind(document)
+    .fetch_one(connection)
+    .await
+    .map_err(database_unavailable)?;
+    if readable { Ok(()) } else { Err(not_found()) }
+}
+
+/// A document in the member's workspace. Another workspace's document, or one the member may not
+/// read, is reported exactly like a missing one.
 pub(super) async fn workspace_document(
     connection: &mut PgConnection,
     member: &Member,
@@ -112,6 +142,7 @@ pub(super) async fn workspace_document(
     lock: bool,
 ) -> Result<Document, AppError> {
     let lock = if lock { "FOR UPDATE OF d" } else { "" };
+    let readable = readable_sql(member, "d.workspace_id", "d.id");
     sqlx::query_as::<_, Document>(sqlx::AssertSqlSafe(format!(
         "SELECT {DOCUMENT_FIELDS}, current.version_count, {VERSION_FIELDS}
          FROM evidence_documents d
@@ -121,7 +152,7 @@ pub(super) async fn workspace_document(
          ) current
          JOIN evidence_document_versions v
            ON (v.workspace_id, v.document_id, v.version) = (d.workspace_id, d.id, current.version_count)
-         WHERE (d.workspace_id, d.id) = ($1, $2) {lock}"
+         WHERE (d.workspace_id, d.id) = ($1, $2) AND {readable} {lock}"
     )))
     .bind(&member.workspace_id)
     .bind(id)

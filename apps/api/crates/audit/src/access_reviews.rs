@@ -32,7 +32,7 @@ use utoipa::ToSchema;
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member, Role},
-    capabilities::{Capability, Preset, Reach},
+    capabilities::{Capability, Preset},
     control_register::{PAGE_SIZE, evidence_schedule::EvidenceInterval},
     errors,
     limits::{EMAIL_MAX, TEXT_MAX, TITLE_MAX},
@@ -533,7 +533,7 @@ const ACCOUNT_SELECT: &str = concat!(
 
 /// Reads every review of the workspace.
 fn manages_program(member: &Member) -> bool {
-    member.reach(Capability::ProgramManagement) == Some(Reach::Workspace)
+    member.reads_access_reviews()
 }
 
 /// The member's own ID when they read only the reviews and accounts assigned to them.
