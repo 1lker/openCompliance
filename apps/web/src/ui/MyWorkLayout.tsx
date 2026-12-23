@@ -8,7 +8,7 @@ import {
   AtSign, Building2, Bug, CalendarCheck, CircleAlert, CircleCheck, ClipboardCheck, ClipboardList, FileText, FileUp,
   Gavel, GitPullRequest, GraduationCap, IdCard, ListChecks, MessageCircleQuestion, Plug, Scale, ShieldAlert, ShieldCheck, Siren, Target, Wrench,
   type LucideIcon,
-  UserCheck, UserMinus,
+  UserCheck, UserMinus, UserPlus,
 } from "lucide-react";
 import { useId, type ReactNode } from "react";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
@@ -40,6 +40,7 @@ const WORK_GLYPHS: Record<string, LucideIcon> = {
   processing_activity: IdCard, data_subject_request: IdCard, vulnerability: ShieldAlert,
   change_record: GitPullRequest, security_incident: Siren, incident_follow_up: Siren,
   training: GraduationCap, mention: AtSign, ad_hoc_task: CircleCheck, offboarding_overdue: UserMinus, access_review: UserCheck,
+  new_hire_step: UserPlus,
   audit_request: MessageCircleQuestion,
   evidence_review: FileUp, change_approval: GitPullRequest, vulnerability_decision: ShieldAlert,
   risk_treatment_item: Target, policy_review: FileText, policy_publication: FileText, policy_changes: FileText, document_signature: FileText,
@@ -57,7 +58,7 @@ const WORK_TINTS: Record<string, "violet" | "blue" | "teal" | "pink"> = {
   policy_acknowledgements_overdue: "teal", policy_acknowledgement_renewal: "teal",
   engagement: "blue", review_follow_up: "blue", audit_request: "blue", management_review: "blue", internal_audit: "blue",
   processing_activity: "pink", data_subject_request: "pink", offboarding_overdue: "pink", training: "pink",
-  access_review: "pink",
+  access_review: "pink", new_hire_step: "pink",
   remediation_task: "teal", corrective_action: "teal",
   vulnerability: "violet", risk_owner: "violet", risk_acceptance_decision: "violet",
   risk_acceptance_review: "violet", risk_owner_acceptance: "violet",

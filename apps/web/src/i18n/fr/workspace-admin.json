@@ -1721,6 +1721,7 @@
       "mention": "Mention",
       "ad_hoc_task": "Tâche",
       "offboarding_overdue": "Procédure de départ en retard",
+      "new_hire_step": "Étape d’intégration",
       "access_review": "Revue des accès",
       "audit_request": "Demande d’audit",
       "evidence_review": "Preuve à examiner",
@@ -1885,6 +1886,15 @@
     },
     "overdueOffboardingItems_one": "{{value}} en retard",
     "overdueOffboardingItems_other": "{{value}} en retard",
+    "newHireSteps_one": "{{value}} étape",
+    "newHireSteps_other": "{{value}} étapes",
+    "newHireSteps_many": "{{value}} étapes",
+    "newHireStep": {
+      "policies": "Politiques confirmées",
+      "trainings": "Formations terminées",
+      "screening": "Vérification des antécédents",
+      "device": "Appareil configuré"
+    },
     "overdueOffboardingItems_many": "{{value}} en retard",
     "accessReviewLeft_one": "{{value}} compte restant",
     "accessReviewLeft_other": "{{value}} comptes restants",

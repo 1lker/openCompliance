@@ -1688,6 +1688,7 @@
       "mention": "Mention",
       "ad_hoc_task": "Task",
       "offboarding_overdue": "Overdue offboarding",
+      "new_hire_step": "Onboarding step",
       "access_review": "Access review",
       "audit_request": "Audit request",
       "evidence_review": "Evidence to review",
@@ -1849,6 +1850,14 @@
     },
     "overdueOffboardingItems_one": "{{value}} overdue",
     "overdueOffboardingItems_other": "{{value}} overdue",
+    "newHireSteps_one": "{{value}} step",
+    "newHireSteps_other": "{{value}} steps",
+    "newHireStep": {
+      "policies": "Policies acknowledged",
+      "trainings": "Trainings completed",
+      "screening": "Background screening",
+      "device": "Device set up"
+    },
     "accessReviewLeft_one": "{{value}} account left",
     "accessReviewLeft_other": "{{value}} accounts left",
     "accessReviewReady": "Ready to sign off",

@@ -199,7 +199,7 @@ export function periodRange(period: LeaverPeriod, now = new Date()): { from?: st
   }
 }
 
-function periodParams(period: LeaverPeriod): URLSearchParams {
+export function periodParams(period: LeaverPeriod): URLSearchParams {
   const params = new URLSearchParams();
   const { from, to } = periodRange(period);
   if (from) params.set("from", from);

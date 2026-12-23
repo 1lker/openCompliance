@@ -813,6 +813,7 @@
     "shown_many": "{{value}} messages affichés · plus récents d’abord",
     "messages_many": "{{value}} messages · plus récents d’abord",
     "offboardingOverdue": "Procédure de départ en retard",
+    "newHireOverdue": "Étape d’intégration en retard",
     "accessReviewAssigned": "Revue des accès attribuée",
     "accessReviewOverdue": "Revue des accès en retard",
     "accessReviewNotStarted": "Revue des accès planifiée non démarrée",
@@ -1882,7 +1883,10 @@
     "program_responsibility_holder_changed": "a changé le titulaire de <target/>",
     "audit_responsibilities_selected": "a partagé les responsabilités avec l’équipe d’audit · <target/>",
     "audit_responsibilities_removed": "a cessé de partager les responsabilités avec l’équipe d’audit · <target/>",
-    "audit_responsibilities_read": "a consulté les responsabilités partagées · <target/>"
+    "audit_responsibilities_read": "a consulté les responsabilités partagées · <target/>",
+    "new_hire_dismissed": "a retiré <target/> des nouvelles recrues",
+    "new_hire_step_confirmed": "a confirmé une étape d’intégration pour <target/>",
+    "new_hire_step_withdrawn": "a retiré la confirmation d’une étape d’intégration pour <target/>"
   },
   "activity": {
     "setup": "a configuré l’espace de travail",
@@ -1979,6 +1983,7 @@
     "policy_acknowledgement_reminder": "Veuillez confirmer la lecture de {{title}}",
     "work_digest": "Votre récapitulatif de travail : {{title}}",
     "offboarding_overdue": "La procédure de départ de {{title}} est en retard",
+    "new_hire_overdue": "L’intégration de {{title}} est en retard",
     "access_review_assigned": "Revue des accès qui vous est confiée : {{title}}",
     "access_review_overdue": "Revue des accès en retard : {{title}}",
     "access_review_not_started": "Revue des accès planifiée non démarrée : {{title}}",

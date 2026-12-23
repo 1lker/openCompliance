@@ -17,10 +17,10 @@ use crate::{
     entra, evidence_documents, evidence_retention, fleet, github_routes, github_schedule, gitlab,
     google_cloud, google_routes, google_schedule, handoff_package, intune, jamf_pro, jira,
     jumpcloud_connector, kandji, knowbe4, linear, microsoft_defender_endpoint,
-    mongodb_atlas_connector, netlify, notifications, offboarding, okta_connector, onepassword,
-    ops_metrics, pagerduty_connector, people_source, personio, platform_migration, qualys_vmdr,
-    render_connector, rippling, sentinelone, signin_throttle, slack_connector, snowflake, snyk,
-    sophos_central, supabase, tailscale, tenable_vm, test_owners, vercel,
+    mongodb_atlas_connector, netlify, new_hires, notifications, offboarding, okta_connector,
+    onepassword, ops_metrics, pagerduty_connector, people_source, personio, platform_migration,
+    qualys_vmdr, render_connector, rippling, sentinelone, signin_throttle, slack_connector,
+    snowflake, snyk, sophos_central, supabase, tailscale, tenable_vm, test_owners, vercel,
 };
 use crate::{
     anthropic, clerk, confluence, doppler, kubernetes, notion, oci, openai, posthog, sentry,
@@ -193,6 +193,8 @@ pub(super) async fn start_and_layer(
     let failing_tests = background.then(|| tokio::spawn(test_owners::run(state.pool.clone())));
     let ticket_statuses =
         background.then(|| tokio::spawn(open_compliance_views::test_tickets::run(state.clone())));
+    let new_hire_checklists =
+        background.then(|| tokio::spawn(new_hires::run_new_hire_sweep(state.pool.clone())));
     let overdue_offboarding =
         background.then(|| tokio::spawn(offboarding::run_overdue_sweep(state.pool.clone())));
     let overdue_access_reviews = background
@@ -894,6 +896,7 @@ pub(super) async fn start_and_layer(
         failing_tests,
         ticket_statuses,
         overdue_offboarding,
+        new_hire_checklists,
         people_source_schedule,
         overdue_access_reviews,
         access_review_schedule,

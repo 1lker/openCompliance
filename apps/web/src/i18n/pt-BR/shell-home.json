@@ -813,6 +813,7 @@
       "hintSes": "Use as credenciais SMTP do console do SES, não suas chaves de acesso da AWS."
     },
     "offboardingOverdue": "Desligamento atrasado",
+    "newHireOverdue": "Etapa de integração atrasada",
     "accessReviewAssigned": "Análise de acesso atribuída",
     "accessReviewOverdue": "Análise de acesso atrasada",
     "accessReviewNotStarted": "Análise de acesso agendada não iniciada",
@@ -1882,7 +1883,10 @@
     "program_responsibility_holder_changed": "alterou o titular de <target/>",
     "audit_responsibilities_selected": "compartilhou as responsabilidades com a equipe de auditoria em <target/>",
     "audit_responsibilities_removed": "deixou de compartilhar as responsabilidades com a equipe de auditoria em <target/>",
-    "audit_responsibilities_read": "visualizou as responsabilidades compartilhadas em <target/>"
+    "audit_responsibilities_read": "visualizou as responsabilidades compartilhadas em <target/>",
+    "new_hire_dismissed": "removeu <target/> das novas contratações",
+    "new_hire_step_confirmed": "confirmou uma etapa de integração de <target/>",
+    "new_hire_step_withdrawn": "retirou a confirmação de uma etapa de integração de <target/>"
   },
   "activity": {
     "setup": "configurou o espaço de trabalho",
@@ -1979,6 +1983,7 @@
     "policy_acknowledgement_reminder": "Confirme ciência de {{title}}",
     "work_digest": "Resumo do seu trabalho: {{title}}",
     "offboarding_overdue": "O desligamento de {{title}} está atrasado",
+    "new_hire_overdue": "A integração de {{title}} está atrasada",
     "access_review_assigned": "Análise de acesso atribuída a você: {{title}}",
     "access_review_overdue": "Análise de acesso atrasada: {{title}}",
     "access_review_not_started": "Análise de acesso agendada não iniciada: {{title}}",

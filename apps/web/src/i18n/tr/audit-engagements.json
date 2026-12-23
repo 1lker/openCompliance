@@ -1747,5 +1747,14 @@
     "openRequestsDetail": "Denetim ekibi bu kanıtı istedi.",
     "answeredWaits": "Denetim ekibinin yanıtı kabul etmesi bekleniyor.",
     "answeredCheck": "Yanıtı inceleyin, sonra kabul edin veya geri gönderin."
+  },
+  "opensOnboardingChecklist": "işe giriş kontrol listesini açar",
+  "newHireGap": {
+    "not_from_source": "İşe giriş kontrol listesi yok: kişi kaynağından değil, elle eklenmiş",
+    "before_source": "İşe giriş kontrol listesi yok: kişi kaynağı bağlanmadan önce başlamış",
+    "start_unknown": "İşe giriş kontrol listesi yok: kişi kaynağı başlama tarihi vermiyor",
+    "left": "İşe giriş kontrol listesi yok: liste oluşmadan ayrılmış",
+    "not_workforce": "İşe giriş kontrol listesi yok: çalışan olarak sayılmıyor",
+    "found_late": "İşe giriş kontrol listesi yok: başladıktan 90 günden fazla sonra listelenmiş"
   }
 }

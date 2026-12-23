@@ -23,6 +23,7 @@ pub mod governance_registers;
 pub mod hipaa_sra;
 pub mod independence;
 pub mod isms_registers;
+pub mod new_hires;
 pub mod offboarding;
 pub mod pdf_guard;
 pub mod pdf_process;

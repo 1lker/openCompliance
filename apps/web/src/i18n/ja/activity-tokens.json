@@ -629,7 +629,10 @@
     "audit_responsibilities_selected": "責任分担を監査チームに共有",
     "audit_responsibilities_removed": "責任分担の監査チームへの共有を停止",
     "audit_responsibilities_read": "共有された責任分担を閲覧",
-    "sign_in_providers_changed": "サインインプロバイダーを変更"
+    "sign_in_providers_changed": "サインインプロバイダーを変更",
+    "new_hire_dismissed": "新入社員を一覧から除外",
+    "new_hire_step_confirmed": "入社手続きの項目を確認",
+    "new_hire_step_withdrawn": "入社手続きの項目の確認を取り消し"
   },
   "evidenceClass": "証拠区分",
   "evidenceRequest": "証拠の提出依頼",
@@ -862,5 +865,7 @@
   "responsibilityTookOver": "{{responsibility}}：{{previous}} から {{name}} に交代",
   "responsibilityNamed": "{{responsibility}}：{{name}} が責任者に就任",
   "responsibilityLeft": "{{responsibility}}：{{name}} が責任者から外れました",
-  "responsibilityNoHolder": "{{responsibility}}：責任者なし"
+  "responsibilityNoHolder": "{{responsibility}}：責任者なし",
+  "newHire": "新入社員",
+  "openNewHire": "新入社員を開く"
 }

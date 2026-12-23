@@ -55,6 +55,13 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Members who manage the program are told when a visitor asks for documents of the Trust Center, and a tester is told
   when a finding is assigned to them. The notice about a visitor repeats nothing the visitor wrote, and requests that
   follow it within an hour arrive together.
+- New hires: **People**, **New hires** lists everyone who starts, each with one onboarding checklist. Policies,
+  trainings, background screening and the device are read from the records you already keep, and your team can add
+  its own steps with an owner and a due date counted from the start date. A step's owner sees it in My work and is
+  told once when it is overdue. An auditor who samples a new hire sees that person's checklist, with
+  every date changed, step removed or checklist dismissed since, by whom and why. People who already
+  worked for you when a source of people was first read are not new hires. Upgrade applies migration
+  `0595_new_hires`.
 
 ## 0.2.0 (2026-12-23)
 

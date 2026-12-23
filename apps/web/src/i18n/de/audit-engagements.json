@@ -1747,5 +1747,14 @@
     "openRequestsDetail": "Das Auditteam hat diese Nachweise angefordert.",
     "answeredWaits": "Das Auditteam muss die Antwort noch annehmen.",
     "answeredCheck": "Prüfen Sie die Antwort und nehmen Sie sie an oder geben Sie sie zurück."
+  },
+  "opensOnboardingChecklist": "öffnet die Onboarding-Checkliste",
+  "newHireGap": {
+    "not_from_source": "Keine Onboarding-Checkliste: von Hand hinzugefügt, nicht aus einer Personenquelle",
+    "before_source": "Keine Onboarding-Checkliste: Eintritt vor Anbindung der Personenquelle",
+    "start_unknown": "Keine Onboarding-Checkliste: Die Personenquelle nennt kein Eintrittsdatum",
+    "left": "Keine Onboarding-Checkliste: vor dem Anlegen ausgeschieden",
+    "not_workforce": "Keine Onboarding-Checkliste: zählt nicht zur Belegschaft",
+    "found_late": "Keine Onboarding-Checkliste: erst mehr als 90 Tage nach dem Eintritt geführt"
   }
 }

@@ -1812,5 +1812,14 @@
     "openRequestsDetail": "A equipe de auditoria pediu esta evidência.",
     "answeredWaits": "Aguardando a equipe de auditoria aceitar a resposta.",
     "answeredCheck": "Verifique a resposta e aceite ou devolva."
+  },
+  "opensOnboardingChecklist": "abre a lista de integração",
+  "newHireGap": {
+    "not_from_source": "Sem lista de integração: adicionada à mão, não por uma fonte de pessoas",
+    "before_source": "Sem lista de integração: começou antes de a fonte de pessoas ser conectada",
+    "start_unknown": "Sem lista de integração: a fonte de pessoas não informa a data de início",
+    "left": "Sem lista de integração: saiu antes de ela ser criada",
+    "not_workforce": "Sem lista de integração: não conta como parte da equipe",
+    "found_late": "Sem lista de integração: listada mais de 90 dias após o início"
   }
 }

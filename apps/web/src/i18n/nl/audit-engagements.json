@@ -1747,5 +1747,14 @@
     "openRequestsDetail": "Het auditteam heeft dit bewijs gevraagd.",
     "answeredWaits": "Wacht tot het auditteam het antwoord accepteert.",
     "answeredCheck": "Controleer het antwoord en accepteer het of stuur het terug."
+  },
+  "opensOnboardingChecklist": "opent de onboardingchecklist",
+  "newHireGap": {
+    "not_from_source": "Geen onboardingchecklist: handmatig toegevoegd, niet uit een personenbron",
+    "before_source": "Geen onboardingchecklist: gestart voordat de personenbron was verbonden",
+    "start_unknown": "Geen onboardingchecklist: de personenbron geeft geen startdatum",
+    "left": "Geen onboardingchecklist: vertrokken voordat die was gemaakt",
+    "not_workforce": "Geen onboardingchecklist: telt niet mee als personeel",
+    "found_late": "Geen onboardingchecklist: pas meer dan 90 dagen na de start vermeld"
   }
 }

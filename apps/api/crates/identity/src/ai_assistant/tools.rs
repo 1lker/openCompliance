@@ -157,6 +157,36 @@ fn about_audit_request(item: &Value) -> bool {
         .is_some_and(|link| link.starts_with("/audits/engagements?") && link.contains("&request="))
 }
 
+/// Leaves out where a new hire's background screening stands, with the totals that would give it
+/// away, and the titles of proof documents, which often name the person.
+fn limit_new_hire(row: &mut Value) {
+    let Some(steps) = row.get_mut("steps").and_then(Value::as_array_mut) else {
+        return;
+    };
+    let mut screened = false;
+    for step in steps {
+        if step["kind"] == "screening" {
+            screened = true;
+            *step = fields(step, &["key", "kind", "name", "owner"]);
+        } else if let Some(documents) = step
+            .pointer_mut("/confirmation/documents")
+            .and_then(Value::as_array_mut)
+        {
+            for document in documents {
+                *document = fields(document, &["id"]);
+            }
+        }
+    }
+    if screened && let Some(row) = row.as_object_mut() {
+        for total in ["state", "done", "total", "nextDueOn"] {
+            row.remove(total);
+        }
+        if let Some(changes) = row.get_mut("dateChanges").and_then(Value::as_array_mut) {
+            changes.retain(|change| change["stepKey"] != "screening");
+        }
+    }
+}
+
 /// Project sensitive registers before selecting a row, including when a write
 /// returns the same register. Never pass through new fields added by the app.
 pub(crate) fn limit_fields(
@@ -177,6 +207,15 @@ pub(crate) fn limit_fields(
             let project_group = |group: &mut Value| {
                 if let Some(items) = group.get_mut("items").and_then(Value::as_array_mut) {
                     for item in items {
+                        if item["kind"] == "new_hire_step" {
+                            // The title is the new hire's name. The second line can say that
+                            // their background screening is open.
+                            if let Some(row) = item.as_object_mut() {
+                                row.remove("title");
+                                row.remove("detail");
+                            }
+                            continue;
+                        }
                         let field = match item["kind"].as_str() {
                             Some("offboarding_overdue") => "title",
                             // A sampled request's second line holds the sampled person's name. A
@@ -216,6 +255,18 @@ pub(crate) fn limit_fields(
                 project_group(group);
             }
         }
+        "/program/new-hires" | "/program/new-hires/{id}" => {
+            if let Some(rows) = data.get_mut("records").and_then(Value::as_array_mut) {
+                rows.iter_mut().for_each(limit_new_hire);
+            }
+            if let Some(row) = data.get_mut("record") {
+                limit_new_hire(row);
+            }
+            // How many are overdue tells the same of a short list.
+            if let Some(page) = data.as_object_mut() {
+                page.remove("summary");
+            }
+        }
         "/me/inbox" => {
             if let Some(items) = data.get_mut("items").and_then(Value::as_array_mut) {
                 for item in items {
@@ -251,6 +302,7 @@ pub(crate) fn limit_fields(
                             | "audit_requests_added",
                         ) => continue,
                         Some("offboarding_overdue") => "Offboarding is overdue",
+                        Some("new_hire_overdue") => "A new hire step is overdue",
                         Some("mention") => "You were mentioned in a comment",
                         Some("break_glass_sign_in") => {
                             "An administrator signed in using break-glass access"
@@ -291,6 +343,7 @@ pub(crate) fn limit_fields(
                         "requestId",
                         "requestNumber",
                         "offboardingRecord",
+                        "newHireRecord",
                     ],
                 );
             }
@@ -1381,6 +1434,20 @@ pub(crate) const TOOLS: &[Tool] = &[
         title: "Offboarding",
         description: "Offboarding details. Use the ID from list_offboardings.",
         path: "/program/offboarding/{id}",
+        arguments: &[ID],
+    },
+    Tool {
+        name: "list_new_hires",
+        title: "New hires",
+        description: "New hires visible to you, each with the steps of their checklist.",
+        path: "/program/new-hires",
+        arguments: &[PAGE],
+    },
+    Tool {
+        name: "get_new_hire",
+        title: "New hire",
+        description: "One new hire's checklist. Use the ID from list_new_hires.",
+        path: "/program/new-hires/{id}",
         arguments: &[ID],
     },
     Tool {
@@ -2675,6 +2742,16 @@ mod tests {
         let departure = json!({"kind":"offboarding_overdue","id":"42","title":"Private","detail":"Keep","dueOn":"2026-12-01"});
         let safe_departure =
             json!({"kind":"offboarding_overdue","id":"42","detail":"Keep","dueOn":"2026-12-01"});
+        let new_hire_work = json!({"kind":"new_hire_step","id":"8","title":"Private","detail":"Background screening","dueOn":"2026-12-01"});
+        let safe_new_hire_work = json!({"kind":"new_hire_step","id":"8","dueOn":"2026-12-01"});
+        let new_hire = json!({"id":"8","startOn":"2026-12-01","state":"overdue","done":1,"total":2,"nextDueOn":"2026-12-01","dateChanges":[{"stepKey":"screening","toDay":"2026-12-02"}],"steps":[
+            {"key":"screening","kind":"screening","state":"overdue","evidence":"not_accepted","deadlineOn":"2026-12-01"},
+            {"key":"step:1","kind":"team","state":"on_time","confirmation":{"id":"2","documents":[{"id":"3","title":"Onboarding proof: Private"}]}},
+        ]});
+        let safe_new_hire = json!({"id":"8","startOn":"2026-12-01","dateChanges":[],"steps":[
+            {"key":"screening","kind":"screening"},
+            {"key":"step:1","kind":"team","state":"on_time","confirmation":{"id":"2","documents":[{"id":"3"}]}},
+        ]});
         let task = json!({"kind":"ad_hoc_task","title":"Ordinary task"});
         let mention = json!({"id":1,"category":"comments","event":"mention","title":"Private mentioned you","linkPath":"/controls","createdAt":"today"});
         let safe_mention = json!({"id":1,"category":"comments","event":"mention","title":"You were mentioned in a comment","linkPath":"/controls","createdAt":"today"});
@@ -2715,6 +2792,21 @@ mod tests {
                 "/my-work/{group}?kind=ad_hoc_task",
                 json!({"group":{"items":[departure,task],"nextCursor":"next"}}),
                 json!({"group":{"items":[safe_departure,task],"nextCursor":"next"}}),
+            ),
+            (
+                "/my-work/{group}",
+                json!({"group":{"items":[new_hire_work,task]}}),
+                json!({"group":{"items":[safe_new_hire_work,task]}}),
+            ),
+            (
+                "/program/new-hires",
+                json!({"records":[new_hire],"total":1,"summary":{"overdue":1}}),
+                json!({"records":[safe_new_hire],"total":1}),
+            ),
+            (
+                "/program/new-hires/{id}",
+                json!({"record":new_hire}),
+                json!({"record":safe_new_hire}),
             ),
             (
                 "/my-work",

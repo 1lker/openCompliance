@@ -450,6 +450,22 @@
       "open": "Açık",
       "overdue": "Gecikmiş"
     },
+    "new_hire": {
+      "in_progress": "Sürüyor",
+      "overdue": "Gecikmiş",
+      "completed": "Tamamlandı",
+      "completed_late": "Geç tamamlandı",
+      "left": "Tamamlamadan ayrıldı"
+    },
+    "new_hire_step": {
+      "on_time": "Tamamlandı",
+      "late": "Geç tamamlandı",
+      "open": "Açık",
+      "overdue": "Gecikmiş",
+      "left_open": "Tamamlanmadı",
+      "not_required": "Gerekli değil",
+      "done": "Tamamlandı"
+    },
     "offboarding": {
       "on_time": "Zamanında kaldırıldı",
       "late": "Geç kaldırıldı",

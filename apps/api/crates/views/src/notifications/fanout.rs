@@ -12,7 +12,7 @@ use super::{
     choices,
     config::Config,
     destinations, inbox,
-    message::{Message, OFFBOARDING_OVERDUE},
+    message::{Message, NEW_HIRE_OVERDUE, OFFBOARDING_OVERDUE},
     store::{self, NewDelivery},
     transport::Failure,
     worker::{self, BeforeSetup},
@@ -397,6 +397,7 @@ fn message_for(
             K::ApprovalDecided => format!("A decision was recorded on {title}"),
             K::PolicyAcknowledgementReminder => format!("Please acknowledge {title}"),
             K::OffboardingOverdue => format!("{OFFBOARDING_OVERDUE} for {title}"),
+            K::NewHireOverdue => format!("{NEW_HIRE_OVERDUE} for {title}"),
             K::AccessReviewAssigned => format!("Access review assigned to you: {title}"),
             K::AccessReviewOverdue => format!("Access review overdue: {title}"),
             K::AccessReviewNotStarted => {

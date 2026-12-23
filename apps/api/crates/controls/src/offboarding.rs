@@ -478,7 +478,11 @@ pub struct OffboardingSystemResponse {
     pub system: OffboardingSystem,
 }
 
-fn bound_to_session(workspace_id: &str, member_id: &str, member: &Member) -> Result<(), AppError> {
+pub(crate) fn bound_to_session(
+    workspace_id: &str,
+    member_id: &str,
+    member: &Member,
+) -> Result<(), AppError> {
     if workspace_id != member.workspace_id {
         return Err(errors::not_found());
     }
@@ -1062,7 +1066,7 @@ fn day_start(day: NaiveDate) -> DateTime<Utc> {
     day.and_time(NaiveTime::MIN).and_utc()
 }
 
-async fn today_utc(connection: &mut PgConnection) -> Result<NaiveDate, AppError> {
+pub(crate) async fn today_utc(connection: &mut PgConnection) -> Result<NaiveDate, AppError> {
     sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
         .fetch_one(connection)
         .await
@@ -1433,7 +1437,12 @@ fn matches(filter: Option<OffboardingStateFilter>, record: &OffboardingRecord) -
     }
 }
 
-fn period(from: Option<NaiveDate>, to: Option<NaiveDate>) -> Result<(), AppError> {
+/// Refuses a period whose days are out of range or, with `code`, in the wrong order.
+pub(crate) fn period(
+    from: Option<NaiveDate>,
+    to: Option<NaiveDate>,
+    code: ErrorCode,
+) -> Result<(), AppError> {
     let floor = NaiveDate::from_ymd_opt(1970, 1, 1).unwrap_or(NaiveDate::MIN);
     let ceiling = NaiveDate::from_ymd_opt(9999, 12, 31).unwrap_or(NaiveDate::MAX);
     for day in [from, to].into_iter().flatten() {
@@ -1444,7 +1453,7 @@ fn period(from: Option<NaiveDate>, to: Option<NaiveDate>) -> Result<(), AppError
     if let (Some(from), Some(to)) = (from, to)
         && from > to
     {
-        return Err(errors::invalid_code(ErrorCode::OffboardingPeriodInvalid));
+        return Err(errors::invalid_code(code));
     }
     Ok(())
 }
@@ -1469,7 +1478,7 @@ pub async fn list(
 ) -> Result<Json<OffboardingPage>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| errors::invalid())?;
-    period(query.from, query.to)?;
+    period(query.from, query.to, ErrorCode::OffboardingPeriodInvalid)?;
     let page = match query.page.as_deref() {
         None => 1,
         Some(raw) => validation::positive_id(raw)?,
@@ -1759,7 +1768,7 @@ pub async fn archive_system(
     }))
 }
 
-fn completion_reference(value: &str, required: bool) -> Result<String, AppError> {
+pub(crate) fn completion_reference(value: &str, required: bool) -> Result<String, AppError> {
     if !required && value.trim().is_empty() {
         return Ok(String::new());
     }
@@ -2078,17 +2087,18 @@ async fn lock_departure(
         .ok_or_else(errors::not_found)
 }
 
-/// Whether the signed-in member is the person who left: the same member, or a member whose contact
-/// email is the leaver's email.
-async fn is_leaver(
+/// Whether the signed-in member is a person of the directory: the same member, or a member whose
+/// contact email is the person's email.
+pub(crate) async fn is_person(
     connection: &mut PgConnection,
     member: &Member,
-    departure: &DepartureRow,
+    person_member_id: Option<&str>,
+    person_email: Option<&str>,
 ) -> Result<bool, AppError> {
-    if departure.member_id.as_deref() == Some(member.member_id.as_str()) {
+    if person_member_id == Some(member.member_id.as_str()) {
         return Ok(true);
     }
-    let Some(email) = departure.email.as_deref() else {
+    let Some(email) = person_email else {
         return Ok(false);
     };
     sqlx::query_scalar::<_, bool>(
@@ -2139,7 +2149,14 @@ pub async fn confirm(
         ));
     }
     let row = lock_departure(&mut tx, &member.workspace_id, id).await?;
-    if is_leaver(&mut tx, &member, &row).await? {
+    if is_person(
+        &mut tx,
+        &member,
+        row.member_id.as_deref(),
+        row.email.as_deref(),
+    )
+    .await?
+    {
         return Err(errors::forbidden(ErrorCode::OffboardingSelfConfirmation));
     }
     let (system_id, connector_key, evidence_required) =
@@ -2446,7 +2463,7 @@ pub async fn export(
 ) -> Result<Response, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| errors::invalid())?;
-    period(query.from, query.to)?;
+    period(query.from, query.to, ErrorCode::OffboardingPeriodInvalid)?;
     ensure_workspace_members_present_in_tx(&mut tx, &member.workspace_id).await?;
     let departures = departures(&mut tx, &member.workspace_id, query.from, query.to).await?;
     let evidence = evidence(&mut tx, &member.workspace_id, &departures).await?;

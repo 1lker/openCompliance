@@ -450,6 +450,22 @@
       "open": "未完了",
       "overdue": "期限超過"
     },
+    "new_hire": {
+      "in_progress": "進行中",
+      "overdue": "期限超過",
+      "completed": "完了",
+      "completed_late": "期限後に完了",
+      "left": "完了前に退職"
+    },
+    "new_hire_step": {
+      "on_time": "完了",
+      "late": "期限後に完了",
+      "open": "未完了",
+      "overdue": "期限超過",
+      "left_open": "未実施",
+      "not_required": "不要",
+      "done": "完了"
+    },
     "offboarding": {
       "on_time": "期限内に解除",
       "late": "期限後に解除",

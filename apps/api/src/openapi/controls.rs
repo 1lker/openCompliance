@@ -3,7 +3,7 @@
 use crate::{
     change_records, check_drafts, check_review, connector_record, control_register, custom_rules,
     devices, evidence_documents, evidence_upload, external_findings, framework_packs, hipaa_sra,
-    offboarding, people_register, people_source, prowler_imports, restore_drills,
+    new_hires, offboarding, people_register, people_source, prowler_imports, restore_drills,
     security_questionnaires, training, vulnerabilities,
 };
 use open_compliance_controls::custom_tests;
@@ -378,6 +378,17 @@ define_openapi! {
         offboarding::archive_system,
         offboarding::detail,
         offboarding::confirm,
-        offboarding::withdraw
+        offboarding::withdraw,
+        new_hires::list,
+        new_hires::export,
+        new_hires::add,
+        new_hires::detail,
+        new_hires::dismiss,
+        new_hires::confirm,
+        new_hires::withdraw,
+        new_hires::update_recorded_step,
+        new_hires::create_step,
+        new_hires::assign_step,
+        new_hires::archive_step
     )
 }

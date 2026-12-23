@@ -1688,6 +1688,7 @@
       "mention": "Erwähnung",
       "ad_hoc_task": "Aufgabe",
       "offboarding_overdue": "Überfälliges Offboarding",
+      "new_hire_step": "Onboarding-Schritt",
       "access_review": "Zugriffsüberprüfung",
       "audit_request": "Prüfungsanfrage",
       "evidence_review": "Zu prüfender Nachweis",
@@ -1849,6 +1850,14 @@
     },
     "overdueOffboardingItems_one": "{{value}} überfällig",
     "overdueOffboardingItems_other": "{{value}} überfällig",
+    "newHireSteps_one": "{{value}} Schritt",
+    "newHireSteps_other": "{{value}} Schritte",
+    "newHireStep": {
+      "policies": "Richtlinien bestätigt",
+      "trainings": "Schulungen abgeschlossen",
+      "screening": "Hintergrundprüfung",
+      "device": "Gerät eingerichtet"
+    },
     "accessReviewLeft_one": "Noch {{value}} Konto",
     "accessReviewLeft_other": "Noch {{value}} Konten",
     "accessReviewReady": "Bereit zum Abzeichnen",

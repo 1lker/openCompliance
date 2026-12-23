@@ -450,6 +450,22 @@
       "open": "Open",
       "overdue": "Te laat"
     },
+    "new_hire": {
+      "in_progress": "Bezig",
+      "overdue": "Te laat",
+      "completed": "Afgerond",
+      "completed_late": "Te laat afgerond",
+      "left": "Vertrokken voor afronding"
+    },
+    "new_hire_step": {
+      "on_time": "Klaar",
+      "late": "Te laat klaar",
+      "open": "Open",
+      "overdue": "Te laat",
+      "left_open": "Niet gedaan",
+      "not_required": "Niet vereist",
+      "done": "Klaar"
+    },
     "offboarding": {
       "on_time": "Op tijd verwijderd",
       "late": "Te laat verwijderd",

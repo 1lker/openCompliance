@@ -1812,5 +1812,14 @@
     "openRequestsDetail": "Il gruppo di audit ha chiesto queste prove.",
     "answeredWaits": "In attesa che il gruppo di audit accetti la risposta.",
     "answeredCheck": "Controlla la risposta, poi accettala o rinviala."
+  },
+  "opensOnboardingChecklist": "apre la lista di inserimento",
+  "newHireGap": {
+    "not_from_source": "Nessuna lista di inserimento: aggiunta a mano, non da un’origine delle persone",
+    "before_source": "Nessuna lista di inserimento: inizio prima del collegamento dell’origine delle persone",
+    "start_unknown": "Nessuna lista di inserimento: l’origine delle persone non indica la data di inizio",
+    "left": "Nessuna lista di inserimento: uscita prima della creazione",
+    "not_workforce": "Nessuna lista di inserimento: non fa parte del personale",
+    "found_late": "Nessuna lista di inserimento: comparsa oltre 90 giorni dopo l’inizio"
   }
 }

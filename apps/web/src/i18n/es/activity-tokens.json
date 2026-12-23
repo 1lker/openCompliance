@@ -630,7 +630,10 @@
     "audit_responsibilities_selected": "Responsabilidades compartidas con el equipo auditor",
     "audit_responsibilities_removed": "Responsabilidades ya no compartidas con el equipo auditor",
     "audit_responsibilities_read": "Responsabilidades compartidas consultadas",
-    "sign_in_providers_changed": "Proveedores de inicio de sesión modificados"
+    "sign_in_providers_changed": "Proveedores de inicio de sesión modificados",
+    "new_hire_dismissed": "Nueva incorporación quitada de la lista",
+    "new_hire_step_confirmed": "Paso de incorporación confirmado",
+    "new_hire_step_withdrawn": "Confirmación de un paso de incorporación retirada"
   },
   "evidenceClass": "Clase de evidencia",
   "evidenceRequest": "Solicitud de evidencia",
@@ -870,5 +873,7 @@
   "responsibilityTookOver": "{{responsibility}}: {{name}} sustituyó a {{previous}}",
   "responsibilityNamed": "{{responsibility}}: {{name}} pasó a ser responsable",
   "responsibilityLeft": "{{responsibility}}: {{name}} ya no es responsable",
-  "responsibilityNoHolder": "{{responsibility}}: sin responsable"
+  "responsibilityNoHolder": "{{responsibility}}: sin responsable",
+  "newHire": "Nueva incorporación",
+  "openNewHire": "Abrir nueva incorporación"
 }

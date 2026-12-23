@@ -1812,5 +1812,14 @@
     "openRequestsDetail": "L’équipe d’audit a demandé ces preuves.",
     "answeredWaits": "En attente d’acceptation par l’équipe d’audit.",
     "answeredCheck": "Vérifiez la réponse, puis acceptez-la ou renvoyez-la."
+  },
+  "opensOnboardingChecklist": "ouvre la liste d’intégration",
+  "newHireGap": {
+    "not_from_source": "Pas de liste d’intégration : ajout manuel, hors source de personnes",
+    "before_source": "Pas de liste d’intégration : arrivée avant la connexion de la source de personnes",
+    "start_unknown": "Pas de liste d’intégration : la source de personnes ne donne pas de date d’arrivée",
+    "left": "Pas de liste d’intégration : départ avant sa création",
+    "not_workforce": "Pas de liste d’intégration : ne fait pas partie de l’effectif",
+    "found_late": "Pas de liste d’intégration : ajout plus de 90 jours après l’arrivée"
   }
 }

@@ -1721,6 +1721,7 @@
       "mention": "Mención",
       "ad_hoc_task": "Tarea",
       "offboarding_overdue": "Baja vencida",
+      "new_hire_step": "Paso de incorporación",
       "access_review": "Revisión de accesos",
       "audit_request": "Solicitud de auditoría",
       "evidence_review": "Evidencia por revisar",
@@ -1885,6 +1886,15 @@
     },
     "overdueOffboardingItems_one": "{{value}} vencidos",
     "overdueOffboardingItems_other": "{{value}} vencidos",
+    "newHireSteps_one": "{{value}} paso",
+    "newHireSteps_other": "{{value}} pasos",
+    "newHireSteps_many": "{{value}} pasos",
+    "newHireStep": {
+      "policies": "Políticas confirmadas",
+      "trainings": "Formaciones completadas",
+      "screening": "Verificación de antecedentes",
+      "device": "Dispositivo configurado"
+    },
     "overdueOffboardingItems_many": "{{value}} vencidos",
     "accessReviewLeft_one": "Queda {{value}} cuenta",
     "accessReviewLeft_other": "Quedan {{value}} cuentas",

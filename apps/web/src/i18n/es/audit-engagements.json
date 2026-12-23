@@ -1812,5 +1812,14 @@
     "openRequestsDetail": "El equipo de auditoría pidió esta evidencia.",
     "answeredWaits": "Pendiente de que el equipo de auditoría acepte la respuesta.",
     "answeredCheck": "Revisa la respuesta y acéptala o devuélvela."
+  },
+  "opensOnboardingChecklist": "abre la lista de incorporación",
+  "newHireGap": {
+    "not_from_source": "Sin lista de incorporación: se añadió a mano, no desde un origen de personas",
+    "before_source": "Sin lista de incorporación: empezó antes de conectar el origen de personas",
+    "start_unknown": "Sin lista de incorporación: el origen de personas no indica la fecha de inicio",
+    "left": "Sin lista de incorporación: se fue antes de que se creara",
+    "not_workforce": "Sin lista de incorporación: no cuenta como parte de la plantilla",
+    "found_late": "Sin lista de incorporación: apareció más de 90 días después de empezar"
   }
 }

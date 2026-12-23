@@ -1688,6 +1688,7 @@
       "mention": "Vermelding",
       "ad_hoc_task": "Taak",
       "offboarding_overdue": "Achterstallige uitdiensttreding",
+      "new_hire_step": "Onboardingstap",
       "access_review": "Toegangsbeoordeling",
       "audit_request": "Auditverzoek",
       "evidence_review": "Te beoordelen bewijs",
@@ -1849,6 +1850,14 @@
     },
     "overdueOffboardingItems_one": "{{value}} te laat",
     "overdueOffboardingItems_other": "{{value}} te laat",
+    "newHireSteps_one": "{{value}} stap",
+    "newHireSteps_other": "{{value}} stappen",
+    "newHireStep": {
+      "policies": "Beleid bevestigd",
+      "trainings": "Trainingen afgerond",
+      "screening": "Achtergrondscreening",
+      "device": "Apparaat ingericht"
+    },
     "accessReviewLeft_one": "Nog {{value}} account",
     "accessReviewLeft_other": "Nog {{value}} accounts",
     "accessReviewReady": "Klaar om af te tekenen",

@@ -629,7 +629,10 @@
     "audit_responsibilities_selected": "Verantwoordelijkheden gedeeld met het auditteam",
     "audit_responsibilities_removed": "Verantwoordelijkheden niet meer gedeeld met het auditteam",
     "audit_responsibilities_read": "Gedeelde verantwoordelijkheden bekeken",
-    "sign_in_providers_changed": "Inlogproviders gewijzigd"
+    "sign_in_providers_changed": "Inlogproviders gewijzigd",
+    "new_hire_dismissed": "Nieuwe medewerker van de lijst verwijderd",
+    "new_hire_step_confirmed": "Onboardingstap bevestigd",
+    "new_hire_step_withdrawn": "Bevestiging van onboardingstap ingetrokken"
   },
   "evidenceClass": "Bewijsklasse",
   "evidenceRequest": "Bewijsverzoek",
@@ -862,5 +865,7 @@
   "responsibilityTookOver": "{{responsibility}}: {{name}} nam het over van {{previous}}",
   "responsibilityNamed": "{{responsibility}}: {{name}} is nu de houder",
   "responsibilityLeft": "{{responsibility}}: {{name}} is niet langer de houder",
-  "responsibilityNoHolder": "{{responsibility}}: geen houder"
+  "responsibilityNoHolder": "{{responsibility}}: geen houder",
+  "newHire": "Nieuwe medewerker",
+  "openNewHire": "Nieuwe medewerker openen"
 }

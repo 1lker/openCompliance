@@ -354,6 +354,10 @@ pub(crate) struct ActivityEvent {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
     pub(crate) isms_objective_title: Option<String>,
+    /// Name of the new hire whose onboarding checklist an event is about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) new_hire_name: Option<String>,
     /// Program scope entry ID and current name when the event concerns a scope entry.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
@@ -853,6 +857,7 @@ fn select_prefix() -> String {
                 resolved.risk_snapshot_title,
                 resolved.risk_treatment_item_title,
                 resolved.isms_objective_title,
+                resolved.new_hire_name,
                 a.scope_entry_id::text AS scope_entry_id,
                 scope_entry.name AS scope_entry_name,
                 scope_correction.previous_in_scope_from,
@@ -1071,6 +1076,12 @@ fn select_prefix() -> String {
                      THEN (SELECT obj.title FROM isms_objectives obj
                            WHERE (obj.workspace_id, obj.id) = (a.workspace_id, a.audit_item_id::bigint))
                 END AS isms_objective_title,
+                CASE WHEN a.kind LIKE 'new_hire_%' AND a.audit_item_id ~ '^[1-9][0-9]*$'
+                     THEN (SELECT person.display_name FROM new_hires hire
+                           JOIN policy_directory_people person
+                             ON (person.workspace_id, person.id) = (hire.workspace_id, hire.person_id)
+                           WHERE (hire.workspace_id, hire.id) = (a.workspace_id, a.audit_item_id::bigint))
+                END AS new_hire_name,
                 CASE WHEN a.kind IN ('audit_feedback_recorded', 'audit_feedback_read')
                       AND a.audit_engagement_id IS NOT NULL
                       AND a.audit_item_id ~ '^[1-9][0-9]*$'
