@@ -325,6 +325,8 @@ export type PageProps = Partial<PageHeaderProps> & {
   overlays?: ReactNode;
   /** Suppresses the `LayoutHeader` slot while a dedicated record skeleton is shown. */
   hideHeader?: boolean;
+  /** `PageSkeleton` only: the page will stand under area tabs its host has not drawn yet, so it takes their frame now. */
+  awaitsAreaTabs?: boolean;
   /**
    * `PageSkeleton` only: the header (and a record's summary line) drawn while the page's title is not known yet, in
    * the place `PageHeader` (and `summary`) will take, with the tabs, toolbar and Properties panel around it as usual.
@@ -417,6 +419,7 @@ function WorkspacePage({
   notice,
   overlays,
   hideHeader = false,
+  awaitsAreaTabs = false,
   pending,
   isBusy,
   contentRole,
@@ -611,7 +614,8 @@ function WorkspacePage({
   const useRecordColumns = Boolean(asideFacts) || isConnector;
   // Every page under area tabs has the same frame, so the title and tabs stay put from tab to tab. Settings fields
   // keep their readable width inside it (`page.css`).
-  const frame = resolvedAreaTabs || useRecordColumns ? "wide" : FRAME_BY_TYPE[effectiveType];
+  const isUnderAreaTabs = Boolean(resolvedAreaTabs) || awaitsAreaTabs;
+  const frame = isUnderAreaTabs || useRecordColumns ? "wide" : FRAME_BY_TYPE[effectiveType];
   const recordSummary = showHeader && isRecord && pendingHeader !== undefined && pending?.summary ? (
     <div className="oc-record-summary">{pending.summary}</div>
   ) : showHeader && isRecord && summary ? (
@@ -766,7 +770,7 @@ function WorkspacePage({
         "oc-page-layout",
         `oc-page-type-${effectiveType}`,
         `oc-page-width-${frame}`,
-        resolvedAreaTabs ? "oc-page-layout-area" : undefined,
+        isUnderAreaTabs ? "oc-page-layout-area" : undefined,
         effectiveType === "dashboard" ? "oc-page-layout-dashboard" : undefined,
         isDetailPage && showHeader ? "oc-detail-page" : undefined,
       ].filter(Boolean).join(" ")}
