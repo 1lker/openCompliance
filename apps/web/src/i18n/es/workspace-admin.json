@@ -1404,6 +1404,14 @@
       "waiting": "Esperando la primera sincronización",
       "in_sync": "Sincronizado",
       "conflict": "Conflicto de sincronización"
+    },
+    "test_ticket": {
+      "open": "Abierto",
+      "closed": "Cerrado",
+      "removed": "Eliminado en el gestor",
+      "unfollowed": "El estado ya no se lee",
+      "not_visible": "No visible para la clave guardada",
+      "unconfirmed": "Puede existir en el gestor"
     }
   },
   "grants": {

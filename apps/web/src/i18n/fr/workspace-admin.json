@@ -1404,6 +1404,14 @@
       "waiting": "En attente de la première synchronisation",
       "in_sync": "Synchronisé",
       "conflict": "Conflit de synchronisation"
+    },
+    "test_ticket": {
+      "open": "Ouvert",
+      "closed": "Fermé",
+      "removed": "Supprimé dans l'outil de suivi",
+      "unfollowed": "Statut non suivi",
+      "not_visible": "Invisible pour la clé enregistrée",
+      "unconfirmed": "Existe peut-être dans l'outil de suivi"
     }
   },
   "grants": {

@@ -35,6 +35,13 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   public signal no longer counts once the certificate or security.txt it saw has expired, the list says when the
   signals were read, and breach notices stay when the catalogue cannot be read again. Pressing **Finish connecting
   Slack** twice now connects once.
+- Open a Linear or Jira ticket from a failed test: **Open ticket** shows the text with what fails and how to fix it,
+  and sends it only after you have read and confirmed it. Names of people and accounts stay out unless you add them.
+  The test keeps the ticket's link and shows its status, and passes only when a new collection shows the fix. An
+  administrator connects one team or project, with its own key, under **Connectors**, **Task sync**, **Tickets**
+  ([Open a ticket from a failed test](docs/task-sync.md#open-a-ticket-from-a-failed-test)). It follows
+  the documentation of both and was not tried with a real Linear or Jira account yet. Upgrade applies migration
+  `0594_test_tickets`.
 
 ## 0.2.0 (2026-12-23)
 

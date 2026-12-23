@@ -1382,6 +1382,14 @@
       "waiting": "Wartet auf ersten Abgleich",
       "in_sync": "Abgeglichen",
       "conflict": "Abgleichskonflikt"
+    },
+    "test_ticket": {
+      "open": "Offen",
+      "closed": "Geschlossen",
+      "removed": "Im Tracker gelöscht",
+      "unfollowed": "Status wird nicht mehr gelesen",
+      "not_visible": "Für den gespeicherten Schlüssel nicht sichtbar",
+      "unconfirmed": "Existiert möglicherweise im Tracker"
     }
   },
   "grants": {

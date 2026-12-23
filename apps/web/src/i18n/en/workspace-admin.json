@@ -1382,6 +1382,14 @@
       "waiting": "Waiting for first sync",
       "in_sync": "In sync",
       "conflict": "Sync conflict"
+    },
+    "test_ticket": {
+      "open": "Open",
+      "closed": "Closed",
+      "removed": "Deleted in the tracker",
+      "unfollowed": "Status no longer read",
+      "not_visible": "Not visible to the saved key",
+      "unconfirmed": "May exist in the tracker"
     }
   },
   "grants": {

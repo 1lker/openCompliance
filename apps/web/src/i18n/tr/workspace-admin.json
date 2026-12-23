@@ -1382,6 +1382,14 @@
       "waiting": "İlk eşitleme bekleniyor",
       "in_sync": "Eşit",
       "conflict": "Eşitleme çakışması"
+    },
+    "test_ticket": {
+      "open": "Açık",
+      "closed": "Kapalı",
+      "removed": "İzleme aracında silindi",
+      "unfollowed": "Durumu artık okunmuyor",
+      "not_visible": "Kayıtlı anahtar bu kaydı göremiyor",
+      "unconfirmed": "İzleme aracında açılmış olabilir"
     }
   },
   "grants": {

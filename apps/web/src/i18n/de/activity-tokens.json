@@ -567,6 +567,7 @@
     "tenable_vm_collected": "Prüfung für Tenable VM ausgeführt",
     "tenable_vm_schedule_configured": "Zeitplan für Tenable VM aktualisiert",
     "test_setting_changed": "Testeinstellung geändert",
+    "test_ticket_requested": "Ticket aus einem Test gesendet",
     "trust_center_access_approved": "Zugriffsanfrage für das Trust Center genehmigt",
     "trust_center_access_declined": "Zugriffsanfrage für das Trust Center abgelehnt",
     "trust_center_access_link_reissued": "Zugriffslink zum Trust Center neu ausgestellt",

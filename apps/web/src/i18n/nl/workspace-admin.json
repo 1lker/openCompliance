@@ -1382,6 +1382,14 @@
       "waiting": "Wacht op eerste synchronisatie",
       "in_sync": "Gesynchroniseerd",
       "conflict": "Synchronisatieconflict"
+    },
+    "test_ticket": {
+      "open": "Open",
+      "closed": "Gesloten",
+      "removed": "Verwijderd in de tracker",
+      "unfollowed": "Status wordt niet meer gelezen",
+      "not_visible": "Niet zichtbaar voor de opgeslagen sleutel",
+      "unconfirmed": "Bestaat mogelijk in de tracker"
     }
   },
   "grants": {

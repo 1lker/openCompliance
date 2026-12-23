@@ -813,8 +813,10 @@ fn select_prefix() -> String {
                 statement.title AS statement_title,
                 resolved.github_repository_name,
                 api_token.name AS api_token_name, a.service_grant, a.api_token_refusal, a.ai_assistant_tool,
-                a.test_rule_id, a.test_setting, a.test_setting_before, a.test_setting_after,
-                a.custom_rule_id, custom_rule.title AS custom_rule_title,
+                COALESCE(a.test_rule_id, CASE WHEN a.kind = 'test_ticket_requested'
+                    AND custom_rule.id IS NULL THEN a.sync_record END) AS test_rule_id,
+                a.test_setting, a.test_setting_before, a.test_setting_after,
+                custom_rule.id AS custom_rule_id, custom_rule.title AS custom_rule_title,
                 due_change.from_due_on AS previous_due_on, due_change.to_due_on AS due_on,
                 due_change.reason AS due_change_reason, due_request.prompt AS evidence_request_prompt,
                 {exception_decision},
@@ -922,7 +924,9 @@ fn select_prefix() -> String {
          LEFT JOIN api_tokens api_token
            ON (api_token.workspace_id, api_token.id) = (a.workspace_id, a.api_token_id)
          LEFT JOIN custom_rules custom_rule
-           ON (custom_rule.workspace_id, custom_rule.id) = (a.workspace_id, a.custom_rule_id)
+           ON (custom_rule.workspace_id, custom_rule.id)
+            = (a.workspace_id, CASE WHEN a.kind = 'test_ticket_requested' THEN a.sync_record
+                                    ELSE a.custom_rule_id END)
          LEFT JOIN control_evidence_request_due_changes due_change
            ON a.kind = 'control_evidence_request_due_date_changed'
           AND (due_change.workspace_id, due_change.control_id, due_change.id::text)
