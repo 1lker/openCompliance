@@ -40,8 +40,11 @@ pub struct Spot {
     /// The question's own column, from 0.
     pub question_column: u32,
     pub answer_column: u32,
+    /// The header of the answer column.
+    pub answer_name: Option<String>,
     /// The column for a comment beside a chosen answer.
     pub comment_column: Option<u32>,
+    pub comment_name: Option<String>,
 }
 
 /// Why a file gave no questions.
@@ -93,6 +96,8 @@ pub struct SheetPreview {
     pub name: String,
     /// False for a sheet the file lists but whose cells could not be read.
     pub readable: bool,
+    /// Whether the workbook hides the sheet.
+    pub hidden: bool,
     /// Where the questions were found; a sheet with columns but no question header suggests its
     /// first row with two filled cells as the header and leaves the question column for the person.
     pub layout: Layout,
@@ -116,6 +121,7 @@ struct HeaderWords {
     answer: BTreeMap<String, Vec<String>>,
     comment: BTreeMap<String, Vec<String>>,
     other: BTreeMap<String, Vec<String>>,
+    theirs: BTreeMap<String, Vec<String>>,
 }
 
 /// The words of every language that name each column, folded.
@@ -126,6 +132,8 @@ struct Words {
     comment: Vec<String>,
     /// Words that say a column named after an answer or a comment holds something else.
     other: Vec<String>,
+    /// Words that say such a column is filled in by the customer, or was before.
+    theirs: Vec<String>,
 }
 
 static WORDS: LazyLock<Words> = LazyLock::new(|| {
@@ -143,6 +151,7 @@ static WORDS: LazyLock<Words> = LazyLock::new(|| {
         answer: fold_all(words.answer),
         comment: fold_all(words.comment),
         other: fold_all(words.other),
+        theirs: fold_all(words.theirs),
     }
 });
 
@@ -272,7 +281,7 @@ pub fn parse_chosen(
         return Err(ParseFailure::UnknownChoice);
     }
     let mut read = Vec::new();
-    each_sheet(bytes, false, |name, rows| {
+    each_sheet(bytes, false, |name, rows, _| {
         let Some(choice) = choices.iter().find(|choice| choice.name == name) else {
             return Ok(());
         };
@@ -294,12 +303,13 @@ pub fn parse_chosen(
 pub fn preview(bytes: Vec<u8>) -> Result<Vec<SheetPreview>, ParseFailure> {
     let mut previews = Vec::new();
     let mut layouts = Vec::new();
-    each_sheet(bytes, false, |name, rows| {
+    each_sheet(bytes, false, |name, rows, hidden| {
         let Some(rows) = rows else {
             layouts.push(None);
             previews.push(SheetPreview {
                 name: name.to_owned(),
                 readable: false,
+                hidden,
                 layout: Layout::default(),
                 columns: Vec::new(),
                 questions: Err(ParseFailure::Unreadable),
@@ -323,6 +333,7 @@ pub fn preview(bytes: Vec<u8>) -> Result<Vec<SheetPreview>, ParseFailure> {
         previews.push(SheetPreview {
             name: name.to_owned(),
             readable: true,
+            hidden,
             layout,
             columns: columns(rows, layout.header_row),
             questions,
@@ -359,7 +370,7 @@ pub fn visitor(bytes: Vec<u8>, csv: bool) -> Option<Vec<ParsedQuestion>> {
 fn parse_file(bytes: Vec<u8>, visitor: bool) -> Result<Vec<ParsedQuestion>, ParseFailure> {
     let mut sheets = Vec::new();
     let (mut headed, mut any_headed, mut listed, mut lists_over) = (0, false, 0, false);
-    each_sheet(bytes, visitor, |name, rows| {
+    each_sheet(bytes, visitor, |name, rows, _| {
         let Some(rows) = rows else {
             sheets.push((name.to_owned(), None, Ok(Vec::new())));
             return Ok(());
@@ -410,11 +421,12 @@ fn parse_file(bytes: Vec<u8>, visitor: bool) -> Result<Vec<ParsedQuestion>, Pars
 
 /// Hands each sheet of a workbook to `read` in workbook order, its rows with their row numbers or
 /// `None` when its cells could not be read, then drops them; CSV text is one sheet with no name.
+/// The last argument says whether the workbook hides the sheet.
 /// A visitor's workbook with a sheet that cannot be read is refused.
 fn each_sheet(
     bytes: Vec<u8>,
     visitor: bool,
-    mut read: impl FnMut(&str, Option<&[(u32, Row)]>) -> Result<(), ParseFailure>,
+    mut read: impl FnMut(&str, Option<&[(u32, Row)]>, bool) -> Result<(), ParseFailure>,
 ) -> Result<(), ParseFailure> {
     if bytes.starts_with(b"PK\x03\x04") {
         let mut workbook = if visitor {
@@ -431,7 +443,8 @@ fn each_sheet(
             if visitor && rows.is_none() {
                 return Err(ParseFailure::Unreadable);
             }
-            read(&name, rows.as_deref())?;
+            let hidden = workbook.is_hidden(&name);
+            read(&name, rows.as_deref(), hidden)?;
         }
         return Ok(());
     }
@@ -464,7 +477,7 @@ fn each_sheet(
             .collect();
         rows.push((number, row));
     }
-    read("", Some(&rows))
+    read("", Some(&rows), false)
 }
 
 /// Where a sheet's questions are: under a question header, or in a plain list. A sheet with
@@ -532,48 +545,48 @@ fn columns_of(
         .iter()
         .find(|(column, cell)| **column != question && header_names(cell, &words.section, false))
         .map(|(column, _)| *column);
-    // The customer's own text in a question's row is never taken for a place to write, unless
-    // the header says nothing but "Answer": "Response type" and "Details" may hold guidance.
-    // The person can still choose such a column. The plainer name goes first; when such a
-    // column has text and there is another, neither is taken. A hint in brackets is no part of
-    // a name.
+    // Only a column that is surely the place to write is taken; the person can still choose
+    // another. Names of something else ("Response type") or of the customer's own ("Previous
+    // response") do not count, and of several that fit none is taken. Neither is a column with
+    // text beside a question, which may be guidance, unless its name says nothing but "Answer".
+    // A hint in brackets is no part of a name.
     let has_text = |column: u32| {
         below
             .iter()
             .filter(|(_, row)| row.contains_key(&question))
             .any(|(_, row)| row.contains_key(&column))
     };
-    let to_fill = |names: &[String], over_text: bool, columns: &[u32]| {
-        let (plain, longer): (Vec<_>, Vec<_>) = columns
+    let to_fill = |names: &[String], less: &[String], over_text: bool, columns: &[u32]| {
+        let mut fit: Vec<(u32, &str, bool)> = columns
             .iter()
             .filter_map(|column| Some((*column, without_brackets(row.get(column)?))))
             .filter(|(_, name)| header_names(name, names, false))
-            .partition(|(_, name)| names.contains(&fold(name)));
-        let empty = |columns: &[(u32, &str)]| {
-            columns
-                .iter()
-                .filter(|(_, name)| !header_names(name, &words.other, false))
-                .map(|(column, _)| *column)
-                .find(|column| !has_text(*column))
-        };
-        match plain.as_slice() {
-            [] => empty(&longer),
-            [(column, _)] if has_text(*column) => {
-                (over_text && empty(&longer).is_none()).then_some(*column)
+            .map(|(column, name)| (column, name, names.contains(&fold(name))))
+            .filter(|(_, name, is_plain)| {
+                *is_plain
+                    || ![&words.other, &words.theirs]
+                        .iter()
+                        .any(|others| header_names(name, others, false))
+            })
+            .collect();
+        if fit.len() > 1 {
+            // "Response comments" beside "Response" is for comments.
+            fit.retain(|(_, name, is_plain)| *is_plain || !header_names(name, less, false));
+        }
+        match fit.as_slice() {
+            [(column, _, is_plain)] if !has_text(*column) || (*is_plain && over_text) => {
+                Some(*column)
             }
-            [(first, _), ..] => plain
-                .iter()
-                .all(|(column, _)| !has_text(*column))
-                .then_some(*first),
+            _ => None,
         }
     };
     let Some(mut near) = beside(row, question) else {
         return (section, None, None);
     };
     near.retain(|column| Some(*column) != section);
-    let answer = to_fill(&words.answer, true, &near);
+    let answer = to_fill(&words.answer, &words.comment, true, &near);
     near.retain(|column| Some(*column) != answer);
-    let comment = answer.and_then(|_| to_fill(&words.comment, false, &near));
+    let comment = answer.and_then(|_| to_fill(&words.comment, &words.answer, false, &near));
     (section, answer, comment)
 }
 
@@ -682,6 +695,87 @@ fn next_header(rows: &[(u32, Row)], header: &Row, question: u32) -> Option<usize
     })
 }
 
+/// Whether a cell is short like a header, and no sentence. A hint in brackets does not count.
+fn is_short(cell: &str) -> bool {
+    let name = without_brackets(cell).trim();
+    if name.len() > 4 * TITLE_MAX || name.ends_with(['.', '?', '!', '。', '？', '！']) {
+        return false;
+    }
+    let letters = || name.chars().filter(|character| character.is_alphanumeric());
+    if letters().any(|character| character.is_lowercase() || character.is_uppercase()) {
+        name.split(|character: char| !character.is_alphanumeric())
+            .filter(|token| !token.is_empty())
+            .count()
+            <= HEADER_WORDS_MAX
+    } else {
+        letters().count() <= CASELESS_HEADER_CHARS_MAX
+    }
+}
+
+/// What a lower row that is no known header does to the answer column in use.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Doubt {
+    None,
+    /// It names the same column again: only the row itself takes no answer.
+    Row,
+    /// It may give the columns below it another meaning, such as "Requirement, Guidance,
+    /// Response": nothing is filled from there on.
+    Below,
+}
+
+/// Whether the row at `index` may be a header that is not known as one.
+fn doubt(rows: &[(u32, Row)], index: usize, columns: &Layout, question: u32) -> Doubt {
+    let words = &*WORDS;
+    let row = &rows[index].1;
+    // The same text in the next row or the one before says what kind of answer is wanted.
+    let is_kind = |column: u32| {
+        let cell = row.get(&column).map(|cell| fold(cell));
+        [index.checked_sub(1), Some(index + 1)]
+            .into_iter()
+            .flatten()
+            .filter_map(|near| rows.get(near)?.1.get(&column))
+            .any(|near| Some(fold(near)) == cell)
+    };
+    let all_short = row.len() > 1 && row.values().all(|cell| is_short(cell));
+    let named: Vec<u32> = row
+        .iter()
+        .filter(|(column, cell)| {
+            let column = **column;
+            let name = without_brackets(cell);
+            let is_plain = |names: &[String]| names.contains(&fold(name));
+            // "Incident response" may be a topic, so with other words the whole row must look
+            // like a header.
+            let is_named = if column == question {
+                row.len() > 1 && is_plain(&words.answer)
+            } else if Some(column) == columns.section_column {
+                false
+            } else {
+                is_plain(&words.answer)
+                    || all_short
+                        && (header_names(name, &words.answer, false)
+                            || Some(column) != columns.comment_column && is_plain(&words.comment))
+            };
+            is_named && !is_kind(column)
+        })
+        .map(|(column, _)| *column)
+        .collect();
+    let Some(answer) = columns.answer_column else {
+        return Doubt::None;
+    };
+    if !named.is_empty() {
+        return if named == [answer] {
+            Doubt::Row
+        } else {
+            Doubt::Below
+        };
+    }
+    // A header without any known word: "Requirement, Guidance".
+    let is_header = row.contains_key(&answer)
+        && !is_kind(answer)
+        && row.get(&question).is_some_and(|cell| is_short(cell));
+    if is_header { Doubt::Below } else { Doubt::None }
+}
+
 /// Which sheets an upload with no chosen sheets reads: those with a question header, or when no
 /// sheet has one, the plain lists.
 fn read_by_default(layouts: &[Option<Layout>]) -> Vec<bool> {
@@ -778,7 +872,17 @@ fn questions(
         let end = next_header(&rows[from..], header.unwrap_or(&none), question_column)
             .filter(|_| layout.header_row.is_some())
             .map_or(rows.len(), |next| from + next);
-        for (number, row) in &rows[from..end] {
+        let name = |column: Option<u32>| {
+            let name = header?.get(&column?)?.split_whitespace();
+            let name = name.collect::<Vec<_>>().join(" ");
+            let name: String = name.chars().take(PREVIEW_TEXT_MAX).collect();
+            (!name.is_empty()).then_some(name)
+        };
+        let names = (name(columns.answer_column), name(columns.comment_column));
+        let mut is_certain = true;
+        for (index, (number, row)) in rows.iter().enumerate().take(end).skip(from) {
+            let doubt = doubt(rows, index, &columns, question_column);
+            is_certain &= doubt != Doubt::Below;
             if let Some(column) = columns.section_column
                 && let Some(named) = text(row.get(&column).map_or("", String::as_str), TITLE_MAX)?
             {
@@ -791,13 +895,18 @@ fn questions(
                 found.push(ParsedQuestion {
                     section: section.clone(),
                     question,
-                    spot: columns.answer_column.map(|answer_column| Spot {
-                        sheet: sheet.to_owned(),
-                        row: *number,
-                        question_column,
-                        answer_column,
-                        comment_column: columns.comment_column,
-                    }),
+                    spot: columns
+                        .answer_column
+                        .filter(|_| is_certain && doubt == Doubt::None)
+                        .map(|answer_column| Spot {
+                            sheet: sheet.to_owned(),
+                            row: *number,
+                            question_column,
+                            answer_column,
+                            answer_name: names.0.clone(),
+                            comment_column: columns.comment_column,
+                            comment_name: names.1.clone(),
+                        }),
                 });
             }
         }
@@ -967,6 +1076,22 @@ mod tests {
                 "Question,Ref,Notes,Answer\nA?,,,\nQuestion (1-50),Answer,Follow-up question,Answer\nB?,,Which?,\n"
             ),
             [(2, 0, Some(3)), (0, 0, None), (4, 0, Some(1))]
+        );
+        // Of columns that may both be meant none is filled, and nothing is below a row that may
+        // name other columns.
+        assert_eq!(
+            places("Question,Previous response,Your response,Internal notes\nA?,,,\n"),
+            [(2, 0, Some(2))]
+        );
+        assert_eq!(
+            places("Question,First response,Second response\nA?,,\n"),
+            [(0, 0, None)]
+        );
+        assert_eq!(
+            places(
+                "Question,Answer\nA?,\nRequirement,Guidance,Response\nEncrypt backups,,\nB?,,\n"
+            ),
+            [(2, 0, Some(1)), (0, 0, None), (0, 0, None), (0, 0, None)]
         );
         assert_eq!(
             places("Question,Response due,Not applicable\nA?,,\n\u{feff},,\n"),

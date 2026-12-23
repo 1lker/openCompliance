@@ -44,14 +44,21 @@ type Sheet = {
   sectionColumn: string | null; answerColumn: string | null; commentColumn: string | null;
 };
 
-/** The sheet with a column chosen, taken away from any other field that held it. A comment goes only beside an answer. */
+/**
+ * The sheet with a column chosen, taken away from any other field that held it. A comment goes only beside an answer,
+ * and another question column leaves the answer column to be chosen again.
+ */
 function choose(sheet: Sheet, field: "questionColumn" | "sectionColumn" | "answerColumn" | "commentColumn", column: string | null): Sheet {
   const next = { ...sheet };
   for (const other of ["sectionColumn", "answerColumn", "commentColumn"] as const) {
     if (next[other] === column) next[other] = null;
   }
   if (field !== "questionColumn") next[field] = column;
-  else if (column !== null) next.questionColumn = column;
+  else if (column !== null && column !== sheet.questionColumn) {
+    // The columns found belong to the question column they were found beside.
+    next.questionColumn = column;
+    next.answerColumn = null;
+  }
   if (next.answerColumn === null) next.commentColumn = null;
   return next;
 }
@@ -297,7 +304,7 @@ export default function UploadQuestionnaireDrawer({
           <FormSection key={`${index}:${sheet.preview.name}`} title={sheet.preview.name || file?.name || t("questionnaires.file")}>
             <CheckboxInput
               label={t("questionnaires.readSheet")}
-              description={sheetSummary(sheet)}
+              description={[sheetSummary(sheet), sheet.preview.hidden && t("questionnaires.sheetHidden")].filter(Boolean).join(" ") || undefined}
               value={sheet.read}
               isDisabled={busy || sheet.preview.problem === "unreadable"}
               onChange={(read) => changeSheet(index, { read })}

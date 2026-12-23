@@ -39,6 +39,11 @@ function choiceIn(answer: string, choices: string[]): string | null {
   return opening.sort((one, other) => other.length - one.length)[0] ?? null;
 }
 
+/** A cell with the header above it: "C2 (Your response)". */
+function named(cell: string, header: string | null): string {
+  return header ? `${cell} (${header})` : cell;
+}
+
 /**
  * DESIGN.md pattern 2 (edit form): answers one question. The answer is written, edited from a suggestion, or taken
  * from the answer library; approving it marks it ready to send, and an approved answer can be saved to the library
@@ -72,6 +77,8 @@ export default function AnswerQuestionDrawer({
   const [answer, setAnswer] = useState(question.answer ?? "");
   /** The choice the person picked; undefined follows the text. */
   const [pickedChoice, setPickedChoice] = useState<string | null | undefined>(question.choice ?? undefined);
+  /** The choice was picked in this form, so other text leaves it. */
+  const [choiceByHand, setChoiceByHand] = useState(false);
   const [choiceMissing, setChoiceMissing] = useState(false);
   const [usedDraft, setUsedDraft] = useState(false);
   const [picked, setPicked] = useState<QuestionnaireAnswer | null>(null);
@@ -99,6 +106,13 @@ export default function AnswerQuestionDrawer({
   const typed = answer.trim();
   const { choices, answerPlace } = question;
   const choice = pickedChoice === undefined ? choiceIn(typed, choices) : pickedChoice;
+  /** Text that says another choice than the saved one takes it along: "No" does not go out with "Yes". */
+  function writeAnswer(text: string) {
+    const said = choiceIn(typed, choices);
+    if (!choiceByHand && choiceIn(text.trim(), choices) !== null && (said === null || said === choice)) setPickedChoice(undefined);
+    setAnswer(text);
+  }
+
   const fromLibrary = picked !== null && typed === picked.answer.trim();
 
   // Text the question's stored source does not back: a draft made here, or words written before another answer came.
@@ -189,9 +203,12 @@ export default function AnswerQuestionDrawer({
           <Text type="supporting" color="secondary">
             {answerPlace
               ? choices.length > 0 && answerPlace.commentCell
-                ? t("questionnaires.goesIntoBoth", { sheet: answerPlace.sheet, cell: answerPlace.cell, comment: answerPlace.commentCell })
-                : t("questionnaires.goesInto", { sheet: answerPlace.sheet, cell: answerPlace.cell })
+                ? t("questionnaires.goesIntoBoth", {
+                  sheet: answerPlace.sheet, cell: named(answerPlace.cell, answerPlace.header), comment: named(answerPlace.commentCell, answerPlace.commentHeader),
+                })
+                : t("questionnaires.goesInto", { sheet: answerPlace.sheet, cell: named(answerPlace.cell, answerPlace.header) })
               : t("questionnaires.noCell")}
+            {answerPlace?.hidden && ` ${t("questionnaires.sheetHidden")}`}
           </Text>
         )}
         <TextInput
@@ -216,6 +233,7 @@ export default function AnswerQuestionDrawer({
               if (chosen) {
                 setAnswer(chosen.answer);
                 setPickedChoice(undefined);
+                setChoiceByHand(false);
               }
             }}
           >
@@ -234,6 +252,7 @@ export default function AnswerQuestionDrawer({
             onAccept={(text) => {
               setAnswer(text);
               setPickedChoice(undefined);
+              setChoiceByHand(false);
               setUsedDraft(true);
               setPicked(null);
               setApproved(false);
@@ -252,13 +271,13 @@ export default function AnswerQuestionDrawer({
             placeholder={t("questionnaires.chooseChoice")}
             status={choiceMissing && choice === null ? { type: "error", message: t("questionnaires.choiceRequired") } : undefined}
             isDisabled={busy}
-            onChange={setPickedChoice}
+            onChange={(option) => { setPickedChoice(option); setChoiceByHand(true); }}
           />
         )}
         <TextArea
           label={t("questionnaires.answer")}
           value={answer}
-          onChange={setAnswer}
+          onChange={writeAnswer}
           status={problem ? { type: "error", message: problem } : undefined}
           isDisabled={busy}
         />

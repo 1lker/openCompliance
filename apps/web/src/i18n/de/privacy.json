@@ -2337,6 +2337,7 @@
     "sheetQuestions_one": "{{value}} Frage gefunden.",
     "sheetQuestions_other": "{{value}} Fragen gefunden.",
     "sheetEmpty": "Diese Spalte enthält keine Fragen.",
+    "sheetHidden": "Dieses Blatt ist in der Datei ausgeblendet.",
     "sheetNoColumn": "Keine Fragenspalte gefunden. Wählen Sie eine, um dieses Blatt zu lesen.",
     "sheetUnreadable": "Dieses Blatt konnte nicht gelesen werden.",
     "questionColumn": "Fragenspalte",

@@ -65,7 +65,7 @@ const OTHER_ENCODINGS: [&[u8]; 7] = [
 
 /// Functions that fetch or send something, run a program or work out text as a formula, in Excel
 /// or in another program that opens the file.
-const REACHING: [&str; 19] = [
+const REACHING: [&str; 20] = [
     "webservice",
     "rtd",
     "dde",
@@ -82,6 +82,7 @@ const REACHING: [&str; 19] = [
     "stockhistory",
     "sql.request",
     "importdata",
+    "importfeed",
     "importxml",
     "importhtml",
     "importrange",
@@ -179,6 +180,8 @@ fn is_well_formed(xml: &str) -> bool {
 fn formulas_stay_inside(xml: &str) -> Option<()> {
     let mut reader = Reader::from_str(xml);
     let mut formula: Option<String> = None;
+    // One such element may stand in another, whose text goes on after it.
+    let mut depth = 0usize;
     loop {
         let event = reader.read_event().ok()?;
         if let Event::Start(element) | Event::Empty(element) = &event {
@@ -195,10 +198,14 @@ fn formulas_stay_inside(xml: &str) -> Option<()> {
         }
         match event {
             Event::Start(element) if FORMULAS.contains(&element.local_name().as_ref()) => {
-                formula = Some(String::new());
+                formula.get_or_insert_default();
+                depth += 1;
             }
             Event::End(element) if FORMULAS.contains(&element.local_name().as_ref()) => {
-                if let Some(formula) = formula.take() {
+                depth = depth.checked_sub(1)?;
+                if depth == 0
+                    && let Some(formula) = formula.take()
+                {
                     stays_inside(&formula).then_some(())?;
                 }
             }
@@ -218,6 +225,8 @@ fn formulas_stay_inside(xml: &str) -> Option<()> {
                 }
             }
             // Entities of its own could spell a formula in a way that is not read here.
+            // The page setup that Excel for Mac stores is a property list, which names its type.
+            Event::DocType(kind) if is_property_list(&kind) => {}
             Event::DocType(_) => return None,
             Event::Eof => return Some(()),
             _ => {}
@@ -225,9 +234,25 @@ fn formulas_stay_inside(xml: &str) -> Option<()> {
     }
 }
 
+/// Whether a document type is Apple's for property lists, with no entities of the file's own.
+fn is_property_list(kind: &str) -> bool {
+    kind.trim_start().starts_with("plist ") && !kind.contains('[')
+}
+
+/// Whether the text has a character written as Excel writes one, `_x0053_` for S, which could
+/// spell a function that is not read here.
+fn has_escape(formula: &str) -> bool {
+    formula.as_bytes().windows(7).any(|part| {
+        part.starts_with(b"_x") && part[6] == b'_' && part[2..6].iter().all(u8::is_ascii_hexdigit)
+    })
+}
+
 /// Whether a formula only works with the workbook's own cells: no function that reaches out, no
 /// program (`cmd|'…'!A1`) and no other file (`'C:\[Book.xlsx]Sheet'!A1`).
 fn stays_inside(formula: &str) -> bool {
+    if has_escape(formula) {
+        return false;
+    }
     let mut characters = formula.chars().peekable();
     let mut word = String::new();
     // Inside the brackets of a table's columns, whose names may hold any character.

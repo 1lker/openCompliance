@@ -2337,6 +2337,7 @@
     "sheetQuestions_one": "{{value}} question found.",
     "sheetQuestions_other": "{{value}} questions found.",
     "sheetEmpty": "This column holds no questions.",
+    "sheetHidden": "This sheet is hidden in the file.",
     "sheetNoColumn": "No question column was found. Choose one to read this sheet.",
     "sheetUnreadable": "This sheet could not be read.",
     "questionColumn": "Question column",

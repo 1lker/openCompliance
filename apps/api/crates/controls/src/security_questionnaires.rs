@@ -369,6 +369,8 @@ pub struct QuestionnaireSheetPreview {
     /// The column for a comment beside a chosen answer, when one was found.
     #[schema(required = true)]
     pub comment_column: Option<u32>,
+    /// Whether the workbook hides the sheet.
+    pub hidden: bool,
     pub columns: Vec<QuestionnaireColumnPreview>,
     /// How many questions the found columns read.
     pub question_count: usize,
@@ -917,6 +919,7 @@ pub async fn preview(
                     section_column: sheet.layout.section_column,
                     answer_column: sheet.layout.answer_column,
                     comment_column: sheet.layout.comment_column,
+                    hidden: sheet.hidden,
                     columns: sheet
                         .columns
                         .into_iter()

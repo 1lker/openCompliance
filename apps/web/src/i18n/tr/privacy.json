@@ -2337,6 +2337,7 @@
     "sheetQuestions_one": "{{value}} soru bulundu.",
     "sheetQuestions_other": "{{value}} soru bulundu.",
     "sheetEmpty": "Bu sütunda soru yok.",
+    "sheetHidden": "Bu sayfa dosyada gizli.",
     "sheetNoColumn": "Soru sütunu bulunamadı. Bu sayfayı okumak için bir sütun seçin.",
     "sheetUnreadable": "Bu sayfa okunamadı.",
     "questionColumn": "Soru sütunu",

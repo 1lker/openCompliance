@@ -26,6 +26,8 @@ pub(crate) struct Workbook {
     archive: Archive,
     /// Sheet names with their part paths, in workbook order.
     sheets: Vec<(String, String)>,
+    /// The names of the sheets that are not shown.
+    hidden: Vec<String>,
     shared: Vec<String>,
     visitor: bool,
 }
@@ -64,6 +66,11 @@ impl Workbook {
         }
         let targets = relation_targets(&relations)?;
         let names = sheet_names(&workbook)?;
+        let hidden = names
+            .iter()
+            .filter(|(_, _, hidden)| *hidden)
+            .map(|(name, _, _)| name.clone())
+            .collect();
         if visitor
             && (names.len() > VISITOR_SHEETS
                 || targets
@@ -74,7 +81,7 @@ impl Workbook {
         }
         let sheets = names
             .into_iter()
-            .filter_map(|(name, id)| {
+            .filter_map(|(name, id, _)| {
                 let target = targets.get(&id)?;
                 let path = match target.strip_prefix('/') {
                     Some(absolute) => absolute.to_owned(),
@@ -90,6 +97,7 @@ impl Workbook {
         Some(Self {
             archive,
             sheets,
+            hidden,
             shared,
             visitor,
         })
@@ -97,6 +105,11 @@ impl Workbook {
 
     pub(crate) fn sheet_names(&self) -> impl Iterator<Item = &str> {
         self.sheets.iter().map(|(name, _)| name.as_str())
+    }
+
+    /// Whether the workbook hides the sheet with exactly this name.
+    pub(crate) fn is_hidden(&self, name: &str) -> bool {
+        self.hidden.iter().any(|hidden| hidden == name)
     }
 
     /// The part that holds the sheet named `name` (case-insensitive), and its XML.
@@ -152,7 +165,8 @@ fn relation_targets(text: &str) -> Option<BTreeMap<String, String>> {
     }
 }
 
-fn sheet_names(text: &str) -> Option<Vec<(String, String)>> {
+/// Each sheet's name with its relationship and whether it is hidden.
+fn sheet_names(text: &str) -> Option<Vec<(String, String, bool)>> {
     let mut reader = Reader::from_str(text);
     let mut sheets = Vec::new();
     loop {
@@ -163,7 +177,9 @@ fn sheet_names(text: &str) -> Option<Vec<(String, String)>> {
                 if let (Some(name), Some(id)) =
                     (attribute(&element, "name"), attribute(&element, "id"))
                 {
-                    sheets.push((name, id));
+                    let hidden =
+                        attribute(&element, "state").is_some_and(|state| state != "visible");
+                    sheets.push((name, id, hidden));
                 }
             }
             Event::Eof => return Some(sheets),

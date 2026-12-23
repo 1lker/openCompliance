@@ -2387,6 +2387,7 @@
     "sheetQuestions_one": "{{value}} question trouvée.",
     "sheetQuestions_other": "{{value}} questions trouvées.",
     "sheetEmpty": "Cette colonne ne contient aucune question.",
+    "sheetHidden": "Cette feuille est masquée dans le fichier.",
     "sheetNoColumn": "Aucune colonne de questions trouvée. Choisissez-en une pour lire cette feuille.",
     "sheetUnreadable": "Cette feuille n’a pas pu être lue.",
     "questionColumn": "Colonne des questions",

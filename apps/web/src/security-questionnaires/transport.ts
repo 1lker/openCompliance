@@ -67,9 +67,14 @@ function isCustomerText(value: unknown): value is string {
   return typeof value === "string" && value !== "";
 }
 
+function isHeader(value: unknown): value is string | null {
+  return value === null || isCustomerText(value);
+}
+
 function isAnswerPlace(value: unknown): value is SecurityQuestion["answerPlace"] {
   return value === null || (isRecord(value) && value.kind === "cell" && isCustomerText(value.sheet)
     && isNonBlankString(value.cell) && isOptionalText(value.commentCell)
+    && isHeader(value.header) && isHeader(value.commentHeader) && typeof value.hidden === "boolean"
     && (value.replaces === null || isCustomerText(value.replaces)));
 }
 

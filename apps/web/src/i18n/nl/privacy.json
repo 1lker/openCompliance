@@ -2337,6 +2337,7 @@
     "sheetQuestions_one": "{{value}} vraag gevonden.",
     "sheetQuestions_other": "{{value}} vragen gevonden.",
     "sheetEmpty": "Deze kolom bevat geen vragen.",
+    "sheetHidden": "Dit blad is verborgen in het bestand.",
     "sheetNoColumn": "Geen vragenkolom gevonden. Kies er een om dit blad te lezen.",
     "sheetUnreadable": "Dit blad kon niet worden gelezen.",
     "questionColumn": "Vragenkolom",

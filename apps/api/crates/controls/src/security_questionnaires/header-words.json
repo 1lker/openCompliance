@@ -1,5 +1,5 @@
 {
-  "$comment": "Words that name a questionnaire column, for every language the app or the public Trust Center is shown in (apps/web/src/languages.json and visitor-languages.json). Case is ignored. A word written in a script with upper and lower case (Latin, Cyrillic) must be a whole word of the header cell, so list its plural too; a word in a script without case (Chinese, Japanese, Korean) may sit anywhere in the cell. A longer header with a word of `other`, such as \"Response due\" or \"Not applicable\", names no answer or comment column, and \"Question ID\" is no second question. `pnpm --dir apps/web i18n:missing` fails when a language has no words here.",
+  "$comment": "Words that name a questionnaire column, for every language the app or the public Trust Center is shown in (apps/web/src/languages.json and visitor-languages.json). Case is ignored. A word written in a script with upper and lower case (Latin, Cyrillic) must be a whole word of the header cell, so list its plural too; a word in a script without case (Chinese, Japanese, Korean) may sit anywhere in the cell. A longer header with a word of `other`, such as \"Response due\" or \"Not applicable\", names no answer or comment column, and \"Question ID\" is no second question. A longer header with a word of `theirs`, such as \"Previous response\" or \"Auditor comments\", names a column that is not ours to fill. `pnpm --dir apps/web i18n:missing` fails when a language has no words here.",
   "question": {
     "de": ["frage", "fragen", "fragestellung"],
     "en": ["question", "questions"],
@@ -79,5 +79,21 @@
     "tr": ["tarih", "tarihi", "süre", "süresi", "tür", "türü", "tip", "tipi", "biçim", "biçimi", "durum", "durumu", "seçenek", "seçenekler", "seçenekleri", "uygulanabilir", "uygulanamaz", "geçerli", "numara", "numarası"],
     "uk": ["дата", "термін", "строк", "тип", "формат", "статус", "стан", "варіанти", "застосовно", "номер"],
     "zh-CN": ["期限", "日期", "截止", "类型", "格式", "状态", "适用", "编号"]
+  },
+  "theirs": {
+    "de": ["vorherige", "vorheriger", "bisherige", "letzte", "prüfer", "auditor", "intern", "interne", "erwartete", "muster", "beispiel", "kunde", "kunden"],
+    "en": ["previous", "prior", "last", "old", "auditor", "auditors", "assessor", "reviewer", "reviewers", "internal", "analyst", "evaluator", "expected", "ideal", "model", "sample", "example", "suggested", "customer", "client", "buyer"],
+    "es": ["anterior", "previa", "última", "auditor", "revisor", "interno", "internos", "interna", "internas", "analista", "esperada", "ejemplo", "sugerida", "cliente"],
+    "fr": ["précédente", "antérieure", "dernière", "auditeur", "évaluateur", "réviseur", "interne", "internes", "analyste", "attendue", "exemple", "suggérée", "client"],
+    "id": ["sebelumnya", "terakhir", "auditor", "peninjau", "internal", "analis", "diharapkan", "contoh", "pelanggan"],
+    "it": ["precedente", "ultima", "auditor", "revisore", "interno", "interni", "interna", "interne", "analista", "attesa", "prevista", "esempio", "cliente"],
+    "ja": ["前回", "過去", "監査", "レビュー", "社内", "内部", "期待", "例"],
+    "ko": ["이전", "지난", "감사", "검토", "내부", "예상", "예시"],
+    "nl": ["vorige", "vorig", "eerder", "laatste", "auditor", "beoordelaar", "intern", "interne", "analist", "verwacht", "verwachte", "voorbeeld", "klant"],
+    "pl": ["poprzednia", "ostatnia", "audytor", "audytora", "recenzent", "wewnętrzne", "wewnętrzny", "analityk", "oczekiwana", "przykład", "przykładowa", "klient", "klienta"],
+    "pt-BR": ["anterior", "última", "auditor", "revisor", "interno", "internos", "interna", "internas", "analista", "esperada", "exemplo", "sugerida", "cliente"],
+    "tr": ["önceki", "geçmiş", "son", "denetçi", "inceleyen", "değerlendiren", "iç", "dahili", "analist", "beklenen", "örnek", "önerilen", "müşteri"],
+    "uk": ["попередня", "остання", "аудитор", "аудитора", "рецензент", "внутрішні", "внутрішній", "аналітик", "очікувана", "приклад", "клієнт", "клієнта"],
+    "zh-CN": ["以前", "上次", "审计", "审核", "内部", "预期", "示例"]
   }
 }

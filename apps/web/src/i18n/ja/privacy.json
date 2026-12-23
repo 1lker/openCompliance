@@ -2337,6 +2337,7 @@
     "sheetQuestions_one": "{{value}} 件の質問が見つかりました。",
     "sheetQuestions_other": "{{value}} 件の質問が見つかりました。",
     "sheetEmpty": "この列に質問はありません。",
+    "sheetHidden": "このシートはファイル内で非表示です。",
     "sheetNoColumn": "質問列が見つかりません。このシートを読み込むには列を選んでください。",
     "sheetUnreadable": "このシートを読み込めませんでした。",
     "questionColumn": "質問列",

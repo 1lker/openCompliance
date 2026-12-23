@@ -2387,6 +2387,7 @@
     "sheetQuestions_one": "{{value}} domanda trovata.",
     "sheetQuestions_other": "{{value}} domande trovate.",
     "sheetEmpty": "Questa colonna non contiene domande.",
+    "sheetHidden": "Questo foglio è nascosto nel file.",
     "sheetNoColumn": "Nessuna colonna di domande trovata. Scegline una per leggere questo foglio.",
     "sheetUnreadable": "Impossibile leggere questo foglio.",
     "questionColumn": "Colonna delle domande",
