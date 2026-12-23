@@ -710,7 +710,7 @@
     "couldNotLoadTrainings": "Kan trainingen niet laden.",
     "newTraining": "Nieuwe training",
     "emptyTitle": "Nog geen trainingen",
-    "emptyTrainings": "Voeg een training toe als link, video of bestand en wijs deze toe aan iedereen of aan groepen. Elke deelnemer rondt de training af via Mijn werk.",
+    "emptyTrainings": "Kies een ingebouwde training of voeg tekst, een link, een video of een bestand toe en wijs de training toe aan personen, groepen of iedereen. Afronden gebeurt onder „Mijn werk”.",
     "couldNotRefreshTrainings": "Kan trainingen niet vernieuwen.",
     "trainings": "Trainingen"
   },
@@ -1201,7 +1201,7 @@
     "permission": "Gebruikt de leesrechten {{permission}}, die de koppeling al heeft.",
     "optionNotConnected": "Niet gekoppeld",
     "whatChanges": "Personen die al in de lijst staan, blijven. Vanaf nu voegt alleen deze bron personen toe; andere systemen worden daarvoor niet gelezen.",
-    "openConnectors": "Koppelingen openen",
+    "openConnectors": "Connectors openen",
     "couldNotChange": "De bron van personen kon niet worden gewijzigd. Probeer het opnieuw.",
     "save": "Opslaan",
     "saved": "Antwoord opgeslagen.",

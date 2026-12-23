@@ -20,7 +20,7 @@
     "openTokens": "Self-Managed ve Dedicated sürümlerinde tüm lisanslar grup ve proje belirteçlerini destekler. Grup için Owner, proje için Maintainer veya Owner rolüyle ilgili grubu ya da projeyi açıp Settings > Access tokens > Add new token yolunu izleyin.",
     "create": "Belirtece Open Compliance adını verip bir son kullanma tarihi seçin. Grup veya proje belirteci için Maintainer rolünü seçin. Reporter rolüyle korumalı dallar için yeterli kanıt toplanamaz. Yalnızca read_api kapsamını seçin. Başka kapsamlar da içeren belirteçler reddedilir. Belirteç türüne göre Create group access token, Create project access token veya Generate token düğmesine tıklayıp belirteci hemen kopyalayın.",
     "connect": "“GitLab bağlantısını kur”u seçin, belirteci yapıştırın ve kaydedin.",
-    "address": "“GitLab bağla”yı bir kez daha seçin, GitLab adresiniz https://gitlab.com değilse girin ve kapsamdaki projeleri belirleyin."
+    "address": "“GitLab bağlantısını kur”u bir kez daha seçin, GitLab adresiniz https://gitlab.com değilse girin ve kapsamdaki projeleri belirleyin."
   },
   "bitbucket": {
     "admin": "Üye e-postalarını sorgulamak ve depo izinlerini görmek için çalışma alanı yöneticisi olan ayrı bir Atlassian hesabı kullanın. Bu yetki olmadan iki adımlı doğrulama ve yönetici doğrulamalarında kanıt yetersiz görünebilir.",
@@ -35,7 +35,7 @@
     "openTokens": "Bu hesapla dev.azure.com/<kuruluşunuz> adresinde oturum açın. User settings > Personal access tokens > + New Token yolunu izleyin. Belirtece ad verin ve son kullanma tarihini seçin.",
     "create": "Organization altında yalnızca kendi kuruluşunuzu seçin. Scopes altında Custom defined'ı seçip yalnızca Code: Read, Project and Team: Read, Graph: Read, Member Entitlement Management: Read, Auditing: Read Audit Log ve Advanced Security: Read'i işaretleyin. Oluşturup belirteci kopyalayın.",
     "connect": "“Azure DevOps bağlantısını kur”u seçin, belirteci Kişisel erişim belirteci alanına yapıştırın ve kaydedin.",
-    "organization": "“Azure DevOps bağla”yı bir kez daha seçin ve kuruluş adını girin: dev.azure.com/ sonrasındaki kısım."
+    "organization": "“Azure DevOps bağlantısını kur”u bir kez daha seçin ve kuruluş adını girin: dev.azure.com/ sonrasındaki kısım."
   },
   "jira": {
     "cloudId": "Cloud ID: bu adresi kendi site adınızla açın ve cloudId değerini kopyalayın.",

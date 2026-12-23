@@ -124,7 +124,7 @@ export function ResultPeek({ access, result, entry, check, lastComplete, setting
   const setupLabel = sourceGaps.every((reason) => answeredGaps.has(reason)) ? "tests.openConnector" : "tests.peekFix";
   const limitation = limited && display ? (
     <>
-      {missingPermission ? t("tests.peekPermission", { provider: display.label }) : completeSentence(reasonText(reasons), i18n.language)}
+      {missingPermission ? t("tests.peekPermission", { provider: display.label }) : completeSentence(reasonText(reasons, undefined, undefined, ruleId ?? check?.source?.provider), i18n.language)}
       {setup && !fix && <>{" "}<TextLink href={setup}>{t(setupLabel)}</TextLink></>}
     </>
   ) : undefined;
@@ -148,7 +148,7 @@ export function ResultPeek({ access, result, entry, check, lastComplete, setting
   }
   if (gap && !sentence && !limited) {
     sentence = run?.selfReported?.coverageReason || (primary ? scopeReason(primary, ruleId ?? undefined)
-      : reasonText(reasons, run?.source?.unsetSettings, run?.source?.overlappingSettings));
+      : reasonText(reasons, run?.source?.unsetSettings, run?.source?.overlappingSettings, ruleId ?? check?.source?.provider));
   }
   if (lapsed && display) {
     sentence = entry.state === "disabled" ? t("tests.resultNoLongerCounts", { provider: display.label }) : lapsedText(entry.provider);

@@ -207,9 +207,9 @@ pub(crate) fn health(error: Option<SlackError>, observed_any: bool) -> HealthCha
     }
 }
 
-/// Use only the Slack user ID already in the evidence, never a profile name or email.
+/// Matched by Slack user ID and named as the evidence names the member.
 /// A malformed ID makes the entire failure list unsuitable for scoped exceptions.
-pub(super) fn failing_member(id: &str) -> Option<FailingResource> {
+pub(super) fn failing_member(id: &str, name: &str) -> Option<FailingResource> {
     if id.len() < 2
         || !id.starts_with(['U', 'W'])
         || !id
@@ -218,7 +218,11 @@ pub(super) fn failing_member(id: &str) -> Option<FailingResource> {
     {
         return None;
     }
-    Some(FailingResource::new(format!("slack-user/{id}"), id))
+    Some(FailingResource::named_or_id(
+        format!("slack-user/{id}"),
+        Some(name),
+        id,
+    ))
 }
 
 impl Reading<'_> {
@@ -376,7 +380,7 @@ impl Reading<'_> {
                     "signs in through SSO; the operator has not confirmed that the identity provider enforces multi-factor authentication.".to_owned()
                 }
                 (_, Some(user)) if user.has_2fa == Some(false) && user.has_sso == Some(false) => {
-                    failed.push(member.id.as_str());
+                    failed.push(member);
                     "neither two-factor authentication nor SSO is on.".to_owned()
                 }
                 (_, Some(_)) => {
@@ -392,7 +396,7 @@ impl Reading<'_> {
                 (Some(false), None)
                     if self.sso_not_used && self.plan == Some(Plan::NotEnterprise) =>
                 {
-                    failed.push(member.id.as_str());
+                    failed.push(member);
                     "two-factor authentication is off, and the operator confirmed that this workspace does not use SSO.".to_owned()
                 }
                 (Some(false), None) => {
@@ -418,7 +422,10 @@ impl Reading<'_> {
             Outcome::InsufficientEvidence
         };
         let resources = if settled && coverage.state() == CoverageState::Complete {
-            failed.into_iter().map(failing_member).collect()
+            failed
+                .into_iter()
+                .map(|member| failing_member(&member.id, member.display_name()))
+                .collect()
         } else {
             None
         };
