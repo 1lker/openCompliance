@@ -7,7 +7,7 @@ import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
-import { Facts, MachineText } from "../ui/layout";
+import { Facts, MachineText, PageFailure } from "../ui/layout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
@@ -28,10 +28,13 @@ import { primaryRecordFilterTarget, primaryRecordOpenLink } from "./recordLinks"
 import type { ActivityEvent } from "./transport";
 import { PeekNotFound } from "../ui/states";
 
+type PeekReadFailure = { isRetrying: boolean; onRetry: () => void };
+
 export function ActivityEventPeek({
   peekId,
   event,
   isSettled,
+  failure = null,
   onClose,
   onPrevious,
   onNext,
@@ -42,6 +45,8 @@ export function ActivityEventPeek({
   peekId: string | null;
   event: ActivityEvent | null;
   isSettled: boolean;
+  /** Why the event could not be read, when it is not on the page of the list. */
+  failure?: PeekReadFailure | null;
   onClose: () => void;
   onPrevious?: () => void;
   onNext?: () => void;
@@ -50,7 +55,7 @@ export function ActivityEventPeek({
   onFilterRecord: (recordType: ActivityRecordType, recordId: string | null) => void;
 }) {
   const active = peekId !== null && (event !== null || isSettled)
-    ? { peekId, event }
+    ? { peekId, event, failure }
     : null;
   return (
     <OverlayPresence value={active}>
@@ -58,6 +63,7 @@ export function ActivityEventPeek({
         <ActivityEventPeekBody
           peekId={current.peekId}
           event={current.event}
+          failure={current.failure}
           onClose={onClose}
           onPrevious={onPrevious}
           onNext={onNext}
@@ -73,6 +79,7 @@ export function ActivityEventPeek({
 function ActivityEventPeekBody({
   peekId,
   event,
+  failure,
   onClose,
   onPrevious,
   onNext,
@@ -82,6 +89,7 @@ function ActivityEventPeekBody({
 }: {
   peekId: string;
   event: ActivityEvent | null;
+  failure: PeekReadFailure | null;
   onClose: () => void;
   onPrevious?: () => void;
   onNext?: () => void;
@@ -99,7 +107,9 @@ function ActivityEventPeekBody({
         onClose={onClose}
         focusKey={`missing-${peekId}`}
       >
-        <PeekNotFound title={t("missingEvent")} description={t("missingEventHint")} />
+        {failure === null
+          ? <PeekNotFound title={t("missingEvent")} description={t("missingEventHint")} />
+          : <PageFailure kind="load" title={t("eventLoadFailure")} isRetrying={failure.isRetrying} onRetry={failure.onRetry} />}
       </PeekPanel>
     );
   }

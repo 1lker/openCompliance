@@ -626,7 +626,7 @@ export default function ConnectorTable({
         }] : []),
         { key: "target", size: "detail", content: attention ? undefined : summary },
         { key: "tests", size: "short", content: tests },
-        shape.hasRequirements ? { key: "requirements", size: "reference", content: requirements } : { key: "run", size: "reference", content: ran },
+        shape.hasRequirements ? { key: "requirements", size: "reference", content: requirements } : { key: "run", size: "reference", content: ran, namesItself: row.kind !== "task_sync" },
       ];
       return (
         <RowSummary
@@ -717,6 +717,7 @@ export default function ConnectorTable({
               verticalAlign="top"
               columns={[columnFor(shape)]}
               factHeaders={named.has(section.id) ? headersFor(shape) : undefined}
+              factNames={headersFor(shape)}
               isOneColumnList
             />
           </RowSection>

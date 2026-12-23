@@ -379,8 +379,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   else in the file stays as it was. Only approved answers are written, and never as formulas. A file with macros,
   embedded objects, data connections, links to other files or functions that fetch data is answered as before and
   exported as CSV. **Download email draft** attaches the answered file, and the CSV when something did not fit.
-  Workspaces that receive questionnaires through the Trust Center keep the visitor's workbook until it is declined or
-  the contact details are erased.
+  Workspaces that receive questionnaires through the Trust Center keep the visitor's file until it is declined or the
+  contact details are erased.
+- A PDF questionnaire with form fields can be uploaded too, in the app and through the Trust Center. Its fields are
+  read as questions, and **Download answered file** gives back the same PDF with the approved answers in them. A PDF
+  with scripts or a signature is answered as before and exported as CSV; one without form fields can't be read.
 - A test reads "Insufficient evidence" while a selected repository or project of GitHub, GitLab, Bitbucket or Azure
   DevOps was never read, instead of "Passed" on the strength of the others. An AWS account already worked that way.
   Tests names the repository and says that the next run reads it. After the update, passed tests, control figures and
@@ -451,6 +454,33 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   instead of `500`, so the app no longer takes that for a change that was refused.
 - One connected system whose stored data cannot be read no longer hides the other systems when an access review starts:
   it is listed as "Not working".
+- With text at 200% on a phone, lists, records, My work, Inbox, Home, Frameworks, Settings and the organisation chart no
+  longer split words, cut names and dates, or scroll sideways. Owner filters show each person's initials. An AWS
+  asset's history says "Marked as not seen", because the same event is written when its account is no longer read.
+- Keyboard and screen reader use: the focus no longer gets lost after you save an answer in a security questionnaire,
+  fill its answers, or switch between the password and the sign-in link, and first setup moves it to a missing name. A
+  screen reader hears the column name before each fact in a list, and which questionnaire fields are optional.
+- Files downloaded in Safari stay available while it asks whether to allow downloads from the site, also the private key
+  of a new GitHub App and the import templates for changes and vulnerabilities.
+- A new audit engagement for a period that already runs, or is over, no longer starts with a plan that is late: a
+  planning phase that would be over begins on the day the plan is made. A closed engagement no longer
+  says that its report is done, and marks dates it never reached as planned.
+- Only when nobody else may send it can the person who prepared an answer to an audit request send it themselves; a
+  member who has not signed in yet does not count. The audit team list gives a reviewer a new sign-in link, an
+  auditor's email address needs a complete domain, and a handoff package that is too large says what to do next.
+- The setup checklist on Home counts finished training and approved risk acceptances, once a workspace assigns training
+  or accepts a risk. A checklist that read complete can open again for them.
+- Closing the panel of a new GitHub App, or leaving it with **Install the App**, asks first until its
+  private key is saved to the connection or the person says they stored it. A click on **Download key** or **Copy key**
+  no longer counts as stored.
+- A cloud install's update removes the Open Compliance images that earlier updates replaced, except the last
+  one. A server that follows `main` with automatic updates kept all of them until its disk was full and the app
+  stopped.
+- The Activity log says more about each change. Reviews of a control and changes of a member's own notification choices
+  are recorded now, the review on the control's own Activity tab too. A row about a member names that member, and
+  shows the role, the name or the holder before and after where it was recorded. Turning AI assistant access on or
+  off, and creating, editing or completing a task, each has its own entry, and a task's entry opens the task. Events
+  from before the update keep the words they had. A link to one event opens it however many newer events there are.
 
 ## 0.2.0 (2026-12-23)
 

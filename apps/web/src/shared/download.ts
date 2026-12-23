@@ -1,5 +1,8 @@
-/** How long a download's object URL stays alive after the click, so the browser can start reading it. */
-export const OBJECT_URL_REVOKE_DELAY_MS = 1_000;
+/**
+ * How long a download's object URL stays alive after the click. Safari reads the file only once the person allows
+ * downloads from the site, and a URL withdrawn before that leaves them without the file.
+ */
+export const OBJECT_URL_REVOKE_DELAY_MS = 40_000;
 
 /** Hands a blob to the browser as a downloaded file named `filename`. */
 export function saveBlob(blob: Blob, filename: string): void {
