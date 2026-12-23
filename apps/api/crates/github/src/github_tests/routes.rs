@@ -12,7 +12,7 @@ use super::{report, run};
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    errors,
+    connection_wait, errors,
     github_inventory::{Gate, gate, record_settings_run_health},
     github_repositories,
     github_routes::{self, denied},
@@ -67,9 +67,7 @@ pub async fn list(
     let workspace = member.workspace_id.clone();
     let connection = github_routes::connection_for(&state, &member, &workspace).await?;
     let installation = connection.installation_id();
-    let mut tx = state
-        .pool
-        .begin()
+    let mut tx = connection_wait::begin(&state.pool)
         .await
         .map_err(errors::database_unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
