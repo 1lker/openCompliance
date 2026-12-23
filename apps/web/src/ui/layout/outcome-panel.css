@@ -241,9 +241,10 @@
     min-block-size: 2.75rem;
   }
 
+  /* The space is the label's own, so a name on two lines keeps the same distance to the note under it. */
   .oc-outcome-steps > li > .oc-outcome-step-label {
     margin-block: 0;
-    padding-block: 0;
+    padding-block: var(--spacing-3);
   }
 }
 
@@ -263,6 +264,13 @@
     gap: var(--spacing-8);
     padding-block-start: var(--spacing-4);
   }
+}
+
+/* A region that keeps its own table or form takes the heading size of the groups around it. */
+.oc-outcome-body > section > .oc-region-title-row :is(h2, .oc-region-title-group > h2) {
+  font-size: 1.0625rem;
+  line-height: 1.5rem;
+  font-weight: var(--font-weight-semibold);
 }
 
 /* A plain section a step goes to stops under the phone's fixed top bar as well. */

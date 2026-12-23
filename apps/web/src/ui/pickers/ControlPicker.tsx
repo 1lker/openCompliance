@@ -1,3 +1,4 @@
+import { useCallback } from "react";
 import { translate } from "../../i18n/controlsFrameworks";
 import type { SearchableItem, TypeaheadStatus } from "@astryxdesign/core/Typeahead";
 import type { WorkspaceAccess } from "../../api";
@@ -15,6 +16,8 @@ type SharedProps = {
   isRequired?: boolean;
   isOptional?: boolean;
   status?: TypeaheadStatus;
+  /** Offers only the controls this member owns. */
+  ownerId?: string;
   /** Why a control cannot be chosen, such as one already linked; the option shows the reason and stays unchosen. */
   unavailableReason?: (controlId: string) => string | undefined;
   /** A 401, 403, 404 or a reply from another scope: the caller hands the view to its own refusal. */
@@ -38,17 +41,17 @@ export const controlSearchWords: SearchPickerWords = {
   get loadFailed() { return translate("couldNotLoadControlsText"); },
 };
 
-async function search(access: WorkspaceAccess, text: string, signal: AbortSignal): Promise<SearchAnswer<Control>> {
-  const { controls, hasMore } = await searchControls(access, text, signal);
-  return { items: controls, hasMore };
-}
-
 /**
  * The one control picker (DESIGN.md pattern 9), the shared search picker over the register: it opens on the newest
  * controls and asks the server again as the person types, so every control in the register can be found by its title,
  * objective or scope.
  */
 export function ControlPicker(props: ControlPickerProps) {
+  const { ownerId } = props;
+  const search = useCallback(async (access: WorkspaceAccess, text: string, signal: AbortSignal): Promise<SearchAnswer<Control>> => {
+    const { controls, hasMore } = await searchControls(access, text, signal, ownerId);
+    return { items: controls, hasMore };
+  }, [ownerId]);
   const shared = {
     access: props.access,
     label: props.label,

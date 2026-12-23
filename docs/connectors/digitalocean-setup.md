@@ -79,6 +79,8 @@ The DigitalOcean connector requires private mode (`PUBLIC_DEMO=false`), the serv
 - **With Docker Compose** (`deploy/compose/digitalocean.yaml` layered alongside `compose.encryption-secret.yaml`): set `OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE` on the **host** to the host-side PAT file path. Compose bind-mounts that file read-only into the container at `/run/secrets/digitalocean_api_token` and sets the container's `OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE` environment variable to `/run/secrets/digitalocean_api_token`.
 - **Outside Docker Compose** (running the API binary directly): `OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE` is the filesystem path read directly by the API process.
 
+On a server set up with `scripts/setup.sh` the secret is there already: leave out `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE`, because another file would hide the one in use.
+
 ```bash
 OPEN_COMPLIANCE_DIGITALOCEAN_WORKSPACE=<private-workspace-id>
 OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE=/secure/open-compliance/encryption-secret

@@ -13,7 +13,8 @@ use utoipa::ToSchema;
 use crate::{
     access::Member,
     audit_engagement::team_open,
-    checks::CheckStatus,
+    aws_connector,
+    checks::{self, CheckStatus, result_counts},
     connector_contract::{
         CoverageReason, CoverageState, ENTERED_SETTINGS_SQL, OVERLAPPING_SETTINGS_SQL, Provider,
         UNSET_SETTINGS_SQL, github, health::HealthState,
@@ -26,14 +27,14 @@ use crate::{
     test_catalog::{CatalogRule, DirectMappings, LibraryRule, RuleVersion, find},
 };
 
-/// Since when a member has had `provider` disconnected; `None` while it is connected and when it
-/// never was.
-pub(crate) async fn disconnected_at(
+/// Since when a member has had `provider` stopped: disconnected, turned off or without the settings
+/// it needs; `None` while it runs.
+pub(crate) async fn stopped_at(
     connection: &mut PgConnection,
     workspace: &str,
     provider: Provider,
 ) -> Result<Option<DateTime<Utc>>, sqlx::Error> {
-    sqlx::query_scalar("SELECT connector_disconnected_at($1, $2)")
+    sqlx::query_scalar("SELECT connector_stopped_at($1, $2)")
         .bind(workspace)
         .bind(provider.as_str())
         .fetch_one(connection)
@@ -65,6 +66,9 @@ pub struct Sources {
     /// The interval of the AWS schedule, when the connector is configured and connected and
     /// an operator turned the schedule on.
     pub aws_interval_hours: Option<i32>,
+    /// Every AWS account the workspace reads, when the connector is configured and connected. One
+    /// that no run has read yet is missing evidence for every AWS test.
+    pub aws_accounts: Vec<aws_connector::accounts::Connected>,
     /// The interval of the Microsoft Entra ID schedule, when the connector is connected, a run
     /// recorded health and an operator turned the schedule on.
     pub entra_interval_hours: Option<i32>,
@@ -391,6 +395,10 @@ pub(crate) struct ScopeState {
     /// The most recent run that read its full scope, whatever its outcome.
     #[schema(required = true)]
     pub(crate) last_complete_run_at: Option<DateTime<Utc>>,
+    /// Present and true when the result no longer counts: it is not a failure, and it is too old or
+    /// its source was disconnected, turned off or set up again since. It counts under no result.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    lapsed: bool,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -541,7 +549,7 @@ pub struct RuleDetail {
     /// longer names it, so adopting the entry again is not possible.
     detached_controls: Vec<DetachedControl>,
     /// Since when the rule's source is disconnected, so that its runs are from before then; absent
-    /// while it is connected or when it never was, and for a reviewer.
+    /// while it is connected or when it never was.
     #[serde(skip_serializing_if = "Option::is_none")]
     source_disconnected_at: Option<DateTime<Utc>>,
     /// The settings the rule judges with, each with where its value comes from. Empty for a rule
@@ -567,6 +575,7 @@ struct ResultRow {
     overlapping_settings: Vec<String>,
     entered_settings: Vec<String>,
     last_complete_run_at: Option<DateTime<Utc>>,
+    lapsed: bool,
 }
 
 fn coverage(value: &str) -> CoverageState {
@@ -582,6 +591,13 @@ fn reasons(values: &[String]) -> Vec<CoverageReason> {
 
 fn version_known(rules: &[CatalogRule], rule_id: &str, version: &str) -> bool {
     find(rules, rule_id).is_some_and(|entry| entry.knows_version(version))
+}
+
+impl ScopeState {
+    /// Whether the scope only says that no run has read it yet ([`add_unread_accounts`]).
+    pub(crate) fn never_read(&self) -> bool {
+        self.check_id.is_none() && self.coverage == CoverageState::Unknown
+    }
 }
 
 impl ResultRow {
@@ -601,6 +617,7 @@ impl ResultRow {
             entered_settings: self.entered_settings,
             run_reason: None,
             last_complete_run_at: self.last_complete_run_at,
+            lapsed: self.lapsed,
         }
     }
 }
@@ -617,6 +634,7 @@ struct ScheduledRow {
     reason: Option<String>,
     check_id: Option<String>,
     last_complete_run_at: Option<DateTime<Utc>>,
+    lapsed: bool,
 }
 
 impl ScheduledRow {
@@ -640,6 +658,7 @@ impl ScheduledRow {
             entered_settings: Vec::new(),
             run_reason: self.reason,
             last_complete_run_at: self.last_complete_run_at,
+            lapsed: self.lapsed,
         }
     }
 }
@@ -674,7 +693,8 @@ async fn scheduled_results(
          )
          SELECT latest.target_id, latest.rule_version, latest.result, latest.checked_at,
                 latest.complete, latest.reason, latest.last_complete_run_at, shown.check_id,
-                COALESCE(shown.target_name, named.target_name, latest.target_id) AS target_name
+                COALESCE(shown.target_name, named.target_name, latest.target_id) AS target_name,
+                NOT {counts} AS lapsed
          FROM latest
          LEFT JOIN LATERAL (
              SELECT record.check_id, record.target_name
@@ -694,7 +714,13 @@ async fn scheduled_results(
              ORDER BY checks.checked_at DESC, checks.id DESC
              LIMIT 1
          ) named ON TRUE
-         ORDER BY latest.target_id"
+         ORDER BY latest.target_id",
+        counts = result_counts(
+            "$1",
+            "'github'",
+            "latest.result::text",
+            "latest.checked_at",
+        ),
     )))
     .bind(viewer.workspace)
     .bind(viewer.reviewer)
@@ -766,17 +792,35 @@ async fn latest_results(
                                   WHERE (custom.workspace_id, custom.check_id)
                                       = (record.workspace_id, record.check_id))
                AND ($3::text IS NULL OR record.rule_id = $3)
+               -- A removed AWS account no longer counts, and one added again counts from then on.
+               AND NOT {left}
                AND (record.provider <> 'github' OR NOT record.rule_id = ANY($4)
                     OR EXISTS (SELECT 1 FROM github_organization_reads link
                                WHERE (link.workspace_id, link.check_id)
                                      = (record.workspace_id, record.check_id)
                                  AND link.installation_id = $5::text::numeric))
          )
-         SELECT DISTINCT ON (rule_id, target_id) *,
-                max(checked_at) FILTER (WHERE coverage = 'complete')
-                    OVER (PARTITION BY rule_id, target_id) AS last_complete_run_at
-         FROM visible
-         ORDER BY rule_id, target_id, checked_at DESC, check_id DESC"
+         SELECT latest.*, NOT {counts} AS lapsed
+         FROM (
+             SELECT DISTINCT ON (rule_id, target_id) *,
+                    max(checked_at) FILTER (WHERE coverage = 'complete')
+                        OVER (PARTITION BY rule_id, target_id) AS last_complete_run_at
+             FROM visible
+             ORDER BY rule_id, target_id, checked_at DESC, check_id DESC
+         ) latest
+         ORDER BY latest.rule_id, latest.target_id",
+        left = checks::left_by_aws_account(
+            "record.workspace_id",
+            "record.provider",
+            "record.target_id",
+            "checks.checked_at",
+        ),
+        counts = result_counts(
+            "$1",
+            "latest.provider",
+            "latest.result::text",
+            "latest.checked_at",
+        ),
     )))
     .bind(viewer.workspace)
     .bind(viewer.reviewer)
@@ -785,6 +829,115 @@ async fn latest_results(
     .bind(github.map(|installation| installation.to_string()))
     .fetch_all(connection)
     .await
+}
+
+/// The latest results as the workspace's own members read them. For a reviewer they only decide
+/// whether [`add_unshared_accounts`] holds a test back; nothing of them is shown.
+async fn workspace_results(
+    connection: &mut PgConnection,
+    viewer: Viewer<'_>,
+    sources: &Sources,
+    rule_id: Option<&str>,
+) -> Result<Vec<ResultRow>, sqlx::Error> {
+    let workspace = Viewer {
+        reviewer: None,
+        ..viewer
+    };
+    latest_results(connection, workspace, sources.github_installation, rule_id).await
+}
+
+/// Lists each connected AWS account the test has not read yet as insufficient evidence, once
+/// another account has a result that counts, so the test does not pass on the accounts read so far.
+fn add_unread_accounts(
+    scopes: &mut Vec<ScopeState>,
+    sources: &Sources,
+    catalog_rule: &CatalogRule,
+) {
+    if catalog_rule.provider() != Provider::Aws || scopes.iter().all(|scope| scope.lapsed) {
+        return;
+    }
+    for account in &sources.aws_accounts {
+        let Some(added_at) = account.added_at else {
+            continue;
+        };
+        if scopes
+            .iter()
+            .any(|scope| scope.target_id == account.account_id)
+        {
+            continue;
+        }
+        scopes.push(ScopeState {
+            target_id: account.account_id.clone(),
+            target_name: account.target_name.clone(),
+            result: CheckStatus::InsufficientEvidence,
+            rule_version: catalog_rule.rule.version.to_owned(),
+            version_known: true,
+            check_id: None,
+            checked_at: added_at,
+            coverage: CoverageState::Unknown,
+            coverage_reasons: vec![CoverageReason::SourceUnavailable],
+            unset_settings: Vec::new(),
+            overlapping_settings: Vec::new(),
+            entered_settings: Vec::new(),
+            run_reason: None,
+            last_complete_run_at: None,
+            lapsed: false,
+        });
+    }
+}
+
+/// What a reviewer sees in place of the AWS accounts that hold a test back and are not shared.
+const UNSHARED_ACCOUNTS: &str = "AWS accounts not shared with you";
+/// The target ID of that row; the web app translates the row's name by it.
+const UNSHARED_ACCOUNTS_ID: &str = "not-shared";
+
+/// Holds a reviewer's test back while the workspace's own view of it (`all`) does not pass: an
+/// account none of whose results is shared with them failed, or was not read. The row names no
+/// account and does not say which of the two it is.
+fn add_unshared_accounts(
+    scopes: &mut Vec<ScopeState>,
+    mut all: Vec<ScopeState>,
+    sources: &Sources,
+    catalog_rule: &CatalogRule,
+) {
+    let holds_back = |scope: &ScopeState| {
+        matches!(
+            scope.result,
+            CheckStatus::Failed | CheckStatus::InsufficientEvidence
+        )
+    };
+    let Some(checked_at) = scopes.iter().map(|scope| scope.checked_at).max() else {
+        return;
+    };
+    if catalog_rule.provider() != Provider::Aws || scopes.iter().any(holds_back) {
+        return;
+    }
+    add_unread_accounts(&mut all, sources, catalog_rule);
+    let held_back = all.iter().any(|scope| {
+        holds_back(scope)
+            && !scopes
+                .iter()
+                .any(|shared| shared.target_id == scope.target_id)
+    });
+    if held_back {
+        scopes.push(ScopeState {
+            target_id: UNSHARED_ACCOUNTS_ID.to_owned(),
+            target_name: UNSHARED_ACCOUNTS.to_owned(),
+            result: CheckStatus::InsufficientEvidence,
+            rule_version: catalog_rule.rule.version.to_owned(),
+            version_known: true,
+            check_id: None,
+            checked_at,
+            coverage: CoverageState::Unknown,
+            coverage_reasons: Vec::new(),
+            unset_settings: Vec::new(),
+            overlapping_settings: Vec::new(),
+            entered_settings: Vec::new(),
+            run_reason: None,
+            last_complete_run_at: None,
+            lapsed: false,
+        });
+    }
 }
 
 fn entry(
@@ -970,13 +1123,31 @@ pub(crate) async fn results<'r>(
         Some(_) => visible_rules(connection, viewer).await?,
         None => BTreeSet::new(),
     };
+    let mut every_account: BTreeMap<String, Vec<ScopeState>> = BTreeMap::new();
+    if viewer.reviewer.is_some() {
+        for row in workspace_results(connection, viewer, sources, None).await? {
+            every_account
+                .entry(row.rule_id.clone())
+                .or_default()
+                .push(row.scope(rules));
+        }
+    }
     let mut entries = Vec::with_capacity(rules.len());
     for catalog_rule in rules {
         let rows = by_rule.remove(catalog_rule.rule.id).unwrap_or_default();
         let scopes: Vec<ScopeState> = if catalog_rule.scheduled() {
             scheduled_results(connection, viewer, rules).await?
         } else {
-            rows.into_iter().map(|row| row.scope(rules)).collect()
+            let mut scopes = rows.into_iter().map(|row| row.scope(rules)).collect();
+            if viewer.reviewer.is_none() {
+                add_unread_accounts(&mut scopes, sources, catalog_rule);
+            } else {
+                let all = every_account
+                    .remove(catalog_rule.rule.id)
+                    .unwrap_or_default();
+                add_unshared_accounts(&mut scopes, all, sources, catalog_rule);
+            }
+            scopes
         };
         if viewer.reviewer.is_some()
             && scopes.is_empty()
@@ -1228,7 +1399,7 @@ pub async fn rule(
     let scopes: Vec<ScopeState> = if catalog_rule.scheduled() {
         scheduled_results(connection, viewer, rules).await?
     } else {
-        latest_results(
+        let mut scopes = latest_results(
             connection,
             viewer,
             sources.github_installation,
@@ -1237,7 +1408,18 @@ pub async fn rule(
         .await?
         .into_iter()
         .map(|row| row.scope(rules))
-        .collect()
+        .collect();
+        if viewer.reviewer.is_none() {
+            add_unread_accounts(&mut scopes, sources, catalog_rule);
+        } else {
+            let all = workspace_results(connection, viewer, sources, Some(rule_id))
+                .await?
+                .into_iter()
+                .map(|row| row.scope(rules))
+                .collect();
+            add_unshared_accounts(&mut scopes, all, sources, catalog_rule);
+        }
+        scopes
     };
     if viewer.reviewer.is_some()
         && scopes.is_empty()
@@ -1342,11 +1524,8 @@ pub async fn rule(
             detached_controls,
         )
     };
-    let source_disconnected_at = if viewer.reviewer.is_some() {
-        None
-    } else {
-        disconnected_at(connection, viewer.workspace, catalog_rule.provider()).await?
-    };
+    let source_disconnected_at =
+        stopped_at(connection, viewer.workspace, catalog_rule.provider()).await?;
     let mut entry = entry(catalog_rule, direct, sources, scopes);
     entry.needed = unfollowed_rules(connection, viewer.workspace, &[catalog_rule])
         .await?

@@ -13,7 +13,7 @@ use axum::{
     },
     http::{HeaderMap, StatusCode},
 };
-use chrono::NaiveDate;
+use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::{Postgres, Transaction};
 use utoipa::ToSchema;
@@ -118,6 +118,10 @@ pub struct FixDocumentFile {
 pub struct VerifyRemediationFix {
     workspace_id: String,
     member_id: String,
+    /// The task's `fixedAt` as it was read; a decision on a fix that was replaced since is refused.
+    #[schema(required = true, value_type = DateTime<Utc>)]
+    #[serde(default)]
+    expected_fixed_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -125,6 +129,10 @@ pub struct VerifyRemediationFix {
 pub struct SendBackRemediationFix {
     workspace_id: String,
     member_id: String,
+    /// The task's `fixedAt` as it was read; a decision on a fix that was replaced since is refused.
+    #[schema(required = true, value_type = DateTime<Utc>)]
+    #[serde(default)]
+    expected_fixed_at: Option<DateTime<Utc>>,
     /// Why the recorded fix is sent back to the assignee, up to 2,000 characters.
     #[schema(max_length = 2000)]
     reason: String,
@@ -362,7 +370,7 @@ pub async fn verify(
     let id = positive_id(&id)?;
     let (mut tx, member) =
         mutation(&state, &headers, &input.workspace_id, &input.member_id).await?;
-    let task = store::verify(&mut tx, &member, id)
+    let task = store::verify(&mut tx, &member, id, input.expected_fixed_at)
         .await
         .map_err(store_error)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
@@ -394,7 +402,7 @@ pub async fn send_back(
     let reason = text(&input.reason, TEXT_MAX)?;
     let (mut tx, member) =
         mutation(&state, &headers, &input.workspace_id, &input.member_id).await?;
-    let task = store::send_back(&mut tx, &member, id, &reason)
+    let task = store::send_back(&mut tx, &member, id, &reason, input.expected_fixed_at)
         .await
         .map_err(store_error)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
@@ -625,6 +633,18 @@ pub fn valid_check(value: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b':'))
 }
 
+/// Tells `owner` that the member gave them the task `id`, unless they took it themselves.
+pub async fn tell_owner(
+    tx: &mut Transaction<'_, Postgres>,
+    member: &Member,
+    id: i64,
+    owner: &str,
+) -> Result<(), AppError> {
+    store::tell_owner(tx, &member.workspace_id, id, Some(&member.member_id), owner)
+        .await
+        .map_err(store_error)
+}
+
 fn store_error(error: store::Error) -> AppError {
     match error {
         // Another member's task reads as not found, as another member's evidence request does.
@@ -638,6 +658,10 @@ fn store_error(error: store::Error) -> AppError {
         store::Error::DueReasonRequired => errors::invalid_code(ErrorCode::DueReasonRequired),
         store::Error::Conflict => errors::conflict(ErrorCode::RemediationConflict),
         store::Error::NotFixed => errors::conflict(ErrorCode::RemediationNotFixed),
+        store::Error::FixVersionRequired => {
+            errors::invalid_code(ErrorCode::ExpectedFixedAtRequired)
+        }
+        store::Error::FixChanged => errors::conflict(ErrorCode::RevisionChanged),
         store::Error::NotAssignee => errors::conflict(ErrorCode::RemediationNotAssignee),
         store::Error::FixRecorded => errors::conflict(ErrorCode::RemediationFixRecorded),
         store::Error::SelfVerification => errors::conflict(ErrorCode::RemediationSelfVerification),

@@ -12,6 +12,7 @@ import { sameAccess, sameMemberScope } from "../../shared/access";
 import { isAuthError, isNotFoundError } from "../../shared/apiError";
 import { SESSION_TIMEOUT_MS, withRequestTimeout } from "../../shared/timeouts";
 import { TrustCenterScopeError } from "../transport";
+import type { TrustCenterDocumentAccess } from "../types";
 
 /** Whether publishing or updating to a new version of this document requires explicit operator disclosure confirmation. */
 export function requiresDisclosureConfirm(classification: Classification | string): boolean {
@@ -23,7 +24,8 @@ export function requiresDisclosureConfirm(classification: Classification | strin
 /**
  * Builds the non-public disclosure confirmation description, always naming the underlying internal
  * evidence document title, version, and filename (and the public title when it differs) so the
- * safety gate never obscures which internal file is about to become publicly downloadable.
+ * safety gate never obscures which internal file is about to leave the workspace. It says who can
+ * download it: anyone with the link, or only people whose request an operator approves.
  */
 export function disclosureConfirmDescription({
   documentTitle,
@@ -31,17 +33,21 @@ export function disclosureConfirmDescription({
   version,
   fileName,
   publicTitle,
+  access,
 }: {
   documentTitle: string;
   classification: Classification;
   version: number;
   fileName: string;
   publicTitle?: string;
+  access: TrustCenterDocumentAccess;
 }): string {
   const classificationLabel = classificationLabels[classification];
   const trimmedPublicTitle = publicTitle?.trim();
   const renamed = trimmedPublicTitle && trimmedPublicTitle !== documentTitle;
-  return i18n.t(renamed ? "trust-center:publish.renamed" : "trust-center:publish.disclosure", {
+  return i18n.t(access === "on_request"
+    ? renamed ? "trust-center:publish.onRequest.renamed" : "trust-center:publish.onRequest.disclosure"
+    : renamed ? "trust-center:publish.renamed" : "trust-center:publish.disclosure", {
     documentTitle, version: formatCount(version), fileName, classificationLabel, publicTitle: trimmedPublicTitle,
   });
 }

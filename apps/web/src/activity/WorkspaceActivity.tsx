@@ -44,6 +44,8 @@ import {
   ALL_ACTIVITY_EVENT_KINDS,
   eventActor,
   eventKindLabel,
+  eventPerson,
+  isServerAccessCommand,
   isSystemActor,
   namedTargets,
   systemActorLabel,
@@ -493,6 +495,7 @@ export default function WorkspaceActivity({
         const actor = typeof source === "string" && source === access.memberId && access.displayName
           ? { id: source, displayName: access.displayName }
           : source;
+        const affected = isServerAccessCommand(event) ? eventPerson(event.member, event.memberId) : undefined;
         const action = actionLabel(event);
         // On phones the peek carries the record links so the action keeps the available width.
         const records = narrow ? [] : namedTargets(event);
@@ -520,6 +523,10 @@ export default function WorkspaceActivity({
             >
               {action}
             </Link>
+            {/* A command on the server has no person as its actor, so the row names whose access it changed; on phones the peek says whether they left. */}
+            {affected !== undefined && (typeof affected === "string"
+              ? people(affected)
+              : <Person person={narrow ? { id: affected.id, displayName: affected.displayName } : affected} inline size="supporting" nameContent={affected.id === access.memberId ? t("you") : undefined} />)}
             {records.map(({ label, link, value }) => link && (
               <TextLink
                 key={`${label}-${link.href}`}

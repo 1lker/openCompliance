@@ -9,6 +9,7 @@ import { ItemLines, SecretCard, TightStack } from "../ui/layout";
 import { OneTimeValueField } from "../ui/OneTimeValueField";
 import { InfoDialog } from "../ui/overlay/Dialogs";
 import { signInLink } from "../workspace-session/signInLink";
+import { LocalAddressBanner } from "./LocalAddressBanner";
 import type { InvitedPerson } from "./bulkInvite";
 import type { OneTimeCode } from "./transport";
 
@@ -66,6 +67,7 @@ export default function BulkInviteResultsDialog({ outcomes, onClose }: { outcome
             title={t("members.bulk.linkOnce", { count: links.length })}
             description={t("members.bulk.sendHint")}
           />
+          <LocalAddressBanner />
           {links.map((outcome) => (
             <SecretCard key={outcome.person.email}>
               <OneTimeValueField

@@ -435,6 +435,12 @@ export default function InternalAuditsView({
               <EffectivenessReviewDrawer
                 access={access}
                 detail={active.detail}
+                onStale={() => {
+                  const id = active.detail.nonconformity.id;
+                  void queryClient.invalidateQueries({ queryKey: governanceKeys.nonconformityDetail(access, id) });
+                  void queryClient.invalidateQueries({ queryKey: governanceKeys.nonconformityLists(access) });
+                  void queryClient.invalidateQueries({ queryKey: governanceKeys.nonconformityRevisions(access, id) });
+                }}
                 onSaved={onNonconformitySaved}
                 onClose={() => setDrawer(null)}
                 onAccessChange={onAccessChange}

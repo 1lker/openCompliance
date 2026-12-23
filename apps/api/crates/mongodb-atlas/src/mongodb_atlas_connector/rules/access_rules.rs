@@ -40,6 +40,38 @@ pub(crate) const TRACKED_WEAKENING_PAIRS: [(&str, &str); 5] = [
     ),
 ];
 
+/// Every rule about organization users looks at active or pending ones. A user Atlas returns without
+/// a membership status, or without the roles `needs_roles` asks for, leaves the rule undecided
+/// instead of dropping out of it.
+fn users_unstated(
+    ctx: &EvalCtx<'_>,
+    facts: &mut Facts,
+    coverage: Coverage,
+    needs_roles: bool,
+) -> Coverage {
+    let unstated = ctx
+        .inputs
+        .org_users
+        .iter()
+        .filter(|user| {
+            user.org_membership_status.trim().is_empty()
+                || (needs_roles && user.org_roles.is_empty())
+        })
+        .count();
+    if unstated == 0 {
+        return coverage;
+    }
+    facts.push_gap(
+        "gap-org-users-unstated",
+        "Organization user details omitted",
+        format!(
+            "Atlas returned {unstated} organization user(s) without a membership status or organization roles, so they could not be judged."
+        ),
+        "GET /api/atlas/v2/orgs/{orgId}/users",
+    );
+    coverage.and(true, CoverageReason::NotStated)
+}
+
 /// Rule 1: `mongodb-atlas-org-mfa-required`.
 pub(super) fn eval_org_mfa_required(ctx: &EvalCtx<'_>, v1: bool) -> CheckResult {
     let rule = if v1 {
@@ -258,6 +290,7 @@ pub(super) fn eval_org_owners_bounded(ctx: &EvalCtx<'_>) -> CheckResult {
         .map(String::as_str)
         .collect();
 
+    coverage = users_unstated(ctx, &mut facts, coverage, true);
     let mut active_human_owners: Vec<&OrgUser> = ctx
         .inputs
         .org_users
@@ -822,6 +855,7 @@ pub(super) fn eval_leavers_removed(ctx: &EvalCtx<'_>) -> CheckResult {
         }
     }
 
+    coverage = users_unstated(ctx, &mut facts, coverage, false);
     let mut atlas_by_email: BTreeMap<String, Vec<&OrgUser>> = BTreeMap::new();
     for user in &ctx.inputs.org_users {
         if user.org_membership_status.eq_ignore_ascii_case("ACTIVE")
@@ -1521,6 +1555,7 @@ pub(super) fn eval_org_users_allowed_domains(ctx: &EvalCtx<'_>) -> CheckResult {
         .map(String::as_str)
         .collect();
 
+    coverage = users_unstated(ctx, &mut facts, coverage, false);
     let mut checked = 0usize;
     let mut violations = 0usize;
     for user in &ctx.inputs.org_users {
@@ -1655,6 +1690,7 @@ pub(super) fn eval_inactive_users_and_stale_invites(ctx: &EvalCtx<'_>) -> CheckR
 
     let mut violations = 0usize;
     let mut undecided = 0usize;
+    coverage = users_unstated(ctx, &mut facts, coverage, false);
     let mut active_checked = 0usize;
     let mut pending_checked = 0usize;
 

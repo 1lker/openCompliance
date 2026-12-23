@@ -4,8 +4,15 @@
 
 The first administrator comes from the setup link (see [Run locally](self-hosting.md#run-locally)). In preview mode, an administrator adds people under **Settings > Members** and sends each the invitation link the app shows once. The link carries a single-use sign-in code after `#`, so the code never reaches server logs; it lasts seven days until the person first signs in, and a new link for someone who has signed in before lasts 15 minutes. On the deployment host, an operator can also issue a 15-minute, single-use sign-in code. A session ends after 24 hours without use and at the latest 7 days after sign-in; see [How long a session lasts](#how-long-a-session-lasts). Switching authentication modes invalidates earlier preview sessions and unused codes. Send links and codes through a private channel. When server email is configured (the `OPEN_COMPLIANCE_SMTP_*` settings), the link dialog also offers to email the link to the person's contact email; the server sends it at once and keeps neither the link nor a delivery record.
 
+If the only administrator can no longer sign in, get a code for them on the deployment host. The command finds the administrator, or lists them when there are several so you can name one, and never makes a new member:
+
 ```sh
-docker compose exec -T app open-compliance-api issue-access default owner operator
+docker compose exec -T app open-compliance-api sign-in-code
+```
+
+`issue-access` gives a role to the member ID you name. An ID it does not know becomes a new member, so never use it to get an administrator back in:
+
+```sh
 docker compose exec -T app open-compliance-api issue-access default external-reviewer reviewer CHECK_ID
 docker compose exec -T app open-compliance-api revoke-access default external-reviewer
 ```
@@ -96,7 +103,7 @@ To connect one, create an OAuth client of the type "web application" at the prov
 - **The client secret** is sealed with the server's encryption secret where one is set, bound to its workspace, kind and issuer, is never read back, and is kept when a connection is saved again without it, but only for the same issuer.
 - **Changing or removing.** Changing the issuer or the client ID, or removing the connection, ends the sessions that were opened through a provider (with two providers connected, those of both). Which account belongs to which member is kept, so connecting the same provider again signs the same members in. A password or passkey a member set up stays theirs after the connection is removed, and a member who already has a password or a passkey adds another passkey only after signing in with a link, a code, a password or a passkey, never right after a provider sign-in. Activity records each change.
 - **One workspace per kind.** A sign-in starts before anybody says which workspace they mean, so the page offers a kind of provider only while exactly one workspace on the server has connected it: when a second workspace connects the same kind, the button leaves the page for both. It is not offered with shared sign-in, on a server that hosts several companies, or on the public example.
-- A sign-in at the provider lasts five minutes, is bound to the browser that started it and is used up by the first answer. One address (an IPv6 /64 counts as one) starts at most 300 in fifteen minutes (429 with `Retry-After` past that; behind a reverse proxy, set `OPEN_COMPLIANCE_TRUSTED_PROXY_IPS` as [Operations](operations.md) says, or every member counts as the proxy's one address) and keeps at most 100 open at a time, and the server keeps 2,000; past either of the last two, a new one takes the place of the oldest. A provider that does not answer is asked again at most every thirty seconds. Sign-ins still open while a backup is taken (`provider_sign_ins`) are left out of it.
+- A sign-in at the provider lasts five minutes, is bound to the browser that started it and is used up by the first answer. One public address (an IPv6 /64 counts as one) starts at most 300 in fifteen minutes (429 with `Retry-After` past that) and keeps at most 100 open at a time, and the server keeps 2,000. Neither limit per address counts a private one, which may be a proxy or an office network everybody comes through; to count visitors behind a reverse proxy, set `OPEN_COMPLIANCE_TRUSTED_PROXY_IPS` as [Operations](operations.md) says. Past either of the last two, a new one takes the place of the oldest. A provider that does not answer is asked again at most every thirty seconds. Sign-ins still open while a backup is taken (`provider_sign_ins`) are left out of it.
 
 | Route | What it does |
 |---|---|

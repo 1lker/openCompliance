@@ -1159,6 +1159,15 @@ async fn workspaces_connect_render_with_their_own_keys(pool: &sqlx::PgPool) {
     assert_eq!(connected.1["error"], "connector_scope_changed");
     assert!(of("north").await == json!([null, null]) && of("south").await == other);
     assert_eq!(north.connect().await, missing);
+    // The removal is kept, so no pass read with the removed keys counts any more.
+    let removed: Vec<String> = sqlx::query_scalar(
+        "SELECT workspace_id FROM connector_settings_removals
+         WHERE provider = 'render' AND restored_at IS NULL",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    assert_eq!(removed, ["north"]);
 
     // A connection left without a saved key, as after a change from a server of one workspace, is
     // used by nobody until its administrator saves one that opens the same account.
@@ -1178,7 +1187,29 @@ async fn workspaces_connect_render_with_their_own_keys(pool: &sqlx::PgPool) {
         StatusCode::OK
     );
     assert_eq!(collect().await, [run("south")]);
-    assert_eq!(south.save(&[(KEY, None)], false).await.0, StatusCode::OK);
+    // A removal ends when the key is saved again, and a later one is its own. Turning the connector
+    // off and on above left one that ended in each workspace.
+    for key in [None, Some(south_key.as_str()), None] {
+        assert_eq!(south.save(&[(KEY, key)], false).await.0, StatusCode::OK);
+    }
+    let removals: Vec<(String, bool)> = sqlx::query_as(
+        "SELECT workspace_id, restored_at IS NULL FROM connector_settings_removals
+         WHERE provider = 'render' ORDER BY workspace_id, removed_at",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        removals,
+        [
+            ("north", false),
+            ("north", true),
+            ("south", false),
+            ("south", false),
+            ("south", true)
+        ]
+        .map(|(id, open)| (id.into(), open))
+    );
 
     // None of it loaded the server's connectors again, which would have interrupted every workspace.
     assert!(!reloads.has_changed().unwrap());
@@ -2009,11 +2040,8 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
                 );
                 let removed = state().await;
                 assert!(removed[0].is_null());
-                assert!(
-                    removed[3].as_array().is_some_and(|fields| fields
-                        .iter()
-                        .all(|row| row["sealed_value"].is_null()))
-                );
+                // No row is left, not even the one that names the workspace it served.
+                assert!(removed[3].is_null());
             }
 
             use open_compliance_gitlab::gitlab::{

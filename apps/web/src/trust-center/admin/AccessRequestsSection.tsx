@@ -15,12 +15,18 @@ import { ndaRecordPath } from "../transport";
 import type { TrustCenterAccessRequest } from "../types";
 import { EmptyState as OcEmptyState } from "../../ui/states";
 
+/** A waiting request whose documents were all withdrawn: the server refuses its approval, and a new publication does not bring it back. */
+function onlyWithdrawn(request: TrustCenterAccessRequest): boolean {
+  return request.status === "pending" && !request.documents.some((doc) => doc.published);
+}
+
 function RequestDetails({ request }: { request: TrustCenterAccessRequest }) {
   const { t } = useTranslation("trust-center");
   const titles = request.documents.map((doc) => doc.title).join(", ");
   return (
     <>
       <Text color="secondary">{t("requests.titles", { titles })}</Text>
+      {onlyWithdrawn(request) && <Text>{t("requests.withdrawn")}</Text>}
       {request.purpose && <WrittenText color="secondary">{request.purpose}</WrittenText>}
       {(request.status === "approved" || request.status === "expired" || request.status === "revoked") && (
         <InlineFacts>
@@ -142,7 +148,7 @@ export default function AccessRequestsSection({
                   <Button
                     label={t("requests.approve")}
                     variant="secondary"
-                    isDisabled={busy}
+                    isDisabled={busy || onlyWithdrawn(request)}
                     aria-label={t("requests.approveFor", { name: request.requesterName })}
                     onClick={() => onApprove(request)}
                   />

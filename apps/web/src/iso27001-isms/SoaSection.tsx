@@ -969,7 +969,7 @@ export default function SoaSection({
       <OverlayPresence value={approveOpen && activeDraft ? activeDraft : null}>
         {(activeVersion) => (
           <SoaApproveDialog
-            key={`${activeVersion.id}:${activeVersion.revision}`}
+            key={activeVersion.id}
             access={access}
             version={activeVersion}
             onApproved={(approved) => {

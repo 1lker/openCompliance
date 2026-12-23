@@ -476,6 +476,7 @@ function DsrFormDrawerBody({
             labelTooltip={t("dsr.statutoryHint")}
             presentation="native"
             value={asIsoDate(fields.receivedOn)}
+            max={asIsoDate(todayUtcDate())}
             onChange={(value) => set("receivedOn")(value ?? "")}
             status={submitted && receivedDateError ? { type: "error", message: receivedDateError } : undefined}
             isDisabled={busy}

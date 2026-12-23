@@ -23,6 +23,7 @@ use crate::{
     evidence_documents::{self, settings::DocumentLimits},
     evidence_store::validate_digest,
     limits::{TEXT_MAX, TITLE_MAX},
+    notices::{self, Change},
     people::{self, NamesPeople, PersonRef, person_sql},
     valid_id,
     validation::{positive_id, text},
@@ -1024,7 +1025,7 @@ async fn move_open_task(
     previous_owner: &str,
     owner: &str,
 ) -> Result<(), AppError> {
-    sqlx::query(sqlx::AssertSqlSafe(format!(
+    let moved: Vec<(i64, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "WITH moved AS (
              UPDATE remediation_tasks task
              SET owner_member_id = $5, assigned_by = $3, assigned_at = statement_timestamp()
@@ -1047,9 +1048,12 @@ async fn move_open_task(
                    WHERE (new_owner.workspace_id, new_owner.member_id) = ($1, $5) AND {admitted}
                )
              RETURNING task.workspace_id, task.id
+         ), recorded AS (
+             INSERT INTO remediation_task_history (workspace_id, task_id, kind, actor_member_id, owner_member_id)
+             SELECT workspace_id, id, 'assigned', $3, $5 FROM moved
          )
-         INSERT INTO remediation_task_history (workspace_id, task_id, kind, actor_member_id, owner_member_id)
-         SELECT workspace_id, id, 'assigned', $3, $5 FROM moved",
+         SELECT moved.id, finding.title FROM moved
+         JOIN external_findings finding ON (finding.workspace_id, finding.id) = ($1, $2)",
         admitted = REMEDIATION_OWNERS.member_sql("new_owner"),
     )))
     .bind(&member.workspace_id)
@@ -1057,9 +1061,25 @@ async fn move_open_task(
     .bind(&member.member_id)
     .bind(previous_owner)
     .bind(owner)
-    .execute(connection)
+    .fetch_all(&mut *connection)
     .await
     .map_err(database_input)?;
+    for (id, title) in moved {
+        notices::assigned(
+            &mut *connection,
+            Change {
+                workspace: &member.workspace_id,
+                actor: Some(&member.member_id),
+                kind: "remediation_task",
+                id: &id.to_string(),
+                title: &title,
+                link: &format!("/my-work?peek=remediation_task%3A{id}"),
+            },
+            owner,
+        )
+        .await
+        .map_err(database_unavailable)?;
+    }
     Ok(())
 }
 

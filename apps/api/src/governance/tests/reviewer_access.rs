@@ -389,6 +389,7 @@ async fn reviewer_sees_only_selected_records_at_pinned_revisions_and_cross_works
             "workspaceId": ws_a,
             "memberId": "op-a2",
             "requestId": "n1-eff-rev2",
+            "expectedRevision": 2,
             "reviewedOn": today,
             "outcome": "not_effective",
             "notes": "Post-pin effectiveness review at rev 2 must stay hidden from rev-1 reviewer."

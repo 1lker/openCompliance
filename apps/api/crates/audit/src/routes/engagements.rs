@@ -23,7 +23,7 @@ pub(super) fn routes() -> ApiRoutes {
                 audit_engagement::list,
             )
             .post(Members(MANAGE_PROGRAM), audit_engagement::create)
-            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+            .layer(DefaultBodyLimit::max(audit_engagement::EVIDENCE_BODY_LIMIT)),
         )
         .route(
             "/audit-engagements/period-preview",
@@ -165,7 +165,7 @@ pub(super) fn routes() -> ApiRoutes {
                 Members(MANAGE_PROGRAM),
                 audit_engagement::added_evidence::add,
             )
-            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
+            .layer(DefaultBodyLimit::max(audit_engagement::EVIDENCE_BODY_LIMIT)),
         )
         .route(
             "/audit-engagements/{id}/continuity",

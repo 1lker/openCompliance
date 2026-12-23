@@ -62,7 +62,7 @@ export function ServerTurnOnSteps({ capability }: { capability: ServerCapability
           <>
             <Step
               label={t("states.secret")}
-              detail={<CodeBlock code="openssl rand -base64 32 > encryption-secret && chmod 0400 encryption-secret" isWrapped />}
+              detail={<CodeBlock code="openssl rand -base64 32 | sudo install -o 10001 -g 10001 -m 0400 /dev/stdin encryption-secret" isWrapped />}
             />
             <Step
               label={t("states.config")}

@@ -22,7 +22,8 @@
     "savedValue": "Saved now",
     "yourValue": "Yours",
     "inField": "Your choice in the field below",
-    "lastChangedBy": "Last changed by"
+    "lastChangedBy": "Last changed by",
+    "decideAgain": "This changed after you opened it. Nothing was recorded. Close this to read the newer version, then decide again."
   },
   "nav": {
     "operator": "Operator",
@@ -567,6 +568,7 @@
     "noContactEmail": "No contact email",
     "memberDeactivated": "Member deactivated",
     "channelNotSetUp": "Channel not set up",
+    "memberCanNoLongerOpenIt": "The member can no longer open it",
     "raisedBeforeThisChannelWasSet": "Raised before this channel was set up",
     "addressNotAllowed": "Address not allowed",
     "turnedOffByTheMember": "Turned off by the member",
@@ -824,6 +826,8 @@
     "providerFailed_one": "{{value}} checks failed in {{provider}}",
     "providerFailed_other": "{{value}} checks failed in {{provider}}",
     "digest": "{{value}} items due soon or overdue in your workspace.",
+    "assigned": "You were assigned {{value}} items",
+    "approvals": "Your approval is asked for {{value}} items",
     "updates_one": "{{value}} items due soon or overdue and {{updates}} update in your workspace.",
     "updates_other": "{{value}} items due soon or overdue and {{updates}} updates in your workspace."
   },
@@ -2077,5 +2081,6 @@
     "kiB": "{{value}} KiB",
     "miB": "{{value}} MiB"
   },
-  "languageFailed": "Could not load {{language}}. Reload the page to try again. Unsaved changes will be lost."
+  "languageFailed": "Could not load {{language}}. Reload the page to try again. Unsaved changes will be lost.",
+  "stepDue": "Due <date/>"
 }

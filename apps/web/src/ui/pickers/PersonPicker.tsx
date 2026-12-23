@@ -31,7 +31,8 @@ import { Notice } from "../states/Notice";
  */
 export type PickerPerson = { memberId: string; displayName: string; detail?: string; disabledReason?: string };
 
-type PersonItem = SearchableItem<{ detail?: string; disabledReason?: string }>;
+/** An option: a person from the server carries their role, worded when the option is drawn, and their contact email. */
+type PersonItem = SearchableItem<{ detail?: string; role?: AssignmentRole; contactEmail?: string; disabledReason?: string }>;
 
 /** People offered from the server, one bounded page per search, for one or more assignment roles. */
 type RoleSource = {
@@ -122,12 +123,6 @@ function pageName(memberId: string, members: ReadonlyMap<string, AssignmentMembe
   return members.get(memberId)?.displayName ?? null;
 }
 
-/** A person's supporting line from the server: the role, then a contact email distinct from their display name. */
-function serverDetail(roleLabel: string, member: AssignmentMember | undefined): string {
-  const contactEmail = member ? distinctContactEmail(member.displayName, member.contactEmail) : undefined;
-  return [roleLabel, contactEmail].filter(Boolean).join(" · ");
-}
-
 function matches(person: PickerPerson, query: string): boolean {
   const text = query.trim().toLowerCase();
   return text === "" || person.displayName.toLowerCase().includes(text) || person.memberId.startsWith(text);
@@ -216,6 +211,8 @@ export function PersonPicker(props: PersonPickerProps) {
   const menu = useRef<BaseTypeaheadHandle>(null);
   const latest = useRef(props);
   latest.current = props;
+  const words = useRef(t);
+  words.current = t;
 
   const access = props.access;
   const role = props.role;
@@ -249,11 +246,14 @@ export function PersonPicker(props: PersonPickerProps) {
   useUnavailableOptionGuard(input);
 
   const peopleKey = props.people ? JSON.stringify(props.people) : "";
+  // A new source drops the read under way and leaves the list closed, so new words never make one: the settings read
+  // can bring them while the people load.
   const source = useMemo<SearchSource<PersonItem>>(() => {
-    const toItem = (person: PickerPerson): PersonItem => ({
-      id: person.memberId,
-      label: person.displayName.trim() || t("assignment.unnamed"),
-      auxiliaryData: { detail: person.detail, disabledReason: person.disabledReason },
+    const nameOf = (displayName: string) => displayName.trim() || words.current("assignment.unnamed");
+    const toItem = ({ memberId, displayName, detail, disabledReason }: PickerPerson): PersonItem => ({
+      id: memberId,
+      label: nameOf(displayName),
+      auxiliaryData: { detail, disabledReason },
     });
     if (peopleKey !== "") {
       const find = (query: string) => (latest.current.people ?? []).filter((person) => matches(person, query)).map(toItem);
@@ -315,7 +315,7 @@ export function PersonPicker(props: PersonPickerProps) {
         const labels = seen.size ? await current.readRoleLabels?.([...seen], withRequestTimeout(own.signal)) : undefined;
         if (own.signal.aborted) return [];
         if (rolesToRead.length > 1) {
-          const unknown = t("assignment.unknown");
+          const unknown = words.current("assignment.unknown");
           merged.sort((left, right) =>
             (left.displayName ?? unknown).localeCompare(right.displayName ?? unknown) || left.memberId.localeCompare(right.memberId));
         }
@@ -327,15 +327,20 @@ export function PersonPicker(props: PersonPickerProps) {
         for (const entry of merged) returned.current.add(entry.memberId);
         if (returned.current.size !== before) current.onReturnedIdsChange?.(new Set(returned.current));
         return merged.map((entry) => {
-          const roleLabel = labels?.get(entry.memberId) ?? (entry.role ? t(`translation:example.role.${entry.role}`) : "");
           const disabledReason = latest.current.disabledMemberReason?.(entry.memberId);
-          return toItem({
-            memberId: entry.memberId,
-            displayName: entry.displayName ?? t("assignment.unknown"),
-            // Drop contact email on disabled options so the disabled reason stays fully readable at narrow widths.
-            detail: disabledReason ? roleLabel : serverDetail(roleLabel, entry.member),
-            disabledReason,
-          });
+          return {
+            id: entry.memberId,
+            label: nameOf(entry.displayName ?? words.current("assignment.unknown")),
+            auxiliaryData: {
+              detail: labels?.get(entry.memberId),
+              role: entry.role,
+              // Drop contact email on disabled options so the disabled reason stays fully readable at narrow widths.
+              contactEmail: entry.member && !disabledReason
+                ? distinctContactEmail(entry.member.displayName, entry.member.contactEmail)
+                : undefined,
+              disabledReason,
+            },
+          };
         });
       } catch (failure: unknown) {
         if (own.signal.aborted && !(failure instanceof DOMException && failure.name === "TimeoutError")) return [];
@@ -357,8 +362,7 @@ export function PersonPicker(props: PersonPickerProps) {
       bootstrap: () => read(""),
       cancel: () => controller?.abort(),
     };
-    // Rebuild the translated options when the language changes.
-  }, [peopleKey, rolesKey, scopeKey, t]);
+  }, [peopleKey, rolesKey, scopeKey]);
 
   const allNames = new Map(names);
   for (const person of props.people ?? []) allNames.set(person.memberId, person.displayName);
@@ -495,7 +499,8 @@ export function PersonPicker(props: PersonPickerProps) {
           },
         }}
         renderItem={(item) => {
-          const reason = item.auxiliaryData?.disabledReason;
+          const { detail, role: itemRole, contactEmail, disabledReason: reason } = item.auxiliaryData ?? {};
+          const roleLabel = detail ?? (itemRole ? t(`translation:example.role.${itemRole}`) : undefined);
           const option = (
             <TypeaheadItem
               item={item}
@@ -504,7 +509,7 @@ export function PersonPicker(props: PersonPickerProps) {
                 : <PersonAvatar name={item.label} />}
               isDisabled={Boolean(reason)}
               className="oc-person-picker-option"
-              description={[reason, item.auxiliaryData?.detail].filter(Boolean).join(" · ") || undefined}
+              description={[reason, roleLabel, contactEmail].filter(Boolean).join(" · ") || undefined}
             />
           );
           return reason ? <UnavailableOption>{option}</UnavailableOption> : option;

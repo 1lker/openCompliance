@@ -20,6 +20,9 @@ use crate::{
 const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
 const OFFBOARDING: &str = "/api/program/offboarding";
 const GOOGLE_RULE: &str = "google-workspace.leavers-suspended";
+const AWS_RULE: &str = "aws-identity-center-leavers-deactivated";
+/// An AWS account read beside the connection's own one.
+const ADDED_AWS_ACCOUNT: &str = "444455556666";
 
 struct Fixture {
     pool: PgPool,
@@ -274,7 +277,7 @@ impl Fixture {
             "INSERT INTO connector_check_records
                  (workspace_id, check_id, provider, rule_id, rule_version, target_id, target_name,
                   coverage, coverage_reasons, record)
-             VALUES ($1, $2, $6, $3, $3 || '@2', 'C0example', 'example.com', $4, $5,
+             VALUES ($1, $2, $6, $3, $3 || '@2', $7, 'example.com', $4, $5,
                      '{}'::jsonb)",
         )
         .bind(&self.workspace)
@@ -287,6 +290,11 @@ impl Fixture {
             vec!["pagination_gap".to_owned()]
         })
         .bind(provider)
+        .bind(if provider == "aws" {
+            ADDED_AWS_ACCOUNT
+        } else {
+            "C0example"
+        })
         .execute(&self.pool)
         .await
         .unwrap();
@@ -335,6 +343,30 @@ async fn an_incomplete_run_proves_nothing() {
         .leaver("Ines Duarte", "1003", "ines@example.com", left_on)
         .await;
     fixture.run(at(left_on, 1), false, &[(3, "1003")]).await;
+    // An added AWS account is no further system to confirm: the record could never be complete.
+    fixture
+        .connector_run(at(left_on, 1), true, "aws", AWS_RULE, &[])
+        .await;
+    let systems = async || {
+        let record = fixture.record(departure).await;
+        let items = record["items"].as_array().unwrap();
+        items
+            .iter()
+            .filter(|item| item["kind"] == "connector")
+            .count()
+    };
+    assert_eq!(systems().await, 2);
+    sqlx::query(
+        "INSERT INTO aws_accounts
+             (workspace_id, account_id, name, role_arn, external_id, added_by_member_id)
+         VALUES ($1, $2, 'Production', 'arn:aws:iam::' || $2 || ':role/read', 'external', 'priya')",
+    )
+    .bind(&fixture.workspace)
+    .bind(ADDED_AWS_ACCOUNT)
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
+    assert_eq!(systems().await, 1);
 
     let record = fixture.record(departure).await;
     let item = google_item(&record);

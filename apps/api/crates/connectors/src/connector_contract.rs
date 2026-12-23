@@ -276,6 +276,9 @@ pub enum CoverageReason {
     /// No HR connector has read a people roster for the workspace yet, so a leaver test has
     /// nothing to judge against. The connector itself read its source.
     NoPeopleRoster,
+    /// The source answered, but its answer did not state enough to decide the test: a field was
+    /// missing, or a list that is never empty came back empty. The connection itself works.
+    NotStated,
 }
 
 impl CoverageReason {
@@ -290,11 +293,13 @@ impl CoverageReason {
             Self::SettingNotSet => "setting_not_set",
             Self::OverlappingSettings => "overlapping_settings",
             Self::NoPeopleRoster => "no_people_roster",
+            Self::NotStated => "not_stated",
         }
     }
 
     /// Whether this reason reflects a provider or connection gap (and therefore may degrade
-    /// connection health), as opposed to an operator configuration or roster decision.
+    /// connection health), as opposed to an operator configuration, a roster decision or
+    /// an answer that stated too little.
     pub fn is_connection_gap(self) -> bool {
         !matches!(
             self,
@@ -302,6 +307,7 @@ impl CoverageReason {
                 | Self::SettingNotSet
                 | Self::OverlappingSettings
                 | Self::NoPeopleRoster
+                | Self::NotStated
         )
     }
 

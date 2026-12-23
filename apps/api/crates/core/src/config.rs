@@ -83,13 +83,20 @@ pub fn invalid_setting(key: &str, problem: &str) -> io::Error {
     io::Error::other(format!("{key} {problem}"))
 }
 
+/// What to say of a secret file the app may not open; the published image runs as this user.
+const UNREADABLE_SECRET_FILE: &str = "names a file the app may not read (the container runs as user 10001; make that user the file's owner)";
+
 /// Reads a secret from the file a setting names into a [`WipedString`] whose buffer is wiped on
 /// drop; bytes are read into a `zeroize`-guarded buffer so no unwiped copy remains on invalid
 /// UTF-8, I/O errors, capacity growth, or drop, trailing line breaks are stripped in place, and an
 /// empty file is invalid.
 pub fn secret_file_wiped(lookup: Lookup<'_>, key: &str) -> io::Result<WipedString> {
     let path = lookup(key).ok_or_else(|| invalid(key))?;
-    let mut file = fs::File::open(path).map_err(|_| invalid(key))?;
+    let mut file = fs::File::open(path).map_err(|error| match error.kind() {
+        io::ErrorKind::NotFound => invalid_setting(key, "names a file that does not exist"),
+        io::ErrorKind::PermissionDenied => invalid_setting(key, UNREADABLE_SECRET_FILE),
+        _ => invalid(key),
+    })?;
     let initial_capacity = file
         .metadata()
         .ok()
