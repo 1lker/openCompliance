@@ -631,6 +631,10 @@ pub struct Inputs {
     pub hosts: Vec<QualysHost>,
     #[serde(default)]
     pub detections: Vec<QualysDetection>,
+    /// The host of each open detection whose type, status or severity this code does not know.
+    /// The listing answered, so this is not a source error.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unread_detection_hosts: Vec<String>,
 }
 
 impl Inputs {

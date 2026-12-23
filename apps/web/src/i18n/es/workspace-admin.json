@@ -1240,7 +1240,9 @@
     "domainSetFailed": "No se pudo configurar el dominio de correo permitido",
     "setMissingTests_one": "Esta prueba registra evidencia insuficiente hasta que se configuren. Configúrelos en su página:",
     "setMissingTests_other": "Estas {{count}} pruebas registran evidencia insuficiente hasta que se configuren. Configúrelos en la página de cada prueba:",
-    "clerkStaffOrganizations": "Organizaciones del personal"
+    "clerkStaffOrganizations": "Organizaciones del personal",
+    "removeSavedHint": "Las claves y los datos de la cuenta guardados se eliminan de este servidor y los resultados superados que se obtuvieron con ellos dejan de contar. {{label}} también está configurado en el entorno del servidor: salvo que esté desconectado, sus pruebas siguen ejecutándose con esos ajustes. Las ejecuciones, comprobaciones y recibos anteriores siguen siendo legibles y exportables.",
+    "savedRemoved": "Se quitaron los ajustes guardados de {{label}}. Sigue configurado en el entorno del servidor."
   },
   "lifecycle": {
     "scope": {
@@ -1404,6 +1406,14 @@
       "waiting": "Esperando la primera sincronización",
       "in_sync": "Sincronizado",
       "conflict": "Conflicto de sincronización"
+    },
+    "test_ticket": {
+      "open": "Abierto",
+      "closed": "Cerrado",
+      "removed": "Eliminado en el gestor",
+      "unfollowed": "El estado ya no se lee",
+      "not_visible": "No visible para la clave guardada",
+      "unconfirmed": "Puede existir en el gestor"
     }
   },
   "grants": {
@@ -1713,6 +1723,7 @@
       "mention": "Mención",
       "ad_hoc_task": "Tarea",
       "offboarding_overdue": "Baja vencida",
+      "new_hire_step": "Paso de incorporación",
       "access_review": "Revisión de accesos",
       "audit_request": "Solicitud de auditoría",
       "evidence_review": "Evidencia por revisar",
@@ -1877,6 +1888,15 @@
     },
     "overdueOffboardingItems_one": "{{value}} vencidos",
     "overdueOffboardingItems_other": "{{value}} vencidos",
+    "newHireSteps_one": "{{value}} paso",
+    "newHireSteps_other": "{{value}} pasos",
+    "newHireSteps_many": "{{value}} pasos",
+    "newHireStep": {
+      "policies": "Políticas confirmadas",
+      "trainings": "Formaciones completadas",
+      "screening": "Verificación de antecedentes",
+      "device": "Dispositivo configurado"
+    },
     "overdueOffboardingItems_many": "{{value}} vencidos",
     "accessReviewLeft_one": "Queda {{value}} cuenta",
     "accessReviewLeft_other": "Quedan {{value}} cuentas",

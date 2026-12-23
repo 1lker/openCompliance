@@ -1218,7 +1218,9 @@
     "domainSetFailed": "Het toegestane e-maildomein kon niet worden ingesteld",
     "setMissingTests_one": "Deze test legt onvoldoende bewijs vast tot ze zijn ingesteld. Stel ze in op de pagina van de test:",
     "setMissingTests_other": "Deze {{count}} tests leggen onvoldoende bewijs vast tot ze zijn ingesteld. Stel ze in op de pagina van elke test:",
-    "clerkStaffOrganizations": "Personeelsorganisaties"
+    "clerkStaffOrganizations": "Personeelsorganisaties",
+    "removeSavedHint": "De opgeslagen sleutels en accountgegevens worden van deze server verwijderd en geslaagde resultaten die ermee zijn gelezen tellen niet meer. {{label}} is ook ingesteld in de serveromgeving: zolang de verbinding niet is verbroken, blijven de tests met die instellingen draaien. Eerdere runs, controles en ontvangstbewijzen blijven leesbaar en exporteerbaar.",
+    "savedRemoved": "Opgeslagen instellingen van {{label}} verwijderd. Het is nog ingesteld in de serveromgeving."
   },
   "lifecycle": {
     "scope": {
@@ -1382,6 +1384,14 @@
       "waiting": "Wacht op eerste synchronisatie",
       "in_sync": "Gesynchroniseerd",
       "conflict": "Synchronisatieconflict"
+    },
+    "test_ticket": {
+      "open": "Open",
+      "closed": "Gesloten",
+      "removed": "Verwijderd in de tracker",
+      "unfollowed": "Status wordt niet meer gelezen",
+      "not_visible": "Niet zichtbaar voor de opgeslagen sleutel",
+      "unconfirmed": "Bestaat mogelijk in de tracker"
     }
   },
   "grants": {
@@ -1680,6 +1690,7 @@
       "mention": "Vermelding",
       "ad_hoc_task": "Taak",
       "offboarding_overdue": "Achterstallige uitdiensttreding",
+      "new_hire_step": "Onboardingstap",
       "access_review": "Toegangsbeoordeling",
       "audit_request": "Auditverzoek",
       "evidence_review": "Te beoordelen bewijs",
@@ -1841,6 +1852,14 @@
     },
     "overdueOffboardingItems_one": "{{value}} te laat",
     "overdueOffboardingItems_other": "{{value}} te laat",
+    "newHireSteps_one": "{{value}} stap",
+    "newHireSteps_other": "{{value}} stappen",
+    "newHireStep": {
+      "policies": "Beleid bevestigd",
+      "trainings": "Trainingen afgerond",
+      "screening": "Achtergrondscreening",
+      "device": "Apparaat ingericht"
+    },
     "accessReviewLeft_one": "Nog {{value}} account",
     "accessReviewLeft_other": "Nog {{value}} accounts",
     "accessReviewReady": "Klaar om af te tekenen",

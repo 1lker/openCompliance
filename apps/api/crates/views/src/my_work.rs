@@ -82,6 +82,8 @@ pub enum WorkKind {
     AdHocTask,
     /// A leaver whose access removal or offboarding task is past its deadline.
     OffboardingOverdue,
+    /// Open steps of a new hire's checklist the member owns, or overdue ones nobody owns.
+    NewHireStep,
     /// An access review with accounts to finish, or that waits for its sign-off.
     AccessReview,
     /// Something an auditor asked for, waiting for its owner, its sender or the auditor.
@@ -115,7 +117,7 @@ pub enum WorkKind {
 }
 
 impl WorkKind {
-    const ALL: [Self; 54] = [
+    const ALL: [Self; 55] = [
         Self::ControlReview,
         Self::EvidenceRequest,
         Self::RemediationTask,
@@ -155,6 +157,7 @@ impl WorkKind {
         Self::Mention,
         Self::AdHocTask,
         Self::OffboardingOverdue,
+        Self::NewHireStep,
         Self::AccessReview,
         Self::AuditRequest,
         Self::EvidenceReview,
@@ -213,6 +216,7 @@ impl WorkKind {
             Self::Mention => "mention",
             Self::AdHocTask => "ad_hoc_task",
             Self::OffboardingOverdue => "offboarding_overdue",
+            Self::NewHireStep => "new_hire_step",
             Self::AccessReview => "access_review",
             Self::AuditRequest => "audit_request",
             Self::EvidenceReview => "evidence_review",
@@ -294,6 +298,8 @@ pub(crate) enum WorkAction {
     CompleteTask,
     /// Open the leaver's offboarding record and confirm what was removed.
     OpenOffboarding,
+    /// Open the new hire's checklist and confirm what is done.
+    OpenNewHire,
     /// Decide the accounts of an access review and record what was removed or changed.
     ReviewAccess,
     /// Sign a finished access review off.
@@ -356,6 +362,7 @@ impl WorkAction {
             Self::CompleteTraining => "complete_training",
             Self::CompleteTask => "complete_task",
             Self::OpenOffboarding => "open_offboarding",
+            Self::OpenNewHire => "open_new_hire",
             Self::ReviewAccess => "review_access",
             Self::SignOffAccessReview => "sign_off_access_review",
             Self::AnswerAuditRequest => "answer_audit_request",
@@ -1027,6 +1034,8 @@ pub struct DueItem {
     pub overdue: bool,
     /// Whether the title is a leaver's name.
     pub leaver: bool,
+    /// Whether the title is a new hire's name.
+    pub new_hire: bool,
 }
 
 /// The first page of a member's overdue and due soon work, and how many items did not fit.
@@ -1055,6 +1064,7 @@ impl DueWork {
                     due_on: item.due_on?,
                     overdue,
                     leaver: item.kind == WorkKind::OffboardingOverdue,
+                    new_hire: item.kind == WorkKind::NewHireStep,
                 })
             }));
         }

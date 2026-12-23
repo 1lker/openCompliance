@@ -2355,6 +2355,7 @@ pub(super) const EXTENDED: &[WriteTool] = &[
             ),
             optional("description", "description", Text(TEXT_MAX)),
             required("due_days", "dueDays", Integer),
+            required("expected_updated_at", "expectedUpdatedAt", Line(LINE_MAX)),
             optional("material_file_id", "materialFileId", Line(LINE_MAX)),
             required(
                 "material_kind",

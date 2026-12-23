@@ -25,6 +25,8 @@ pub struct Gap {
     /// distinct from a documented per-repository feature answer (`answer`) so connection health
     /// never treats it as reached.
     pub detail: Option<&'static str>,
+    /// What GitHub's answer left out, when it answered without a fact the test needs.
+    pub left_out: Option<&'static str>,
 }
 
 impl Gap {
@@ -34,6 +36,7 @@ impl Gap {
             permission: Some(permission),
             answer: None,
             detail: None,
+            left_out: None,
         }
     }
 
@@ -43,6 +46,7 @@ impl Gap {
             permission: None,
             answer: None,
             detail: None,
+            left_out: None,
         }
     }
 
@@ -53,6 +57,15 @@ impl Gap {
             permission: None,
             answer: Some(answer),
             detail: None,
+            left_out: None,
+        }
+    }
+
+    /// GitHub answered, but left out `left_out`.
+    pub fn not_stated(left_out: &'static str) -> Self {
+        Self {
+            left_out: Some(left_out),
+            ..Self::because(CoverageReason::NotStated)
         }
     }
 
@@ -64,6 +77,7 @@ impl Gap {
             permission: None,
             answer: None,
             detail: Some("GitHub refused the credentials"),
+            left_out: None,
         }
     }
 
@@ -74,6 +88,7 @@ impl Gap {
             permission: None,
             answer: None,
             detail: Some(open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_PHRASE),
+            left_out: None,
         }
     }
 }
@@ -345,7 +360,10 @@ pub fn unread(gap: &Gap) -> String {
         }
         (None, Some(answer), _) => format!("Not read: {answer}."),
         (None, None, Some(detail)) => format!("Not read: {}.", detail.trim_end_matches('.')),
-        (None, None, None) => format!("Not read: {}.", gap.reason.as_str().replace('_', " ")),
+        (None, None, None) => match gap.left_out {
+            Some(left_out) => format!("GitHub answered, but did not state {left_out}."),
+            None => format!("Not read: {}.", gap.reason.as_str().replace('_', " ")),
+        },
     }
 }
 
@@ -607,7 +625,8 @@ pub fn secret_scanning(facts: &RepositoryFacts) -> Evaluation {
         Ok((scanning, push)) => match (scanning.as_deref(), push.as_deref()) {
             (Some("enabled"), Some("enabled")) => Ok(true),
             (Some("disabled"), _) | (_, Some("disabled")) => Ok(false),
-            _ => Err(Gap::because(CoverageReason::SourceUnavailable)),
+            (None, _) => Err(Gap::not_stated("whether secret scanning is on")),
+            _ => Err(Gap::not_stated("whether push protection is on")),
         },
     };
     let shown = |value: Option<&String>| value.map_or("not shown", String::as_str).to_owned();
@@ -629,7 +648,9 @@ pub fn organization_two_factor(facts: &OrganizationFacts) -> Evaluation {
         (Ok(Some(required)), _) => Ok(*required),
         (Ok(None), Some(Ok(Some(true)))) => Ok(true),
         (Err(gap), _) | (Ok(None), Some(Err(gap))) => Err(*gap),
-        (Ok(None), _) => Err(Gap::because(CoverageReason::SourceUnavailable)),
+        (Ok(None), _) => Err(Gap::not_stated(
+            "whether the organization requires two-factor authentication",
+        )),
     };
     let detail = vec![fact(
         "two-factor-requirement",

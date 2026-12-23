@@ -36,11 +36,11 @@ mod catalog;
 mod mappings;
 mod settings;
 
-const ORIGIN: &str = "http://127.0.0.1:3000";
+pub(crate) const ORIGIN: &str = "http://127.0.0.1:3000";
 
 const GITHUB: &str = "github.change-approval";
 
-const GOOGLE: &str = "google-workspace.selected-super-admin-2sv";
+pub(crate) const GOOGLE: &str = "google-workspace.selected-super-admin-2sv";
 
 const DIGEST: &str = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
@@ -254,6 +254,15 @@ pub(crate) async fn record_google(
     let read = if error.is_some() { 1 } else { 2 };
     let result = google::result(&scope, time(at), time(at), &observations[..read], error);
     keep(pool, workspace, &result).await
+}
+
+/// A complete read in which one of the two accounts fails the test.
+pub(crate) async fn record_failing_google(pool: &PgPool, workspace: &str, at: &str) {
+    let scope = Scope::new("C03northwind".into(), vec!["201".into(), "202".into()]).unwrap();
+    let mut failing = account("201");
+    failing.enrolled = false;
+    let result = google::result(&scope, time(at), time(at), &[failing, account("202")], None);
+    keep(pool, workspace, &result).await;
 }
 
 pub(crate) async fn configure_google(pool: &PgPool, workspace: &str) {

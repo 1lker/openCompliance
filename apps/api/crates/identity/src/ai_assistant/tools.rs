@@ -34,6 +34,8 @@ pub(crate) enum Place {
     /// Keep the rows of the authorised page whose field has this value. Never forwarded to the
     /// route.
     Filter(&'static str),
+    /// Where the lists of the authorised record start. Never forwarded to the route.
+    ListOffset,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -56,14 +58,18 @@ pub(crate) struct Tool {
 
 /// The tool whose route answers with far more on each row than a list needs.
 const LIST_TESTS: &str = "list_tests";
-/// The most of the test catalogue the server reads before it keeps what `list_tests` returns.
-const TEST_CATALOGUE_LIMIT: usize = 8 * 1024 * 1024;
+/// The tool whose route answers with every record of an audit at once.
+const GET_AUDIT: &str = "get_audit";
+/// Records of each list of an audit in one answer. A full audit holds 300, with a note on each.
+const AUDIT_PAGE_SIZE: usize = 50;
+/// The most the server reads of a route whose answer it narrows before it returns it.
+const NARROWED_ANSWER_LIMIT: usize = 8 * 1024 * 1024;
 
 impl Tool {
     /// The most of the route's answer to read when the answer itself may carry `answer_limit`.
     pub(crate) fn read_limit(&self, answer_limit: usize) -> usize {
-        if self.name == LIST_TESTS {
-            TEST_CATALOGUE_LIMIT
+        if self.name == LIST_TESTS || self.name == GET_AUDIT {
+            NARROWED_ANSWER_LIMIT
         } else {
             answer_limit
         }
@@ -157,6 +163,36 @@ fn about_audit_request(item: &Value) -> bool {
         .is_some_and(|link| link.starts_with("/audits/engagements?") && link.contains("&request="))
 }
 
+/// Leaves out where a new hire's background screening stands, with the totals that would give it
+/// away, and the titles of proof documents, which often name the person.
+fn limit_new_hire(row: &mut Value) {
+    let Some(steps) = row.get_mut("steps").and_then(Value::as_array_mut) else {
+        return;
+    };
+    let mut screened = false;
+    for step in steps {
+        if step["kind"] == "screening" {
+            screened = true;
+            *step = fields(step, &["key", "kind", "name", "owner"]);
+        } else if let Some(documents) = step
+            .pointer_mut("/confirmation/documents")
+            .and_then(Value::as_array_mut)
+        {
+            for document in documents {
+                *document = fields(document, &["id"]);
+            }
+        }
+    }
+    if screened && let Some(row) = row.as_object_mut() {
+        for total in ["state", "done", "total", "nextDueOn"] {
+            row.remove(total);
+        }
+        if let Some(changes) = row.get_mut("dateChanges").and_then(Value::as_array_mut) {
+            changes.retain(|change| change["stepKey"] != "screening");
+        }
+    }
+}
+
 /// Project sensitive registers before selecting a row, including when a write
 /// returns the same register. Never pass through new fields added by the app.
 pub(crate) fn limit_fields(
@@ -177,6 +213,15 @@ pub(crate) fn limit_fields(
             let project_group = |group: &mut Value| {
                 if let Some(items) = group.get_mut("items").and_then(Value::as_array_mut) {
                     for item in items {
+                        if item["kind"] == "new_hire_step" {
+                            // The title is the new hire's name. The second line can say that
+                            // their background screening is open.
+                            if let Some(row) = item.as_object_mut() {
+                                row.remove("title");
+                                row.remove("detail");
+                            }
+                            continue;
+                        }
                         let field = match item["kind"].as_str() {
                             Some("offboarding_overdue") => "title",
                             // A sampled request's second line holds the sampled person's name. A
@@ -216,6 +261,18 @@ pub(crate) fn limit_fields(
                 project_group(group);
             }
         }
+        "/program/new-hires" | "/program/new-hires/{id}" => {
+            if let Some(rows) = data.get_mut("records").and_then(Value::as_array_mut) {
+                rows.iter_mut().for_each(limit_new_hire);
+            }
+            if let Some(row) = data.get_mut("record") {
+                limit_new_hire(row);
+            }
+            // How many are overdue tells the same of a short list.
+            if let Some(page) = data.as_object_mut() {
+                page.remove("summary");
+            }
+        }
         "/me/inbox" => {
             if let Some(items) = data.get_mut("items").and_then(Value::as_array_mut) {
                 for item in items {
@@ -252,6 +309,7 @@ pub(crate) fn limit_fields(
                             | "audit_requests_added",
                         ) => continue,
                         Some("offboarding_overdue") => "Offboarding is overdue",
+                        Some("new_hire_overdue") => "A new hire step is overdue",
                         Some("mention") => "You were mentioned in a comment",
                         Some("break_glass_sign_in") => {
                             "An administrator signed in using break-glass access"
@@ -292,6 +350,7 @@ pub(crate) fn limit_fields(
                         "requestId",
                         "requestNumber",
                         "offboardingRecord",
+                        "newHireRecord",
                     ],
                 );
             }
@@ -526,6 +585,42 @@ fn test_rows(tool: &Tool, arguments: Option<&Value>, catalogue: &Value) -> Value
     )
 }
 
+/// Keeps one page of every list of an audit and says how long the longer ones are.
+fn page_audit_lists(audit: &mut Value, offset: usize) {
+    let end = offset.saturating_add(AUDIT_PAGE_SIZE);
+    let mut totals = Map::new();
+    let mut keep_page = |name: &str, list: &mut Value| {
+        let Some(rows) = list.as_array_mut() else {
+            return;
+        };
+        if rows.len() > AUDIT_PAGE_SIZE {
+            totals.insert(name.to_owned(), json!(rows.len()));
+        }
+        rows.truncate(end);
+        rows.drain(..offset.min(rows.len()));
+    };
+    let Some(record) = audit.as_object_mut() else {
+        return;
+    };
+    for (name, value) in record.iter_mut() {
+        if name == "recordFeedback" {
+            keep_page(name, &mut value["entries"]);
+        } else {
+            keep_page(name, value);
+        }
+    }
+    if totals.is_empty() {
+        return;
+    }
+    let longest = totals.values().filter_map(Value::as_u64).max();
+    let has_more = longest.is_some_and(|rows| rows > end as u64);
+    record.insert("listTotals".to_owned(), Value::Object(totals));
+    record.insert(
+        "nextOffset".to_owned(),
+        if has_more { json!(end) } else { Value::Null },
+    );
+}
+
 /// Anonymous submissions can reach both reads and the updated records returned by writes.
 pub(super) fn description(path: &str, text: &str) -> String {
     if [
@@ -572,6 +667,21 @@ pub(crate) fn select_record(
         read.body = json!({"tests": test_rows(tool, arguments, &catalogue)})
             .to_string()
             .into();
+        return;
+    }
+    if tool.name == GET_AUDIT {
+        let mut audit: Value = serde_json::from_slice(&read.body).unwrap_or_default();
+        let offset = arguments
+            .and_then(|given| match &given["offset"] {
+                // The schema asks for a number, but `address` also takes its digits as text.
+                Value::String(digits) => digits.parse().ok(),
+                number => number
+                    .as_u64()
+                    .and_then(|offset| usize::try_from(offset).ok()),
+            })
+            .unwrap_or_default();
+        page_audit_lists(&mut audit, offset);
+        read.body = audit.to_string().into();
         return;
     }
     let mut selectors = tool
@@ -714,11 +824,19 @@ pub(crate) const TOOLS: &[Tool] = &[
         ],
     },
     Tool {
-        name: "get_audit",
+        name: GET_AUDIT,
         title: "Audit",
-        description: "An audit engagement and its selected evidence.",
+        description: "An audit engagement, its selected evidence and the auditor's latest answer on each record. Lists hold 50 rows per answer: for a longer list listTotals has its length, and nextOffset is where the next rows start, null once all were read.",
         path: "/audit-engagements/{audit_id}",
-        arguments: &[path("audit_id", "The audit ID.")],
+        arguments: &[
+            path("audit_id", "The audit ID."),
+            Argument {
+                name: "offset",
+                description: "Omit for the first rows of every list. Pass nextOffset from the previous answer for the next ones.",
+                kind: Kind::Number,
+                place: Place::ListOffset,
+            },
+        ],
     },
     Tool {
         name: "list_access_reviews",
@@ -1382,6 +1500,20 @@ pub(crate) const TOOLS: &[Tool] = &[
         title: "Offboarding",
         description: "Offboarding details. Use the ID from list_offboardings.",
         path: "/program/offboarding/{id}",
+        arguments: &[ID],
+    },
+    Tool {
+        name: "list_new_hires",
+        title: "New hires",
+        description: "New hires visible to you, each with the steps of their checklist.",
+        path: "/program/new-hires",
+        arguments: &[PAGE],
+    },
+    Tool {
+        name: "get_new_hire",
+        title: "New hire",
+        description: "One new hire's checklist. Use the ID from list_new_hires.",
+        path: "/program/new-hires/{id}",
         arguments: &[ID],
     },
     Tool {
@@ -2405,10 +2537,10 @@ pub(crate) fn address(tool: &Tool, arguments: Option<&Value>) -> Result<String, 
             (Place::Query(name) | Place::RequiredQuery(name), Some(given)) => {
                 query.push(format!("{name}={}", encode(&value(argument, given)?)));
             }
-            (Place::Select(..) | Place::Filter(_), Some(given)) => {
+            (Place::Select(..) | Place::Filter(_) | Place::ListOffset, Some(given)) => {
                 value(argument, given)?;
             }
-            (Place::Query(_) | Place::Filter(_), None) => {}
+            (Place::Query(_) | Place::Filter(_) | Place::ListOffset, None) => {}
         }
     }
     if query.is_empty() {
@@ -2484,6 +2616,25 @@ mod tests {
         let reads = TOOLS.iter().map(|tool| ("get", tool.path));
         let writes = super::super::write_tools::all()
             .map(|tool| (if tool.put { "put" } else { "post" }, tool.path));
+        // A field that a route requires is one the assistant must send or the server fills.
+        for tool in super::super::write_tools::all() {
+            let method = if tool.put { "put" } else { "post" };
+            let route = &routes[&format!("/api{}", normalize(tool.path))][method];
+            let mut body = &route["requestBody"]["content"]["application/json"]["schema"];
+            if let Some(reference) = body["$ref"].as_str() {
+                body = contract
+                    .pointer(reference.strip_prefix('#').unwrap())
+                    .unwrap();
+            }
+            for field in body["required"].as_array().into_iter().flatten() {
+                let sent = tool.arguments.iter().any(|argument| {
+                    argument.required
+                        && matches!(argument.place, super::super::write_tools::Place::Body(name) if name == field)
+                });
+                let filled = tool.filled.iter().any(|filled| filled.field() == field);
+                assert!(sent || filled, "{} never sends {field}", tool.name);
+            }
+        }
         let mut pending = Vec::new();
         for (method, path) in reads.chain(writes) {
             let route = &routes[&format!("/api{}", normalize(path))];
@@ -2676,6 +2827,16 @@ mod tests {
         let departure = json!({"kind":"offboarding_overdue","id":"42","title":"Private","detail":"Keep","dueOn":"2026-12-01"});
         let safe_departure =
             json!({"kind":"offboarding_overdue","id":"42","detail":"Keep","dueOn":"2026-12-01"});
+        let new_hire_work = json!({"kind":"new_hire_step","id":"8","title":"Private","detail":"Background screening","dueOn":"2026-12-01"});
+        let safe_new_hire_work = json!({"kind":"new_hire_step","id":"8","dueOn":"2026-12-01"});
+        let new_hire = json!({"id":"8","startOn":"2026-12-01","state":"overdue","done":1,"total":2,"nextDueOn":"2026-12-01","dateChanges":[{"stepKey":"screening","toDay":"2026-12-02"}],"steps":[
+            {"key":"screening","kind":"screening","state":"overdue","evidence":"not_accepted","deadlineOn":"2026-12-01"},
+            {"key":"step:1","kind":"team","state":"on_time","confirmation":{"id":"2","documents":[{"id":"3","title":"Onboarding proof: Private"}]}},
+        ]});
+        let safe_new_hire = json!({"id":"8","startOn":"2026-12-01","dateChanges":[],"steps":[
+            {"key":"screening","kind":"screening"},
+            {"key":"step:1","kind":"team","state":"on_time","confirmation":{"id":"2","documents":[{"id":"3"}]}},
+        ]});
         let task = json!({"kind":"ad_hoc_task","title":"Ordinary task"});
         let mention = json!({"id":1,"category":"comments","event":"mention","title":"Private mentioned you","linkPath":"/controls","createdAt":"today"});
         let safe_mention = json!({"id":1,"category":"comments","event":"mention","title":"You were mentioned in a comment","linkPath":"/controls","createdAt":"today"});
@@ -2716,6 +2877,21 @@ mod tests {
                 "/my-work/{group}?kind=ad_hoc_task",
                 json!({"group":{"items":[departure,task],"nextCursor":"next"}}),
                 json!({"group":{"items":[safe_departure,task],"nextCursor":"next"}}),
+            ),
+            (
+                "/my-work/{group}",
+                json!({"group":{"items":[new_hire_work,task]}}),
+                json!({"group":{"items":[safe_new_hire_work,task]}}),
+            ),
+            (
+                "/program/new-hires",
+                json!({"records":[new_hire],"total":1,"summary":{"overdue":1}}),
+                json!({"records":[safe_new_hire],"total":1}),
+            ),
+            (
+                "/program/new-hires/{id}",
+                json!({"record":new_hire}),
+                json!({"record":safe_new_hire}),
             ),
             (
                 "/my-work",
@@ -3014,6 +3190,40 @@ mod tests {
         assert!(refused(json!({"query": "a\nb"})).0.contains("one line"));
         assert!(refused(json!({"query": "x".repeat(161)})).0.contains("160"));
         assert!(address(controls, Some(&json!(["x"]))).is_err());
+
+        // Every record of a large audit is read once across the pages, with its answer.
+        let audit = find("get_audit").unwrap();
+        let rows = |count: usize| (0..count).collect::<Vec<_>>();
+        let mut read = (rows(0), rows(0));
+        let mut offset = Value::Null;
+        loop {
+            let arguments = json!({"audit_id": "a", "offset": offset});
+            assert_eq!(
+                address(audit, Some(&arguments)).unwrap(),
+                "/audit-engagements/a"
+            );
+            let mut answer = open_compliance_core::route_guard::InternalAnswer {
+                status: axum::http::StatusCode::OK,
+                body: json!({"selections": rows(120), "recordFeedback": {"entries": rows(70)}})
+                    .to_string()
+                    .into(),
+                too_large: false,
+            };
+            select_record(audit, Some(&arguments), &mut answer, true);
+            let page: Value = serde_json::from_slice(&answer.body).unwrap();
+            let kept = |list: &Value| serde_json::from_value::<Vec<usize>>(list.clone()).unwrap();
+            read.0.extend(kept(&page["selections"]));
+            read.1.extend(kept(&page["recordFeedback"]["entries"]));
+            assert_eq!(
+                page["listTotals"],
+                json!({"selections": 120, "recordFeedback": 70})
+            );
+            offset = page["nextOffset"].clone();
+            if offset.is_null() {
+                break;
+            }
+        }
+        assert_eq!(read, (rows(120), rows(70)));
 
         let risk = find("get_risk").unwrap();
         assert!(

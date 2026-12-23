@@ -56,7 +56,7 @@ In addition to token scopes, the dedicated read-only Atlassian user needs these 
 - **Project-type rule selection and JSM plan note:** Each ticket's Jira Cloud `projectTypeKey` decides the rule:
   - **`service_desk` projects (Jira Service Management):** Use `/rest/servicedeskapi/request/{key}/approval` exclusively and never fall back to workflow status transitions. JSM change management requires **Premium** or **Enterprise**. Existing Free and Standard service spaces retain their existing request types and work types. The behaviour of `/approval` on JSM Free or Standard plans is undocumented and may return HTTP `404`, which fails closed to `insufficient_evidence` / `approval_record_unavailable`.
   - **Other Jira project types (`software`, `business`, `product_discovery`):** Skip `/rest/servicedeskapi/request/{key}/approval` completely (so pure Jira Software sites never need `read:servicedesk-request`) and verify native workflow status transitions (`fieldId == "status"`, `fieldtype == "jira"`) into `approved_statuses`. If `approved_statuses` is unset or empty when a non-`service_desk` ticket is sampled, the ticket records `setting_not_set` (`insufficient_evidence`).
-  - **Missing `projectTypeKey`:** Fails closed to `insufficient_evidence` (`unreadable_approval`, `source_unavailable`) and degrades connection health.
+  - **Missing `projectTypeKey`:** Fails closed to `insufficient_evidence` (`unreadable_approval`, `not_stated`) and degrades connection health.
 
 ## Test settings
 

@@ -1,4 +1,5 @@
 import { Icon } from "@astryxdesign/core/Icon";
+import { useIncompletePdf } from "../pdf-characters/useIncompletePdf";
 import { useIsNarrow } from "../ui/breakpoints";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { withoutTitleHeading } from "../ui/forms/markdownSource";
@@ -145,6 +146,7 @@ export default function PolicyRecord({
   const [distributionVersion, setDistributionVersion] = useState(0);
   const [preferredRoundId, setPreferredRoundId] = useState<string | undefined>(undefined);
   const [downloading, setDownloading] = useState(false);
+  const incompletePdf = useIncompletePdf();
   const toast = useActionToast();
 
   const heading = useRef<HTMLHeadingElement>(null);
@@ -308,15 +310,17 @@ export default function PolicyRecord({
   }
 
   /** Reads the file before saving it, so a failure is told in a toast and the record stays on screen. */
-  async function download(format: PolicyDownloadFormat) {
+  async function download(format: PolicyDownloadFormat, allowMissingCharacters = false) {
     if (downloading) return;
     setDownloading(true);
     try {
-      const file = await downloadPolicyRevision(currentRevision, format, withRequestTimeout());
+      const file = await downloadPolicyRevision(currentRevision, format, withRequestTimeout(), allowMissingCharacters);
       saveBlob(file.blob, file.filename);
     } catch (failure: unknown) {
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) vm.rejectScope(failure);
-      else toast.failed(t("policies.couldNotDownloadThePolicyTryAgain"), { retry: () => void download(format) });
+      else if (!incompletePdf.offer(failure, () => void download(format, true))) {
+        toast.failed(t("policies.couldNotDownloadThePolicyTryAgain"), { retry: () => void download(format) });
+      }
     } finally {
       setDownloading(false);
     }
@@ -789,6 +793,7 @@ export default function PolicyRecord({
       {tab === "comments" && (
         <RecordComments key={`comments:${policy.id}`} access={access} kind="policy" recordId={policy.id} onAccessError={vm.rejectScope} />
       )}
+      {incompletePdf.dialog}
     </Page>
   );
 }

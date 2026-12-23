@@ -109,7 +109,7 @@ pub const CHROMEOS_MOBILE_OS_EOL_CATALOG: CatalogRule = CatalogRule {
             checks: "Reads every managed ChromeOS device and managed mobile device through the Admin SDK Directory API. Checks that active ChromeOS devices have not passed Google's vendor autoUpdateThrough date (falling back to autoUpdateExpiration and supportEndDate), evaluates each active ChromeOS and mobile device's OS version against the shipped vendor lifecycle catalog and optional per-workspace OS support-date overrides (support_date_overrides) for ISM-1501, and checks that each device's lastSync timestamp is valid and within the configured freshness limit.",
             passes_when: "Both device inventories were read in full, at least one active device was judged, maximum device sync age is set, every active ChromeOS device has a current or future autoUpdateThrough / autoUpdateExpiration date, and every active ChromeOS and mobile device has fresh lastSync telemetry and an end-of-support date on or after the run's UTC date.",
             fails_when: "Any active ChromeOS device is past its vendor autoUpdateThrough / autoUpdateExpiration date (even when settings are unset or the mobile inventory could not be read), or any active ChromeOS or mobile device runs an operating system whose end-of-support date (from the shipped lifecycle catalog or a workspace override) is earlier than the run's UTC date.",
-            insufficient_when: "Either device scope was not granted, Google refused or could not answer, no active managed devices exist, an active device has blank or unparseable autoUpdateThrough / autoUpdateExpiration, OS version, or blank/future/unparseable lastSync, a device's lastSync exceeds the configured sync age, maximum sync age is unset, or an active device runs an OS without a published fixed vendor end-of-support date (such as Android, iOS, or iPadOS without an override) or an unmapped OS.",
+            insufficient_when: "Either device scope was not granted, Google refused or could not answer, no active managed devices exist, Google left out whether a device is active, an active device has blank or unparseable autoUpdateThrough / autoUpdateExpiration, OS version, or blank/future/unparseable lastSync, a device's lastSync exceeds the configured sync age, maximum sync age is unset, or an active device runs an OS without a published fixed vendor end-of-support date (such as Android, iOS, or iPadOS without an override) or an unmapped OS.",
             ..RuleVersion::BASE
         },
         RuleVersion {
@@ -143,7 +143,7 @@ pub const CHROMEOS_MOBILE_OS_RELEASE_CURRENCY_CATALOG: CatalogRule = CatalogRule
         checks: "Reads every managed ChromeOS device and managed mobile device through the Admin SDK Directory API. Evaluates each active ChromeOS and mobile device's OS version for latest or previous (N or N-1) release currency against the shipped lifecycle catalog and optional per-workspace release-currency overrides (ISM-1407), and checks that each device's lastSync timestamp is valid and within the configured freshness limit. Judged apart from vendor end-of-support dates and hardware autoUpdateExpiration (ISM-1501).",
         passes_when: "Both device inventories were read in full, at least one active device was judged, maximum device sync age is set, and every active ChromeOS and mobile device has fresh lastSync telemetry and runs an operating system classified as latest or previous (N or N-1).",
         fails_when: "Any active ChromeOS or mobile device runs an operating system classified as older than the vendor's latest or previous (N or N-1) release.",
-        insufficient_when: "Either device scope was not granted, Google refused or could not answer, no active managed devices exist, an active device has blank or unparseable OS version or blank/future/unparseable lastSync, a device's lastSync exceeds the configured sync age, maximum sync age is unset, or an active device runs an OS unmapped in the lifecycle catalog without an override.",
+        insufficient_when: "Either device scope was not granted, Google refused or could not answer, no active managed devices exist, Google left out whether a device is active, an active device has blank or unparseable OS version or blank/future/unparseable lastSync, a device's lastSync exceeds the configured sync age, maximum sync age is unset, or an active device runs an OS unmapped in the lifecycle catalog without an override.",
         ..RuleVersion::BASE
     }],
 };
@@ -1994,6 +1994,18 @@ fn device_os_eol_result(
 
     if let Ok(list) = &reading.devices.chromeos {
         for device in list {
+            if device.status_unstated() {
+                active_chromeos = active_chromeos.saturating_add(1);
+                missing_telemetry = missing_telemetry.saturating_add(1);
+                resources.invalidate();
+                gap_obs.push(status_gap(
+                    run,
+                    "chromeos",
+                    &device.device_id,
+                    CHROMEOS_SOURCE,
+                ));
+                continue;
+            }
             if !device.active() {
                 inactive_chromeos = inactive_chromeos.saturating_add(1);
                 continue;
@@ -2141,6 +2153,18 @@ fn device_os_eol_result(
 
     if let Ok(list) = &reading.devices.mobile {
         for device in list {
+            if device.status_unstated() {
+                active_mobile = active_mobile.saturating_add(1);
+                missing_telemetry = missing_telemetry.saturating_add(1);
+                resources.invalidate();
+                gap_obs.push(status_gap(
+                    run,
+                    "mobile",
+                    &device.resource_id,
+                    MOBILE_SOURCE,
+                ));
+                continue;
+            }
             if !device.active() {
                 inactive_mobile = inactive_mobile.saturating_add(1);
                 continue;
@@ -2427,6 +2451,18 @@ fn device_os_currency_result(
 
     if let Ok(list) = &reading.devices.chromeos {
         for device in list {
+            if device.status_unstated() {
+                active_chromeos = active_chromeos.saturating_add(1);
+                missing_telemetry = missing_telemetry.saturating_add(1);
+                resources.invalidate();
+                gap_obs.push(status_gap(
+                    run,
+                    "chromeos",
+                    &device.device_id,
+                    CHROMEOS_SOURCE,
+                ));
+                continue;
+            }
             if !device.active() {
                 inactive_chromeos = inactive_chromeos.saturating_add(1);
                 continue;
@@ -2555,6 +2591,18 @@ fn device_os_currency_result(
 
     if let Ok(list) = &reading.devices.mobile {
         for device in list {
+            if device.status_unstated() {
+                active_mobile = active_mobile.saturating_add(1);
+                missing_telemetry = missing_telemetry.saturating_add(1);
+                resources.invalidate();
+                gap_obs.push(status_gap(
+                    run,
+                    "mobile",
+                    &device.resource_id,
+                    MOBILE_SOURCE,
+                ));
+                continue;
+            }
             if !device.active() {
                 inactive_mobile = inactive_mobile.saturating_add(1);
                 continue;
@@ -2783,6 +2831,18 @@ fn device_os_currency_result(
     .with_judged(serde_json::to_value(&inputs).unwrap_or_default())
     .with_settings(settings.clone());
     resources.attach(run.workspace, within_export(run, result))
+}
+
+/// A device whose status Google left out: it may be in use, so it is counted and left undecided.
+fn status_gap(run: &Run<'_>, class: &str, device: &str, source: &str) -> Observation {
+    let id = device.trim();
+    obs(
+        run,
+        format!("device-gap-{class}-{id}"),
+        "Device telemetry or lifecycle gap",
+        format!("{class} device {id}: Google left out whether the device is active."),
+        format!("{source}, device {id}"),
+    )
 }
 
 fn chrome_reports_result(

@@ -28,6 +28,9 @@ const reasons: Record<CheckSource["coverageReasons"][number], string> = {
   get overlapping_settings() { return translate("overlappingTestSettings"); },
   get no_people_roster() { return translate("noPeopleRoster"); },
   get not_stated() { return translate("notStated"); },
+  get not_in_use() { return translate("notInUse"); },
+  get too_early() { return translate("tooEarly"); },
+  get contradictory() { return translate("contradictory"); },
 };
 
 

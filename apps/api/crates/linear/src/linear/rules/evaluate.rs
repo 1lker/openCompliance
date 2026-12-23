@@ -477,7 +477,7 @@ fn evaluate_domain(
             &target_set,
         )
         .filter(|entries| !entries.is_empty()) else {
-            coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+            coverage = coverage.and(true, CoverageReason::NotStated);
             if let Some(att_error) = attachments_error {
                 coverage = coverage.and(true, coverage_reason(att_error));
             }
@@ -507,7 +507,7 @@ fn evaluate_domain(
         };
 
         if let Some(&future_ts) = entries.iter().find(|&&ts| ts > inputs.observed_at) {
-            coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+            coverage = coverage.and(true, CoverageReason::Contradictory);
             if let Some(att_error) = attachments_error {
                 coverage = coverage.and(true, coverage_reason(att_error));
             }

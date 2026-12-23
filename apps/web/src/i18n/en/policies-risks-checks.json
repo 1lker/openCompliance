@@ -127,7 +127,8 @@
       "notAssessed": "Its risk level has not been assessed.",
       "noOversight": "No human oversight measures are recorded.",
       "steps": "Reviews of this record",
-      "nextReviewShared": "In this revision, the next review is set for {{date}}."
+      "nextReviewShared": "In this revision, the next review is set for {{date}}.",
+      "reviewToday": "The review is due today."
     }
   },
   "aiDraft": {
@@ -869,6 +870,7 @@
     "syncFailed": "Could not sync workspace members and HR directory.",
     "exclusionRecorded": "Recorded exclusion.",
     "duplicateGroup": "An active audience group with this name already exists.",
+    "personEmailTaken": "Somebody else in People has this email.",
     "duplicateExclusion": "This person already has an active exclusion for the chosen scope.",
     "submissionConflict": "This request conflicted with a prior submission. Review your entries and try again.",
     "saveDirectoryFailed": "Could not save changes. Check the entered values and try again.",
@@ -2271,6 +2273,7 @@
       "kandji_devices": "Kandji devices",
       "fleet_devices": "Fleet devices",
       "rippling_devices": "Rippling devices"
-    }
+    },
+    "ticket": "Ticket"
   }
 }

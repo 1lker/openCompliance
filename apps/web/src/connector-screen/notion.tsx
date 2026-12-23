@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { isAuthError } from "../shared/apiError";
+import { PUBLIC_MAIL_DOMAINS } from "../shared/publicMailDomains";
 import { changeSetting } from "../test-catalog/settings";
 import { changesSettings } from "../test-catalog/TestSettings";
 import { useActionToast } from "../ui/feedback";
@@ -36,13 +37,6 @@ function row(member: Member): ResultRow {
     standing: <LifecycleText kind="connector_account" state={member.standing} />,
   };
 }
-
-/** Mail services anyone can sign up to: never an organisation's own domain, so never offered. */
-const PUBLIC_MAIL_DOMAINS = new Set([
-  "gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com", "msn.com", "yahoo.com", "ymail.com",
-  "icloud.com", "me.com", "mac.com", "aol.com", "proton.me", "protonmail.com", "pm.me", "gmx.com", "gmx.net",
-  "mail.com", "yandex.com", "yandex.ru", "zoho.com", "fastmail.com", "hey.com", "qq.com", "163.com",
-]);
 
 /** The organisation domain most people in scope use, offered while the allowed domains are not set: the usual answer in one press. Bots, members out of scope and public mail services do not count. */
 function commonDomain(members: readonly Member[]): string | null {

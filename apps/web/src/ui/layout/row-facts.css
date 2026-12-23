@@ -198,6 +198,13 @@
   padding-inline-start: calc(1.375rem + var(--spacing-2));
 }
 
+/* A status that wraps under the person's name on a phone starts where the name does too. */
+@media (width < 40rem) {
+  .oc-list-row-head:has(> .oc-list-row-title .oc-person-cell):not([data-oc-row-columns]) > .oc-list-row-status {
+    padding-inline-start: calc(1.375rem + var(--spacing-2));
+  }
+}
+
 /* A result as a group's name has the weight of every other group's name. */
 .oc-group-band .oc-status-text, .oc-group-band .oc-status-text * { font-weight: var(--font-weight-semibold); }
 

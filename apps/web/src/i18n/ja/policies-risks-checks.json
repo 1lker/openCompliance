@@ -127,7 +127,8 @@
       "notAssessed": "リスクレベルは未評価です。",
       "noOversight": "人による監督の措置は記録されていません。",
       "steps": "この記録のレビュー",
-      "nextReviewShared": "このリビジョンでは、次回のレビュー日は{{date}}に設定されています。"
+      "nextReviewShared": "このリビジョンでは、次回のレビュー日は{{date}}に設定されています。",
+      "reviewToday": "レビュー期限は本日です。"
     }
   },
   "aiDraft": {
@@ -869,6 +870,7 @@
     "syncFailed": "ワークスペースメンバーと人事ディレクトリを同期できませんでした。",
     "exclusionRecorded": "除外を記録しました。",
     "duplicateGroup": "この名前の有効な配布先グループはすでに存在します。",
+    "personEmailTaken": "このメールアドレスは別の人員が使用しています。",
     "duplicateExclusion": "選択した適用範囲でこのユーザーには有効な除外設定があります。",
     "submissionConflict": "このリクエストは以前の提出と競合しています。入力内容を確認して再試行してください。",
     "saveDirectoryFailed": "変更を保存できませんでした。入力値を確認して再試行してください。",
@@ -2271,6 +2273,7 @@
       "kandji_devices": "Kandji デバイス",
       "fleet_devices": "Fleet デバイス",
       "rippling_devices": "Rippling デバイス"
-    }
+    },
+    "ticket": "チケット"
   }
 }

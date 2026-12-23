@@ -1240,7 +1240,9 @@
     "domainSetFailed": "Impossible de définir le domaine e-mail autorisé",
     "setMissingTests_one": "Ce test enregistre des preuves insuffisantes tant qu'ils ne sont pas définis. Définissez-les sur sa page :",
     "setMissingTests_other": "Ces {{count}} tests enregistrent des preuves insuffisantes tant qu'ils ne sont pas définis. Définissez-les sur la page de chaque test :",
-    "clerkStaffOrganizations": "Organisations du personnel"
+    "clerkStaffOrganizations": "Organisations du personnel",
+    "removeSavedHint": "Les clés et les informations de compte enregistrées sont supprimées de ce serveur et les résultats réussis obtenus avec elles ne comptent plus. {{label}} est aussi configuré dans l’environnement du serveur : sauf s’il est déconnecté, ses tests continuent de s’exécuter avec ces paramètres. Les exécutions, contrôles et reçus antérieurs restent lisibles et exportables.",
+    "savedRemoved": "Paramètres enregistrés de {{label}} supprimés. Il reste configuré dans l’environnement du serveur."
   },
   "lifecycle": {
     "scope": {
@@ -1404,6 +1406,14 @@
       "waiting": "En attente de la première synchronisation",
       "in_sync": "Synchronisé",
       "conflict": "Conflit de synchronisation"
+    },
+    "test_ticket": {
+      "open": "Ouvert",
+      "closed": "Fermé",
+      "removed": "Supprimé dans l'outil de suivi",
+      "unfollowed": "Statut non suivi",
+      "not_visible": "Invisible pour la clé enregistrée",
+      "unconfirmed": "Existe peut-être dans l'outil de suivi"
     }
   },
   "grants": {
@@ -1713,6 +1723,7 @@
       "mention": "Mention",
       "ad_hoc_task": "Tâche",
       "offboarding_overdue": "Procédure de départ en retard",
+      "new_hire_step": "Étape d’intégration",
       "access_review": "Revue des accès",
       "audit_request": "Demande d’audit",
       "evidence_review": "Preuve à examiner",
@@ -1877,6 +1888,15 @@
     },
     "overdueOffboardingItems_one": "{{value}} en retard",
     "overdueOffboardingItems_other": "{{value}} en retard",
+    "newHireSteps_one": "{{value}} étape",
+    "newHireSteps_other": "{{value}} étapes",
+    "newHireSteps_many": "{{value}} étapes",
+    "newHireStep": {
+      "policies": "Politiques confirmées",
+      "trainings": "Formations terminées",
+      "screening": "Vérification des antécédents",
+      "device": "Appareil configuré"
+    },
     "overdueOffboardingItems_many": "{{value}} en retard",
     "accessReviewLeft_one": "{{value}} compte restant",
     "accessReviewLeft_other": "{{value}} comptes restants",

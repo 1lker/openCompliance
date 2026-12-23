@@ -88,6 +88,9 @@ export const COVERAGE_REASONS: Record<GoogleAdminCoverageReason, string> = {
   get overlapping_settings() { return connectorText("providers.googleWorkspace.configuredTestSettingsOverlap"); },
   get no_people_roster() { return connectorText("connectors.noPeopleRoster"); },
   get not_stated() { return connectorText("connectors.notStated"); },
+  get not_in_use() { return connectorText("connectors.notInUse"); },
+  get too_early() { return connectorText("connectors.tooEarly"); },
+  get contradictory() { return connectorText("connectors.contradictory"); },
 };
 
 function partDetail(part: GoogleTwoStepPart): string {

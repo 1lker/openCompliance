@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../../api";
 import { i18n } from "../../i18n";
+import { missingCharactersRefusal } from "../../pdf-characters/missingCharacters";
 import { ApiError, isAuthError } from "../../shared/apiError";
 import { createRequestId } from "../../shared/requestId";
 import { stopUnlessDeferred } from "../../ui/overlay/formAuthGuard";
@@ -161,6 +162,8 @@ function updateDocumentFailureMessage(error: unknown): TrustCenterFailure {
 }
 
 function settingsFailureMessage(error: unknown): TrustCenterFailure {
+  const characters = missingCharactersRefusal(error);
+  if (characters) return { message: characters };
   if (error instanceof ApiError && error.code === "payload_too_large") {
     return { message: translate("failure.size") };
   }

@@ -105,6 +105,9 @@ pub struct Settings {
     refusal: Option<String>,
     /// The server can seal secrets (it has an encryption secret).
     can_save_secrets: bool,
+    /// The server's environment connects it by itself, so it goes on after the values saved in the
+    /// app are removed.
+    server_connects: bool,
     /// The current connection has a verified account identifier.
     verified_account: bool,
     /// Saved secrets of this connector that the server could not open: at its last start, or now
@@ -187,7 +190,12 @@ async fn view(
     let scope = scope(state, &member.workspace_id);
     let fields = saved_settings::current(&mut *tx, scope, connection)
         .await
-        .map_err(errors::database_unavailable)?
+        .map_err(errors::database_unavailable)?;
+    // A sealed connection ends with its removal: a member has to connect it again.
+    let server_connects = scope == Scope::Installation
+        && !seals_connection(connection.provider)
+        && saved_settings::connects_without_saved(connection, &fields);
+    let fields = fields
         .into_iter()
         .map(|current| SettingField {
             key: current.field.key,
@@ -234,6 +242,7 @@ async fn view(
     .map_err(errors::database_unavailable)?
     .is_some();
     Ok(Settings {
+        server_connects,
         verified_account,
         access: member,
         provider: connection.provider,
@@ -272,6 +281,20 @@ pub async fn read(
     let settings = view(&state, &mut tx, member, connection, secret.as_deref()).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(settings))
+}
+
+/// Whether `provider` keeps its own sealed copy of the credential in its connection row.
+fn seals_connection(provider: Provider) -> bool {
+    matches!(
+        provider,
+        Provider::Digitalocean
+            | Provider::Render
+            | Provider::MongodbAtlas
+            | Provider::Jumpcloud
+            | Provider::Bitbucket
+            | Provider::AzureDevops
+            | Provider::Gitlab
+    )
 }
 
 /// Clearing the settings alone would leave a second, usable credential in the
@@ -334,14 +357,7 @@ async fn remove_sealed(
     let fields = saved_settings::current(&mut *tx, scope, connection)
         .await
         .map_err(errors::database_unavailable)?;
-    let saved: std::collections::BTreeSet<_> = fields
-        .iter()
-        .filter(|field| field.source == Source::App)
-        .map(|field| field.field.key)
-        .collect();
-    if saved.len() != changes.len()
-        || saved != changes.iter().map(|(key, _)| key.as_str()).collect()
-    {
+    if !saved_settings::forgets_all_saved(&fields, changes) {
         return Err(errors::conflict(ErrorCode::ConnectorScopeChanged));
     }
     // The secret is gone. A future setup must be able to establish a fresh connection.
@@ -514,6 +530,11 @@ pub async fn save(
     if connection.provider == Provider::Posthog && !crate::posthog::valid_changes(&changes) {
         return Err(errors::invalid());
     }
+    // Saved, a text that is no key would only fail at the first run, a screen and a day later.
+    if connection.provider == Provider::Okta && !crate::okta_connector::valid_private_key(&changes)
+    {
+        return Err(errors::invalid_code(ErrorCode::ConnectorPrivateKeyUnusable));
+    }
     // No start of the server refuses a workspace's own settings, so the save has to.
     if matches!(scope, Scope::Workspace(_))
         && !match connection.provider {
@@ -538,18 +559,7 @@ pub async fn save(
             SaveError::NoEncryptionSecret => errors::conflict(ErrorCode::EncryptionNotConfigured),
         },
     )?;
-    let removing = !payload.replace
-        && !sets_a_value
-        && matches!(
-            connection.provider,
-            Provider::Digitalocean
-                | Provider::Render
-                | Provider::MongodbAtlas
-                | Provider::Jumpcloud
-                | Provider::Bitbucket
-                | Provider::AzureDevops
-                | Provider::Gitlab
-        );
+    let removing = !payload.replace && !sets_a_value && seals_connection(connection.provider);
     let replacement = if removing {
         None
     } else {
@@ -643,6 +653,10 @@ pub async fn save(
     let configured = saved_settings::is_configured(&mut *tx, scope, connection)
         .await
         .map_err(errors::database_unavailable)?;
+    let saved = saved_settings::current(&mut *tx, scope, connection)
+        .await
+        .map_err(errors::database_unavailable)?;
+    let removed = saved_settings::forgets_all_saved(&saved, &changes);
     if removing {
         remove_sealed(&mut tx, &member, scope, connection, &changes).await?;
     }
@@ -687,6 +701,7 @@ pub async fn save(
         &member.workspace_id,
         &member.member_id,
         configured,
+        removed,
     )
     .await
     .map_err(errors::database_unavailable)?;

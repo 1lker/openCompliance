@@ -186,7 +186,7 @@ try:
       if key.endswith('-member'): cli(auth_env,'link-oidc-identity','default','fixture-'+key,user['subject'],'operator')
     stage='starting OIDC application and verifying preview bypass boundaries'
     oidc_app=app(auth_env)
-    need(options()=={'oidc':True},'OIDC auth options')
+    need(options()=={'oidc':True,'workspaceId':'default'},'OIDC auth options')
     assert_session(preview_cookie,401,'old preview session unexpectedly granted access')
     need(request(opener(),origin+'/api/session',{'code':still_valid})[0]==404,'preview code unexpectedly accepted under OIDC')
     print('OIDC options, valid preview-code rejection and preexisting session rejection passed',flush=True)
@@ -197,7 +197,7 @@ try:
     stop(oidc_app)
     refuse_start(base_env,'explicit authentication mode is required')
     demo=app({**base_env,'DEMO_DATA':'true','PUBLIC_DEMO':'true'})
-    need(options()=={'oidc':False},'demo must expose only its public mode')
+    need(options()=={'oidc':False,'workspaceId':None},'demo must expose only its public mode')
     status, data=request(opener(),origin+'/api/check-summaries',headers={'Cookie':cookie})
     evidence=json.loads(data)
     need(status==200 and evidence.get('access') is None and all(
@@ -217,11 +217,11 @@ try:
       assert_session(cookie,200,'the original-policy session must be valid before the change')
       stop(oidc_app)
       alternate_app=app({**auth_env,setting:value})
-      need(options()=={'oidc':True},'changed policy must still use OIDC')
+      need(options()=={'oidc':True,'workspaceId':'default'},'changed policy must still use OIDC')
       assert_session(cookie,401,'the old OIDC session survived the policy change')
       stop(alternate_app)
       oidc_app=app(auth_env)
-      need(options()=={'oidc':True},'restored policy must still use OIDC')
+      need(options()=={'oidc':True,'workspaceId':'default'},'restored policy must still use OIDC')
       assert_session(cookie,401,'restoring earlier settings revived the old session')
       print(f'Changing and restoring {name} kept the existing OIDC session invalid',flush=True)
 
@@ -229,7 +229,7 @@ try:
     stop(oidc_app)
     preview_env={**base_env,'OPEN_COMPLIANCE_AUTH_MODE':'preview'}
     app(preview_env)
-    need(options()=={'oidc':False},'explicit preview must expose its access-code mode')
+    need(options()=={'oidc':False,'workspaceId':None},'explicit preview must expose its access-code mode')
     assert_session(preview_cookie,401,'return to preview revived the original preview session')
     need(request(opener(),origin+'/api/session',{'code':still_valid})[0]==401,
          'return to preview revived the original unused code')

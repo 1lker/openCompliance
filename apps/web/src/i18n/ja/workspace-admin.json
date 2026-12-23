@@ -1218,7 +1218,9 @@
     "domainSetFailed": "許可するメールドメインを設定できませんでした",
     "setMissingTests_one": "設定されるまで、このテストは証拠不十分として記録されます。テストのページで設定してください:",
     "setMissingTests_other": "設定されるまで、これら {{count}} 件のテストは証拠不十分として記録されます。各テストのページで設定してください:",
-    "clerkStaffOrganizations": "スタッフの組織"
+    "clerkStaffOrganizations": "スタッフの組織",
+    "removeSavedHint": "保存されたキーとアカウント情報はこのサーバーから削除され、それらで取得した合格結果は対象になりません。{{label}} はサーバーの環境でも設定されています。切断していない限り、テストはその設定で引き続き実行されます。これまでの実行、チェック、受領記録は引き続き閲覧とエクスポートができます。",
+    "savedRemoved": "保存された {{label}} の設定を削除しました。サーバーの環境では引き続き設定されています。"
   },
   "lifecycle": {
     "scope": {
@@ -1382,6 +1384,14 @@
       "waiting": "初回同期待ち",
       "in_sync": "同期済み",
       "conflict": "同期の競合"
+    },
+    "test_ticket": {
+      "open": "未完了",
+      "closed": "完了",
+      "removed": "課題管理ツールで削除済み",
+      "unfollowed": "ステータスの取得を終了",
+      "not_visible": "保存済みのキーでは表示できません",
+      "unconfirmed": "課題管理ツールに存在する可能性があります"
     }
   },
   "grants": {
@@ -1680,6 +1690,7 @@
       "mention": "メンション",
       "ad_hoc_task": "タスク",
       "offboarding_overdue": "期限を過ぎた退職手続き",
+      "new_hire_step": "入社手続きの項目",
       "access_review": "アクセス権レビュー",
       "audit_request": "監査依頼",
       "evidence_review": "レビュー待ちの証跡",
@@ -1841,6 +1852,14 @@
     },
     "overdueOffboardingItems_one": "期限超過{{value}}件",
     "overdueOffboardingItems_other": "期限超過{{value}}件",
+    "newHireSteps_one": "{{value}}項目",
+    "newHireSteps_other": "{{value}}項目",
+    "newHireStep": {
+      "policies": "ポリシーの確認",
+      "trainings": "研修の修了",
+      "screening": "身元審査",
+      "device": "デバイスの設定"
+    },
     "accessReviewLeft_one": "残り{{value}}アカウント",
     "accessReviewLeft_other": "残り{{value}}アカウント",
     "accessReviewReady": "最終承認待ち",
