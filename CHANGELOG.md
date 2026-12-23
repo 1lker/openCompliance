@@ -441,6 +441,14 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   instead of `500`, so the app no longer takes that for a change that was refused.
 - One connected system whose stored data cannot be read no longer hides the other systems when an access review starts:
   it is listed as "Not working".
+- An update of a large database is no longer reported as failed while it is still running: `docker compose up -d --wait`
+  waits up to 30 minutes for the app to apply its migrations, and returns within seconds once it is ready. A cloud
+  install waits as long, and `opencompliance restore` no longer stops the app while it updates an older backup.
+- A migration that fails says which one and why, where the database stopped, and which copy of the database undoes the
+  update. An older version that refuses a newer database names that copy too. The steps to
+  [undo an update](docs/workspace-recovery.md#undo-an-update) now save the version in `.env`, and the steps to
+  [restore a backup](docs/workspace-recovery.md#restore-a-backup) work as written for a server set up with
+  `scripts/setup.sh`.
 
 ## 0.2.0 (2026-12-23)
 
