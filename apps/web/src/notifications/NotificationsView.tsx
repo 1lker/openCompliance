@@ -82,6 +82,7 @@ const eventLabels: Record<Exclude<DeliveryEvent, keyof typeof recordLabels>, str
   get policy_approval_requested() { return t("notifications.policyApprovalAsked"); },
   get approval_decided() { return t("notifications.decisionRecorded"); },
   get offboarding_overdue() { return t("notifications.offboardingOverdue"); },
+  get vendor_signal_changed() { return t("notifications.vendorSignalChanged"); },
   get new_hire_overdue() { return t("notifications.newHireOverdue"); },
   get access_review_assigned() { return t("notifications.accessReviewAssigned"); },
   get access_review_overdue() { return t("notifications.accessReviewOverdue"); },

@@ -241,6 +241,19 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   until an administrator turns it on in Settings, uses the workspace's own AI model, decides nothing, and never sends
   restricted documents. A model on your own network works once the server's `OPEN_COMPLIANCE_AI_PRIVATE_ENDPOINTS`
   names its address. See [AI drafting](docs/ai-drafting.md#read-new-evidence).
+- Vendors' public signals are now read on a schedule, every day by default. A new breach notice, an expired website
+  certificate, lost email protection, or a `security.txt` or security page that disappeared shows under **What
+  changed** on the vendor, in its owner's My work and, collected into one message a day, in their inbox. The first read after the
+  update announces nothing. A vendor without a listed domain gets the one of its website. **Before you update:** the
+  server now contacts vendors' domains and the breach catalogue on its own; set
+  `OPEN_COMPLIANCE_VENDOR_SIGNAL_READS=off` to prevent that, or `weekly` to read less often.
+- When a decision in an access review can't be saved because the review changed in the meantime, its dialog stays open
+  with the reason that was typed and says what happened. A decision for several accounts drops those that can no longer
+  be decided, and the rest can be saved again. The list keys (J, K, X, Enter and Escape) now work on the accounts of a
+  review.
+- An audit engagement opens for a custom role that manages the program without contributing to it. The page leaves out
+  what that role cannot read: corrective actions raised from exceptions, the evidence document picker in answers, and
+  the owner picker of a request with the action that raises a corrective action. Checks that it cannot add say why.
 - When the server has no free database connection, starting an access review says to try again. It could name a system
   such as Okta as unreadable, although nothing was wrong with it. Policy decisions, policy imports, acknowledgements and
   changes to evidence requests that the busy server refused now say that nothing was saved.

@@ -42,13 +42,15 @@ function websiteFindings(value: unknown): WebsiteFinding[] | null {
 
 export type BreachNotice = components["schemas"]["BreachNotice"];
 
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
 /** Null when the breach catalogue was not read; an empty list when it listed no breach. */
 function breachNotices(value: unknown): BreachNotice[] | null {
   if (value == null) return null;
   if (!Array.isArray(value)) throw new ApiError(500);
   return value.map((item) => {
     if (!isRecord(item) || !isNonEmptyString(item.title)
-      || typeof item.breachDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(item.breachDate)
+      || typeof item.breachDate !== "string" || !ISO_DAY.test(item.breachDate)
       || !isTimestamp(item.listedAt) || !isNonNegativeSafeInteger(item.accounts)
       || !isStringArray(item.dataClasses) || typeof item.verified !== "boolean") throw new ApiError(500);
     return {
@@ -60,6 +62,50 @@ function breachNotices(value: unknown): BreachNotice[] | null {
       verified: item.verified,
     };
   });
+}
+
+export type VendorSignalChange = components["schemas"]["VendorSignalChange"];
+export type SignalChangeKind = components["schemas"]["SignalChangeKind"];
+const CHANGE_KINDS: readonly SignalChangeKind[] = [
+  "breach_listed", "certificate_expired", "tls_lost", "email_lost", "security_txt_lost", "security_page_gone",
+];
+const SCHEDULES = ["daily", "weekly"] as const;
+/** The member ID of the server itself, which lists the domain of a vendor's website. */
+export const SYSTEM_MEMBER = "system";
+
+function signalChanges(value: unknown): VendorSignalChange[] {
+  if (!Array.isArray(value)) throw new ApiError(500);
+  return value.map((item) => {
+    if (!isRecord(item) || !isNonEmptyString(item.id) || !isNonEmptyString(item.domain)
+      || !isOneOf(CHANGE_KINDS, item.kind) || !isNullableString(item.sourceUrl) || !isNullableString(item.title)
+      || !(item.accounts === null || isNonNegativeSafeInteger(item.accounts))
+      || !(item.occurredOn === null || (typeof item.occurredOn === "string" && ISO_DAY.test(item.occurredOn)))
+      || !isTimestamp(item.foundAt) || !isNullableTimestamp(item.endedAt) || !isNullableTimestamp(item.seenAt)
+      || !(item.seenBy === null || isRecord(item.seenBy)) || typeof item.open !== "boolean") throw new ApiError(500);
+    return {
+      id: item.id,
+      domain: item.domain,
+      kind: item.kind,
+      sourceUrl: item.sourceUrl,
+      title: item.title,
+      accounts: item.accounts,
+      occurredOn: item.occurredOn,
+      foundAt: item.foundAt,
+      endedAt: item.endedAt,
+      seenAt: item.seenAt,
+      seenBy: item.seenBy && person(item.seenBy),
+      open: item.open,
+    };
+  });
+}
+
+function person(value: Record<string, unknown>): VendorSignalDomain["addedBy"] {
+  if (!isNonEmptyString(value.id) || typeof value.displayName !== "string") throw new ApiError(500);
+  return {
+    id: value.id,
+    displayName: value.displayName,
+    ...(typeof value.active === "boolean" ? { active: value.active } : {}),
+  };
 }
 
 const STATES: readonly SignalState[] = ["met", "not_met", "unknown"];
@@ -131,6 +177,7 @@ export function decodeVendorPublicSignals(value: unknown): VendorPublicSignals {
     || !isNonEmptyString(value.vendorId)
     || !Array.isArray(value.domains)
     || !isNullableString(value.trustPage)
+    || !(value.schedule === null || isOneOf(SCHEDULES, value.schedule))
   ) {
     throw new ApiError(500);
   }
@@ -140,19 +187,17 @@ export function decodeVendorPublicSignals(value: unknown): VendorPublicSignals {
       || !isNonEmptyString(domain.domain)
       || !isTimestamp(domain.addedAt)
       || !isRecord(domain.addedBy)
-      || !isNonEmptyString(domain.addedBy.id)
-      || typeof domain.addedBy.displayName !== "string"
+      || !isNullableTimestamp(domain.nextReadAt)
+      || !isNullableTimestamp(domain.comparedSince)
     ) {
       throw new ApiError(500);
     }
     return {
       domain: domain.domain,
       addedAt: domain.addedAt,
-      addedBy: {
-        id: domain.addedBy.id,
-        displayName: domain.addedBy.displayName,
-        ...(typeof domain.addedBy.active === "boolean" ? { active: domain.addedBy.active } : {}),
-      },
+      addedBy: person(domain.addedBy),
+      nextReadAt: domain.nextReadAt,
+      comparedSince: domain.comparedSince,
       signals: domain.signals === null ? null : decodeSignals(domain.signals),
     };
   });
@@ -161,6 +206,8 @@ export function decodeVendorPublicSignals(value: unknown): VendorPublicSignals {
     vendorId: value.vendorId,
     domains,
     trustPage: value.trustPage,
+    schedule: value.schedule,
+    changes: signalChanges(value.changes),
     summary: decodeSignalSummary(value.summary) ?? null,
   };
 }
@@ -219,6 +266,20 @@ export async function readVendorSignalsAgain(
   return readSignals(await post(
     signalsPath(vendorId, "/read"),
     { workspaceId: access.workspaceId, memberId: access.memberId },
+    signal,
+  ));
+}
+
+/** Marks the changes a member had in front of them as seen; they then leave My work. */
+export async function markVendorSignalChangesSeen(
+  access: WorkspaceAccess,
+  vendorId: string,
+  ids: readonly string[],
+  signal?: AbortSignal,
+): Promise<VendorPublicSignals> {
+  return readSignals(await post(
+    signalsPath(vendorId, "/changes/seen"),
+    { workspaceId: access.workspaceId, memberId: access.memberId, ids },
     signal,
   ));
 }

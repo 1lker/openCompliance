@@ -314,6 +314,30 @@ fn payload_text<'a>(event: &'a EventRow, key: &str) -> Option<&'a str> {
     event.payload.0.get(key).and_then(Value::as_str)
 }
 
+/// The kind of work that lists vendors whose public signals changed. A link that names it opens only
+/// for those who may read the signals.
+pub(super) const VENDOR_SIGNALS: &str = "vendor_signal_change";
+
+/// A vendor with what changed in its public signals.
+fn vendor_signal_line(event: &EventRow) -> String {
+    let title = event.target_title.trim();
+    match payload_text(event, "summary") {
+        Some(summary) => format!("{title}: {summary}"),
+        None => title.to_owned(),
+    }
+}
+
+/// Each change of a vendor's public signals, with the source and the day it was read.
+fn vendor_signal_changes(event: &EventRow) -> impl Iterator<Item = String> + '_ {
+    let title = event.target_title.trim();
+    let changes = event.payload.0.get("changes").and_then(Value::as_array);
+    changes
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(move |change| format!("{title}: {change}"))
+}
+
 /// Whether the check of a `check_failed` event was left undecided for lack of evidence, not failed.
 fn is_undecided(event: &EventRow) -> bool {
     payload_text(event, "status") == Some(Outcome::InsufficientEvidence.as_str())
@@ -355,6 +379,19 @@ fn message_for(
             names.into_iter().take(BATCH_ITEMS_LISTED).collect(),
             more,
         )
+    } else if kind == K::VendorSignalChanged {
+        let mut changes: Vec<String> = events.iter().flat_map(vendor_signal_changes).collect();
+        let more = changes.len().saturating_sub(BATCH_ITEMS_LISTED) as i64;
+        changes.truncate(BATCH_ITEMS_LISTED);
+        let (headline, link) = if count > 1 {
+            (
+                format!("Public signals changed for {count} vendors"),
+                format!("/my-work?kind={VENDOR_SIGNALS}"),
+            )
+        } else {
+            (vendor_signal_line(first), first.link_path.clone())
+        };
+        (headline, link, changes, more)
     } else if kind == K::Assignment && count > 1 {
         let names = events
             .iter()
@@ -421,6 +458,7 @@ fn message_for(
             K::AccessReviewNotStarted => {
                 format!("Scheduled access review did not start: {title}")
             }
+            K::VendorSignalChanged => vendor_signal_line(first),
             K::AuditRequestAsked => format!("An auditor requested {title}"),
             K::AuditRequestsAdded => format!("An auditor added requests to the audit {title}"),
             K::AuditRequestAnswered => format!("Your audit request {title} was answered"),

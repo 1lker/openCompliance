@@ -695,5 +695,42 @@
     "openFindings": "Hallazgos abiertos",
     "closedFindings": "Hallazgos cerrados",
     "late": "Vencida"
+  },
+  "signalChanges": {
+    "title": "Qué ha cambiado",
+    "daily": "Se consulta cada día",
+    "weekly": "Se consulta cada semana",
+    "unscheduled": "Sin consulta periódica",
+    "nextRead": "· Próxima consulta",
+    "fromWebsite": "· Tomado del sitio web del proveedor",
+    "markSeen": "Marcar como visto",
+    "seenFailed": "No se pudieron marcar los cambios como vistos. Inténtelo de nuevo.",
+    "showAll": "Mostrar los {{value}}",
+    "noneSince": "Sin cambios confirmados desde",
+    "lastRead": "Última consulta:",
+    "someUnread": "Algunas señales no se consultaron.",
+    "notCompared": "Aún no todas las señales tienen una consulta anterior con la que compararse.",
+    "breachOn": "Brecha del",
+    "expiredOn": "Caducó el",
+    "found": "Detectado",
+    "ended": "Restablecido desde",
+    "seenBy": "Visto por",
+    "publicDns": "Registros DNS públicos",
+    "named": "{{title}}: {{change}}",
+    "breachSummary": "Nuevo aviso de brecha en Have I Been Pwned",
+    "new_one": "{{value}} nuevo",
+    "new_other": "{{value}} nuevos",
+    "new_many": "{{value}} nuevos",
+    "many_one": "{{value}} señal pública ha cambiado",
+    "many_other": "{{value}} señales públicas han cambiado",
+    "many_many": "{{value}} señales públicas han cambiado",
+    "kind": {
+      "breach_listed": "Nuevo aviso de brecha",
+      "certificate_expired": "Certificado del sitio web caducado",
+      "tls_lost": "El TLS del sitio web ya no se cumple",
+      "email_lost": "Una prueba de SPF o DMARC ya no se supera",
+      "security_txt_lost": "security.txt ya no se cumple",
+      "security_page_gone": "Página de seguridad no encontrada"
+    }
   }
 }

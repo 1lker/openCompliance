@@ -438,6 +438,7 @@
   "unrated": "未評価",
   "complete": "完全",
   "alreadyInThisEngagement": "この監査案件に追加済みです。",
+  "yourRoleCannotOpenChecksSoItCannotAdd": "現在の役割ではチェックを開けないため、追加できません。",
   "thisDocumentVersionIsAlreadySelected": "この文書の版は選択済みです。",
   "thisEngagementAlreadyHoldsAnApplicabilityStatement": "この監査案件にはすでに適用宣言書があります。",
   "anEngagementCanIncludeOnlyOneApplicabilityStatement": "監査案件に含められる適用宣言書は1件のみです。",
