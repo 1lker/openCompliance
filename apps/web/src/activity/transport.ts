@@ -18,6 +18,7 @@ import {
   isNonNegativeSafeInteger,
   isPositiveSafeInteger,
   isRecord,
+  isRecordActorId,
   isTimestamp,
   isValidId,
 } from "../shared/decoders";
@@ -357,12 +358,6 @@ export const policyEventLabelResolvers = new Map([
   ["policy_signatory_removed", () => translate("events.policy_signatory_removed")],
   ["policy_approval_recorded", () => translate("events.policy_approval_recorded")],
   ["policy_signature_viewed", () => translate("events.policy_signature_viewed")],
-  ["signature_requested", () => translate("events.signature_requested")],
-  ["signature_confirmed", () => translate("events.signature_confirmed")],
-  ["signature_refused", () => translate("events.signature_refused")],
-  ["signature_cancelled", () => translate("events.signature_cancelled")],
-  ["signature_downloaded", () => translate("events.signature_downloaded")],
-  ["signature_completed", () => translate("events.signature_completed")],
   ["policy_revision_signed", () => translate("events.policy_revision_signed")],
   ["policy_revision_reviewed", () => translate("events.policy_revision_reviewed")],
   ["policy_revision_published", () => translate("events.policy_revision_published")],
@@ -377,6 +372,16 @@ export const policyEventLabelResolvers = new Map([
   ["policy_control_unlinked", () => translate("events.policy_control_unlinked")],
   ["policy_control_link_restored", () => translate("events.policy_control_link_restored")],
   ["policy_owner_changed", () => translate("events.policy_owner_changed")],
+]);
+
+/** Signature request events, which name no policy: the request keeps the document it is about. */
+export const signatureEventLabels = new Map([
+  ["signature_requested", () => translate("events.signature_requested")],
+  ["signature_confirmed", () => translate("events.signature_confirmed")],
+  ["signature_refused", () => translate("events.signature_refused")],
+  ["signature_cancelled", () => translate("events.signature_cancelled")],
+  ["signature_downloaded", () => translate("events.signature_downloaded")],
+  ["signature_completed", () => translate("events.signature_completed")],
 ]);
 
 /** The control activity table reads one policy label at render time. */
@@ -511,7 +516,7 @@ function decodePreviousMember(kind: string, { previousMemberId }: Record<string,
 
 function decodeActor({ actorMemberId }: Record<string, unknown>): string | null {
   if (actorMemberId === undefined || actorMemberId === null) return null;
-  if (isValidId(actorMemberId)) return actorMemberId;
+  if (isRecordActorId(actorMemberId)) return actorMemberId;
   throw new Error("Invalid activity actor");
 }
 
@@ -880,6 +885,35 @@ function decodeEvent(value: unknown): ActivityEvent {
   };
 }
 
+/** The kind an event is shown under when its details cannot be read; no label names it, so it reads "Recorded activity". */
+const UNREADABLE_EVENT_KIND = "unreadable";
+
+/**
+ * One event of a page. Details this version cannot read leave the event in its place with who did it and when, so a
+ * single record never takes the whole page down. An event without a valid ID, time, member or actor is still refused.
+ */
+function readEvent(value: unknown): ActivityEvent {
+  try {
+    return decodeEvent(value);
+  } catch (error) {
+    if (!isRecord(value)) throw error;
+    const { id, recordedAt, memberId, member, actorMemberId, actor } = value;
+    return decodeEvent({
+      id,
+      recordedAt,
+      kind: UNREADABLE_EVENT_KIND,
+      memberId,
+      member,
+      actorMemberId,
+      actor,
+      checkId: null,
+      externalFindingId: null,
+      auditEngagementId: null,
+      auditItemId: null,
+    });
+  }
+}
+
 function decodeRetentionDueAt(value: unknown): string | null {
   if (value === undefined || value === null) return null;
   if (isTimestamp(value)) return value;
@@ -1174,7 +1208,7 @@ export async function listActivity(
     signal,
   );
   if (!Array.isArray(payload.events) || payload.events.length > REGISTER_PAGE_SIZE) throw new Error("Invalid activity page");
-  const events = payload.events.map(decodeEvent);
+  const events = payload.events.map(readEvent);
   let upperBound = before === null ? null : BigInt(before);
   for (const event of events) {
     const id = BigInt(event.id);
