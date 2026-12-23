@@ -519,7 +519,7 @@
     },
     "not_finished": {
       "title": "Ese inicio de sesión no terminó",
-      "description": "Vuelva a intentarlo. Si sigue ocurriendo, consulte a un administrador."
+      "description": "Vuelva a intentarlo. Si llegó desde un enlace de invitación, ábralo de nuevo. Si sigue ocurriendo, consulte a un administrador."
     },
     "provider_failed": {
       "title": "Ese inicio de sesión no terminó",

@@ -41,6 +41,10 @@ const INVITATION_INVALID_REDIRECT: &str = "/?signIn=invitation_invalid";
 /// or that was refused. The sign-in screen says to try again; no session starts.
 pub(crate) const NOT_FINISHED_REDIRECT: &str = "/?signIn=not_finished";
 
+/// Longest `state` and authorization code a callback is read with, in bytes.
+const STATE_MAX: usize = 256;
+const CODE_MAX: usize = 4096;
+
 /// Where a reviewer lands after signing in: My work, their start screen. Every other member opens the home
 /// path, where an operator starts and a role without the overview is sent on to its start screen.
 const REVIEWER_START: &str = "/my-work";
@@ -88,7 +92,8 @@ pub struct StartLogin {
 #[derive(Deserialize)]
 pub struct Callback {
     state: String,
-    code: String,
+    /// Missing when the identity provider ended the sign-in, such as one cancelled there.
+    code: Option<String>,
 }
 
 pub struct ProviderSettings {
@@ -458,26 +463,48 @@ pub async fn callback(
     payload: Result<Query<Callback>, QueryRejection>,
 ) -> Result<Response, AppError> {
     // The browser shows this answer as a page, so a refusal leads back to the sign-in screen.
-    match finish(state, headers, payload).await {
+    let (payload, attempt) = match take_attempt(&state, &headers, payload).await {
         Err(refusal) if refusal.status() == StatusCode::UNAUTHORIZED => {
-            Ok(Redirect::to(NOT_FINISHED_REDIRECT).into_response())
+            tracing::info!("Identity sign-in not finished: no waiting attempt matches");
+            return Ok(Redirect::to(NOT_FINISHED_REDIRECT).into_response());
         }
-        answer => answer,
-    }
+        taken => taken?,
+    };
+    let reason = match payload.code {
+        Some(code) if !code.is_empty() && code.len() <= CODE_MAX => {
+            match finish(&state, &headers, code, &payload.state, attempt).await {
+                Err(refusal) if refusal.status() == StatusCode::UNAUTHORIZED => {
+                    "the identity was refused"
+                }
+                answer => return answer,
+            }
+        }
+        _ => "the provider returned no code",
+    };
+    tracing::info!("Identity sign-in not finished: {reason}");
+    // The attempt is used up, so its cookie goes too.
+    Ok((
+        [(header::SET_COOKIE, flow_cookie(&state.access, "", 0)?)],
+        Redirect::to(NOT_FINISHED_REDIRECT),
+    )
+        .into_response())
 }
 
-async fn finish(
-    state: AppState,
-    headers: HeaderMap,
+/// Takes the waiting sign-in attempt this browser started, which can be used once.
+async fn take_attempt(
+    state: &AppState,
+    headers: &HeaderMap,
     payload: Result<Query<Callback>, QueryRejection>,
-) -> Result<Response, AppError> {
+) -> Result<(Callback, oidc_store::LoginAttempt), AppError> {
     state.access.require_private_mode()?;
-    let provider = state.oidc.as_ref().ok_or_else(errors::not_found)?;
+    if state.oidc.is_none() {
+        return Err(errors::not_found());
+    }
     let Query(payload) = payload.map_err(|_| failed())?;
-    if payload.state.len() > 256 || payload.code.is_empty() || payload.code.len() > 4096 {
+    if payload.state.len() > STATE_MAX {
         return Err(failed());
     }
-    let browser_digest = access::unique_cookie(&headers, flow_cookie_name(&state.access))
+    let browser_digest = access::unique_cookie(headers, flow_cookie_name(&state.access))
         .and_then(access::digest_token)
         .ok_or_else(failed)?;
     let policy = state.access.oidc.as_ref().ok_or_else(failed)?;
@@ -490,9 +517,21 @@ async fn finish(
     .await
     .map_err(errors::database_unavailable)?
     .ok_or_else(failed)?;
+    Ok((payload, attempt))
+}
+
+async fn finish(
+    state: &AppState,
+    headers: &HeaderMap,
+    code: String,
+    state_token: &str,
+    attempt: oidc_store::LoginAttempt,
+) -> Result<Response, AppError> {
+    let provider = state.oidc.as_ref().ok_or_else(errors::not_found)?;
+    let policy = state.access.oidc.as_ref().ok_or_else(failed)?;
     let return_to = attempt.pending.0.return_to().map(str::to_owned);
     let identity = provider
-        .complete(payload.code, &payload.state, attempt.pending.0)
+        .complete(code, state_token, attempt.pending.0)
         .await
         .map_err(|_| failed())?;
     let mut tx = state
@@ -597,7 +636,7 @@ async fn finish(
             .await
             .map_err(errors::database_unavailable)?;
     }
-    access::end_browser_sessions(&mut tx, &state.access, &headers).await?;
+    access::end_browser_sessions(&mut tx, &state.access, headers).await?;
     oidc_store::sync_sign_in_profile(
         &mut tx,
         &member.workspace_id,

@@ -383,7 +383,7 @@
     },
     "not_finished": {
       "title": "Cette connexion n’a pas abouti",
-      "description": "Réessayez. Si le problème persiste, contactez un administrateur."
+      "description": "Réessayez. Si vous êtes arrivé par un lien d’invitation, ouvrez-le à nouveau. Si le problème persiste, contactez un administrateur."
     },
     "provider_failed": {
       "title": "Cette connexion n’a pas abouti",

@@ -509,7 +509,7 @@
     },
     "not_finished": {
       "title": "That sign-in did not finish",
-      "description": "Try again. If it keeps happening, ask an administrator."
+      "description": "Try again. If you came from an invitation link, open it again. If it keeps happening, ask an administrator."
     },
     "provider_failed": {
       "title": "That sign-in did not finish",

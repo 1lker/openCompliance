@@ -509,7 +509,7 @@
     },
     "not_finished": {
       "title": "Bu giriş tamamlanmadı",
-      "description": "Tekrar deneyin. Sorun sürerse yöneticinize danışın."
+      "description": "Tekrar deneyin. Bir davet bağlantısıyla geldiyseniz bağlantıyı yeniden açın. Sorun sürerse yöneticinize danışın."
     },
     "provider_failed": {
       "title": "Bu giriş tamamlanmadı",

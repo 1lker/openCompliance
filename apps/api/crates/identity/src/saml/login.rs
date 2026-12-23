@@ -287,33 +287,51 @@ pub async fn consume(
 ) -> Result<Response, AppError> {
     // The browser shows this answer as a page, so a refusal leads back to the screen the sign-in
     // started from.
+    let relay = post.relay.clone();
     match finish(state.clone(), w.clone(), headers.clone(), post).await {
         Err(refusal) if refusal.status() == StatusCode::UNAUTHORIZED => {
-            let target = if started_as_test(&state, &w, &headers).await? {
+            let ended = end_attempt(&state, &w, &headers, relay.as_deref()).await?;
+            let Some(was_test) = ended else {
+                tracing::info!("SAML sign-in not finished: no waiting attempt matches");
+                return Ok(Redirect::to(oidc_routes::NOT_FINISHED_REDIRECT).into_response());
+            };
+            tracing::info!("SAML sign-in not finished: cancelled at the provider or refused");
+            let target = if was_test {
                 TEST_NOT_FINISHED_REDIRECT
             } else {
                 oidc_routes::NOT_FINISHED_REDIRECT
             };
-            Ok(Redirect::to(target).into_response())
+            Ok((
+                [(header::SET_COOKIE, flow_cookie(&state, "", 0)?)],
+                Redirect::to(target),
+            )
+                .into_response())
         }
         answer => answer,
     }
 }
 
-/// Whether this browser's waiting sign-in is an administrator's connection test.
-async fn started_as_test(state: &AppState, w: &str, headers: &HeaderMap) -> Result<bool, AppError> {
-    let Some(secret) =
-        access::unique_cookie(headers, flow_name(state)).and_then(access::digest_token)
+/// Uses up the waiting sign-in this browser started, when the answer names it. The answer is
+/// whether it was an administrator's connection test, or `None` when no attempt matches.
+async fn end_attempt(
+    state: &AppState,
+    w: &str,
+    headers: &HeaderMap,
+    relay: Option<&str>,
+) -> Result<Option<bool>, AppError> {
+    let Some((request, secret)) =
+        relay.zip(access::unique_cookie(headers, flow_name(state)).and_then(access::digest_token))
     else {
-        return Ok(false);
+        return Ok(None);
     };
     sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM saml_requests
-         WHERE workspace_id=$1 AND browser_digest=$2 AND test_member IS NOT NULL)",
+        "DELETE FROM saml_requests WHERE workspace_id=$1 AND request_id=$2 AND browser_digest=$3
+         RETURNING test_member IS NOT NULL",
     )
     .bind(w)
+    .bind(request)
     .bind(secret.as_slice())
-    .fetch_one(&state.pool)
+    .fetch_optional(&state.pool)
     .await
     .map_err(db_error)
 }

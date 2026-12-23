@@ -239,6 +239,7 @@ async fn a_test_must_return_as_the_initiating_admin_and_never_replaces_their_ses
         other.headers()[header::LOCATION],
         "/settings/workspace#saml-test=not_finished"
     );
+    assert_eq!(cookie(&other, "oc_loopback_saml="), "oc_loopback_saml=");
     let tested = || {
         sqlx::query_scalar::<_, bool>(
             "SELECT tested_at IS NOT NULL FROM workspace_saml WHERE workspace_id=$1",
@@ -246,6 +247,12 @@ async fn a_test_must_return_as_the_initiating_admin_and_never_replaces_their_ses
         .bind(&a.w)
     };
     assert!(!tested().fetch_one(&a.db).await.unwrap());
+    // The refused attempt is used up, also for the administrator who started it.
+    assert!(refused(
+        &a.post(&a.signed(Some(&id), "owner"), &id, &flow).await
+    ));
+    assert!(!tested().fetch_one(&a.db).await.unwrap());
+    let (id, flow) = a.start(true).await;
     let response = a.post(&a.signed(Some(&id), "owner"), &id, &flow).await;
     assert_eq!(response.status(), StatusCode::SEE_OTHER);
     assert_eq!(response.headers()[header::LOCATION], "/settings/workspace");

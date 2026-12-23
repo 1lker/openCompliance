@@ -383,7 +383,7 @@
     },
     "not_finished": {
       "title": "Questo accesso non è stato completato",
-      "description": "Riprovare. Se continua a succedere, rivolgersi a un amministratore."
+      "description": "Riprovare. Se si proviene da un link di invito, aprirlo di nuovo. Se continua a succedere, rivolgersi a un amministratore."
     },
     "provider_failed": {
       "title": "Questo accesso non è stato completato",

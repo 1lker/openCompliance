@@ -717,6 +717,45 @@ async fn oidc_callback_returns_to_validated_workspace_paths_and_falls_back_for_u
         assert_eq!(location, expected, "tampered {subject} {tampered:?}");
     }
 
+    // One cancelled at the provider comes back without a code. It leads to the sign-in screen,
+    // opens no session, and uses up the attempt and its cookie.
+    let started = env.start(env.workspace_form()).await;
+    let authorization = Url::parse(location(&started)).unwrap();
+    let (_, state) = authorization
+        .query_pairs()
+        .find(|(name, _)| name == "state")
+        .unwrap();
+    let flow_cookie = started.headers()[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap();
+    let digest: [u8; 32] = Sha256::digest(state.as_bytes()).into();
+    assert!(stored(&env.pool, "oidc_login_attempts", &digest).await);
+    let cancelled = env
+        .router
+        .clone()
+        .oneshot(
+            Request::get(format!(
+                "/api/oidc/callback?state={state}&error=access_denied"
+            ))
+            .header(header::COOKIE, flow_cookie)
+            .body(Body::empty())
+            .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(location(&cancelled), "/?signIn=not_finished");
+    assert!(!starts_session(&cancelled));
+    assert!(
+        cancelled.headers()[header::SET_COOKIE]
+            .to_str()
+            .unwrap()
+            .starts_with("oc_loopback_oidc_flow=;")
+    );
+    assert!(!stored(&env.pool, "oidc_login_attempts", &digest).await);
+
     deployment_oidc_policy_supersedes_workspace_saml(&env).await;
 }
 
