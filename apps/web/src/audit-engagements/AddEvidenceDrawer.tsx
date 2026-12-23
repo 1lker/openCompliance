@@ -15,7 +15,7 @@ import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import type { ScopePage } from "../program-scope/transport";
 import { sameMemberScope } from "../shared/access";
 import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
-import { withRequestTimeout } from "../shared/timeouts";
+import { ENGAGEMENT_RECORDS_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 import { formatDate } from "../ui/format";
 import { Actions, ContentStack, InlineRow, PageFailure } from "../ui/layout";
 import { FormSection } from "../ui/forms/FormSection";
@@ -152,7 +152,7 @@ type LabeledSelection = { id: string; label: string };
 
 /**
  * Mounted only when the engagement still has remaining slot capacity or already has pending
- * snapshot selections, avoiding unnecessary `/api/program/risks/snapshots` reads at 50/50.
+ * snapshot selections, avoiding unnecessary `/api/program/risks/snapshots` reads when it is full.
  */
 function Iso27001RiskSnapshotSelector({
   access,
@@ -628,7 +628,7 @@ export default function AddEvidenceDrawer({
           ...(canonicalManualSelections.length > 0 ? { manualEvidenceSelections: canonicalManualSelections } : {}),
           ...(canonicalProwlerSelections.length > 0 ? { prowlerEvidenceSelections: canonicalProwlerSelections } : {}),
           ...(bundle.statement ? { applicabilityStatementId: bundle.statement.id } : {}),
-        }, withRequestTimeout(controller.signal));
+        }, withRequestTimeout(controller.signal, ENGAGEMENT_RECORDS_TIMEOUT_MS));
         if (controller.signal.aborted) return;
         anyAdded = anyAdded || added;
         committedSteps += 1;

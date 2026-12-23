@@ -17959,6 +17959,8 @@ export interface components {
             /** @description Dated policy acknowledgement rosters frozen at selection. */
             policyRosters?: components["schemas"]["SelectedPolicyRosterSummary"][];
             prowlerEvidence?: components["schemas"]["SelectedProwlerEvidence"][];
+            /** @description Where each record stands with the reviewer. The ledger itself is read in pages. */
+            recordFeedback: components["schemas"]["RecordFeedback"];
             /**
              * @description Whether the engagement shows the program responsibilities (holders and holder changes for
              *     its period) to the audit team. Read them at `/api/audit-engagements/{id}/responsibilities`.
@@ -22194,29 +22196,29 @@ export interface components {
              */
             assuranceType?: components["schemas"]["AssuranceType"];
             auditorFirm?: string | null;
-            /** @description Control register records pinned at their current revision, included in the shared 50-item limit. */
+            /** @description Control register records pinned at their current revision, included in the shared 300-item limit. */
             controlIds?: string[];
-            /** @description Document versions pinned to controls, frozen with their digest and included in the shared 50-item limit. */
+            /** @description Document versions pinned to controls, frozen with their digest and included in the shared 300-item limit. */
             documentVersionSelections?: components["schemas"]["DocumentVersionSelection"][];
-            /** @description Document versions uploaded on evidence requests, frozen with their digest and included in the shared 50-item limit. */
+            /** @description Document versions uploaded on evidence requests, frozen with their digest and included in the shared 300-item limit. */
             evidenceRequestUploadSelections?: components["schemas"]["EvidenceRequestUploadSelection"][];
             frameworkPack?: components["schemas"]["FrameworkPackKey"] | null;
             githubWindowSample?: components["schemas"]["PinGitHubWindowSample"] | null;
             governancePins?: components["schemas"]["GovernancePin"][];
-            /** @description Internal audits pinned at their current revision, included in the shared 50-item limit. */
+            /** @description Internal audits pinned at their current revision, included in the shared 300-item limit. */
             internalAuditIds?: string[];
             /**
              * @description Optional approved ISO/IEC 27001:2022 Statement of Applicability version, counted as one
              *     selection.
              */
             iso27001SoaVersionId?: string | null;
-            /** @description Management reviews pinned at their current revision, included in the shared 50-item limit. */
+            /** @description Management reviews pinned at their current revision, included in the shared 300-item limit. */
             managementReviewIds?: string[];
-            /** @description Manual metadata selections share the 50-item limit with selections. */
+            /** @description Manual metadata selections share the 300-item limit with selections. */
             manualEvidenceSelections?: components["schemas"]["ManualEvidenceSelection"][];
             /**
              * @description Nonconformities and corrective actions pinned at their current revision, included in the
-             *     shared 50-item limit.
+             *     shared 300-item limit.
              */
             nonconformityIds?: string[];
             /**
@@ -22231,30 +22233,30 @@ export interface components {
             periodUntil?: string | null;
             /**
              * @description Policies, each pinned to the published revisions in force on the as-of date or during the
-             *     period, and included in the shared 50-item limit.
+             *     period, and included in the shared 300-item limit.
              */
             policyIds?: string[];
-            /** @description Dated policy acknowledgement rosters frozen immediately at selection, included in the shared 50-item limit. */
+            /** @description Dated policy acknowledgement rosters frozen immediately at selection, included in the shared 300-item limit. */
             policyRosterSelections?: components["schemas"]["PolicyRosterSelection"][];
-            /** @description Published policy revisions frozen immediately at selection, included in the shared 50-item limit. */
+            /** @description Published policy revisions frozen immediately at selection, included in the shared 300-item limit. */
             policyVersionSelections?: components["schemas"]["PolicyVersionSelection"][];
-            /** @description Retained Prowler results, selected by exact control revision and included in the shared 50-item limit. */
+            /** @description Retained Prowler results, selected by exact control revision and included in the shared 300-item limit. */
             prowlerEvidenceSelections?: components["schemas"]["ProwlerEvidenceSelection"][];
             requestId: string;
             /** @description Record types restricted to redacted derivatives only in this engagement (default empty). */
             restrictedExportClasses?: components["schemas"]["RestrictedExportClass"][];
             /** @description Optional lead reviewer, an existing reviewer member. More reviewers are invited from the engagement. */
             reviewerMemberId?: string | null;
-            /** @description Risk register records pinned at their current revision, included in the shared 50-item limit. */
+            /** @description Risk register records pinned at their current revision, included in the shared 300-item limit. */
             riskIds?: string[];
-            /** @description Frozen Risk Assessment Snapshot IDs, included in the shared 50-item limit. */
+            /** @description Frozen Risk Assessment Snapshot IDs, included in the shared 300-item limit. */
             riskSnapshotIds?: string[];
-            /** @description Program scope entries of this workspace, included in the shared 50-item limit. */
+            /** @description Program scope entries of this workspace, included in the shared 300-item limit. */
             scopeEntryIds?: string[];
             /** @description Selected check revisions and external reports. */
             selections: components["schemas"]["AuditSelection"][];
             title: string;
-            /** @description Vendors the reviewer may read, included in the shared 50-item limit. */
+            /** @description Vendors the reviewer may read, included in the shared 300-item limit. */
             vendorIds?: string[];
         };
         CreateChangeRecord: {
@@ -39927,6 +39929,14 @@ export interface components {
             reviewedOn: string;
             workspaceId: string;
         };
+        /** @description The newest disposition on each record and every open follow-up, whichever ledger page holds them. */
+        RecordFeedback: {
+            entries: components["schemas"]["AuditFeedbackEvent"][];
+            /** @description Turn state of each open follow-up in `entries`, by its ID. */
+            followUpStates: {
+                [key: string]: components["schemas"]["FollowUpTurnState"];
+            };
+        };
         /**
          * @description The kinds of record that carry comments.
          * @enum {string}
@@ -53069,7 +53079,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The engagement exceeds 50 selections */
+            /** @description The engagement exceeds 300 selections */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -53302,7 +53312,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The engagement is closed or revoked, the type does not take the engagement's dates (assurance_type_dates_mismatch), a scope entry is not in scope on the engagement's dates (scope_entry_not_in_scope, listed in scopeEntries), or the scope entries would take the engagement past 50 pinned records (audit_selection_limit) */
+            /** @description The engagement is closed or revoked, the type does not take the engagement's dates (assurance_type_dates_mismatch), a scope entry is not in scope on the engagement's dates (scope_entry_not_in_scope, listed in scopeEntries), or the scope entries would take the engagement past 300 pinned records (audit_selection_limit) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -53897,7 +53907,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description An item is unavailable in this scope or falls outside the engagement's period (selection_unavailable, listed in refused), an item was tombstoned under retention (evidence_tombstoned), the engagement is completed or revoked, or it would hold more than 50 records */
+            /** @description An item is unavailable in this scope or falls outside the engagement's period (selection_unavailable, listed in refused), an item was tombstoned under retention (evidence_tombstoned), the engagement is completed or revoked, or it would hold more than 300 records */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -53987,7 +53997,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Handoff exceeds 12 MiB of uncompressed PostgreSQL receipt text, 8 MiB of serialized JSON besides the selected document contents or 1,000 feedback events, or a selected document's file name is longer than a ZIP entry name can be */
+            /** @description Handoff exceeds 12 MiB of uncompressed PostgreSQL receipt text, 8 MiB of serialized JSON besides the selected document contents or 6,000 feedback events, or a selected document's file name is longer than a ZIP entry name can be */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -54055,7 +54065,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Handoff exceeds 50 selections, 12 MiB of uncompressed PostgreSQL receipt text, or 1,000 feedback events */
+            /** @description The package would be refused as too large: more than 300 selections, 12 MiB of uncompressed PostgreSQL receipt text, 8 MiB of serialized JSON besides the selected document contents, or 6,000 feedback events */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -55047,7 +55057,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description SoA version is a draft, engagement is closed/revoked, selection already has feedback, or engagement exceeds 50 selections */
+            /** @description SoA version is a draft, engagement is closed/revoked, selection already has feedback, or engagement exceeds 300 selections */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -57718,7 +57728,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Engagement is closed/revoked or would exceed 50 selections */
+            /** @description Engagement is closed/revoked or would exceed 300 selections */
             409: {
                 headers: {
                     [name: string]: unknown;

@@ -36,6 +36,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   request it covered can go down where a source is disconnected, until it is connected and read again. Settings
   removed before the update left no record, so their passes count for up to eight more days. Upgrade applies migration
   `0593_connector_settings_removals`.
+- An audit engagement holds up to 300 records instead of 50, so the 93 controls of ISO 27001 Annex A or a whole
+  control register fit in one audit. Long lists in an engagement are shown 50 at a time, controls by title. Each record
+  shows the auditor's latest answer however long the feedback is, the handoff package carries up to 6,000 feedback
+  entries instead of 1,000, and its preview says when the package would be too large to download.
 - A GitHub or Slack connection saved with the wrong key can be removed from its page and set up again.
 - A connector reads again as soon as its credentials are changed, instead of showing the old refusal until the next
   scheduled run.

@@ -21,6 +21,7 @@ import { CheckTimestamp } from "../WorkspaceOverview";
 import GitHubWindowFacts from "./GitHubWindowFacts";
 import { listCollectionWindows, loadWindowCandidates, windowFits, type CollectionWindow, type SampleCheck, type WindowCandidate, type WindowSample } from "./githubWindowTransport";
 import { loadOperatorCheckReview } from "./transport";
+import { MAX_ENGAGEMENT_SELECTIONS } from "./types";
 
 type PickerProps = {
   access: WorkspaceAccess;
@@ -103,7 +104,7 @@ function WindowPreview({ window, access, periodFrom, periodUntil, existingChecks
       const next = [...samples.filter((sample) => sample.checkId !== candidate.checkId),
         { checkId: candidate.checkId, evidenceRevisionDigest: digest }];
       if (!canPin(next)) {
-        setSampleError(auditT("atMost50SelectionsCanBeIncludedInOne"));
+        setSampleError(auditT("atMostLimitSelectionsCanBeIncludedInOne", { limit: inlineCount(MAX_ENGAGEMENT_SELECTIONS) }));
         return;
       }
       if (resolvedTitle) {
