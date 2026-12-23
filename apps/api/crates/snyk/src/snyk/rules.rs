@@ -2602,11 +2602,15 @@ fn error_observations(
     facts
 }
 
-fn resource(kind: &str, id: &str) -> Option<FailingResource> {
+fn resource(kind: &str, id: &str, name: &str) -> Option<FailingResource> {
     if id.is_empty() || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') {
         return None;
     }
-    Some(FailingResource::new(format!("{kind}/{id}"), id))
+    Some(FailingResource::named_or_id(
+        format!("{kind}/{id}"),
+        Some(name),
+        id,
+    ))
 }
 
 /// While one exists, the resources a failed check names are not known to be all of them.
@@ -2649,7 +2653,7 @@ fn failed_projects(
                 .as_deref()
                 .is_some_and(|id| targets.contains(id))
         })
-        .map(|project| resource("project", &project.id))
+        .map(|project| resource("project", &project.id, &project.name))
         .collect()
 }
 
@@ -2670,7 +2674,7 @@ fn overdue_issues(inputs: &Inputs, assessment: &SlaAssessment) -> Option<Vec<Fai
         .open_findings
         .iter()
         .filter(|finding| finding.overdue)
-        .map(|finding| resource("issue", &finding.id))
+        .map(|finding| resource("issue", &finding.id, &finding.title))
         .collect()
 }
 

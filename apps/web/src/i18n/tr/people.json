@@ -1204,7 +1204,7 @@
     "permission": "{{permission}} okuma iznini kullanır; bağlantıda bu izin zaten var.",
     "optionNotConnected": "Bağlı değil",
     "whatChanges": "Listedeki kişiler kalır. Bundan sonra kişileri yalnızca bu kaynak ekler, diğer sistemler bunun için okunmaz.",
-    "openConnectors": "Bağlantıları aç",
+    "openConnectors": "Entegrasyonları aç",
     "couldNotChange": "Kişi kaynağı değiştirilemedi. Yeniden deneyin.",
     "save": "Kaydet",
     "saved": "Yanıt kaydedildi.",

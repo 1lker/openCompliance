@@ -728,7 +728,7 @@
     "couldNotLoadTrainings": "Não foi possível carregar treinamentos.",
     "newTraining": "Novo treinamento",
     "emptyTitle": "Nenhum treinamento ainda",
-    "emptyTrainings": "Adicione um treinamento como link, vídeo ou arquivo e atribua a todos ou a grupos. Cada pessoa o conclui em Meu trabalho.",
+    "emptyTrainings": "Escolha um treinamento integrado ou adicione um texto, um link, um vídeo ou um arquivo e atribua-o a pessoas, a grupos ou a todos. A conclusão é feita em “Meu trabalho”.",
     "couldNotRefreshTrainings": "Não foi possível atualizar os treinamentos.",
     "trainings": "Treinamentos"
   },

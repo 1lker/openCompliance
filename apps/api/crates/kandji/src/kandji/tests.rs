@@ -356,16 +356,16 @@ async fn acceptance_passing_failing_missing_roster_unreadable_and_secret_hygiene
     );
     let resources = check.failing_resources();
     assert_eq!(resources.len(), 4);
-    for id in [
-        MAC_UNENCRYPTED,
-        MAC_KEY_NOT_ESCROWED,
-        MAC_MISSING_REPORT,
-        MAC_MISSING_FROM_ROSTER,
+    for (id, name) in [
+        (MAC_UNENCRYPTED, "Ben's MacBook Air"),
+        (MAC_KEY_NOT_ESCROWED, "Cleo's MacBook Pro"),
+        (MAC_MISSING_REPORT, "Dev's Mac mini"),
+        (MAC_MISSING_FROM_ROSTER, "Orphan Mac"),
     ] {
         assert!(
             resources
                 .iter()
-                .any(|r| r.id == format!("device/{id}") && r.name == id)
+                .any(|r| r.id == format!("device/{id}") && r.name == name)
         );
     }
 

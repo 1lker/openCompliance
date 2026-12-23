@@ -2,6 +2,7 @@ import type { ConnectorProvider } from "../connectors/transport";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { i18n } from "../i18n";
 import { translate } from "../i18n/accessReviews";
+import { personFact } from "../ui/Person";
 import { systemLabel } from "./systems";
 import type { AccessReviewAccount, AccessReviewDetail } from "./transport";
 
@@ -21,6 +22,16 @@ export function memberRole(role: string): string {
   const presets = index < 0 ? role : role.slice(0, index);
   const roles = presets.split(", ").map((name) => translate(`roles.${name}`, { defaultValue: name })).join(", ");
   return index < 0 ? roles : translate("customRole", { roles, name: role.slice(index + marker.length) });
+}
+
+/**
+ * Who decides on an account the reader may not decide: its reviewer, or a program manager when that reviewer left or
+ * the account is theirs too.
+ */
+export function ownDecider({ reviewer, systemReviewers }: AccessReviewDetail["review"], account: AccessReviewAccount, memberId: string): string {
+  const decides = systemReviewers.find(({ provider }) => provider === account.provider)?.reviewer ?? reviewer;
+  const owners = [memberId, account.serviceAccount?.createdBy.id, account.serviceAccount?.responsible.id];
+  return owners.includes(decides.id) || decides.active === false ? translate("ownDecidedByManager") : translate("ownDecidedBy", { person: personFact(decides) });
 }
 
 /** A system by its own name, without the note on what is read from it that `systemLabel` adds. */

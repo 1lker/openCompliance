@@ -711,7 +711,7 @@
     "couldNotLoadTrainings": "Schulungen konnten nicht geladen werden.",
     "newTraining": "Neue Schulung",
     "emptyTitle": "Noch keine Schulungen",
-    "emptyTrainings": "Fügen Sie eine Schulung als Link, Video oder Datei hinzu und weisen Sie sie allen oder einzelnen Gruppen zu. Jede Person absolviert die Schulung unter „Meine Aufgaben“.",
+    "emptyTrainings": "Wählen Sie eine integrierte Schulung oder fügen Sie Text, einen Link, ein Video oder eine Datei hinzu. Weisen Sie die Schulung dann Personen, Gruppen oder allen zu. Sie wird unter „Meine Aufgaben“ absolviert.",
     "couldNotRefreshTrainings": "Schulungen konnten nicht aktualisiert werden.",
     "trainings": "Schulungen"
   },
