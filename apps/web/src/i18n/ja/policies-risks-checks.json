@@ -1898,7 +1898,7 @@
     "pinHint": "管理策の証拠からこのルールの結果を1件固定してください。",
     "interval_one": "1時間ごと",
     "interval_other": "{{value}}時間ごと",
-    "invalidInterval": "時間数は1～{{limit}}の整数で入力してください。",
+    "invalidInterval": "時間数は1以上の整数で入力してください。",
     "invalidId": "英小文字と数字を使用し、単語をピリオドまたはハイフンでつないで{{limit}}文字以内にしてください。",
     "invalidTitle": "タイトルを{{limit}}文字以内で入力してください。",
     "invalidDescription": "ルールのチェック内容を{{limit}}文字以内で入力してください。",

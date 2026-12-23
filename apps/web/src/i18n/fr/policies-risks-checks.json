@@ -1975,7 +1975,7 @@
     "pinHint": "Épinglez un résultat de cette règle depuis les preuves d’une mesure.",
     "interval_one": "Toutes les heures",
     "interval_other": "Toutes les {{value}} heures",
-    "invalidInterval": "Entrez un nombre entier d’heures de 1 à {{limit}}.",
+    "invalidInterval": "Entrez un nombre entier d’heures, 1 ou plus.",
     "invalidId": "Utilisez des lettres minuscules et des chiffres. Séparez les mots par des points ou des tirets. Limite : {{limit}} caractères.",
     "invalidTitle": "Saisissez un titre pouvant atteindre {{limit}} caractères.",
     "invalidDescription": "Précisez ce que la règle vérifie en {{limit}} caractères maximum.",

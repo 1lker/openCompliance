@@ -1979,7 +1979,7 @@
     "interval_one": "Cada hora",
     "interval_many": "Cada {{value}} horas",
     "interval_other": "Cada {{value}} horas",
-    "invalidInterval": "Introduzca un número entero de horas entre 1 y {{limit}}.",
+    "invalidInterval": "Introduzca un número entero de horas, 1 o más.",
     "invalidId": "Utilice letras minúsculas y dígitos en palabras unidas por puntos o guiones, hasta {{limit}} caracteres.",
     "invalidTitle": "Introduzca un título de hasta {{limit}} caracteres.",
     "invalidDescription": "Indique qué comprueba la regla en un máximo de {{limit}} caracteres.",
