@@ -31,6 +31,7 @@ use crate::{
     control_register::policies::audience::ensure_workspace_members_present_in_tx,
     errors,
     limits::TITLE_MAX,
+    program_activity,
     training_roster::{self, TrainingStatus},
     validation,
 };
@@ -884,6 +885,18 @@ pub async fn set_manager(
         .execute(&mut *tx)
         .await
         .map_err(errors::database_unavailable)?;
+    let before = sqlx::query_as::<_, (String, Option<i64>, Option<String>)>(
+        "SELECT person.display_name, person.manager_id, manager.display_name
+         FROM policy_directory_people person
+         LEFT JOIN policy_directory_people manager
+             ON (manager.workspace_id, manager.id) = (person.workspace_id, person.manager_id)
+         WHERE person.workspace_id = $1 AND person.id = $2",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
     let changed = sqlx::query(
         "UPDATE policy_directory_people SET manager_id = $3, updated_at = statement_timestamp()
          WHERE workspace_id = $1 AND id = $2 AND active
@@ -909,6 +922,30 @@ pub async fn set_manager(
     })?;
     if changed.rows_affected() == 0 {
         return Err(errors::not_found());
+    }
+    if let Some((name, previous_id, previous)) = before
+        && previous_id != manager
+    {
+        let current = sqlx::query_scalar::<_, String>(
+            "SELECT display_name FROM policy_directory_people WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(&member.workspace_id)
+        .bind(manager)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+        program_activity::program_record(
+            &mut tx,
+            &member,
+            program_activity::ProgramRecord {
+                kind: "people_manager_changed",
+                id,
+                name: &name,
+                previous: previous.as_deref(),
+                current: current.as_deref(),
+            },
+        )
+        .await?;
     }
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(StatusCode::NO_CONTENT)

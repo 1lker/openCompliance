@@ -35,7 +35,7 @@ import {
 import { isChangeEventKind, isProcessingEventKind, recordLinkFor } from "./recordLinks";
 import {
   reviewerEventKinds,
-  scopeFirstDayCorrected,
+  scopeEntryEvents,
   timedRosterDecisionLabels,
   type ActivityEvent,
   type TimedRosterDecisionRecord,
@@ -619,7 +619,7 @@ export function ActivityRecordDetails({
   if (event.kind === dueDateChanged) {
     return <DueDateChangeDetails event={event} empty={empty} compact={compact} omitLinkHref={omitLinkHref} />;
   }
-  if (event.kind === scopeFirstDayCorrected) {
+  if (scopeEntryEvents.has(event.kind)) {
     return <ScopeFirstDayChangeDetails event={event} empty={empty} compact={compact} omitLinkHref={omitLinkHref} />;
   }
 

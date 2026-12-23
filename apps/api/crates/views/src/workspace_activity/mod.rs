@@ -41,6 +41,19 @@ pub use labels::{EVENT_LABELS, VIEWED_EVENT_KINDS, event_label, is_known_kind};
 use open_compliance_core::limits::PAGE_SIZE;
 const EXPORT_BATCH_SIZE: i64 = 1000;
 
+/// The framework or person an event is about, named as it was then, and what changed when the event
+/// says so. The three names can be people's names, which AI assistants never receive.
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ProgramRecord {
+    pub(crate) id: String,
+    pub(crate) display_name: String,
+    #[schema(required = true)]
+    pub(crate) previous_name: Option<String>,
+    #[schema(required = true)]
+    pub(crate) current_name: Option<String>,
+}
+
 /// What a correction changed about a person added by hand.
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -144,6 +157,10 @@ pub(crate) struct ActivityEvent {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[sqlx(json(nullable))]
     pub(crate) person_change: Option<PersonChange>,
+    /// The framework or person a program change is about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[sqlx(json(nullable))]
+    pub(crate) program_record: Option<ProgramRecord>,
     /// Label of the reviewed item an audit feedback event is about, formatted the same way the
     /// engagement screens name it.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -395,6 +412,10 @@ pub(crate) struct ActivityEvent {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
     pub(crate) scope_entry_id: Option<String>,
+    /// The access review the event is about, by its number only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) access_review_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
     pub(crate) scope_entry_name: Option<String>,
@@ -810,7 +831,7 @@ fn select_prefix() -> String {
                 a.actor_member_id, a.previous_role, a.role, a.previous_member_id,
                 a.document_id::text AS document_id, a.document_version,
                 a.report_file_id::text AS report_file_id,
-                engagement.title AS audit_engagement_title, a.audit_phase_change, a.person_change,
+                engagement.title AS audit_engagement_title, a.audit_phase_change, a.person_change, a.program_record,
                 resolved.audit_feedback_item_title,
                 COALESCE(change.reason, assurance_change.reason) AS access_change_reason,
                 CASE WHEN change.kind = 'extended' THEN change.ends_on END AS access_ends_on,
@@ -888,7 +909,7 @@ fn select_prefix() -> String {
                 resolved.risk_snapshot_title,
                 resolved.risk_treatment_item_title,
                 resolved.isms_objective_title,
-                a.scope_entry_id::text AS scope_entry_id,
+                a.access_review_id::text AS access_review_id, a.scope_entry_id::text AS scope_entry_id,
                 scope_entry.name AS scope_entry_name,
                 scope_correction.previous_in_scope_from,
                 scope_correction.in_scope_from,

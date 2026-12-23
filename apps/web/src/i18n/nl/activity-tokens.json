@@ -605,6 +605,15 @@
     "passkey_removed": "Passkey verwijderd",
     "people_source_changed": "Bron van personen gewijzigd",
     "people_person_corrected": "Gegevens van een persoon gecorrigeerd",
+    "framework_activated": "Raamwerk ingeschakeld",
+    "framework_deactivated": "Raamwerk uitgeschakeld",
+    "people_person_added": "Persoon toegevoegd",
+    "people_person_left": "Persoon gemarkeerd als vertrokken",
+    "people_manager_changed": "Leidinggevende gewijzigd",
+    "scope_entry_added": "Scope-item toegevoegd",
+    "scope_entry_revised": "Scope-item gewijzigd",
+    "scope_entry_retired": "Scope-item buiten scope geplaatst",
+    "scope_entry_reentered": "Scope-item weer in scope",
     "people_source_decided": "Accounts in de bron van personen beoordeeld",
     "email_settings_saved": "E-mailverzending ingesteld",
     "email_settings_removed": "E-mailverzending verwijderd",
@@ -618,7 +627,11 @@
     "audit_responsibilities_selected": "Verantwoordelijkheden gedeeld met het auditteam",
     "audit_responsibilities_removed": "Verantwoordelijkheden niet meer gedeeld met het auditteam",
     "audit_responsibilities_read": "Gedeelde verantwoordelijkheden bekeken",
-    "sign_in_providers_changed": "Inlogproviders gewijzigd"
+    "sign_in_providers_changed": "Inlogproviders gewijzigd",
+    "access_review_started": "Toegangsbeoordeling gestart",
+    "access_review_signed_off": "Toegangsbeoordeling afgetekend",
+    "access_review_repeat_started": "Herhaling van toegangsbeoordeling ingesteld",
+    "access_review_repeat_stopped": "Herhaling van toegangsbeoordeling gestopt"
   },
   "evidenceClass": "Bewijsklasse",
   "evidenceRequest": "Bewijsverzoek",
@@ -855,5 +868,6 @@
   "responsibilityTookOver": "{{responsibility}}: {{name}} nam het over van {{previous}}",
   "responsibilityNamed": "{{responsibility}}: {{name}} is nu de houder",
   "responsibilityLeft": "{{responsibility}}: {{name}} is niet langer de houder",
-  "responsibilityNoHolder": "{{responsibility}}: geen houder"
+  "responsibilityNoHolder": "{{responsibility}}: geen houder",
+  "accessReview": "Toegangsbeoordeling"
 }

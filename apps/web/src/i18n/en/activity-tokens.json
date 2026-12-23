@@ -605,6 +605,15 @@
     "passkey_removed": "Passkey removed",
     "people_source_changed": "Source of people changed",
     "people_person_corrected": "Person's details corrected",
+    "framework_activated": "Framework turned on",
+    "framework_deactivated": "Framework turned off",
+    "people_person_added": "Person added",
+    "people_person_left": "Person marked as left",
+    "people_manager_changed": "Manager changed",
+    "scope_entry_added": "Scope entry added",
+    "scope_entry_revised": "Scope entry changed",
+    "scope_entry_retired": "Scope entry retired",
+    "scope_entry_reentered": "Scope entry back in scope",
     "people_source_decided": "Accounts in the source of people reviewed",
     "email_settings_saved": "Email sending set up",
     "email_settings_removed": "Email sending removed",
@@ -618,7 +627,11 @@
     "audit_responsibilities_selected": "Responsibilities shared with the audit team",
     "audit_responsibilities_removed": "Responsibilities no longer shared with the audit team",
     "audit_responsibilities_read": "Shared responsibilities viewed",
-    "sign_in_providers_changed": "Sign-in providers changed"
+    "sign_in_providers_changed": "Sign-in providers changed",
+    "access_review_started": "Access review started",
+    "access_review_signed_off": "Access review signed off",
+    "access_review_repeat_started": "Access review set to repeat",
+    "access_review_repeat_stopped": "Repeating access review stopped"
   },
   "evidenceClass": "Evidence class",
   "evidenceRequest": "Evidence request",
@@ -855,5 +868,6 @@
   "responsibilityTookOver": "{{responsibility}}: {{name}} took over from {{previous}}",
   "responsibilityNamed": "{{responsibility}}: {{name}} became the holder",
   "responsibilityLeft": "{{responsibility}}: {{name}} no longer holds it",
-  "responsibilityNoHolder": "{{responsibility}}: no holder"
+  "responsibilityNoHolder": "{{responsibility}}: no holder",
+  "accessReview": "Access review"
 }

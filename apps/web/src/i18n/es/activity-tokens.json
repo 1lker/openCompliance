@@ -606,6 +606,15 @@
     "passkey_removed": "Llave de acceso quitada",
     "people_source_changed": "Origen de personas cambiado",
     "people_person_corrected": "Datos de una persona corregidos",
+    "framework_activated": "Marco activado",
+    "framework_deactivated": "Marco desactivado",
+    "people_person_added": "Persona añadida",
+    "people_person_left": "Persona marcada como baja",
+    "people_manager_changed": "Responsable cambiado",
+    "scope_entry_added": "Entrada del alcance añadida",
+    "scope_entry_revised": "Entrada del alcance modificada",
+    "scope_entry_retired": "Entrada del alcance retirada",
+    "scope_entry_reentered": "Entrada de nuevo en el alcance",
     "people_source_decided": "Cuentas del origen de personas revisadas",
     "email_settings_saved": "Envío de correo configurado",
     "email_settings_removed": "Envío de correo eliminado",
@@ -619,7 +628,11 @@
     "audit_responsibilities_selected": "Responsabilidades compartidas con el equipo auditor",
     "audit_responsibilities_removed": "Responsabilidades ya no compartidas con el equipo auditor",
     "audit_responsibilities_read": "Responsabilidades compartidas consultadas",
-    "sign_in_providers_changed": "Proveedores de inicio de sesión modificados"
+    "sign_in_providers_changed": "Proveedores de inicio de sesión modificados",
+    "access_review_started": "Revisión de accesos iniciada",
+    "access_review_signed_off": "Revisión de accesos con visto bueno",
+    "access_review_repeat_started": "Repetición de la revisión de accesos activada",
+    "access_review_repeat_stopped": "Repetición de la revisión de accesos detenida"
   },
   "evidenceClass": "Clase de evidencia",
   "evidenceRequest": "Solicitud de evidencia",
@@ -863,5 +876,6 @@
   "responsibilityTookOver": "{{responsibility}}: {{name}} sustituyó a {{previous}}",
   "responsibilityNamed": "{{responsibility}}: {{name}} pasó a ser responsable",
   "responsibilityLeft": "{{responsibility}}: {{name}} ya no es responsable",
-  "responsibilityNoHolder": "{{responsibility}}: sin responsable"
+  "responsibilityNoHolder": "{{responsibility}}: sin responsable",
+  "accessReview": "Revisión de accesos"
 }

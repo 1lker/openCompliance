@@ -606,6 +606,15 @@
     "passkey_removed": "Chave de acesso removida",
     "people_source_changed": "Origem das pessoas alterada",
     "people_person_corrected": "Dados de uma pessoa corrigidos",
+    "framework_activated": "Framework ativado",
+    "framework_deactivated": "Framework desativado",
+    "people_person_added": "Pessoa adicionada",
+    "people_person_left": "Pessoa marcada como desligada",
+    "people_manager_changed": "Gestor alterado",
+    "scope_entry_added": "Item de escopo adicionado",
+    "scope_entry_revised": "Item de escopo alterado",
+    "scope_entry_retired": "Item de escopo retirado",
+    "scope_entry_reentered": "Item de volta ao escopo",
     "people_source_decided": "Contas da origem das pessoas revisadas",
     "email_settings_saved": "Envio de e-mail configurado",
     "email_settings_removed": "Envio de e-mail removido",
@@ -619,7 +628,11 @@
     "audit_responsibilities_selected": "Responsabilidades compartilhadas com a equipe de auditoria",
     "audit_responsibilities_removed": "Responsabilidades não mais compartilhadas com a equipe de auditoria",
     "audit_responsibilities_read": "Responsabilidades compartilhadas visualizadas",
-    "sign_in_providers_changed": "Provedores de acesso alterados"
+    "sign_in_providers_changed": "Provedores de acesso alterados",
+    "access_review_started": "Análise de acesso iniciada",
+    "access_review_signed_off": "Análise de acesso assinada",
+    "access_review_repeat_started": "Repetição da análise de acesso ativada",
+    "access_review_repeat_stopped": "Repetição da análise de acesso interrompida"
   },
   "evidenceClass": "Classe de evidências",
   "evidenceRequest": "Solicitação de evidência",
@@ -863,5 +876,6 @@
   "responsibilityTookOver": "{{responsibility}}: {{name}} assumiu no lugar de {{previous}}",
   "responsibilityNamed": "{{responsibility}}: {{name}} passou a ser titular",
   "responsibilityLeft": "{{responsibility}}: {{name}} deixou de ser titular",
-  "responsibilityNoHolder": "{{responsibility}}: sem titular"
+  "responsibilityNoHolder": "{{responsibility}}: sem titular",
+  "accessReview": "Análise de acesso"
 }

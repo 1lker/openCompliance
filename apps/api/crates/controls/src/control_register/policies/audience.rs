@@ -1353,6 +1353,18 @@ pub async fn create_person(
     .fetch_one(&mut *tx)
     .await
     .map_err(errors::database_input)?;
+    crate::program_activity::program_record(
+        &mut tx,
+        &member,
+        crate::program_activity::ProgramRecord {
+            kind: "people_person_added",
+            id: person_id,
+            name: &display_name,
+            previous: None,
+            current: None,
+        },
+    )
+    .await?;
 
     let person = load_person(&mut tx, &member.workspace_id, person_id).await?;
     let response_json = serde_json::to_value(SavedPersonResponse {
@@ -1963,6 +1975,20 @@ pub async fn mark_person_left(
     .await?;
 
     let person = load_person(&mut tx, &member.workspace_id, person_id).await?;
+    if active {
+        crate::program_activity::program_record(
+            &mut tx,
+            &member,
+            crate::program_activity::ProgramRecord {
+                kind: "people_person_left",
+                id: person_id,
+                name: &person.display_name,
+                previous: None,
+                current: None,
+            },
+        )
+        .await?;
+    }
     let response_json = serde_json::to_value(SavedLeaverResponse {
         person: person.clone(),
         closed_recipients_count,

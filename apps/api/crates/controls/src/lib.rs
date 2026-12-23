@@ -28,6 +28,7 @@ pub mod pdf_guard;
 pub mod pdf_process;
 pub mod people_register;
 pub mod people_source;
+mod program_activity;
 pub mod prowler_imports;
 pub mod register_import;
 pub mod restore_drills;

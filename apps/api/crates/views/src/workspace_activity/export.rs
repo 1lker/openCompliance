@@ -497,6 +497,9 @@ fn primary_record(event: &ActivityEvent) -> (&'static str, String, String) {
             event.statement_title.clone().unwrap_or_default(),
         );
     }
+    if let Some(id) = &event.access_review_id {
+        return ("access_review", id.clone(), format!("#{id}"));
+    }
     if let Some(id) = &event.scope_entry_id {
         return (
             "scope_entry",
@@ -680,6 +683,16 @@ fn event_summary(event: &ActivityEvent) -> String {
             change.starts_on,
             change.ends_on
         ));
+    }
+    if let Some(record) = &event.program_record {
+        parts.push(format!("Record: {}", record.display_name));
+        if record.previous_name.is_some() || record.current_name.is_some() {
+            parts.push(format!(
+                "{} -> {}",
+                record.previous_name.as_deref().unwrap_or("none"),
+                record.current_name.as_deref().unwrap_or("none")
+            ));
+        }
     }
     if let Some(change) = &event.person_change {
         for (field, previous, new) in change.corrections() {
@@ -962,6 +975,7 @@ mod tests {
             audit_engagement_title: None,
             audit_phase_change: None,
             person_change: None,
+            program_record: None,
             audit_feedback_item_title: None,
             reviewer: None,
             access_change_reason: None,
@@ -1029,6 +1043,7 @@ mod tests {
             risk_treatment_item_title: None,
             isms_objective_title: None,
             scope_entry_id: None,
+            access_review_id: None,
             scope_entry_name: None,
             previous_in_scope_from: None,
             in_scope_from: None,

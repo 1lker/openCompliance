@@ -8,7 +8,9 @@ import {
   formatRetentionDays,
   SYSTEM_RETENTION_ACTOR,
 } from "../evidence-retention/types";
+import { accessReviewsHref } from "../access-reviews/route";
 import { peopleHref } from "../people-register/route";
+import { workspaceHref } from "../routes/paths";
 import { isNonNegativeSafeInteger, isPositiveSafeInteger } from "../shared/decoders";
 import { stateValueText, type SettingState } from "../test-catalog/settings";
 import { TRUST_CENTER_ACTOR, trustCenterActor } from "../trust-center/privacyActor";
@@ -144,6 +146,19 @@ const labels = new Map<string, () => string>([
   ["passkey_removed", () => translate("events.passkey_removed")],
   ["people_source_changed", () => translate("events.people_source_changed")],
   ["people_person_corrected", () => translate("events.people_person_corrected")],
+  ["framework_activated", () => translate("events.framework_activated")],
+  ["framework_deactivated", () => translate("events.framework_deactivated")],
+  ["people_person_added", () => translate("events.people_person_added")],
+  ["people_person_left", () => translate("events.people_person_left")],
+  ["people_manager_changed", () => translate("events.people_manager_changed")],
+  ["access_review_started", () => translate("events.access_review_started")],
+  ["access_review_signed_off", () => translate("events.access_review_signed_off")],
+  ["access_review_repeat_started", () => translate("events.access_review_repeat_started")],
+  ["access_review_repeat_stopped", () => translate("events.access_review_repeat_stopped")],
+  ["scope_entry_added", () => translate("events.scope_entry_added")],
+  ["scope_entry_revised", () => translate("events.scope_entry_revised")],
+  ["scope_entry_retired", () => translate("events.scope_entry_retired")],
+  ["scope_entry_reentered", () => translate("events.scope_entry_reentered")],
   ["people_source_decided", () => translate("events.people_source_decided")],
   ["email_settings_saved", () => translate("events.email_settings_saved")],
   ["email_settings_removed", () => translate("events.email_settings_removed")],
@@ -765,8 +780,15 @@ export function responsibilitySummary(event: ActivityEvent): string | null {
     : translate("responsibilityNoHolder", { responsibility: change.name });
 }
 
-/** Each detail of a person somebody corrected, with the value before and after: `Email: old → new`. */
+/** What a program change replaced (`old → new`), or each detail somebody corrected on a person: `Email: old → new`. */
 export function personChangeLines(event: ActivityEvent): string[] {
+  const record = event.programRecord;
+  if (record) {
+    if (record.previousName === null && record.currentName === null) return [];
+    return [translate("settingChange", {
+      before: record.previousName ?? translate("personNoValue"), after: record.currentName ?? translate("personNoValue"),
+    })];
+  }
   const change = event.personChange;
   if (!change) return [];
   const fields = [
@@ -978,6 +1000,21 @@ export function namedTargets(event: ActivityEvent): NamedTarget[] {
       value: event.statementTitle,
       link: recordLinkFor("statement", event.applicabilityStatementId, event),
     });
+  }
+  if (event.accessReviewId !== null) {
+    named.push({
+      label: translate("accessReview"),
+      value: `#${event.accessReviewId}`,
+      link: { href: accessReviewsHref({ reviewId: event.accessReviewId }) },
+    });
+  }
+  if (event.programRecord) {
+    const { id, displayName: name } = event.programRecord;
+    if (event.kind.startsWith("framework_")) {
+      named.push({ label: translate("framework"), value: name, link: { href: workspaceHref("frameworks") } });
+    } else {
+      named.push({ label: translate("person"), value: name, link: { href: personHref(id, name) } });
+    }
   }
   if (event.personChange) {
     named.push({

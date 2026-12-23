@@ -605,6 +605,15 @@
     "passkey_removed": "Passkey entfernt",
     "people_source_changed": "Personenquelle geändert",
     "people_person_corrected": "Angaben einer Person korrigiert",
+    "framework_activated": "Framework aktiviert",
+    "framework_deactivated": "Framework deaktiviert",
+    "people_person_added": "Person hinzugefügt",
+    "people_person_left": "Person als ausgeschieden markiert",
+    "people_manager_changed": "Führungskraft geändert",
+    "scope_entry_added": "Geltungsbereichseintrag hinzugefügt",
+    "scope_entry_revised": "Geltungsbereichseintrag geändert",
+    "scope_entry_retired": "Geltungsbereichseintrag außer Betrieb genommen",
+    "scope_entry_reentered": "Geltungsbereichseintrag wieder im Geltungsbereich",
     "people_source_decided": "Konten in der Personenquelle geprüft",
     "email_settings_saved": "E-Mail-Versand eingerichtet",
     "email_settings_removed": "E-Mail-Versand entfernt",
@@ -618,7 +627,11 @@
     "audit_responsibilities_selected": "Verantwortlichkeiten mit dem Auditteam geteilt",
     "audit_responsibilities_removed": "Verantwortlichkeiten nicht mehr mit dem Auditteam geteilt",
     "audit_responsibilities_read": "Geteilte Verantwortlichkeiten angesehen",
-    "sign_in_providers_changed": "Anmeldeanbieter geändert"
+    "sign_in_providers_changed": "Anmeldeanbieter geändert",
+    "access_review_started": "Zugriffsüberprüfung gestartet",
+    "access_review_signed_off": "Zugriffsüberprüfung abgezeichnet",
+    "access_review_repeat_started": "Wiederholung der Zugriffsüberprüfung eingerichtet",
+    "access_review_repeat_stopped": "Wiederholung der Zugriffsüberprüfung beendet"
   },
   "evidenceClass": "Nachweisklasse",
   "evidenceRequest": "Nachweisanfrage",
@@ -855,5 +868,6 @@
   "responsibilityTookOver": "{{responsibility}}: {{name}} hat von {{previous}} übernommen",
   "responsibilityNamed": "{{responsibility}}: {{name}} ist jetzt verantwortlich",
   "responsibilityLeft": "{{responsibility}}: {{name}} ist nicht mehr verantwortlich",
-  "responsibilityNoHolder": "{{responsibility}}: niemand verantwortlich"
+  "responsibilityNoHolder": "{{responsibility}}: niemand verantwortlich",
+  "accessReview": "Zugriffsüberprüfung"
 }

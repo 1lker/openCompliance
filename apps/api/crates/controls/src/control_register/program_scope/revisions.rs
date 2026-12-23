@@ -198,6 +198,7 @@ pub async fn append(
         .execute(&mut *tx)
         .await
         .map_err(errors::database_input)?;
+        crate::program_activity::scope_entry(&mut tx, &member, "scope_entry_revised", id).await?;
         StatusCode::CREATED
     };
     let entry = register_entry(&mut tx, &member, id).await?;

@@ -1992,6 +1992,29 @@ async fn a_repeating_review_starts_again_with_the_same_systems_and_reviewers(
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["schedules"], json!([]));
     assert_eq!(look_twice_when_due().await.len(), 2);
+
+    // The trail tells the member's start from the schedule's, and says once that each happened.
+    let trail: Vec<(String, String)> = sqlx::query_as(
+        "SELECT event.kind, event.member_id FROM access_events event
+         JOIN access_reviews review
+           ON (review.workspace_id, review.id) = (event.workspace_id, event.access_review_id)
+         WHERE event.workspace_id = $1 AND review.schedule_id = $2::text::bigint ORDER BY event.id",
+    )
+    .bind(&fixture.workspace)
+    .bind(&id)
+    .fetch_all(&fixture.pool)
+    .await
+    .unwrap();
+    let expected = [
+        ("access_review_started", "priya"),
+        ("access_review_repeat_started", "priya"),
+        ("access_review_started", "system"),
+        ("access_review_repeat_stopped", "priya"),
+    ];
+    assert_eq!(
+        trail,
+        expected.map(|(kind, member)| (kind.to_owned(), member.to_owned()))
+    );
 }
 
 async fn connected_accounts_freeze_all_pages_and_retries_never_recollect() {
