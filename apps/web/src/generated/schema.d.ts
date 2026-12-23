@@ -17212,7 +17212,7 @@ export interface components {
             commentHeader: string | null;
             /** @description The header above the cell, so that a person sees which column was found. */
             header: string | null;
-            /** @description Whether the workbook hides the sheet. */
+            /** @description Whether the workbook hides the cell: its sheet, row or column. */
             hidden: boolean;
             /** @enum {string} */
             kind: "cell";

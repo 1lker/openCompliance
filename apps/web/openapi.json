@@ -108739,7 +108739,7 @@
               },
               "hidden": {
                 "type": "boolean",
-                "description": "Whether the workbook hides the sheet."
+                "description": "Whether the workbook hides the cell: its sheet, row or column."
               },
               "kind": {
                 "type": "string",
