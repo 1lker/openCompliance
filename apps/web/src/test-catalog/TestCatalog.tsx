@@ -1,3 +1,4 @@
+import { personOption } from "../ui/people/personOption";
 import { CodeTags, PersonCell } from "../ui/layout/RowFacts";
 import { SortMenu } from "../ui/SortMenu";
 import { visibleProperties } from "../ui/listDisplay";
@@ -343,7 +344,7 @@ function CatalogList({
       if (entry.owner) byId.set(entry.owner.person.id, personName(entry.owner.person));
     }
     const list = [...byId.entries()]
-      .map(([value, label]) => ({ value, label }))
+      .map(([value, label]) => personOption(value, label))
       .sort((left, right) => left.label.localeCompare(right.label));
     if (filters.owner && !byId.has(filters.owner)) {
       list.unshift({ value: filters.owner, label: filters.owner === access.memberId ? t("tests.yourTests") : t("tests.selectedOwner") });

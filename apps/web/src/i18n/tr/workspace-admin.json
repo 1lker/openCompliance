@@ -1863,6 +1863,7 @@
     "accessReviewReady": "Onaya hazır",
     "accessReviewNoSigner": "Onay için başka bir yönetici gerekiyor",
     "vendorRelationshipToEnd": "İlişki sonlandırılacak",
+    "accessReviewSoleDecider": "Bir hesaba başka birinin karar vermesi gerekiyor",
     "overdueAcknowledgements": "{{value}} gecikmiş teyit",
     "auditRequestsUnassigned_one": "{{value}} istek atanmayı bekliyor",
     "auditRequestsUnassigned_other": "{{value}} istek atanmayı bekliyor",

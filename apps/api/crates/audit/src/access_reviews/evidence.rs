@@ -11,10 +11,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use utoipa::ToSchema;
 
-use super::{
-    AccessDecision, AccessReview, AccessReviewAccount, AccessReviewDetail, bound_to_session,
-    read_detail,
-};
+use super::{AccessDecision, AccessReview, AccessReviewDetail, bound_to_session, read_detail};
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
@@ -179,8 +176,24 @@ fn day(value: Option<NaiveDate>) -> String {
     value.map_or_else(String::new, |value| value.to_string())
 }
 
+fn yes_or_no(value: bool) -> String {
+    if value { "yes" } else { "no" }.to_owned()
+}
+
 /// The signed-off review as CSV: one line for each account, each naming the review it belongs to.
-fn render(review: &AccessReview, accounts: &[AccessReviewAccount]) -> Result<Vec<u8>, AppError> {
+fn render(detail: &AccessReviewDetail) -> Result<Vec<u8>, AppError> {
+    let AccessReviewDetail {
+        review, accounts, ..
+    } = detail;
+    let former_managers = detail
+        .former_managers
+        .iter()
+        .map(|former| {
+            let day = former.ended_at.date_naive();
+            format!("{} ({day})", former.person.display_name)
+        })
+        .collect::<Vec<_>>()
+        .join("; ");
     let unavailable = || AppError::internal(ErrorCode::ExportUnavailable);
     let mut writer = csv::WriterBuilder::new()
         .terminator(csv::Terminator::CRLF)
@@ -212,6 +225,9 @@ fn render(review: &AccessReview, accounts: &[AccessReviewAccount]) -> Result<Vec
             "due_on",
             "signed_off_by",
             "signed_off_at",
+            "signer_took_part",
+            "decided_by_signer",
+            "uninvolved_managers_who_lost_the_role_during_the_review",
         ])
         .map_err(|_| unavailable())?;
     for account in accounts {
@@ -269,6 +285,12 @@ fn render(review: &AccessReview, accounts: &[AccessReviewAccount]) -> Result<Vec
                 day(Some(review.due_on)),
                 person(review.signed_off_by.as_ref()),
                 instant(review.signed_off_at),
+                yes_or_no(review.signer_took_part),
+                yes_or_no(
+                    account.decided_by.as_ref().map(|decided| &decided.id)
+                        == review.signed_off_by.as_ref().map(|signer| &signer.id),
+                ),
+                csv_safe_cell(&former_managers),
             ])
             .map_err(|_| unavailable())?;
     }
@@ -329,7 +351,7 @@ pub async fn add(
     require_not_retired(&mut tx, &member, control).await?;
 
     let store = documents::storage(&state)?;
-    let bytes = render(&detail.review, &detail.accounts)?;
+    let bytes = render(&detail)?;
     let digest = sha256(&bytes);
     let mut wrote = false;
     let result = async {

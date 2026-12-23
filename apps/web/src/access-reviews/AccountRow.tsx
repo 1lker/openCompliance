@@ -117,7 +117,7 @@ export function AccountRow({ account, detail, gaps, end, likelyKept, selection, 
           <DecisionFlags reasons={risk.isHighAccess && risk.flags.length > 0 ? [t("highAccess")] : []} />
           {account.mfa === false ? <DecisionFlags reasons={[t("noMfa")]} /> : <DecisionLines lines={[mfa]} />}
           {risk.isIdle ? <DecisionFlags reasons={risk.flags.slice(-1)} /> : <DecisionLines lines={[unknown("activity") ?? lastUse]} />}
-          <DecisionLines lines={[unknown("role"), account.own && t(account.serviceAccount ? "ownService" : "own")]} />
+          <DecisionLines lines={[account.decidedBy && t("secondDecision", { person: personFact(account.decidedBy) }), unknown("role"), account.own && t(account.serviceAccount ? "ownService" : "own")]} />
         </>
       ) : (
         <>
