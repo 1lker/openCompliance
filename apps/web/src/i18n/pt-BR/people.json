@@ -34,6 +34,7 @@
     "couldNotLoadDevices": "Não foi possível carregar os dispositivos.",
     "clearFilters": "Limpar filtros",
     "noDevicesMatchTheFilters": "Nenhum dispositivo corresponde aos filtros.",
+    "emptyTitle": "Nenhum dispositivo ainda",
     "connectDevices": "Conecte Fleet, Intune, Jamf Pro, Kandji ou JumpCloud em <connection>Conectores</connection> para ver os dispositivos de cada pessoa e a criptografia de disco informada pelo gerenciador.",
     "devices": "Dispositivos",
     "devicePages": "Páginas de dispositivos",
@@ -215,6 +216,7 @@
     "loading": "Carregando novas contratações",
     "couldNotLoad": "Não foi possível carregar as novas contratações.",
     "noMatch": "Nenhuma nova contratação corresponde aos filtros.",
+    "emptyTitle": "Nenhum recém-contratado ainda",
     "empty": "Quando alguém entra na sua fonte de pessoas, aparece aqui com a lista de integração. Quem já trabalhava aqui não é listado.",
     "pages": "Páginas de novas contratações",
     "loadingOne": "Carregando nova contratação",
@@ -727,6 +729,7 @@
     "loadingTrainings": "Carregando treinamentos",
     "couldNotLoadTrainings": "Não foi possível carregar treinamentos.",
     "newTraining": "Novo treinamento",
+    "emptyTitle": "Nenhum treinamento ainda",
     "emptyTrainings": "Adicione um treinamento como link, vídeo ou arquivo e atribua a todos ou a grupos. Cada pessoa o conclui em Meu trabalho.",
     "couldNotRefreshTrainings": "Não foi possível atualizar os treinamentos.",
     "trainings": "Treinamentos"

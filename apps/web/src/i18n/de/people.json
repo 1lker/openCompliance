@@ -33,6 +33,7 @@
     "couldNotLoadDevices": "Geräte konnten nicht geladen werden.",
     "clearFilters": "Filter zurücksetzen",
     "noDevicesMatchTheFilters": "Keine Geräte entsprechen den Filtern.",
+    "emptyTitle": "Noch keine Geräte",
     "connectDevices": "Verbinden Sie Fleet, Intune, Jamf Pro, Kandji oder JumpCloud unter <connection>Konnektoren</connection>. Hier sehen Sie dann die Geräte jeder Person und die von der Geräteverwaltung gemeldete Laufwerksverschlüsselung.",
     "devices": "Geräte",
     "devicePages": "Geräteseiten",
@@ -209,6 +210,7 @@
     "loading": "Neueinstellungen werden geladen",
     "couldNotLoad": "Neueinstellungen konnten nicht geladen werden.",
     "noMatch": "Keine Neueinstellung entspricht den Filtern.",
+    "emptyTitle": "Noch keine Neuzugänge",
     "empty": "Kommt jemand in Ihrer Personenquelle hinzu, erscheint die Person hier mit ihrer Onboarding-Checkliste. Wer bereits hier gearbeitet hat, wird nicht aufgeführt.",
     "pages": "Seiten der Neueinstellungen",
     "loadingOne": "Neueinstellung wird geladen",
@@ -710,6 +712,7 @@
     "loadingTrainings": "Schulungen werden geladen",
     "couldNotLoadTrainings": "Schulungen konnten nicht geladen werden.",
     "newTraining": "Neue Schulung",
+    "emptyTitle": "Noch keine Schulungen",
     "emptyTrainings": "Fügen Sie eine Schulung als Link, Video oder Datei hinzu und weisen Sie sie allen oder einzelnen Gruppen zu. Jede Person absolviert die Schulung unter „Meine Aufgaben“.",
     "couldNotRefreshTrainings": "Schulungen konnten nicht aktualisiert werden.",
     "trainings": "Schulungen"

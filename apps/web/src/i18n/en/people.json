@@ -33,6 +33,7 @@
     "couldNotLoadDevices": "Could not load devices.",
     "clearFilters": "Clear filters",
     "noDevicesMatchTheFilters": "No devices match the filters.",
+    "emptyTitle": "No devices yet",
     "connectDevices": "Connect Fleet, Intune, Jamf Pro, Kandji or JumpCloud on <connection>Connectors</connection>, and each person's devices appear here with the disk encryption their device manager reports.",
     "devices": "Devices",
     "devicePages": "Device pages",
@@ -209,6 +210,7 @@
     "loading": "Loading new hires",
     "couldNotLoad": "Could not load new hires.",
     "noMatch": "No new hires match the filters.",
+    "emptyTitle": "No new hires yet",
     "empty": "When someone joins your source of people, they appear here with their onboarding checklist. People who already worked here are not listed.",
     "pages": "New hire pages",
     "loadingOne": "Loading new hire",
@@ -710,6 +712,7 @@
     "loadingTrainings": "Loading trainings",
     "couldNotLoadTrainings": "Could not load trainings.",
     "newTraining": "New training",
+    "emptyTitle": "No trainings yet",
     "emptyTrainings": "Choose a built-in training or add text, a link, a video or a file, then assign it to people, groups or everyone to complete in My work.",
     "couldNotRefreshTrainings": "Could not refresh trainings.",
     "trainings": "Trainings"
