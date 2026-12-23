@@ -52,6 +52,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Well-known public mail services such as gmail.com can no longer be added to **Approve on arrival** in the Trust
   Center. One saved before keeps working, and the page marks it.
 - Choosing another file changes a title that came from the first one, and recovery codes no longer break inside a code.
+- An encrypted PDF, such as a report its auditor locked against changes, can be shared on request in the Trust Center.
+  It cannot carry the line that names its requester, so the app asks before it shares the file as uploaded. The
+  document and its access requests say so. Upgrade applies migration `0609_trust_document_unstamped`.
 - Members who manage the program are told when a visitor asks for documents of the Trust Center, and a tester is told
   when a finding is assigned to them. The notice about a visitor repeats nothing the visitor wrote, and requests that
   follow it within an hour arrive together.

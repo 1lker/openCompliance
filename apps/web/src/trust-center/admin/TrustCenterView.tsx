@@ -244,6 +244,8 @@ export default function TrustCenterView({
   const [editDocTask, setEditDocTask] = useState<EditDocumentTask>();
   const [editDocError, setEditDocError] = useState("");
   const [task, setTask] = useState<ConfirmTask>();
+  /** Open while the operator decides whether an encrypted PDF is shared on request as uploaded. */
+  const [unstampedQuestion, setUnstampedQuestion] = useState<{ answer: (share: boolean) => void }>();
   const [focusTarget, setFocusTarget] = useState<FocusTarget>();
   const [accessTask, setAccessTask] = useState<AccessTask>();
   const [declineReason, setDeclineReason] = useState("");
@@ -293,9 +295,23 @@ export default function TrustCenterView({
     onNavigateSearch(trustCenterSearch({ ...route, status, q }), { replace: true, settled: true });
   }
 
+  /**
+   * Saves a publication. An encrypted PDF cannot carry the line that names its requester, so when the server refuses
+   * one for that, the operator is asked whether to share it as uploaded, and it is saved again only on a yes.
+   */
+  async function savePublication(
+    save: (consent: { allowUnstamped?: true }) => Promise<TrustCenterDocument | TrustCenterFailure>,
+  ): Promise<TrustCenterDocument | TrustCenterFailure> {
+    const result = await save({});
+    if (!isTrustCenterFailure(result) || !result.encrypted) return result;
+    const share = await new Promise<boolean>((answer) => setUnstampedQuestion({ answer }));
+    setUnstampedQuestion(undefined);
+    return share ? save({ allowUnstamped: true }) : result;
+  }
+
   async function handlePublish(input: PublishDocumentInput) {
     setPublishError("");
-    const result = await vm.publish(input);
+    const result = await savePublication((consent) => vm.publish({ ...input, ...consent }));
     if (isTrustCenterFailure(result)) {
       if (result.message) setPublishError(result.message);
       return;
@@ -332,14 +348,15 @@ export default function TrustCenterView({
     input: EditPublishedDocumentInput,
   ): Promise<TrustCenterDocument | undefined> {
     setEditDocError("");
-    const result = await vm.updateDocument({
+    const result = await savePublication((consent) => vm.updateDocument({
       id: doc.id,
       expectedUpdatedAt: doc.updatedAt ?? doc.publishedAt,
       publicTitle: input.publicTitle,
       publicSummary: input.publicSummary,
       access: input.access,
       confirmNonPublicDisclosure: input.confirmNonPublicDisclosure,
-    });
+      ...consent,
+    }));
     if (isTrustCenterFailure(result)) {
       if (result.saved) return result.saved;
       if (result.changed) {
@@ -369,12 +386,13 @@ export default function TrustCenterView({
     input: { version: number; confirmNonPublicDisclosure?: boolean },
   ) {
     setEditDocError("");
-    const result = await vm.updateDocument({
+    const result = await savePublication((consent) => vm.updateDocument({
       id: doc.id,
       expectedUpdatedAt: doc.updatedAt ?? doc.publishedAt,
       version: input.version,
       confirmNonPublicDisclosure: input.confirmNonPublicDisclosure,
-    });
+      ...consent,
+    }));
     if (isTrustCenterFailure(result)) {
       if (result.changed) {
         setEditDocTask(undefined);
@@ -1061,6 +1079,21 @@ export default function TrustCenterView({
                   }
                 }}
                 onSubmit={handleSaveFrameworks}
+              />
+            )}
+          </OverlayPresence>
+
+          <OverlayPresence value={unstampedQuestion ?? null}>
+            {(question) => (
+              <ConfirmDialog
+                cancelLabel={tc("cancel")}
+                isOpen
+                onClose={() => question.answer(false)}
+                title={tc("publish.unstamped.confirm")}
+                description={tc("publish.unstamped.description")}
+                actionLabel={tc("publish.unstamped.action")}
+                actionVariant="primary"
+                onConfirm={() => question.answer(true)}
               />
             )}
           </OverlayPresence>

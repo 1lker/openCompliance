@@ -86,6 +86,8 @@ export interface PublishDocumentInput {
   publicTitle?: string;
   publicSummary?: string | null;
   confirmNonPublicDisclosure?: boolean;
+  /** Accepts that an encrypted PDF shared on request is sent as uploaded, without the line that names its requester. */
+  allowUnstamped?: true;
   access?: TrustCenterDocumentAccess;
 }
 
@@ -96,6 +98,8 @@ export interface UpdatePublishedDocumentInput {
   publicTitle?: string;
   publicSummary?: string | null;
   confirmNonPublicDisclosure?: boolean;
+  /** Accepts that an encrypted PDF shared on request is sent as uploaded, without the line that names its requester. */
+  allowUnstamped?: true;
   access?: TrustCenterDocumentAccess;
   /** When the publication last changed as the operator read it; the server refuses the update if it changed since. */
   expectedUpdatedAt: string;

@@ -90,6 +90,9 @@ pub struct AccessRequestDocument {
     document_version: Option<i32>,
     /// Whether the publication is still on the Trust Center.
     published: bool,
+    /// Whether the grant's downloads do not name the requester, because the PDF is encrypted and is
+    /// sent as stored; before a decision, whether they would not.
+    unstamped: bool,
     download_count: i64,
     #[schema(required = true)]
     last_downloaded_at: Option<DateTime<Utc>>,
@@ -355,6 +358,9 @@ fn request_select_sql() -> String {
                                'title', t.public_title,
                                'documentVersion', rd.document_version,
                                'published', t.withdrawn_at IS NULL,
+                               'unstamped', CASE WHEN rd.document_version IS NULL
+                                   THEN t.unstamped_confirmed_by_member_id IS NOT NULL
+                                   ELSE rd.unstamped END,
                                'downloadCount', coalesce(dl.download_count, 0),
                                'lastDownloadedAt', dl.last_downloaded_at
                            ) ORDER BY lower(t.public_title), t.id)
@@ -566,7 +572,8 @@ pub async fn approve(
         "UPDATE trust_center_access_request_documents rd
          SET document_id = t.document_id,
              document_version = t.document_version,
-             content_digest = t.content_digest
+             content_digest = t.content_digest,
+             unstamped = t.unstamped_confirmed_by_member_id IS NOT NULL
          FROM trust_center_documents t
          WHERE (t.workspace_id, t.id) = (rd.workspace_id, rd.trust_center_document_id)
            AND rd.workspace_id = $1 AND rd.request_id = $2
@@ -1046,7 +1053,8 @@ async fn approve_by_domain(
         "UPDATE trust_center_access_request_documents rd
          SET document_id = t.document_id,
              document_version = t.document_version,
-             content_digest = t.content_digest
+             content_digest = t.content_digest,
+             unstamped = t.unstamped_confirmed_by_member_id IS NOT NULL
          FROM trust_center_documents t
          WHERE (t.workspace_id, t.id) = (rd.workspace_id, rd.trust_center_document_id)
            AND rd.workspace_id = $1 AND rd.request_id = $2
@@ -1121,7 +1129,8 @@ async fn return_to_pending(
     if reset.rows_affected() == 1 {
         sqlx::query(
             "UPDATE trust_center_access_request_documents
-             SET document_id = NULL, document_version = NULL, content_digest = NULL
+             SET document_id = NULL, document_version = NULL, content_digest = NULL,
+                 unstamped = false
              WHERE workspace_id = $1 AND request_id = $2",
         )
         .bind(slug)
@@ -1453,7 +1462,7 @@ pub async fn accept_terms(
         ("id" = String, Path, description = "Trust Center publication ID")
     ),
     responses(
-        (status = 200, description = "The version pinned at approval, verified against its digest; the download is recorded. A PDF carries a line naming the requester, the day and the Trust Center on every page, appended after the stored file. A HEAD request answers as a GET would and is not recorded", content_type = "application/octet-stream", body = Vec<u8>),
+        (status = 200, description = "The version pinned at approval, verified against its digest; the download is recorded. A PDF carries a line naming the requester, the day and the Trust Center on every page, appended after the stored file, unless it is encrypted and an operator accepted that it goes out as stored. A HEAD request answers as a GET would and is not recorded", content_type = "application/octet-stream", body = Vec<u8>),
         (status = 403, description = "The confidentiality terms must be accepted first", body = crate::ApiError),
         (status = 404, description = "Unknown link, or the document is not part of this grant or was withdrawn", body = crate::ApiError),
         (status = 410, description = "The link was revoked or its access has ended", body = crate::ApiError),
@@ -1479,8 +1488,14 @@ pub async fn download(
     if !terms_accepted(&grant) {
         return Err(AppError::forbidden(ErrorCode::NdaAcceptanceRequired));
     }
-    let (version, digest, content_type, file_name): (i32, String, String, String) = sqlx::query_as(
-        "SELECT rd.document_version, rd.content_digest, v.content_type, v.file_name
+    let (version, digest, content_type, file_name, unstamped): (
+        i32,
+        String,
+        String,
+        String,
+        bool,
+    ) = sqlx::query_as(
+        "SELECT rd.document_version, rd.content_digest, v.content_type, v.file_name, rd.unstamped
              FROM trust_center_access_request_documents rd
              JOIN trust_center_documents t
                ON (t.workspace_id, t.id) = (rd.workspace_id, rd.trust_center_document_id)
@@ -1500,7 +1515,11 @@ pub async fn download(
     .ok_or_else(not_found)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
 
-    let slot = watermark::reserve(&content_type).await;
+    // An operator accepted that this encrypted file goes out without the line, so it is sent as stored.
+    let slot = match unstamped {
+        true => None,
+        false => Some(watermark::reserve(&content_type).await),
+    };
     let store = evidence_documents::storage(&state)?;
     let bytes = store.read(&digest).await.map_err(|_| {
         tracing::error!("Granted Trust Center document bytes are missing or changed");
@@ -1508,23 +1527,26 @@ pub async fn download(
     })?;
     // A HEAD request is stamped too, so that it answers as a GET would; it sends no file, so it
     // is not a download.
-    let bytes = slot
-        .served(
-            bytes,
-            watermark::line(&grant.requester_email, &grant.title, Utc::now()),
-        )
-        .await
-        .map_err(|reason| {
-            tracing::warn!(
-                reason = reason.code().as_str(),
-                "A granted Trust Center PDF could not be watermarked and was not served"
-            );
-            if reason == watermark::Unstampable::InsufficientMemory {
-                AppError::service_unavailable(reason.code())
-            } else {
-                AppError::internal(reason.code())
-            }
-        })?;
+    let bytes = match slot {
+        None => bytes,
+        Some(slot) => slot
+            .served(
+                bytes,
+                watermark::line(&grant.requester_email, &grant.title, Utc::now()),
+            )
+            .await
+            .map_err(|reason| {
+                tracing::warn!(
+                    reason = reason.code().as_str(),
+                    "A granted Trust Center PDF could not be watermarked and was not served"
+                );
+                if reason == watermark::Unstampable::InsufficientMemory {
+                    AppError::service_unavailable(reason.code())
+                } else {
+                    AppError::internal(reason.code())
+                }
+            })?,
+    };
     if method != Method::HEAD {
         record_download(&state, &slug, &id, version, Some(&grant.id)).await;
     }

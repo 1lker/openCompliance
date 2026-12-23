@@ -23,9 +23,11 @@ function onlyWithdrawn(request: TrustCenterAccessRequest): boolean {
 function RequestDetails({ request }: { request: TrustCenterAccessRequest }) {
   const { t } = useTranslation("trust-center");
   const titles = request.documents.map((doc) => doc.title).join(", ");
+  const unstamped = request.documents.filter((doc) => doc.unstamped).map((doc) => doc.title).join(", ");
   return (
     <>
       <Text color="secondary">{t("requests.titles", { titles })}</Text>
+      {unstamped && <Text color="secondary">{t("requests.unstamped", { titles: unstamped })}</Text>}
       {onlyWithdrawn(request) && <Text>{t("requests.withdrawn")}</Text>}
       {request.purpose && <WrittenText color="secondary">{request.purpose}</WrittenText>}
       {(request.status === "approved" || request.status === "expired" || request.status === "revoked") && (

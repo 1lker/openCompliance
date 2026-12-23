@@ -71,6 +71,7 @@ function isAccessRequest(value: unknown): value is TrustCenterAccessRequest {
       && typeof doc.id === "string"
       && typeof doc.title === "string"
       && typeof doc.published === "boolean"
+      && (doc.unstamped === undefined || typeof doc.unstamped === "boolean")
       && isNonNegativeSafeInteger(doc.downloadCount));
 }
 
@@ -333,6 +334,7 @@ export async function publishTrustCenterDocument(
     ...(input.publicTitle !== undefined ? { publicTitle: input.publicTitle } : {}),
     ...(input.publicSummary !== undefined ? { publicSummary: input.publicSummary } : {}),
     ...(input.confirmNonPublicDisclosure ? { confirmNonPublicDisclosure: true } : {}),
+    ...(input.allowUnstamped ? { allowUnstamped: true } : {}),
     ...(input.access && input.access !== "public" ? { access: input.access } : {}),
   };
   const payload = await requestJson(`${TRUST_CENTER_PATH}/documents`, access, {
@@ -358,6 +360,7 @@ export async function updateTrustCenterDocument(
     ...(input.publicTitle !== undefined ? { publicTitle: input.publicTitle } : {}),
     ...(input.publicSummary !== undefined ? { publicSummary: input.publicSummary } : {}),
     ...(input.confirmNonPublicDisclosure ? { confirmNonPublicDisclosure: true } : {}),
+    ...(input.allowUnstamped ? { allowUnstamped: true } : {}),
     ...(input.access !== undefined ? { access: input.access } : {}),
     expectedUpdatedAt: input.expectedUpdatedAt,
   };

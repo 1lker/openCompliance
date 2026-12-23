@@ -35,6 +35,8 @@ export type TrustCenterStatus = "loading" | "ready" | "error" | "unavailable";
 export interface TrustCenterFailure {
   message: string;
   changed?: true;
+  /** The PDF is encrypted, so it is shared on request only as uploaded, once the operator accepts that. */
+  encrypted?: true;
   /** The publication as it is saved now, when it changed since the operator read it and is still published. */
   saved?: TrustCenterDocument;
   /** The Trust Center as it is saved now, when its settings changed since the operator read them. */
@@ -82,16 +84,16 @@ function withDocuments(current: TrustCenterOverview, documents: TrustCenterDocum
 
 /**
  * Why a PDF cannot be shared on request: each download carries a line naming its requester, and
- * the server refuses a PDF that line cannot be added to.
+ * the server refuses a PDF that line cannot be added to. An encrypted one may still go out as uploaded.
  */
-function unstampableMessage(code: string | undefined): string | undefined {
+function unstampableFailure(code: string | undefined): TrustCenterFailure | undefined {
   switch (code) {
     case "pdf_encrypted":
-      return translate("failure.encrypted");
+      return { message: translate("failure.encrypted"), encrypted: true };
     case "pdf_unreadable":
-      return translate("failure.unreadable");
+      return { message: translate("failure.unreadable") };
     case "pdf_too_large":
-      return translate("failure.large");
+      return { message: translate("failure.large") };
     default:
       return undefined;
   }
@@ -105,10 +107,8 @@ function publishFailureMessage(error: unknown): TrustCenterFailure {
     if (error.code === "pdf_insufficient_memory") {
       return { message: i18n.t("trustCenter.publishMemory") };
     }
-    const unstampable = unstampableMessage(error.code);
-    if (unstampable) {
-      return { message: unstampable };
-    }
+    const unstampable = unstampableFailure(error.code);
+    if (unstampable) return unstampable;
     if (error.code === "disclosure_confirmation_required") {
       return { message: translate("failure.disclosure") };
     }
@@ -137,10 +137,8 @@ function withdrawFailureMessage(error: unknown): TrustCenterFailure {
 
 function updateDocumentFailureMessage(error: unknown): TrustCenterFailure {
   if (error instanceof ApiError) {
-    const unstampable = unstampableMessage(error.code);
-    if (unstampable) {
-      return { message: unstampable };
-    }
+    const unstampable = unstampableFailure(error.code);
+    if (unstampable) return unstampable;
     if (error.code === "disclosure_confirmation_required") {
       return { message: translate("failure.newDisclosure") };
     }
