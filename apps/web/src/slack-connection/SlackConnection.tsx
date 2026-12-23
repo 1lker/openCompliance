@@ -41,7 +41,7 @@ import {
   type SlackSchedule,
   type SlackTestResult,
 } from "./transport";
-import type { ConnectorTestRow } from "../connectors/ConnectorTestsTable";
+import type { ConnectorTestRow } from "../connectors/connectorTestRow";
 
 const TEST_NAMES: Record<string, string> = {
   get "slack.admins-2fa-or-sso"() { return connectorText("providers.slack.ownersAndAdminsUseTwoFactorAuthentication"); },

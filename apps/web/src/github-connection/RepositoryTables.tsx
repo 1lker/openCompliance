@@ -6,7 +6,6 @@ import { Text } from "@astryxdesign/core/Text";
 import { HealthText } from "../connectors/ConnectorTable";
 import type { ConnectorHealth } from "../connectors/transport";
 import { personInSentence } from "../program-scope/ScopeRecords";
-import { useIsCompact } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { Actions, InlineRow, MachineText, RegisterTable, TightStack } from "../ui/layout";
 import { ConnectorHealthText, type ConnectionHealthState } from "../ui/status/ConnectorHealthText";
@@ -60,34 +59,19 @@ function CoverageCell({ repository }: { repository: Repository }) {
     : <Text type="supporting">{t("providers.github.notSelected")}</Text>;
 }
 
-function WindowCell({ repository }: { repository: Repository }) {
+/** The last window and the checkpoint, under the repository they belong to. */
+function WindowSummary({ repository }: { repository: Repository }) {
   const { t } = useTranslation("evidence-connectors");
   const { lastWindow, checkpoint } = repository;
-  if (!lastWindow) return <Text type="supporting">{t("providers.github.noWindowRecorded")}</Text>;
   return (
     <TightStack>
-      <Text>
-        <DateText value={lastWindow.from} withTime /> {t("providers.github.toDate")} <DateText value={lastWindow.until} withTime />
-      </Text>
-      <Text type="supporting">{t("providers.common.recorded")} <DateText value={lastWindow.recordedAt} withTime /></Text>
-      {!lastWindow.complete && <Text type="supporting">{collectionFailureMessage(lastWindow.reason ?? "")}</Text>}
-      {checkpoint && <Text type="supporting">{t("providers.github.checkpoint")} <DateText value={checkpoint} withTime /></Text>}
-    </TightStack>
-  );
-}
-
-/** Concise window and checkpoint summary for the medium (640–1023 px) table layout. */
-function CompactWindowSummary({ repository }: { repository: Repository }) {
-  const { t } = useTranslation("evidence-connectors");
-  const { lastWindow, checkpoint } = repository;
-  if (!lastWindow && !checkpoint) return null;
-  return (
-    <TightStack>
+      {!lastWindow && <Text type="supporting">{t("providers.github.noWindowRecorded")}</Text>}
       {lastWindow && (
         <Text type="supporting">
           {t("providers.github.window")} <DateText value={lastWindow.from} withTime /> {t("providers.github.toDate")} <DateText value={lastWindow.until} withTime />
         </Text>
       )}
+      {lastWindow && <Text type="supporting">{t("providers.common.recorded")} <DateText value={lastWindow.recordedAt} withTime /></Text>}
       {lastWindow && !lastWindow.complete && (
         <Text type="supporting">{collectionFailureMessage(lastWindow.reason ?? "")}</Text>
       )}
@@ -139,7 +123,6 @@ export function RepositoryTable({ repositories, onDecide }: {
   onDecide: (repository: Repository) => void;
 }) {
   const { t } = useTranslation("evidence-connectors");
-  const isCompact = useIsCompact();
   const narrowColumns: TableColumn<Repository>[] = [{
     key: "repository",
     header: t("providers.common.repository"),
@@ -163,54 +146,39 @@ export function RepositoryTable({ repositories, onDecide }: {
       </TightStack>
     ),
   }];
-  const columns: TableColumn<Repository>[] = isCompact
-    ? [
-      {
-        key: "repository",
-        header: t("providers.common.repository"),
-        width: proportional(1.55),
-        renderCell: (repository) => (
-          <TightStack>
-            <RepositoryName repository={repository} />
-            <DecisionCell repository={repository} />
-            <CompactWindowSummary repository={repository} />
-          </TightStack>
-        ),
-      },
-      {
-        key: "coverage",
-        header: t("providers.common.coverage"),
-        width: proportional(0.75),
-        renderCell: (repository) => <CoverageCell repository={repository} />,
-      },
-      {
-        key: "health",
-        header: t("providers.github.health"),
-        width: proportional(1.05),
-        renderCell: (repository) => <HealthCell repository={repository} />,
-      },
-      {
-        key: "actions",
-        header: t("providers.common.actions"),
-        width: proportional(1.0),
-        align: "end",
-        renderCell: (repository) => <DecideButton repository={repository} onDecide={onDecide} />,
-      },
-    ]
-    : [
-      { key: "repository", header: t("providers.common.repository"), width: proportional(1.3),
-        renderCell: (repository) => <RepositoryName repository={repository} /> },
-      { key: "decision", header: t("providers.common.decision"), width: proportional(1.3),
-        renderCell: (repository) => <DecisionCell repository={repository} /> },
-      { key: "coverage", header: t("providers.common.coverage"), width: proportional(0.9),
-        renderCell: (repository) => <CoverageCell repository={repository} /> },
-      { key: "window", header: t("providers.github.lastWindow"), width: proportional(1.4),
-        renderCell: (repository) => <WindowCell repository={repository} /> },
-      { key: "health", header: t("providers.github.health"), width: proportional(1),
-        renderCell: (repository) => <HealthCell repository={repository} /> },
-      { key: "actions", header: t("providers.common.actions"), width: proportional(0.9), align: "end",
-        renderCell: (repository) => <DecideButton repository={repository} onDecide={onDecide} /> },
-    ];
+  const columns: TableColumn<Repository>[] = [
+    {
+      key: "repository",
+      header: t("providers.common.repository"),
+      width: proportional(1.5),
+      renderCell: (repository) => (
+        <TightStack>
+          <RepositoryName repository={repository} />
+          <DecisionCell repository={repository} />
+          <WindowSummary repository={repository} />
+        </TightStack>
+      ),
+    },
+    {
+      key: "coverage",
+      header: t("providers.common.coverage"),
+      width: proportional(1.1),
+      renderCell: (repository) => <CoverageCell repository={repository} />,
+    },
+    {
+      key: "health",
+      header: t("providers.github.health"),
+      width: proportional(0.95),
+      renderCell: (repository) => <HealthCell repository={repository} />,
+    },
+    {
+      key: "actions",
+      header: t("providers.common.actions"),
+      width: proportional(1),
+      align: "end",
+      renderCell: (repository) => <DecideButton repository={repository} onDecide={onDecide} />,
+    },
+  ];
   return (
     <RegisterTable
       kind="records"

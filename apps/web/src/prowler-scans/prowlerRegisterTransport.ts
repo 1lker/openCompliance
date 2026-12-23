@@ -4,7 +4,7 @@ import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import type { components, paths } from "../generated/schema";
 import { sameMemberScope, sessionScopeKey } from "../shared/access";
-import { ApiError } from "../shared/apiError";
+import { ApiError, isServerBusyError } from "../shared/apiError";
 import { isNonNegativeSafeInteger, isRecord } from "../shared/decoders";
 import { CUSTOM_RULE_ID_MAX, EVIDENCE_OBJECT_MAX_BYTES, ID_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -529,6 +529,6 @@ export function prowlerRegisterErrorMessage(failure: unknown, fallback: string):
   if (failure.status === 409) return translate("prowler.errors.conflict");
   if (failure.status === 413) return translate("prowler.errors.fileSize");
   if (failure.status === 415) return translate("prowler.errors.fileType");
-  if (failure.status === 503) return translate("prowler.errors.noStorage");
+  if (failure.status === 503 && !isServerBusyError(failure)) return translate("prowler.errors.noStorage");
   return fallback;
 }

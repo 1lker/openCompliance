@@ -5,7 +5,7 @@
 
 use axum::{
     Json,
-    http::{HeaderName, HeaderValue, StatusCode},
+    http::{HeaderName, HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
 };
 use serde::Serialize;
@@ -140,9 +140,10 @@ impl AppError {
     /// `23502` (`not_null_violation`) is excluded: required request fields are rejected while JSON
     /// is decoded, so a `23502` indicates a server query, binding, or migration defect rather than
     /// client input. It falls through to `500` with `fallback` and logs via `tracing::error!`, as
-    /// does any other database error.
+    /// does any other database error. No free connection in the pool is `503` with
+    /// [`ErrorCode::ServerBusy`].
     pub fn database_write(error: sqlx::Error, fallback: ErrorCode) -> Self {
-        if let Some(mapped) = map_input_constraint_error(&error) {
+        if let Some(mapped) = map_input_constraint_error(&error).or_else(|| server_busy(&error)) {
             return mapped;
         }
         tracing::error!(code = fallback.as_str(), "Database write operation failed");
@@ -150,8 +151,12 @@ impl AppError {
     }
 
     /// Maps an internal server-write or read-side database error to `500` with `fallback` and logs
-    /// via `tracing::error!`.
-    pub fn database_unavailable(_: sqlx::Error, fallback: ErrorCode) -> Self {
+    /// via `tracing::error!`. No free connection in the pool is `503` with
+    /// [`ErrorCode::ServerBusy`].
+    pub fn database_unavailable(error: sqlx::Error, fallback: ErrorCode) -> Self {
+        if let Some(busy) = server_busy(&error) {
+            return busy;
+        }
         tracing::error!(code = fallback.as_str(), "Database operation failed");
         Self::internal(fallback)
     }
@@ -184,6 +189,31 @@ pub fn map_input_sqlstate(sqlstate: &str) -> Option<AppError> {
 fn map_input_constraint_error(error: &sqlx::Error) -> Option<AppError> {
     let sqlstate = error.as_database_error()?.code()?;
     map_input_sqlstate(sqlstate.as_ref())
+}
+
+/// Seconds a client waits before it asks again after [`ErrorCode::ServerBusy`].
+const SERVER_BUSY_RETRY_AFTER: HeaderValue = HeaderValue::from_static("5");
+
+/// `503 server_busy` when a request waited its full time and got no database connection, because
+/// others held them all or PostgreSQL refused more. Access was not refused, and a later request
+/// may succeed. `None` for every other error.
+fn server_busy(error: &sqlx::Error) -> Option<AppError> {
+    if !no_free_connection(error) {
+        return None;
+    }
+    tracing::warn!("A request found no free database connection");
+    Some(server_busy_error())
+}
+
+/// Whether a request waited its full time and got no database connection.
+pub fn no_free_connection(error: &sqlx::Error) -> bool {
+    matches!(error, sqlx::Error::PoolTimedOut)
+}
+
+/// `503 server_busy` with the time to ask again.
+pub fn server_busy_error() -> AppError {
+    AppError::service_unavailable(ErrorCode::ServerBusy)
+        .with_header(header::RETRY_AFTER, SERVER_BUSY_RETRY_AFTER)
 }
 
 impl IntoResponse for AppError {

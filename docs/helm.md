@@ -117,6 +117,9 @@ The server refuses to start with a metrics token and no metrics listener. In thi
 the ConfigMap must also set `OPEN_COMPLIANCE_METRICS_PUBLIC=true` or
 `OPEN_COMPLIANCE_METRICS_BIND`. See [metrics](operations.md#opt-in-prometheus-metrics).
 
+Each pod opens up to 20 database connections. To change that, set `OPEN_COMPLIANCE_DATABASE_MAX_CONNECTIONS` in
+`extraEnv` ([Database connections](self-hosting.md#database-connections)).
+
 ## Try the bundled database locally
 
 For a fresh trial, skip the external database and ingress steps. Start in a new private
