@@ -210,10 +210,21 @@ fn without_brackets(cell: &str) -> &str {
     loop {
         let shown =
             name.trim_end_matches(|character: char| character.is_whitespace() || character == ':');
+        let mut depth = 0_usize;
+        // The bracket that opens the last hint, which may hold brackets of its own.
         let open = shown
-            .ends_with([')', '）', ']'])
-            .then(|| shown.rfind(['(', '（', '[']))
-            .flatten();
+            .char_indices()
+            .rev()
+            .map_while(|(at, character)| {
+                match character {
+                    ')' | '）' | ']' => depth += 1,
+                    '(' | '（' | '[' => depth = depth.saturating_sub(1),
+                    _ => {}
+                }
+                (depth > 0 || matches!(character, '(' | '（' | '[')).then_some((at, depth))
+            })
+            .find(|(_, depth)| *depth == 0)
+            .map(|(at, _)| at);
         match open {
             Some(open) if !shown[..open].trim().is_empty() => name = &shown[..open],
             _ => return name,
@@ -621,13 +632,12 @@ fn named_columns(row: &Row) -> (Vec<u32>, Vec<u32>, Vec<u32>) {
 }
 
 /// Whether the question cell of a lower row says that the row is a header again: it repeats
-/// `title`, the question header above it, or is the plain word.
+/// `title`, the question header above it, or is the plain word. Such a row is not read, so a cell
+/// with more than that, also in brackets, stays a question.
 fn repeats(row: &Row, title: Option<&str>, question: u32) -> bool {
     row.get(&question)
         .map(|cell| fold(cell))
-        .is_some_and(|cell| {
-            Some(cell.as_str()) == title || WORDS.question.contains(&fold(without_brackets(&cell)))
-        })
+        .is_some_and(|cell| Some(cell.as_str()) == title || WORDS.question.contains(&cell))
 }
 
 /// The first of `rows` that is a header again: it repeats the question header of `header`, or
@@ -656,7 +666,8 @@ fn next_header(rows: &[(u32, Row)], header: &Row, question: u32) -> Option<usize
         };
         let any_question = questions
             .iter()
-            .any(|at| is_plain(at, &words.question) && !is_kind(at));
+            .filter_map(|at| Some((at, fold(row.get(at)?))))
+            .any(|(at, name)| words.question.contains(&name) && !is_kind(at));
         let any_answer = answers.iter().any(|at| is_plain(at, &words.answer))
             || comments.iter().any(|at| is_plain(at, &words.comment));
         let has_digit = row
@@ -943,7 +954,7 @@ mod tests {
             [(2, 1, Some(2)), (3, 1, Some(2))]
         );
         assert_eq!(
-            places("Question,Type,Answer\nQuestion (1): Describe it (how often),Yes/No + notes,\n"),
+            places("Question,Type,Answer\nQuestion (1) [How often?],Yes/No + notes,\n"),
             [(2, 0, Some(2))]
         );
         assert_eq!(

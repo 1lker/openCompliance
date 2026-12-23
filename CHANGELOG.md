@@ -11,8 +11,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   answers, and **Download answered file** writes them into the customer's own cells, dropdowns included; everything
   else in the file stays as it was. Only approved answers are written, and never as formulas. A file with macros,
   embedded objects, data connections, links to other files or functions that fetch data is answered as before and
-  exported as CSV. **Download email draft** attaches the answered file, and the CSV when something did not fit. Workspaces that receive questionnaires through the
-  Trust Center keep the visitor's workbook until it is declined or the contact details are erased.
+  exported as CSV. **Download email draft** attaches the answered file, and the CSV when something did not fit.
+  Workspaces that receive questionnaires through the Trust Center keep the visitor's workbook until it is declined or
+  the contact details are erased.
 - When a member account of an AWS Organization lists no IAM Identity Center instance in any Region, the three Identity
   Center tests can now read "Not applicable" for it instead of insufficient evidence. That needs another connected
   account of the same organization that read the organization's instance in full in the same run. It follows AWS's
