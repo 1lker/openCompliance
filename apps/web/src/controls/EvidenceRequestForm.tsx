@@ -24,6 +24,7 @@ import { createEvidenceRequest, type RequestDraft } from "./evidenceRequestTrans
 import { ControlScopeError, isControlDate, type Control } from "./transport";
 import { useDefaultAssignee } from "./useDefaultAssignee";
 import { Notice } from "../ui/states";
+import { stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
 
 /**
  * Self-contained `Request evidence` form drawer usable from a control peek or record page
@@ -103,7 +104,7 @@ export function RequestEvidenceDrawer({
         const code = apiErrorCode(failure);
         if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
           onAccessError(failure);
-          onClose();
+          stopUnlessDeferred(onClose);
         } else if (failure instanceof ControlScopeError) {
           onAccessError(failure);
           onClose();

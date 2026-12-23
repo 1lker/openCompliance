@@ -36,6 +36,7 @@ import {
   type SupportDateOverrideRow,
 } from "./SupportDateOverridesEditor";
 import { useMissingInput } from "../ui/forms/useMissingInput";
+import { stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
 
 /** The id of a setting's description, which its Change button names with `aria-describedby`. */
 function settingDescriptionId(setting: TestSetting): string {
@@ -480,10 +481,12 @@ export function TestSettingsSection({ access, ruleId, settings, onChanged, onAcc
     } catch (failure) {
       if (request.signal.aborted) return;
       if (isAuthError(failure)) {
-        setEditing(null);
-        setError("");
-        setFieldError("");
         onAccessChange(failure);
+        stopUnlessDeferred(() => {
+          setEditing(null);
+          setError("");
+          setFieldError("");
+        });
         return;
       }
       const invalid = invalidSettingError(failure);

@@ -49,10 +49,10 @@ pub const CHECK_CATALOG: CatalogRule = CatalogRule {
     how_to_fix: "Open each space the check lists, go to Space settings > Permissions (or General > Space access), and remove anonymous access. A space that is public on purpose, such as product documentation, can be excluded by its key in this test's Settings section. When evidence is insufficient, give the Atlassian account permission to view every space and run the check again.",
     versions: &[RuleVersion {
         version: CHECK_RULE_VERSION,
-        checks: "Reads every current space from GET /wiki/api/v2/spaces, page by page, and each space's permission assignments from GET /wiki/api/v2/spaces/{id}/permissions, looking for an assignment to the anonymous access class. Reads no page, attachment or comment.",
-        passes_when: "At least one space is in scope, the space listing completed, the permission assignments of every space in scope were read, and none grants a permission to anonymous visitors.",
-        fails_when: "Any space in scope grants a permission to anonymous visitors.",
-        insufficient_when: "The API token file is unreadable, the email address and token were refused (401), the account may not use Confluence (403), the site was not found, requests were rate limited or a page failed, no space is in scope, or the permission assignments of a space in scope could not be read.",
+        checks: "Reads every current space from GET /wiki/api/v2/spaces, page by page, and each space's permission assignments from GET /wiki/api/v2/spaces/{id}/permissions and, unless GET /wiki/api/v2/space-role-mode says the site has no space roles, its role assignments from GET /wiki/api/v2/spaces/{id}/role-assignments, looking for an assignment to anonymous visitors. Reads no page, attachment or comment.",
+        passes_when: "At least one space is in scope, the space listing completed, the permission and role assignments of every space in scope were read, and none gives anonymous visitors access.",
+        fails_when: "Any space in scope grants a permission or a role to anonymous visitors.",
+        insufficient_when: "The API token file is unreadable, the email address and token were refused (401), the account may not use Confluence (403), the site was not found, requests were rate limited or a page failed, no space is in scope, or the permission or role assignments of a space in scope could not be read or named nobody.",
         ..RuleVersion::BASE
     }],
 };
@@ -342,7 +342,7 @@ fn standing(space: &Space, excluded_spaces: &[String]) -> (Standing, &'static st
         ),
         None => (
             Standing::NotRead,
-            "Undecided: the space's permission assignments could not be read.",
+            "Undecided: the space's permission or role assignments could not be read, or named nobody.",
         ),
     }
 }
@@ -465,7 +465,7 @@ pub fn assess(inputs: &Inputs) -> Assessment {
         (
             Outcome::InsufficientEvidence,
             format!(
-                "The permission assignments of {undecided} of {in_scope} spaces in scope could not be read."
+                "The permission or role assignments of {undecided} of {in_scope} spaces in scope could not be read, or named nobody. The Atlassian account needs to view every space."
             ),
         )
     } else {

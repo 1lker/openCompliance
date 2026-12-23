@@ -13,6 +13,7 @@ use super::types::{
 };
 use crate::{
     AppError, ErrorCode,
+    attachment::CSV_BOM,
     canonical_json::sha256_prefixed,
     errors::{invalid, unprocessable},
     evidence_store::MAX_OBJECT_BYTES,
@@ -322,7 +323,7 @@ fn into_processor_row(row: ExportActivityRow) -> ProcessorExportRow {
 }
 
 fn render_controller_csv(rows: &[ExportActivityRow]) -> String {
-    let mut out = String::new();
+    let mut out = String::from(CSV_BOM);
     push_csv_row(
         &mut out,
         &[
@@ -405,7 +406,7 @@ fn render_controller_csv(rows: &[ExportActivityRow]) -> String {
 }
 
 fn render_processor_csv(rows: &[ExportActivityRow]) -> String {
-    let mut out = String::new();
+    let mut out = String::from(CSV_BOM);
     push_csv_row(
         &mut out,
         &[

@@ -632,11 +632,15 @@ export default function TreatmentItemsSection({
               meta={(
                 <InlineFacts>
                   <InlineFact>
-                    <DueText
-                      date={item.dueOn}
-                      state={item.status === "completed" ? "none" : item.overdue ? "overdue" : "due_soon"}
-                      size="supporting"
-                    />
+                    {item.completedAt
+                      ? <DateText value={item.completedAt} />
+                      : (
+                        <DueText
+                          date={item.dueOn}
+                          state={item.overdue ? "overdue" : "due_soon"}
+                          size="supporting"
+                        />
+                      )}
                   </InlineFact>
                   <InlineFact>
                     {item.owner

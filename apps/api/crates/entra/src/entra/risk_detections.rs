@@ -915,7 +915,10 @@ pub fn evaluate_risk_detections(
     let complete = unverified_entries.is_empty();
     let mut failed = Vec::new();
     for (detected_at, detection, level, sla_hours) in overdue_entries {
-        failed.push(detection.id.as_str());
+        failed.push((
+            detection.id.as_str(),
+            detection.user_principal_name.as_deref(),
+        ));
         let id_key = detection.id.to_ascii_lowercase();
         let state = detection.risk_state.map_or("missing", RiskState::as_str);
         item_facts.push(obs(

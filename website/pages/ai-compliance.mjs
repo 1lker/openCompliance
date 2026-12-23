@@ -49,7 +49,7 @@ export default guide({
 <li><strong>2 December 2027</strong>: duties for high-risk systems in the Annex III use cases.</li>
 <li><strong>2 August 2028</strong>: duties for high-risk systems that are products or safety components under Annex I.</li>
 </ul>
-<p class="callout">Regulation (EU) 2026/1744 moved the high-risk dates back from August 2026. Each requirement in Open Compliance's EU AI Act pack carries the date it applies from, so you can see what is due now and what comes later.</p>`,
+<p class="callout">Regulation (EU) 2026/1744 moved the high-risk dates back: Annex III use cases from 2 August 2026, and products under Annex I from 2 August 2027. Each requirement in Open Compliance's EU AI Act pack carries the date it applies from, so you can see what is due now and what comes later.</p>`,
     },
     {
       id: "nist-ai-rmf",
@@ -66,7 +66,7 @@ export default guide({
     {
       id: "iso-42001",
       title: "ISO/IEC 42001",
-      html: `<p>ISO/IEC 42001:2023 is the first certifiable management system standard for AI. It follows the same clause structure as ISO 27001, so an organization with an ISMS can extend it into an AI management system. Open Compliance does not ship ISO/IEC 42001 because its text is copyrighted, but you can import it as your own framework pack and reuse your ISO 27001 controls.</p>`,
+      html: `<p>ISO/IEC 42001:2023 is the first certifiable management system standard for AI. It follows the same clause structure as ISO 27001, so an organization with an ISMS can extend it into an AI management system. Open Compliance ships an ISO/IEC 42001 pack with identifiers and short summaries in our own words, so you can reuse your ISO 27001 controls. The standard's text is copyrighted; buy it from ISO or your national standards body.</p>`,
     },
   ],
   helps: {

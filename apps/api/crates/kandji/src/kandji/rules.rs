@@ -1419,7 +1419,16 @@ pub fn filevault_result(
                 && id
                     .bytes()
                     .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_')))
-            .then(|| FailingResource::new(format!("device/{id}"), id.as_str()))
+            .then(|| {
+                FailingResource::named_or_id(
+                    format!("device/{id}"),
+                    computer
+                        .name
+                        .as_deref()
+                        .or(computer.serial_number.as_deref()),
+                    id,
+                )
+            })
         })
         .collect();
     portable::without_unfit_resources(workspace, result.with_failing_resources(resources))

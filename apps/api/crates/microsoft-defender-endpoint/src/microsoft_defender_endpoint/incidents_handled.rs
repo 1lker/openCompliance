@@ -1772,7 +1772,7 @@ pub fn result(
                         | IncidentStanding::BreachingResolution
                 )
             })
-            .map(|i| ("incident", i.id.as_str())),
+            .map(|i| (("incident", i.id.as_str()), i.display_name.as_deref())),
     )
 }
 

@@ -10,7 +10,7 @@ use std::{
     time::Duration,
 };
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, TimeDelta, Utc};
 use open_compliance_connectors::http::retry_after_header;
 use reqwest::{Client, Response, StatusCode, header};
 use serde::{Deserialize, Deserializer, Serialize};
@@ -21,16 +21,16 @@ use super::{
     auth::{AuthError, AuthHeader, Credentials, resolve_auth_header},
     constants::{
         ADVSEC_HOST, API_VERSION_7_1, API_VERSION_7_1_PREVIEW_1, API_VERSION_7_2_PREVIEW_1,
-        API_VERSION_7_2_PREVIEW_3, AUDIT_HOST, AUDIT_LOG_NAMESPACE_ID, AUDIT_LOG_PROBE_BATCH_SIZE,
-        AUDIT_LOG_READ_ACTION, AUDIT_LOG_TOKEN, AUDIT_STREAM_STATUS_BACKFILLING,
-        AUDIT_STREAM_STATUS_DELETED, AUDIT_STREAM_STATUS_DISABLED_BY_SYSTEM,
-        AUDIT_STREAM_STATUS_DISABLED_BY_USER, AUDIT_STREAM_STATUS_ENABLED,
-        AUDIT_STREAM_STATUS_UNKNOWN, CONTINUATION_TOKEN_HEADER, DEFAULT_TOP_PAGE_SIZE,
-        DEV_AZURE_HOST, GRAPH_SERVICE_PRINCIPAL_PREFIX, MAX_ORGANIZATION_LEN,
-        MAX_RATE_LIMIT_RETRIES, MAX_RETRY_AFTER_SECONDS, MIN_APPROVAL_COUNT_POLICY_TYPE_ID,
-        MIN_RETRY_AFTER_SECONDS, PCA_PRINCIPAL_NAME_SUFFIX, SCOPE_ADVSEC, SCOPE_ADVSEC_ALERTS_READ,
-        SCOPE_AUDIT_LOG_READ, SCOPE_CODE, SCOPE_GRAPH, SCOPE_MEMBER_ENTITLEMENT,
-        SCOPE_PROJECTS_READ, VSAEX_HOST, VSSPS_HOST,
+        API_VERSION_7_2_PREVIEW_3, AUDIT_ACTIVITY_DAYS, AUDIT_HOST, AUDIT_LOG_NAMESPACE_ID,
+        AUDIT_LOG_PROBE_BATCH_SIZE, AUDIT_LOG_READ_ACTION, AUDIT_LOG_TOKEN,
+        AUDIT_STREAM_STATUS_BACKFILLING, AUDIT_STREAM_STATUS_DELETED,
+        AUDIT_STREAM_STATUS_DISABLED_BY_SYSTEM, AUDIT_STREAM_STATUS_DISABLED_BY_USER,
+        AUDIT_STREAM_STATUS_ENABLED, AUDIT_STREAM_STATUS_UNKNOWN, CONTINUATION_TOKEN_HEADER,
+        DEFAULT_TOP_PAGE_SIZE, DEV_AZURE_HOST, GRAPH_SERVICE_PRINCIPAL_PREFIX,
+        MAX_ORGANIZATION_LEN, MAX_RATE_LIMIT_RETRIES, MAX_RETRY_AFTER_SECONDS,
+        MIN_APPROVAL_COUNT_POLICY_TYPE_ID, MIN_RETRY_AFTER_SECONDS, PCA_PRINCIPAL_NAME_SUFFIX,
+        SCOPE_ADVSEC, SCOPE_ADVSEC_ALERTS_READ, SCOPE_AUDIT_LOG_READ, SCOPE_CODE, SCOPE_GRAPH,
+        SCOPE_MEMBER_ENTITLEMENT, SCOPE_PROJECTS_READ, VSAEX_HOST, VSSPS_HOST,
     },
 };
 use crate::{
@@ -845,18 +845,19 @@ impl AdoClient {
     // Auditing (auditservice.dev.azure.com + optional securitynamespaces)
     // -------------------------------------------------------------------------
 
-    /// Minimal enablement probe of the organisation audit log over `[start_time, end_time]`
-    /// requesting `batchSize=1`. Raw audit event bodies are never deserialized or stored.
+    /// Minimal enablement probe of the organisation audit log over the [`AUDIT_ACTIVITY_DAYS`]
+    /// before `as_of`, requesting `batchSize=1`. An entry from before that window is not counted,
+    /// even when Azure DevOps returns one. Raw audit event bodies are never deserialized or stored.
     /// https://learn.microsoft.com/en-us/rest/api/azure/devops/audit/audit-log/query?view=azure-devops-rest-7.1
     pub async fn audit_log_sample(
         &self,
-        start_time: DateTime<Utc>,
-        end_time: DateTime<Utc>,
+        as_of: DateTime<Utc>,
         deadline: Instant,
     ) -> Result<AuditLogSample, SourceError> {
+        let start_time = as_of - TimeDelta::days(i64::from(AUDIT_ACTIVITY_DAYS));
         let query = vec![
             ("startTime", start_time.to_rfc3339()),
-            ("endTime", end_time.to_rfc3339()),
+            ("endTime", as_of.to_rfc3339()),
             ("batchSize", AUDIT_LOG_PROBE_BATCH_SIZE.to_owned()),
             ("api-version", API_VERSION_7_1_PREVIEW_1.to_owned()),
         ];
@@ -865,16 +866,20 @@ impl AdoClient {
             .get_json(url, SCOPE_AUDIT_LOG_READ, NotFoundMode::Auditing, deadline)
             .await?;
         let raw = envelope.into_payload()?;
-        let timestamps: Vec<DateTime<Utc>> = raw
+        let returned = raw.decorated_audit_log_entries.len();
+        let entries: Vec<_> = raw
             .decorated_audit_log_entries
-            .iter()
-            .filter_map(|entry| entry.timestamp)
+            .into_iter()
+            .filter(|entry| entry.timestamp.is_none_or(|at| at >= start_time))
             .collect();
+        let only_recent = entries.len() == returned;
+        let timestamps: Vec<DateTime<Utc>> =
+            entries.iter().filter_map(|entry| entry.timestamp).collect();
         let first_timestamp = timestamps.iter().min().copied();
         let latest_timestamp = timestamps.iter().max().copied();
         Ok(AuditLogSample {
-            entry_count: raw.decorated_audit_log_entries.len(),
-            has_more: raw.has_more.unwrap_or(false),
+            entry_count: entries.len(),
+            has_more: only_recent && raw.has_more.unwrap_or(false),
             first_timestamp,
             latest_timestamp,
         })
