@@ -977,17 +977,22 @@ async fn connector_control_owners_are_refused_across_runs_and_the_mark_follows_c
     assert_eq!(selected["coveredBy"]["decidedAs"], "operator");
     assert!(!names_status(&selected["coveredBy"]), "{selected}");
 
-    // The tests list says that the failure is covered; an auditor reads no such thing there.
+    // The test's page says that the failure is covered; an auditor reads no such thing there.
     let scope = async |cookie: &str| {
-        let (status, tests) = call(&app, "/api/test-catalog", cookie, None).await;
-        assert_eq!(status, StatusCode::OK, "{tests}");
-        tests["entries"]
+        let (status, test) = call(
+            &app,
+            "/api/test-catalog/google-workspace.selected-super-admin-2sv",
+            cookie,
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{test}");
+        test["entry"]["scopes"]
             .as_array()
             .unwrap()
             .iter()
-            .flat_map(|entry| entry["scopes"].as_array().unwrap())
             .find(|scope| scope["checkId"] == json!(covered))
-            .unwrap_or_else(|| panic!("no scope: {tests}"))
+            .unwrap_or_else(|| panic!("no scope: {test}"))
             .clone()
     };
     let shown = scope(&operator).await;
