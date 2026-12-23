@@ -68,7 +68,9 @@ export function DecisionGroup({ id, title, count, hint, note, action, preview, e
  * of it, with the decision in the same place on every row. A row says what needs a look and one quiet fact; the rest is
  * its `details`, one press away. On a phone the parts stand under one another.
  */
-export function DecisionRow({ person, isService = false, title, detail, holds, note, details, end, isBusy }: {
+export function DecisionRow({ id, person, isService = false, title, detail, holds, note, details, end, choices, isBusy }: {
+  /** Lets the page put the focus on this row's first control once the row before it is decided and gone. */
+  id?: string;
   /** The person's name behind the initials; an account whose name nobody gave shows a plain figure in the same place. */
   person?: string;
   /** An account a program uses: a key takes the place of the person. */
@@ -81,6 +83,11 @@ export function DecisionRow({ person, isService = false, title, detail, holds, n
   /** Every other fact of the record, under the row once its button is pressed. */
   details?: ReactNode;
   end?: ReactNode;
+  /**
+   * The buttons of `end` are answers to choose from: soft fills, so a page of rows is not a page of outlines. `last`
+   * outlines the last one, where it is the likely answer; `even` leaves the choice open.
+   */
+  choices?: "even" | "last";
   isBusy?: boolean;
 }) {
   const { t } = useTranslation("shell-home");
@@ -88,7 +95,7 @@ export function DecisionRow({ person, isService = false, title, detail, holds, n
   const detailsId = useId();
   const [isOpen, setIsOpen] = useState(false);
   return (
-    <li className="oc-decision-row" aria-busy={isBusy || undefined}>
+    <li id={id} className="oc-decision-row" aria-busy={isBusy || undefined}>
       <span className="oc-decision-mark">{person ? <PersonAvatar name={person} /> : isService ? <KeyRound aria-hidden="true" /> : <UserRound aria-hidden="true" />}</span>
       <span className="oc-decision-who">
         <span className="oc-decision-title" id={titleId}>{title}</span>
@@ -96,7 +103,7 @@ export function DecisionRow({ person, isService = false, title, detail, holds, n
       </span>
       <span className="oc-decision-holds">{holds}</span>
       <span className="oc-decision-note">{note}</span>
-      {end !== undefined && <span className="oc-decision-end">{end}</span>}
+      {end !== undefined && <span className="oc-decision-end" data-choices={choices}>{end}</span>}
       {details !== undefined && (
         <button type="button" className="oc-decision-toggle" aria-label={t("rowDetails")} aria-describedby={titleId}
           aria-expanded={isOpen} aria-controls={isOpen ? detailsId : undefined} onClick={() => setIsOpen(!isOpen)}>

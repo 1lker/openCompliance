@@ -698,6 +698,7 @@
     "verified": "Geverifieerd",
     "partialRead": "Gedeeltelijk gelezen",
     "credentialsRefused": "Toegangsgegevens geweigerd",
+    "savedCredentialRefused": "De opgeslagen toegangsgegevens werkten niet.",
     "cloudHosting": "Cloud en hosting",
     "identityWorkspace": "Identiteit en werkruimte",
     "codeDelivery": "Code en oplevering",

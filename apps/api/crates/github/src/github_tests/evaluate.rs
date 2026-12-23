@@ -73,7 +73,7 @@ impl Gap {
     /// marks the connection as reached.
     pub fn authentication() -> Self {
         Self {
-            reason: CoverageReason::SourceUnavailable,
+            reason: CoverageReason::CredentialRefused,
             permission: None,
             answer: None,
             detail: Some("GitHub refused the credentials"),

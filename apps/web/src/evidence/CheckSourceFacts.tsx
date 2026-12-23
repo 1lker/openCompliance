@@ -22,6 +22,7 @@ const reasons: Record<CheckSource["coverageReasons"][number], string> = {
   get pagination_gap() { return translate("paginationGap"); },
   get rate_limit() { return translate("rateLimit"); },
   get source_unavailable() { return translate("sourceUnavailable"); },
+  get credential_refused() { return translate("credentialRefused"); },
   get out_of_licence() { return translate("outOfLicence"); },
   get unconfirmed_roster() { return translate("undecidedRosterDifference"); },
   get setting_not_set() { return translate("testSettingNotSet"); },

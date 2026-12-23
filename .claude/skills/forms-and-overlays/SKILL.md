@@ -5,7 +5,8 @@ description: Use when you build or change a form, drawer, dialog, confirmation, 
 
 # Forms and overlays
 
-Rules: DESIGN.md §1.2–§1.8, §4.9 (drawer and peek rows), pattern 2, pattern 11, pattern 16. Code:
+Rules: [interaction.md](../../../docs/design/reference/interaction.md) §1.2–§1.8, [pages.md](../../../docs/design/reference/pages.md) §4.9 (drawer and peek rows),
+[patterns.md](../../../docs/design/reference/patterns.md) patterns 2, 11 and 16. Code:
 `apps/web/src/ui/overlay/` (`FormDrawer.tsx`, `Dialogs.tsx`, `PeekPanel.tsx`, `PeekBlock.tsx`, `InfoDrawer.tsx`,
 `OverlayFooterActions.tsx`, `useScrollEdges.ts`, `widths.ts`), `ui/forms/fields.css`, `ui/pickers/`,
 `ui/people/OwnerField.tsx`, `ui/layout/SettingRow.tsx`, `SettingsGroup.tsx`.
@@ -43,7 +44,7 @@ Never import Astryx `Drawer`, `Dialog` or `AlertDialog` in a screen (lint). Neve
   last, named verb + object. Never `Submit`, never a ghost `Cancel` (lint).
 - `disabledReason` is a full sentence that says how to unblock ("Enter a title to add the risk."); from 640 px it
   sits at the start of the footer row, below 640 px above the buttons.
-- For two related text actions follow DESIGN §4.4. Use `Actions sharePair` in peeks and
+- For two related text actions follow [links-and-actions.md](../../../docs/design/reference/links-and-actions.md) §4.4. Use `Actions sharePair` in peeks and
   `inlineFooterActions="share"` in form drawers. Check equal widths, long translations and keyboard order.
 - Dirty close asks `Discard changes?` / `Keep editing`.
 
@@ -68,7 +69,7 @@ Never import Astryx `Drawer`, `Dialog` or `AlertDialog` in a screen (lint). Neve
 - Facts first (`Facts placement="peek"`): they draw the `Properties` card, label over value in two columns. Then
   titled `PeekBlock`s: each draws its own card with a heading row. No `Card` or `Section` inside a card. Pass the
   record's status to `PeekPanel status`. One `Open full record` in the footer.
-- A record that holds an uploaded file shows it (DESIGN.md "File preview"): a `Preview` section after Properties with
+- A record that holds an uploaded file shows it ([interaction.md](../../../docs/design/reference/interaction.md#file-preview) "File preview"): a `Preview` section after Properties with
   `FileIdentity` over `FilePreview extent="summary" open` (a 22rem stage, click opens full screen, `Full screen` in its corner on hover and
   focus, always on touch), `Preview` before `Download` on each version, and the whole file in
   `InfoDialog size="fullscreen"`. Never an `iframe`, `object` or a new tab for an uploaded file.

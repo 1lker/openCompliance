@@ -1687,6 +1687,7 @@
   "paginationGap": "paginación incompleta",
   "rateLimit": "límite de solicitudes",
   "sourceUnavailable": "fuente no disponible",
+  "credentialRefused": "credenciales no válidas",
   "outOfLicence": "fuera de la licencia",
   "undecidedRosterDifference": "diferencia en la lista de miembros sin resolver",
   "testSettingNotSet": "ajuste de prueba sin configurar",

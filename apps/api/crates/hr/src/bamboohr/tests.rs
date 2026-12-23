@@ -210,8 +210,8 @@ fn config_rejects_public_demo_missing_oidc_dual_credentials_and_bad_subdomain() 
 }
 
 #[tokio::test]
-async fn auth_401_pages_1_and_2_record_revoked_and_source_unavailable_never_missing_permission() {
-    // 401 on page 1 -> CredentialRefused, Revoked { reason: None }, SourceUnavailable.
+async fn auth_401_pages_1_and_2_record_revoked_and_credential_refused_never_missing_permission() {
+    // 401 on page 1 -> CredentialRefused, Revoked { reason: None }, CredentialRefused.
     let fake1 = FakeBambooHr::start().await;
     fake1.revoke();
     let collected1 = collect_api_key(&fake1).await;
@@ -224,11 +224,11 @@ async fn auth_401_pages_1_and_2_record_revoked_and_source_unavailable_never_miss
     );
     assert_eq!(
         collected1.receipt.assessment.coverage_reasons,
-        [CoverageReason::SourceUnavailable]
+        [CoverageReason::CredentialRefused]
     );
     assert!(!rules::roster(&collected1.receipt.inputs).complete);
 
-    // 401 on page 2 -> stays Authentication, Revoked { reason: None }, Partial + SourceUnavailable.
+    // 401 on page 2 -> stays Authentication, Revoked { reason: None }, Partial + CredentialRefused.
     let fake2 = FakeBambooHr::start().await;
     fake2.set(
         Some("cursor-page-2"),
@@ -248,7 +248,7 @@ async fn auth_401_pages_1_and_2_record_revoked_and_source_unavailable_never_miss
     );
     assert_eq!(
         collected2.receipt.assessment.coverage_reasons,
-        [CoverageReason::SourceUnavailable]
+        [CoverageReason::CredentialRefused]
     );
     assert!(!rules::roster(&collected2.receipt.inputs).complete);
 }
@@ -391,7 +391,7 @@ async fn unreadable_or_missing_credential_file_records_credential_unreadable() {
     );
     assert_eq!(
         missing.receipt.assessment.coverage_reasons,
-        [CoverageReason::SourceUnavailable]
+        [CoverageReason::CredentialRefused]
     );
     assert!(!missing.receipt.assessment.roster_complete);
     assert!(!rules::roster(&missing.receipt.inputs).complete);

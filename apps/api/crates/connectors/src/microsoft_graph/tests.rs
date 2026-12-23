@@ -414,7 +414,7 @@ fn unauthorized_is_never_classified_as_missing_permission() {
     }
     assert_eq!(
         SourceError::Unauthorized.reason(),
-        CoverageReason::SourceUnavailable
+        CoverageReason::CredentialRefused
     );
     assert_ne!(
         SourceError::Unauthorized.reason(),
