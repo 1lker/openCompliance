@@ -457,6 +457,75 @@ pub struct Catalog {
     pub(crate) access: Option<Member>,
 }
 
+/// The places a test read whose latest results are the same, as one.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = TestOutcome)]
+struct Outcome {
+    result: CheckStatus,
+    /// Present and true when the results no longer count, as in the catalog's `lapsed`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    lapsed: bool,
+    /// Present and true when no run has read the places yet, so `checkedAt` is not when one did.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    unread: bool,
+    /// When the oldest of them was checked.
+    checked_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = TestOutcomes)]
+struct RuleOutcomes {
+    state: RuleState,
+    /// Whether the workspace follows the test's results, as in the catalog's `needed`.
+    needed: bool,
+    scopes: Vec<Outcome>,
+}
+
+/// What a count of the tests by result needs of the catalog: every entry in its order, without the
+/// places it read.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = TestCatalogOutcomes)]
+pub struct CatalogOutcomes {
+    entries: Vec<RuleOutcomes>,
+    access: Member,
+}
+
+impl CatalogOutcomes {
+    pub(crate) fn of(catalog: Catalog, access: Member) -> Self {
+        let entries = catalog
+            .entries
+            .into_iter()
+            .map(|entry| {
+                let mut scopes: Vec<Outcome> = Vec::new();
+                for scope in &entry.scopes {
+                    let unread = scope.awaits_first_run();
+                    match scopes.iter_mut().find(|known| {
+                        (known.result, known.lapsed, known.unread)
+                            == (scope.result, scope.lapsed, unread)
+                    }) {
+                        Some(known) => known.checked_at = known.checked_at.min(scope.checked_at),
+                        None => scopes.push(Outcome {
+                            result: scope.result,
+                            lapsed: scope.lapsed,
+                            unread,
+                            checked_at: scope.checked_at,
+                        }),
+                    }
+                }
+                RuleOutcomes {
+                    state: entry.state,
+                    needed: entry.needed,
+                    scopes,
+                }
+            })
+            .collect();
+        Self { entries, access }
+    }
+}
+
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = TestRun)]
@@ -603,6 +672,15 @@ impl ScopeState {
     /// Whether the scope only says that no run has read it yet ([`unread_scope`]).
     pub(crate) fn never_read(&self) -> bool {
         self.check_id.is_none() && self.coverage == CoverageState::Unknown
+    }
+
+    /// Whether the scope names a target that no run has read since it was added, selected or put back
+    /// in scope, as the web app's `isUnreadTarget` tells it from a run that found its source
+    /// unavailable.
+    fn awaits_first_run(&self) -> bool {
+        self.never_read()
+            && self.run_reason.is_none()
+            && self.coverage_reasons == [CoverageReason::SourceUnavailable]
     }
 }
 
@@ -998,7 +1076,8 @@ fn hold_back_unread(scopes: &mut [ScopeState]) {
     }
 }
 
-/// A selected repository that a test never read, while it read another one.
+/// A selected repository, or a subscription or project to be read, that a test never read, while it
+/// read another one.
 #[derive(FromRow)]
 struct NeverRead {
     rule_id: String,
@@ -1007,7 +1086,7 @@ struct NeverRead {
     since: DateTime<Utc>,
 }
 
-/// The selected repositories each of the `rules` never read, by the rule. Every screen and total asks
+/// The targets each of the `rules` never read, by the rule. Every screen and total asks
 /// the same question ([`checks::target_never_read`]).
 async fn never_read(
     connection: &mut PgConnection,
@@ -1022,10 +1101,24 @@ async fn never_read(
         return Ok(BTreeMap::new());
     }
     let rows: Vec<NeverRead> = sqlx::query_as(
-        "SELECT asked.rule_id, missing.target_id, missing.target_name, missing.since
-         FROM unnest($2::text[], $3::text[]) AS asked(provider, rule_id)
-         CROSS JOIN LATERAL connector_targets_never_read($1, asked.provider, asked.rule_id) missing
-         ORDER BY asked.rule_id, missing.target_id",
+        // A cloud target has no name of its own; its newest result of any test may have given it one.
+        "WITH missing AS MATERIALIZED (
+             SELECT asked.provider, asked.rule_id, found.*
+             FROM unnest($2::text[], $3::text[]) AS asked(provider, rule_id)
+             CROSS JOIN LATERAL connector_targets_never_read($1, asked.provider, asked.rule_id) found
+         ), named AS (
+             SELECT DISTINCT ON (head.provider, head.target_id)
+                    head.provider, head.target_id, record.target_name
+             FROM live_connector_heads head
+             JOIN connector_check_records record USING (workspace_id, check_id)
+             WHERE head.workspace_id = $1 AND (head.provider, head.target_id) IN (
+                 SELECT provider, target_id FROM missing WHERE target_name IS NULL)
+             ORDER BY head.provider, head.target_id, head.checked_at DESC
+         )
+         SELECT missing.rule_id, missing.target_id, missing.since,
+                COALESCE(missing.target_name, named.target_name, missing.target_id) AS target_name
+         FROM missing LEFT JOIN named USING (provider, target_id)
+         ORDER BY missing.rule_id, missing.target_id",
     )
     .bind(workspace)
     .bind(providers)
@@ -1039,12 +1132,12 @@ async fn never_read(
     Ok(by_rule)
 }
 
-/// What a reviewer sees in place of the selected repositories no run has read.
+/// What a reviewer sees in place of the targets no run has read.
 const UNSHARED_RESOURCES: &str = "Resources not shared with you";
 /// The target ID of that row; the web app translates the row's name by it.
 const UNSHARED_RESOURCES_ID: &str = "not-shared-resources";
 
-/// Lists each selected repository the test never read as insufficient evidence, once another one has
+/// Lists each target the test never read as insufficient evidence, once another one has
 /// a result that counts. A reviewer reads one row that names none of them.
 fn add_never_read(
     scopes: &mut Vec<ScopeState>,

@@ -32,7 +32,7 @@ function counts(list: Row[]) {
   const of = (state: Row["state"]) => list.filter((entry) => entry.state === state).length;
   return {
     collected: of("collected"), dueSoon: of("due_soon"), overdue: of("overdue"), stale: of("stale"),
-    neverProvided: of("never_provided"), total: list.length,
+    notAccepted: of("not_accepted"), neverProvided: of("never_provided"), total: list.length,
   };
 }
 

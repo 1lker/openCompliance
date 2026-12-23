@@ -8,7 +8,9 @@
   "refusedSave": {
     "expired": "セッションが終了しました",
     "denied": "これを保存する権限がありません",
-    "signIn": "必要な内容をコピーするか、別のタブでサインインしてからもう一度保存してください。",
+    "kept": "入力した内容は残っています。新しいタブで同じユーザーとしてもう一度サインインしてから、ここに戻ってください。",
+    "signIn": "サインイン",
+    "discardBody": "セッションが終了しました。入力した内容は失われます。",
     "checkRole": "閉じる前に必要な内容をコピーするか、管理者に役割を確認してもらってください。",
     "back": "保存が拒否されている間は戻れません。{{submit}} で再試行し、{{cancel}} でパネルを閉じます。",
     "saving": "保存中"
@@ -336,7 +338,7 @@
       "policies_in_force": "施行中のポリシー",
       "policies_acknowledged": "ポリシーの確認状況",
       "training_completed": "チーム研修",
-      "evidence_collected": "証跡の収集",
+      "evidence_collected": "証拠の収集",
       "reviews_scheduled": "管理策のレビュー",
       "vendors_tiered": "委託先の分類",
       "risks_assessed": "リスク評価",

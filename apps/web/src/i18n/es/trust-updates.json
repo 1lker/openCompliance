@@ -1,7 +1,7 @@
 {
   "searchUpdates": "Buscar en las actualizaciones cargadas",
   "uploads": "Cuestionarios de seguridad",
-  "uploadsHint": "Permita que los visitantes envíen archivos CSV o XLSX. El equipo recibe cada cuestionario en la bandeja de entrada.",
+  "uploadsHint": "Permita que los visitantes envíen archivos CSV, XLSX o DOCX o formularios PDF. El equipo recibe cada cuestionario en la bandeja de entrada.",
   "uploadsAdmin": "Solo los administradores del espacio de trabajo pueden cambiar quién puede enviar cuestionarios.",
   "uploadsEnabled": "Envío de cuestionarios activado",
   "uploadsDisabled": "Envío de cuestionarios desactivado",

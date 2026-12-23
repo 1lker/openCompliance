@@ -1,7 +1,7 @@
 use super::super::{Source, WorkAction, WorkKind};
 use crate::{
     check_review::exceptions::{EXCEPTION_STATE, of_subject},
-    checks::{TASK_OPEN, follows_check_subject, left_behind, names_check},
+    checks::{TASK_OPEN, follows_check_subject, left_behind},
     github_inventory,
     route_guard::MANAGE_PROGRAM,
 };
@@ -53,6 +53,8 @@ fn insufficient_evidence() -> String {
 fn items(status: &str) -> String {
     // Resolve task state once per task, not once for each candidate check, and match tasks by ID
     // and by subject in two steps, so each check's subject is read once.
+    // `test_rule_needed` is asked once for each rule: `OFFSET 0` keeps PostgreSQL from moving it
+    // below the `DISTINCT`.
     // GitHub organization checks need the latest run from this installation,
     // which can precede the workspace-wide head.
     format!(
@@ -64,34 +66,47 @@ fn items(status: &str) -> String {
                      AND task.verified_at IS NOT NULL) AS resolved
              FROM remediation_tasks task
              WHERE task.workspace_id=$1 AND {current_task}
+         ), named AS (
+             SELECT task.failure_check_id AS check_id FROM tasks task WHERE task.open OR task.resolved
+             UNION
+             SELECT task.source_id FROM tasks task
+             WHERE task.source_kind='review_disposition' AND task.open
+         ), candidates AS MATERIALIZED (
+             SELECT recorded.workspace_id,recorded.id,recorded.title,recorded.repository,recorded.checked_at,
+                    record.check_id AS record_id,record.provider,record.rule_id,record.target_id,record.target_name
+             FROM checks recorded
+             LEFT JOIN connector_check_records record
+               ON (record.workspace_id,record.check_id)=(recorded.workspace_id,recorded.id)
+             WHERE recorded.workspace_id=$1
+               AND recorded.tombstoned_at IS NULL
+               AND recorded.status='{status}'
+               AND {current_record}
+               AND NOT COALESCE({left},FALSE)
+               AND (record.check_id IS NULL
+                    OR record.check_id IN (SELECT check_id FROM live_connector_heads WHERE workspace_id=$1)
+                    OR (record.provider='github' AND record.rule_id=ANY($10::text[]) AND NOT EXISTS (
+                        SELECT 1 FROM connector_check_records later_record
+                        JOIN checks later ON (later.workspace_id,later.id)=(later_record.workspace_id,later_record.check_id)
+                        WHERE (later_record.workspace_id,later_record.provider,later_record.rule_id,later_record.target_id)
+                              =(record.workspace_id,record.provider,record.rule_id,record.target_id)
+                          AND {current_later_record}
+                          AND (later.checked_at,later.id)>(recorded.checked_at,recorded.id)
+                    )))
          )
          SELECT recorded.id AS id,NULL::text AS parent_id,NULL::int AS revision,recorded.id AS check_id,
                 NULL::text AS evidence_revision_digest,recorded.title AS title,recorded.repository AS detail,
                 NULL::date AS due_on,recorded.checked_at AS waiting_since,
                 NULL::text AS owner_member_id,NULL::boolean AS owner_active,
                 FALSE AS can_move_due_date,
-                CASE WHEN record.check_id IS NOT NULL THEN jsonb_build_object(
-                    'provider',record.provider,'targetId',record.target_id,'targetName',record.target_name
+                CASE WHEN recorded.record_id IS NOT NULL THEN jsonb_build_object(
+                    'provider',recorded.provider,'targetId',recorded.target_id,'targetName',recorded.target_name
                 ) END AS check_account
-         FROM checks recorded
-         LEFT JOIN connector_check_records record
-           ON (record.workspace_id,record.check_id)=(recorded.workspace_id,recorded.id)
-         WHERE recorded.workspace_id=$1
-           AND recorded.tombstoned_at IS NULL
-           AND recorded.status='{status}'
-           AND {current_record}
-           AND NOT COALESCE({left},FALSE)
-           AND (record.check_id IS NULL
-                OR record.check_id IN (SELECT check_id FROM live_connector_heads WHERE workspace_id=$1)
-                OR (record.provider='github' AND record.rule_id=ANY($10::text[]) AND NOT EXISTS (
-                    SELECT 1 FROM connector_check_records later_record
-                    JOIN checks later ON (later.workspace_id,later.id)=(later_record.workspace_id,later_record.check_id)
-                    WHERE (later_record.workspace_id,later_record.provider,later_record.rule_id,later_record.target_id)
-                          =(record.workspace_id,record.provider,record.rule_id,record.target_id)
-                      AND {current_later_record}
-                      AND (later.checked_at,later.id)>(recorded.checked_at,recorded.id)
-                )))
-           AND (record.check_id IS NULL OR test_rule_needed($1,record.provider,record.rule_id))
+         FROM candidates recorded
+         WHERE (recorded.record_id IS NULL OR (recorded.provider,recorded.rule_id) IN (
+                   SELECT listed.provider,listed.rule_id
+                   FROM (SELECT DISTINCT provider,rule_id FROM candidates
+                         WHERE record_id IS NOT NULL OFFSET 0) listed
+                   WHERE test_rule_needed($1,listed.provider,listed.rule_id)))
            AND NOT EXISTS (
                SELECT 1 FROM custom_rule_results result
                JOIN custom_rule_results later_result
@@ -101,8 +116,10 @@ fn items(status: &str) -> String {
                WHERE (result.workspace_id,result.check_id)=(recorded.workspace_id,recorded.id)
                  AND (later.checked_at,later.id)>(recorded.checked_at,recorded.id)
            )
-           AND NOT EXISTS (SELECT 1 FROM tasks task WHERE {holds} AND {names})
-           AND NOT EXISTS (SELECT 1 FROM tasks task WHERE {holds} AND {same_subject})
+           AND NOT EXISTS (SELECT 1 FROM named WHERE named.check_id=recorded.id)
+           AND NOT EXISTS (SELECT 1 FROM tasks task
+                           WHERE (task.open OR (task.resolved AND recorded.checked_at<=task.verified_at))
+                             AND {same_subject})
            AND NOT EXISTS (
                SELECT 1 FROM check_exception_proposals p
                LEFT JOIN check_exception_decisions d
@@ -122,12 +139,9 @@ fn items(status: &str) -> String {
                SELECT 1 FROM check_exception_coverage coverage
                WHERE (coverage.workspace_id,coverage.covered_check_id)=(recorded.workspace_id,recorded.id)
            )",
-        holds = "(task.open OR (task.resolved
-                  AND (task.failure_check_id=recorded.id OR recorded.checked_at<=task.verified_at)))",
-        names = names_check("recorded.id"),
         same_subject = follows_check_subject("recorded.id"),
         left = left_behind(
-            "record.workspace_id",
+            "$1",
             "record.provider",
             "record.target_id",
             "recorded.checked_at",

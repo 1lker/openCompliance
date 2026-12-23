@@ -3,6 +3,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import type { WorkspaceAccess } from "../api";
+import { testTitle } from "../i18n/testTitles";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { InlineRow, Rows, TightStack } from "../ui/layout";
 import { DueText } from "../ui/status/DueText";
@@ -26,8 +27,8 @@ export default function RiskExceptions({ access, exceptions }: { access: Workspa
           <ListItem
             key={exception.id}
             label={canOpenEvidence
-              ? <Link href={evidenceHref(exception.checkId)}>{exception.checkTitle}</Link>
-              : exception.checkTitle}
+              ? <Link href={evidenceHref(exception.checkId)}>{testTitle(exception.checkTitle)}</Link>
+              : testTitle(exception.checkTitle)}
             description={(
               <TightStack as="span">
                 <InlineRow>

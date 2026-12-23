@@ -17,7 +17,7 @@ export default guide({
     ["Current edition", "ISO/IEC 27001:2022, with Amendment 1:2024 on climate change"],
     ["Structure", "Clauses 4 to 10 (requirements) and Annex A (93 controls in 4 themes)"],
     ["What you get", "A certificate from an accredited certification body"],
-    ["Certificate cycle", "3 years, with surveillance audits in years 2 and 3"],
+    ["Certificate cycle", "3 years, with yearly surveillance audits and recertification before it expires"],
     ["Transition", "Certificates to the 2013 edition expired on 31 October 2025"],
   ],
   sections: [
@@ -65,8 +65,8 @@ export default guide({
 <li><strong>Stage 1 audit.</strong> The certification body reviews your ISMS documentation, scope, risk assessment and SoA, and checks you are ready for stage 2.</li>
 <li><strong>Stage 2 audit.</strong> Auditors test that the ISMS and controls work in practice, interviewing people and sampling evidence.</li>
 <li><strong>Certificate.</strong> Once any major nonconformities are closed, the certificate is issued for three years.</li>
-<li><strong>Surveillance audits.</strong> Shorter audits in years two and three check that the ISMS keeps running.</li>
-<li><strong>Recertification.</strong> A full audit in year three starts the next cycle.</li>
+<li><strong>Surveillance audits.</strong> Shorter audits at least once a year, the first within 12 months of the certification decision, check that the ISMS keeps running.</li>
+<li><strong>Recertification.</strong> A full audit in year three, before the certificate expires, starts the next cycle.</li>
 </ol>
 <p class="callout">Before stage 2 you need at least one internal audit and one management review on record. Plan them early.</p>`,
     },
@@ -90,7 +90,7 @@ export default guide({
     ["What changed between ISO 27001:2013 and 2022?", "<p>The clauses changed little. Annex A was restructured from 114 controls in 14 domains to 93 controls in 4 themes, with 11 new controls. Amendment 1:2024 added climate change as an issue to consider in clauses 4.1 and 4.2.</p>"],
     ["Is ISO 27001 the same as SOC 2?", '<p>No, but they overlap a lot. ISO 27001 certifies a management system; SOC 2 is an auditor\'s report on controls. See the <a href="/soc-2">SOC 2 guide</a>.</p>'],
   ],
-  source: 'ISO/IEC 27001 is copyrighted by ISO and IEC. This guide summarises it in our own words and Open Compliance\'s pack carries identifiers and short headings only. Buy the standard from <a href="https://www.iso.org/standard/27001">ISO</a> or your national standards body for the full text.',
+  source: 'ISO/IEC 27001 is copyrighted by ISO and IEC. This guide summarises it in our own words and Open Compliance\'s pack carries identifiers, short headings and summaries written for this project, never the text of the standard. Buy the standard from <a href="https://www.iso.org/standard/27001">ISO</a> or your national standards body for the full text.',
   related: [
     ["/soc-2", "SOC 2", "The AICPA report most US customers ask for."],
     ["/nis2", "NIS2", "EU cybersecurity duties for essential and important entities."],

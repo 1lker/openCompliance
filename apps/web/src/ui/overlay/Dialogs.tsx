@@ -21,6 +21,7 @@ import {
   type SyntheticEvent,
 } from "react";
 import { createPortal } from "react-dom";
+import { useTranslation } from "react-i18next";
 import { UNSAVED_MANAGED_ATTR, useTrackUnsavedChanges } from "../../shared/unsavedChanges";
 import { clearToasts } from "../feedback";
 import "../ui.css";
@@ -36,7 +37,10 @@ import {
 } from "./OverlayPresence";
 import { OverlayFooterActions } from "./OverlayFooterActions";
 import { useDialogExitTransition } from "./useDialogExitTransition";
+import { SessionLock } from "./SessionLock";
 import { useDiscardOnClose } from "./useDiscardOnClose";
+import { useHoldBack } from "./useHoldBack";
+import { useRefusedSave } from "./useRefusedSave";
 import { useRestoreOverlayFocus } from "./useRestoreOverlayFocus";
 import { useScrollEdges } from "./useScrollEdges";
 
@@ -188,6 +192,7 @@ export function FormDialog({
   returnFocusFallbackRef,
   children,
 }: FormDialogProps) {
+  const { t } = useTranslation("shell-home");
   const { isOpen: effectiveOpen, presence } = useOverlayPresence(isOpen);
   const { renderedOpen, isClosing, setDialogNode } = useManagedDialog(
     effectiveOpen,
@@ -206,13 +211,27 @@ export function FormDialog({
     children,
   });
 
+  const bodyRef = useRef<HTMLElement | null>(null);
+  bodyRef.current = bodyEl;
+  const refused = useRefusedSave({ isOpen: effectiveOpen, isDirty: checkDirtyNow, isSubmitting, isSubmitDisabled, rootRef: bodyRef });
+
   const { confirming, requestClose, guardLink, keepEditing, discard } = useDiscardOnClose({
     isOpen: effectiveOpen,
     isSubmitting,
     isClosing,
     checkDirty: checkDirtyNow,
-    onClose,
+    onClose: () => {
+      refused.dismiss();
+      onClose();
+    },
   });
+  useHoldBack({ isOpen: effectiveOpen, isDirty: effectiveDirty && !isClosing, requestClose });
+
+  /** Discarding is an explicit dismissal, also when the link it follows leaves the dialog for the route to close. */
+  function discardChanges() {
+    refused.dismiss();
+    discard();
+  }
 
   useTrackUnsavedChanges(effectiveOpen && effectiveDirty, title);
 
@@ -249,15 +268,21 @@ export function FormDialog({
     event.preventDefault();
     if (isSubmitting || isClosing || blocked) return;
     const form = event.currentTarget;
-    if (onMissing) onMissing();
-    else onSubmit?.();
+    if (onMissing) {
+      onMissing();
+    } else {
+      refused.beginSave();
+      onSubmit?.();
+    }
     // A press that saved nothing because a field needs input moves there, as in a drawer.
     requestAnimationFrame(() => { if (form.isConnected) harvestFormErrors(form)[0]?.focus(); });
   }
 
   const body = (
     <VStack ref={setBodyEl} gap={4}>
-      {retained.error && <Banner status="error" role="alert" title={retained.error} />}
+      {refused.isDenied
+        ? <Banner status="error" role="alert" collapsible={false} title={t("refusedSave.denied")} description={t("refusedSave.checkRole")} />
+        : retained.error && <Banner status="error" role="alert" title={retained.error} />}
       {retained.useFormLayout
         ? <FormLayout defaultOptionality="required">{retained.children}</FormLayout>
         : retained.children}
@@ -339,10 +364,11 @@ export function FormDialog({
             isOpen={confirming}
             subject={retained.title}
             onKeepEditing={keepEditing}
-            onDiscard={discard}
+            onDiscard={discardChanges}
           />
         </OverlayPresenceReset>
       ) : null}
+      {refused.isSessionEnded && <SessionLock onDiscard={() => { discardChanges(); refused.abandon(); }} />}
     </>
   );
 }
