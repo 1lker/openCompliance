@@ -18,7 +18,10 @@ last (0.2.1). What alpha, beta and 1.0 mean is under
 
 - **Your team gets new email.** With email set up, notices about assignments, approvals, audit requests and access
   reviews are now sent as they happen, by default. 0.1.5 listed them but sent none. Members change this under
-  **Settings**, **Notifications**, and administrators under **Defaults for members**.
+  **Settings**, **Notifications**, and administrators under **Defaults for members**. Work that was already open is not
+  announced again; only access reviews that became overdue in the last seven days are. The daily work digest lists your
+  overdue and due soon work as before, and now includes access reviews and audit requests, also ones that were already
+  open.
 - **The server now asks GitHub for the newest release**, at most twice a day, and sends nothing about your
   installation. It is on by default; `OPEN_COMPLIANCE_UPDATE_CHECK=off` turns it off.
 - **If `opencompliance update` stops with "Private evidence archive is missing a database-referenced object"**,
