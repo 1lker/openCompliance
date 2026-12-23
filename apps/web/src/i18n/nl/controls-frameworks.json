@@ -1948,7 +1948,7 @@
   "sourceAndLicence": "Bron en licentie",
   "outline": "Opzet",
   "packFile": "Pakketbestand",
-  "defaultAssigneeHoldsResponsibility": "Draagt de verantwoordelijkheid voor {{name}}",
+  "defaultAssigneeHoldsResponsibility": "Draagt de verantwoordelijkheid '{{name}}'",
   "defaultAssigneeIsControlAssignee": "Verantwoordelijk voor het bewijs van deze beheersmaatregel",
   "defaultAssigneeOwnsControl": "Eigenaar van deze beheersmaatregel",
   "sayRetired": "Deze maatregel is vervallen.",

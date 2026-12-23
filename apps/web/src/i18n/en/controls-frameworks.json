@@ -1948,7 +1948,7 @@
   "sourceAndLicence": "Source and license",
   "outline": "Outline",
   "packFile": "Pack file",
-  "defaultAssigneeHoldsResponsibility": "Holds the {{name}} responsibility",
+  "defaultAssigneeHoldsResponsibility": "Holds the \"{{name}}\" responsibility",
   "defaultAssigneeIsControlAssignee": "Evidence assignee of this control",
   "defaultAssigneeOwnsControl": "Owner of this control",
   "sayRetired": "This control is retired.",

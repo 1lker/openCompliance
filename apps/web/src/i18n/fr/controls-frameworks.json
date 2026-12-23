@@ -1988,7 +1988,7 @@
   "sourceAndLicence": "Source et licence",
   "outline": "Plan",
   "packFile": "Fichier du pack",
-  "defaultAssigneeHoldsResponsibility": "Porte la responsabilité {{name}}",
+  "defaultAssigneeHoldsResponsibility": "Porte la responsabilité « {{name}} »",
   "defaultAssigneeIsControlAssignee": "Personne chargée des preuves de ce contrôle",
   "defaultAssigneeOwnsControl": "Propriétaire de ce contrôle",
   "sayRetired": "Cette mesure est retirée.",

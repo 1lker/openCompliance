@@ -1988,7 +1988,7 @@
   "sourceAndLicence": "Origine e licenza",
   "outline": "Struttura",
   "packFile": "File del pacchetto",
-  "defaultAssigneeHoldsResponsibility": "Ha la responsabilità di {{name}}",
+  "defaultAssigneeHoldsResponsibility": "Ha la responsabilità «{{name}}»",
   "defaultAssigneeIsControlAssignee": "Assegnatario delle evidenze di questo controllo",
   "defaultAssigneeOwnsControl": "Responsabile di questo controllo",
   "sayRetired": "Questo controllo è stato ritirato.",

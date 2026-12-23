@@ -1948,7 +1948,7 @@
   "sourceAndLicence": "Quelle und Lizenz",
   "outline": "Gliederung",
   "packFile": "Paketdatei",
-  "defaultAssigneeHoldsResponsibility": "Trägt die Verantwortung für {{name}}",
+  "defaultAssigneeHoldsResponsibility": "Trägt die Verantwortung „{{name}}“",
   "defaultAssigneeIsControlAssignee": "Für Nachweise dieser Kontrolle zuständig",
   "defaultAssigneeOwnsControl": "Eigentümer dieser Kontrolle",
   "sayRetired": "Diese Maßnahme ist außer Kraft.",
