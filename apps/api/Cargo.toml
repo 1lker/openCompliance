@@ -18,15 +18,12 @@ aws-smithy-http-client.workspace = true
 axum.workspace = true
 base64.workspace = true
 chrono.workspace = true
-futures-util.workspace = true
-getrandom.workspace = true
 sha2.workspace = true
 url.workspace = true
 reqwest.workspace = true
 ring.workspace = true
 serde_json.workspace = true
 oauth2.workspace = true
-openidconnect.workspace = true
 serde.workspace = true
 sqlx.workspace = true
 tar.workspace = true
@@ -106,6 +103,9 @@ open-compliance-tenable-vm.workspace = true
 open-compliance-qualys-vmdr.workspace = true
 
 [dev-dependencies]
+openidconnect.workspace = true
+getrandom.workspace = true
+futures-util.workspace = true
 jsonwebtoken.workspace = true
 open-compliance-oci = { workspace = true, features = ["test-support"] }
 open-compliance-anthropic = { workspace = true, features = ["test-support"] }
