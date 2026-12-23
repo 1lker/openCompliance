@@ -34,6 +34,8 @@ export type TrustCenterStatus = "loading" | "ready" | "error" | "unavailable";
 export interface TrustCenterFailure {
   message: string;
   changed?: true;
+  /** The publication as it is saved now, when it changed since the operator read it and is still published. */
+  saved?: TrustCenterDocument;
 }
 
 function isScopeError(error: unknown): boolean {
@@ -315,8 +317,14 @@ export function useTrustCenter(access: WorkspaceAccess) {
       } catch (error) {
         if (rejectScope(error)) return { message: "" };
         const failure = updateDocumentFailureMessage(error);
-        if (failure.changed) void queryClient.invalidateQueries({ queryKey: overviewKey, exact: true });
-        return failure;
+        if (!failure.changed) return failure;
+        const readBefore = queryClient.getQueryState(overviewKey)?.dataUpdateCount;
+        await queryClient.invalidateQueries({ queryKey: overviewKey, exact: true });
+        const reading = queryClient.getQueryState<TrustCenterOverview>(overviewKey);
+        // Without the newer state there is nothing to go on with, so the dialog keeps the text and can save again.
+        if (!reading?.data || reading.dataUpdateCount === readBefore) return { message: failure.message };
+        const saved = reading.data.documents.find((candidate) => candidate.id === input.id);
+        return saved?.status === "published" ? { ...failure, saved } : failure;
       }
     },
     [overviewKey, queryClient, rejectScope, updateDocumentMutation],

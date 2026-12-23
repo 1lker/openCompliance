@@ -268,18 +268,21 @@ test("publishes an existing evidence document via FormDrawer and opens its peek 
   expect(updates).toEqual([expect.objectContaining({ access: "public", confirmNonPublicDisclosure: true })]);
 });
 
-test("closes the edit dialog and shows the current list when the publication changed while its PDF was checked", async ({ page }) => {
+test("keeps what was typed and shows the newer version when the publication changed while its PDF was checked", async ({ page }) => {
   let overview = makeOverview({
     documents: [{ ...publishedDoc, documentVersion: 1, fileName: "soc2-type-ii-2025.pdf" }],
   });
+  const newer = { ...publishedDoc, publicTitle: "SOC 2 Type II Report (autumn 2026)", updatedAt: "2026-12-06T10:00:00Z", updatedBy: priya };
+  const typedSummary = "Covers the platform, the API and the support process.";
   const putRequests: unknown[] = [];
   await signedInAs(page, operator);
   await page.route(/\/api\/trust-center(?:\?|$)/, (route) => route.fulfill({ json: overview }));
   await page.route(`**/api/trust-center/documents/${publishedDoc.id}`, (route) => {
     if (route.request().method() !== "PUT") return route.fallback();
     putRequests.push(route.request().postDataJSON());
-    // Another operator published version 2 while the server checked version 1's PDF.
-    overview = makeOverview({ documents: [publishedDoc] });
+    if (putRequests.length > 1) return route.fulfill({ json: { access: operator, document: { ...newer, publicSummary: typedSummary, access: "on_request" } } });
+    // Another operator published version 2 under a new title while the server checked version 1's PDF.
+    overview = makeOverview({ documents: [newer] });
     return route.fulfill({ status: 409, json: { error: "document_changed" } });
   });
 
@@ -287,19 +290,31 @@ test("closes the edit dialog and shows the current list when the publication cha
   await page.getByRole("button", { name: `Actions for ${publishedDoc.publicTitle}`, exact: true }).click();
   await page.getByRole("menuitem", { name: "Edit details", exact: true }).click();
   const editDialog = page.getByRole("dialog", { name: "Edit published document" });
+  const summary = editDialog.getByRole("textbox", { name: /^Public summary/ });
+  await summary.fill(typedSummary);
   await editDialog.getByRole("radio", { name: "On request" }).check();
   await editDialog.getByRole("button", { name: "Save changes", exact: true }).click();
 
+  await expect(editDialog.getByRole("region", { name: "The record changed since you opened it" })).toContainText(newer.publicTitle);
+  await expect(summary).toHaveValue(typedSummary);
+  await editDialog.getByRole("button", { name: "Save changes", exact: true }).click();
   await expect(editDialog).toBeHidden();
-  await expect(page.getByRole("table", { name: "Trust Center documents" })).toContainText("soc2-type-ii-2026.pdf");
   expect(putRequests).toEqual([
     {
       workspaceId: "northwind",
       memberId: "priya-shah",
       publicTitle: publishedDoc.publicTitle,
-      publicSummary: publishedDoc.publicSummary,
+      publicSummary: typedSummary,
       access: "on_request",
       expectedUpdatedAt: publishedDoc.publishedAt,
+    },
+    {
+      workspaceId: "northwind",
+      memberId: "priya-shah",
+      publicTitle: newer.publicTitle,
+      publicSummary: typedSummary,
+      access: "on_request",
+      expectedUpdatedAt: newer.updatedAt,
     },
   ]);
 });

@@ -22,6 +22,8 @@ import {
   type TrustCenterDocumentAccess,
 } from "../types";
 import { focusFirstInvalid } from "../../shared/formFocus";
+import { mergeSavedChanges, type SavedChange, type SavedField } from "../../shared/savedChanges";
+import { SavedChangesNotice } from "../../ui/forms/SavedChangesNotice";
 import { disclosureConfirmDescription, loadAllDocumentVersions, requiresDisclosureConfirm } from "./disclosureConfirm";
 
 const translate = i18n.getFixedT(null, "trust-center");
@@ -40,6 +42,23 @@ export interface EditPublishedDocumentInput {
   access?: TrustCenterDocumentAccess;
   /** The operator confirmed that a non-public document becomes a public download. */
   confirmNonPublicDisclosure?: boolean;
+}
+
+/** What the form shows of the publication. Its version is not edited here, but it decides which file is confirmed. */
+type FormState = {
+  publicTitle: string;
+  publicSummary: string;
+  access: TrustCenterDocumentAccess;
+  version: number;
+};
+
+function formState(document: TrustCenterDocument): FormState {
+  return {
+    publicTitle: document.publicTitle,
+    publicSummary: document.publicSummary ?? "",
+    access: document.access ?? "public",
+    version: document.documentVersion,
+  };
 }
 
 type PendingDisclosure = { classification: Classification; input: EditPublishedDocumentInput };
@@ -68,10 +87,12 @@ function validatePublicSummary(value: string): string | undefined {
  * DESIGN.md §1.6: two-field FormDialog for editing a published Trust Center document's public
  * title, optional summary and who can download it in place without withdrawing it. Opening a
  * non-public document that was shared on request to everyone asks for the publish confirmation.
+ * When the publication changed after the dialog opened, nothing is saved: what was typed stays, and the newer values
+ * are shown beside it.
  */
 export default function EditPublishedDocumentDialog({
   access,
-  document: publishedDoc,
+  document: openedDocument,
   busy,
   error,
   returnFocusFallbackRef,
@@ -86,9 +107,12 @@ export default function EditPublishedDocumentDialog({
   returnFocusFallbackRef?: RefObject<HTMLElement | null>;
   onAccessChange: (error?: ApiError) => void;
   onClose: () => void;
-  onSubmit: (input: EditPublishedDocumentInput) => void;
+  /** Saves over the publication as `read`; answers with it as saved now when it changed since. */
+  onSubmit: (read: TrustCenterDocument, input: EditPublishedDocumentInput) => Promise<TrustCenterDocument | undefined>;
 }) {
   const { t } = useTranslation("trust-center");
+  const [publishedDoc, setPublishedDoc] = useState(openedDocument);
+  const [savedChanges, setSavedChanges] = useState<SavedChange[]>([]);
   const [publicTitle, setPublicTitle] = useState(publishedDoc.publicTitle);
   const [publicSummary, setPublicSummary] = useState(publishedDoc.publicSummary ?? "");
   const [documentAccess, setDocumentAccess] = useState<TrustCenterDocumentAccess>(publishedDoc.access ?? "public");
@@ -166,6 +190,39 @@ export default function EditPublishedDocumentDialog({
     if (focusInvalid) focusFirstInvalid(formRef.current);
   }, [focusInvalid]);
 
+  /**
+   * Brings the form up to date after a refused save: what the operator entered stays, and the changes are named.
+   * Answers whether anything the form shows changed.
+   */
+  function showSavedChanges(saved: TrustCenterDocument): boolean {
+    const fields: SavedField<FormState>[] = [
+      { key: "version", label: t("document.version"), show: (values) => formatCount(values.version) },
+      { key: "publicTitle", label: t("document.title"), show: (values) => values.publicTitle },
+      { key: "publicSummary", label: t("document.summary"), show: (values) => values.publicSummary || t("page.empty") },
+      { key: "access", label: t("document.who"), show: (values) => t(values.access === "public" ? "document.anyone" : "document.request") },
+    ];
+    const opened = formState(publishedDoc);
+    const merged = mergeSavedChanges(
+      opened,
+      formState(saved),
+      { publicTitle, publicSummary, access: documentAccess, version: opened.version },
+      fields,
+    );
+    setPublishedDoc(saved);
+    setPublicTitle(merged.draft.publicTitle);
+    setPublicSummary(merged.draft.publicSummary);
+    setDocumentAccess(merged.draft.access);
+    setSavedChanges(merged.changes);
+    return merged.changes.length > 0;
+  }
+
+  async function save(input: EditPublishedDocumentInput, read = publishedDoc) {
+    serverError.submitted();
+    const saved = await onSubmit(read, input);
+    // Changed and changed back: what the operator read still stands, so the save goes out on the newer state.
+    if (saved && !showSavedChanges(saved)) await save(input, saved);
+  }
+
   function submit() {
     if (busy || disabledReason) return;
     const nextTitleError = validatePublicTitle(publicTitle);
@@ -176,6 +233,7 @@ export default function EditPublishedDocumentDialog({
       return;
     }
     setErrors({});
+    setSavedChanges([]);
     const trimmedTitle = publicTitle.trim();
     const trimmedSummary = publicSummary.trim();
     const input: EditPublishedDocumentInput = {
@@ -187,8 +245,7 @@ export default function EditPublishedDocumentDialog({
       setPendingDisclosure({ classification, input });
       return;
     }
-    serverError.submitted();
-    onSubmit(input);
+    void save(input);
   }
 
   return (
@@ -207,6 +264,14 @@ export default function EditPublishedDocumentDialog({
         onClose={onClose}
         onSubmit={submit}
       >
+        {savedChanges.length > 0 && (
+          <SavedChangesNotice
+            changes={savedChanges}
+            lastChange={publishedDoc.updatedBy && publishedDoc.updatedAt
+              ? { by: publishedDoc.updatedBy, at: publishedDoc.updatedAt }
+              : undefined}
+          />
+        )}
         <TextInput
           label={t("document.title")}
           value={publicTitle}
@@ -287,10 +352,7 @@ export default function EditPublishedDocumentDialog({
             actionLabel={t("publish.public")}
             actionVariant="primary"
             isBusy={busy}
-            onConfirm={() => {
-              serverError.submitted();
-              onSubmit({ ...pending.input, confirmNonPublicDisclosure: true });
-            }}
+            onConfirm={() => void save({ ...pending.input, confirmNonPublicDisclosure: true })}
           />
         )}
       </OverlayPresence>
