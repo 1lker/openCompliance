@@ -145,11 +145,13 @@ moved AS (
     JOIN framework_requirement_mappings AS mapping
       ON (mapping.workspace_id, mapping.requirement_id) = (clause.workspace_id, clause.id)
      AND mapping.unmapped_at IS NULL
-     -- The starter library ends the request ID of each mapping it makes with the clause. The editor
-     -- and Prowler suggestions end theirs with a number too, but those are a person's choice.
+     -- The starter library ends the request ID of each mapping it makes with the clause. The editor,
+     -- Prowler suggestions and an import from another tool end theirs with a number too, but those are
+     -- a person's choice.
      AND mapping.request_id LIKE '%:' || clause.identifier
      AND mapping.request_id NOT LIKE 'editor:%'
      AND mapping.request_id NOT LIKE 'prowler-suggestion:%'
+     AND mapping.request_id NOT LIKE '%:reqmap:%'
     JOIN control_adoption_entries AS entry
       ON (entry.workspace_id, entry.control_id) = (mapping.workspace_id, mapping.control_id)
     JOIN moves ON (moves.entry, moves.clause) = (entry.library_entry_id, clause.identifier)

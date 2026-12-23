@@ -9,11 +9,11 @@ const MIGRATION: &str = "iso 27001 sub clauses";
 const REQUIREMENTS_BEFORE: i64 = 100;
 const REQUIREMENTS_AFTER: i64 = 118;
 /// The database IDs of two controls adopted from the starter library: the library mapped the first
-/// to its clause, the team mapped the second.
+/// to its clause, an import the team ran from another tool mapped the second.
 type Controls = [i64; 2];
 
 /// Migrates to just before the upgrade and gives the shipped copy of workspace `legacy` its
-/// requirements of that time, a starter control mapped by the library and one mapped by the team,
+/// requirements of that time, a starter control mapped by the library and one mapped by an import,
 /// evidence for both, and an audit whose period has ended.
 pub(super) async fn seed(pool: &PgPool) -> Controls {
     let full = &open_compliance_migrations::MIGRATOR;
@@ -102,7 +102,7 @@ pub(super) async fn seed(pool: &PgPool) -> Controls {
         .bind(controls[index])
         .bind(clause)
         .bind(pack)
-        .bind(["adopt-scope:4", "map-by-hand"][index])
+        .bind(["adopt-scope:4", "migration:7:reqmap:10"][index])
         .execute(pool)
         .await
         .unwrap();
