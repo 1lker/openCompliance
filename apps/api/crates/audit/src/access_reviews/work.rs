@@ -87,16 +87,6 @@ pub fn owner() -> String {
     )
 }
 
-/// SQL: whether the member reviews `review` or one of its systems.
-pub fn reviews(member: &str) -> String {
-    format!(
-        "(review.reviewer_member_id={member} OR EXISTS (
-             SELECT 1 FROM access_review_accounts account
-             WHERE (account.workspace_id,account.review_id)=(review.workspace_id,review.id)
-               AND account.reviewer_member_id={member}))"
-    )
-}
-
 /// SQL: whether the member manages the program of the workspace of `review`.
 fn manages_program(member: &str) -> String {
     format!(
@@ -117,15 +107,29 @@ fn signs_independently(member: &str) -> String {
     )
 }
 
+/// SQL: the IDs of the person who is the member, as an array: their own, and those of members with
+/// the same email address, such as the one they had before they left and were added again.
+fn ids_of_person(member: &str) -> String {
+    format!(
+        "ARRAY(SELECT {member} UNION
+               SELECT earlier.member_id FROM workspace_member_profiles own
+               JOIN workspace_member_profiles earlier ON earlier.workspace_id=own.workspace_id
+                 AND lower(btrim(earlier.contact_email))=lower(btrim(own.contact_email))
+               WHERE (own.workspace_id,own.member_id)=(review.workspace_id,{member})
+                 AND btrim(own.contact_email)<>'')"
+    )
+}
+
 /// SQL: whether the member reviews `review` or one of its systems, or decided one of its accounts,
-/// also when somebody else decided it again since.
+/// also under an earlier member ID, or when somebody else decided it again since.
 fn took_part(member: &str) -> String {
     format!(
-        "({reviews} OR EXISTS (
+        "(review.reviewer_member_id=ANY({ids}) OR EXISTS (
              SELECT 1 FROM access_review_accounts account
              WHERE (account.workspace_id,account.review_id)=(review.workspace_id,review.id)
-               AND (account.decided_by_member_id={member} OR {member}=ANY(account.earlier_deciders))))",
-        reviews = reviews(member),
+               AND (account.reviewer_member_id=ANY({ids}) OR account.decided_by_member_id=ANY({ids})
+                    OR account.earlier_deciders && {ids})))",
+        ids = ids_of_person(member),
     )
 }
 
@@ -141,9 +145,10 @@ fn has_independent_signer() -> String {
 /// SQL: whether the member manages the program and is not the reviewer of the whole `review`.
 fn manages_beside_reviewer(member: &str) -> String {
     format!(
-        "({manages} AND {active} AND review.reviewer_member_id<>{member})",
+        "({manages} AND {active} AND review.reviewer_member_id<>ALL({ids}))",
         manages = manages_program(member),
         active = active(member),
+        ids = ids_of_person(member),
     )
 }
 
@@ -152,8 +157,9 @@ fn shares_decisions(member: &str) -> String {
     format!(
         "EXISTS (SELECT 1 FROM access_review_accounts account
                  WHERE (account.workspace_id,account.review_id)=(review.workspace_id,review.id)
-                   AND (account.decided_by_member_id<>{member}
+                   AND (account.decided_by_member_id<>ALL({ids})
                         OR (account.decision IS NULL AND {others})))",
+        ids = ids_of_person(member),
         others = others_can_decide(member),
     )
 }
@@ -161,9 +167,15 @@ fn shares_decisions(member: &str) -> String {
 /// SQL: an account of `account` that keeps all or some of its access and matches no member, so it
 /// could be the own account of whoever decided it, and nobody else looked at it. Whoever records that
 /// the access was changed looked at it too.
-const KEPT_UNMATCHED: &str = "(account.decision IN ('keep','change') AND account.member_id IS NULL
-    AND account.linked_members='{}'
-    AND COALESCE(account.change_recorded_by_member_id,account.decided_by_member_id)=account.decided_by_member_id)";
+fn is_kept_unmatched() -> String {
+    format!(
+        "(account.decision IN ('keep','change') AND account.member_id IS NULL
+          AND account.linked_members='{{}}'
+          AND COALESCE(account.change_recorded_by_member_id,account.decided_by_member_id)
+              =ANY({ids}))",
+        ids = ids_of_person("account.decided_by_member_id"),
+    )
+}
 
 /// SQL: whether somebody else than `member` can still decide `account` of `review`: its
 /// reviewer or a program manager, whose own account it is not, before its change or removal is
@@ -173,8 +185,9 @@ fn others_can_decide(member: &str) -> String {
         "(account.removed_on IS NULL AND account.changed_on IS NULL AND EXISTS (
              SELECT 1 FROM workspace_members other
              WHERE other.workspace_id=review.workspace_id
-               AND other.member_id<>{member} AND NOT {linked}
+               AND other.member_id<>ALL({ids}) AND NOT {linked}
                AND (({REVIEWER}=other.member_id AND {active}) OR {manages})))",
+        ids = ids_of_person(member),
         linked = linked("other.member_id"),
         active = active("other.member_id"),
         manages = manages_program("other.member_id"),
@@ -186,7 +199,9 @@ fn kept_unmatched(member: &str) -> String {
     format!(
         "EXISTS (SELECT 1 FROM access_review_accounts account
                  WHERE (account.workspace_id,account.review_id)=(review.workspace_id,review.id)
-                   AND account.decided_by_member_id={member} AND {KEPT_UNMATCHED})"
+                   AND account.decided_by_member_id=ANY({ids}) AND {kept})",
+        kept = is_kept_unmatched(),
+        ids = ids_of_person(member),
     )
 }
 
@@ -223,15 +238,22 @@ pub fn lacks_signer() -> String {
 /// than who decided it, and can be: a program manager who could sign kept it and it matches no member,
 /// or one decided every account, and this is the first that somebody else can decide too.
 fn decide_again() -> String {
-    let alone = manages_beside_reviewer("account.decided_by_member_id");
+    let alone = format!(
+        "EXISTS (SELECT 1 FROM workspace_members decider
+                 WHERE decider.workspace_id=review.workspace_id
+                   AND decider.member_id=ANY({ids}) AND {beside})",
+        ids = ids_of_person("account.decided_by_member_id"),
+        beside = manages_beside_reviewer("decider.member_id"),
+    );
     let in_review = "(account.workspace_id,account.review_id)=(review.workspace_id,review.id)";
     format!(
-        "({alone} AND {others} AND ({KEPT_UNMATCHED} OR (
+        "({alone} AND {others} AND ({kept} OR (
              account.id=(SELECT min(account.id) FROM access_review_accounts account
                          WHERE {in_review} AND {others})
              AND NOT EXISTS (SELECT 1 FROM access_review_accounts account
-                             WHERE {in_review} AND {KEPT_UNMATCHED} AND {alone}))))",
+                             WHERE {in_review} AND {kept} AND {alone}))))",
         others = others_can_decide("account.decided_by_member_id"),
+        kept = is_kept_unmatched(),
     )
 }
 
@@ -253,12 +275,13 @@ pub fn left_again_for(member: &str) -> String {
         "(CASE WHEN {lacks} THEN (
              SELECT count(*) FROM access_review_accounts account
              WHERE (account.workspace_id,account.review_id)=(review.workspace_id,review.id)
-               AND {again} AND account.decided_by_member_id<>{member} AND NOT {linked}
+               AND {again} AND account.decided_by_member_id<>ALL({ids}) AND NOT {linked}
                AND ({REVIEWER}={member} OR {manages})
                AND NOT ({OUTSTANDING} AND ({REVIEWER}={member} OR NOT {waits}))) ELSE 0 END)",
         waits = waits_on_reviewer(),
         lacks = lacks_signer(),
         again = decide_again(),
+        ids = ids_of_person(member),
         linked = linked(member),
         manages = manages_program(member),
     )
@@ -283,6 +306,26 @@ pub(super) async fn read_decide_again(
     .bind(workspace)
     .bind(review)
     .fetch_all(connection)
+    .await
+}
+
+/// Whether two member IDs are the same person, who left and was added again under a new one.
+pub(super) async fn is_same_person(
+    connection: &mut PgConnection,
+    workspace: &str,
+    review: i64,
+    member: &str,
+    other: &str,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT $4=ANY({}) FROM access_reviews review WHERE review.workspace_id=$1 AND review.id=$2",
+        ids_of_person("$3"),
+    )))
+    .bind(workspace)
+    .bind(review)
+    .bind(member)
+    .bind(other)
+    .fetch_one(connection)
     .await
 }
 

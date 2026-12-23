@@ -49107,8 +49107,8 @@ export interface components {
         };
         UndonePersonDeparture: {
             /**
-             * @description Whether that membership stays closed: its custom role is gone, its details were erased, or
-             *     it was ended again since, under Members or by the directory.
+             * @description Whether the person has no app membership now although they had one: it was ended separately,
+             *     under Members or by the directory, its custom role is gone or its details were erased.
              */
             membershipLost: boolean;
             /**

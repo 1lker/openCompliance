@@ -430,6 +430,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   and the evidence also name program managers who had taken no part but lost that role or left while the review was
   open, with the day. Somebody let in again with `issue-access` counts as working here again; the command refuses it
   while another member has the same email address.
+- Undoing a departure says when the app membership stays closed, also when it was ended under Members or its custom role
+  was deleted. Policies that waited for the person keep the due date they had. Activity shows when somebody left a
+  leaver's app membership open on purpose (migration 0621). Somebody added again under a new member ID with the same
+  email address no longer signs an access review off as if they had not taken part.
 
 ## 0.2.0 (2026-12-23)
 

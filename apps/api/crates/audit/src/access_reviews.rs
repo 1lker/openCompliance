@@ -1771,7 +1771,16 @@ async fn complete_action(
     if needs_other
         && expected == AccessDecision::Change
         && account.unmatched
-        && account.decided_by_member_id.as_deref() == Some(member.member_id.as_str())
+        && let Some(decided_by) = &account.decided_by_member_id
+        && work::is_same_person(
+            &mut tx,
+            &member.workspace_id,
+            id,
+            &member.member_id,
+            decided_by,
+        )
+        .await
+        .map_err(errors::database_unavailable)?
     {
         return Err(errors::forbidden(ErrorCode::SecondPersonRequired));
     }
