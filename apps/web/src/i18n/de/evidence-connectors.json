@@ -596,6 +596,7 @@
       "forCount_one": "Nachweis für {{formattedCount}} Maßnahme.",
       "forCount_other": "Nachweis für {{formattedCount}} Maßnahmen.",
       "overdueSince": "Ein neuer Nachweis ist seit {{date}} fällig.",
+      "overdue": "Ein neuer Nachweis ist fällig.",
       "dueOn": "Der nächste neue Nachweis ist am {{date}} fällig.",
       "noEnd": "Kein Enddatum festgelegt.",
       "lateUses_one": "{{formattedCount}} Verwendung braucht einen neuen Nachweis",

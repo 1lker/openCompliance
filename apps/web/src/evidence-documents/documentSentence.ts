@@ -41,9 +41,11 @@ export function documentSentence(document: EvidenceDocument, uses: readonly Docu
   const lead = controls.size > NAMED_CONTROLS
     ? evidenceText("evidence.record.forCount", { count: controls.size, formattedCount: formatCount(controls.size) })
     : evidenceText("evidence.record.forNamed", { controls: namesText(counting) });
-  const late = earliest(counting.filter((use) => use.state === "stale"));
+  const stale = counting.filter((use) => use.state === "stale");
+  const late = earliest(stale);
   const next = earliest(counting);
   const until = late ? evidenceText("evidence.record.overdueSince", { date: formatDate(late) })
+    : stale.length > 0 ? evidenceText("evidence.record.overdue")
     : next ? evidenceText("evidence.record.dueOn", { date: formatDate(next) })
     : counting.every((use) => use.state === "other_evidence") ? evidenceText("evidence.record.otherToday")
     : evidenceText("evidence.record.noEnd");

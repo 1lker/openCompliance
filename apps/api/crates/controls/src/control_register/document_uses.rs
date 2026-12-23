@@ -70,7 +70,8 @@ pub struct DocumentUse {
     /// The date that version is evidence for.
     evidence_on: NaiveDate,
     state: DocumentUseState,
-    /// The last day it counts, or counted when it is stale; null when no date ends it.
+    /// The last day it counts, or counted when it is stale; null when no date ends it, and for
+    /// stale evidence of the control itself, whose end no record keeps.
     #[schema(required = true)]
     due_on: Option<NaiveDate>,
     /// How the evidence item is collected. Only `periodic` evidence can fall due. Null for
@@ -201,10 +202,11 @@ impl ControlRow {
                 FreshnessState::Stale | FreshnessState::NeverProvided => DocumentUseState::Stale,
             }
         };
-        let last_day = if state == DocumentUseState::DueSoon {
-            self.freshness_on
-        } else {
-            self.last_day
+        let last_day = match state {
+            DocumentUseState::DueSoon => self.freshness_on,
+            // The control keeps no period from before its schedule began, so no day is known.
+            DocumentUseState::Stale => None,
+            _ => self.last_day,
         };
         DocumentUse {
             control_id: self.control_id.to_string(),

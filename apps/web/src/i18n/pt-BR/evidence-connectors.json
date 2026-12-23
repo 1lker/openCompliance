@@ -608,6 +608,7 @@
       "forCount_other": "Evidência para {{formattedCount}} controles.",
       "forCount_many": "Evidência para {{formattedCount}} controles.",
       "overdueSince": "Uma nova evidência é esperada desde {{date}}.",
+      "overdue": "Uma nova evidência é esperada.",
       "dueOn": "A próxima evidência vence em {{date}}.",
       "noEnd": "Nenhuma data de término definida.",
       "lateUses_one": "{{formattedCount}} uso precisa de nova evidência",

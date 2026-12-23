@@ -596,6 +596,7 @@
       "forCount_one": "Evidence for {{formattedCount}} control.",
       "forCount_other": "Evidence for {{formattedCount}} controls.",
       "overdueSince": "New evidence has been due since {{date}}.",
+      "overdue": "New evidence is due.",
       "dueOn": "The next new evidence is due on {{date}}.",
       "noEnd": "No end date is set.",
       "lateUses_one": "{{formattedCount}} use needs new evidence",

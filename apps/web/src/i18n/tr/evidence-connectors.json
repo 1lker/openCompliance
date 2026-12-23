@@ -596,6 +596,7 @@
       "forCount_one": "{{formattedCount}} kontrol için kanıt.",
       "forCount_other": "{{formattedCount}} kontrol için kanıt.",
       "overdueSince": "Yeni kanıtın son tarihi geçti: {{date}}.",
+      "overdue": "Yeni kanıt bekleniyor.",
       "dueOn": "Sıradaki yeni kanıtın son tarihi: {{date}}.",
       "noEnd": "Bitiş tarihi belirlenmemiş.",
       "lateUses_one": "{{formattedCount}} kullanım yeni kanıt bekliyor",

@@ -596,6 +596,7 @@
       "forCount_one": "Bewijs voor {{formattedCount}} maatregel.",
       "forCount_other": "Bewijs voor {{formattedCount}} maatregelen.",
       "overdueSince": "Nieuw bewijs wordt verwacht sinds {{date}}.",
+      "overdue": "Nieuw bewijs is nodig.",
       "dueOn": "Het volgende nieuwe bewijs is nodig op {{date}}.",
       "noEnd": "Er is geen einddatum ingesteld.",
       "lateUses_one": "{{formattedCount}} toepassing heeft nieuw bewijs nodig",

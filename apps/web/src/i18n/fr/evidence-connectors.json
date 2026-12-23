@@ -608,6 +608,7 @@
       "forCount_other": "Preuve pour {{formattedCount}} mesures.",
       "forCount_many": "Preuve pour {{formattedCount}} mesures.",
       "overdueSince": "Une nouvelle preuve est attendue depuis le {{date}}.",
+      "overdue": "Une nouvelle preuve est attendue.",
       "dueOn": "La prochaine preuve est attendue pour le {{date}}.",
       "noEnd": "Aucune date de fin n’est définie.",
       "lateUses_one": "{{formattedCount}} utilisation attend une nouvelle preuve",

@@ -596,6 +596,7 @@
       "forCount_one": "{{formattedCount}}件の管理策の証拠です。",
       "forCount_other": "{{formattedCount}}件の管理策の証拠です。",
       "overdueSince": "新しい証拠の期限（{{date}}）を過ぎています。",
+      "overdue": "新しい証拠が必要です。",
       "dueOn": "次の新しい証拠の期限は{{date}}です。",
       "noEnd": "終了日は設定されていません。",
       "lateUses_one": "{{formattedCount}}件の使用先で新しい証拠が必要です",

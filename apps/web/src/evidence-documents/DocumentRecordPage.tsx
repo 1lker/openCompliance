@@ -4,7 +4,7 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
 import { controlRecordHref } from "../controls/links";
@@ -72,6 +72,8 @@ function untilText(use: DocumentUse): string | null {
   if (use.dueOn) {
     return evidenceText(use.state === "stale" ? "evidence.record.wasDue" : "evidence.record.countsUntil", { date: formatDate(use.dueOn) });
   }
+  // Stale evidence of the control itself: its state says which date it covers, and no record keeps when it stopped.
+  if (use.state === "stale") return null;
   switch (use.cadence) {
     case "when_it_happens": return evidenceText("evidence.record.whenItHappens");
     case "kept_current": return evidenceText("evidence.record.keptUpToDate");
@@ -126,7 +128,7 @@ export default function DocumentRecordPage({ access, documentId, onAccessChange 
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const [opened, setOpened] = useState<Opened>(null);
-  const [isPinned, setPinned] = useState(false);
+  const hasPinned = useRef(false);
   const isValidId = isProgramRecordId(documentId);
   const versions = useInfiniteQuery({
     queryKey: evidenceDocumentKeys.versions(access, documentId),
@@ -154,13 +156,13 @@ export default function DocumentRecordPage({ access, documentId, onAccessChange 
   // The first pin takes the empty state's button away, so focus goes to the uses that replaced it.
   const hasUses = (uses.data?.length ?? 0) > 0;
   useEffect(() => {
-    if (!isPinned || opened !== null || !hasUses) return;
-    setPinned(false);
+    if (!hasPinned.current || opened !== null || !hasUses) return;
+    hasPinned.current = false;
     return focusAfterClosingModals(() => {
       const page = globalThis.document;
       return page.activeElement === page.body ? page.getElementById(USES_SECTION) : null;
     });
-  }, [isPinned, opened, hasUses]);
+  }, [opened, hasUses]);
   const isMissing = !isValidId
     || (versions.error instanceof ApiError && (versions.error.status === 404 || versions.error.status === 400));
   useRecordTitle(isMissing ? t("evidence.documentNotFound") : detail?.document.title);
@@ -210,7 +212,7 @@ export default function DocumentRecordPage({ access, documentId, onAccessChange 
   const close = () => setOpened(null);
   // A pin changes what uses the document and which required documents are missing, not the document itself.
   const pinned = () => {
-    setPinned(true);
+    hasPinned.current = true;
     void queryClient.invalidateQueries({ queryKey: evidenceDocumentKeys.uses(access, documentId) });
     void queryClient.invalidateQueries({ queryKey: evidenceDocumentKeys.required(access) });
   };
