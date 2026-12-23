@@ -10,6 +10,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - The Activity page opens again after somebody changes who can download a published Trust Center document, sends a
   document for signature or signs in through an embedded link. When the browser cannot read the details of a record,
   the page now lists it with its label, person and time and says so, instead of not opening.
+- A field that picks a person, such as Assignee or Owner, no longer stays empty on a slow connection when the language
+  settings arrive while the people load.
 - A decision is recorded only on the version that was read. If a policy, a change, an access review, an incident
   exercise, a risk, an ISO 27001 register, the Statement of Applicability, a processing activity or a control changed
   after the approver opened it, the decision is refused and the newer version can be read before deciding again.
