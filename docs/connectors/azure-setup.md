@@ -32,7 +32,7 @@ By hand in the portal: **Microsoft Entra ID** > **App registrations** > **New re
 
 **3. Check that it works**
 
-The server reads every subscription right after the save and then every 24 hours. Connected looks like this: the **Azure** row on **Connectors** reads **Connected**, and each test shows one result per subscription. Without the Graph consent, only the two guest and disabled account tests read insufficient evidence naming `User.Read.All`.
+The server reads every subscription right after the save and then every 24 hours. Connected looks like this: the **Azure** row on **Connectors** reads **Connected**, and each test shows one result per subscription. Without the Graph consent, only the two guest and disabled account tests read insufficient evidence naming `User.Read.All`. A subscription you take off the list stops counting on Tests, Home and the controls, its failures included; its recorded results stay readable. Put it back and it counts again from its next run.
 
 | What you see | What to do |
 | --- | --- |

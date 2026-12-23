@@ -136,6 +136,8 @@
   "outOfScopeSince": "<date/>から",
   "outOfScopeResult": "この結果は対象になりません。リポジトリは<date/>から対象範囲外です。",
   "outOfScopeNoFix": "このリポジトリは対象範囲外のため、この不合格の修正は不要です。",
+  "sourceLeftNoFix": "この取得元は読み取られなくなったため、この不合格の修正は不要です。",
+  "sourceLeftResult": "取得元が読み取られなくなったため、この結果は<date/>から対象になりません。",
   "outOfScopeBy": "判断者",
   "connection": "接続",
   "pastChecksStayReadableNewChecksNeedA": "過去のチェックは引き続き閲覧できます。新規チェックには接続が必要です。",

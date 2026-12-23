@@ -332,8 +332,8 @@ pub struct CheckDetail {
     /// Scheduled deletion date under the `connector_receipts` retention rule, when configured.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub retention_due_at: Option<DateTime<Utc>>,
-    /// The decision that keeps the check's repository out of scope, while it does. Its result then
-    /// counts nowhere.
+    /// Since when the check's repository is out of scope by a member's decision, or its subscription
+    /// or project is no longer read. Its result then counts nowhere.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub out_of_scope: Option<checks::OutOfScope>,
     /// Active holders blocking deletion of this check's receipts; present only for members who
