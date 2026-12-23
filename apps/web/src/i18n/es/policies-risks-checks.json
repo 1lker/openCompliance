@@ -1847,7 +1847,7 @@
       "itemsOverdue_one": "{{value}} elemento del tratamiento está vencido.",
       "itemsOverdue_many": "{{value}} elementos del tratamiento están vencidos.",
       "itemsOverdue_other": "{{value}} elementos del tratamiento están vencidos.",
-      "itemsOpen_one": "{{value}} de {{total}} elemento del tratamiento sigue abierto.",
+      "itemsOpen_one": "El único elemento del tratamiento sigue abierto.",
       "itemsOpen_many": "Elementos del tratamiento aún abiertos: {{value}} de {{total}}.",
       "itemsOpen_other": "Elementos del tratamiento aún abiertos: {{value}} de {{total}}."
     },

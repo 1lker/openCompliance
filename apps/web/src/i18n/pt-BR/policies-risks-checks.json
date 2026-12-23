@@ -1847,7 +1847,7 @@
       "itemsOverdue_one": "{{value}} item do tratamento está atrasado.",
       "itemsOverdue_many": "{{value}} itens do tratamento estão atrasados.",
       "itemsOverdue_other": "{{value}} itens do tratamento estão atrasados.",
-      "itemsOpen_one": "{{value}} de {{total}} item do tratamento ainda está aberto.",
+      "itemsOpen_one": "O único item do tratamento ainda está aberto.",
       "itemsOpen_many": "Itens do tratamento ainda abertos: {{value}} de {{total}}.",
       "itemsOpen_other": "Itens do tratamento ainda abertos: {{value}} de {{total}}."
     },

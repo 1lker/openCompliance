@@ -840,7 +840,7 @@
     "microsoftDefenderForEndpoint": "Microsoft Defender for Endpoint",
     "openMicrosoftDefenderForEndpoint": "Microsoft Defender for Endpoint öffnen",
     "datadog": "Datadog",
-    "site": "Standort",
+    "site": "Site",
     "openDatadog": "Datadog öffnen",
     "knowbe4": "KnowBe4",
     "openKnowBe4": "KnowBe4 öffnen",
@@ -894,7 +894,7 @@
     "snowflake": "Snowflake",
     "accountAndUsers": "Konto und Benutzer",
     "tenableVM": "Tenable VM",
-    "assetsAndVulnerabilityFindings": "Assets und Schwachstellenbefunde",
+    "assetsAndVulnerabilityFindings": "Assets und Schwachstellenfeststellungen",
     "qualysVMDR": "Qualys VMDR",
     "hostsAndVulnerabilityDetections": "Hosts und erkannte Schwachstellen",
     "fleet": "Fleet",
@@ -1626,7 +1626,7 @@
         "hint": "Für ein API-Token mit Scopes erforderlich. Geben Sie die E-Mail-Adresse des Tokeninhabers ein. Für OAuth 2.0 leer lassen"
       },
       "JIRA_SITE_URL": {
-        "label": "Website-Adresse",
+        "label": "Site-Adresse",
         "hint": "Nur zur Anzeige, etwa https://example.atlassian.net ohne Pfad, Abfrage oder Fragment"
       },
       "JUMPCLOUD_API_KEY_FILE": {
@@ -2134,7 +2134,7 @@
       "noneApplies": "Kein Test trifft auf die gelesenen Daten zu.",
       "noneNeeded": "Ihre Frameworks benötigen keinen dieser Tests.",
       "noApplicableResults": "Von den zutreffenden Tests hat noch keiner ein Ergebnis.",
-      "noTests": "Dieser Connector hat keine eigenen Tests.",
+      "noTests": "Dieser Konnektor hat keine eigenen Tests.",
       "unavailable": "Die Testergebnisse konnten nicht geladen werden.",
       "loading": "Die Testergebnisse werden geladen.",
       "running": "Ein Lauf ist im Gange.",
@@ -4576,7 +4576,7 @@
       "setTheMissingJiraAccessRequestTestSettings2": "Ergänzen Sie die fehlenden Jira-Testeinstellungen für Zugriffsanfragen und prüfen Sie dort, ob die Statuswerte für „Genehmigt“ und „Zugriff gewährt“ getrennt sind. Starten Sie den Lauf erneut.",
       "setTheMissingJiraTestSettingsAndConfirm": "Ergänzen Sie die fehlenden Jira-Testeinstellungen und prüfen Sie dort, ob die Statuswerte für „Genehmigt“ und „Umgesetzt“ getrennt sind. Starten Sie den Lauf erneut.",
       "setTheMissingJiraTestSettingsAndMake": "Ergänzen Sie die fehlenden Jira-Testeinstellungen und trennen Sie dort die Statuswerte für „Genehmigt“ und „Umgesetzt“ ({{v0}}). Starten Sie den Lauf erneut.",
-      "site": "Website",
+      "site": "Site",
       "theAtlassianAccountNeedsBrowseProjectsAccessAnd": "Das Atlassian-Konto benötigt die Berechtigung „Browse projects“ und Zugriff auf die relevanten Sicherheitsstufen der Vorgänge. Für Genehmigungen in Jira Service Management sind außerdem Zugriff auf Kundenanfragen und ein JSM-Tarif mit Genehmigungen erforderlich.",
       "theJiraCloudCheckCouldNotRun": "Die Prüfung für Jira Cloud konnte nicht ausgeführt werden.",
       "theJiraCloudCheckCouldNotStartRight": "Die Prüfung für Jira Cloud konnte momentan nicht gestartet werden.",
@@ -5449,7 +5449,7 @@
       "nothingWasReadFrom1PasswordCheckThat": "Aus 1Password wurden keine Daten gelesen. Prüfen Sie, ob",
       "nothingWasReadFrom1PasswordCheckThatThis": "Aus 1Password wurden keine Daten gelesen. Prüfen Sie, ob dieser Server Ihre 1Password-Region erreichen kann, und starten Sie den Lauf erneut.",
       "nothingWasReadFrom1PasswordTheOAuthClient": "Aus 1Password wurden keine Daten gelesen. Das OAuth-Clientgeheimnis wurde möglicherweise ausgetauscht oder widerrufen. Ersetzen Sie die Datei mit dem Clientgeheimnis auf dem Server unter",
-      "ofActiveClean": "{{v0}} von {{v1}} aktiven Konten ohne Befund",
+      "ofActiveClean": "{{v0}} von {{v1}} aktiven Konten ohne Feststellung",
       "ofActiveEnrolled": "{{v0}} von {{v1}} aktiven Personen registriert",
       "ofLeaversSuspendedOrAbsent": "Bei {{v0}} von {{v1}} Austritten ist das Konto gesperrt oder nicht vorhanden",
       "otherStatus": "Anderer Status",
@@ -6206,7 +6206,7 @@
       "unknown": "{{name}} hat nicht geantwortet, das Ticket könnte also bereits bestehen. Prüfen Sie {{name}}, bevor Sie es erneut versuchen.",
       "notSaved": "Die Anfrage ist fehlgeschlagen. Versuchen Sie es erneut.",
       "mayExist": "Das letzte Ticket ist möglicherweise noch offen. Prüfen Sie es und bestätigen Sie dann, dass Sie ein weiteres möchten.",
-      "site": "Unter dieser Adresse gibt es keine Jira-Website. Prüfen Sie die Website und versuchen Sie es erneut."
+      "site": "Unter dieser Adresse gibt es keine Jira-Site. Prüfen Sie die Site und versuchen Sie es erneut."
     },
     "connect": "Tracker verbinden",
     "editConnection": "Ticketverbindung bearbeiten",
@@ -6222,8 +6222,8 @@
     "enterTheKeyAgain": "Das Verschlüsselungsgeheimnis des Servers hat sich geändert. Bearbeiten Sie die Verbindung und geben Sie den Schlüssel erneut ein.",
     "actions": "Aktionen für die Ticketverbindung",
     "tracker": "Tracker",
-    "site": "Jira-Website",
-    "siteHint": "Die Adresse Ihrer Jira-Cloud-Website, zum Beispiel example.atlassian.net.",
+    "site": "Jira-Site",
+    "siteHint": "Die Adresse Ihrer Jira-Cloud-Site, zum Beispiel example.atlassian.net.",
     "workspace": "Linear-Arbeitsbereich",
     "project": "Projekt",
     "team": "Team",

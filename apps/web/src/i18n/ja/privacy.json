@@ -2409,7 +2409,7 @@
       "single_sign_on": "シングルサインオン",
       "password": "パスワード",
       "hashing": "ハッシュ化",
-      "access_review": "アクセス権の見直し",
+      "access_review": "アクセス権レビュー",
       "offboarding": "退職者",
       "least_privilege": "最小権限",
       "access_control": "アクセス制御",

@@ -3052,7 +3052,7 @@
   "testSelection": {
     "title": "Hangi testler sayılır",
     "workspace": "Tüm connector'lar",
-    "needed": "Framework'lerimin istedikleri",
+    "needed": "Çerçevelerimin gerektirdikleri",
     "every": "Tüm testler",
     "followWorkspace": "Tüm connector'larla aynı",
     "saved": "Hangi testlerin sayılacağı kaydedildi",

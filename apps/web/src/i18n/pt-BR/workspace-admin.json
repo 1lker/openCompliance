@@ -3127,7 +3127,7 @@
   "testSelection": {
     "title": "Quais testes contam",
     "workspace": "Todos os conectores",
-    "needed": "Exigidos pelos meus frameworks",
+    "needed": "Exigidos pelos meus referenciais",
     "every": "Todos os testes",
     "followWorkspace": "Igual a todos os conectores",
     "saved": "Quais testes contam foi salvo",

@@ -1769,10 +1769,10 @@
       "ownerAcceptedOnly": "Risk sorumlusu kabul etti. Henüz bir onaylayan karar vermedi.",
       "noTreatment": "Bir işleme yöntemi seçilmemiş.",
       "nothingTreats": "Henüz hiçbir kontrol veya plan öğesi bu riski ele almıyor.",
-      "itemsOverdue_one": "{{value}} işleme öğesinin süresi geçti.",
-      "itemsOverdue_other": "{{value}} işleme öğesinin süresi geçti.",
-      "itemsOpen_one": "{{total}} işleme öğesinden {{value}} tanesi hâlâ açık.",
-      "itemsOpen_other": "{{total}} işleme öğesinden {{value}} tanesi hâlâ açık."
+      "itemsOverdue_one": "{{value}} plan öğesinin süresi geçti.",
+      "itemsOverdue_other": "{{value}} plan öğesinin süresi geçti.",
+      "itemsOpen_one": "Tek plan öğesi hâlâ açık.",
+      "itemsOpen_other": "{{total}} plan öğesinden {{value}} tanesi hâlâ açık."
     },
     "overview": "Genel bakış",
     "overdueItems": "Süresi geçen",
@@ -2163,7 +2163,7 @@
     "connection": "Bağlantı",
     "sourceDisconnected": "Bu testin kaynağı bağlı değil",
     "sourceDisconnectedHint": "Testi düzenlemek için kaynağı bağlayın ve bir kez veri toplamasını bekleyin.",
-    "openConnectors": "Bağlantıları aç",
+    "openConnectors": "Entegrasyonları aç",
     "sourcesFailed": "Bağlı kaynaklar yüklenemedi.",
     "loadingSources": "Bağlı kaynaklar yükleniyor",
     "appliesTo": "Kapsadığı kayıtlar",

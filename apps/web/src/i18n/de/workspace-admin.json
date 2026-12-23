@@ -1890,8 +1890,8 @@
       "reports": "Berichte",
       "things_one": "{{value}} Aufgabe wartet auf Sie.",
       "things_other": "{{value}} Aufgaben warten auf Sie.",
-      "retest": "1 Befund wartet auf Ihren Nachtest.",
-      "report": "1 Befund wartet auf Ihren Bericht.",
+      "retest": "1 Feststellung wartet auf Ihren Nachtest.",
+      "report": "1 Feststellung wartet auf Ihren Bericht.",
       "latestReport": "Neuester Bericht",
       "scope": "Umfang: {{text}}"
     },
@@ -3051,10 +3051,10 @@
   },
   "testSelection": {
     "title": "Welche Tests zählen",
-    "workspace": "Alle Connectors",
+    "workspace": "Alle Konnektoren",
     "needed": "Von meinen Frameworks benötigt",
     "every": "Alle Tests",
-    "followWorkspace": "Wie alle Connectors",
+    "followWorkspace": "Wie alle Konnektoren",
     "saved": "Gespeichert, welche Tests zählen",
     "failed": "Die Änderung konnte nicht gespeichert werden. Erneut versuchen.",
     "loading": "Lädt, welche Tests zählen",

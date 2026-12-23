@@ -2181,7 +2181,7 @@
       "noCurrentBesides_other": "Outros {{value}} testes não têm um resultado atual.",
       "noCurrentResult": "Sem resultado atual",
       "noneApplies": "Nenhum teste se aplica aos dados lidos.",
-      "noneNeeded": "Seus frameworks não precisam de nenhum destes testes.",
+      "noneNeeded": "Seus referenciais não precisam de nenhum destes testes.",
       "noApplicableResults": "Nenhum teste aplicável tem resultado ainda.",
       "noTests": "Este conector não tem testes próprios.",
       "unavailable": "Não foi possível carregar os resultados dos testes.",

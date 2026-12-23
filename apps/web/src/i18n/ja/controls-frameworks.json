@@ -1126,7 +1126,7 @@
   "sourcenoteNorthwindSecurityTeam": "  \"sourceNote\": \"Northwind セキュリティチーム\",",
   "licencenoteInternalUse": "  \"licenceNote\": \"社内利用\",",
   "identifierS1TitleAccessControlSectionTrue": "    { \"identifier\": \"S1\", \"title\": \"アクセス制御\", \"section\": true },",
-  "identifierS11TitleQuarterlyAccessReviewParent": "    { \"identifier\": \"S1.1\", \"title\": \"四半期ごとのアクセスレビュー\", \"parent\": \"S1\" }",
+  "identifierS11TitleQuarterlyAccessReviewParent": "    { \"identifier\": \"S1.1\", \"title\": \"四半期ごとのアクセス権レビュー\", \"parent\": \"S1\" }",
   "theFileIsNotValidJSONInThe": "パック形式の有効なJSONファイルではありません",
   "unsupportedFormatVersion": "未対応の形式バージョンです",
   "thePackFormatHasNoFieldByThis": "パック形式にこの名前のフィールドはありません",

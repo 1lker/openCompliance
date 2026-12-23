@@ -222,7 +222,7 @@
     "engagements": "サインインして監査案件を表示",
     "findings": "サインインして外部の指摘事項を表示",
     "internal-audits": "サインインして内部監査を表示",
-    "access-reviews": "サインインしてアクセスレビューを表示",
+    "access-reviews": "サインインしてアクセス権レビューを表示",
     "questionnaires": "サインインしてセキュリティ質問票を表示",
     "trends": "サインインして推移を表示",
     "soc2-documents": "サインインして SOC 2 文書を表示",

@@ -1771,7 +1771,7 @@
       "nothingTreats": "Nog geen maatregel of planonderdeel behandelt dit risico.",
       "itemsOverdue_one": "{{value}} behandelonderdeel is over de datum.",
       "itemsOverdue_other": "{{value}} behandelonderdelen zijn over de datum.",
-      "itemsOpen_one": "{{value}} van {{total}} behandelonderdeel staat nog open.",
+      "itemsOpen_one": "Het enige behandelonderdeel staat nog open.",
       "itemsOpen_other": "Nog open behandelonderdelen: {{value}} van {{total}}."
     },
     "overview": "Overzicht",
@@ -2163,7 +2163,7 @@
     "connection": "Verbinding",
     "sourceDisconnected": "De bron van deze test is niet verbonden",
     "sourceDisconnectedHint": "Verbind de bron en wacht op één verzameling om de test te bewerken.",
-    "openConnectors": "Connectoren openen",
+    "openConnectors": "Connectors openen",
     "sourcesFailed": "De verbonden bronnen konden niet worden geladen.",
     "loadingSources": "Verbonden bronnen laden",
     "appliesTo": "Van toepassing op",

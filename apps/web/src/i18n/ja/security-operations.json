@@ -558,7 +558,7 @@
     "notInUse": "このテストが読み取る機能は取得元で使われていません",
     "tooEarly": "判定するにはまだ早すぎます",
     "contradictory": "取得元の回答に矛盾があります",
-    "connect": "{{provider}}を接続",
+    "connect": "{{provider}}に接続",
     "version": "バージョン{{version}}",
     "onRequest": "リクエスト時",
     "byOperator": "運用担当者の実行時",

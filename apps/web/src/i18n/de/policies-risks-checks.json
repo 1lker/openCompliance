@@ -1771,7 +1771,7 @@
       "nothingTreats": "Noch behandelt keine Kontrolle und kein Planpunkt dieses Risiko.",
       "itemsOverdue_one": "{{value}} Behandlungspunkt ist überfällig.",
       "itemsOverdue_other": "{{value}} Behandlungspunkte sind überfällig.",
-      "itemsOpen_one": "{{value}} von {{total}} Behandlungspunkt ist noch offen.",
+      "itemsOpen_one": "Der einzige Behandlungspunkt ist noch offen.",
       "itemsOpen_other": "Noch offene Behandlungspunkte: {{value}} von {{total}}."
     },
     "overview": "Übersicht",
