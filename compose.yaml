@@ -353,7 +353,6 @@ services:
     tmpfs:
       - /var/run/postgresql:rw,noexec,nosuid,nodev,uid=70,gid=70,mode=0775
       - /tmp:rw,noexec,nosuid,nodev
-      - /docker-entrypoint-initdb.d:rw,noexec,nosuid,nodev,uid=70,gid=70,mode=0700,size=64k
     entrypoint:
       - /bin/sh
       - -ec
@@ -367,12 +366,22 @@ services:
         # database keeps its roles (scripts/restrict-database-role.sh changes them on request).
         if [ "$${POSTGRES_USER:-}" = portable ] && [ ! -s "$$PGDATA/PG_VERSION" ]; then
           export POSTGRES_USER=postgres
-          cat >/docker-entrypoint-initdb.d/00-app-role.sql <<'SQL'
+          # The image's own entrypoint, with the app role made before any other setup script.
+          cat >/tmp/first-start.sh <<'SCRIPT'
+        . docker-entrypoint.sh
+        eval "image_$$(declare -f docker_process_init_files)"
+        docker_process_init_files() {
+          docker_process_sql <<'SQL'
         SELECT format('CREATE ROLE portable LOGIN CREATEDB PASSWORD %L', rolpassword)
           FROM pg_authid WHERE rolname = 'postgres' \gexec
         ALTER ROLE postgres PASSWORD NULL;
         ALTER DATABASE portable OWNER TO portable;
         SQL
+          image_docker_process_init_files "$$@"
+        }
+        _main "$$@"
+        SCRIPT
+          exec bash /tmp/first-start.sh "$$@"
         fi
         exec docker-entrypoint.sh "$$@"
       - --

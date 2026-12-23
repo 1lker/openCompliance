@@ -142,7 +142,7 @@ scripts/restrict-database-role.sh
 docker compose up -d --wait
 ```
 
-It takes seconds, and data, password and settings stay the same. If it is interrupted, run it again. On a cloud install, run the same from `/opt/opencompliance/src` with `sudo opencompliance compose stop app`, `sudo scripts/restrict-database-role.sh` and `sudo opencompliance compose up -d --wait`. For an existing Helm trial, restore a backup into a new release instead.
+It takes seconds, and data, password and settings stay the same. If it is interrupted, run it again before you start the app, which may not start until then. On a cloud install, run the same from `/opt/opencompliance/src` with `sudo opencompliance compose stop app`, `sudo scripts/restrict-database-role.sh` and `sudo opencompliance compose up -d --wait`. For an existing Helm trial, restore a backup into a new release instead.
 
 ## Run shared deployments over HTTPS
 

@@ -26,6 +26,10 @@ if [ "$(superuser)" = t ]; then
     if [ -n "$(sql portable postgres <<<"SELECT 1 FROM pg_roles WHERE rolname = 'postgres'")" ]; then
         fail 'This server already has a role named postgres, so its roles were changed by hand. Nothing was changed.'
     fi
+    # A rename clears an MD5 password, so only a SCRAM one, PostgreSQL 14's default and later, can be kept.
+    if [ "$(sql portable postgres <<<"SELECT rolpassword LIKE 'SCRAM-SHA-256$%' FROM pg_authid WHERE rolname = 'portable'")" != t ]; then
+        fail "The password of portable is stored in an old form that can't be kept. Set the same password again (\\password in psql -U portable), then run this again. Nothing was changed."
+    fi
     # A role can't rename itself, so another superuser does it and goes again.
     sql portable postgres <<'SQL'
 DROP ROLE IF EXISTS open_compliance_role_change;

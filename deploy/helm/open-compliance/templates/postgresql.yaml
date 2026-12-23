@@ -71,12 +71,22 @@ spec:
             - |
               if [ ! -s "$PGDATA/PG_VERSION" ]; then
                 export POSTGRES_USER=postgres
-                cat >/docker-entrypoint-initdb.d/00-app-role.sql <<'SQL'
+                # The image's own entrypoint, with the app role made before any other setup script.
+                cat >/tmp/first-start.sh <<'SCRIPT'
+              . docker-entrypoint.sh
+              eval "image_$(declare -f docker_process_init_files)"
+              docker_process_init_files() {
+                docker_process_sql <<'SQL'
               SELECT format('CREATE ROLE portable LOGIN CREATEDB PASSWORD %L', rolpassword)
                 FROM pg_authid WHERE rolname = 'postgres' \gexec
               ALTER ROLE postgres PASSWORD NULL;
               ALTER DATABASE portable OWNER TO portable;
               SQL
+                image_docker_process_init_files "$@"
+              }
+              _main "$@"
+              SCRIPT
+                exec bash /tmp/first-start.sh postgres
               fi
               exec docker-entrypoint.sh postgres
           env:
@@ -110,14 +120,10 @@ spec:
               mountPath: /var/lib/postgresql/data
             - name: run
               mountPath: /var/run/postgresql
-            - name: init
-              mountPath: /docker-entrypoint-initdb.d
             - name: tmp
               mountPath: /tmp
       volumes:
         - name: run
-          emptyDir: {}
-        - name: init
           emptyDir: {}
         - name: tmp
           emptyDir: {}
