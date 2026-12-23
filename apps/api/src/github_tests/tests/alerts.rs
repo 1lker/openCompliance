@@ -609,7 +609,7 @@ async fn a_refused_scanning_listing_is_read_as_github_documents_its_answer() {
             secret,
             StatusCode::NOT_FOUND,
             None,
-            CoverageReason::SourceUnavailable,
+            CoverageReason::NotInUse,
             true,
         ),
         // Documented 403 body for disabled secret scanning is classified, not a missing permission.
@@ -621,7 +621,7 @@ async fn a_refused_scanning_listing_is_read_as_github_documents_its_answer() {
                 "documentation_url": "https://docs.github.com/rest/secret-scanning/secret-scanning#list-secret-scanning-alerts-for-a-repository",
                 "status": "403"
             })),
-            CoverageReason::SourceUnavailable,
+            CoverageReason::NotInUse,
             true,
         ),
         // Bare or permission-refusal 403 fails closed as MissingPermission.
@@ -640,7 +640,7 @@ async fn a_refused_scanning_listing_is_read_as_github_documents_its_answer() {
             false,
         ),
         // GitHub documents 403 with GHAS message as OutOfLicence, and code scanning disabled as
-        // SourceUnavailable; bare or permission-refusal 403 fails closed as MissingPermission.
+        // NotStated; bare or permission-refusal 403 fails closed as MissingPermission.
         (
             code,
             StatusCode::FORBIDDEN,
@@ -660,7 +660,7 @@ async fn a_refused_scanning_listing_is_read_as_github_documents_its_answer() {
                 "documentation_url": "https://docs.github.com/rest/code-scanning/code-scanning#list-code-scanning-alerts-for-a-repository",
                 "status": "403"
             })),
-            CoverageReason::SourceUnavailable,
+            CoverageReason::NotInUse,
             true,
         ),
         (
@@ -685,7 +685,7 @@ async fn a_refused_scanning_listing_is_read_as_github_documents_its_answer() {
             code,
             StatusCode::NOT_FOUND,
             None,
-            CoverageReason::SourceUnavailable,
+            CoverageReason::NotStated,
             true,
         ),
         (

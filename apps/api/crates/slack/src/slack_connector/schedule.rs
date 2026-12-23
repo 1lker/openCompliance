@@ -319,9 +319,9 @@ pub async fn review_accounts(
                 mfa: m.has_2fa,
                 subject: Some(m.id),
                 roles: vec![
-                    if m.is_owner {
+                    if m.is_owner == Some(true) {
                         "Owner"
-                    } else if m.is_admin {
+                    } else if m.is_admin == Some(true) {
                         "Admin"
                     } else {
                         "Member"

@@ -227,7 +227,26 @@ pub(crate) async fn read_security_findings_triage<S: Source>(
                                                     &det.id,
                                                     error,
                                                 )),
-                                                Ok(batch) => guardduty_findings.extend(batch),
+                                                Ok(batch) => {
+                                                    // A listed finding that is not described
+                                                    // may be overdue: it stays open.
+                                                    let omitted = chunk
+                                                        .iter()
+                                                        .filter(|id| {
+                                                            batch.iter().all(|found| &found.id != *id)
+                                                        })
+                                                        .count();
+                                                    if omitted > 0 {
+                                                        gaps.push(Gap::unreadable_for(
+                                                            GUARDDUTY_GET_FINDINGS_CALL,
+                                                            format!(
+                                                                "{GUARDDUTY_GET_FINDINGS_CALL} for {} omitted {omitted} of the findings {GUARDDUTY_LIST_FINDINGS_CALL} named.",
+                                                                det.id
+                                                            ),
+                                                        ));
+                                                    }
+                                                    guardduty_findings.extend(batch);
+                                                }
                                             }
                                         }
                                     }

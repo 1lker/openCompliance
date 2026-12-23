@@ -106,6 +106,9 @@ const VALID_COVERAGE_REASONS = new Set<string>([
   "overlapping_settings",
   "no_people_roster",
   "not_stated",
+  "not_in_use",
+  "too_early",
+  "contradictory",
 ]);
 const VALID_DIFFERENCE_KINDS = new Set<string>(["new", "removed", "unexpected"]);
 const VALID_HEALTH = new Set<string>(["not_configured", "configured", "verified", "degraded", "revoked"]);

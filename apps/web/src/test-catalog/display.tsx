@@ -25,6 +25,9 @@ const REASON_LABELS: Record<CoverageReason, string> = {
   overlapping_settings: "tests.overlappingSettings",
   no_people_roster: "tests.noPeopleRoster",
   not_stated: "tests.notStated",
+  not_in_use: "tests.notInUse",
+  too_early: "tests.tooEarly",
+  contradictory: "tests.contradictory",
 };
 
 function settingNotSetText(unsetSettings?: readonly string[]): string {

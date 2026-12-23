@@ -1069,8 +1069,10 @@ fn parse_report(content: &[u8]) -> Option<CredentialReport> {
                     .get(password)
                     .is_none_or(|value| !value.eq_ignore_ascii_case(b"false")),
                 mfa_active: flag(mfa),
-                access_key_1_active: flag(key_1),
-                access_key_2_active: flag(key_2),
+                // A key state that is neither TRUE nor FALSE leaves the report unreadable: it
+                // never shows a root user without access keys.
+                access_key_1_active: strict(key_1)?,
+                access_key_2_active: strict(key_2)?,
             });
         } else {
             // A user's flags are TRUE or FALSE; any other value, or no name, is unread.

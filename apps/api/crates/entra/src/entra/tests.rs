@@ -503,6 +503,11 @@ async fn a_policy_that_lets_some_sign_ins_through_without_mfa_never_enforces() {
             ),
             Enforcement::NotDetermined,
         ),
+        (
+            "a condition this release does not know",
+            with(&["conditions", "agentIdRiskLevels"], json!("high")),
+            Enforcement::NotDetermined,
+        ),
     ];
     for (case, policy, expected) in cases {
         assert_eq!(enforcement_under(policy).await, expected, "{case}");

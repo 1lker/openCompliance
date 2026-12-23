@@ -70,6 +70,20 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   Upgrade applies migration `0596_iso27001_soa_draft_editors`.
 - Removing a connection ends the passes read with it on every connector, also when the server's environment goes on
   connecting it. The confirmation then says that its tests keep running with the server's own settings.
+- More connector tests say "The source didn't state enough to decide" where the source answered without the needed
+  detail: GitHub, Google Workspace, Okta, Render, MongoDB Atlas, Vercel, Snowflake, PagerDuty, Netlify,
+  JumpCloud, Jira, Linear, Bitbucket, 1Password, KnowBe4, DigitalOcean, Doppler, Anthropic and the people joins.
+  The GitHub tests name what was missing. Earlier results keep their recorded reason.
+- Three cases get their own sentence: the feature a test reads isn't in use in the source (GitHub code scanning,
+  Dependabot alerts, secret scanning or Issues, and Render project environments), it's too early to decide (a new
+  Render database or disk), and the source's answer contradicts itself (PagerDuty, Linear, Jira and MongoDB
+  Atlas). Migration `0597_answered_coverage_reasons` lets records store the three reasons.
+- More connector tests read insufficient evidence, or judge the item, when the source leaves out a fact: the admin
+  role of an active Slack member, the status of a Google Workspace device, the type of a Chrome app, a
+  Conditional Access condition in Microsoft Entra ID that this release does not know, the kind of an Entra group
+  member, the platform of an AWS managed server, a GuardDuty finding or an EMR primary node that AWS lists nowhere,
+  the state of the AWS root user's access keys, the attributes of an AWS SNS topic, and the status of a Google Cloud VM or App Engine version or the
+  operating system of a VM.
 
 ## 0.2.0 (2026-12-23)
 

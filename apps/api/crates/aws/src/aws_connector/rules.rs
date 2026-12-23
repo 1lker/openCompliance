@@ -1383,7 +1383,7 @@ pub const CATALOG_ROOT_ACCESS_KEYS: CatalogRule = catalog(
         checks: "The root user's access keys in the IAM credential report, cross-checked with the account summary.",
         passes_when: "Neither root access key is active.",
         fails_when: "A root access key is active.",
-        insufficient_when: "The credential report or account summary could not be read, IAM was still generating the report when the run's time ran out, or the two disagree.",
+        insufficient_when: "The credential report or account summary could not be read, IAM was still generating the report when the run's time ran out, the report does not state whether a root access key is active, or the two disagree.",
     }],
 );
 
@@ -1794,7 +1794,7 @@ pub const CATALOG_QUEUE_POLICY: CatalogRule = catalog(
         ),
         passes_when: "No queue policy has such a statement, or a queue has no policy. Not applicable when there is no queue in any selected Region (earlier releases recorded this as a pass).",
         fails_when: "A queue policy allows everyone without such a condition; the result names the queue and the statement.",
-        insufficient_when: POLICY_INSUFFICIENT,
+        insufficient_when: "A call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, or AWS did not answer; a policy could not be parsed; SNS returned a topic without any attribute; or a statement that allows everyone uses NotPrincipal or a condition the test cannot judge: a wildcard or policy variable in a value, a negated, IfExists or set operator, an empty value list, or a condition key the test does not know. Such a condition never counts as limiting access. The result names the call or the condition key, the resource and every Region that could not be read.",
     }],
 );
 
@@ -2139,7 +2139,7 @@ pub const CATALOG_SSM_WINDOWS_FEATURE_INVENTORY: CatalogRule = catalog(
         checks: "AWS:WindowsRole and AWS:Application SSM inventory entries from ListInventoryEntries on every online Windows managed instance from DescribeInstanceInformation, cross-checked against running Windows EC2 instances from DescribeInstances (ISM-1621, ISM-1654, ISM-1655).",
         passes_when: "Every running Windows EC2 instance is online in SSM with Windows inventory collected, and none reports Windows PowerShell 2.0, Internet Explorer 11, or .NET Framework 3.5 installed. Not applicable when no selected Region runs a Windows server (earlier releases recorded this as a pass).",
         fails_when: "Any SSM-managed Windows server reports PowerShell 2.0 (PowerShell-V2), Internet Explorer 11, or .NET Framework 3.5 (NET-Framework-Core) installed.",
-        insufficient_when: "A running Windows EC2 instance is not enrolled or not Online in SSM, Windows inventory has not been collected for a managed Windows server, a matched feature entry has an unreadable Installed flag, or an SSM or EC2 call could not be read.",
+        insufficient_when: "A running Windows EC2 instance is not enrolled or not Online in SSM, Windows inventory has not been collected for a managed Windows server, a matched feature entry has an unreadable Installed flag, SSM does not state the platform of a managed server, or an SSM or EC2 call could not be read.",
     }],
 );
 
@@ -2487,7 +2487,7 @@ pub const CATALOG_SECURITY_FINDINGS_TIMELY_TRIAGE: CatalogRule = catalog(
         checks: "Whether active GuardDuty and Security Hub threat findings stay within your triage SLA windows. Evaluates unarchived GuardDuty findings (service.archived == false) and active NEW Security Hub threat findings (excluding CSPM posture controls) across every selected Region against min_severity, per-severity triage SLA hours, and optional securityhub_threat_products (ISM-1228).",
         passes_when: "min_severity and triage SLA hours for every in-scope severity band are set on this test's Settings page, at least one threat-detection service (GuardDuty or Security Hub) is active in every selected Region, and zero unarchived GuardDuty or ACTIVE NEW Security Hub threat findings exceed their severity band's triage SLA.",
         fails_when: "Any unarchived GuardDuty finding or ACTIVE NEW Security Hub threat finding in scope exceeds the configured triage SLA for its severity band.",
-        insufficient_when: "min_severity or any in-scope severity band's triage SLA is unset on this test's Settings page (while no already-configured band is overdue), neither GuardDuty nor Security Hub is active in a selected Region, a finding has an unclassified severity or missing/future/corrupt createdAt timestamp, or any GuardDuty or Security Hub call failed, throttled past retry budget, or truncated pagination.",
+        insufficient_when: "min_severity or any in-scope severity band's triage SLA is unset on this test's Settings page (while no already-configured band is overdue), neither GuardDuty nor Security Hub is active in a selected Region, a finding has an unclassified severity or missing/future/corrupt createdAt timestamp, GuardDuty lists a finding but does not describe it, or any GuardDuty or Security Hub call failed, throttled past retry budget, or truncated pagination.",
     }],
 );
 
@@ -2675,7 +2675,7 @@ pub const CATALOG_EMR_PRIMARY_NODE_NO_PUBLIC_IP: CatalogRule = catalog(
         checks: "PublicIpAddress of every non-terminated primary (master) node of every RUNNING or WAITING Amazon EMR cluster in every selected Region (Security Hub CSPM EMR.1).",
         passes_when: "No non-terminated primary node of any RUNNING or WAITING cluster has a public IP address. Not applicable when no such cluster exists in any selected Region (earlier releases recorded this as a pass).",
         fails_when: "Any non-terminated primary node of a RUNNING or WAITING cluster has a public IP address.",
-        insufficient_when: "DescribeCluster omits or reports an undocumented InstanceCollectionType for a cluster, or ListClusters, DescribeCluster, or ListInstances could not be read in full.",
+        insufficient_when: "DescribeCluster omits or reports an undocumented InstanceCollectionType for a cluster, ListInstances names no primary node of a running cluster, or ListClusters, DescribeCluster, or ListInstances could not be read in full.",
     }],
 );
 
