@@ -76,7 +76,7 @@ const NON_PERSONAL: &[&str] = &[
     "expiresOn", "exportedAt", "extendedDueOn", "extensionNoticeDueOn", "extensionNotifiedOn",
     "extensionReason", "externalCode", "externalFindingId", "externalFindingTitle", "externalKey",
     "externalRef", "failedAt", "failsWhen", "failure", "faviconUrl", "feedbackId", "fetchedAt", "field",
-    "file", "fileName", "findingId", "findingTitle", "findingUid", "finishedAt", "firstSeenAt", "fixedAt",
+    "file", "fileName", "findingId", "findingTitle", "findingUid", "finishedAt", "firstDay", "firstSeenAt", "fixedAt",
     "followUpId", "followUpRequestId", "foundAt", "framework", "frameworkCodes", "frameworkName",
     "frameworks", "freshnessAtImport", "from", "fromDay", "fromDueOn", "fromState", "generatedAt",
     "githubRepositoryName", "googleRosterDecision", "googleRosterReason", "grade", "group", "groups",
