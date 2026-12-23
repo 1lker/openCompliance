@@ -10,6 +10,108 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - An open access review lists the accounts to look at first, then those with high access, those a system left something
   out about, and those with nothing unusual. Each is decided on its row, and the last group can be kept in one press.
 - On a finished access review, an AWS account kept without a console sign-in for more than 90 days is flagged.
+- When a member account of an AWS Organization lists no IAM Identity Center instance in any Region, the three Identity
+  Center tests can now read "Not applicable" for it instead of insufficient evidence. That needs another connected
+  account of the same organization that read the organization's instance in full in the same run. It follows AWS's
+  documentation and was not tried on a real organization yet.
+- Removing the AWS connection also removes the accounts added beside it, so a later setup does not read them unasked.
+  A leaver's record keeps one AWS system when the connection moves to another account.
+- My work lists what it left out: evidence submitted for review, changes waiting for an approver, proposed
+  acceptances and false positives of vulnerabilities, unfinished actions of a risk's treatment plan, policies whose
+  periodic review is due, policies approved but not published or sent back for changes, documents that wait for
+  a signature, due reviews of AI systems, obligations, data protection impact assessments and transfer
+  assessments, and open actions of a management review. Each reaches only the people who can act on it. Two
+  evidence requests on one control show what each asks for, and a mention in a request's comments opens in My
+  work, where its assignee can answer.
+- Records whose owner left, or cannot open them, no longer wait on nobody: vendors, vulnerabilities, processing
+  activities, incident follow-ups and breach deadlines are in the program managers' My work, data subject requests
+  in that of the members who can assign them, and such assets count as assets without an owner. A corrective
+  action leaves its owner's queue once they report it completed, because only someone else may verify it.
+- A message on an audit request that is sent twice, for example after a lost connection, is stored once.
+- PDFs print Japanese, Chinese, Korean, Arabic, Hebrew, Thai, Hindi, Armenian and Georgian, in names too: policies,
+  signature documents and their certificates, ISMS registers, SOC 2 documents, and the record of accepted Trust Center
+  terms, which also prints Greek, Cyrillic and every Turkish letter now. The app names the characters a PDF still
+  cannot show, such as Tamil, Khmer or emoji, before the download, and refuses them in a document that is signed.
+  Records of terms accepted before the update stay as they were written.
+- More unknowns stay visible. Snyk and Qualys findings with a severity, type or status the product does not know no
+  longer count as nothing, so those checks can now read as insufficient evidence. A vendor's
+  public signal no longer counts once the certificate or security.txt it saw has expired, the list says when the
+  signals were read, and breach notices stay when the catalogue cannot be read again. Pressing **Finish connecting
+  Slack** twice now connects once.
+- Open a Linear or Jira ticket from a failed test: **Open ticket** shows the text with what fails and how to fix it,
+  and sends it only after you have read and confirmed it. Names of people and accounts stay out unless you add them.
+  The test keeps the ticket's link and shows its status, and passes only when a new collection shows the fix. An
+  administrator connects one team or project, with its own key, under **Connectors**, **Task sync**, **Tickets**
+  ([Open a ticket from a failed test](docs/task-sync.md#open-a-ticket-from-a-failed-test)). It follows
+  the documentation of both and was not tried with a real Linear or Jira account yet. Upgrade applies migration
+  `0594_test_tickets`.
+- An evidence document has its own page (**Evidence > Documents**, "Open full record"). It says which controls the
+  document is evidence for and until when, and which uses do not count today: waiting for review, replaced, recorded on
+  an earlier revision, a deleted file, or a retired item or control. Scripts can read the same with
+  `GET /api/documents/{id}/uses`.
+- Home, My work, Controls and Frameworks load much faster in a workspace with many test results.
+- An audit request asks before it is withdrawn, and an auditor can no longer ask for something by a date that has
+  passed, alone or in an imported list.
+- Well-known public mail services such as gmail.com can no longer be added to **Approve on arrival** in the Trust
+  Center. One saved before keeps working, and the page marks it.
+- Choosing another file changes a title that came from the first one, and recovery codes no longer break inside a code.
+- Members who manage the program are told when a visitor asks for documents of the Trust Center, and a tester is told
+  when a finding is assigned to them. The notice about a visitor repeats nothing the visitor wrote, and requests that
+  follow it within an hour arrive together.
+- New hires: **People**, **New hires** lists everyone who starts, each with one onboarding checklist. Policies,
+  trainings, background screening and the device are read from the records you already keep, and your team can add
+  its own steps with an owner and a due date counted from the start date. A step's owner sees it in My work and is
+  told once when it is overdue. An auditor who samples a new hire sees that person's checklist, with
+  every date changed, step removed or checklist dismissed since, by whom and why. People who already
+  worked for you when a source of people was first read are not new hires. Upgrade applies migration
+  `0595_new_hires`.
+- When the server cannot read the details of an activity record, it marks that record as unreadable in the Activity
+  page, the API and the export instead of refusing the whole page.
+- Everyone who wrote or edited a Statement of Applicability draft is refused as its independent approver, as for a
+  policy, not only the person who edited it last. They can still record a single-operator approval. For a draft
+  open during the update, the editors come from Activity, so someone whose edit was already purged there is not counted.
+  Upgrade applies migration `0596_iso27001_soa_draft_editors`.
+- Removing a connection ends the passes read with it on every connector, also when the server's environment goes on
+  connecting it. The confirmation then says that its tests keep running with the server's own settings.
+- More connector tests say "The source didn't state enough to decide" where the source answered without the needed
+  detail: GitHub, Google Workspace, Okta, Render, MongoDB Atlas, Vercel, Snowflake, PagerDuty, Netlify,
+  JumpCloud, Jira, Linear, Bitbucket, 1Password, KnowBe4, DigitalOcean, Doppler, Anthropic and the people joins.
+  The GitHub tests name what was missing. Earlier results keep their recorded reason.
+- Three cases get their own sentence: the feature a test reads isn't in use in the source (GitHub code scanning,
+  Dependabot alerts, secret scanning or Issues, and Render project environments), it's too early to decide (a new
+  Render database or disk), and the source's answer contradicts itself (PagerDuty, Linear, Jira and MongoDB
+  Atlas). Migration `0597_answered_coverage_reasons` lets records store the three reasons.
+- More connector tests read insufficient evidence, or judge the item, when the source leaves out a fact: the admin
+  role of an active Slack member, the status of a Google Workspace device, the type of a Chrome app, a
+  Conditional Access condition in Microsoft Entra ID that this release does not know, the kind of an Entra group
+  member, the platform of an AWS managed server, a GuardDuty finding or an EMR primary node that AWS lists nowhere,
+  the state of the AWS root user's access keys, the attributes of an AWS SNS topic, and the status of a Google Cloud VM or App Engine version or the
+  operating system of a VM.
+- The name, email and department of a person added by hand or by file can be corrected from the People list. The
+  Activity page names the corrected details, and shows the old and the new value to people who may open People. People
+  read from a directory are still corrected in that directory.
+- A policy link sent by email follows the person's current address: when the address changes, by hand or from a
+  directory, the open links end and the policies are sent to the new one.
+- The Activity page records a scope entry added, changed, retired or put back in scope, a framework turned on or off,
+  a person added by hand, marked as left or given another manager, and an access review started, signed off, set to
+  repeat or no longer repeated. People that a file import or a directory adds are not listed one by one. An access
+  review is named by its number only.
+- An AI assistant can read an audit of any size: `get_audit` returns the records 50 at a time, with the total and the
+  offset of the next ones.
+- An Okta private key that cannot be used is refused when it is saved, instead of being saved and failing at the first
+  run.
+- My work and Home load faster in a workspace with many open remediation tasks (migration
+  `0600_faster_proof_lookup`).
+- While a new workspace is being set up, Home leads with the next setup step. Work that is overdue, due within
+  7 days or waiting on you comes first, and so do failed checks and broken connections. The step stops leading once
+  an auditor joins an engagement, or 90 days after the first framework was activated.
+- Trust Center: Edit details keeps what was typed when someone else changed the document meanwhile, and shows the
+  newer values beside it.
+- The server log gives a reason of its own when the shared OIDC provider could not be reached during a sign-in.
+- An edit form for the risk method, a processing activity, its review interval or a training no longer saves over
+  a change someone else made while it was open. The form keeps what was typed and shows what changed. Scripts that update
+  a training through `/api` must send its `updatedAt` as `expectedUpdatedAt`, or get a 400 that names the field.
+  The assistant tool `update_training` takes the same value as `expected_updated_at`.
 
 ## 0.2.0 (2026-12-23)
 

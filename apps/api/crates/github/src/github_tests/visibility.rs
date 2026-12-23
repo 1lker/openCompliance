@@ -15,7 +15,7 @@ use super::{
 };
 use crate::{
     connector_contract::{
-        CheckResult, CoverageReason, Observation, Outcome, Target,
+        CheckResult, Observation, Outcome, Target,
         portable::{Judge, Judged},
     },
     test_settings::{Kind, Parameter, RuleParameters, Settings},
@@ -129,7 +129,7 @@ pub fn result(
     let (gaps, shown) = match (facts, inputs.visibility.as_deref()) {
         (Err(gap), _) => (vec![gap], unread(&gap)),
         (Ok(_), None) => {
-            let gap = Gap::because(CoverageReason::SourceUnavailable);
+            let gap = Gap::not_stated("whether the repository is public or private");
             (vec![gap], unread(&gap))
         }
         (Ok(_), Some(visibility)) => (Vec::new(), format!("The repository is {visibility}.")),

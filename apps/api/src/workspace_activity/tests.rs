@@ -891,12 +891,26 @@ async fn activity_returns_sign_in_throttling_oidc_and_trust_center_event_details
     .execute(&pool)
     .await
     .unwrap();
+    // A recorded value this server does not know marks its own event and leaves the page readable.
+    sqlx::query(
+        "INSERT INTO access_events
+            (workspace_id,member_id,kind,test_rule_id,test_setting,test_setting_before,test_setting_after)
+         VALUES ($1,'owner','test_setting_changed','example.rule','limit','{\"state\":\"from_a_newer_version\"}','{\"state\":\"unset\"}')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
 
-    let kinds = "sign_in_throttled,oidc_policy_invalidated,trust_center_document_published,trust_center_document_updated,trust_center_document_withdrawn,trust_center_settings_updated";
+    let kinds = "test_setting_changed,sign_in_throttled,oidc_policy_invalidated,trust_center_document_published,trust_center_document_updated,trust_center_document_withdrawn,trust_center_settings_updated";
     let (status, page) = get(&app, &format!("{ACTIVITY}?kind={kinds}"), Some(&owner)).await;
     assert_eq!(status, StatusCode::OK, "{page}");
     let events = page["events"].as_array().unwrap();
-    assert_eq!(events.len(), 7);
+    assert_eq!(events.len(), 8);
+    assert_eq!(events[0]["kind"], "test_setting_changed");
+    assert_eq!(events[0]["detailsUnreadable"], true, "{page}");
+    assert_eq!(events[0]["member"]["id"], "owner");
+    assert!(events[1].get("detailsUnreadable").is_none(), "{page}");
 
     let throttle = events
         .iter()

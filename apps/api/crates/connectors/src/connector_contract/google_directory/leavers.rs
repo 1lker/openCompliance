@@ -430,7 +430,7 @@ pub fn leavers_result<'a>(
     if users.is_empty() {
         return not_judged(
             run,
-            Coverage::interrupted(false, CoverageReason::SourceUnavailable),
+            Coverage::interrupted(false, CoverageReason::NotStated),
             run.observation(
                 "evidence-gap-directory".to_owned(),
                 "Evidence gap",

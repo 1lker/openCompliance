@@ -907,6 +907,7 @@
     "syncFailed": "Impossibile sincronizzare i membri dell’area di lavoro e la directory delle risorse umane.",
     "exclusionRecorded": "Esclusione registrata.",
     "duplicateGroup": "Esiste già un gruppo attivo di destinatari con questo nome.",
+    "personEmailTaken": "Un’altra persona nel registro ha già questa email.",
     "duplicateExclusion": "Per questa persona è già attiva un’esclusione nell’ambito scelto.",
     "submissionConflict": "Richiesta in conflitto con un invio precedente. Verificare i dati inseriti e riprovare.",
     "saveDirectoryFailed": "Impossibile salvare le modifiche. Verificare i valori inseriti e riprovare.",
@@ -2361,6 +2362,7 @@
       "kandji_devices": "Dispositivi Kandji",
       "fleet_devices": "Dispositivi Fleet",
       "rippling_devices": "Dispositivi Rippling"
-    }
+    },
+    "ticket": "Ticket"
   }
 }

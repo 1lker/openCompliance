@@ -350,7 +350,7 @@ fn evaluate_keys(inputs: &Inputs) -> Evaluation {
         coverage = coverage.and(true, CoverageReason::MissingPermission);
     }
     if facts.future {
-        coverage = coverage.and(true, CoverageReason::SourceUnavailable)
+        coverage = coverage.and(true, CoverageReason::NotStated)
     }
     Evaluation {
         outcome: facts.outcome(now, days),

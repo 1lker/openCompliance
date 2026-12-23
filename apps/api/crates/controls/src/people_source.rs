@@ -37,6 +37,7 @@ use crate::{
     },
     errors,
     limits::TITLE_MAX,
+    new_hires,
     people::PersonRef,
     people_register::PAGE_SIZE,
     validation,
@@ -951,6 +952,7 @@ async fn restore(
             None,
         )
         .await?;
+        new_hires::restore_person(&mut *connection, workspace, person).await?;
     }
     Ok(())
 }
@@ -982,6 +984,8 @@ async fn leave_out(
     let Some((person, excluded)) = person else {
         return Ok(());
     };
+    // A checklist the sweep gave the account would keep it in the directory.
+    new_hires::forget_person(&mut *connection, workspace, person, actor_member_id).await?;
     let mut attempt = connection
         .begin()
         .await

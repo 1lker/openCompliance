@@ -10,7 +10,10 @@ use axum::{
     response::{IntoResponse, Redirect, Response},
 };
 use chrono::{DateTime, Utc};
-use open_compliance_connectors::oauth_return_page::ReturnPage;
+use open_compliance_connectors::{
+    oauth_return_page::ReturnPage,
+    repeated_completion::{self, Claim},
+};
 use open_compliance_core::route_guard::{Cause, Refusal};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -566,9 +569,28 @@ pub async fn complete(
     headers: HeaderMap,
     Form(input): Form<Callback>,
 ) -> Response {
-    match install(&state, config, &headers, &input).await {
-        Ok(()) => Redirect::to(SCREEN).into_response(),
-        Err(error) => install_refused(error.code().as_str()),
+    let key = state
+        .access
+        .session_digest(&headers)
+        .zip(access::digest_token(&input.state))
+        .map(|(session, state)| (session.to_vec(), state.to_vec()));
+    // A second press while the first is at Slack waits for it, and lands where it lands.
+    let outcome = match repeated_completion::claim(key).await {
+        Claim::First(outcome) => outcome,
+        Claim::Repeat(true) => return Redirect::to(SCREEN).into_response(),
+        Claim::Repeat(false) => return install_refused(invalid_connection().code().as_str()),
+    };
+    let run = async move {
+        let result = install(&state, config, &headers, &input).await;
+        outcome.tell(result.is_ok());
+        result
+    };
+    // Dropping the request for its repeat must not leave a token Slack issued neither stored nor
+    // revoked.
+    match repeated_completion::outlive_request(run).await {
+        Some(Ok(())) => Redirect::to(SCREEN).into_response(),
+        Some(Err(error)) => install_refused(error.code().as_str()),
+        None => install_refused(invalid_connection().code().as_str()),
     }
 }
 

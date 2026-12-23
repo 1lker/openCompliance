@@ -189,11 +189,15 @@ pub struct Member {
     #[serde(default)]
     pub(crate) is_stranger: bool,
     #[serde(default)]
-    pub(crate) is_admin: bool,
+    pub(crate) is_admin: Option<bool>,
     #[serde(default)]
-    pub(crate) is_owner: bool,
+    pub(crate) is_owner: Option<bool>,
     #[serde(default)]
-    pub(crate) is_primary_owner: bool,
+    pub(crate) is_primary_owner: Option<bool>,
+    #[serde(default)]
+    pub(crate) is_restricted: bool,
+    #[serde(default)]
+    pub(crate) is_ultra_restricted: bool,
     #[serde(default)]
     pub(crate) has_2fa: Option<bool>,
     #[serde(default)]
@@ -276,7 +280,20 @@ impl Member {
     }
 
     pub(crate) fn privileged(&self) -> bool {
-        self.is_admin || self.is_owner || self.is_primary_owner
+        self.roles().contains(&Some(true))
+    }
+
+    /// Whether Slack left out a role flag and named no role, so the member may be an owner or
+    /// admin. Slack leaves the flags out for deactivated members, whom no role test counts, and
+    /// its User object reference says that data may not be present for others either. A guest is
+    /// never an owner or admin, so a guest's role is known without them.
+    pub(crate) fn role_unstated(&self) -> bool {
+        let guest = self.is_restricted || self.is_ultra_restricted;
+        !guest && !self.privileged() && self.roles().contains(&None)
+    }
+
+    fn roles(&self) -> [Option<bool>; 3] {
+        [self.is_admin, self.is_owner, self.is_primary_owner]
     }
 
     pub(crate) fn display_name(&self) -> &str {

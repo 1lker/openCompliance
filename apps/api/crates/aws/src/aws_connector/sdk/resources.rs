@@ -669,12 +669,14 @@ pub(super) async fn policy(config: &SdkConfig, kind: PolicyResource, resource: &
                 .await
             {
                 Err(error) => policy_error(call, &error),
-                Ok(output) => policy_text(
-                    output
-                        .attributes()
-                        .and_then(|attributes| attributes.get(TOPIC_POLICY))
-                        .map(String::as_str),
-                ),
+                // Every topic has attributes, its ARN among them: an answer with none is
+                // unreadable, never a topic without a policy.
+                Ok(output) => match output.attributes() {
+                    None => PolicyRead::Unreadable(call, "no topic attributes".to_owned()),
+                    Some(attributes) => {
+                        policy_text(attributes.get(TOPIC_POLICY).map(String::as_str))
+                    }
+                },
             }
         }
         PolicyResource::Key => {

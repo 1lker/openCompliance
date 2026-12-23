@@ -2006,6 +2006,11 @@ pub(crate) async fn snapshot_core_with_roster(
             members_error.get_or_insert(error);
         }
         for member in listing.items {
+            // A member whose type is not stated may be a person who holds the role.
+            if member["@odata.type"].as_str().is_none() {
+                members_error.get_or_insert(SourceError::Unavailable);
+                continue;
+            }
             let member_kind = kind(&member);
             if !matches!(
                 member_kind,

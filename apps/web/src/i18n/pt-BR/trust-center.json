@@ -63,6 +63,8 @@
     "days": "Validade do link em dias",
     "invalidExempt": "Informe endereços ou domínios completos, como legal@example.com ou example.com. Confira {{invalid}}.",
     "invalidDomains": "Informe domínios completos, como example.com. Confira {{invalid}}.",
+    "publicDomains": "Qualquer pessoa pode criar um endereço em {{domains}}. Informe os domínios próprios dos seus clientes.",
+    "publicApproved": "Qualquer pessoa pode criar um endereço em {{domains}} e ser aprovada. Remova a entrada para decidir você mesmo.",
     "required": "Informe o acordo que os visitantes devem aceitar.",
     "edit": "Editar acesso a documentos privados",
     "terms": "Vale para novas aprovações. Os links já aprovados mantêm as condições originais.",
@@ -508,7 +510,8 @@
     "withdrawn": "Os documentos compartilhados com você foram retirados. Peça um novo link à organização.",
     "after": "Após o aceite",
     "error": "Não foi possível registrar seu aceite. Tente novamente.",
-    "pageTitle": "{{title}}: documentos compartilhados"
+    "pageTitle": "{{title}}: documentos compartilhados",
+    "nameCharacters": "O registro em PDF não consegue mostrar estes caracteres do seu nome: {{characters}}. Escreva seu nome em letras latinas."
   },
   "fullName": "Nome completo",
   "downloadTitle": "Baixar {{title}}",

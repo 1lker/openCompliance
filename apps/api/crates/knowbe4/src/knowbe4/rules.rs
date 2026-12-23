@@ -1092,7 +1092,7 @@ fn evaluate_detailed(
         enrollment.user_id.is_none() && normalized_text(enrollment.user_email.as_deref()).is_none()
     });
     if unknown_status_user || active_user_missing_email || enrollment_unidentifiable {
-        let coverage = Coverage::interrupted(false, CoverageReason::SourceUnavailable);
+        let coverage = Coverage::interrupted(false, CoverageReason::NotStated);
         return (
             empty_assessment(
                 &coverage,

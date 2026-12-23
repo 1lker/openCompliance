@@ -531,6 +531,7 @@ pub async fn create(
             .await
             .map_err(errors::database_input)?;
         }
+        crate::program_activity::scope_entry(&mut tx, &member, "scope_entry_added", id).await?;
         (StatusCode::CREATED, id)
     } else {
         let ReplayedEntry { entry, first_day } = sqlx::query_as::<_, ReplayedEntry>(sqlx::AssertSqlSafe(format!(

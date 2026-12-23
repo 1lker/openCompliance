@@ -1383,7 +1383,7 @@ pub const CATALOG_ROOT_ACCESS_KEYS: CatalogRule = catalog(
         checks: "The root user's access keys in the IAM credential report, cross-checked with the account summary.",
         passes_when: "Neither root access key is active.",
         fails_when: "A root access key is active.",
-        insufficient_when: "The credential report or account summary could not be read, IAM was still generating the report when the run's time ran out, or the two disagree.",
+        insufficient_when: "The credential report or account summary could not be read, IAM was still generating the report when the run's time ran out, the report does not state whether a root access key is active, or the two disagree.",
     }],
 );
 
@@ -1794,7 +1794,7 @@ pub const CATALOG_QUEUE_POLICY: CatalogRule = catalog(
         ),
         passes_when: "No queue policy has such a statement, or a queue has no policy. Not applicable when there is no queue in any selected Region (earlier releases recorded this as a pass).",
         fails_when: "A queue policy allows everyone without such a condition; the result names the queue and the statement.",
-        insufficient_when: POLICY_INSUFFICIENT,
+        insufficient_when: "A call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, or AWS did not answer; a policy could not be parsed; SNS returned a topic without any attribute; or a statement that allows everyone uses NotPrincipal or a condition the test cannot judge: a wildcard or policy variable in a value, a negated, IfExists or set operator, an empty value list, or a condition key the test does not know. Such a condition never counts as limiting access. The result names the call or the condition key, the resource and every Region that could not be read.",
     }],
 );
 
@@ -2139,7 +2139,7 @@ pub const CATALOG_SSM_WINDOWS_FEATURE_INVENTORY: CatalogRule = catalog(
         checks: "AWS:WindowsRole and AWS:Application SSM inventory entries from ListInventoryEntries on every online Windows managed instance from DescribeInstanceInformation, cross-checked against running Windows EC2 instances from DescribeInstances (ISM-1621, ISM-1654, ISM-1655).",
         passes_when: "Every running Windows EC2 instance is online in SSM with Windows inventory collected, and none reports Windows PowerShell 2.0, Internet Explorer 11, or .NET Framework 3.5 installed. Not applicable when no selected Region runs a Windows server (earlier releases recorded this as a pass).",
         fails_when: "Any SSM-managed Windows server reports PowerShell 2.0 (PowerShell-V2), Internet Explorer 11, or .NET Framework 3.5 (NET-Framework-Core) installed.",
-        insufficient_when: "A running Windows EC2 instance is not enrolled or not Online in SSM, Windows inventory has not been collected for a managed Windows server, a matched feature entry has an unreadable Installed flag, or an SSM or EC2 call could not be read.",
+        insufficient_when: "A running Windows EC2 instance is not enrolled or not Online in SSM, Windows inventory has not been collected for a managed Windows server, a matched feature entry has an unreadable Installed flag, SSM does not state the platform of a managed server, or an SSM or EC2 call could not be read.",
     }],
 );
 
@@ -2487,7 +2487,7 @@ pub const CATALOG_SECURITY_FINDINGS_TIMELY_TRIAGE: CatalogRule = catalog(
         checks: "Whether active GuardDuty and Security Hub threat findings stay within your triage SLA windows. Evaluates unarchived GuardDuty findings (service.archived == false) and active NEW Security Hub threat findings (excluding CSPM posture controls) across every selected Region against min_severity, per-severity triage SLA hours, and optional securityhub_threat_products (ISM-1228).",
         passes_when: "min_severity and triage SLA hours for every in-scope severity band are set on this test's Settings page, at least one threat-detection service (GuardDuty or Security Hub) is active in every selected Region, and zero unarchived GuardDuty or ACTIVE NEW Security Hub threat findings exceed their severity band's triage SLA.",
         fails_when: "Any unarchived GuardDuty finding or ACTIVE NEW Security Hub threat finding in scope exceeds the configured triage SLA for its severity band.",
-        insufficient_when: "min_severity or any in-scope severity band's triage SLA is unset on this test's Settings page (while no already-configured band is overdue), neither GuardDuty nor Security Hub is active in a selected Region, a finding has an unclassified severity or missing/future/corrupt createdAt timestamp, or any GuardDuty or Security Hub call failed, throttled past retry budget, or truncated pagination.",
+        insufficient_when: "min_severity or any in-scope severity band's triage SLA is unset on this test's Settings page (while no already-configured band is overdue), neither GuardDuty nor Security Hub is active in a selected Region, a finding has an unclassified severity or missing/future/corrupt createdAt timestamp, GuardDuty lists a finding but does not describe it, or any GuardDuty or Security Hub call failed, throttled past retry budget, or truncated pagination.",
     }],
 );
 
@@ -2503,7 +2503,7 @@ pub const CATALOG_IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED: CatalogRule = cata
         checks: "Checks that every user assigned an administrator permission set in AWS IAM Identity Center is on the approved administrator list. Inspects direct user assignments and group memberships on permission sets with full administrator access.",
         passes_when: "At least one active IAM Identity Center instance with permission sets enabled is read without gaps, Approved administrator principals is set (or confirmed none), no permission set has an unreadable inline policy, no assigned permission set references cross-account customer-managed policies, and every resolved user holding an administrator permission set is on Approved administrator principals.",
         fails_when: "Approved administrator principals is set (or confirmed none) and any resolved user assigned an administrator permission set directly or through a group is not on Approved administrator principals.",
-        insufficient_when: "Approved administrator principals is unset, no active IAM Identity Center instance with permission sets enabled exists in the selected Regions (or an instance's primary Region is outside the selected Regions), a non-active instance exists, any permission set has an unreadable inline policy, an assigned permission set references cross-account customer-managed policies, a principal or group member cannot be resolved, or Identity Center or Identity Store could not be read in full.",
+        insufficient_when: "Approved administrator principals is unset, no active IAM Identity Center instance with permission sets enabled exists in the selected Regions (or an instance's primary Region is outside the selected Regions), a non-active instance exists, any permission set has an unreadable inline policy, an assigned permission set references cross-account customer-managed policies, a principal or group member cannot be resolved, or Identity Center or Identity Store could not be read in full. Returns not applicable for a standalone account without an instance, and for a member account without one when no permission set is provisioned in it or another connected account of the same AWS Organization read the organization's instance in full in the same run and AWS lists none for it in any Region.",
     }],
 );
 
@@ -2519,7 +2519,7 @@ pub const CATALOG_IDENTITY_CENTER_LEAVERS_DEACTIVATED: CatalogRule = catalog(
         checks: "Checks that people marked as leavers on the HR people roster have their AWS IAM Identity Center account disabled or removed within the grace period.",
         passes_when: "At least one active IAM Identity Center instance with listed users and a complete HR people roster exist, every leaver on the roster has no matching Identity Store account or a disabled account (or an enabled account still within its grace period alongside at least one disabled or removed leaver), and no enabled user lacks an email address.",
         fails_when: "Any leaver on the HR people roster still holds an enabled AWS Identity Store account past their end date plus Leaver grace days.",
-        insufficient_when: "No active IAM Identity Center instance exists (or an instance's primary Region is outside the selected Regions), a non-active instance exists, Identity Store lists zero users or no matchable email addresses, an enabled user (or an unknown-status user when a leaver has no matched account) has no email address, the HR people roster is missing or incomplete, or records conflict across connected HR systems, Leaver grace days is unset while a leaver remains enabled past their end date, a matched user does not report a known account status, a leaver lacks a work email or end date or matches ambiguously, or Identity Center or Identity Store could not be read in full. Returns not applicable when the complete HR roster lists no leavers or every leaver is still within the grace period.",
+        insufficient_when: "No active IAM Identity Center instance exists (or an instance's primary Region is outside the selected Regions), a non-active instance exists, Identity Store lists zero users or no matchable email addresses, an enabled user (or an unknown-status user when a leaver has no matched account) has no email address, the HR people roster is missing or incomplete, or records conflict across connected HR systems, Leaver grace days is unset while a leaver remains enabled past their end date, a matched user does not report a known account status, a leaver lacks a work email or end date or matches ambiguously, or Identity Center or Identity Store could not be read in full. Returns not applicable when the complete HR roster lists no leavers or every leaver is still within the grace period. Also returns not applicable for a standalone account without an instance, and for a member account without one when no permission set is provisioned in it or another connected account of the same AWS Organization read the organization's instance in full in the same run and AWS lists none for it in any Region.",
     }],
 );
 
@@ -2533,7 +2533,7 @@ pub const CATALOG_IDENTITY_CENTER_SESSION_DURATION: CatalogRule = catalog(
         checks: "Checks that every AWS IAM Identity Center permission set limits session duration to the configured maximum.",
         passes_when: "Maximum session duration is set, at least one active IAM Identity Center instance with permission sets enabled and at least one permission set exist, and every permission set reports a valid session duration at or below Maximum session duration.",
         fails_when: "Maximum session duration is set and any permission set reports a session duration longer than Maximum session duration.",
-        insufficient_when: "Maximum session duration is unset, no active IAM Identity Center instance with permission sets enabled or no permission set exists in the selected Regions (or an instance's primary Region is outside the selected Regions), a non-active instance exists, a permission set omits its session duration or reports an unreadable duration, or IAM Identity Center could not be read in full.",
+        insufficient_when: "Maximum session duration is unset, no active IAM Identity Center instance with permission sets enabled or no permission set exists in the selected Regions (or an instance's primary Region is outside the selected Regions), a non-active instance exists, a permission set omits its session duration or reports an unreadable duration, or IAM Identity Center could not be read in full. Returns not applicable for a standalone account without an instance, and for a member account without one when no permission set is provisioned in it or another connected account of the same AWS Organization read the organization's instance in full in the same run and AWS lists none for it in any Region.",
     }],
 );
 
@@ -2675,7 +2675,7 @@ pub const CATALOG_EMR_PRIMARY_NODE_NO_PUBLIC_IP: CatalogRule = catalog(
         checks: "PublicIpAddress of every non-terminated primary (master) node of every RUNNING or WAITING Amazon EMR cluster in every selected Region (Security Hub CSPM EMR.1).",
         passes_when: "No non-terminated primary node of any RUNNING or WAITING cluster has a public IP address. Not applicable when no such cluster exists in any selected Region (earlier releases recorded this as a pass).",
         fails_when: "Any non-terminated primary node of a RUNNING or WAITING cluster has a public IP address.",
-        insufficient_when: "DescribeCluster omits or reports an undocumented InstanceCollectionType for a cluster, or ListClusters, DescribeCluster, or ListInstances could not be read in full.",
+        insufficient_when: "DescribeCluster omits or reports an undocumented InstanceCollectionType for a cluster, ListInstances names no primary node of a running cluster, or ListClusters, DescribeCluster, or ListInstances could not be read in full.",
     }],
 );
 

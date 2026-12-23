@@ -869,6 +869,7 @@
     "syncFailed": "ワークスペースメンバーと人事ディレクトリを同期できませんでした。",
     "exclusionRecorded": "除外を記録しました。",
     "duplicateGroup": "この名前の有効な配布先グループはすでに存在します。",
+    "personEmailTaken": "このメールアドレスは別の人員が使用しています。",
     "duplicateExclusion": "選択した適用範囲でこのユーザーには有効な除外設定があります。",
     "submissionConflict": "このリクエストは以前の提出と競合しています。入力内容を確認して再試行してください。",
     "saveDirectoryFailed": "変更を保存できませんでした。入力値を確認して再試行してください。",
@@ -2271,6 +2272,7 @@
       "kandji_devices": "Kandji デバイス",
       "fleet_devices": "Fleet デバイス",
       "rippling_devices": "Rippling デバイス"
-    }
+    },
+    "ticket": "チケット"
   }
 }

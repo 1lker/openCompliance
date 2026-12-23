@@ -93,11 +93,21 @@ pub struct DigestLine {
     /// Whether the title is a leaver's name. Not known for a line stored before this was kept.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     leaver: Option<bool>,
+    /// Whether the title is a new hire's name.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    new_hire: bool,
 }
 
 impl DigestLine {
     /// The title on a channel that people other than the recipient read.
     fn shared_title(&self) -> &str {
+        if self.new_hire {
+            return if self.overdue {
+                NEW_HIRE_OVERDUE
+            } else {
+                "A new hire step is due soon"
+            };
+        }
         match (self.leaver, self.overdue) {
             (Some(false), _) => &self.title,
             (Some(true), _) => OFFBOARDING_OVERDUE,
@@ -110,12 +120,18 @@ impl DigestLine {
 /// How a message about an overdue leaver starts; the leaver's name follows.
 pub(crate) const OFFBOARDING_OVERDUE: &str = "Offboarding is overdue";
 
-/// The text without the name of an overdue leaver.
-fn without_leaver(text: &str) -> &str {
-    match text.strip_prefix(OFFBOARDING_OVERDUE) {
-        Some(name) if name.starts_with(" for ") => OFFBOARDING_OVERDUE,
-        _ => text,
-    }
+/// How a message about a new hire's overdue step starts; the new hire's name follows.
+pub(crate) const NEW_HIRE_OVERDUE: &str = "A new hire step is overdue";
+
+/// The text without the name of an overdue leaver or a new hire.
+fn without_name(text: &str) -> &str {
+    [OFFBOARDING_OVERDUE, NEW_HIRE_OVERDUE]
+        .into_iter()
+        .find(|start| {
+            text.strip_prefix(start)
+                .is_some_and(|name| name.starts_with(" for "))
+        })
+        .unwrap_or(text)
 }
 
 /// One update a member chose to get in their digest: what happened, and where to see it.
@@ -222,6 +238,7 @@ impl Message {
                     due_on: item.due_on,
                     overdue: item.overdue,
                     leaver: Some(item.leaver),
+                    new_hire: item.new_hire,
                 })
                 .collect(),
             more: work.more,
@@ -230,17 +247,17 @@ impl Message {
         })
     }
 
-    /// Leaves out the names of leavers, for a channel that people other than the recipient read.
+    /// Leaves out the names of leavers and new hires, for a channel that people other than the recipient read.
     pub(crate) fn shared(&self) -> Self {
         let mut message = self.clone();
         match &mut message {
-            Self::Update { headline, .. } => *headline = without_leaver(headline).to_owned(),
+            Self::Update { headline, .. } => *headline = without_name(headline).to_owned(),
             Self::WorkDigest { lines, updates, .. } => {
                 for line in lines {
                     line.title = line.shared_title().to_owned();
                 }
                 for update in updates {
-                    update.text = without_leaver(&update.text).to_owned();
+                    update.text = without_name(&update.text).to_owned();
                 }
             }
             _ => {}
@@ -344,10 +361,11 @@ impl Message {
                 let count = lines.len() as i64 + more;
                 let update_count = updates.len() as i64 + more_updates;
                 match (count, update_count) {
-                    (_, 0) => format!("{PRODUCT}: {count} items due or overdue"),
+                    (_, 0) => format!("{PRODUCT}: {} due or overdue", plural(count, "item")),
                     (0, _) => format!("{PRODUCT}: {}", plural(update_count, "update")),
                     _ => format!(
-                        "{PRODUCT}: {count} items due or overdue, {}",
+                        "{PRODUCT}: {} due or overdue, {}",
+                        plural(count, "item"),
                         plural(update_count, "update")
                     ),
                 }
@@ -388,10 +406,14 @@ impl Message {
                 let count = lines.len() as i64 + more;
                 let update_count = updates.len() as i64 + more_updates;
                 if update_count == 0 {
-                    format!("{count} items due soon or overdue in your workspace.")
+                    format!(
+                        "{} due soon or overdue in your workspace.",
+                        plural(count, "item")
+                    )
                 } else {
                     format!(
-                        "{count} items due soon or overdue and {} in your workspace.",
+                        "{} due soon or overdue and {} in your workspace.",
+                        plural(count, "item"),
                         plural(update_count, "update")
                     )
                 }

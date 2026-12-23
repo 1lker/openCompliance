@@ -25,6 +25,7 @@ use crate::{
     limits::{TEXT_MAX, TITLE_MAX},
     notices::{self, Change},
     people::{self, NamesPeople, PersonRef, person_sql},
+    route_guard::{Admits, MANAGE_PROGRAM},
     valid_id,
     validation::{positive_id, text},
 };
@@ -34,6 +35,8 @@ pub mod templates;
 
 use report_files::ReportFile;
 
+/// Who reads findings: those who manage the program, and testers within [`FINDING_SCOPE`].
+pub const FINDING_READERS: Admits = MANAGE_PROGRAM.or(&[Role::Tester]);
 const FINDING_SCOPE: &str = "f.workspace_id = $1 AND ($2 OR EXISTS (
     SELECT 1 FROM external_finding_assignments a
     WHERE a.workspace_id = f.workspace_id AND a.finding_id = f.id AND a.member_id = $3
@@ -584,6 +587,7 @@ pub async fn create(
     .execute(&mut *tx)
     .await
     .map_err(database_input)?;
+    tell_tester(&mut tx, &member, &finding).await?;
     event(
         &mut tx,
         &member,
@@ -880,6 +884,7 @@ pub async fn update(
         .execute(&mut *tx)
         .await
         .map_err(database_input)?;
+        tell_tester(&mut tx, &member, &edited).await?;
     }
     if owner_changes {
         move_open_task(
@@ -1081,6 +1086,49 @@ async fn move_open_task(
         .map_err(database_unavailable)?;
     }
     Ok(())
+}
+
+/// Tells the tester that the finding is theirs to report on.
+async fn tell_tester(
+    connection: &mut PgConnection,
+    member: &Member,
+    finding: &Finding,
+) -> Result<(), AppError> {
+    notices::assigned(
+        connection,
+        Change {
+            workspace: &member.workspace_id,
+            actor: Some(&member.member_id),
+            kind: "external_finding",
+            id: &finding.id,
+            title: &finding.title,
+            link: &format!("/audits/findings?finding={}", finding.id),
+        },
+        &finding.tester_member_id,
+    )
+    .await
+    .map_err(database_unavailable)
+}
+
+/// Whether `member` may open the finding, by the rule of the routes that read it: a program manager
+/// opens every one, a tester those assigned to them.
+pub async fn finding_open_to(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: &str,
+) -> Result<bool, sqlx::Error> {
+    if !FINDING_READERS.admits(member) {
+        return Ok(false);
+    }
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT EXISTS (SELECT 1 FROM external_findings f WHERE {FINDING_SCOPE} AND f.id = $4)"
+    )))
+    .bind(&member.workspace_id)
+    .bind(member.is_operator())
+    .bind(&member.member_id)
+    .bind(id)
+    .fetch_one(connection)
+    .await
 }
 
 async fn scoped_finding(

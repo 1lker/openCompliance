@@ -606,7 +606,6 @@ export default function RisksSection({
           const activeMethod = typeof active === "string" ? null : active;
           return (
             <RiskMethodDrawer
-              key={activeMethod?.revision ?? 0}
               access={access}
               existing={activeMethod}
               onSaved={(saved) => {
@@ -615,7 +614,6 @@ export default function RisksSection({
                 invalidateRiskAssessmentQueries(queryClient, access);
                 toast.done(t("riskAssessmentMethodSaved"));
               }}
-              onReload={() => void methodQuery.refetch()}
               onClose={() => setMethodDrawerOpen(false)}
               onAccessChange={onAccessChange}
             />

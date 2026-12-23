@@ -19,10 +19,15 @@ use crate::{
 
 const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
 const OFFBOARDING: &str = "/api/program/offboarding";
+const NEW_HIRES: &str = "/api/program/new-hires";
 const GOOGLE_RULE: &str = "google-workspace.leavers-suspended";
+const BACKGROUND_CHECK_RULE: &str = "people-joins-background-check-before-start";
 const AWS_RULE: &str = "aws-identity-center-leavers-deactivated";
 /// An AWS account read beside the connection's own one.
 const ADDED_AWS_ACCOUNT: &str = "444455556666";
+/// The connection's own account, and the one its settings name later.
+const AWS_ACCOUNT: &str = "111122223333";
+const NEW_AWS_ACCOUNT: &str = "777788889999";
 
 struct Fixture {
     pool: PgPool,
@@ -176,6 +181,34 @@ fn at(day: NaiveDate, hours: i64) -> DateTime<Utc> {
 }
 
 impl Fixture {
+    /// Brings the directory in line with an HR roster that lists Noor with this first day.
+    async fn sync_noor(&self, start: NaiveDate) {
+        let roster = json!({ "asOf": Utc::now(), "complete": true, "people": [{
+            "id": "3", "status": "active", "sourceStatus": "ACTIVE", "startDate": start,
+            "endDate": null, "workEmail": "noor@example.com", "managerId": null,
+            "department": "Engineering", "title": "Engineer",
+        }]});
+        sqlx::query(
+            "INSERT INTO hr_rosters (workspace_id, provider, as_of, complete, roster)
+             VALUES ($1, 'rippling', statement_timestamp(), true, $2)
+             ON CONFLICT (workspace_id, provider) DO UPDATE SET roster = EXCLUDED.roster",
+        )
+        .bind(&self.workspace)
+        .bind(roster)
+        .execute(&self.pool)
+        .await
+        .unwrap();
+        let (status, body) = self
+            .post(
+                "/api/program/policy-audience/people/sync",
+                &self.priya,
+                "priya",
+                json!({ "requestId": format!("sync-{start}") }),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+
     async fn get(&self, path: &str, cookie: &str) -> (StatusCode, Value) {
         let (status, bytes) = send(&self.app, Method::GET, path, cookie, None).await;
         (status, json_of(&bytes))
@@ -249,12 +282,20 @@ impl Fixture {
             .iter()
             .map(|(order, id)| (format!("who-left-{order}-{id}"), "Leaver", "Leaver"))
             .collect();
-        self.connector_run(finished, complete, "google_workspace", GOOGLE_RULE, &facts)
-            .await
+        self.connector_run(
+            "C0example",
+            finished,
+            complete,
+            "google_workspace",
+            GOOGLE_RULE,
+            &facts,
+        )
+        .await
     }
 
     async fn connector_run(
         &self,
+        target: &str,
         finished: DateTime<Utc>,
         complete: bool,
         provider: &str,
@@ -290,11 +331,7 @@ impl Fixture {
             vec!["pagination_gap".to_owned()]
         })
         .bind(provider)
-        .bind(if provider == "aws" {
-            ADDED_AWS_ACCOUNT
-        } else {
-            "C0example"
-        })
+        .bind(target)
         .execute(&self.pool)
         .await
         .unwrap();
@@ -330,7 +367,7 @@ fn google_item(record: &Value) -> &Value {
         .as_array()
         .unwrap()
         .iter()
-        .find(|item| item["kind"] == "connector")
+        .find(|item| item["provider"] == "google_workspace")
         .expect("a connected system")
 }
 
@@ -345,7 +382,14 @@ async fn an_incomplete_run_proves_nothing() {
     fixture.run(at(left_on, 1), false, &[(3, "1003")]).await;
     // An added AWS account is no further system to confirm: the record could never be complete.
     fixture
-        .connector_run(at(left_on, 1), true, "aws", AWS_RULE, &[])
+        .connector_run(
+            ADDED_AWS_ACCOUNT,
+            at(left_on, 1),
+            true,
+            "aws",
+            AWS_RULE,
+            &[],
+        )
         .await;
     let systems = async || {
         let record = fixture.record(departure).await;
@@ -367,6 +411,28 @@ async fn an_incomplete_run_proves_nothing() {
     .await
     .unwrap();
     assert_eq!(systems().await, 1);
+    // An account that takes over as the connection's own adds no second system, and what was
+    // confirmed under the earlier one stands and is not confirmed twice.
+    let path = format!("{OFFBOARDING}/{departure}/confirmations");
+    let mut input = json!({"itemKey": "", "removedOn": left_on, "reference": "IT-100"});
+    for (account, hour, expected) in [
+        (AWS_ACCOUNT, 1, StatusCode::CREATED),
+        (NEW_AWS_ACCOUNT, 2, StatusCode::CONFLICT),
+    ] {
+        fixture
+            .connector_run(account, at(left_on, hour), true, "aws", AWS_RULE, &[])
+            .await;
+        assert_eq!(systems().await, 2);
+        input["itemKey"] = json!(format!("connector:aws/{AWS_RULE}/{account}"));
+        let (status, _) = fixture
+            .post(&path, &fixture.priya, "priya", input.clone())
+            .await;
+        assert_eq!(status, expected);
+        let record = fixture.record(departure).await;
+        let items = record["items"].as_array().unwrap();
+        let aws = items.iter().find(|item| item["key"] == input["itemKey"]);
+        assert_eq!(aws.unwrap()["evidence"], "confirmed", "{record}");
+    }
 
     let record = fixture.record(departure).await;
     let item = google_item(&record);
@@ -375,7 +441,6 @@ async fn an_incomplete_run_proves_nothing() {
     assert_eq!(item["removedOn"], Value::Null);
     assert_eq!(record["state"], "open");
 
-    let path = format!("{OFFBOARDING}/{departure}/confirmations");
     let mut input = json!({"itemKey": item["key"], "removedOn": left_on, "reference": ""});
     let (status, _) = fixture
         .post(&path, &fixture.priya, "priya", input.clone())
@@ -488,6 +553,303 @@ async fn participants_and_auditors_cannot_read_leavers_and_other_workspaces_read
     let (status, page) = other.get(OFFBOARDING, &other.priya).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(page["total"], 0);
+
+    new_hires_start_after_the_first_read_and_only_proof_completes_a_step(&fixture, &other).await;
+}
+
+/// Part of `participants_and_auditors_cannot_read_leavers_and_other_workspaces_read_as_missing`:
+/// a new hire's checklist has the same boundaries, nobody employed at the first read of a source
+/// is on it, and only a standing confirmation or a complete record finishes a step.
+async fn new_hires_start_after_the_first_read_and_only_proof_completes_a_step(
+    f: &Fixture,
+    other: &Fixture,
+) {
+    let first_read = today() - Days::new(20);
+    sqlx::query(
+        "INSERT INTO people_source_first_reads (workspace_id, provider, first_read_on)
+         VALUES ($1, 'rippling', $2)",
+    )
+    .bind(&f.workspace)
+    .bind(first_read)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    // Priya is also a new hire, so she cannot confirm her own steps.
+    for (hr_id, name, email, joined_on) in [
+        (
+            "1",
+            "Worked Here Already",
+            "old@example.com",
+            first_read - Days::new(1),
+        ),
+        ("2", "Started That Day", "same@example.com", first_read),
+        ("3", "Noor New", "noor@example.com", today() - Days::new(10)),
+        (
+            "4",
+            "Priya Shah",
+            "priya@example.com",
+            today() - Days::new(9),
+        ),
+        // Added by hand without a start date before the source listed them: the day is a filler.
+        ("5", "No Start Date", "no-date@example.com", today()),
+    ] {
+        sqlx::query(
+            "INSERT INTO policy_directory_people
+                 (workspace_id, external_ref, display_name, email, joined_on, joined_on_known)
+             VALUES ($1, 'rippling:' || $2, $3, $4, $5, $2 <> '5')",
+        )
+        .bind(&f.workspace)
+        .bind(hr_id)
+        .bind(name)
+        .bind(email)
+        .bind(joined_on)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    }
+    let (status, page) = f.get(NEW_HIRES, &f.priya).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    let names: Vec<_> = page["records"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|record| record["person"]["displayName"].clone())
+        .collect();
+    assert_eq!(names, [json!("Priya Shah"), json!("Noor New")], "{page}");
+    // Nothing is tracked, so nothing is complete.
+    assert_eq!(page["records"][1]["state"], "in_progress");
+    let own = page["records"][0]["id"].as_str().unwrap();
+    let noor = page["records"][1]["id"].as_str().unwrap();
+    let record = format!("{NEW_HIRES}/{noor}");
+
+    for cookie in [&f.sam, &f.rita] {
+        for path in [NEW_HIRES, record.as_str(), "/api/program/new-hires/export"] {
+            let (status, body) = f.get(path, cookie).await;
+            assert_eq!(status, StatusCode::FORBIDDEN);
+            assert_eq!(body["error"], "role_not_allowed");
+        }
+    }
+    let missing = other
+        .get(&format!("{NEW_HIRES}/999999999999"), &other.priya)
+        .await;
+    assert_eq!(missing.0, StatusCode::NOT_FOUND);
+    assert_eq!(other.get(&record, &other.priya).await, missing);
+
+    // Screening due on the first day, by Priya, and a team step that needs a reference.
+    let (status, body) = f
+        .write(
+            Method::PUT,
+            &format!("{NEW_HIRES}/recorded-steps/screening"),
+            &f.priya,
+            "priya",
+            json!({"tracked": true, "ownerMemberId": "priya", "dueOffsetDays": 0}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, body) = f
+        .post(
+            &format!("{NEW_HIRES}/steps"),
+            &f.priya,
+            "priya",
+            json!({
+                "name": "Confidentiality agreement signed", "ownerMemberId": "priya",
+                "dueOffsetDays": 30, "evidenceRequired": true, "appliesFrom": first_read
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let agreement = format!("step:{}", body["teamSteps"][0]["id"].as_str().unwrap());
+    let (_, body) = f.get(&record, &f.priya).await;
+    assert_eq!(body["record"]["state"], "overdue", "{body}");
+    assert_eq!(body["record"]["done"], 0);
+    assert_eq!(body["record"]["total"], 2);
+    let (status, work) = f.get("/api/my-work?kind=new_hire_step", &f.priya).await;
+    assert_eq!(status, StatusCode::OK, "{work}");
+    let queued = work.to_string();
+    assert!(queued.contains("Noor New"), "{work}");
+    assert!(queued.contains("2 steps"), "{work}");
+
+    let done = |key: &str, reference: &str| json!({ "stepKey": key, "completedOn": today(), "reference": reference });
+    let confirmations = format!("{record}/confirmations");
+    let foreign = other
+        .post(
+            &confirmations,
+            &other.priya,
+            "priya",
+            done("screening", "HR-1"),
+        )
+        .await;
+    assert_eq!(foreign, missing);
+    let (status, body) = f
+        .post(
+            &format!("{NEW_HIRES}/{own}/confirmations"),
+            &f.priya,
+            "priya",
+            done("screening", "HR-1"),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(body["error"], "new_hire_self_confirmation");
+    let (status, _) = f
+        .post(&confirmations, &f.priya, "priya", done(&agreement, " "))
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let mut last = Value::Null;
+    for key in ["screening", agreement.as_str()] {
+        let (status, body) = f
+            .post(&confirmations, &f.priya, "priya", done(key, "HR-1"))
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+        last = body["record"].clone();
+    }
+    assert_eq!(last["state"], "completed_late", "{last}");
+    let screening = last["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|step| step["key"] == "screening")
+        .unwrap();
+    // A withdrawn confirmation no longer counts, and the step is open and queued again.
+    let (status, body) = f
+        .post(
+            &format!(
+                "{confirmations}/{}/withdraw",
+                screening["confirmation"]["id"].as_str().unwrap()
+            ),
+            &f.priya,
+            "priya",
+            json!({}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["record"]["state"], "overdue");
+    let (_, work) = f.get("/api/my-work?kind=new_hire_step", &f.priya).await;
+    assert!(work.to_string().contains("Background screening"), "{work}");
+
+    // A completed screening proves nothing while the workspace has not said which outcomes it
+    // accepts, and a start date the source corrects is listed with the checklist.
+    sqlx::query(
+        "INSERT INTO people_joins_screening_imports
+             (workspace_id, source_kind, source_name, source_sha256, complete, record_count,
+              records, imported_by_member_id)
+         VALUES ($1, 'screening_csv', 'Screening', repeat('0', 64), true, 1, $2, 'priya')",
+    )
+    .bind(&f.workspace)
+    .bind(json!([{
+        "workEmail": "noor@example.com", "status": "completed", "outcomeCategory": "refused",
+        "completedOn": today() - Days::new(12)
+    }]))
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    f.sync_noor(today() - Days::new(11)).await;
+    f.get(NEW_HIRES, &f.priya).await;
+    let (_, body) = f.get(&record, &f.priya).await;
+    let step = |body: &Value, key: &str| {
+        let steps = body["record"]["steps"].as_array().unwrap();
+        steps
+            .iter()
+            .find(|step| step["key"] == key)
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(
+        step(&body, "screening")["evidence"],
+        "outcomes_not_set",
+        "{body}"
+    );
+    assert_eq!(body["record"]["state"], "overdue");
+    assert_eq!(
+        body["record"]["startOn"],
+        json!(today() - Days::new(11)),
+        "{body}"
+    );
+    assert_eq!(body["record"]["dateChanges"].as_array().unwrap().len(), 1);
+
+    // A date the source shows to be before it was connected takes them off the list until it is
+    // corrected again. The day a member recorded is never replaced.
+    f.sync_noor(first_read - Days::new(900)).await;
+    let (_, page) = f.get(NEW_HIRES, &f.priya).await;
+    assert_eq!(page["total"], 1, "{page}");
+    f.sync_noor(today() - Days::new(11)).await;
+    f.get(NEW_HIRES, &f.priya).await;
+    let recorded: NaiveDate = sqlx::query_scalar(
+        "SELECT joined_on FROM policy_directory_people
+         WHERE workspace_id = $1 AND email = 'noor@example.com'",
+    )
+    .bind(&f.workspace)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(recorded, today() - Days::new(10));
+
+    // Whoever the background check test exempts is not asked for a screening.
+    sqlx::query(
+        "INSERT INTO test_settings (workspace_id, rule_id, parameter, value, set_by_member_id)
+         VALUES ($1, $2, 'exempt_roles_or_countries',
+                 '{\"kind\":\"names\",\"names\":[\"role:engineer\"]}', 'priya')",
+    )
+    .bind(&f.workspace)
+    .bind(BACKGROUND_CHECK_RULE)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    let (_, body) = f.get(&record, &f.priya).await;
+    let exempt = step(&body, "screening");
+    assert_eq!(exempt["state"], "not_required", "{body}");
+    assert_eq!(exempt["evidence"], "exempt", "{body}");
+    sqlx::query("DELETE FROM test_settings WHERE workspace_id = $1")
+        .bind(&f.workspace)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+
+    // Turning an overdue step off does not hide that it was asked and overdue.
+    let (status, body) = f
+        .write(
+            Method::PUT,
+            &format!("{NEW_HIRES}/recorded-steps/screening"),
+            &f.priya,
+            "priya",
+            json!({"tracked": false}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (_, body) = f.get(&record, &f.priya).await;
+    let removed = step(&body, "screening");
+    assert_eq!(removed["state"], "not_required", "{body}");
+    assert_eq!(removed["removal"]["removedBy"]["id"], "priya", "{body}");
+    assert_eq!(body["record"]["state"], "completed_late", "{body}");
+
+    // Someone who is not a new hire after all is not found again. It takes a reason, and nobody
+    // takes their own checklist off the list.
+    let reason = json!({ "reason": "Added by mistake" });
+    let (status, _) = f
+        .post(
+            &format!("{record}/dismiss"),
+            &f.priya,
+            "priya",
+            json!({ "reason": " " }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, body) = f
+        .post(
+            &format!("{NEW_HIRES}/{own}/dismiss"),
+            &f.priya,
+            "priya",
+            reason.clone(),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(body["error"], "new_hire_own_checklist");
+    let (status, body) = f
+        .post(&format!("{record}/dismiss"), &f.priya, "priya", reason)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (_, page) = f.get(NEW_HIRES, &f.priya).await;
+    assert_eq!(page["total"], 1, "{page}");
+    assert_eq!(f.get(&record, &f.priya).await.0, StatusCode::NOT_FOUND);
 }
 
 #[tokio::test]

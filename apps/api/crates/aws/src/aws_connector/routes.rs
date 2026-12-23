@@ -31,7 +31,6 @@ use super::{
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    asset_inventory,
     connector_contract::{
         CoverageReason, Provider,
         health::{self, HealthChange, HealthState},
@@ -1624,45 +1623,11 @@ async fn drop_account(
         .bind(workspace)
         .execute(&mut *connection)
         .await?;
-    let removed = sqlx::query(
-        "UPDATE aws_accounts SET removed_at = statement_timestamp(), removed_by_member_id = $3,
-             external_id = NULL
-         WHERE workspace_id = $1 AND account_id = $2 AND account_id <> $4 AND removed_at IS NULL",
-    )
-    .bind(workspace)
-    .bind(account_id)
-    .bind(&member.member_id)
-    .bind(config.account_id())
-    .execute(&mut *connection)
-    .await?
-    .rows_affected()
-        > 0;
-    if !removed {
+    if account_id == config.account_id()
+        || !accounts::stop_reading(connection, workspace, &member.member_id, account_id).await?
+    {
         return Ok(false);
     }
-    sqlx::query(
-        "INSERT INTO removed_connector_check_records (workspace_id, check_id, provider, removed_at)
-         SELECT DISTINCT task.workspace_id, task.failure_check_id, 'aws', statement_timestamp()
-         FROM remediation_tasks task
-         JOIN connector_check_records record
-           ON (record.workspace_id, record.check_id) = (task.workspace_id, task.failure_check_id)
-         WHERE task.workspace_id = $1 AND task.source_kind = 'connector_check'
-           AND record.provider = 'aws' AND record.target_id = $2
-         ON CONFLICT (workspace_id, check_id) DO NOTHING",
-    )
-    .bind(workspace)
-    .bind(account_id)
-    .execute(&mut *connection)
-    .await?;
-    sqlx::query(
-        "DELETE FROM live_connector_heads
-         WHERE workspace_id = $1 AND provider = 'aws' AND target_id = $2",
-    )
-    .bind(workspace)
-    .bind(account_id)
-    .execute(&mut *connection)
-    .await?;
-    asset_inventory::stop_reading_account(connection, workspace, Provider::Aws, account_id).await?;
     // Without a schedule no run follows, so a gap only the removed account caused ends here.
     if health::current(connection, workspace, Provider::Aws).await? == HealthState::Degraded
         && every_account_read(connection, config).await?
@@ -1678,13 +1643,5 @@ async fn drop_account(
         )
         .await?;
     }
-    access::event(
-        connection,
-        workspace,
-        &member.member_id,
-        "aws_account_removed",
-        None,
-    )
-    .await?;
     Ok(true)
 }

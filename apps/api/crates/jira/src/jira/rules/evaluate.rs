@@ -290,7 +290,7 @@ fn evaluate_ticket_cycles(
                 };
                 let standing = TicketStanding::from_shared(evaluated.standing);
                 let coverage_gap = (standing == TicketStanding::UnreadableHistory)
-                    .then_some(CoverageReason::SourceUnavailable);
+                    .then_some(CoverageReason::NotStated);
                 Ok(Some(EvaluatedTicket {
                     standing,
                     approver: evaluated.approver,
@@ -383,7 +383,7 @@ fn evaluate_ticket_cycles(
             approval_at: None,
             implemented_at: default_target_at,
             retrospective_deadline: None,
-            coverage_gap: Some(CoverageReason::SourceUnavailable),
+            coverage_gap: Some(CoverageReason::NotStated),
             missing_parameter: None,
             reason: "Jira Cloud did not return projectTypeKey for this ticket, so the approval rule cannot be determined."
                 .to_owned(),
@@ -608,7 +608,7 @@ fn evaluate_domain(
                 } else {
                     Vec::new()
                 };
-                coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                coverage = coverage.and(true, CoverageReason::NotStated);
                 checked_inc(&mut counts.sampled_tickets)?;
                 checked_inc(&mut counts.undecided)?;
                 counts.record_approval_rule(approval_rule)?;
@@ -647,7 +647,7 @@ fn evaluate_domain(
                 } else {
                     Vec::new()
                 };
-                coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                coverage = coverage.and(true, CoverageReason::Contradictory);
                 checked_inc(&mut counts.sampled_tickets)?;
                 checked_inc(&mut counts.undecided)?;
                 counts.record_approval_rule(approval_rule)?;

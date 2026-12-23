@@ -1,6 +1,6 @@
 //! A PDF file of A4 pages, laid out here and written by the policy PDF writer in its bundled
-//! Roboto faces (`control_register::policies::pdf`): each face a file uses is embedded as a subset
-//! with a ToUnicode map, so every character the faces carry prints offline and can be searched and
+//! faces (`control_register::policies::pdf`): each face a file uses is embedded as a subset with a
+//! ToUnicode map, so every character the faces carry prints offline and can be searched and
 //! copied. Text is wrapped by the faces' own glyph advances; every page ends with its page number,
 //! and the first page carries the workspace's logo in its top margin when there is one.
 
@@ -8,9 +8,11 @@ use std::io;
 
 use super::{Block, Document, markdown_blocks, printable};
 use crate::control_register::policies::pdf::{
-    Fonts, MARGIN, Op, PAGE_HEIGHT, PAGE_WIDTH, Style as Face, flow, letterhead, markdown, write,
+    CHARACTERS_NOTE, Fonts, MARGIN, Op, PAGE_HEIGHT, PAGE_WIDTH, Rendered, Style as Face,
+    direction, flow, letterhead, line_break, markdown, write,
 };
 use open_compliance_core::workspace_logo::PrintLogo;
+use unicode_segmentation::UnicodeSegmentation;
 
 /// The lowest baseline body text may take; the page number sits below it.
 const BOTTOM: f32 = MARGIN + 18.0;
@@ -27,6 +29,8 @@ struct Style {
     /// Space before the block, in points.
     before: f32,
     grey: bool,
+    /// A right-to-left paragraph stands at the right edge, not under its label or heading.
+    keeps_to_its_edge: bool,
 }
 
 const TITLE: Style = Style {
@@ -35,6 +39,7 @@ const TITLE: Style = Style {
     leading: 24.0,
     before: 0.0,
     grey: false,
+    keeps_to_its_edge: false,
 };
 const HEADING: Style = Style {
     face: Face::Bold,
@@ -42,6 +47,7 @@ const HEADING: Style = Style {
     leading: 18.0,
     before: 16.0,
     grey: false,
+    keeps_to_its_edge: false,
 };
 const SUBHEADING: Style = Style {
     face: Face::Bold,
@@ -49,6 +55,7 @@ const SUBHEADING: Style = Style {
     leading: 15.0,
     before: 14.0,
     grey: false,
+    keeps_to_its_edge: false,
 };
 const LABEL: Style = Style {
     face: Face::Bold,
@@ -56,6 +63,7 @@ const LABEL: Style = Style {
     leading: 13.0,
     before: 6.0,
     grey: true,
+    keeps_to_its_edge: false,
 };
 const BODY: Style = Style {
     face: Face::Regular,
@@ -63,9 +71,11 @@ const BODY: Style = Style {
     leading: 14.0,
     before: 0.0,
     grey: false,
+    keeps_to_its_edge: false,
 };
 const PARAGRAPH: Style = Style {
     before: 6.0,
+    keeps_to_its_edge: true,
     ..BODY
 };
 const NOTE: Style = Style {
@@ -74,17 +84,18 @@ const NOTE: Style = Style {
     leading: 12.0,
     before: 6.0,
     grey: true,
+    keeps_to_its_edge: false,
 };
 
 struct Layout<'f> {
-    fonts: &'f Fonts<'static>,
+    fonts: &'f Fonts,
     pages: Vec<Vec<Op>>,
     /// The top of the next line on the current page.
     cursor: f32,
 }
 
 impl<'f> Layout<'f> {
-    fn new(fonts: &'f Fonts<'static>) -> Self {
+    fn new(fonts: &'f Fonts) -> Self {
         Self {
             fonts,
             pages: vec![Vec::new()],
@@ -114,12 +125,12 @@ impl<'f> Layout<'f> {
         }
     }
 
-    fn line(&mut self, style: Style, text: String) {
+    fn line(&mut self, style: Style, x: f32, text: String) {
         self.keep(style.leading);
         self.cursor -= style.leading;
         let baseline = self.cursor + (style.leading - style.size) / 2.0 + style.size * 0.2;
         if let Some(page) = self.pages.last_mut().filter(|_| !text.is_empty()) {
-            page.push(placed(style, baseline, text));
+            page.push(placed(style, x, baseline, text));
         }
     }
 
@@ -141,18 +152,49 @@ impl<'f> Layout<'f> {
         self.space(style.before);
         self.keep(style.leading + keep_with);
         let fonts = self.fonts;
-        for line in wrap(fonts, style, &clean(text)) {
-            self.line(style, line);
+        for paragraph in clean(text).split('\n') {
+            let is_right_to_left = direction::is_right_to_left(paragraph);
+            for line in wrap(fonts, style, paragraph) {
+                let line = if direction::is_mixed(&line) {
+                    direction::directed(&line, is_right_to_left)
+                } else {
+                    line
+                };
+                let room = TEXT_WIDTH - fonts.get(style.face).width(&line, style.size);
+                let indent = if is_right_to_left && style.keeps_to_its_edge {
+                    room.max(0.0)
+                } else {
+                    0.0
+                };
+                self.line(style, MARGIN + indent, line);
+            }
         }
     }
 }
 
-/// The PDF file of `document`, under the workspace's `logo` when it has one.
-pub fn render(document: &Document, logo: Option<&PrintLogo>) -> io::Result<Vec<u8>> {
+/// The PDF file of `document` and the characters it could not show, under the workspace's `logo`
+/// when it has one. A file that could not show some says so under its title.
+pub fn render(document: &Document, logo: Option<&PrintLogo>) -> io::Result<Rendered> {
+    let file = render_once(document, logo, None)?;
+    if file.missing.is_empty() {
+        Ok(file)
+    } else {
+        render_once(document, logo, Some(CHARACTERS_NOTE))
+    }
+}
+
+fn render_once(
+    document: &Document,
+    logo: Option<&PrintLogo>,
+    note: Option<&str>,
+) -> io::Result<Rendered> {
     let unavailable = || io::Error::other("the bundled fonts could not be read or cut down");
     let fonts = Fonts::load().map_err(|_| unavailable())?;
-    let mut layout = Layout::new(&fonts);
+    let mut layout = Layout::new(fonts);
     layout.block(TITLE, &document.title, BODY.leading);
+    if let Some(note) = note {
+        layout.block(NOTE, note, 0.0);
+    }
     for block in &document.blocks {
         match block {
             Block::Heading(text) => layout.block(HEADING, text, LABEL.leading + BODY.leading),
@@ -172,23 +214,27 @@ pub fn render(document: &Document, logo: Option<&PrintLogo>) -> io::Result<Vec<u
         .into_iter()
         .enumerate()
         .map(|(index, ops)| {
-            let footer = format!("Page {} of {count}", index + 1);
+            let page = format!("Page {} of {count}", index + 1);
+            let footer = match &document.footer {
+                Some(footer) => format!("{footer} · {page}"),
+                None => page,
+            };
             ops.into_iter()
-                .chain([placed(NOTE, MARGIN - NOTE.size, footer)])
+                .chain([placed(NOTE, MARGIN, MARGIN - NOTE.size, footer)])
                 .chain(logo.filter(|_| index == 0).map(letterhead))
                 .collect()
         })
         .collect();
     let title: String = document.title.chars().filter(|c| printable(*c)).collect();
-    write(&fonts, &title, &pages, logo).map_err(|_| unavailable())
+    write(fonts, &title, &pages, logo).map_err(|_| unavailable())
 }
 
-/// A line of text placed at the left margin on `baseline`.
-fn placed(style: Style, baseline: f32, text: String) -> Op {
+/// A line of text that starts at `x` on `baseline`.
+fn placed(style: Style, x: f32, baseline: f32, text: String) -> Op {
     Op::Text {
         style: style.face,
         size: style.size,
-        x: MARGIN,
+        x,
         y: baseline,
         gray: if style.grey { GREY } else { 0.0 },
         text,
@@ -205,38 +251,52 @@ fn clean(text: &str) -> String {
         .collect()
 }
 
-/// Splits text into lines no wider than the text width, at spaces where it can and inside a word
-/// only when the word alone is wider than a line.
-fn wrap(fonts: &Fonts<'_>, style: Style, text: &str) -> Vec<String> {
+/// Splits a paragraph into lines no wider than the text width, at spaces and where a script written
+/// without spaces may break, and inside a word only when the word alone is wider than a line.
+fn wrap(fonts: &Fonts, style: Style, paragraph: &str) -> Vec<String> {
     let font = fonts.get(style.face);
     let width = |text: &str| font.width(text, style.size);
     let space = width(" ");
-    let mut buffer = [0; 4];
     let mut lines = Vec::new();
-    for paragraph in text.split('\n') {
-        let mut line = String::new();
-        let mut filled = 0.0;
-        for word in paragraph.split(' ') {
-            let gap = if line.is_empty() { 0.0 } else { space };
-            if !line.is_empty() && filled + gap + width(word) > TEXT_WIDTH {
+    let mut line = String::new();
+    let mut filled = 0.0;
+    for word in paragraph.split(' ') {
+        let mut is_after_space = !line.is_empty();
+        let gap = if is_after_space { space } else { 0.0 };
+        // Only a word that does not fit is taken apart: finding where Thai may break is slow. An
+        // empty word is one more space.
+        let parts = if word.is_empty() || filled + gap + width(word) <= TEXT_WIDTH {
+            vec![word]
+        } else {
+            line_break::parts(word)
+        };
+        for part in parts {
+            let gap = if is_after_space { space } else { 0.0 };
+            let part_width = width(part);
+            if !line.is_empty() && filled + gap + part_width > TEXT_WIDTH {
                 lines.push(std::mem::take(&mut line));
                 filled = 0.0;
-            }
-            if !line.is_empty() {
+            } else if is_after_space {
                 line.push(' ');
                 filled += space;
             }
-            for character in word.chars() {
-                let advance = width(&*character.encode_utf8(&mut buffer));
+            is_after_space = false;
+            if part_width <= TEXT_WIDTH {
+                line.push_str(part);
+                filled += part_width;
+                continue;
+            }
+            for character in part.graphemes(true) {
+                let advance = width(character);
                 if !line.is_empty() && filled + advance > TEXT_WIDTH {
                     lines.push(std::mem::take(&mut line));
                     filled = 0.0;
                 }
-                line.push(character);
+                line.push_str(character);
                 filled += advance;
             }
         }
-        lines.push(line);
     }
+    lines.push(line);
     lines
 }

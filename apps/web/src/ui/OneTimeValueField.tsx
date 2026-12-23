@@ -6,7 +6,7 @@ import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { StackItem } from "@astryxdesign/core/Stack";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useEffect, useId, useRef, useState, type Ref } from "react";
+import { Fragment, useEffect, useId, useRef, useState, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { BreakAtSeparators } from "./BreakAtSeparators";
 
@@ -24,6 +24,16 @@ export type OneTimeValueFieldProps = {
   /** Optional ref for the copy button so an enclosing Dialog can focus it after its opening effect. */
   copyButtonRef?: Ref<HTMLButtonElement>;
 };
+
+/** Several codes in one value: the line breaks between two codes and never inside one. */
+function WholeWords({ value }: { value: string }) {
+  return value.split(" ").map((word, index) => (
+    <Fragment key={word}>
+      {index > 0 && " "}
+      <span className="oc-one-time-value-word">{word}</span>
+    </Fragment>
+  ));
+}
 
 /**
  * DESIGN.md pattern 12: shared copyable one-time secret field. Renders the value inside a valid
@@ -78,7 +88,7 @@ export function OneTimeValueField({
       <HStack gap={2} vAlign="center" className="oc-one-time-value">
         <StackItem size="fill">
           <VStack role="group" aria-labelledby={labelId} aria-describedby={copyFailed ? statusId : undefined}>
-            <Code className="oc-break-at-separators"><BreakAtSeparators value={value} /></Code>
+            <Code className="oc-break-at-separators">{value.includes(" ") ? <WholeWords value={value} /> : <BreakAtSeparators value={value} />}</Code>
           </VStack>
         </StackItem>
         <StackItem size="static">

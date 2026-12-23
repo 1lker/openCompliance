@@ -56,6 +56,10 @@ export function inboxTitle({ event, title, linkPath }: InboxItem): string {
     const match = /^You were assigned (\d+) items$/.exec(title);
     if (match) return t("inbox.assigned", { value: formatCount(Number(match[1])) });
   }
+  if (event === "approval_requested" && linkPath.startsWith("/trust-center?section=access")) {
+    const count = Number(/^(\d+) new access requests in the Trust Center$/.exec(title)?.[1] ?? 1);
+    return t("inbox.trustAccess", { count, value: formatCount(count) });
+  }
   if (event === "approval_requested" || event === "policy_approval_requested") {
     const match = /^Your approval is asked for (\d+) items$/.exec(title);
     if (match) return t("inbox.approvals", { value: formatCount(Number(match[1])) });

@@ -938,10 +938,31 @@ pub(super) async fn record_activation(
     .bind(active)
     .bind(&member.member_id)
     .bind(request_id)
-    .execute(connection)
+    .execute(&mut *connection)
     .await
     .map_err(database_input)?;
-    Ok(())
+    let name = sqlx::query_scalar::<_, String>(
+        "SELECT name FROM framework_packs WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&member.workspace_id)
+    .bind(pack_id)
+    .fetch_one(&mut *connection)
+    .await
+    .map_err(database_unavailable)?;
+    crate::program_activity::program_record(
+        connection,
+        member,
+        if active {
+            "framework_activated"
+        } else {
+            "framework_deactivated"
+        },
+        crate::program_activity::ProgramRecord::Framework {
+            id: pack_id.to_string(),
+            display_name: &name,
+        },
+    )
+    .await
 }
 
 #[derive(Deserialize, ToSchema)]

@@ -697,7 +697,7 @@ async fn redirect_refusal_retry_after_zero_floor_tamper_unknown_tier_and_probe_l
             "unknown tier on {rule_id} must be InsufficientEvidence"
         );
         assert!(
-            has_reason(&res, CoverageReason::SourceUnavailable),
+            has_reason(&res, CoverageReason::NotStated),
             "unknown tier on {rule_id} must report SourceUnavailable"
         );
     }
