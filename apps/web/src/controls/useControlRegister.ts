@@ -176,6 +176,9 @@ export function useControlRegister(
   const stateKindRef = useRef(state.kind);
   stateKindRef.current = state.kind;
   const loadedScope = useRef<{ scopeKey: string; attempt: number }>(undefined);
+  /** The filters last asked for. A new set counts as filtering from its first render, before the effect starts the read. */
+  const requestedFilters = useRef<ControlListFilters>(undefined);
+  const isChanging = requestedFilters.current !== undefined && activeFilters !== null && requestedFilters.current !== activeFilters;
   const [receiptRefresh, setReceiptRefresh] = useState<ReceiptRefresh>();
   const lifetime = useRef<AbortController | null>(null);
   const pendingReceipt = useRef(false);
@@ -237,6 +240,7 @@ export function useControlRegister(
     const cachedUpdatedAt = cachedPage !== undefined ? queryClient.getQueryState(pageKey)?.dataUpdatedAt : undefined;
     const sameScope = loadedScope.current?.scopeKey === scopeKey && loadedScope.current.attempt === attempt;
     loadedScope.current = { scopeKey, attempt };
+    requestedFilters.current = activeFilters;
     if (!sameScope && cachedUpdatedAt && cachedUpdatedAt > 0) {
       readAt.current = new Date(cachedUpdatedAt).toISOString();
     }
@@ -536,7 +540,7 @@ export function useControlRegister(
   return {
     state: shown,
     findControl,
-    filtering,
+    filtering: filtering || isChanging,
     receiptRefresh,
     refreshReplayed,
     save: (definition: ControlDefinition, requestId: string, signal: AbortSignal, reviewIntervalMonths?: number | null) =>

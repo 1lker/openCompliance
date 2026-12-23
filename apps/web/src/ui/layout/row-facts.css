@@ -97,7 +97,7 @@
  * takes a second line in its own row, and every table of the page keeps its columns.
  */
 .oc-list-row-head:has(.oc-marked-title) > .oc-list-row-columns > :is([data-size="detail"], [data-size="date"]),
-.oc-list-row-head:has(.oc-marked-title) > .oc-list-row-columns > :is([data-size="detail"], [data-size="date"]) * {
+.oc-list-row-head:has(.oc-marked-title) > .oc-list-row-columns > :is([data-size="detail"], [data-size="date"]) :not(time) {
   white-space: normal;
 }
 

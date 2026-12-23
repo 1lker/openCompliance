@@ -55,6 +55,7 @@ import {
   RowSections,
   SelectAllRow,
 } from "../ui/layout";
+import { focusListSearch } from "../ui/layout/useListKeyboard";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { FullPageState, Pager } from "../ui/states";
 import { viewLabel, views } from "../workspace-nav";
@@ -354,6 +355,14 @@ export default function ControlRegister({
   // The bar over the list narrows it to one group, also one the search or a filter has emptied. Folding that group is
   // for this look at it only, so the whole list keeps the groups as the member left them.
   const chosenGroup = (sections && route.health) ?? null;
+  // Releasing the group can take the bar away with the pressed button; the search under it takes the focus then.
+  const groupReleased = useRef(false);
+  const hasBar = sections !== null;
+  useLayoutEffect(() => {
+    if (route.health || !groupReleased.current) return;
+    groupReleased.current = false;
+    if (!hasBar) focusListSearch();
+  }, [hasBar, route.health]);
   const [foldedChoice, setFoldedChoice] = useState<ControlSectionKey | null>(null);
   if (foldedChoice && foldedChoice !== chosenGroup) setFoldedChoice(null);
   const shownSections = useMemo(
@@ -787,7 +796,7 @@ export default function ControlRegister({
   ];
 
   const effectiveSort = route.sort ?? DEFAULT_CONTROL_SORT;
-  const showToolbar = controls.length > 0 || filtered || route.page > 1 || Boolean(route.sort);
+  const showToolbar = controls.length > 0 || filtered || filtering || route.page > 1 || Boolean(route.sort);
   const countLabel = filtering || (sections && groupsPending)
     ? t("loadingControls")
     : sections && wholeControls
@@ -891,7 +900,7 @@ export default function ControlRegister({
       settings={{
         display: route,
         groupLabel: t("controlHealth"),
-        groupingUnavailable: Boolean(route.review || route.freshness),
+        groupingUnavailable: !route.health && Boolean(route.review || route.freshness),
         properties: {
           owner: t("owner"),
           references: t("framework"),
@@ -980,24 +989,30 @@ export default function ControlRegister({
   ) : undefined;
 
   // The whole answer first: how many controls stand in each state, and one press to see only those.
-  const toolbar = sections && toolRow ? (
+  // The bar comes and goes with the groups; the tool row under it stays the same, so typing and open menus are kept.
+  const toolbar = toolRow ? (
     <ContentStack>
-      <SegmentedBar
-        isLead
-        tone="solid"
-        total={wholeControls!.length}
-        segments={sections.map((section) => ({
-          key: section.key, label: section.label, count: section.rows.length, variant: SECTION_VARIANTS[section.key],
-        }))}
-        filter={{
-          label: t("showOnly"),
-          selected: chosenGroup,
-          onSelect: (key) => navigateRoute({ ...route, health: sections.find((section) => section.key === key)?.key, peek: undefined }, true),
-        }}
-      />
+      {sections && (
+        <SegmentedBar
+          isLead
+          tone="solid"
+          total={wholeControls!.length}
+          segments={sections.map((section) => ({
+            key: section.key, label: section.label, count: section.rows.length, variant: SECTION_VARIANTS[section.key],
+          }))}
+          filter={{
+            label: t("showOnly"),
+            selected: chosenGroup,
+            onSelect: (key) => {
+              groupReleased.current = key === null;
+              navigateRoute({ ...route, health: sections.find((section) => section.key === key)?.key, peek: undefined }, true);
+            },
+          }}
+        />
+      )}
       {toolRow}
     </ContentStack>
-  ) : toolRow;
+  ) : undefined;
 
   const staleBanner = staleSince ? (
     <PageFailure
