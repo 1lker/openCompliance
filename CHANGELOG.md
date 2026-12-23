@@ -504,6 +504,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - When a vendor's last review decided to end the relationship, its owner has the vendor in My work until it is
   offboarded, instead of seeing it again at the next review date. A completed action of a treatment plan shows the
   day it was completed.
+- The owner of an incident follow-up or of a treatment plan action now has it in My work and can complete it there,
+  whatever their presets. They read only that action, not the incident or the risk register. The owner of a treatment
+  plan action also gets a notice, and completing a follow-up is recorded on the incident's timeline.
 
 ## 0.2.0 (2026-12-23)
 
