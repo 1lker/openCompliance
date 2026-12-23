@@ -6546,6 +6546,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/controls/{id}/tests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listControlTests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/cookie-banner": {
         parameters: {
             query?: never;
@@ -21900,6 +21916,38 @@ export interface components {
              * @description Scope entries linked to the current revision of this control.
              */
             scopeEntries: number;
+        };
+        /**
+         * @description One of the control's own tests with its current result: the worst across the newest run on
+         *     each of its targets, as the Tests page reads it.
+         */
+        ControlTest: {
+            /** Format: date-time */
+            checkedAt: string;
+            /** @description The connector the test reads. */
+            provider: string;
+            result: components["schemas"]["CheckStatus"];
+            /** @description The test's rule without its version, as the Tests page addresses it. */
+            ruleId: string;
+            title: string;
+        };
+        ControlTests: {
+            access: components["schemas"]["Member"];
+            /**
+             * @description The control's health read together with `tests`: it counts exactly these beside the checks
+             *     linked to the current revision, so the rest of its counts are the linked checks'.
+             */
+            health: components["schemas"]["ControlHealth"];
+            /** @description Failed tests first, then those with insufficient evidence, then the passing ones. */
+            tests: components["schemas"]["ControlTest"][];
+            /**
+             * Format: int64
+             * @description Tests of the control that have no result to count today: a pass that is too old or whose
+             *     source is disconnected, and a test of a connected source that has not run. A test whose newest
+             *     run was not applicable, that no active framework needs, or whose source was never connected is
+             *     not one of them.
+             */
+            testsWithoutResult: number;
         };
         ControlWriteInput: components["schemas"]["ControlDefinition"] & {
             memberId: string;
@@ -81143,6 +81191,74 @@ export interface operations {
                 };
             };
             /** @description The scope assignment could not be removed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listControlTests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The control's own tests with today's result, and its health read with them. A test with no result to count is only numbered, and one already linked to the current revision as a check is left out */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControlTests"];
+                };
+            };
+            /** @description Invalid control ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Tests could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;

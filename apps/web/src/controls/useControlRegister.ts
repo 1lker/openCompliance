@@ -66,6 +66,8 @@ export function invalidateControlData(
   queryClient.removeQueries({ queryKey: controlReviewKeys.all(access), type: "inactive" });
   void queryClient.invalidateQueries({ queryKey: controlReviewKeys.all(access), type: "active" });
   queryClient.removeQueries({ queryKey: evidenceItemKeys.all(access), type: "inactive" });
+  // An open control's page counts its checks and speaks its state from this read.
+  void queryClient.invalidateQueries({ queryKey: evidenceItemKeys.everyTests(access), type: "active" });
   void queryClient.invalidateQueries({ queryKey: policyLinkKeys.controlChoices(access), exact: true });
 }
 

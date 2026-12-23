@@ -246,6 +246,10 @@ pub(super) fn routes() -> ApiRoutes {
             ),
         )
         .route(
+            "/controls/{id}/tests",
+            route_guard::get(Members(OWN_CONTROLS), control_register::own_tests::list),
+        )
+        .route(
             "/controls/{id}/evidence-items",
             route_guard::get(
                 Members(OWN_CONTROLS),

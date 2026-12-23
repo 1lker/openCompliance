@@ -1,0 +1,156 @@
+/* What a record rests on, row by row (ProofRow), inside a DecisionGroup, whose width the rows follow. */
+.oc-proof-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1.125rem minmax(0, 1fr) auto auto;
+  align-items: center;
+  column-gap: var(--spacing-3);
+  min-block-size: 4rem;
+  margin-inline: calc(-1 * var(--spacing-3));
+  padding: 0.625rem var(--spacing-3);
+  border-radius: var(--radius-container);
+  color: var(--color-text-secondary);
+  font-size: var(--text-body-size, 0.875rem);
+  line-height: var(--spacing-5);
+  overflow-wrap: anywhere;
+}
+
+.oc-proof-list {
+  container: oc-decision-group / inline-size;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Lines up with the names above it. */
+.oc-decision-group:has(.oc-proof-row) > .oc-decision-more {
+  padding-inline-start: 1.125rem;
+}
+
+.oc-proof-row:has(> .oc-proof-name > :is(a, button)):hover {
+  background-color: var(--color-overlay-hover);
+}
+
+.oc-proof-mark {
+  display: flex;
+}
+
+.oc-proof-mark > svg {
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+}
+
+.oc-proof-name {
+  display: grid;
+  justify-items: start;
+  min-inline-size: 0;
+}
+
+.oc-proof-title {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: 0.9375rem;
+  line-height: 1.375rem;
+  font-weight: var(--font-weight-medium);
+  text-align: start;
+  text-decoration: none;
+}
+
+.oc-proof-title:is(a, button) {
+  cursor: pointer;
+}
+
+/* The whole row opens it; its own buttons stand above. */
+.oc-proof-title:is(a, button)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.oc-proof-title:is(a, button):focus-visible {
+  outline: none;
+}
+
+.oc-proof-title:is(a, button):focus-visible::after {
+  border-radius: var(--radius-container);
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
+.oc-proof-detail,
+.oc-proof-detail .oc-facts-line {
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+}
+
+.oc-proof-body {
+  position: relative;
+  margin-block-start: var(--spacing-1);
+}
+
+.oc-proof-state {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.oc-proof-row[data-tone="danger"] :is(.oc-proof-word, .oc-proof-mark) {
+  color: var(--color-text-error);
+}
+
+.oc-proof-row[data-tone="gap"] .oc-proof-word {
+  color: var(--oc-blue-11, var(--color-text-secondary));
+}
+
+.oc-proof-row[data-tone="attention"] .oc-proof-word {
+  color: var(--oc-amber-11);
+}
+
+.oc-proof-end {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: end;
+  gap: var(--spacing-1);
+  min-inline-size: var(--spacing-5);
+}
+
+.oc-proof-end:not(:has(button, a)) {
+  pointer-events: none;
+}
+
+.oc-proof-go {
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+
+@container oc-decision-group (width < 34rem) {
+  .oc-proof-row {
+    grid-template-columns: 1.125rem minmax(0, 1fr) auto;
+    align-content: center;
+    row-gap: 0.125rem;
+  }
+
+  .oc-proof-mark {
+    align-self: start;
+    block-size: 1.375rem;
+    align-items: center;
+  }
+
+  .oc-proof-name {
+    grid-column: 2 / -1;
+  }
+
+  .oc-proof-state {
+    grid-column: 2;
+    text-align: start;
+  }
+
+  .oc-proof-end {
+    grid-column: 3;
+  }
+}

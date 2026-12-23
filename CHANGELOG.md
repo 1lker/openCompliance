@@ -19,6 +19,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   submitted.
 - Two changes in the incident API: the first breach assessment of an incident must also send `expectedUpdatedAt`, as
   `null`, or gets a 400, and a new timeline entry or a completed follow-up now changes the incident's `updatedAt`.
+- A control's page opens with a sentence that says where the control stands, then lists what needs work before what is
+  in place, with the control's own tests among them. Owner, review date and frameworks stay in view on the right.
+- A passing test whose source was disconnected no longer counts as current evidence. After the update a control, the
+  progress of its frameworks, the Statement of Applicability and an evidence request it covered can go down until the
+  source is connected and read again.
 - One workspace can read several AWS accounts, each through its own read-only role. A test passes only when every
   connected account was read and passed, an account that could not be read is named, and each check says which
   account it came from. Custom tests and access reviews cover every account. A workspace with one account keeps
