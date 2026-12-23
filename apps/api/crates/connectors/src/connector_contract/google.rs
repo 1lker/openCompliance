@@ -150,8 +150,9 @@ pub fn admin_result(
     }
     let complete = coverage.state() == super::CoverageState::Complete;
     let evaluation = admins::evaluate(customer, expected, accounts, complete);
-    if !evaluation.unread.is_empty() {
-        coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+    // A failed account read has its own reason above; here Google answered without the account.
+    if collection.accounts.is_ok() && !evaluation.unread.is_empty() {
+        coverage = coverage.and(true, CoverageReason::NotStated);
     }
     let evaluated = match evaluation.outcome {
         directory::Outcome::Passed => Outcome::Passed,

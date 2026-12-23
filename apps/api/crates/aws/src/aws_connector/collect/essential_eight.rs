@@ -875,6 +875,18 @@ pub(crate) async fn ssm_windows_feature_inventory<S: Source>(
         let non_running_ec2 = non_running_ec2_ids(ec2.map(Vec::as_slice));
         let mut checked_windows: usize = 0;
         if let Some(managed_list) = managed {
+            // A server whose platform is not stated may run Windows.
+            for inst in managed_list.iter().filter(|m| {
+                !non_running_ec2.contains(&normalize_token(&m.id))
+                    && m.platform_type
+                        .as_deref()
+                        .is_none_or(|platform| platform.trim().is_empty())
+            }) {
+                unproven.push(format!(
+                    "Managed instance {} omitted PlatformType.",
+                    inst.id
+                ));
+            }
             for inst in managed_list.iter().filter(|m| {
                 !non_running_ec2.contains(&normalize_token(&m.id))
                     && m.platform_type

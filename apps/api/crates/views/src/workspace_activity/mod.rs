@@ -19,7 +19,7 @@ use open_compliance_core::{
     validation::positive_id,
 };
 use serde::{Deserialize, Serialize};
-use sqlx::{FromRow, Postgres, QueryBuilder};
+use sqlx::{FromRow, Postgres, QueryBuilder, postgres::PgRow};
 use utoipa::ToSchema;
 
 use crate::{
@@ -429,6 +429,10 @@ pub(crate) struct ActivityEvent {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
     pub(crate) isms_objective_title: Option<String>,
+    /// Name of the new hire whose onboarding checklist an event is about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) new_hire_name: Option<String>,
     /// Program scope entry ID and current name when the event concerns a scope entry.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
@@ -463,6 +467,28 @@ pub(crate) struct ActivityEvent {
     #[schema(required = false)]
     #[sqlx(json(nullable))]
     pub(crate) trust_center_document_update: Option<ActivityTrustCenterDocumentUpdate>,
+    /// True when this server could not read the details recorded with the event, for example a value a newer
+    /// version wrote. The event then carries only its kind, time, people and control.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[schema(required = false)]
+    #[sqlx(skip)]
+    pub(crate) details_unreadable: bool,
+}
+
+/// What every recorded event carries, read alone when the rest of the row cannot be read.
+#[derive(FromRow)]
+pub(crate) struct EventCore {
+    pub(crate) id: String,
+    pub(crate) recorded_at: DateTime<Utc>,
+    pub(crate) kind: String,
+    pub(crate) member_id: String,
+    #[sqlx(json)]
+    pub(crate) member: PersonRef,
+    pub(crate) actor_member_id: Option<String>,
+    #[sqlx(json(nullable))]
+    pub(crate) actor: Option<PersonRef>,
+    pub(crate) control_id: Option<String>,
+    pub(crate) control_title: Option<String>,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -619,6 +645,136 @@ pub(crate) struct ActivityExceptionDecision {
 }
 
 impl ActivityEvent {
+    /// The event with only what `core` names.
+    pub(crate) fn without_details(core: EventCore) -> Self {
+        Self {
+            id: core.id,
+            recorded_at: core.recorded_at,
+            kind: core.kind,
+            member_id: core.member_id,
+            member: core.member,
+            actor_member_id: core.actor_member_id,
+            actor: core.actor,
+            control_id: core.control_id,
+            control_title: core.control_title,
+            sync_record: None,
+            check_id: None,
+            external_finding_id: None,
+            audit_engagement_id: None,
+            audit_item_id: None,
+            control_revision: None,
+            applicability_statement_id: None,
+            policy_id: None,
+            policy_revision: None,
+            typed_name: None,
+            acknowledged_revision_digest: None,
+            previous_role: None,
+            role: None,
+            document_id: None,
+            document_version: None,
+            previous_member_id: None,
+            previous_member: None,
+            report_file_id: None,
+            audit_engagement_title: None,
+            audit_phase_change: None,
+            person_change: None,
+            program_record: None,
+            audit_feedback_item_title: None,
+            reviewer: None,
+            access_change_reason: None,
+            access_ends_on: None,
+            vendor_name: None,
+            google_administrator: None,
+            google_roster_decision: None,
+            google_roster_reason: None,
+            okta_administrator: None,
+            okta_roster_decision: None,
+            okta_roster_reason: None,
+            okta_roster_expires_on: None,
+            entra_administrator: None,
+            entra_roster_decision: None,
+            entra_roster_reason: None,
+            entra_roster_expires_on: None,
+            check_title: None,
+            external_finding_title: None,
+            policy_title: None,
+            document_title: None,
+            statement_title: None,
+            github_repository_name: None,
+            service_grant: None,
+            api_token_name: None,
+            api_token_refusal: None,
+            ai_assistant_tool: None,
+            test_rule_id: None,
+            test_title: None,
+            test_setting: None,
+            test_setting_label: None,
+            test_setting_before: None,
+            test_setting_after: None,
+            custom_rule_id: None,
+            custom_rule_title: None,
+            previous_due_on: None,
+            due_on: None,
+            due_change_reason: None,
+            evidence_request_prompt: None,
+            exception_decision: None,
+            exception_reason_code: None,
+            exception_reason: None,
+            risk_id: None,
+            risk_title: None,
+            risk_acceptance: None,
+            risk_lifecycle_reason: None,
+            record_comment: None,
+            restore_drill: None,
+            responsibility: None,
+            retention_due_at: None,
+            lifecycle_event: None,
+            sign_in_throttle: None,
+            incident_id: None,
+            incident_title: None,
+            change_record_id: None,
+            change_record_title: None,
+            vulnerability_id: None,
+            vulnerability_title: None,
+            dsr_ref: None,
+            internal_audit_title: None,
+            management_review_title: None,
+            nonconformity_title: None,
+            iso27001_soa_title: None,
+            risk_snapshot_title: None,
+            risk_treatment_item_title: None,
+            isms_objective_title: None,
+            new_hire_name: None,
+            scope_entry_id: None,
+            access_review_id: None,
+            scope_entry_name: None,
+            previous_in_scope_from: None,
+            in_scope_from: None,
+            scope_first_day_reason: None,
+            disclosure_acknowledgement: None,
+            trust_center_document_update: None,
+            details_unreadable: false,
+        }
+    }
+
+    /// One row of the list. A detail this server cannot read marks the event instead of failing every page that
+    /// holds it; a row without its core is still an error.
+    fn read(row: &PgRow) -> Result<Self, sqlx::Error> {
+        Self::from_row(row).or_else(|error| {
+            let core = EventCore::from_row(row)?;
+            // The column only: the error's own text can repeat the recorded value.
+            let column = match &error {
+                sqlx::Error::ColumnDecode { index, .. } => index.as_str(),
+                _ => "unknown",
+            };
+            tracing::warn!(event_id = %core.id, column, "Details of an activity event could not be read");
+            Ok(Self {
+                details_unreadable: true,
+                ..Self::without_details(core)
+            })
+        })
+    }
+
     /// Leaves out what only the People register shows about a person: names, emails, departments.
     fn withhold_people(&mut self) {
         if let Some(change) = &mut self.person_change {
@@ -633,6 +789,7 @@ impl ActivityEvent {
             record.previous_name = None;
             record.current_name = None;
         }
+        self.new_hire_name = None;
     }
 
     fn retain_target_ids(&mut self) {
@@ -908,8 +1065,10 @@ fn select_prefix() -> String {
                 statement.title AS statement_title,
                 resolved.github_repository_name,
                 api_token.name AS api_token_name, a.service_grant, a.api_token_refusal, a.ai_assistant_tool,
-                a.test_rule_id, a.test_setting, a.test_setting_before, a.test_setting_after,
-                a.custom_rule_id, custom_rule.title AS custom_rule_title,
+                COALESCE(a.test_rule_id, CASE WHEN a.kind = 'test_ticket_requested'
+                    AND custom_rule.id IS NULL THEN a.sync_record END) AS test_rule_id,
+                a.test_setting, a.test_setting_before, a.test_setting_after,
+                custom_rule.id AS custom_rule_id, custom_rule.title AS custom_rule_title,
                 due_change.from_due_on AS previous_due_on, due_change.to_due_on AS due_on,
                 due_change.reason AS due_change_reason, due_request.prompt AS evidence_request_prompt,
                 {exception_decision},
@@ -946,6 +1105,7 @@ fn select_prefix() -> String {
                 resolved.risk_snapshot_title,
                 resolved.risk_treatment_item_title,
                 resolved.isms_objective_title,
+                resolved.new_hire_name,
                 a.access_review_id::text AS access_review_id, a.scope_entry_id::text AS scope_entry_id,
                 scope_entry.name AS scope_entry_name,
                 scope_correction.previous_in_scope_from,
@@ -1017,7 +1177,9 @@ fn select_prefix() -> String {
          LEFT JOIN api_tokens api_token
            ON (api_token.workspace_id, api_token.id) = (a.workspace_id, a.api_token_id)
          LEFT JOIN custom_rules custom_rule
-           ON (custom_rule.workspace_id, custom_rule.id) = (a.workspace_id, a.custom_rule_id)
+           ON (custom_rule.workspace_id, custom_rule.id)
+            = (a.workspace_id, CASE WHEN a.kind = 'test_ticket_requested' THEN a.sync_record
+                                    ELSE a.custom_rule_id END)
          LEFT JOIN control_evidence_request_due_changes due_change
            ON a.kind = 'control_evidence_request_due_date_changed'
           AND (due_change.workspace_id, due_change.control_id, due_change.id::text)
@@ -1162,6 +1324,12 @@ fn select_prefix() -> String {
                      THEN (SELECT obj.title FROM isms_objectives obj
                            WHERE (obj.workspace_id, obj.id) = (a.workspace_id, a.audit_item_id::bigint))
                 END AS isms_objective_title,
+                CASE WHEN a.kind LIKE 'new_hire_%' AND a.audit_item_id ~ '^[1-9][0-9]*$'
+                     THEN (SELECT person.display_name FROM new_hires hire
+                           JOIN policy_directory_people person
+                             ON (person.workspace_id, person.id) = (hire.workspace_id, hire.person_id)
+                           WHERE (hire.workspace_id, hire.id) = (a.workspace_id, a.audit_item_id::bigint))
+                END AS new_hire_name,
                 CASE WHEN a.kind IN ('audit_feedback_recorded', 'audit_feedback_read')
                       AND a.audit_engagement_id IS NOT NULL
                       AND a.audit_item_id ~ '^[1-9][0-9]*$'
@@ -1277,9 +1445,14 @@ async fn fetch_activity_batch(
     qb.push_bind(limit);
 
     let mut events = qb
-        .build_query_as::<ActivityEvent>()
+        .build()
         .fetch_all(&mut **tx)
         .await
+        .and_then(|rows| {
+            rows.iter()
+                .map(ActivityEvent::read)
+                .collect::<Result<Vec<_>, _>>()
+        })
         .map_err(errors::database_unavailable)?;
     for event in &mut events {
         privacy::identify_actor(&mut event.member);

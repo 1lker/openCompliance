@@ -813,6 +813,7 @@
       "hintSes": "Use as credenciais SMTP do console do SES, não suas chaves de acesso da AWS."
     },
     "offboardingOverdue": "Desligamento atrasado",
+    "newHireOverdue": "Etapa de integração atrasada",
     "accessReviewAssigned": "Análise de acesso atribuída",
     "accessReviewOverdue": "Análise de acesso atrasada",
     "accessReviewNotStarted": "Análise de acesso agendada não iniciada",
@@ -831,6 +832,9 @@
     "searchLoaded": "Pesquisar notificações carregadas",
     "searchLoadedPlaceholder": "Pesquisar notificações",
     "trustQuestionnaire": "Novo questionário de segurança da Central de Confiança",
+    "trustAccess_one": "Nova solicitação de acesso na Central de Confiança",
+    "trustAccess_many": "{{value}} novas solicitações de acesso na Central de Confiança",
+    "trustAccess_other": "{{value}} novas solicitações de acesso na Central de Confiança",
     "new": "Novas",
     "couldNotMarkTheNotificationAs": "Não foi possível marcar a notificação como lida. Tente novamente.",
     "hideChecks": "Ocultar verificações",
@@ -1140,6 +1144,7 @@
     "api_token_result_pushed": "enviou um resultado autodeclarado com token de API",
     "api_token_change_recorded": "enviou um registro de mudança com token de API",
     "test_setting_changed": "alterou a configuração do teste",
+    "test_ticket_requested": "enviou um ticket a partir de um teste",
     "custom_rule_created": "definiu a regra personalizada",
     "custom_rule_revised": "editou a regra personalizada",
     "custom_rule_retired": "desativou a regra personalizada",
@@ -1577,6 +1582,7 @@
     "api_token_result_pushed": "enviou um resultado autodeclarado com token de API em <target/>",
     "api_token_change_recorded": "enviou um registro de mudança com token de API em <target/>",
     "test_setting_changed": "alterou a configuração do teste <target/>",
+    "test_ticket_requested": "enviou um ticket a partir de <target/>",
     "custom_rule_created": "definiu a regra personalizada <target/>",
     "custom_rule_revised": "editou a regra personalizada <target/>",
     "custom_rule_retired": "desativou a regra personalizada em <target/>",
@@ -1891,7 +1897,10 @@
     "program_responsibility_holder_changed": "alterou o titular de <target/>",
     "audit_responsibilities_selected": "compartilhou as responsabilidades com a equipe de auditoria em <target/>",
     "audit_responsibilities_removed": "deixou de compartilhar as responsabilidades com a equipe de auditoria em <target/>",
-    "audit_responsibilities_read": "visualizou as responsabilidades compartilhadas em <target/>"
+    "audit_responsibilities_read": "visualizou as responsabilidades compartilhadas em <target/>",
+    "new_hire_dismissed": "removeu <target/> das novas contratações",
+    "new_hire_step_confirmed": "confirmou uma etapa de integração de <target/>",
+    "new_hire_step_withdrawn": "retirou a confirmação de uma etapa de integração de <target/>"
   },
   "activity": {
     "setup": "configurou o espaço de trabalho",
@@ -1988,6 +1997,7 @@
     "policy_acknowledgement_reminder": "Confirme ciência de {{title}}",
     "work_digest": "Resumo do seu trabalho: {{title}}",
     "offboarding_overdue": "O desligamento de {{title}} está atrasado",
+    "new_hire_overdue": "A integração de {{title}} está atrasada",
     "access_review_assigned": "Análise de acesso atribuída a você: {{title}}",
     "access_review_overdue": "Análise de acesso atrasada: {{title}}",
     "access_review_not_started": "Análise de acesso agendada não iniciada: {{title}}",

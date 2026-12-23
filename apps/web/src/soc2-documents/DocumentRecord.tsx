@@ -12,6 +12,7 @@ import { ControlScopeError } from "../controls/transport";
 import { documentSearch } from "../evidence-documents/route";
 import { hrefForViewSearch } from "../routes/paths";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
+import { useIncompletePdf } from "../pdf-characters/useIncompletePdf";
 import { ApiError } from "../shared/apiError";
 import { saveBlob } from "../shared/download";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -120,6 +121,7 @@ export default function DocumentRecord({ access, documentId, revision, tab, onNa
   const heading = useRef<HTMLHeadingElement>(null);
   const exporting = useRef<AbortController | null>(null);
   const [isExporting, setIsExporting] = useState(false);
+  const incompletePdf = useIncompletePdf();
   const [editor, setEditor] = useState<Editor | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
   const { tabId, panelId } = useTabPanelIds<Soc2DocumentTab>();
@@ -199,14 +201,14 @@ export default function DocumentRecord({ access, documentId, revision, tab, onNa
     toast.done(message);
   };
 
-  async function download(format: Soc2Format) {
+  async function download(format: Soc2Format, allowMissingCharacters = false) {
     if (!document || exporting.current) return;
     const controller = new AbortController();
     exporting.current = controller;
     setIsExporting(true);
     try {
       const { blob, filename } = await exportSoc2Document(access, document.id, document.revision, format,
-        withRequestTimeout(controller.signal));
+        withRequestTimeout(controller.signal), allowMissingCharacters);
       if (controller.signal.aborted) return;
       saveBlob(blob, filename);
       toast.done(t("download.done"));
@@ -214,7 +216,7 @@ export default function DocumentRecord({ access, documentId, revision, tab, onNa
       if (controller.signal.aborted) return;
       if (error instanceof ApiError && (error.status === 401 || error.status === 403)) onAccessChange(error);
       else if (error instanceof ControlScopeError) onAccessChange();
-      else toast.failed(t("download.failed"));
+      else if (!incompletePdf.offer(error, () => void download(format, true))) toast.failed(t("download.failed"));
     } finally {
       exporting.current = null;
       if (!controller.signal.aborted) setIsExporting(false);
@@ -409,6 +411,7 @@ export default function DocumentRecord({ access, documentId, revision, tab, onNa
           ))}
         </Rows>
       )}
+      {incompletePdf.dialog}
     </Page>
   );
 }

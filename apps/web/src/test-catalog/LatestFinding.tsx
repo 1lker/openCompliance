@@ -6,6 +6,7 @@ import type { WorkspaceAccess } from "../api";
 import { proposalHref } from "../check-exceptions/route";
 import { FailingFinding, readsChecks } from "../evidence/FailingFinding";
 import { evidenceHref } from "../overview-workflow/workflowState";
+import { OpenTicketAction, TestTicketLine } from "../test-tickets/TestTicket";
 import { ContentStack, TightStack } from "../ui/layout";
 import { ResultActions } from "../ui/overlay/ResultCard";
 import { reachesSection } from "../workspace-session/capabilities";
@@ -64,6 +65,7 @@ export function LatestFinding({
   const recovery = entry.state === "never_run" ? undefined
     : settingsLink ? { href: settingsLink, label: t("tests.openSettings") } : fixLink;
 
+  const failing = entry.scopes.some((item) => item.result === "failed");
   const rosterFirst = roster && (!checkId || scope?.result !== "failed");
   return (
     <ContentStack>
@@ -72,12 +74,14 @@ export function LatestFinding({
         {guidance}
         {checkId && <FailingFinding access={access} checkId={checkId} />}
       </TightStack>
+      <TestTicketLine access={access} ruleId={entry.ruleId} failing={failing} />
       <ResultActions>
         {rosterFirst && roster && <FindingLink {...roster} primary={primary} />}
         {checkId && <FindingLink primary={primary && !rosterFirst} href={evidenceHref(checkId)} label={t("tests.openCheck")} />}
         {!rosterFirst && roster && <FindingLink {...roster} />}
         {recovery && <FindingLink {...recovery} primary={primary && !checkId && !roster} />}
         {checkId && mayPropose && <FindingLink href={proposalHref(checkId)} label={t("tests.proposeException")} />}
+        <OpenTicketAction access={access} ruleId={entry.ruleId} failing={failing} />
       </ResultActions>
     </ContentStack>
   );

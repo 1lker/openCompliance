@@ -2362,6 +2362,7 @@
       "kandji_devices": "Appareils Kandji",
       "fleet_devices": "Appareils Fleet",
       "rippling_devices": "Appareils Rippling"
-    }
+    },
+    "ticket": "Ticket"
   }
 }

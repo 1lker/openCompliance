@@ -220,7 +220,8 @@ pub(crate) struct RunHealth {
 
 impl RunHealth {
     fn note_gap(&mut self, gap: Gap) {
-        if gap.answer.is_some() {
+        // An answer that left the fact out is no connection fault: GitHub was reached.
+        if gap.answer.is_some() || gap.reason == CoverageReason::NotStated {
             self.reached = true;
         } else {
             self.issues.push(gap.reason);

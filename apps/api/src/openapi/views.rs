@@ -12,7 +12,7 @@ use crate::{
     connector_coverage, connector_inventory_routes, connector_settings_routes, gdpr_readiness,
     isms_suggestions, iso27001_isms, member_handover, my_work, needs_attention, notifications,
     policy_reminders, setup_checklist, test_catalog_routes, test_owners, test_selection_routes,
-    test_settings_routes, workspace_activity,
+    test_settings_routes, test_tickets, workspace_activity,
 };
 
 define_openapi! {
@@ -125,6 +125,13 @@ define_openapi! {
         test_selection_routes::change,
         test_selection_routes::change_connector,
         test_owners::change,
+        test_tickets::read,
+        test_tickets::draft,
+        test_tickets::open,
+        test_tickets::read_connection,
+        test_tickets::list_targets,
+        test_tickets::save_connection,
+        test_tickets::remove_connection,
         connector_coverage::routes::read,
         iso27001_isms::read,
         isms_suggestions::list,

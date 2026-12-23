@@ -574,7 +574,10 @@ pub(crate) fn settings_run_health(
         | CoverageReason::SettingNotSet
         | CoverageReason::OverlappingSettings
         | CoverageReason::NoPeopleRoster
-        | CoverageReason::NotStated => {
+        | CoverageReason::NotStated
+        | CoverageReason::NotInUse
+        | CoverageReason::TooEarly
+        | CoverageReason::Contradictory => {
             if reached {
                 HealthState::Degraded
             } else {

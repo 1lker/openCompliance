@@ -1339,9 +1339,11 @@ pub async fn create_person(
 
     let person_id: i64 = sqlx::query_scalar(
         "INSERT INTO policy_directory_people
-             (workspace_id, external_ref, display_name, email, department, active, joined_on)
+             (workspace_id, external_ref, display_name, email, department, active, joined_on,
+              joined_on_known)
          VALUES ($1, $2, $3, $4, $5, true,
-                 COALESCE($6::date, (statement_timestamp() AT TIME ZONE 'UTC')::date))
+                 COALESCE($6::date, (statement_timestamp() AT TIME ZONE 'UTC')::date),
+                 $6::date IS NOT NULL)
          RETURNING id",
     )
     .bind(&member.workspace_id)
@@ -1545,6 +1547,12 @@ pub(crate) async fn apply_roster_people_in_tx(
             }
         };
 
+        let start_date = hr_person
+            .start_date
+            .and_then(|day| validate_calendar_date(day).ok());
+        let created_on = listed
+            .and_then(|account| account.created_on)
+            .and_then(|day| validate_calendar_date(day).ok());
         match hr_person.status {
             HrStatus::Active => {
                 if let Some((person_id, _was_active)) = matched {
@@ -1562,6 +1570,15 @@ pub(crate) async fn apply_roster_people_in_tx(
                                                  THEN $8 ELSE display_name END,
                              email = COALESCE($4, email),
                              department = COALESCE($5, department),
+                             -- What the source says stands beside the day recorded here, which it
+                             -- never replaces. The day somebody came back is not in it, so for
+                             -- whoever left once nothing is taken over.
+                             source_start_on = CASE WHEN $9::date IS NOT NULL AND NOT EXISTS (
+                                 SELECT 1 FROM policy_directory_person_departures departure
+                                 WHERE (departure.workspace_id, departure.person_id) = ($1, $2)
+                             ) THEN $9 ELSE source_start_on END,
+                             joined_on_known = joined_on_known OR COALESCE($9::date = joined_on, false)
+                                 OR COALESCE($10::date = joined_on, false),
                              updated_at = statement_timestamp()
                          WHERE workspace_id = $1 AND id = $2",
                     )
@@ -1573,6 +1590,8 @@ pub(crate) async fn apply_roster_people_in_tx(
                     .bind(ROSTER_REF_PATTERN)
                     .bind(&roster_providers)
                     .bind(&listed_name)
+                    .bind(start_date)
+                    .bind(created_on)
                     .execute(&mut *connection)
                     .await
                     .map_err(errors::database_unavailable)?;
@@ -1590,15 +1609,12 @@ pub(crate) async fn apply_roster_people_in_tx(
                     } else {
                         display
                     };
-                    let joined = hr_person
-                        .start_date
-                        .or(listed.and_then(|account| account.created_on))
-                        .and_then(|day| validate_calendar_date(day).ok())
-                        .unwrap_or(today);
+                    let joined = start_date.or(created_on);
                     sqlx::query(
                         "INSERT INTO policy_directory_people
-                             (workspace_id, external_ref, display_name, email, department, active, joined_on)
-                         VALUES ($1, $2, $3, $4, $5, true, $6)
+                             (workspace_id, external_ref, display_name, email, department, active,
+                              joined_on, joined_on_known, source_start_on)
+                         VALUES ($1, $2, $3, $4, $5, true, $6, $7, $8)
                          ON CONFLICT (workspace_id, external_ref) WHERE external_ref IS NOT NULL DO NOTHING",
                     )
                     .bind(workspace_id)
@@ -1606,7 +1622,9 @@ pub(crate) async fn apply_roster_people_in_tx(
                     .bind(&display)
                     .bind(&email)
                     .bind(&dept)
-                    .bind(joined)
+                    .bind(joined.unwrap_or(today))
+                    .bind(joined.is_some())
+                    .bind(start_date)
                     .execute(&mut *connection)
                     .await
                     .map_err(errors::database_unavailable)?;
@@ -1634,6 +1652,20 @@ pub(crate) async fn apply_roster_people_in_tx(
             }
             HrStatus::NotStarted | HrStatus::Other => {}
         }
+    }
+    if only.is_none() {
+        // Whoever started by the first full read already worked here and is not a new hire.
+        sqlx::query(
+            "INSERT INTO people_source_first_reads (workspace_id, provider, first_read_on)
+             SELECT $1, unnest($2::text[]), $3
+             ON CONFLICT DO NOTHING",
+        )
+        .bind(workspace_id)
+        .bind(&roster_providers)
+        .bind(today)
+        .execute(&mut *connection)
+        .await
+        .map_err(errors::database_unavailable)?;
     }
     Ok(applied)
 }

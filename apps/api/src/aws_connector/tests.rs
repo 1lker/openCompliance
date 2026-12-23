@@ -11,6 +11,7 @@ use axum::{
 };
 use serde_json::{Value, json};
 use sqlx::PgPool;
+use tower::ServiceExt;
 
 use super::{
     Config,
@@ -327,16 +328,45 @@ async fn another_workspace_reads_as_not_configured() {
     };
     let refused = remove(foreign, other, "sam").await.unwrap_err();
     assert_eq!(refused.0, StatusCode::NOT_FOUND);
-    let connection = remove(operator, workspace.clone(), "priya").await.unwrap();
+    let connection = remove(operator.clone(), workspace.clone(), "priya")
+        .await
+        .unwrap();
     assert_eq!(connection["accounts"].as_array().unwrap().len(), 1);
-    assert_eq!(
-        count(
-            &pool,
-            "SELECT count(*) FROM aws_accounts
-             WHERE workspace_id = $1 AND removed_at IS NOT NULL AND external_id IS NULL",
-            &workspace,
-        )
-        .await,
-        1
-    );
+    let removed = "SELECT count(*) FROM aws_accounts
+         WHERE workspace_id = $1 AND removed_at IS NOT NULL AND external_id IS NULL";
+    assert_eq!(count(&pool, removed, &workspace).await, 1);
+
+    // Removing AWS itself removes the added accounts too: a later setup must not read them unasked.
+    sqlx::query(
+        "UPDATE aws_accounts SET removed_at = NULL, removed_by_member_id = NULL,
+             external_id = 'synthetic-id' WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO connector_settings (provider, setting, value, updated_by_member_id)
+         VALUES ('aws', 'OPEN_COMPLIANCE_AWS_ACCOUNT_ID', $1, 'priya') ON CONFLICT DO NOTHING",
+    )
+    .bind(ACCOUNT)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let mut request = axum::http::Request::builder()
+        .method(Method::PUT)
+        .uri("/api/connectors/aws/settings")
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(axum::body::Body::from(
+            json!({ "changes": [{ "key": "OPEN_COMPLIANCE_AWS_ACCOUNT_ID", "value": null }] })
+                .to_string(),
+        ))
+        .unwrap();
+    request.headers_mut().extend(operator);
+    let response = crate::app(state, std::path::Path::new("unused"))
+        .oneshot(request)
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(count(&pool, removed, &workspace).await, 1);
 }

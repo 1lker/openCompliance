@@ -188,7 +188,7 @@ pub(super) async fn page(
     Ok(SigningPage { items, next_before })
 }
 
-#[utoipa::path(post,path="/api/signature-requests/new",operation_id="createSignatureRequest",request_body=NewSignatureRequest,responses((status=200,body=String),(status=400,body=ApiError)))]
+#[utoipa::path(post,path="/api/signature-requests/new",operation_id="createSignatureRequest",request_body=NewSignatureRequest,responses((status=200,body=String),(status=400,body=ApiError),(status=422,description="The signed PDF could not show some characters of the text or the title",body=pdf::MissingCharacters)))]
 pub async fn create(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -218,7 +218,8 @@ pub async fn create(
             tx.rollback().await.map_err(db)?;
             let (document, bytes) = tokio::task::spawn_blocking(move || {
                 let bytes = pdf::render("Policy", std::slice::from_ref(&document), None)
-                    .map_err(|_| unavailable())?;
+                    .map_err(|_| unavailable())?
+                    .complete()?;
                 Ok::<_, AppError>((document, bytes))
             })
             .await
@@ -232,6 +233,8 @@ pub async fn create(
             )
         }
         (None, None, Some(title), Some(data)) if valid_name(&title) => {
+            // The completion certificate prints the title.
+            pdf::require_printable(&title)?;
             tx.rollback().await.map_err(db)?;
             let bytes = STANDARD.decode(data).map_err(|_| invalid())?;
             (
@@ -366,7 +369,7 @@ async fn source(tx: &mut PgConnection, m: &Member, id: i64) -> Result<Source, Ap
     Ok(row)
 }
 
-#[utoipa::path(post,path="/api/signature-requests/{id}",operation_id="decideSignatureRequest",params(("id"=String,Path)),request_body=SignatureDecision,responses((status=200,body=String),(status=404,body=ApiError)))]
+#[utoipa::path(post,path="/api/signature-requests/{id}",operation_id="decideSignatureRequest",params(("id"=String,Path)),request_body=SignatureDecision,responses((status=200,body=String),(status=404,body=ApiError),(status=422,description="The certificate could not show some characters of the name",body=pdf::MissingCharacters)))]
 pub async fn decide(
     State(state): State<AppState>,
     Path(id): Path<String>,
@@ -392,6 +395,8 @@ pub async fn decide(
                 .full_name
                 .filter(|s| valid_name(s))
                 .ok_or_else(invalid)?;
+            // The completion certificate prints the name.
+            pdf::require_printable(&name)?;
             let previous = prior_signatures(&mut tx, &m, id, &session).await?;
             let at = sqlx::query_scalar("SELECT clock_timestamp()")
                 .fetch_one(&mut *tx)
@@ -539,8 +544,10 @@ async fn finish(
     secret: &EncryptionSecret,
 ) -> Result<Json<String>, AppError> {
     let store = store(state)?;
+    // A title or a name stored before such text was refused must not keep the request open for good.
+    let legible = |text: &str| pdf::shown(text).map_err(|_| unavailable());
     let mut facts = vec![
-        ("Document", doc.title.clone()),
+        ("Document", legible(&doc.title)?),
         ("Request", doc.id.to_string()),
         ("Source SHA-256", doc.source_hash.clone()),
     ];
@@ -548,14 +555,21 @@ async fn finish(
         facts.push(("Revision", n.to_string()))
     }
     for (name, member, at) in &rows {
-        facts.push(("Signed", format!("{name} ({member}) · {}", at.to_rfc3339())))
+        facts.push((
+            "Signed",
+            format!(
+                "{} ({member}) · {}",
+                pdf::isolated(&legible(name)?),
+                at.to_rfc3339()
+            ),
+        ))
     }
     let at = confirmation.at;
     facts.push((
         "Signed",
         format!(
             "{} ({}) · {}",
-            confirmation.name,
+            pdf::isolated(&confirmation.name),
             m.member_id,
             at.to_rfc3339()
         ),

@@ -17,31 +17,32 @@ use super::{
     identity_center_settings::IdentityCenterSettings,
     rules::{self},
     source::{
-        AccountSummary, AgentBrowserDetails, AgentBrowserSummary, AgentCodeInterpreterDetails,
-        AgentCodeInterpreterSummary, AgentGatewayDetails, AgentGatewaySummary, AgentRuntimeDetails,
-        AgentRuntimeSummary, AlarmMetricRef, Analyzer, AnalyzerKind, AnalyzerStatus, AtRest,
-        Authorization, BackupJob, BackupPlan, BackupSelection, BackupVaultDetails,
-        BlockPublicAccess, CallError, ClassicLoadBalancer, CloudWatchCompositeAlarm,
-        CloudWatchMetricAlarm, CodeBuildBatch, CodeBuildEnvVar, CodeBuildProject, ConfigRecorder,
-        ConfigState, ConsolePasswords, CredentialReport, CredentialRow, DaxCluster, DbInstance,
-        DbResource, DmsReplicationInstance, Domain, DomainDetails, Ec2Instance, ElbTarget,
-        ElbV2LoadBalancer, ElbV2TargetGroup, EmrBlockPublicAccess, EmrClusterDetails,
-        EmrClusterSummary, EmrInstance, EmrInstanceCollection, EmrPortRange, FileSystem,
-        FunctionUrl, GuardDutyAdditionalConfig, GuardDutyCoverageResource, GuardDutyDetector,
-        GuardDutyDetectorFeature, GuardDutyFinding, IdentityCenterAssignment,
-        IdentityCenterCustomerManagedPolicyRef, IdentityCenterGroup, IdentityCenterGroupMembership,
-        IdentityCenterInstance, IdentityCenterInstanceDetails, IdentityCenterInstanceRegion,
-        IdentityCenterInstanceStatus, IdentityCenterManagedPolicy, IdentityCenterPermissionSet,
-        IdentityCenterPrincipalType, IdentityCenterUser, IdentityCenterUserStatus, InlinePolicy,
-        InspectorAccountStatus, InspectorConfiguration, InspectorCoveredResource, InspectorFinding,
-        LaunchConfiguration, LogEventsPage, LogGroup, LogMetricFilter, LogSubscriptionFilter,
-        ManagedInstance, ManagedPolicy, ManagementEvents, MetricTransformation, MskCluster,
-        NetworkInterface, OrganizationStatus, Page, PasswordPolicy, PolicyRead, PolicyResource,
-        Principal, ProtectedResource, PublicAccessBlock, RecorderLastStatus, RecoveryPoint,
-        RedshiftCluster, RegionalService, ReplicationGroup, RestoreJob, S3Bucket, S3BucketAclGrant,
-        S3BucketAclRead, S3BucketPolicyRead, S3BucketPolicyStatusRead,
-        S3BucketPublicAccessBlockRead, S3BucketVersioning, S3BucketVersioningRead, S3ObjectLock,
-        S3ObjectLockRead, SageMakerNotebookDetails, SecurityAlternateContact, SecurityGroupRule,
+        AccountOrganization, AccountSummary, AgentBrowserDetails, AgentBrowserSummary,
+        AgentCodeInterpreterDetails, AgentCodeInterpreterSummary, AgentGatewayDetails,
+        AgentGatewaySummary, AgentRuntimeDetails, AgentRuntimeSummary, AlarmMetricRef, Analyzer,
+        AnalyzerKind, AnalyzerStatus, AtRest, Authorization, BackupJob, BackupPlan,
+        BackupSelection, BackupVaultDetails, BlockPublicAccess, CallError, ClassicLoadBalancer,
+        CloudWatchCompositeAlarm, CloudWatchMetricAlarm, CodeBuildBatch, CodeBuildEnvVar,
+        CodeBuildProject, ConfigRecorder, ConfigState, ConsolePasswords, CredentialReport,
+        CredentialRow, DaxCluster, DbInstance, DbResource, DmsReplicationInstance, Domain,
+        DomainDetails, Ec2Instance, ElbTarget, ElbV2LoadBalancer, ElbV2TargetGroup,
+        EmrBlockPublicAccess, EmrClusterDetails, EmrClusterSummary, EmrInstance,
+        EmrInstanceCollection, EmrPortRange, FileSystem, FunctionUrl, GuardDutyAdditionalConfig,
+        GuardDutyCoverageResource, GuardDutyDetector, GuardDutyDetectorFeature, GuardDutyFinding,
+        IdentityCenterAssignment, IdentityCenterCustomerManagedPolicyRef, IdentityCenterGroup,
+        IdentityCenterGroupMembership, IdentityCenterInstance, IdentityCenterInstanceDetails,
+        IdentityCenterInstanceRegion, IdentityCenterInstanceStatus, IdentityCenterManagedPolicy,
+        IdentityCenterPermissionSet, IdentityCenterPrincipalType, IdentityCenterUser,
+        IdentityCenterUserStatus, InlinePolicy, InspectorAccountStatus, InspectorConfiguration,
+        InspectorCoveredResource, InspectorFinding, LaunchConfiguration, LogEventsPage, LogGroup,
+        LogMetricFilter, LogSubscriptionFilter, ManagedInstance, ManagedPolicy, ManagementEvents,
+        MetricTransformation, MskCluster, NetworkInterface, Organization, OrganizationStatus, Page,
+        PasswordPolicy, PolicyRead, PolicyResource, Principal, ProtectedResource,
+        PublicAccessBlock, RecorderLastStatus, RecoveryPoint, RedshiftCluster, RegionalService,
+        ReplicationGroup, RestoreJob, S3Bucket, S3BucketAclGrant, S3BucketAclRead,
+        S3BucketPolicyRead, S3BucketPolicyStatusRead, S3BucketPublicAccessBlockRead,
+        S3BucketVersioning, S3BucketVersioningRead, S3ObjectLock, S3ObjectLockRead,
+        SageMakerNotebookDetails, SecurityAlternateContact, SecurityGroupRule,
         SecurityHubControlStatus, SecurityHubRuntimeFinding, SecurityHubThreatFinding, Snapshots,
         Source, SsmAssociation, SsmComplianceItem, StandardStatus, Trail, TrailStatus,
         UserCredentials, Volume, Workgroup,
@@ -224,9 +225,11 @@ struct Fake {
     security_hub_threat_findings:
         HashMap<(String, Option<String>), Answer<Page<SecurityHubThreatFinding>>>,
     security_hub_threat_products_queried: Arc<Mutex<Vec<Vec<String>>>>,
-    organization: Answer<OrganizationStatus>,
+    organization: Answer<AccountOrganization>,
     identity_center_roles: Answer<bool>,
     sso_instances: HashMap<(String, Option<String>), Answer<Page<IdentityCenterInstance>>>,
+    /// What ListInstances answers for all Regions.
+    sso_instances_elsewhere: Answer<Vec<IdentityCenterInstance>>,
     sso_describe_instance: HashMap<(String, String), Answer<IdentityCenterInstanceDetails>>,
     sso_permission_sets: HashMap<(String, String, Option<String>), Answer<Page<String>>>,
     sso_permission_set: HashMap<(String, String, String), Answer<IdentityCenterPermissionSet>>,
@@ -683,9 +686,10 @@ fn healthy() -> Fake {
         guardduty_get_findings_batches: Arc::new(Mutex::new(Vec::new())),
         security_hub_threat_findings: HashMap::new(),
         security_hub_threat_products_queried: Arc::new(Mutex::new(Vec::new())),
-        organization: Ok(OrganizationStatus::Management),
+        organization: Ok(membership(OrganizationStatus::Management, None)),
         identity_center_roles: Err(CallError::Unavailable),
         sso_instances: HashMap::new(),
+        sso_instances_elsewhere: Ok(Vec::new()),
         sso_describe_instance: HashMap::new(),
         sso_permission_sets: HashMap::new(),
         sso_permission_set: HashMap::new(),
@@ -1503,8 +1507,8 @@ impl Source for Fake {
         });
         Ok(page)
     }
-    async fn organization_status(&self) -> Answer<OrganizationStatus> {
-        self.organization
+    async fn organization_status(&self) -> Answer<AccountOrganization> {
+        self.organization.clone()
     }
     async fn has_identity_center_roles(&self) -> Answer<bool> {
         self.identity_center_roles
@@ -1515,6 +1519,12 @@ impl Source for Fake {
         token: Option<String>,
     ) -> Answer<Page<IdentityCenterInstance>> {
         get(&self.sso_instances, &(region.to_owned(), token))
+    }
+    async fn sso_instances_all_regions(
+        &self,
+        _region: &str,
+    ) -> Answer<Vec<IdentityCenterInstance>> {
+        self.sso_instances_elsewhere.clone()
     }
     async fn sso_describe_instance(
         &self,
@@ -2144,7 +2154,7 @@ pub(super) async fn check_identity_center_absence(
         (Err(CallError::Denied), Ok(false), InsufficientEvidence),
         (Err(CallError::Unavailable), Ok(false), InsufficientEvidence),
     ] {
-        fake.organization = organization;
+        fake.organization = organization.map(|status| membership(status, None));
         fake.identity_center_roles = roles;
         for rule in checks {
             let (eval, finished) = eval_rule(&fake, &settings, rule).await;
@@ -2153,7 +2163,7 @@ pub(super) async fn check_identity_center_absence(
         }
     }
     // Legacy empty listings carry no proof that the account has no provisioned roles.
-    fake.organization = Ok(Member);
+    fake.organization = Ok(membership(Member, None));
     fake.identity_center_roles = Ok(true);
     for historical in rules::identity_center_history() {
         let (eval, finished) = eval_rule(&fake, &settings, historical).await;
@@ -2183,6 +2193,7 @@ pub(super) async fn check_identity_center_absence(
     }]}))
     .unwrap();
     fake.sso_instances.insert(key, Ok(delegated));
+    let reading_instances = fake.sso_instances.clone();
     for rule in checks {
         let (eval, finished) = eval_rule(&fake, &settings, rule).await;
         assert_eq!(eval.outcome, Outcome::Passed, "{}", rule.id);
@@ -2190,6 +2201,109 @@ pub(super) async fn check_identity_center_absence(
             replay_eval(&fake, rule, eval, finished).unwrap(),
             Outcome::Passed
         );
+    }
+
+    // A member account the instance is not visible in: only the same run's full read of the same
+    // organization's instance, by AWS's own organization ID, makes the three tests not apply.
+    const SHARED: &str = "o-exampleorg1";
+    let reader = |organization: Option<&str>, users: Option<CallError>| {
+        let mut fake = healthy();
+        identity_center::healthy_account(&mut fake);
+        fake.sso_instances.clone_from(&reading_instances);
+        fake.organization = Ok(membership(Management, organization));
+        if let Some(error) = users {
+            for read in fake.identity_store_users.values_mut() {
+                *read = Err(error);
+            }
+        }
+        fake
+    };
+    let member = |organization: Option<&str>, listed: Answer<Page<IdentityCenterInstance>>| {
+        let mut fake = healthy();
+        fake.sso_instances
+            .insert((US.to_owned(), None), page(Vec::new()));
+        fake.sso_instances.insert((EU.to_owned(), None), listed);
+        fake.organization = Ok(membership(Member, organization));
+        fake.identity_center_roles = Ok(true);
+        fake
+    };
+    // Its own instance in a Region that is not selected, or a refused answer for all Regions.
+    let elsewhere = |answer: Answer<Vec<IdentityCenterInstance>>| {
+        let mut fake = member(Some(SHARED), page(Vec::new()));
+        fake.sso_instances_elsewhere = answer;
+        fake
+    };
+    let own = reading_instances[&(US.to_owned(), None)]
+        .as_ref()
+        .unwrap()
+        .items
+        .clone();
+    for (reader, member, expected) in [
+        (
+            reader(Some(SHARED), None),
+            member(Some(SHARED), page(Vec::new())),
+            NotApplicable,
+        ),
+        (
+            reader(Some(SHARED), None),
+            elsewhere(Ok(own)),
+            InsufficientEvidence,
+        ),
+        (
+            reader(Some(SHARED), None),
+            elsewhere(Err(CallError::Denied)),
+            InsufficientEvidence,
+        ),
+        (
+            reader(Some("o-exampleorg2"), None),
+            member(Some(SHARED), page(Vec::new())),
+            InsufficientEvidence,
+        ),
+        (
+            reader(None, None),
+            member(None, page(Vec::new())),
+            InsufficientEvidence,
+        ),
+        (
+            reader(Some(SHARED), Some(CallError::Denied)),
+            member(Some(SHARED), page(Vec::new())),
+            InsufficientEvidence,
+        ),
+        (
+            reader(Some(SHARED), None),
+            member(Some(SHARED), Err(CallError::Denied)),
+            InsufficientEvidence,
+        ),
+    ] {
+        for rule in checks {
+            let (read, _) = eval_rule(&reader, &settings, rule).await;
+            let (eval, finished) = eval_rule(&member, &settings, rule).await;
+            let read_outcome = read.outcome;
+            let mut accounts = [vec![(rule, read)], vec![(rule, eval)]];
+            // Without the other account in the run nothing changes.
+            collect::identity_center::settle_members(accounts.iter_mut().skip(1));
+            assert_eq!(accounts[1][0].1.outcome, InsufficientEvidence);
+            collect::identity_center::settle_members(&mut accounts);
+            assert_eq!(accounts[0][0].1.outcome, read_outcome);
+            let (_, eval) = accounts[1].remove(0);
+            assert_eq!(eval.outcome, expected, "{}", rule.id);
+            assert_eq!(
+                replay_eval(&member, rule, eval, finished).unwrap(),
+                expected
+            );
+        }
+    }
+}
+
+/// What DescribeOrganization answered, in the organization `id` whose management account is
+/// [`PARTNER_ACCOUNT`].
+fn membership(status: OrganizationStatus, id: Option<&str>) -> AccountOrganization {
+    AccountOrganization {
+        status,
+        organization: id.map(|id| Organization {
+            id: id.to_owned(),
+            management_account: PARTNER_ACCOUNT.to_owned(),
+        }),
     }
 }
 
@@ -2727,8 +2841,8 @@ impl Source for Hanging {
             .security_hub_threat_findings(region, products, token)
             .await
     }
-    async fn organization_status(&self) -> Answer<OrganizationStatus> {
-        self.0.organization
+    async fn organization_status(&self) -> Answer<AccountOrganization> {
+        self.0.organization.clone()
     }
     async fn has_identity_center_roles(&self) -> Answer<bool> {
         self.0.identity_center_roles
@@ -2739,6 +2853,9 @@ impl Source for Hanging {
         token: Option<String>,
     ) -> Answer<Page<IdentityCenterInstance>> {
         self.0.sso_instances(region, token).await
+    }
+    async fn sso_instances_all_regions(&self, region: &str) -> Answer<Vec<IdentityCenterInstance>> {
+        self.0.sso_instances_all_regions(region).await
     }
     async fn sso_describe_instance(
         &self,
@@ -3644,6 +3761,25 @@ mod lease {
                 "insufficient_evidence".to_owned()
             )]
         );
+
+        // A result of the other accounts may have rested on a removed one, so they are read again
+        // once, also while the schedule is off.
+        save_schedule(&pool, &workspace, false).await;
+        assert!(claim_due(&pool, &workspace).await.unwrap().is_none());
+        assert!(
+            accounts::stop_reading(&mut connection, &workspace, "priya", "444455556666")
+                .await
+                .unwrap()
+        );
+        let fourth = claim_due(&pool, &workspace).await.unwrap().unwrap();
+        let rest = Collected {
+            started_at: Utc::now(),
+            ..collected(&config).await
+        };
+        record_claimed(&pool, &config, &fourth, Trigger::Scheduled, None, rest)
+            .await
+            .unwrap();
+        assert!(claim_due(&pool, &workspace).await.unwrap().is_none());
     }
 
     #[tokio::test]
@@ -3972,6 +4108,7 @@ mod lease {
             ) -> Result<Vec<IdentityCenterInstance>, CallError> {
                 Ok(vec![IdentityCenterInstance {
                     arn: "arn:aws:sso:::instance/ssoins-7223000000000001".to_owned(),
+                    owner_account_id: None,
                     identity_store_id: "d-9067000001".to_owned(),
                     name: Some("Org".to_owned()),
                     status: IdentityCenterInstanceStatus::Active,

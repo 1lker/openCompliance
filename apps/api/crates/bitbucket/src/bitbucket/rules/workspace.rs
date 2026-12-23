@@ -1950,7 +1950,7 @@ pub(crate) fn evaluate_repository_visibility(
                 format!("Repository {} is public.", repo.full_name),
             ),
             None => (
-                Coverage::interrupted(true, CoverageReason::SourceUnavailable),
+                Coverage::interrupted(true, CoverageReason::NotStated),
                 None,
                 true,
                 format!(

@@ -194,9 +194,9 @@ pub struct UnmatchedTraining {
     records: Vec<ConnectorTraining>,
 }
 
-struct TrainingMatches {
-    collections: Vec<TrainingCollection>,
-    by_person: std::collections::HashMap<i64, Vec<ConnectorTraining>>,
+pub(crate) struct TrainingMatches {
+    pub(crate) collections: Vec<TrainingCollection>,
+    pub(crate) by_person: std::collections::HashMap<i64, Vec<ConnectorTraining>>,
     unmatched: Vec<UnmatchedTraining>,
 }
 
@@ -209,7 +209,7 @@ pub(crate) async fn unmatched_training(
 
 // Use the same decision for the person panel and the unmatched list. Never credit two
 // accounts sharing an address, or one account whose aliases point at different people.
-async fn training_matches(
+pub(crate) async fn training_matches(
     connection: &mut sqlx::PgConnection,
     workspace: &str,
 ) -> Result<TrainingMatches, AppError> {

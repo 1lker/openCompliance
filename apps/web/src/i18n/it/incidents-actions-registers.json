@@ -1488,7 +1488,7 @@
   "riskAssessmentMethodSaved": "Metodo di valutazione del rischio salvato.",
   "riskAssessmentSnapshotFrozen": "Istantanea della valutazione del rischio congelata.",
   "recordAnExclusionOrAnImplementationStatus": "Registrare un’esclusione o lo stato di attuazione per almeno un controllo dell’allegato A prima di approvare.",
-  "youMadeTheLatestEditToThis": "L’ultima modifica alla bozza è dell’utente corrente. Chiedere a un altro approvatore di approvarla o confermare di seguito l’approvazione con un solo operatore.",
+  "youWroteOrEditedThisDraft": "La bozza è stata scritta o modificata dall’utente corrente. Chiedere a un altro approvatore di approvarla o confermare di seguito l’approvazione con un solo operatore.",
   "everyExcludedAnnexAControlRequiresA": "Prima dell’approvazione, motivare l’esclusione di ogni controllo dell’allegato A{{list}}.",
   "thisDraftChangedSinceYouOpenedIt": "La bozza è cambiata dall’apertura. Ricaricarla prima di approvare.",
   "thisStatementOfApplicabilityVersionIsAlready": "Questa versione della dichiarazione di applicabilità è già approvata.",
@@ -1504,7 +1504,7 @@
   "approvalWillBeRefusedUntilEveryExcluded": "L’approvazione verrà rifiutata finché non verrà fornita una motivazione per ogni controllo escluso dell’allegato A.",
   "implementationStatusRecorded": "Stato di attuazione registrato",
   "missingJustifications": "Esclusioni senza motivazione",
-  "singleOperatorDraft": "Registrare un’approvazione con un solo operatore poiché l’ultima modifica alla bozza è dell’utente corrente.",
+  "singleOperatorDraft": "Registrare un’approvazione con un solo operatore poiché la bozza è stata scritta o modificata dall’utente corrente.",
   "applicableStatus": "Applicabile",
   "excludedStatus": "Escluso",
   "versionWithStatus": "Versione {{versionNumber}} · {{value}}",
@@ -2168,5 +2168,21 @@
     "followUpsOpenLabel": "Aperti",
     "followUpsOverdueLabel": "Scaduti",
     "exerciseNeedsRecord": "L’esercitazione non ha un record"
+  },
+  "assetOpening": {
+    "retired": "Questa risorsa non richiede riesame, perché è dismessa.",
+    "removed": "{{source}} non elenca questa risorsa da 30 giorni.",
+    "notSeen": "Questa risorsa non è stata rilevata dal {{date}}.",
+    "reviewLate": "Il riesame di questa risorsa era previsto per il {{date}}.",
+    "noOwner": "Questa risorsa non ha un responsabile.",
+    "noScope": "Nessuna voce dell’ambito è registrata.",
+    "undecided": "L’ambito di questa risorsa non è ancora deciso.",
+    "outOfScope": "Questa risorsa è fuori ambito.",
+    "listedOn": "{{source}} ha elencato questa risorsa l’ultima volta il {{date}}.",
+    "nextReview": "Il prossimo riesame è il {{date}}.",
+    "noReview": "Nessun riesame è pianificato.",
+    "steps": "Fasi di questa risorsa",
+    "stepNotSeen": "Segnata come non rilevata",
+    "reviewToday": "Il riesame di questa risorsa è previsto per oggi."
   }
 }

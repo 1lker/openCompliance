@@ -5,7 +5,7 @@ use open_compliance_core::limits;
 use open_compliance_core::route_guard::Requirement::{Members, MembersRecordingRefusals};
 use open_compliance_core::route_guard::{self, ANY_MEMBER, ApiRoutes, MANAGE_PROGRAM};
 
-use crate::{devices, offboarding, people_register, people_source, training};
+use crate::{devices, new_hires, offboarding, people_register, people_source, training};
 
 pub(super) fn routes() -> ApiRoutes {
     ApiRoutes::new()
@@ -128,6 +128,55 @@ pub(super) fn routes() -> ApiRoutes {
         .route(
             "/program/offboarding/{id}/confirmations/{confirmation_id}/withdraw",
             route_guard::post(Members(MANAGE_PROGRAM), offboarding::withdraw)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/program/new-hires",
+            route_guard::get(Members(MANAGE_PROGRAM), new_hires::list)
+                .post(Members(MANAGE_PROGRAM), new_hires::add)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/program/new-hires/export",
+            route_guard::get(Members(MANAGE_PROGRAM), new_hires::export),
+        )
+        .route(
+            "/program/new-hires/recorded-steps/{step}",
+            route_guard::put(Members(MANAGE_PROGRAM), new_hires::update_recorded_step)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/program/new-hires/steps",
+            route_guard::post(Members(MANAGE_PROGRAM), new_hires::create_step)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
+            "/program/new-hires/steps/{id}/owner",
+            route_guard::put(Members(MANAGE_PROGRAM), new_hires::assign_step)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/program/new-hires/steps/{id}/archive",
+            route_guard::post(Members(MANAGE_PROGRAM), new_hires::archive_step)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/program/new-hires/{id}",
+            route_guard::get(Members(MANAGE_PROGRAM), new_hires::detail),
+        )
+        .route(
+            "/program/new-hires/{id}/dismiss",
+            route_guard::post(Members(MANAGE_PROGRAM), new_hires::dismiss)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/program/new-hires/{id}/confirmations",
+            route_guard::post(Members(MANAGE_PROGRAM), new_hires::confirm)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
+            "/program/new-hires/{id}/confirmations/{confirmation_id}/withdraw",
+            route_guard::post(Members(MANAGE_PROGRAM), new_hires::withdraw)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(

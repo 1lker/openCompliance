@@ -595,7 +595,8 @@ async fn team_scopes_no_owner_overview_parity_filters_and_role_access() {
     assert!(
         !items_in(&no_owner, "noDate")
             .iter()
-            .any(|i| i["id"].as_str() == Some(departed_overdue_id.as_str())),
+            .any(|i| i["kind"] == "control_owner"
+                && i["id"].as_str() == Some(departed_overdue_id.as_str())),
         "scheduled overdue control must not duplicate in noDate"
     );
 

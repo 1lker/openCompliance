@@ -969,7 +969,7 @@ fn rules_19_to_29_ha_disks_env_groups_kv_deploys_web_ip_subdomain_hsts_autoscali
     assert_eq!(omitted_res.outcome(), Outcome::InsufficientEvidence);
     assert_eq!(
         omitted_res.collection().coverage.reasons(),
-        &[CoverageReason::SourceUnavailable]
+        &[CoverageReason::NotStated]
     );
     let mut pro_plan = fail.clone();
     pro_plan.plan = Plan::Pro;
@@ -1382,7 +1382,7 @@ fn fail_open_edge_cases_in_member_status_pitr_environments_and_credentials() {
         assert_eq!(res.outcome(), Outcome::InsufficientEvidence, "{rule_id}");
         assert_eq!(
             res.collection().coverage.reasons(),
-            &[CoverageReason::SourceUnavailable],
+            &[CoverageReason::NotStated],
             "{rule_id}"
         );
     }
@@ -1525,7 +1525,7 @@ fn fail_open_edge_cases_in_member_status_pitr_environments_and_credentials() {
     assert_eq!(r29.outcome(), Outcome::InsufficientEvidence);
     assert_eq!(
         r29.collection().coverage.reasons(),
-        &[CoverageReason::SourceUnavailable]
+        &[CoverageReason::NotStated]
     );
 }
 
@@ -1623,7 +1623,7 @@ async fn path_segment_validation_endpoint_redaction_scope_status_and_rule_guards
     assert_eq!(r2.outcome(), Outcome::InsufficientEvidence);
     assert_eq!(
         r2.collection().coverage.reasons(),
-        &[CoverageReason::SourceUnavailable]
+        &[CoverageReason::NotStated]
     );
 
     // Plan::Unknown without org audit emits OutOfLicence (not UnconfirmedRoster).
