@@ -6,6 +6,7 @@ import { sameMemberScope } from "../shared/access";
 import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
 import { REVALIDATE_INTERVAL_MS } from "../shared/queryTiming";
 import { withRequestTimeout } from "../shared/timeouts";
+import { listRequests } from "./requestsTransport";
 import { isReviewerInspectableSelection, selectionKey, selectionMatches } from "./helpers";
 import {
   getAuditEngagement,
@@ -204,7 +205,8 @@ export function useEngagementDetail({
     const recheck = () => {
       if (asking || document.visibilityState === "hidden") return;
       asking = true;
-      void getAuditEngagement(engagementId, withRequestTimeout(controller.signal)).then(
+      // Reading the engagement itself records a view each time; the request list has the same access rule and records none.
+      void listRequests(engagementId, withRequestTimeout(controller.signal)).then(
         () => undefined,
         (failure: unknown) => {
           if (controller.signal.aborted) return;

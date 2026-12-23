@@ -479,7 +479,11 @@ fn test_rows(tool: &Tool, arguments: Option<&Value>, catalogue: &Value) -> Value
         tool.arguments.iter().all(|argument| match argument.place {
             Place::Filter(_, field) => arguments
                 .and_then(|given| given[argument.name].as_str())
-                .is_none_or(|value| row[field].as_str() == Some(value.trim())),
+                .is_none_or(|value| {
+                    row[field]
+                        .as_str()
+                        .is_some_and(|held| held.eq_ignore_ascii_case(value.trim()))
+                }),
             _ => true,
         })
     };

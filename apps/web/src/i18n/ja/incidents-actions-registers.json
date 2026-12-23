@@ -327,7 +327,7 @@
   "blockingExport": "エクスポートを妨げる項目",
   "itRecordsWhatTheAuditTeamWas": "監査チームに提示した内容の記録です。認証の判断や監査意見は含まれません。",
   "selectedNotInPackage": "選択済み・パッケージ対象外",
-  "selectedNotInPackageHelp": "このパッケージには次の種類の記録は含まれません。監査チームは Open Compliance で確認します。",
+  "selectedNotInPackageHelp": "このパッケージには次の種類の記録は含まれません。",
   "notInPackage": {
     "vendors": "ベンダー",
     "dataSubjectRequests": "データ主体からの請求",

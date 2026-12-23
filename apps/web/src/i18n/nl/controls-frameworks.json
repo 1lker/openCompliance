@@ -193,6 +193,8 @@
   "owner": "Eigenaar",
   "evidenceHealth": "Bewijsstatus",
   "nextReview": "Volgende beoordeling",
+  "noNextReview": "Geen volgende beoordeling",
+  "setTheNextReviewOrChooseNone": "Stel de volgende beoordelingsdatum in of kies ‘Geen volgende beoordeling’.",
   "revision": "Versie",
   "definition": "Definitie",
   "externalCode": "Externe code",

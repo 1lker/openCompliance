@@ -329,7 +329,7 @@
   "blockingExport": "Bloque l’export",
   "itRecordsWhatTheAuditTeamWas": "Le dossier consigne les éléments présentés à l’équipe d’audit. Il ne contient aucune décision de certification ni opinion d’audit.",
   "selectedNotInPackage": "Sélectionnés, absents du dossier",
-  "selectedNotInPackageHelp": "Ce dossier ne contient pas ces types de fiches. L’équipe d’audit les consulte dans Open Compliance.",
+  "selectedNotInPackageHelp": "Ce dossier ne contient pas ces types de fiches.",
   "notInPackage": {
     "vendors": "Fournisseurs",
     "dataSubjectRequests": "Demandes de personnes concernées",

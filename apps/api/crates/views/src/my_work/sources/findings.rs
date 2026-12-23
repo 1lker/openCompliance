@@ -28,8 +28,8 @@ pub(super) const RETESTS: Source = Source {
     no_owner_items: None,
 };
 
-/// Confirmed findings that are not resolved and have no remediation task under way, also when a
-/// retest after the last verified fix found them still open, for their
+/// Confirmed findings that are not resolved and have no remediation task, or whose last verified
+/// fix a later retest found still open (an inconclusive retest asks for nothing), for their
 /// remediation owner to assign one when the owner may open a remediation task, and otherwise for
 /// every member who may, naming the owner (`owner_active` false). They have no due date: each
 /// waits on those members from the day a report said it needs a fix. Each member's own queue
@@ -69,7 +69,7 @@ fn tester_query(member_filter: &str, latest: &str) -> String {
 const NEEDS_FIX_SINCE: &str = "(SELECT (min(report.recorded_at) AT TIME ZONE 'UTC')::date
      FROM external_finding_reports report
      WHERE (report.workspace_id,report.finding_id)=(finding.workspace_id,finding.id)
-       AND report.outcome<>'resolved'
+       AND report.outcome IN ('finding_confirmed','still_open')
        AND NOT EXISTS (
            SELECT 1 FROM remediation_tasks task
            WHERE (task.workspace_id,task.source_kind,task.source_id)
@@ -116,6 +116,14 @@ fn remediation_query() -> String {
                      SELECT 1 FROM external_finding_reports report
                      WHERE (report.workspace_id,report.finding_id)=(finding.workspace_id,finding.id)
                        AND report.recorded_at>task.verified_at
+                       AND report.outcome='still_open'
+                       AND NOT EXISTS (
+                           SELECT 1 FROM external_finding_reports later
+                           WHERE (later.workspace_id,later.finding_id)
+                               =(report.workspace_id,report.finding_id)
+                             AND later.revision_number>report.revision_number
+                             AND later.outcome='resolved'
+                       )
                  ))
            )",
         owner_may_assign = format_args!(

@@ -327,7 +327,7 @@
   "blockingExport": "Blokkeert export",
   "itRecordsWhatTheAuditTeamWas": "Het pakket legt vast wat het auditteam te zien kreeg. Het bevat geen certificeringsbesluit of auditoordeel.",
   "selectedNotInPackage": "Geselecteerd, niet in het pakket",
-  "selectedNotInPackageHelp": "Dit pakket bevat deze recordtypen niet. Het auditteam leest ze in Open Compliance.",
+  "selectedNotInPackageHelp": "Dit pakket bevat deze recordtypen niet.",
   "notInPackage": {
     "vendors": "Leveranciers",
     "dataSubjectRequests": "Verzoeken van betrokkenen",

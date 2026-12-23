@@ -331,7 +331,7 @@
   "blockingExport": "Bloccano l’esportazione",
   "itRecordsWhatTheAuditTeamWas": "Documenta ciò che è stato mostrato al gruppo di audit. Non contiene decisioni sulla certificazione né pareri di audit.",
   "selectedNotInPackage": "Selezionati, non nel pacchetto",
-  "selectedNotInPackageHelp": "Questo pacchetto non contiene questi tipi di record. Il gruppo di audit li consulta in Open Compliance.",
+  "selectedNotInPackageHelp": "Questo pacchetto non contiene questi tipi di record.",
   "notInPackage": {
     "vendors": "Fornitori",
     "dataSubjectRequests": "Richieste degli interessati",

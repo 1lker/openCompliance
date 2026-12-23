@@ -124,6 +124,6 @@ pub(super) fn manifest_note(records: &[NotIncluded]) -> Option<String> {
         let words = if record.count == 1 { singular } else { plural };
         let _ = write!(note, "{separator}{} {words}", record.count);
     }
-    note.push_str(". The audit team reads them in Open Compliance.");
+    note.push('.');
     Some(note)
 }

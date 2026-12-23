@@ -327,7 +327,7 @@
   "blockingExport": "Dışa aktarmayı engelliyor",
   "itRecordsWhatTheAuditTeamWas": "Denetim ekibine gösterilenleri kaydeder. Belgelendirme kararı veya denetim görüşü içermez.",
   "selectedNotInPackage": "Seçildi, pakette yok",
-  "selectedNotInPackageHelp": "Bu paket bu kayıt türlerini içermez. Denetim ekibi bunları Open Compliance'ta okur.",
+  "selectedNotInPackageHelp": "Bu paket bu kayıt türlerini içermez.",
   "notInPackage": {
     "vendors": "Tedarikçiler",
     "dataSubjectRequests": "İlgili kişi başvuruları",

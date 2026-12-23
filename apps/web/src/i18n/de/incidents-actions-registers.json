@@ -327,7 +327,7 @@
   "blockingExport": "Blockiert den Export",
   "itRecordsWhatTheAuditTeamWas": "Es dokumentiert, was dem Auditteam gezeigt wurde. Es enthält weder eine Zertifizierungsentscheidung noch ein Prüfungsurteil.",
   "selectedNotInPackage": "Ausgewählt, nicht im Paket",
-  "selectedNotInPackageHelp": "Dieses Paket enthält diese Datensatztypen nicht. Das Auditteam liest sie in Open Compliance.",
+  "selectedNotInPackageHelp": "Dieses Paket enthält diese Datensatztypen nicht.",
   "notInPackage": {
     "vendors": "Anbieter",
     "dataSubjectRequests": "Betroffenenanfragen",

@@ -193,6 +193,8 @@
   "owner": "責任者",
   "evidenceHealth": "証拠の状態",
   "nextReview": "次回レビュー",
+  "noNextReview": "次回レビューなし",
+  "setTheNextReviewOrChooseNone": "次回レビュー日を設定するか、「次回レビューなし」を選択してください。",
   "revision": "版",
   "definition": "定義",
   "externalCode": "外部コード",

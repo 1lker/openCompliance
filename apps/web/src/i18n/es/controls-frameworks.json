@@ -204,6 +204,8 @@
   "owner": "Responsable",
   "evidenceHealth": "Estado de la evidencia",
   "nextReview": "Próxima revisión",
+  "noNextReview": "Sin próxima revisión",
+  "setTheNextReviewOrChooseNone": "Indique la fecha de la próxima revisión o elija «Sin próxima revisión».",
   "revision": "Revisión",
   "definition": "Definición",
   "externalCode": "Código externo",

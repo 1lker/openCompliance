@@ -193,6 +193,8 @@
   "owner": "Verantwortlich",
   "evidenceHealth": "Nachweisstatus",
   "nextReview": "Nächste Überprüfung",
+  "noNextReview": "Keine nächste Überprüfung",
+  "setTheNextReviewOrChooseNone": "Legen Sie das Datum der nächsten Überprüfung fest oder wählen Sie „Keine nächste Überprüfung“.",
   "revision": "Version",
   "definition": "Definition",
   "externalCode": "Externer Code",

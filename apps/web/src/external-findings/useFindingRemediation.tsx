@@ -163,9 +163,12 @@ export function useFindingRemediation({
   const blockedBySod = Boolean(task && isFixed && manages && isFixer && !task.fixerMayVerify);
   const canSendBack = Boolean(task && isFixed && manages);
   const canRecordFix = Boolean(task && (isOpen || isFixed) && isAssignee);
-  // A retest recorded after the verified fix that finds the problem still open needs a new task.
-  const failedRetest = Boolean(isVerified && !isResolved && task?.verifiedAt && latestReport
-    && Date.parse(latestReport.recordedAt) > Date.parse(task.verifiedAt));
+  // A retest recorded after the verified fix that finds the problem still open needs a new task; an inconclusive one
+  // does not. Reports come newest first, so the first that says either way is the one that counts.
+  const lastConclusive = [...(latestReport ? [latestReport] : []), ...(details?.reports ?? [])]
+    .find((report) => report.outcome !== "inconclusive");
+  const failedRetest = Boolean(isVerified && task?.verifiedAt && lastConclusive?.outcome === "still_open"
+    && Date.parse(lastConclusive.recordedAt) > Date.parse(task.verifiedAt));
   const needsTask = !task || failedRetest;
   const canOpenOrReassign = Boolean(canAssign && (needsTask ? !isResolved : isOpen));
   const canAssignButton = Boolean(canOpenOrReassign && (needsTask || task?.unowned));

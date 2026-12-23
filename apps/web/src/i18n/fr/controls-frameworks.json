@@ -204,6 +204,8 @@
   "owner": "Responsable",
   "evidenceHealth": "État des preuves",
   "nextReview": "Prochain examen",
+  "noNextReview": "Pas de prochain examen",
+  "setTheNextReviewOrChooseNone": "Indiquez la date du prochain examen ou choisissez « Pas de prochain examen ».",
   "revision": "Révision",
   "definition": "Définition",
   "externalCode": "Code externe",

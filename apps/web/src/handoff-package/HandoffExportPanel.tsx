@@ -259,7 +259,7 @@ export function HandoffExportPanel({
                   />
                 ))}
               </Rows>
-            ) : omittedTotal > 0 || blockingCount > 0 ? (
+            ) : omittedTotal > 0 || blockingCount > 0 || preview.notIncluded.length > 0 ? (
               <Text color="secondary">{t("noActiveRecordsWillBeIncluded")}</Text>
             ) : (
               <Text color="secondary">{t("noRecordsSelected")}</Text>

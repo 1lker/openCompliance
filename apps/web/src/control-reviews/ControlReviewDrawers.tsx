@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import { translate } from "../i18n/controlsFrameworks";
 import { formatCount } from "../ui/format";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
+import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { NumberInput } from "@astryxdesign/core/NumberInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { TextArea } from "@astryxdesign/core/TextArea";
@@ -72,6 +73,10 @@ export function RecordReviewDrawer({ access, control, schedule, busy, error, onC
   // With an interval the review sets the next one itself; without, the reviewer says when it is due.
   const asksForDate = schedule.intervalMonths === null;
   const [nextReview, setNextReview] = useState<ISODateString | undefined>(() => offeredDate(schedule));
+  // The control had a due day that this review answers: leaving the date empty would take the control off every list, so
+  // the reviewer says that they mean it.
+  const asksForDecision = asksForDate && schedule.dueOn !== null && offeredDate(schedule) === undefined;
+  const [noNextReview, setNoNextReview] = useState(false);
   // Text the date field holds and rejects never reaches onChange, so the date above is not what the field shows.
   const [dateRejected, setDateRejected] = useState(false);
   const [owner, setOwner] = useState(control.ownerActive ? control.ownerMemberId : "");
@@ -82,9 +87,10 @@ export function RecordReviewDrawer({ access, control, schedule, busy, error, onC
     : !trimmed
       ? outcome === "not_applicable" ? t("enterWhyTheControlNoLongerApplies") : t("enterWhatTheReviewFound")
       : codePointLength(trimmed) > TEXT_MAX ? t("useUpTo1Characters", { value: formatCount(TEXT_MAX) })
-        : asksForDate && dateRejected ? t("correctTheNextReviewDateOrClearIt")
-          : needsWork && !owner ? t("chooseWhoOwnsTheFix")
-            : needsWork && !severity ? t("chooseHowUrgentTheFixIs") : undefined;
+        : asksForDate && !noNextReview && dateRejected ? t("correctTheNextReviewDateOrClearIt")
+          : asksForDecision && !noNextReview && !nextReview ? t("setTheNextReviewOrChooseNone")
+            : needsWork && !owner ? t("chooseWhoOwnsTheFix")
+              : needsWork && !severity ? t("chooseHowUrgentTheFixIs") : undefined;
 
   function submit() {
     if (missing || outcome === null) return;
@@ -92,7 +98,7 @@ export function RecordReviewDrawer({ access, control, schedule, busy, error, onC
       outcome,
       note: trimmed,
       ...(needsWork && severity ? { remediation: { ownerMemberId: owner, severity } } : {}),
-      ...(asksForDate ? { nextReviewOn: nextReview ?? null } : {}),
+      ...(asksForDate ? { nextReviewOn: noNextReview ? null : nextReview ?? null } : {}),
     });
   }
 
@@ -100,7 +106,7 @@ export function RecordReviewDrawer({ access, control, schedule, busy, error, onC
     <FormDrawer title={t("recordReview")} subtitle={control.title} size="wide" onClose={onClose} onSubmit={submit}
       submitLabel={outcome === "changed" ? t("continue") : t("recordReview")} isSubmitting={busy} error={error || undefined}
       disabledReason={missing}
-      isDirty={Boolean(note) || outcome !== null || nextReview !== offeredDate(schedule)}>
+      isDirty={Boolean(note) || outcome !== null || noNextReview || nextReview !== offeredDate(schedule)}>
       <FormSection title={t("review")}>
       <RadioList label={t("outcome")} value={outcome ?? ""} isRequired isDisabled={busy}
         onChange={(value) => { if ((OUTCOMES as readonly string[]).includes(value)) setOutcome(value as ControlReviewOutcome); }}>
@@ -113,7 +119,10 @@ export function RecordReviewDrawer({ access, control, schedule, busy, error, onC
       {asksForDate && (
         <DateField label={t("nextReview")} value={nextReview} onChange={(value) => setNextReview(value ?? undefined)}
           onEntryErrorChange={(entry) => setDateRejected(entry !== null)}
-          isOptional isDisabled={busy} />
+          isOptional={!asksForDecision} isRequired={asksForDecision && !noNextReview} isDisabled={busy || noNextReview} />
+      )}
+      {asksForDecision && (
+        <CheckboxInput label={t("noNextReview")} value={noNextReview} onChange={setNoNextReview} isDisabled={busy} />
       )}
       </FormSection>
       {needsWork && (

@@ -7,6 +7,13 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- The audit handoff package names the selected records it does not carry, such as vendors and incidents, in the export
+  panel, in `handoff.json` and in the signed manifest. The package format is unchanged.
+- A finding whose retest finds the problem still open after a verified fix asks for remediation again.
+- A control review recorded shortly before its due day no longer keeps that day as the next review: it asks for the
+  next date, or for **No next review**.
+- An auditor's open audit closes within 15 seconds when their access to it ends. A refused form brings its message into
+  view. An AI assistant can list the tests again, also for one connector.
 - Two people editing the same policy draft no longer overwrite each other without notice: the second save is
   refused, says that the policy changed and keeps the typed text. An entry of the Statement of Applicability closes
   after it is saved, and the name and description of a program scope entry can be changed again.
