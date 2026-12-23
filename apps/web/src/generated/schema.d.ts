@@ -24796,7 +24796,8 @@ export interface components {
             controlTitle: string;
             /**
              * Format: date
-             * @description The last day it counts, or counted when it is stale; null when no date ends it.
+             * @description The last day it counts, or counted when it is stale; null when no date ends it, and for
+             *     stale evidence of the control itself, whose end no record keeps.
              */
             dueOn: string | null;
             /**

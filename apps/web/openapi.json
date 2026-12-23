@@ -133219,7 +133219,7 @@
               "null"
             ],
             "format": "date",
-            "description": "The last day it counts, or counted when it is stale; null when no date ends it."
+            "description": "The last day it counts, or counted when it is stale; null when no date ends it, and for\nstale evidence of the control itself, whose end no record keeps."
           },
           "evidenceOn": {
             "type": "string",
