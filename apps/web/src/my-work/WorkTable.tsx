@@ -1,4 +1,5 @@
 import { Trans, useTranslation } from "react-i18next";
+import { testTitle } from "../i18n/testTitles";
 import { formatInlineCount, translate } from "../i18n/workspaceAdmin";
 import { Text } from "@astryxdesign/core/Text";
 import { useState, type ReactNode } from "react";
@@ -84,7 +85,7 @@ export function rowTitle(item: WorkItem): string {
     return translate(`myWork.scheduled.${item.kind}`);
   }
   if (item.kind === "setup_step") return setupTitle(item);
-  return item.title;
+  return item.checkId ? testTitle(item.title) : item.title;
 }
 
 /** The view a remediation task's record opens in: its check's, its DSR's, its control's (a control review names a revision), its vendor's or a finding's. */

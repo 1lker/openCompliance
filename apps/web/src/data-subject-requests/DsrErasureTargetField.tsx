@@ -30,6 +30,7 @@ import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { meets, reachesSection, viewRequirements } from "../workspace-session/capabilities";
 import { DsrSinglePagedTargetPicker, type PagedBrowseResult } from "./DsrSinglePagedTargetPicker";
 import type { DsrEvidenceClass } from "./types";
+import { testTitle } from "../i18n/testTitles";
 
 export type DsrErasureTargetFieldProps = {
   access: WorkspaceAccess;
@@ -105,13 +106,13 @@ function checkKey(check: CheckSummary): string {
 }
 
 function checkTrayLabel(check: CheckSummary): string {
-  return check.title;
+  return testTitle(check.title);
 }
 
 function toCheckPickerRecord(check: CheckSummary): PickerRecord {
   return {
     key: check.id,
-    title: check.title,
+    title: testTitle(check.title),
     kind: translate("dsr.connectorReceipt"),
     reference: check.repository || undefined,
     result: <CheckResultBadge result={check.status} />,

@@ -37,7 +37,8 @@ export function useSettingsTests(
   scope: RepositoryScope,
   signal: AbortSignal,
   onAccessFailure: (failure: unknown) => boolean,
-  onHealthChanged?: () => void,
+  /** A run answered. What it changed is still to be read, and its pull requests may still be collected. */
+  onAnswered?: (succeeded: boolean) => void,
 ): SettingsTests {
   const { t } = useTranslation("evidence-connectors");
   const { workspaceId, memberId } = scope;
@@ -47,13 +48,13 @@ export function useSettingsTests(
   const keyRef = useRef(queryKey);
   keyRef.current = queryKey;
   const accessFailure = useRef(onAccessFailure);
-  const healthChanged = useRef(onHealthChanged);
+  const answered = useRef(onAnswered);
   const pending = useRef(false);
   const toast = useActionToast();
 
   useLayoutEffect(() => {
     accessFailure.current = onAccessFailure;
-    healthChanged.current = onHealthChanged;
+    answered.current = onAnswered;
   });
 
   const query = useQuery({
@@ -82,13 +83,12 @@ export function useSettingsTests(
     try {
       await runMutation.mutateAsync();
       if (signal.aborted) return;
-      toast.done(t("providers.github.testsRan"));
-      healthChanged.current?.();
+      answered.current?.(true);
     } catch (failure) {
       if (signal.aborted || accessFailure.current(failure)) return;
       const code = apiErrorCode(failure);
       toast.failed((code && runRefusals().get(code)) || t("providers.github.couldNotRunTheTestsTryAgain"));
-      healthChanged.current?.();
+      answered.current?.(false);
     } finally {
       pending.current = false;
     }

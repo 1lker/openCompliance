@@ -4083,6 +4083,15 @@
             }
           },
           {
+            "name": "language",
+            "in": "query",
+            "description": "Interface language code, for example tr. With it, search also matches a built-in test's\ntitle as that language shows it.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "kind",
             "in": "query",
             "description": "Comma-separated evidence kinds to keep: check, report, manual_evidence, document_version,\nevidence_request_upload, control, prowler, policy, risk, internal_audit, management_review,\nnonconformity, applicability_statement. Absent keeps every kind.",
@@ -12861,6 +12870,15 @@
             "name": "search",
             "in": "query",
             "description": "Text the check title, repository, target name, rule ID or identifier contains, ignoring case and surrounding whitespace",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "description": "Interface language code, for example tr. With it, search also matches a built-in test's title as that language shows it.",
             "required": false,
             "schema": {
               "type": "string"
@@ -22911,7 +22929,7 @@
         },
         "responses": {
           "200": {
-            "description": "Every settings test ran for each selected repository and the organization; what could not be read is recorded as insufficient evidence",
+            "description": "Every settings test ran for each selected repository and the organization; what could not be read is recorded as insufficient evidence. Pull requests merged since the last collection are read after the answer; the schedule reports `running` until then",
             "content": {
               "application/json": {
                 "schema": {
@@ -57669,6 +57687,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "description": "Interface language code, for example tr. With it, q also matches a built-in test's title as that language shows it.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -57995,6 +58022,15 @@
             "name": "q",
             "in": "query",
             "description": "Case-insensitive substring of the work title",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "description": "Interface language code, for example tr. With it, q also matches a built-in test's title as that language shows it.",
             "required": false,
             "schema": {
               "type": "string"
@@ -66091,7 +66127,8 @@
                 "overdue",
                 "late",
                 "open",
-                "on_time"
+                "on_time",
+                "nothing_to_check"
               ]
             }
           },
@@ -66628,7 +66665,7 @@
             }
           },
           "400": {
-            "description": "Invalid item, reference, or a day in the future or before 2000 (offboarding_removal_date_invalid)",
+            "description": "Invalid item, reference, a day in the future or before 2000 (offboarding_removal_date_invalid), or a day before the person started (offboarding_removal_before_start)",
             "content": {
               "application/json": {
                 "schema": {
@@ -88557,6 +88594,67 @@
         "x-required-capability": "contribution:own_controls | test_settings:workspace | reviewer"
       }
     },
+    "/api/test-catalog/outcomes": {
+      "get": {
+        "tags": [
+          "test_catalog::routes"
+        ],
+        "operationId": "listTestOutcomes",
+        "responses": {
+          "200": {
+            "description": "The entries of /api/test-catalog with only what counts them by result: whether each runs and is followed, and the different latest results it has",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestCatalogOutcomes"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator or reviewer access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in the public demo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The catalog could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "contribution:own_controls | test_settings:workspace | reviewer"
+      }
+    },
     "/api/test-catalog/{ruleId}": {
       "get": {
         "tags": [
@@ -103189,6 +103287,15 @@
             "name": "search",
             "in": "query",
             "description": "Words the record's title or identifying detail contains, in any order, or the record's exact\nID, ignoring case; at most 160 characters. Cannot be combined with `recordId`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "description": "Interface language code, for example tr. With it, a search for a test or a check also matches a\nbuilt-in test's title as that language shows it.",
             "required": false,
             "schema": {
               "type": "string"
@@ -143247,6 +143354,7 @@
           "oauth_redirect_unregistered",
           "offboarding_already_confirmed",
           "offboarding_period_invalid",
+          "offboarding_removal_before_start",
           "offboarding_removal_date_invalid",
           "offboarding_removal_days_invalid",
           "offboarding_self_confirmation",
@@ -174725,7 +174833,7 @@
           },
           "state": {
             "$ref": "#/components/schemas/OffboardingState",
-            "description": "The worst state of its systems; on time when no system applies."
+            "description": "The worst state of its systems; nothing to check when no system applies."
           },
           "undoable": {
             "type": "boolean",
@@ -174821,7 +174929,8 @@
           "overdue",
           "late",
           "open",
-          "on_time"
+          "on_time",
+          "nothing_to_check"
         ]
       },
       "OffboardingSummary": {
@@ -174832,7 +174941,8 @@
           "overdue",
           "late",
           "open",
-          "onTime"
+          "onTime",
+          "nothingToCheck"
         ],
         "properties": {
           "late": {
@@ -174842,6 +174952,11 @@
           "leavers": {
             "type": "integer",
             "format": "int64"
+          },
+          "nothingToCheck": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Leavers no system or task applies to."
           },
           "onTime": {
             "type": "integer",
@@ -181615,6 +181730,7 @@
         "required": [
           "access",
           "person",
+          "directoryPerson",
           "newHireId",
           "policies",
           "trainings",
@@ -181631,6 +181747,10 @@
             "items": {
               "$ref": "#/components/schemas/PersonAccount"
             }
+          },
+          "directoryPerson": {
+            "$ref": "#/components/schemas/PolicyDirectoryPerson",
+            "description": "The person as the directory lists them, with the app membership that marking them as left can\nclose and that undoing their departure opens again."
           },
           "newHireId": {
             "type": [
@@ -183720,6 +183840,7 @@
           "department",
           "active",
           "joinedOn",
+          "firstDay",
           "leftOn",
           "leftAt",
           "appMembership",
@@ -183803,6 +183924,14 @@
               "string",
               "null"
             ]
+          },
+          "firstDay": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The person's first day where one is known. `joinedOn` falls back to the day they were added."
           },
           "groups": {
             "type": "array",
@@ -203178,6 +203307,7 @@
           "memberId",
           "configured",
           "requiresScopeRefresh",
+          "running",
           "coverage",
           "repositories",
           "runs"
@@ -203219,6 +203349,10 @@
           },
           "requiresScopeRefresh": {
             "type": "boolean"
+          },
+          "running": {
+            "type": "boolean",
+            "description": "Whether a scheduled or manual run is collecting pull requests now."
           },
           "runs": {
             "type": "array",
@@ -214512,6 +214646,25 @@
           }
         }
       },
+      "TestCatalogOutcomes": {
+        "type": "object",
+        "description": "What a count of the tests by result needs of the catalog: every entry in its order, without the\nplaces it read.",
+        "required": [
+          "entries",
+          "access"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TestOutcomes"
+            }
+          }
+        }
+      },
       "TestDetachedControl": {
         "type": "object",
         "description": "A control the workspace adopted from a starter entry that names the rule, whose current\nrevision no longer names it.",
@@ -214558,6 +214711,55 @@
           },
           "title": {
             "type": "string"
+          }
+        }
+      },
+      "TestOutcome": {
+        "type": "object",
+        "description": "The places a test read whose latest results are the same, as one.",
+        "required": [
+          "result",
+          "checkedAt"
+        ],
+        "properties": {
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the oldest of them was checked."
+          },
+          "lapsed": {
+            "type": "boolean",
+            "description": "Present and true when the results no longer count, as in the catalog's `lapsed`."
+          },
+          "result": {
+            "$ref": "#/components/schemas/CheckStatus"
+          },
+          "unread": {
+            "type": "boolean",
+            "description": "Present and true when no run has read the places yet, so `checkedAt` is not when one did."
+          }
+        }
+      },
+      "TestOutcomes": {
+        "type": "object",
+        "required": [
+          "state",
+          "needed",
+          "scopes"
+        ],
+        "properties": {
+          "needed": {
+            "type": "boolean",
+            "description": "Whether the workspace follows the test's results, as in the catalog's `needed`."
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TestOutcome"
+            }
+          },
+          "state": {
+            "$ref": "#/components/schemas/TestRuleState"
           }
         }
       },

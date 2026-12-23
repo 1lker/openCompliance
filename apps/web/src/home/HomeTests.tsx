@@ -5,7 +5,7 @@ import { workspaceHref } from "../routes/paths";
 import { sessionScopeKey } from "../shared/access";
 import { withRequestTimeout } from "../shared/timeouts";
 import { COUNTED_RESULTS, countResults, oldestCountedRun, type CountedResult } from "../test-catalog/display";
-import { readCatalog } from "../test-catalog/transport";
+import { readOutcomes } from "../test-catalog/transport";
 import { RelativeTime } from "../ui/DateText";
 import { formatCount } from "../ui/format";
 import { EmptyState, HomeCard, HomeFigure, HomeNote, StackedBar, StatLines, type HomeSwatch } from "../ui/layout";
@@ -33,7 +33,7 @@ const TEST_SWATCHES: Record<CountedResult, HomeSwatch> = {
 export default function HomeTests({ access }: { access: WorkspaceAccess }) {
   const catalog = useQuery({
     queryKey: ["home-test-counts", ...sessionScopeKey(access)],
-    queryFn: ({ signal }) => readCatalog(access, withRequestTimeout(signal)),
+    queryFn: ({ signal }) => readOutcomes(access, withRequestTimeout(signal)),
     select: (data) => ({ counts: countResults(data.entries), oldestRun: oldestCountedRun(data.entries) }),
   });
   if (!catalog.data) return null;
