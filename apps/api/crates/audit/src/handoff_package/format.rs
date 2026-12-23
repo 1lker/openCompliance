@@ -57,5 +57,5 @@ pub(crate) const REDACTION_INCLUDED_NOTE: &str = "This package contains redacted
 /// Sections the product cannot provide yet, with the words the manifest uses for each.
 pub(crate) const NOT_AVAILABLE: [(&str, &str); 1] = [(
     "engagementTypeAndScopeStatement",
-    "The product does not record an engagement type or a scope statement yet. The engagement title and period are in handoff.json.",
+    "The product does not record a scope statement yet. The engagement title, type and period are in handoff.json.",
 )];

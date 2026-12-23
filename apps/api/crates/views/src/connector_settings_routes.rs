@@ -682,14 +682,12 @@ pub async fn save(
             .confirm_identity(&mut tx, &member.workspace_id, connection.provider)
             .await?;
     }
-    // A connected connector whose account fields changed reads the new account as a first run.
-    let retargeted = live.is_some()
-        && changes
-            .iter()
-            .any(|(key, _)| connection.field(key).is_some_and(|field| !field.secret));
+    // A connected connector reads again with its new credentials or account at once: until then its
+    // page still shows the refusal the change was made to end.
+    let replaced = live.is_some();
     // The connector reads as soon as it is connected and the server has loaded it again with these
     // settings, where it loads them.
-    if sets_a_value && (initial || retargeted) {
+    if sets_a_value && (initial || replaced) {
         schedule::read_after_save(
             &mut tx,
             connection.provider,

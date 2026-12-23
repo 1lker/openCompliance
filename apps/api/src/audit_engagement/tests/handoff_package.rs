@@ -1126,6 +1126,9 @@ fn assert_preview_matches_handoff(preview: &Value, handoff: &Value, expected_aud
     assert!(sections.get("vendors").is_none(), "{preview}");
     assert!(sections.get("vendorIds").is_none(), "{preview}");
     assert!(handoff.get("vendors").is_none(), "{handoff}");
+    let not_included = json!([{ "kind": "vendors", "count": 1 }]);
+    assert_eq!(preview["notIncluded"], not_included, "{preview}");
+    assert_eq!(handoff["notIncluded"], not_included, "{handoff}");
 
     let checks = handoff["checks"].as_array().unwrap();
     let active_checks = checks
@@ -1936,7 +1939,7 @@ async fn export_preview_matches_exported_handoff_package_and_reports_blocking_re
     assert_eq!(status, StatusCode::CREATED, "{nc_resp}");
     let nonconformity_id = nc_resp["nonconformity"]["id"].as_str().unwrap().to_owned();
 
-    // 9. Vendor (1): attached to engagement and verified excluded from preview and handoff.json.
+    // 9. Vendor (1): attached to the engagement; the package does not carry it and says so.
     let (status, vendor_resp) = call(
         &app,
         "/api/vendors",
@@ -2279,6 +2282,11 @@ async fn export_preview_matches_exported_handoff_package_and_reports_blocking_re
     ] {
         let verified = verify(&mut Cursor::new(zip), Some(&fingerprint));
         assert!(verified.passed(), "{}", verified.render());
+        assert!(
+            verified.render().contains("not in this package: 1 vendor."),
+            "{}",
+            verified.render()
+        );
         let (_, handoff_bytes) = files(zip)
             .into_iter()
             .find(|(name, _)| name == HANDOFF_FILE)

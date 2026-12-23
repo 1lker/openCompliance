@@ -398,6 +398,44 @@ pub async fn reconcile(
     Ok(Some(reconciled))
 }
 
+/// Ends the listings of an account a member stopped reading (sources `account/region/service`): its
+/// assets become `not_seen` and keep their history, owner and scope, and its syncs no longer count.
+pub async fn stop_reading_account(
+    connection: &mut PgConnection,
+    workspace: &str,
+    provider: Provider,
+    account: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "WITH unread AS (
+             UPDATE assets SET state = 'not_seen', changed_at = statement_timestamp()
+             WHERE workspace_id = $1 AND provider = $2 AND state = 'active'
+               AND split_part(source, '/', 1) = $3
+             RETURNING id, last_seen_at
+         )
+         INSERT INTO asset_events (workspace_id, asset_id, at, event, before, after)
+         SELECT $1, id, statement_timestamp(), 'not_seen',
+                jsonb_build_object('state', 'active', 'lastSeenAt', last_seen_at),
+                jsonb_build_object('state', 'not_seen')
+         FROM unread",
+    )
+    .bind(workspace)
+    .bind(provider.as_str())
+    .bind(account)
+    .execute(&mut *connection)
+    .await?;
+    sqlx::query(
+        "DELETE FROM asset_syncs
+         WHERE workspace_id = $1 AND provider = $2 AND split_part(source, '/', 1) = $3",
+    )
+    .bind(workspace)
+    .bind(provider.as_str())
+    .bind(account)
+    .execute(connection)
+    .await?;
+    Ok(())
+}
+
 /// The devices of a roster as assets, or `None` when the roster was not read in full.
 pub fn devices(roster: &device_roster::Roster) -> Option<Vec<Observed>> {
     if !roster.complete {

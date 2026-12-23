@@ -135,6 +135,21 @@ pub async fn renew_lease(
     .map(|done| done.rows_affected() == 1)
 }
 
+/// Makes the read a stopped server left unfinished due again once its lease ends. A claim moves
+/// the next read a whole interval ahead before it starts.
+async fn resume_interrupted(pool: &PgPool, config: &Config) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE google_cloud_schedules s SET next_due_at = r.lease_expires_at
+         FROM google_cloud_runs r
+         WHERE s.workspace_id = $1 AND r.workspace_id = s.workspace_id
+           AND r.finished_at IS NULL AND s.next_due_at > r.lease_expires_at",
+    )
+    .bind(&config.workspace)
+    .execute(pool)
+    .await
+    .map(|_| ())
+}
+
 /// Closes the workspace's unfinished runs whose lease has expired as incomplete, so a run a
 /// restart cut off no longer counts as in progress. A run another instance is still reading
 /// keeps its lease and stays open. The schedule task calls it when the server starts; every
@@ -254,6 +269,10 @@ pub async fn run(pool: PgPool, config: Arc<Config>) {
             return;
         }
     };
+    // Before the close below, which would leave nothing to tell the run was cut off.
+    if resume_interrupted(&pool, &config).await.is_err() {
+        tracing::warn!("Google Cloud schedule could not resume a run a restart interrupted");
+    }
     if close_interrupted(&pool, &config).await.is_err() {
         tracing::warn!("Google Cloud schedule could not close runs a restart interrupted");
     }

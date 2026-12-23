@@ -257,6 +257,8 @@ type RoadmapStep = {
   state: SetupStageState;
   fact: string;
   action?: Action;
+  /** A framework step before any framework is active: its action is the one of the step before it. */
+  waits?: boolean;
 };
 
 function stepOf(step: SetupStep, checklist: Checklist): RoadmapStep {
@@ -266,6 +268,7 @@ function stepOf(step: SetupStep, checklist: Checklist): RoadmapStep {
     state: step.state === "done" ? "done" : started ? "in_progress" : "not_started",
     fact: stepFacts(step, checklist).join(" "),
     action: step.state === "to_do" ? actionOf(step, checklist) : undefined,
+    waits: frameworkSteps.has(step.key) && step.counts.length === 0,
   };
 }
 
@@ -279,7 +282,7 @@ function StepRow({ step, access, compact }: { step: RoadmapStep; access: Workspa
       <ListRow
         leading={<SetupStepMark state={step.state} />}
         href={action.href}
-        title={action.label}
+        title={step.waits ? title : action.label}
         meta={step.key === "company_profile" ? <>{title} · {step.fact}</> : step.fact}
         status={<RowGoEnd />}
       />

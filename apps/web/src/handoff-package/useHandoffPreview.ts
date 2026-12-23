@@ -64,6 +64,7 @@ export function useHandoffPreview({
         redacted: loaded.redacted,
         omitted: loaded.omitted,
         blocking: loaded.blocking,
+        notIncluded: loaded.notIncluded,
       });
       setPreviewStatus("ready");
     } catch (failure: unknown) {

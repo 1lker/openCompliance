@@ -12,11 +12,12 @@ import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { sessionScopeKey } from "../shared/access";
 import { useActionToast } from "../ui/feedback";
 import { refuseUnlessDeferred } from "../ui/overlay/formAuthGuard";
-import { EmptyState, HomePanel, HomeStack, HomeTabs, TextLink } from "../ui/layout";
+import { EmptyState, HomeGroup, HomePanel, HomeStack, HomeTabs, TextLink } from "../ui/layout";
 import { DividerRowsSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { workspaceHref } from "../routes/paths";
 import { meets, reachesSection } from "../workspace-session/capabilities";
 import { HOME_PREVIEW_LIMIT, LoadedAt, useHomeRead } from "./homeReads";
+import { STEP_KEYS } from "./setupPhases";
 import { ActionLink } from "../ui/layout/ActionLink";
 
 const t = i18n.getFixedT(null, "shell-home");
@@ -60,6 +61,15 @@ function QueueSkeleton({ rowCount }: { rowCount: number | undefined }) {
 /** Setup kinds covered by the Home setup checklist for members who hold program management. */
 function isSetupWorkKind(kind: WorkKind): boolean {
   return kind === "setup_step" || kind === "setup_policy" || kind === "setup_evidence";
+}
+
+/** Where setup work stands in the setup checklist's order: the queue itself lists setup steps by their key. */
+function setupOrder(item: WorkItem) {
+  const step = item.kind === "setup_policy" ? "policies_in_force"
+    : item.kind === "setup_evidence" ? "evidence_collected"
+    : item.id;
+  const index = STEP_KEYS.findIndex((key) => key === step);
+  return index < 0 ? STEP_KEYS.length : index;
 }
 
 /** The first page of every group of My work, in the order My work lists them: the most urgent first. */
@@ -310,7 +320,7 @@ export default function HomeQueue({
   }, [access, data, loading, previewSize]);
   const empty = sections.length === 0;
   // With nothing else to do, a workspace still setting up starts with its next setup step, not with an empty line.
-  const nextSetup = empty && data && omitSetup ? firstPage(data, false)[0] : undefined;
+  const nextSetup = empty && data && omitSetup ? firstPage(data, false).sort((a, b) => setupOrder(a) - setupOrder(b))[0] : undefined;
   const peek = (
     <WorkItemPeek
       access={access}
@@ -352,7 +362,7 @@ export default function HomeQueue({
       ) : !data ? (
         <HomePanel><Text color="secondary">{t("setup.notAvailable")}</Text></HomePanel>
       ) : nextSetup ? (
-        <HomePanel isFlush>
+        <HomeGroup>
           <WorkRows
             rows={[nextSetup]}
             headingId={HEADING_ID}
@@ -362,7 +372,7 @@ export default function HomeQueue({
             isHome
             leadKey={nextSetup.rowKey}
           />
-        </HomePanel>
+        </HomeGroup>
       ) : empty ? (
         <HomePanel><EmptyState variant="first-use" placement="region">{t("home.nothingIsWaitingForYou")}</EmptyState></HomePanel>
       ) : (

@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import { translate } from "../i18n/controlsFrameworks";
 import { formatCount } from "../ui/format";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
+import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { NumberInput } from "@astryxdesign/core/NumberInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { TextArea } from "@astryxdesign/core/TextArea";
@@ -19,6 +20,7 @@ import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { lifecycleEntry } from "../ui/status/LifecycleText";
 import { reviewOutcomes, type ControlReviewOutcome, type ControlReviewSchedule } from "./transport";
+import { TASK_OWNER } from "../shared/ownerEligibility";
 
 const OUTCOME_DESCRIPTION: Record<ControlReviewOutcome, string> = {
   get confirmed_unchanged() { return translate("stillAccurateNoNewRevision"); },
@@ -48,11 +50,18 @@ export type ReviewChoice = {
   nextReviewOn?: string | null;
 };
 
-/** The next review date a control without an interval keeps by default: one still ahead, never one that has come. */
+/** A review recorded this many days before the due day, or fewer, answers that due day. */
+const ANSWERS_DUE_DAY_WITHIN_DAYS = 30;
+const DAY_MS = 86_400_000;
+
+/**
+ * The next review date a control without an interval keeps by default. A date this close is the review being recorded, so
+ * keeping it would leave that review waiting.
+ */
 function offeredDate(schedule: ControlReviewSchedule): ISODateString | undefined {
-  const ahead = schedule.state !== "overdue" && schedule.state !== "due";
-  return ahead && schedule.dueOn !== null && isControlDate(schedule.dueOn)
-    ? schedule.dueOn as ISODateString : undefined;
+  if (schedule.state !== null || schedule.dueOn === null || !isControlDate(schedule.dueOn)) return undefined;
+  const daysAhead = (Date.parse(schedule.dueOn) - Date.now()) / DAY_MS;
+  return daysAhead > ANSWERS_DUE_DAY_WITHIN_DAYS ? schedule.dueOn as ISODateString : undefined;
 }
 
 export function RecordReviewDrawer({ access, control, schedule, busy, error, onClose, onSubmit, onAccessChange }: {
@@ -65,6 +74,10 @@ export function RecordReviewDrawer({ access, control, schedule, busy, error, onC
   // With an interval the review sets the next one itself; without, the reviewer says when it is due.
   const asksForDate = schedule.intervalMonths === null;
   const [nextReview, setNextReview] = useState<ISODateString | undefined>(() => offeredDate(schedule));
+  // The control had a due day that this review answers: leaving the date empty would take the control off every list, so
+  // the reviewer says that they mean it.
+  const asksForDecision = asksForDate && schedule.dueOn !== null && offeredDate(schedule) === undefined;
+  const [noNextReview, setNoNextReview] = useState(false);
   // Text the date field holds and rejects never reaches onChange, so the date above is not what the field shows.
   const [dateRejected, setDateRejected] = useState(false);
   const [owner, setOwner] = useState(control.ownerActive ? control.ownerMemberId : "");
@@ -75,9 +88,10 @@ export function RecordReviewDrawer({ access, control, schedule, busy, error, onC
     : !trimmed
       ? outcome === "not_applicable" ? t("enterWhyTheControlNoLongerApplies") : t("enterWhatTheReviewFound")
       : codePointLength(trimmed) > TEXT_MAX ? t("useUpTo1Characters", { value: formatCount(TEXT_MAX) })
-        : asksForDate && dateRejected ? t("correctTheNextReviewDateOrClearIt")
-          : needsWork && !owner ? t("chooseWhoOwnsTheFix")
-            : needsWork && !severity ? t("chooseHowUrgentTheFixIs") : undefined;
+        : asksForDate && !noNextReview && dateRejected ? t("correctTheNextReviewDateOrClearIt")
+          : asksForDecision && !noNextReview && !nextReview ? t("setTheNextReviewOrChooseNone")
+            : needsWork && !owner ? t("chooseWhoOwnsTheFix")
+              : needsWork && !severity ? t("chooseHowUrgentTheFixIs") : undefined;
 
   function submit() {
     if (missing || outcome === null) return;
@@ -85,7 +99,7 @@ export function RecordReviewDrawer({ access, control, schedule, busy, error, onC
       outcome,
       note: trimmed,
       ...(needsWork && severity ? { remediation: { ownerMemberId: owner, severity } } : {}),
-      ...(asksForDate ? { nextReviewOn: nextReview ?? null } : {}),
+      ...(asksForDate ? { nextReviewOn: noNextReview ? null : nextReview ?? null } : {}),
     });
   }
 
@@ -93,7 +107,7 @@ export function RecordReviewDrawer({ access, control, schedule, busy, error, onC
     <FormDrawer title={t("recordReview")} subtitle={control.title} size="wide" onClose={onClose} onSubmit={submit}
       submitLabel={outcome === "changed" ? t("continue") : t("recordReview")} isSubmitting={busy} error={error || undefined}
       disabledReason={missing}
-      isDirty={Boolean(note) || outcome !== null || nextReview !== offeredDate(schedule)}>
+      isDirty={Boolean(note) || outcome !== null || noNextReview || nextReview !== offeredDate(schedule)}>
       <FormSection title={t("review")}>
       <RadioList label={t("outcome")} value={outcome ?? ""} isRequired isDisabled={busy}
         onChange={(value) => { if ((OUTCOMES as readonly string[]).includes(value)) setOutcome(value as ControlReviewOutcome); }}>
@@ -106,12 +120,15 @@ export function RecordReviewDrawer({ access, control, schedule, busy, error, onC
       {asksForDate && (
         <DateField label={t("nextReview")} value={nextReview} onChange={(value) => setNextReview(value ?? undefined)}
           onEntryErrorChange={(entry) => setDateRejected(entry !== null)}
-          isOptional isDisabled={busy} />
+          isOptional={!asksForDecision} isRequired={asksForDecision && !noNextReview} isDisabled={busy || noNextReview} />
+      )}
+      {asksForDecision && (
+        <CheckboxInput label={t("noNextReview")} value={noNextReview} onChange={setNoNextReview} isDisabled={busy} />
       )}
       </FormSection>
       {needsWork && (
         <FormSection title={t("remediation")}>
-          <PersonPicker access={access} role="operator" label={t("fixOwner")} value={owner}
+          <PersonPicker access={access} role="operator" {...TASK_OWNER} label={t("fixOwner")} value={owner}
             onChange={setOwner} onAuthFailure={onAccessChange} isRequired isDisabled={busy}
             knownPeople={control.owner ? [control.owner] : undefined} />
           <RadioList label={t("severity")} value={severity ?? ""} isRequired isDisabled={busy}

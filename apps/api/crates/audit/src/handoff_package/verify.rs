@@ -353,10 +353,16 @@ pub(super) fn verify_with_pins(
             manifest.engagement.title,
             match manifest.engagement.as_of_on {
                 Some(as_of_on) => format!("as of {}", as_of_on.format("%-d %b %Y")),
+                // The manifest holds the first day after the period, as the database does.
                 None => format!(
                     "{} to {}",
                     manifest.engagement.period_from.format("%-d %b %Y"),
-                    manifest.engagement.period_until.format("%-d %b %Y")
+                    manifest
+                        .engagement
+                        .period_until
+                        .pred_opt()
+                        .unwrap_or(manifest.engagement.period_until)
+                        .format("%-d %b %Y")
                 ),
             },
             manifest.engagement.state_at_export,
@@ -496,7 +502,11 @@ fn check_sections(manifest: &Manifest, report: &mut Report) {
         .push("the manifest accounts for every section of its format".to_owned());
     for section in &manifest.sections {
         match section.status {
-            SectionStatus::Included => {}
+            SectionStatus::Included => {
+                if let Some(note) = &section.note {
+                    report.notes.push(format!("{}: {note}", section.name));
+                }
+            }
             SectionStatus::NotSelected => report.notes.push(format!(
                 "{}: not selected for this engagement",
                 section.name
