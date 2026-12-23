@@ -1,7 +1,9 @@
 -- In a team too small for an independent signer, the second person signs an access review off
 -- although they decided some of its accounts or review one of its systems. The review keeps that
 -- it was signed off this way, and the auditor reads it. The review's own reviewer never signs,
--- and somebody other than the signer decided at least one account: the database refuses both.
+-- somebody other than the signer decided at least one account, and somebody other than the signer
+-- decided to keep each account that matches no member, because it could be the signer's own. The
+-- database refuses all three.
 -- That nobody independent is left is checked by the server under the review's lock, not here.
 ALTER TABLE access_reviews
     ADD COLUMN signer_took_part boolean NOT NULL DEFAULT false,
@@ -35,6 +37,16 @@ BEGIN
                   AND account.decided_by_member_id <> NEW.signed_off_by_member_id
             ) THEN
                 RAISE EXCEPTION 'access review % is signed off by the only member who decided it',
+                    OLD.id USING ERRCODE = '23514';
+            END IF;
+            IF EXISTS (
+                SELECT 1 FROM access_review_accounts account
+                WHERE (account.workspace_id, account.review_id) = (OLD.workspace_id, OLD.id)
+                  AND account.decided_by_member_id = NEW.signed_off_by_member_id
+                  AND account.decision = 'keep'
+                  AND account.member_id IS NULL AND account.linked_members = '{}'
+            ) THEN
+                RAISE EXCEPTION 'access review % is signed off by the only member who looked at an account without a match',
                     OLD.id USING ERRCODE = '23514';
             END IF;
         ELSIF EXISTS (

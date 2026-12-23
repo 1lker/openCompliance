@@ -1406,7 +1406,8 @@ async fn nobody_signs_off_a_review_whose_accounts_they_decided() {
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["canSignOff"], false);
     assert_eq!(body["lacksSigner"], true);
-    assert_eq!(body["hasSoleDecider"], true);
+    assert_eq!(body["needsOtherDecision"], true);
+    assert_eq!(body["accounts"][0]["decideAgain"], true);
     assert_eq!(
         fixture.work(&fixture.priya).await,
         [(
@@ -1435,7 +1436,8 @@ async fn nobody_signs_off_a_review_whose_accounts_they_decided() {
     }
 
     // Where two people decided and nobody else could sign, the one who is not the reviewer does,
-    // and the review keeps that they took part.
+    // and the review keeps that they took part. An account that matches no member could be the
+    // signer's own, so somebody else decides it too, in place.
     let shared = async |request: &str| {
         let (status, detail) = fixture
             .start(
@@ -1443,7 +1445,11 @@ async fn nobody_signs_off_a_review_whose_accounts_they_decided() {
                 json!({
                     "source": "pasted_list",
                     "sourceNote": "CI service accounts, 3 Jan 2027",
-                    "accounts": [{ "account": "build-bot" }, { "account": "deploy-bot" }]
+                    "accounts": [
+                        { "account": "build-bot" },
+                        { "account": "deploy-bot" },
+                        { "account": "omar@example.com" }
+                    ]
                 }),
             )
             .await;
@@ -1451,6 +1457,7 @@ async fn nobody_signs_off_a_review_whose_accounts_they_decided() {
         let review = detail["review"]["id"].as_str().unwrap().to_owned();
         for (cookie, member, account) in [
             (&fixture.dana, "dana", "build-bot"),
+            (&fixture.priya, "priya", "omar@example.com"),
             (&fixture.priya, "priya", "deploy-bot"),
         ] {
             let account = account_id(&detail, account);
@@ -1458,6 +1465,54 @@ async fn nobody_signs_off_a_review_whose_accounts_they_decided() {
                 .decide(cookie, member, &review, &account, "keep", None)
                 .await;
             assert_eq!(status, StatusCode::OK, "{body}");
+        }
+        let bot = account_id(&detail, "deploy-bot");
+        let (_, read) = call(
+            &fixture.app,
+            &format!("{REVIEWS}/{review}"),
+            Some(&fixture.priya),
+            None,
+        )
+        .await;
+        if read["lacksSigner"] == true {
+            assert_eq!(read["canSignOff"], false, "{read}");
+            let again: Vec<&str> = read["accounts"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|account| account["decideAgain"] == true)
+                .map(|account| account["id"].as_str().unwrap())
+                .collect();
+            assert_eq!(again, [bot.as_str()], "{read}");
+            assert!(
+                fixture
+                    .work(&fixture.dana)
+                    .await
+                    .contains(&("review_access".to_owned(), "1 account left".to_owned()))
+            );
+            let (status, body) = fixture.sign_off(&fixture.priya, "priya", &review).await;
+            assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+            let refused = sqlx::query(
+                "UPDATE access_reviews
+                 SET signed_off_by_member_id = 'priya', signed_off_at = statement_timestamp(),
+                     signer_took_part = true
+                 WHERE workspace_id = $1 AND id = $2",
+            )
+            .bind(&fixture.workspace)
+            .bind(review.parse::<i64>().unwrap())
+            .execute(&fixture.pool)
+            .await;
+            assert_eq!(sqlstate(refused), "23514");
+            // Not by whoever decided it, only by somebody else.
+            for (cookie, member, expected) in [
+                (&fixture.priya, "priya", StatusCode::CONFLICT),
+                (&fixture.dana, "dana", StatusCode::OK),
+            ] {
+                let (status, body) = fixture
+                    .decide_several(cookie, member, &review, &[&bot], "keep", None)
+                    .await;
+                assert_eq!(status, expected, "{body}");
+            }
         }
         review
     };
@@ -1568,7 +1623,11 @@ async fn nobody_signs_off_a_review_whose_accounts_they_decided() {
         ),
         "{stored}"
     );
-    for (account, decided_by_signer) in [("build-bot", "no"), ("deploy-bot", "yes")] {
+    for (account, decided_by_signer) in [
+        ("build-bot", "no"),
+        ("deploy-bot", "no"),
+        ("omar@example.com", "yes"),
+    ] {
         let line = lines.iter().find(|line| line.contains(account)).unwrap();
         assert!(
             line.ends_with(&format!(",yes,{decided_by_signer},Lena Brandt ({day})")),

@@ -34,8 +34,8 @@ export type AccessReviewDetail = {
   canSignOff: boolean;
   signsAsParticipant: boolean;
   lacksSigner: boolean;
-  /** It lacks a signer only because one program manager decided every account. */
-  hasSoleDecider: boolean;
+  /** It lacks a signer only until somebody else decides the accounts with `decideAgain` again. */
+  needsOtherDecision: boolean;
   /** Everybody who may still sign the open review off took part in it. */
   participantSigns: boolean;
   /** Program managers who could have signed instead of somebody who took part, but lost the role while it was open. */
@@ -126,7 +126,7 @@ function isAccessReviewAccount(value: unknown): value is AccessReviewAccount {
     && isOptionalPerson(value.changeRecordedBy) && isOptional(value.changeRecordedAt, isTimestamp)
     && (value.changedOn == null || value.decision === "change")
     && isOptional(value.removalReference, isNonBlankString) && isOptionalPerson(value.removalRecordedBy)
-    && isOptional(value.removalRecordedAt, isTimestamp) && typeof value.own === "boolean"
+    && isOptional(value.removalRecordedAt, isTimestamp) && typeof value.own === "boolean" && typeof value.decideAgain === "boolean"
     && (value.serviceAccount == null || (isServiceAccount(value.serviceAccount) && !value.isMember && value.provider == null))
     && (value.state === "to_decide") === (value.decision == null)
     && (value.state === "changed") === (value.decision === "change")
@@ -147,17 +147,17 @@ function isEvidence(value: unknown): value is AccessReviewEvidence {
 }
 
 function decodeDetail(payload: Record<string, unknown>): AccessReviewDetail {
-  const { review, accounts, latestDecisionAt, allAccounts, canDecide, canSignOff, signsAsParticipant, lacksSigner, hasSoleDecider,
+  const { review, accounts, latestDecisionAt, allAccounts, canDecide, canSignOff, signsAsParticipant, lacksSigner, needsOtherDecision,
     participantSigns, formerManagers, evidence, suggestedControl } = payload;
   if (!isAccessReview(review) || !Array.isArray(accounts) || !accounts.every(isAccessReviewAccount)
     || !(latestDecisionAt === null || isTimestamp(latestDecisionAt))
     || typeof allAccounts !== "boolean" || typeof canDecide !== "boolean" || typeof canSignOff !== "boolean" || typeof signsAsParticipant !== "boolean"
-    || typeof lacksSigner !== "boolean" || typeof hasSoleDecider !== "boolean" || typeof participantSigns !== "boolean"
+    || typeof lacksSigner !== "boolean" || typeof needsOtherDecision !== "boolean" || typeof participantSigns !== "boolean"
     || !Array.isArray(formerManagers) || !formerManagers.every(isFormerManager)
     || (evidence !== null && !isEvidence(evidence)) || (suggestedControl !== null && !isControl(suggestedControl))) {
     throw new Error("Invalid access review");
   }
-  return { review, accounts, latestDecisionAt, allAccounts, canDecide, canSignOff, signsAsParticipant, lacksSigner, hasSoleDecider,
+  return { review, accounts, latestDecisionAt, allAccounts, canDecide, canSignOff, signsAsParticipant, lacksSigner, needsOtherDecision,
     participantSigns, formerManagers, evidence, suggestedControl };
 }
 

@@ -9,7 +9,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 - A two-person team can finish an access review. When no program manager is left who took no part, one who did signs,
   also when they decided on some of the accounts. Nobody decides on their own access, the review's main reviewer never
-  signs, and somebody else must have decided at least one account. The page says so before the sign-off, and the record,
+  signs, and somebody else must have decided at least one account and every kept account that matches no member; the page
+  puts those back under To decide for that person. The page says so before the sign-off, and the record,
   the evidence and the export show an auditor who decided each account and that the signer took part. The record
   and the evidence also name program managers who had taken no part but lost that role or left while the review was
   open, with the day. Somebody let in again with `issue-access` counts as working here again; the command refuses it
