@@ -546,20 +546,28 @@ impl<'f> Composer<'f> {
 
     fn blocks(&mut self, blocks: &[Block]) {
         for (index, block) in blocks.iter().enumerate() {
-            self.keep_with_table(&blocks[index..]);
+            // The first of several headings in a row answers for the others.
+            if index == 0 || !matches!(blocks[index - 1], Block::Heading { .. }) {
+                self.keep_with_table(&blocks[index..]);
+            }
             self.block(block);
         }
     }
 
     /// Moves headings to a new page with the table they introduce, and the one short paragraph
-    /// between them, when the page has no room for them and the table's first rows.
+    /// between them, when the page has no room for them and the table's first rows. What does not
+    /// fit on one page stays where it is.
     fn keep_with_table(&mut self, blocks: &[Block]) {
+        let page = TOP - self.bottom;
         let mut needed = 0.0;
         let mut rest = blocks;
         while let [Block::Heading { level, spans }, after @ ..] = rest {
             let (size, lines) = self.heading(*level, spans);
             needed += lines.len() as f32 * line_height(size)
                 + size * (HEADING_GAP_ABOVE + HEADING_GAP_BELOW);
+            if needed > page {
+                return;
+            }
             rest = after;
         }
         if rest.len() == blocks.len() {
@@ -587,7 +595,9 @@ impl<'f> Composer<'f> {
         };
         if let Some(table) = self.table_layout(f32::from(*depth) * INDENT, header, rows) {
             needed += self.first_rows_height(&table);
-            self.ensure(needed);
+            if needed <= page {
+                self.ensure(needed);
+            }
         }
     }
 
