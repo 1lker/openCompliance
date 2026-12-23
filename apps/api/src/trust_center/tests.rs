@@ -1366,7 +1366,7 @@ async fn update_published_document_preserves_publisher_and_post_idempotency_acro
         (
             vec!["access".into()],
             Some("omar".into()),
-            Some("confidential".into())
+            Some("restricted".into())
         )
     );
 }

@@ -732,7 +732,16 @@ async fn oidc_callback_returns_to_validated_workspace_paths_and_falls_back_for_u
         .next()
         .unwrap();
     let digest: [u8; 32] = Sha256::digest(state.as_bytes()).into();
-    assert!(stored(&env.pool, "oidc_login_attempts", &digest).await);
+    let waiting = || async {
+        sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS (SELECT 1 FROM oidc_login_attempts WHERE state_digest = $1)",
+        )
+        .bind(digest.as_slice())
+        .fetch_one(&env.pool)
+        .await
+        .unwrap()
+    };
+    assert!(waiting().await);
     let cancelled = env
         .router
         .clone()
@@ -754,7 +763,7 @@ async fn oidc_callback_returns_to_validated_workspace_paths_and_falls_back_for_u
             .unwrap()
             .starts_with("oc_loopback_oidc_flow=;")
     );
-    assert!(!stored(&env.pool, "oidc_login_attempts", &digest).await);
+    assert!(!waiting().await);
 
     deployment_oidc_policy_supersedes_workspace_saml(&env).await;
 }
