@@ -115,6 +115,7 @@ struct HeaderWords {
     section: BTreeMap<String, Vec<String>>,
     answer: BTreeMap<String, Vec<String>>,
     comment: BTreeMap<String, Vec<String>>,
+    other: BTreeMap<String, Vec<String>>,
 }
 
 /// The words of every language that name each column, folded.
@@ -123,6 +124,8 @@ struct Words {
     section: Vec<String>,
     answer: Vec<String>,
     comment: Vec<String>,
+    /// Words that say a column named after an answer or a comment holds something else.
+    other: Vec<String>,
 }
 
 static WORDS: LazyLock<Words> = LazyLock::new(|| {
@@ -139,6 +142,7 @@ static WORDS: LazyLock<Words> = LazyLock::new(|| {
         section: fold_all(words.section),
         answer: fold_all(words.answer),
         comment: fold_all(words.comment),
+        other: fold_all(words.other),
     }
 });
 
@@ -160,6 +164,10 @@ const LONE_CASELESS_HEADER_CHARS_MAX: usize = 4;
 /// the cell in a script without case. A cell that ends like a sentence or is longer than a header
 /// names nothing.
 fn header_names(cell: &str, words: &[String], alone: bool) -> bool {
+    // Most cells of a sheet are longer than a header; a character takes four bytes at most.
+    if cell.trim().len() > 4 * TITLE_MAX {
+        return false;
+    }
     let cell = fold(cell);
     if cell.ends_with(['.', '?', '!', '。', '？', '！']) || cell.chars().count() > TITLE_MAX {
         return false;
@@ -436,7 +444,7 @@ fn each_sheet(
 /// neither suggests its first row with two filled cells as the header.
 fn layout(rows: &[(u32, Row)]) -> Layout {
     let words = &*WORDS;
-    for (number, row) in rows {
+    for (index, (number, row)) in rows.iter().enumerate() {
         // Of several question columns ("Question ID", "Question"), the one with the most text.
         let text_below = |column: u32| -> usize {
             rows.iter()
@@ -454,49 +462,9 @@ fn layout(rows: &[(u32, Row)]) -> Layout {
         else {
             continue;
         };
-        let section = row
-            .iter()
-            .find(|(column, cell)| {
-                **column != question && header_names(cell, &words.section, false)
-            })
-            .map(|(column, _)| *column);
-        // The customer's own text in a question's row is never taken for a place to write, unless
-        // the header says nothing but "Answer": "Response type" and "Details" may hold guidance.
-        // The person can still choose such a column. The plainer name goes first; when such a
-        // column has text and there is another, neither is taken. A hint in brackets is no part of
-        // a name.
-        let has_text = |column: u32| {
-            rows.iter()
-                .filter(|(below, row)| below > number && row.contains_key(&question))
-                .any(|(_, row)| row.contains_key(&column))
-        };
-        let to_fill = |names: &[String], over_text: bool, taken: &[Option<u32>]| {
-            let (plain, longer): (Vec<_>, Vec<_>) = row
-                .iter()
-                .filter(|(column, _)| !taken.contains(&Some(**column)))
-                .map(|(column, cell)| (*column, without_brackets(cell)))
-                .filter(|(_, name)| header_names(name, names, false))
-                .partition(|(_, name)| names.contains(&fold(name)));
-            let empty = |columns: &[(u32, &str)]| {
-                columns
-                    .iter()
-                    .map(|(column, _)| *column)
-                    .find(|column| !has_text(*column))
-            };
-            match plain.as_slice() {
-                [] => empty(&longer),
-                [(column, _)] if has_text(*column) => {
-                    (over_text && empty(&longer).is_none()).then_some(*column)
-                }
-                [(first, _), ..] => plain
-                    .iter()
-                    .all(|(column, _)| !has_text(*column))
-                    .then_some(*first),
-            }
-        };
-        let answer = to_fill(&words.answer, true, &[Some(question), section]);
-        let comment =
-            answer.and_then(|_| to_fill(&words.comment, false, &[Some(question), section, answer]));
+        let end = next_header(&rows[index + 1..], row, question)
+            .map_or(rows.len(), |next| index + 1 + next);
+        let (section, answer, comment) = columns_of(row, question, &rows[index + 1..end]);
         return Layout {
             header_row: Some(*number),
             question_column: Some(question),
@@ -523,6 +491,126 @@ fn layout(rows: &[(u32, Row)]) -> Layout {
             .map(|(number, _)| *number),
         ..Layout::default()
     }
+}
+
+/// The section, answer and comment columns of a header `row` whose question column is known, with
+/// the rows it stands above.
+fn columns_of(
+    row: &Row,
+    question: u32,
+    below: &[(u32, Row)],
+) -> (Option<u32>, Option<u32>, Option<u32>) {
+    let words = &*WORDS;
+    let section = row
+        .iter()
+        .find(|(column, cell)| **column != question && header_names(cell, &words.section, false))
+        .map(|(column, _)| *column);
+    // The customer's own text in a question's row is never taken for a place to write, unless
+    // the header says nothing but "Answer": "Response type" and "Details" may hold guidance.
+    // The person can still choose such a column. The plainer name goes first; when such a
+    // column has text and there is another, neither is taken. A hint in brackets is no part of
+    // a name.
+    let has_text = |column: u32| {
+        below
+            .iter()
+            .filter(|(_, row)| row.contains_key(&question))
+            .any(|(_, row)| row.contains_key(&column))
+    };
+    let to_fill = |names: &[String], over_text: bool, columns: &[u32]| {
+        let (plain, longer): (Vec<_>, Vec<_>) = columns
+            .iter()
+            .filter_map(|column| Some((*column, without_brackets(row.get(column)?))))
+            .filter(|(_, name)| header_names(name, names, false))
+            .partition(|(_, name)| names.contains(&fold(name)));
+        let empty = |columns: &[(u32, &str)]| {
+            columns
+                .iter()
+                .filter(|(_, name)| !header_names(name, &words.other, false))
+                .map(|(column, _)| *column)
+                .find(|column| !has_text(*column))
+        };
+        match plain.as_slice() {
+            [] => empty(&longer),
+            [(column, _)] if has_text(*column) => {
+                (over_text && empty(&longer).is_none()).then_some(*column)
+            }
+            [(first, _), ..] => plain
+                .iter()
+                .all(|(column, _)| !has_text(*column))
+                .then_some(*first),
+        }
+    };
+    let Some(mut near) = beside(row, question) else {
+        return (section, None, None);
+    };
+    near.retain(|column| Some(*column) != section);
+    let answer = to_fill(&words.answer, true, &near);
+    near.retain(|column| Some(*column) != answer);
+    let comment = answer.and_then(|_| to_fill(&words.comment, false, &near));
+    (section, answer, comment)
+}
+
+/// The other columns of a header row that belong to its question column, the nearest to its right
+/// first and then those to its left. A sheet may hold several questions and answers side by side,
+/// and an answer never goes to another question's column: `None` when it is unclear whose is whose.
+fn beside(row: &Row, question: u32) -> Option<Vec<u32>> {
+    let (questions, answers, _) = named_columns(row);
+    let questions: Vec<u32> = questions.into_iter().filter(|at| *at != question).collect();
+    let answers: Vec<u32> = answers.into_iter().filter(|at| *at != question).collect();
+    let first_answer = answers.iter().find(|column| **column > question);
+    // The next pair starts at the first question column after this one's answer.
+    let end = first_answer
+        .and_then(|answer| questions.iter().find(|column| *column > answer))
+        .copied()
+        .unwrap_or(u32::MAX);
+    let is_first = !questions.iter().any(|column| *column < question);
+    let answer_before = answers.iter().any(|column| *column < question);
+    if is_first && answer_before && end != u32::MAX {
+        // Answer, question, answer, question: the answers may stand before their questions.
+        return None;
+    }
+    // Left of this question, an answer may be that of a question further left.
+    let has_left = is_first || !answer_before;
+    let right = row.range(question + 1..end).map(|(column, _)| *column);
+    let left = row
+        .range(..question)
+        .rev()
+        .map(|(column, _)| *column)
+        .filter(|column| has_left && !questions.contains(column))
+        .filter(|column| first_answer.is_none() || !answers.contains(column));
+    Some(right.chain(left).collect())
+}
+
+/// The columns of a row that a header would give to questions, answers and comments. "Answer to the
+/// question" is an answer.
+fn named_columns(row: &Row) -> (Vec<u32>, Vec<u32>, Vec<u32>) {
+    let words = &*WORDS;
+    let (mut questions, mut answers, mut comments) = (Vec::new(), Vec::new(), Vec::new());
+    for (column, cell) in row {
+        let name = without_brackets(cell);
+        let is_named = |names: &[String]| header_names(name, names, false);
+        if is_named(&words.answer) {
+            answers.push(*column);
+        } else if is_named(&words.comment) {
+            comments.push(*column);
+        } else if is_named(&words.question) {
+            questions.push(*column);
+        }
+    }
+    (questions, answers, comments)
+}
+
+/// The first of `rows` that is a header again: it repeats the question header of `header`, or
+/// names a question column beside an answer or comment column.
+fn next_header(rows: &[(u32, Row)], header: &Row, question: u32) -> Option<usize> {
+    let title = header.get(&question).map(|cell| fold(cell));
+    rows.iter().position(|(_, row)| {
+        if title.is_some() && row.get(&question).map(|cell| fold(cell)) == title {
+            return true;
+        }
+        let (questions, answers, comments) = named_columns(row);
+        !questions.is_empty() && answers.len() + comments.len() > 0
+    })
 }
 
 /// Which sheets an upload with no chosen sheets reads: those with a question header, or when no
@@ -577,7 +665,9 @@ fn columns(rows: &[(u32, Row)], header_row: Option<u32>) -> Vec<ColumnPreview> {
 }
 
 fn text(value: &str, maximum: usize) -> Result<Option<String>, ParseFailure> {
-    let value = value.trim();
+    // A byte order mark shows as nothing, so alone it is no text.
+    let value =
+        value.trim_matches(|character: char| character.is_whitespace() || character == '\u{feff}');
     if value.is_empty() {
         return Ok(None);
     }
@@ -596,35 +686,81 @@ fn questions(
     let Some(question_column) = layout.question_column else {
         return Ok(Vec::new());
     };
+    let first = layout.header_row.map_or(0, |header| {
+        rows.partition_point(|(number, _)| *number <= header)
+    });
+    let mut header = layout
+        .header_row
+        .and_then(|wanted| rows[..first].iter().find(|(number, _)| *number == wanted))
+        .map(|(_, row)| row)
+        .filter(|row| row.len() > 1);
     let mut found = Vec::new();
     let mut section = None;
-    for (number, row) in rows
-        .iter()
-        .filter(|(number, _)| layout.header_row.is_none_or(|header| *number > header))
-    {
-        if let Some(column) = layout.section_column
-            && let Some(named) = text(row.get(&column).map_or("", String::as_str), TITLE_MAX)?
-        {
-            section = Some(named);
+    let mut columns = layout;
+    let mut from = first;
+    loop {
+        let none = Row::new();
+        let end = next_header(&rows[from..], header.unwrap_or(&none), question_column)
+            .filter(|_| layout.header_row.is_some())
+            .map_or(rows.len(), |next| from + next);
+        for (number, row) in &rows[from..end] {
+            if let Some(column) = columns.section_column
+                && let Some(named) = text(row.get(&column).map_or("", String::as_str), TITLE_MAX)?
+            {
+                section = Some(named);
+            }
+            if let Some(question) = text(
+                row.get(&question_column).map_or("", String::as_str),
+                TEXT_MAX,
+            )? {
+                found.push(ParsedQuestion {
+                    section: section.clone(),
+                    question,
+                    spot: columns.answer_column.map(|answer_column| Spot {
+                        sheet: sheet.to_owned(),
+                        row: *number,
+                        question_column,
+                        answer_column,
+                        comment_column: columns.comment_column,
+                    }),
+                });
+            }
         }
-        if let Some(question) = text(
-            row.get(&question_column).map_or("", String::as_str),
-            TEXT_MAX,
-        )? {
-            found.push(ParsedQuestion {
-                section: section.clone(),
-                question,
-                spot: layout.answer_column.map(|answer_column| Spot {
-                    sheet: sheet.to_owned(),
-                    row: *number,
-                    question_column,
-                    answer_column,
-                    comment_column: layout.comment_column,
-                }),
-            });
+        let Some((_, again)) = rows.get(end) else {
+            return Ok(found);
+        };
+        // A header lower in the sheet names its own columns, unless it repeats the ones in use. A
+        // sheet whose first row was a title keeps the columns the person chose for it.
+        if let Some(before) = header {
+            let same = |column: Option<u32>| {
+                column.is_none_or(|column| {
+                    before.get(&column).map(|cell| fold(cell))
+                        == again.get(&column).map(|cell| fold(cell))
+                })
+            };
+            if !(same(Some(question_column))
+                && same(columns.answer_column)
+                && same(columns.comment_column))
+            {
+                let is_question = again
+                    .get(&question_column)
+                    .is_some_and(|cell| header_names(cell, &WORDS.question, again.len() == 1));
+                let until = next_header(&rows[end + 1..], again, question_column)
+                    .map_or(rows.len(), |next| end + 1 + next);
+                let (named, answer, comment) =
+                    columns_of(again, question_column, &rows[end + 1..until]);
+                columns = Layout {
+                    section_column: named.filter(|_| is_question),
+                    answer_column: answer.filter(|_| is_question),
+                    comment_column: comment.filter(|_| is_question),
+                    ..columns
+                };
+                section = None;
+            }
         }
+        header = Some(again);
+        from = end + 1;
     }
-    Ok(found)
 }
 
 /// The questions of the sheets read, in order; with more than one sheet, a question with no
@@ -661,6 +797,36 @@ mod tests {
         assert_eq!(
             parse(b"PK\x03\x04not a workbook".to_vec()),
             Err(ParseFailure::Unreadable)
+        );
+        // Each question's answer goes beside it, never into another question's column or over the
+        // customer's text below a header that changes the columns.
+        let places = |csv: &str| -> Vec<(u32, u32, Option<u32>)> {
+            parse(csv.as_bytes().to_vec())
+                .unwrap()
+                .into_iter()
+                .map(|found| {
+                    let spot = found.spot;
+                    let (row, question) =
+                        spot.as_ref().map_or((0, 0), |s| (s.row, s.question_column));
+                    (row, question, spot.map(|spot| spot.answer_column))
+                })
+                .collect()
+        };
+        assert_eq!(
+            places("Question,Answer,Follow-up question,Answer\nA?,,Which one is it?,\n"),
+            [(2, 2, Some(3))]
+        );
+        assert_eq!(
+            places("Answer,Question,Answer,Question\n,A?,,Which one is it?\n"),
+            [(0, 0, None)]
+        );
+        assert_eq!(
+            places("Question,Answer\nA?,\nQuestion,Guidance,Answer\nB?,Say how,\n"),
+            [(2, 0, Some(1)), (4, 0, Some(2))]
+        );
+        assert_eq!(
+            places("Question,Response due,Not applicable\nA?,,\n\u{feff},,\n"),
+            [(0, 0, None)]
         );
         let long = format!("Question\n{}\n", "a".repeat(TEXT_MAX + 1));
         assert_eq!(parse(long.into_bytes()), Err(ParseFailure::TextTooLong));
@@ -863,7 +1029,7 @@ mod tests {
             (guided.answer_column, guided.comment_column),
             (Some(3), None)
         );
-        let unclear = "Question,Response,Response date\nBackups?,Select,\n";
+        let unclear = "Question,Response,Your response\nBackups?,Select,\n";
         let unclear = preview(unclear.into()).unwrap()[0].layout;
         assert_eq!(unclear.answer_column, None);
         let choose = |name: &str, layout| SheetChoice {

@@ -226,7 +226,8 @@ export default function UploadQuestionnaireDrawer({
   };
   const columnOptions = (preview: SheetPreview) => preview.columns.map(({ column, header, sample }) => ({
     value: column.toString(),
-    label: header ?? t("questionnaires.column", { letter: columnLetter(column) }),
+    // Two columns may have one name.
+    label: header ? `${header} (${columnLetter(column)})` : t("questionnaires.column", { letter: columnLetter(column) }),
     ...(sample ? { description: sample } : {}),
   }));
   /** Every column up to the first one past the text: an answer column is often empty, and may have no header. */

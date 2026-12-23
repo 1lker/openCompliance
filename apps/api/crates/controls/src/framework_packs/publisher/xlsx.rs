@@ -257,6 +257,16 @@ fn sheet_cells(text: &str, shared: &[String], visitor: bool) -> Option<Cells> {
                     };
                     let text = match kind.as_str() {
                         "s" => shared.get(value.trim().parse::<usize>().ok()?)?,
+                        // As a person sees it.
+                        "b" => {
+                            value = match value.trim() {
+                                "1" | "true" => "TRUE",
+                                "0" | "false" => "FALSE",
+                                _ => &value,
+                            }
+                            .to_owned();
+                            &value
+                        }
                         _ => &value,
                     };
                     // A single large shared string may be referenced by every cell.

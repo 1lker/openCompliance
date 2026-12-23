@@ -282,13 +282,20 @@ export default function QuestionnaireRecord({
     setExporting(format);
     try {
       const signal = withRequestTimeout();
-      const { blob, filename } = await exportQuestionnaire(access, questionnaireId, format, signal);
+      const { blob, filename, sent } = await exportQuestionnaire(access, questionnaireId, format, signal).then(
+        (file) => ({ ...file, sent: format }),
+        // An email can always go with the answers as rows.
+        async (error: unknown) => {
+          if (!reply || format === "csv" || !(error instanceof ApiError) || error.status !== 503) throw error;
+          return { ...await exportQuestionnaire(access, questionnaireId, "csv", signal), sent: "csv" as const };
+        },
+      );
       if (reply && !open && questionnaire.requesterEmail) {
-        const attachments = [{ format, answers: blob }];
+        const attachments: Parameters<typeof replyDraft>[3] = [{ format: sent, answers: blob }];
         // What the customer's file has no cell for goes along as CSV.
-        const partly = format === "file" && written < questions.length;
+        const partly = sent === "file" && written < questions.length;
         if (partly) attachments.push({ format: "csv", answers: (await exportQuestionnaire(access, questionnaireId, "csv", signal)).blob });
-        const message = format === "csv" ? "questionnaires.message" : partly ? "questionnaires.messageBoth" : "questionnaires.messageFile";
+        const message = sent === "csv" ? "questionnaires.message" : partly ? "questionnaires.messageBoth" : "questionnaires.messageFile";
         const draft = await replyDraft(questionnaire.requesterEmail, t("questionnaires.subject"), t(message), attachments);
         saveBlob(draft, t("questionnaires.draftName"));
         toast.done(t("questionnaires.verifyRecipient"));

@@ -37,10 +37,14 @@ pub struct Uploaded {
 }
 
 /// Why no answer could be written into this file, whichever columns are chosen.
-pub(super) fn problem(bytes: &[u8], keeps_files: bool) -> Option<QuestionnaireFileProblem> {
+pub(super) fn problem(
+    bytes: &[u8],
+    visitor: bool,
+    keeps_files: bool,
+) -> Option<QuestionnaireFileProblem> {
     if !workbook::is_archive(bytes) {
         Some(QuestionnaireFileProblem::NotExcel)
-    } else if bytes.len() > MAX_OBJECT_BYTES || !workbook::returnable(bytes) {
+    } else if bytes.len() > MAX_OBJECT_BYTES || !workbook::returnable(bytes, visitor) {
         Some(QuestionnaireFileProblem::Unsafe)
     } else if !keeps_files {
         Some(QuestionnaireFileProblem::NoStorage)
@@ -58,13 +62,16 @@ impl Uploaded {
         questions: Vec<parse::ParsedQuestion>,
     ) -> Self {
         let digest = hex(&Sha256::digest(&bytes));
-        let mut problem = problem(&bytes, true);
+        let mut problem = problem(&bytes, visitor, true);
         let mut asked = if problem.is_none() {
             workbook::locate(bytes.clone(), visitor, &questions)
         } else {
             Vec::new()
         };
-        if problem.is_none() && asked.iter().all(|asked| asked.place.is_none()) {
+        if problem.is_none()
+            && (asked.iter().all(|asked| asked.place.is_none())
+                || !workbook::can_fill(bytes.clone(), &asked))
+        {
             problem = Some(QuestionnaireFileProblem::NoAnswerCells);
         }
         asked.resize_with(questions.len(), workbook::Asked::default);

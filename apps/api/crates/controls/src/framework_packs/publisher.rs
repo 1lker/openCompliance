@@ -1,7 +1,7 @@
 //! Publisher files are parsed at import time. Licensed content stays in the importing workspace.
 //! Ship only readers and synthetic examples because the publishers restrict redistribution.
 
-mod archive;
+pub(crate) mod archive;
 mod bsi_c5;
 mod cis_controls;
 #[cfg(any(test, feature = "test-support"))]

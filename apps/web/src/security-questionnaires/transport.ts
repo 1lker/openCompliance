@@ -45,7 +45,7 @@ function isAbsent(value: unknown): value is null | undefined {
 }
 
 function isQuestionnaire(value: unknown): value is SecurityQuestionnaire {
-  return isRecord(value) && isId(value.id) && isNonBlankString(value.title) && isNonBlankString(value.requester)
+  return isRecord(value) && isId(value.id) && isCustomerText(value.title) && isCustomerText(value.requester)
     && (value.requesterEmail === null || isNonBlankString(value.requesterEmail))
     && (isAbsent(value.dueOn) || isControlDate(value.dueOn))
     && isPerson(value.createdBy) && isTimestamp(value.createdAt) && isOneOf(STATUSES, value.status)
@@ -55,25 +55,30 @@ function isQuestionnaire(value: unknown): value is SecurityQuestionnaire {
     && isNonNegativeSafeInteger(value.suggestedCount)
     && value.approvedCount + value.suggestedCount <= value.questionCount
     && typeof value.overdue === "boolean"
-    && isOptionalText(value.originalName) && isFileProblem(value.originalProblem);
+    && (value.originalName === null || isCustomerText(value.originalName)) && isFileProblem(value.originalProblem);
 }
 
 function isFileProblem(value: unknown): value is FileProblem | null {
   return value === null || isOneOf(FILE_PROBLEMS, value);
 }
 
+/** The customer's own words or names, which may be only a space or a character that shows as nothing. */
+function isCustomerText(value: unknown): value is string {
+  return typeof value === "string" && value !== "";
+}
+
 function isAnswerPlace(value: unknown): value is SecurityQuestion["answerPlace"] {
-  return value === null || (isRecord(value) && value.kind === "cell" && isNonBlankString(value.sheet)
+  return value === null || (isRecord(value) && value.kind === "cell" && isCustomerText(value.sheet)
     && isNonBlankString(value.cell) && isOptionalText(value.commentCell));
 }
 
 function isQuestion(value: unknown): value is SecurityQuestion {
   return isRecord(value) && isPositiveSafeInteger(value.position)
-    && (isAbsent(value.section) || isNonBlankString(value.section)) && isNonBlankString(value.question)
+    && (isAbsent(value.section) || isCustomerText(value.section)) && isCustomerText(value.question)
     && (isAbsent(value.answer) || isNonBlankString(value.answer)) && isOneOf(STATES, value.state)
     && (value.state === "open") === isAbsent(value.answer)
-    && Array.isArray(value.choices) && value.choices.every(isNonBlankString)
-    && (value.choice === null || (isNonBlankString(value.choice) && value.choices.includes(value.choice))) && isAnswerPlace(value.answerPlace)
+    && Array.isArray(value.choices) && value.choices.every(isCustomerText)
+    && (value.choice === null || (isCustomerText(value.choice) && value.choices.includes(value.choice))) && isAnswerPlace(value.answerPlace)
     && (isAbsent(value.source) || isOneOf(SOURCES, value.source))
     && (isAbsent(value.sourceAnswerId) || isId(value.sourceAnswerId))
     && (isAbsent(value.sourcePolicyId) || isId(value.sourcePolicyId))
@@ -110,7 +115,7 @@ function isSheetPreview(value: unknown): value is SheetPreview {
     && (value.answerColumn === null || isColumn(value.answerColumn))
     && (value.commentColumn === null || isColumn(value.commentColumn))
     && Array.isArray(value.columns) && value.columns.every((column) => isRecord(column) && isColumn(column.column)
-      && isOptionalText(column.header) && isOptionalText(column.sample))
+      && (column.header === null || isCustomerText(column.header)) && (column.sample === null || isCustomerText(column.sample)))
     && isNonNegativeSafeInteger(value.questionCount)
     && (value.problem === null || isOneOf(SHEET_PROBLEMS, value.problem))
     && typeof value.readByDefault === "boolean";

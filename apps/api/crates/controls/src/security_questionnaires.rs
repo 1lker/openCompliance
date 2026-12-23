@@ -40,6 +40,7 @@ use crate::{
     valid_id, validation,
 };
 
+mod active;
 pub mod draft;
 mod language;
 pub mod library;
@@ -887,7 +888,7 @@ pub async fn preview(
     // A large workbook takes a while to read: off the async workers, like the other file imports.
     let keeps_files = state.evidence_store.is_some();
     let (sheets, file_problem) = tokio::task::spawn_blocking(move || {
-        let problem = original::problem(&bytes, keeps_files);
+        let problem = original::problem(&bytes, false, keeps_files);
         parse::preview(bytes).map(|sheets| (sheets, problem))
     })
     .await

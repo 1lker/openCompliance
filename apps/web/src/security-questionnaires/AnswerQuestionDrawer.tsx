@@ -31,10 +31,12 @@ import {
 /** The choice an answer opens with, such as "Yes" in "Yes, for every account"; the person sees it before approving. */
 function choiceIn(answer: string, choices: string[]): string | null {
   const text = answer.trim().toLowerCase();
-  return choices.find((choice) => {
+  // "1.5 hours" does not say "1", and "Yes, partially" says more than "Yes".
+  const opening = choices.filter((choice) => {
     const start = choice.toLowerCase();
-    return text === start || (text.startsWith(start) && /^[,.;:!\n。、，]/.test(text.slice(start.length)));
-  }) ?? null;
+    return text === start || (text.startsWith(start) && /^[,.;:!\n。、，](?![0-9])/.test(text.slice(start.length)));
+  });
+  return opening.sort((one, other) => other.length - one.length)[0] ?? null;
 }
 
 /**
@@ -211,7 +213,10 @@ export default function AnswerQuestionDrawer({
             onChange={(id) => {
               const chosen = results.find((entry) => entry.id === id) ?? null;
               setPicked(chosen);
-              if (chosen) setAnswer(chosen.answer);
+              if (chosen) {
+                setAnswer(chosen.answer);
+                setPickedChoice(undefined);
+              }
             }}
           >
             {results.map((entry) => (
@@ -228,6 +233,7 @@ export default function AnswerQuestionDrawer({
             onScopeFailure={() => { onAuthFailure(); onClose(); }}
             onAccept={(text) => {
               setAnswer(text);
+              setPickedChoice(undefined);
               setUsedDraft(true);
               setPicked(null);
               setApproved(false);
