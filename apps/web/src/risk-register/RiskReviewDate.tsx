@@ -34,14 +34,16 @@ export function RiskReviewDate({ risk }: { risk: Risk }) {
   );
 }
 
-/** The next review in a register row: a late one in the red of every late date. */
-export function RiskReviewFact({ risk }: { risk: Risk }) {
+/** The next review in a register row: a late one in the red of every late date. Its column's header already names it. */
+export function RiskReviewFact({ risk, inColumn = false }: { risk: Risk; inColumn?: boolean }) {
   const { t } = useTranslation("policies-risks-checks");
   const dueOn = risk.review?.dueOn;
   if (!dueOn) return <>{t("risks.noReviewDate")}</>;
   const date = <DateText value={dueOn} />;
   const timing = riskReviewTiming(risk);
-  if (timing === "overdue") return <LateFact>{t("risks.reviewOverdue")} {date}</LateFact>;
-  if (timing === "due_today") return <Text type="supporting" color="primary">{t("risks.reviewDue")} {date}</Text>;
+  if (timing === "overdue") return <LateFact>{!inColumn && <>{t("risks.reviewOverdue")} </>}{date}</LateFact>;
+  if (timing === "due_today") {
+    return <Text type="supporting" color="primary">{!inColumn && <>{t("risks.reviewDue")} </>}{date}</Text>;
+  }
   return date;
 }

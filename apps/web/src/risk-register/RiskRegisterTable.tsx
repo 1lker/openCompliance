@@ -158,7 +158,7 @@ export default function RiskRegisterTable({
       { key: "rating", size: "rating", content: facts.rating },
       { key: "treatment", size: "short", content: facts.treatment },
       { key: "owner", size: "person", content: facts.owner },
-      ...(hasReviewDates ? [{ key: "review", size: "due" as const, content: <RiskReviewFact risk={risk} /> }] : []),
+      ...(hasReviewDates ? [{ key: "review", size: "due" as const, content: <RiskReviewFact risk={risk} inColumn /> }] : []),
       // A place for comments only while a row of the list has one, so no register carries an empty column.
       ...(commentCounts && commentCounts.size > 0
         ? [commentColumn(commentCounts.get(risk.id))]

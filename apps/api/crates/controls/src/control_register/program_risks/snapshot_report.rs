@@ -18,7 +18,7 @@ const SCOPE_NOTE: &str = "The risks that were open when this copy was frozen. La
 const RATING_NOTE: &str = "A rating is the higher of likelihood and impact. The figures beside it \
     are likelihood × impact, each from 1 to 5.";
 const NOT_ASSESSED: &str = "Not assessed";
-const NOT_RECORDED: &str = "Not recorded";
+const NO_REVIEW_DATE: &str = "No review date";
 
 /// The report of `snapshot`.
 pub(super) fn document(snapshot: &RiskAssessmentSnapshot) -> Document {
@@ -143,7 +143,7 @@ fn review_overdue(risk: &FrozenRiskEntry, captured_on: NaiveDate) -> bool {
 
 fn review(risk: &FrozenRiskEntry, captured_on: NaiveDate) -> String {
     match risk.next_review_on {
-        None => NOT_RECORDED.to_owned(),
+        None => NO_REVIEW_DATE.to_owned(),
         Some(date) if review_overdue(risk, captured_on) => format!("{} (overdue)", day(date)),
         Some(date) => day(date),
     }
@@ -190,7 +190,11 @@ fn summary(risks: &[FrozenRiskEntry], captured_on: NaiveDate) -> Vec<Block> {
         ),
         field(
             "Unfinished treatment actions",
-            format!("{unfinished}, of which {overdue} overdue"),
+            if overdue == 0 {
+                unfinished.to_string()
+            } else {
+                format!("{unfinished}, of which {overdue} overdue")
+            },
         ),
     ]
 }
