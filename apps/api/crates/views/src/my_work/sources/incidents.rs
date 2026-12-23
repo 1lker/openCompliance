@@ -117,7 +117,7 @@ fn stuck_where(owner_may_act: &str) -> String {
         "SELECT i.id::text AS id, NULL::text AS parent_id, NULL::int AS revision,
                 NULL::text AS check_id, NULL::text AS evidence_revision_digest,
                 i.reference || ' · ' || i.title AS title, NULL::text AS detail,
-                NULL::date AS due_on, (i.reported_at AT TIME ZONE 'UTC')::date AS waiting_since,
+                NULL::date AS due_on, i.reported_at AS waiting_since,
                 i.owner_member_id AS owner_member_id,
                 ({active}) AS owner_active,
                 FALSE AS can_move_due_date, NULL::text AS state_override

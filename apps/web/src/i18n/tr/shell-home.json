@@ -1952,13 +1952,13 @@
     "record": "{{author}} şu kayıt ile ilgili bir yorumda sizden bahsetti: {{title}}."
   },
   "reply": {
-    "control": "{{author}} şu kontrol ile ilgili yorum dizinizde yanıt yazdı: {{title}}.",
-    "evidence_request_for": "{{author}} şu kanıt talebi ile ilgili yorum dizinizde yanıt yazdı: {{title}}.",
-    "policy": "{{author}} şu politika ile ilgili yorum dizinizde yanıt yazdı: {{title}}.",
-    "risk": "{{author}} şu risk ile ilgili yorum dizinizde yanıt yazdı: {{title}}.",
-    "vendor": "{{author}} şu tedarikçi ile ilgili yorum dizinizde yanıt yazdı: {{title}}.",
-    "test": "{{author}} şu test ile ilgili yorum dizinizde yanıt yazdı: {{title}}.",
-    "record": "{{author}} şu kayıt ile ilgili yorum dizinizde yanıt yazdı: {{title}}."
+    "control": "{{author}} şu kontrol ile ilgili yazışmanıza yanıt yazdı: {{title}}.",
+    "evidence_request_for": "{{author}} şu kanıt talebi ile ilgili yazışmanıza yanıt yazdı: {{title}}.",
+    "policy": "{{author}} şu politika ile ilgili yazışmanıza yanıt yazdı: {{title}}.",
+    "risk": "{{author}} şu risk ile ilgili yazışmanıza yanıt yazdı: {{title}}.",
+    "vendor": "{{author}} şu tedarikçi ile ilgili yazışmanıza yanıt yazdı: {{title}}.",
+    "test": "{{author}} şu test ile ilgili yazışmanıza yanıt yazdı: {{title}}.",
+    "record": "{{author}} şu kayıt ile ilgili yazışmanıza yanıt yazdı: {{title}}."
   },
   "destinations": {
     "searchDestinations": "Hedeflerde ara",

@@ -325,6 +325,16 @@ async fn a_new_member_gets_role_defaults_and_digest_choices_wait_for_the_digest(
         .execute(&pool)
         .await
         .unwrap();
+        // A training reaches the inbox of the participant it is assigned to.
+        let training = json!({
+            "workspaceId": workspace, "memberId": "priya", "requestId": "training-1",
+            "title": "Security awareness", "materialKind": "video",
+            "materialUrl": "https://videos.example.com/awareness", "dueDays": 30,
+            "renewalMonths": 12, "audience": { "everyone": true },
+        });
+        let (status, body) =
+            call(&app, "/api/program/trainings", Some(&priya_cookie), Some(training)).await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
         worker::run_once(&state, &config).await.unwrap();
         let findings: Vec<(String, String)> = sqlx::query_as(
             "SELECT recipient_member_id, title FROM in_app_notifications
@@ -338,6 +348,17 @@ async fn a_new_member_gets_role_defaults_and_digest_choices_wait_for_the_digest(
             findings,
             [("tess".into(), "You were assigned Exposed admin panel".into())]
         );
+        let trained: Vec<String> = sqlx::query_scalar(
+            "SELECT recipient_member_id FROM in_app_notifications
+             WHERE workspace_id = $1 AND target_kind = 'training'
+               AND title = 'You were assigned Security awareness'",
+        )
+        .bind(&workspace)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        assert!(trained.contains(&"pat".to_owned()), "{trained:?}");
+        assert!(!trained.contains(&"priya".to_owned()), "{trained:?}");
         let told: Vec<String> = sqlx::query_scalar(
             "SELECT title FROM in_app_notifications
              WHERE workspace_id = $1 AND recipient_member_id = 'priya'

@@ -274,18 +274,22 @@ async fn work_item_open(
     .await
 }
 
-/// A training opens for the members it is assigned to, whatever their role.
+/// A training opens for the members it is assigned to, whatever their role. The person is found
+/// first, so the status is worked out for one person and not for everyone the training has.
 async fn training_assigned(
     connection: &mut PgConnection,
     member: &Member,
     id: &str,
 ) -> Result<bool, sqlx::Error> {
+    let Ok(id) = id.parse::<i64>() else {
+        return Ok(false);
+    };
     sqlx::query_scalar(
         "SELECT EXISTS (
-             SELECT 1 FROM training_person_status status
-             JOIN policy_directory_people person
-               ON (person.workspace_id,person.id)=(status.workspace_id,status.person_id)
-             WHERE status.workspace_id=$1 AND status.training_id::text=$2 AND person.member_id=$3)",
+             SELECT 1 FROM training_person_status
+             WHERE workspace_id=$1 AND training_id=$2
+               AND person_id=(SELECT id FROM policy_directory_people
+                              WHERE workspace_id=$1 AND member_id=$3))",
     )
     .bind(&member.workspace_id)
     .bind(id)

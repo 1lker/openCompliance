@@ -1952,13 +1952,13 @@
     "record": "{{author}} hat Sie in einem Kommentar zum Datensatz {{title}} erwähnt."
   },
   "reply": {
-    "control": "{{author}} hat in Ihrem Kommentarverlauf zur Maßnahme {{title}} geantwortet.",
-    "evidence_request_for": "{{author}} hat in Ihrem Kommentarverlauf zur Nachweisanfrage für {{title}} geantwortet.",
-    "policy": "{{author}} hat in Ihrem Kommentarverlauf zur Richtlinie {{title}} geantwortet.",
-    "risk": "{{author}} hat in Ihrem Kommentarverlauf zum Risiko {{title}} geantwortet.",
-    "vendor": "{{author}} hat in Ihrem Kommentarverlauf zum Anbieter {{title}} geantwortet.",
-    "test": "{{author}} hat in Ihrem Kommentarverlauf zum Test {{title}} geantwortet.",
-    "record": "{{author}} hat in Ihrem Kommentarverlauf zum Datensatz {{title}} geantwortet."
+    "control": "{{author}} hat in Ihrer Diskussion zur Maßnahme {{title}} geantwortet.",
+    "evidence_request_for": "{{author}} hat in Ihrer Diskussion zur Nachweisanfrage für {{title}} geantwortet.",
+    "policy": "{{author}} hat in Ihrer Diskussion zur Richtlinie {{title}} geantwortet.",
+    "risk": "{{author}} hat in Ihrer Diskussion zum Risiko {{title}} geantwortet.",
+    "vendor": "{{author}} hat in Ihrer Diskussion zum Anbieter {{title}} geantwortet.",
+    "test": "{{author}} hat in Ihrer Diskussion zum Test {{title}} geantwortet.",
+    "record": "{{author}} hat in Ihrer Diskussion zum Datensatz {{title}} geantwortet."
   },
   "destinations": {
     "searchDestinations": "Ziele durchsuchen",

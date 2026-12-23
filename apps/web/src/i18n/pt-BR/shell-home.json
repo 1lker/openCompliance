@@ -1995,13 +1995,13 @@
     "record": "{{author}} mencionou você em um comentário sobre o registro {{title}}."
   },
   "reply": {
-    "control": "{{author}} respondeu na sua conversa de comentários sobre o controle {{title}}.",
-    "evidence_request_for": "{{author}} respondeu na sua conversa de comentários sobre a solicitação de evidência de {{title}}.",
-    "policy": "{{author}} respondeu na sua conversa de comentários sobre a política {{title}}.",
-    "risk": "{{author}} respondeu na sua conversa de comentários sobre o risco {{title}}.",
-    "vendor": "{{author}} respondeu na sua conversa de comentários sobre o fornecedor {{title}}.",
-    "test": "{{author}} respondeu na sua conversa de comentários sobre o teste {{title}}.",
-    "record": "{{author}} respondeu na sua conversa de comentários sobre o registro {{title}}."
+    "control": "{{author}} respondeu no seu tópico sobre o controle {{title}}.",
+    "evidence_request_for": "{{author}} respondeu no seu tópico sobre a solicitação de evidência de {{title}}.",
+    "policy": "{{author}} respondeu no seu tópico sobre a política {{title}}.",
+    "risk": "{{author}} respondeu no seu tópico sobre o risco {{title}}.",
+    "vendor": "{{author}} respondeu no seu tópico sobre o fornecedor {{title}}.",
+    "test": "{{author}} respondeu no seu tópico sobre o teste {{title}}.",
+    "record": "{{author}} respondeu no seu tópico sobre o registro {{title}}."
   },
   "destinations": {
     "searchDestinations": "Pesquisar destinos",

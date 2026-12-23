@@ -1952,13 +1952,13 @@
     "record": "{{author}} noemde je in een opmerking bij het record {{title}}."
   },
   "reply": {
-    "control": "{{author}} reageerde in je opmerkingenreeks bij de maatregel {{title}}.",
-    "evidence_request_for": "{{author}} reageerde in je opmerkingenreeks bij het bewijsverzoek voor {{title}}.",
-    "policy": "{{author}} reageerde in je opmerkingenreeks bij het beleidsdocument {{title}}.",
-    "risk": "{{author}} reageerde in je opmerkingenreeks bij het risico {{title}}.",
-    "vendor": "{{author}} reageerde in je opmerkingenreeks bij de leverancier {{title}}.",
-    "test": "{{author}} reageerde in je opmerkingenreeks bij de test {{title}}.",
-    "record": "{{author}} reageerde in je opmerkingenreeks bij het record {{title}}."
+    "control": "{{author}} reageerde in je discussie bij de maatregel {{title}}.",
+    "evidence_request_for": "{{author}} reageerde in je discussie bij het bewijsverzoek voor {{title}}.",
+    "policy": "{{author}} reageerde in je discussie bij het beleidsdocument {{title}}.",
+    "risk": "{{author}} reageerde in je discussie bij het risico {{title}}.",
+    "vendor": "{{author}} reageerde in je discussie bij de leverancier {{title}}.",
+    "test": "{{author}} reageerde in je discussie bij de test {{title}}.",
+    "record": "{{author}} reageerde in je discussie bij het record {{title}}."
   },
   "destinations": {
     "searchDestinations": "Bestemmingen zoeken",
