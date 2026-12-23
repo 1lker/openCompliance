@@ -1187,6 +1187,7 @@ async fn update_published_document_preserves_publisher_and_post_idempotency_acro
             "memberId": "omar",
             "version": 2,
             "access": "on_request",
+            "validUntil": "2099-12-31",
             "expectedUpdatedAt": pub_a["document"]["publishedAt"],
             "confirmNonPublicDisclosure": true
         })),
@@ -1194,6 +1195,7 @@ async fn update_published_document_preserves_publisher_and_post_idempotency_acro
     .await;
     assert_eq!(status, StatusCode::OK, "{bumped_a}");
     assert_eq!(bumped_a["document"]["documentVersion"], 2);
+    assert_eq!(bumped_a["document"]["validUntil"], "2099-12-31");
     assert_eq!(bumped_a["document"]["publishedBy"]["id"], "priya");
     assert_eq!(bumped_a["document"]["updatedBy"]["id"], "omar");
     assert!(bumped_a["document"]["updatedAt"].is_string(), "{bumped_a}");
@@ -1335,7 +1337,7 @@ async fn update_published_document_preserves_publisher_and_post_idempotency_acro
     assert_eq!(doc_a_event["documentVersion"], 2);
     assert_eq!(
         doc_a_event["trustCenterDocumentUpdate"],
-        json!({ "changedFields": ["version", "access"], "previousDocumentVersion": 1 })
+        json!({ "changedFields": ["version", "access", "valid_until"], "previousDocumentVersion": 1 })
     );
     assert_eq!(
         doc_a_event["disclosureAcknowledgement"],

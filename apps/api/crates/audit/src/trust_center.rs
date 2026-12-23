@@ -2052,7 +2052,8 @@ async fn update_pass(
                  updated_by_member_id = $7,
                  published_document_classification = $8,
                  disclosure_confirmed_by_member_id = $9,
-                 access = $10
+                 access = $10,
+                 valid_until = $11
              WHERE workspace_id = $1 AND id = $2 AND withdrawn_at IS NULL",
         )
         .bind(&member.workspace_id)
@@ -2065,6 +2066,7 @@ async fn update_pass(
         .bind(&doc_classification)
         .bind(confirmed_by)
         .bind(next_access.as_str())
+        .bind(next_valid_until)
         .execute(&mut *tx)
         .await
         .map_err(errors::database_input)?;
