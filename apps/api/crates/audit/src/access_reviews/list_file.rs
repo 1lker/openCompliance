@@ -13,7 +13,7 @@ use crate::{
 };
 
 /// What a spreadsheet puts between two columns; which one depends on its language.
-const SEPARATORS: [u8; 3] = [b',', b';', b'\t'];
+const SEPARATORS: [char; 3] = [',', ';', '\t'];
 
 /// Ends the text that is read. A cell that holds it was opened by a quotation mark and never closed, so
 /// it swallowed the rows below it.
@@ -199,7 +199,8 @@ pub fn read(text: &str) -> Result<Vec<PastedAccount>, AccessReviewStartRefused> 
         .trim_start_matches('\u{feff}')
         .replace("\r\n", "\n")
         .replace('\r', "\n");
-    if text.contains('\u{fffd}') {
+    // A text saved as UTF-16 is full of NUL characters.
+    if text.contains(['\u{fffd}', '\0']) {
         return Err(AccessReviewStartRefused::new(Problem::NotUtf8));
     }
     text.push('\n');
@@ -209,14 +210,26 @@ pub fn read(text: &str) -> Result<Vec<PastedAccount>, AccessReviewStartRefused> 
         refused.column = Some(column);
         refused
     };
-    // The separator that splits the first row into the most columns; the first of them when equal.
+    // The separator that splits the first row into the most columns, the first of them when equal. One
+    // that leaves another separator in the account's header did not split the row.
     let mut found: Option<(csv::Reader<&[u8]>, csv::StringRecord)> = None;
+    let mut unclosed = false;
     for separator in SEPARATORS {
         let mut rows = csv::ReaderBuilder::new()
-            .delimiter(separator)
+            .delimiter(separator as u8)
             .flexible(true)
             .from_reader(text.as_bytes());
-        if let Ok(headers) = rows.headers().cloned()
+        let Ok(headers) = rows.headers().cloned() else {
+            continue;
+        };
+        unclosed |= is_unclosed(&headers) && !headers.iter().eq([END]);
+        let names_account = match column(&headers, &ACCOUNT_COLUMNS) {
+            Ok(index) => index
+                .and_then(|index| headers.get(index))
+                .is_some_and(|header| !header.contains(SEPARATORS)),
+            Err(header) => !header.contains(SEPARATORS),
+        };
+        if names_account
             && found
                 .as_ref()
                 .is_none_or(|(_, most)| headers.len() > most.len())
@@ -224,9 +237,17 @@ pub fn read(text: &str) -> Result<Vec<PastedAccount>, AccessReviewStartRefused> 
             found = Some((rows, headers));
         }
     }
+    let unclosed_first_row = || AccessReviewStartRefused::at(Problem::UnclosedQuote, 1);
     let Some((mut rows, headers)) = found else {
-        return Err(AccessReviewStartRefused::new(Problem::NoAccountColumn));
+        return Err(if unclosed {
+            unclosed_first_row()
+        } else {
+            AccessReviewStartRefused::new(Problem::NoAccountColumn)
+        });
     };
+    if is_unclosed(&headers) {
+        return Err(unclosed_first_row());
+    }
     let Some(account_column) = column(&headers, &ACCOUNT_COLUMNS).map_err(repeated)? else {
         return Err(AccessReviewStartRefused::new(Problem::NoAccountColumn));
     };

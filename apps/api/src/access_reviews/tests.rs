@@ -2283,6 +2283,11 @@ async fn failed_sources_never_create_partial_reviews_and_csv_cannot_bypass_self_
             "account,note\r\na,\"x\r\ny\"\r\nb,\"open\r\nc,z\r\n",
             json!({ "problem": "unclosed_quote", "row": 3 }),
         ),
+        // The comma inside a header does not make this semicolon list a comma one.
+        (
+            "Email [Required];Name (last, first)\r\na;Doe, Jane\r\na;Roe, Bo\r\n",
+            json!({ "problem": "repeated_account", "row": 3, "firstRow": 2, "account": "a" }),
+        ),
         (
             "account\r\nJos\u{fffd}\r\n",
             json!({ "problem": "not_utf8" }),
