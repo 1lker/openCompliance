@@ -207,6 +207,8 @@
     "name": "Adınız",
     "required": "Adınızı girin.",
     "email": "İş e-postası",
+    "emailHelp": "Giriş yapmak ve e-posta almak için kullanılır.",
+    "emailRequired": "İş e-postanızı girin.",
     "create": "Yönetici oluştur",
     "commands": "Bağlantıyı bulmak için <logs/>, yeni bir bağlantı oluşturmak için <create/> komutunu çalıştırın.",
     "logs": "docker compose logs app",

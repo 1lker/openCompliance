@@ -249,7 +249,13 @@ pub async fn confirm(
         .await
         .map_err(errors::database_unavailable)?;
     let claim = claim(&mut tx, seal, query).await?;
+    let before = choices::chosen(&mut tx, &claim.workspace, &claim.member)
+        .await
+        .map_err(errors::database_unavailable)?;
     choices::turn_off_email(&mut tx, &claim.workspace, &claim.member, claim.category)
+        .await
+        .map_err(errors::database_unavailable)?;
+    choices::record_change(&mut tx, &claim.workspace, &claim.member, &before)
         .await
         .map_err(errors::database_unavailable)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
