@@ -2333,7 +2333,7 @@
         "asset_many": "{{value}} actifs",
         "asset_other": "{{value}} actifs"
       },
-      "otherWork": "Également sous sa responsabilité : {{list}}. Ces éléments ne sont pas transférés ici. Choisissez un nouveau responsable dans chaque fiche."
+      "otherWork": "Également sous sa responsabilité : {{list}}. Choisissez un nouveau responsable dans chaque fiche."
     },
     "moreActions": "Plus d’actions pour {{name}}",
     "self": "{{name}} (vous)",
