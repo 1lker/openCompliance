@@ -282,7 +282,7 @@ export default function QuestionnaireRecord({
     try {
       const { blob, filename } = await exportQuestionnaire(access, questionnaireId, format, withRequestTimeout());
       if (reply && !open && questionnaire.requesterEmail) {
-        const draft = await replyDraft(questionnaire.requesterEmail, t("questionnaires.subject"), 
+        const draft = await replyDraft(questionnaire.requesterEmail, t("questionnaires.subject"),
           t(format === "file" ? "questionnaires.messageFile" : "questionnaires.message"), blob, format);
         saveBlob(draft, t("questionnaires.draftName"));
         toast.done(t("questionnaires.verifyRecipient"));
