@@ -20,7 +20,8 @@
 //!   workspace does not count is left out. A control without recurring manual evidence has
 //!   current evidence while its own tests pass and none fails, without anyone attaching a
 //!   result. Own tests are read for today only: a past day's readiness reads the attached checks
-//!   alone.
+//!   alone, except on the Trends report, which hands [`figures_on`] each test's result of that
+//!   day so its past figures and today's follow one rule.
 //! - A control has current evidence when the evidence-freshness rule says current or due soon
 //!   and none of its active required evidence documents is missing or stale.
 //! - The policies it needs are the framework's required policies that list it, each judged by
@@ -69,12 +70,12 @@ use crate::{
         ORIGINAL_DEFINITION, TODAY_UTC,
         evidence_items::{
             EvidenceItemDefinition, EvidenceItemState, EvidenceItemStatus,
-            current_control_revision_join_sql, item_state_with_fallback,
-            latest_covering_evidence_on_sql, parse_interval,
+            covering_evidence_recorded_sql, current_control_revision_join_sql,
+            item_state_with_fallback, latest_covering_evidence_on_sql, parse_interval,
         },
         evidence_schedule::{
-            Freshness, FreshnessState, OnDay, control_test_results, freshness_join_on,
-            period_answer_on,
+            Freshness, FreshnessState, OnDay, control_test_results, control_test_rules,
+            freshness_join_on, period_answer_on, recorded_test_results,
         },
         policies::links::{self as policy_links, PolicyStanding},
     },
@@ -604,6 +605,21 @@ fn control_revision_then(before: &str) -> String {
     )
 }
 
+/// The name of the relation [`recorded_tests_cte`] defines.
+const RECORDED_TESTS: &str = "recorded_tests";
+
+/// SQL: a `WITH` item holding the [`RecordedTest`]s of the JSON parameter `parameter`, for
+/// [`OnDay::recorded_tests`].
+fn recorded_tests_cte(parameter: &str) -> String {
+    format!(
+        "{RECORDED_TESTS} AS MATERIALIZED (
+             SELECT * FROM jsonb_to_recordset({parameter}) AS t(
+                 provider text, rule_id text, check_id text, result text,
+                 checked_at timestamptz, latest_at timestamptz)
+         )"
+    )
+}
+
 /// Judges the readiness of pack `pack` (its row ID, at `path`) in the member's workspace, today,
 /// or as of the end of `on` from the records made by then. `window` is the deployment's due-soon
 /// window for evidence documents.
@@ -637,6 +653,7 @@ pub(crate) async fn compute_many(
         targets,
         window,
         on,
+        None,
         ControlReads::Evidence,
     )
     .await
@@ -652,12 +669,15 @@ enum ControlReads {
     Definition,
 }
 
+/// `recorded_tests` are the results every test had at the end of `on`; `None` leaves the controls'
+/// own tests out of a past day.
 async fn judge_packs(
     connection: &mut PgConnection,
     member: &Member,
     targets: &[PackTarget<'_>],
     window: Option<DueSoonWindow>,
     on: Option<NaiveDate>,
+    recorded_tests: Option<&[RecordedTest]>,
     control_reads: ControlReads,
 ) -> Result<HashMap<i64, Judged>, AppError> {
     if targets.is_empty() {
@@ -751,6 +771,7 @@ async fn judge_packs(
             mappings_by_pack,
             retired_by_pack,
             include_excluded_policies: false,
+            recorded_tests,
             control_reads,
         },
     )
@@ -793,6 +814,7 @@ pub(crate) async fn compute_with_preloaded(
             mappings_by_pack,
             retired_by_pack,
             include_excluded_policies,
+            recorded_tests: None,
             control_reads: ControlReads::Evidence,
         },
     )
@@ -812,6 +834,9 @@ struct BatchInput<'a> {
     mappings_by_pack: HashMap<i64, Vec<(i64, i64)>>,
     retired_by_pack: HashMap<i64, HashMap<i64, i64>>,
     include_excluded_policies: bool,
+    /// Each test's result at the end of `on`; `None` leaves the controls' own tests out of a past
+    /// day.
+    recorded_tests: Option<&'a [RecordedTest]>,
     control_reads: ControlReads,
 }
 
@@ -831,6 +856,7 @@ async fn finish_batch(
         mut mappings_by_pack,
         mut retired_by_pack,
         include_excluded_policies,
+        recorded_tests,
         control_reads,
     } = input;
     let workspace = &member.workspace_id;
@@ -847,6 +873,14 @@ async fn finish_batch(
         let on_day = OnDay {
             day: &day,
             recorded_before: Some("$4::timestamptz"),
+            recorded_tests: recorded_tests.map(|_| RECORDED_TESTS),
+        };
+        let own_results = match on_day.recorded_tests {
+            None => format!(
+                "SELECT * FROM ({}) results WHERE $4::timestamptz IS NULL",
+                control_test_results("c.workspace_id", "c.id")
+            ),
+            Some(recorded) => recorded_test_results("c.workspace_id", "c.id", recorded, on_day),
         };
         let (control_freshness, freshness_join, checks) = match control_reads {
             ControlReads::Evidence => (
@@ -886,14 +920,13 @@ async fn finish_batch(
                                                             'selfReported', NULL, 'notReported', FALSE)
                                          ORDER BY own.check_id)
                         FROM ({own_results}) own
-                        WHERE $4::timestamptz IS NULL
-                          AND NOT EXISTS (
+                        WHERE NOT EXISTS (
                               SELECT 1 FROM control_evidence_links linked
                               WHERE (linked.workspace_id, linked.control_id, linked.control_revision, linked.check_id)
                                   = (c.workspace_id, c.id, COALESCE(latest.revision, 1), own.check_id)
+                                AND ($4::timestamptz IS NULL OR linked.linked_at < $4)
                           )
                     ), '[]'::jsonb)",
-            own_results = control_test_results("c.workspace_id", "c.id"),
             self_reported = self_reported_json("link.workspace_id", "link.check_id"),
             not_reported = check_not_reported(
                 "link.workspace_id",
@@ -910,7 +943,8 @@ async fn finish_batch(
             ),
         };
         sqlx::query_as::<_, ControlRow>(sqlx::AssertSqlSafe(format!(
-            "SELECT c.id, COALESCE(latest.definition->>'title', c.title) AS title,
+            "WITH {tests}
+             SELECT c.id, COALESCE(latest.definition->>'title', c.title) AS title,
                     {owner} AS owner,
                     COALESCE(latest.definition->>'applicability', c.applicability::text) = 'excluded' AS excluded,
                     CASE WHEN latest.definition IS NOT NULL THEN latest.definition->>'evidenceInterval'
@@ -923,6 +957,7 @@ async fn finish_batch(
              WHERE c.workspace_id = $1 AND c.id = ANY($2)
                AND ($4::timestamptz IS NULL OR c.created_at < $4)
                AND (c.retired_at IS NULL OR ($4::timestamptz IS NOT NULL AND c.retired_at >= $4))",
+            tests = recorded_tests_cte("$5"),
             revision = control_revision_then("$4::timestamptz"),
             owner = person_json(
                 "c.workspace_id",
@@ -933,6 +968,7 @@ async fn finish_batch(
         .bind(&mapped_all)
         .bind(on)
         .bind(before)
+        .bind(DbJson(recorded_tests.unwrap_or_default()))
         .fetch_all(&mut *connection)
         .await
         .map_err(database_unavailable)?
@@ -1002,14 +1038,24 @@ async fn finish_batch(
     let mut items_by_control: HashMap<i64, Vec<ItemRow>> = HashMap::new();
     if !applicable_all.is_empty() {
         let current_rev = current_control_revision_join_sql("i", Some("$3::timestamptz"));
-        let latest_on = latest_covering_evidence_on_sql(
-            "i",
-            "latest.definition",
-            "current_rev.revision",
-            Some("$3::timestamptz"),
-        );
+        let latest_on = match recorded_tests {
+            None => latest_covering_evidence_on_sql(
+                "i",
+                "latest.definition",
+                "current_rev.revision",
+                Some("$3::timestamptz"),
+            ),
+            Some(_) => covering_evidence_recorded_sql(
+                "i",
+                "latest.definition",
+                "current_rev.revision",
+                "$3::timestamptz",
+                RECORDED_TESTS,
+            ),
+        };
         let items = sqlx::query_as::<_, ItemRow>(sqlx::AssertSqlSafe(format!(
-            "SELECT i.control_id, i.id::text AS id, latest.definition,
+            "WITH {tests}
+             SELECT i.control_id, i.id::text AS id, latest.definition,
                     {latest_on} AS latest_on
              FROM control_evidence_items i
              {current_rev}
@@ -1023,10 +1069,12 @@ async fn finish_batch(
                AND ($3::timestamptz IS NULL OR i.created_at < $3)
                AND latest.status = 'active' AND latest.definition->>'need' = 'required'
              ORDER BY i.control_id, i.id",
+            tests = recorded_tests_cte("$4"),
         )))
         .bind(workspace)
         .bind(&applicable_all)
         .bind(before)
+        .bind(DbJson(recorded_tests.unwrap_or_default()))
         .fetch_all(&mut *connection)
         .await
         .map_err(database_unavailable)?;
@@ -1621,6 +1669,105 @@ fn judge(reads: Reads) -> Judged {
     }
 }
 
+/// The result one test had at the end of a past day: the worst across the latest run on each of
+/// its targets, by the rule of `evidence_schedule::control_test_results`.
+#[derive(Clone, Debug, Serialize)]
+pub struct RecordedTest {
+    pub provider: String,
+    pub rule_id: String,
+    /// The run that decided the result.
+    pub check_id: String,
+    pub result: CheckStatus,
+    pub checked_at: DateTime<Utc>,
+    /// The time of the test's newest run by then.
+    pub latest_at: DateTime<Utc>,
+}
+
+/// A recorded pack whose figure [`figures_on`] judges.
+#[derive(Clone, Debug)]
+pub struct RecordedPack {
+    pub id: i64,
+    pub origin: Origin,
+    pub framework: String,
+    pub edition: String,
+}
+
+/// Each pack's readiness figure at the end of the past day `on`, or now when it is `None`, by the
+/// same rule on every day: the records made by the end of that day, and for the controls' own
+/// tests the results `tests` says they had then.
+pub async fn figures_on(
+    connection: &mut PgConnection,
+    member: &Member,
+    packs: &[RecordedPack],
+    window: Option<DueSoonWindow>,
+    on: Option<NaiveDate>,
+    tests: &[RecordedTest],
+) -> Result<HashMap<i64, ReadinessFigure>, AppError> {
+    let paths: Vec<PackPath> = packs
+        .iter()
+        .map(|pack| PackPath {
+            origin: pack.origin,
+            framework: pack.framework.clone(),
+            edition: pack.edition.clone(),
+        })
+        .collect();
+    let targets: Vec<PackTarget<'_>> = packs
+        .iter()
+        .zip(&paths)
+        .map(|(pack, path)| PackTarget { id: pack.id, path })
+        .collect();
+    let judged = judge_packs(
+        connection,
+        member,
+        &targets,
+        window,
+        on,
+        on.map(|_| tests),
+        ControlReads::Evidence,
+    )
+    .await?;
+    Ok(judged
+        .into_iter()
+        .map(|(id, reading)| (id, reading.report.figure))
+        .collect())
+}
+
+/// The packs among `packs` with a control, mapped to it at the end of `on`, whose own tests then
+/// included one of `rules`.
+pub async fn packs_reading(
+    connection: &mut PgConnection,
+    workspace: &str,
+    packs: &[i64],
+    rules: &[&str],
+    on: NaiveDate,
+) -> Result<HashSet<i64>, AppError> {
+    let before = recorded_before(on).ok_or_else(invalid)?;
+    let own = control_test_rules(
+        "m.workspace_id",
+        "m.control_id",
+        OnDay {
+            recorded_before: Some("$4::timestamptz"),
+            ..OnDay::TODAY
+        },
+    );
+    let read: Vec<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT DISTINCT r.pack_id
+         FROM framework_requirement_mappings m
+         JOIN framework_pack_requirements r ON (r.workspace_id, r.id) = (m.workspace_id, m.requirement_id)
+         WHERE m.workspace_id = $1 AND r.pack_id = ANY($2) AND m.mapped_at < $4
+           AND (m.unmapped_at IS NULL OR m.unmapped_at >= $4)
+           AND EXISTS (SELECT 1 FROM ({own}) own WHERE own.rule_id = ANY($3))"
+    )))
+    .bind(workspace)
+    .bind(packs)
+    .bind(rules)
+    .bind(before)
+    .fetch_all(connection)
+    .await
+    .map_err(database_unavailable)?;
+    Ok(read.into_iter().collect())
+}
+
 /// Computes the canonical readiness report and gap summaries for an active pack in the member's
 /// workspace. Returns `None` when the pack is not recorded or not active.
 pub async fn compute_for_pack(
@@ -1803,6 +1950,7 @@ pub async fn policies_and_documents(
         &target,
         window,
         None,
+        None,
         ControlReads::Definition,
     )
     .await?
@@ -1912,6 +2060,7 @@ async fn evidence_periods(
     let on = OnDay {
         day: "$3::date",
         recorded_before: Some("$5::timestamptz"),
+        recorded_tests: None,
     };
     let answer = period_answer_on("c.workspace_id", "c.id", "listed", on);
     let periods = on.schedule_periods("c.workspace_id", "c.id", "$3::date");

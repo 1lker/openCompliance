@@ -766,6 +766,14 @@ export default function TrustCenterView({
           variant="primary"
           onClick={openPublish}
         />
+      ) : route.section === "overview" && !overview.settings.publicVisible ? (
+        // A new Trust Center starts closed, so opening it is what this page is for.
+        <Button
+          label={tc("ready.publish")}
+          variant="primary"
+          isDisabled={vm.isUpdatingSettings}
+          onClick={() => void changePublication("publicVisible", true)}
+        />
       ) : undefined}
       secondaryActions={overview.settings.publicVisible && (route.section === "overview" || route.section === "branding") ? (
         <Button

@@ -1,0 +1,65 @@
+{
+  "title": "Andamento",
+  "period": "Periodo",
+  "exportPdf": "Esporta PDF",
+  "exportFailed": "Impossibile scaricare il rapporto. Riprova.",
+  "loadFailed": "Impossibile caricare l’andamento",
+  "retry": "Riprova",
+  "loading": "Caricamento dell’andamento",
+  "notCollected": "Non raccolto",
+  "notRecorded": "Non registrato",
+  "changeSince": "Variazione da {{period}}",
+  "resultsDeleted": "Alcuni risultati eliminati",
+  "changeOf": "{{change}} da {{period}}",
+  "chart": "Grafico",
+  "table": "Tabella",
+  "viewOf": "Vista: {{name}}",
+  "showAll": "Mostra tutto ({{value}})",
+  "showFewer": "Mostra meno",
+  "result": {
+    "failed": "Non superata",
+    "insufficientEvidence": "Evidenze insufficienti",
+    "passed": "Superata",
+    "noResult": "Nessun risultato"
+  },
+  "outcome": {
+    "lead_one": "Test non superati al {{date}}: {{failed}} su {{value}}.",
+    "lead_many": "Test non superati al {{date}}: {{failed}} su {{value}}.",
+    "lead_other": "Test non superati al {{date}}: {{failed}} su {{value}}.",
+    "fewer": "Sono {{value}} in meno rispetto al {{date}}.",
+    "more": "Sono {{value}} in più rispetto al {{date}}.",
+    "same": "Sono tanti quanti al {{date}}.",
+    "noResult_one": "{{value}} altro test non aveva risultati.",
+    "noResult_many": "{{value}} altri test non avevano risultati.",
+    "noResult_other": "{{value}} altri test non avevano risultati."
+  },
+  "tests": {
+    "title": "Risultati dei test",
+    "help": "Ogni test conta una volta in ogni intervallo mostrato, in base al peggiore dei suoi ultimi risultati alla fine dell’intervallo. Un risultato non superato o insufficiente conta finché un’esecuzione successiva non lo sostituisce. Un esito positivo non conta più quando la sua fonte viene scollegata o disattivata, o se ha più di 8 giorni, o più dell’intervallo di segnalazione di un test personalizzato. Il test allora non ha risultati. Un intervallo in cui nessun test è stato eseguito è vuoto. Se risultati che contavano sono stati eliminati secondo le regole di conservazione, l’intervallo lo indica.",
+    "recordedSince": "Primo risultato registrato: {{date}}",
+    "none": "Nessun test eseguito in questo periodo",
+    "noneHint": "I risultati compaiono qui quando un connettore o un test personalizzato li ha registrati.",
+    "openTests": "Apri i test"
+  },
+  "requirements": {
+    "title": "Requisiti soddisfatti",
+    "of": "Requisiti soddisfatti: {{name}}",
+    "unit": "su {{total}} soddisfatti",
+    "metOf": "{{met}} su {{total}}",
+    "help": "Requisiti soddisfatti alla fine di ogni intervallo mostrato, in base alle evidenze e alle revisioni registrate fino ad allora. La linea superiore indica tutti i requisiti applicabili. Limiti del passato: un intervallo risulta non registrato quando un risultato che contava è stato eliminato dalle regole di conservazione. I documenti di evidenza e i risultati allegati eliminati non contano in nessun intervallo, quindi i valori passati possono essere più bassi di allora. Se una vecchia disconnessione non è registrata, i suoi giorni contano come se il connettore fosse rimasto collegato. Contano solo i test seguiti oggi.",
+    "none": "Nessun framework attivo",
+    "noneHint": "Attiva un framework per seguire i requisiti che soddisfa.",
+    "openFrameworks": "Apri i framework"
+  },
+  "breakdown": {
+    "label": "Raggruppa i risultati per",
+    "byConnector": "Risultati dei test per connettore",
+    "byFramework": "Risultati dei test per framework",
+    "connector": "Connettore",
+    "framework": "Framework",
+    "custom": "Test personalizzati",
+    "change": "Variazione",
+    "help": "Test non superati alla fine dell’ultimo intervallo con risultati e variazione rispetto al primo. Un test può supportare più framework.",
+    "noneFramework": "Nessun test eseguito in questo periodo supporta un framework attivo."
+  }
+}

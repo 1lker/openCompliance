@@ -984,6 +984,14 @@ async fn the_upgrade_keeps_every_operator_able_to_call_every_route_with_their_se
     .await
     .unwrap();
     assert_eq!(presets, UNCHANGED_INTERNAL_MEMBER);
+    // A workspace in use keeps its Trust Center page open, and the unused one that a migration
+    // creates on every new installation starts closed.
+    let open_pages: Vec<String> =
+        sqlx::query_scalar("SELECT id FROM workspaces WHERE trust_center_open_by_default")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(open_pages, std::slice::from_ref(&workspace));
 
     let mut access_policy = AccessPolicy::new(ORIGIN, false, false).unwrap();
     access_policy.approval_example = true;

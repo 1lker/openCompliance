@@ -1,4 +1,3 @@
-import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
 import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { useTranslation } from "react-i18next";
@@ -32,7 +31,7 @@ import {
   EmergencyChangesSection,
   PageNotice,
   RepositoriesSection,
-  TestsTable,
+  azureDevOpsRows,
 } from "./AzureDevOpsSections";
 import {
   AUTH_KIND_LABELS,
@@ -57,6 +56,7 @@ import type {
 } from "./transport";
 import { useAzureDevOpsConnection } from "./useAzureDevOpsConnection";
 import { stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
+import { ConnectorTestGroups } from "../connectors/ConnectorResults";
 
 type LoadState =
   | { kind: "unauthorized" }
@@ -390,11 +390,7 @@ export default function AzureDevOpsConnection({ access }: {
         facts={unconnectedFacts}
         overlays={<>{connectOverlay}{removal.dialog}</>}
       >
-        <ConnectorTestsRegion
-          description={t("providers.azureDevops.connectAnAzureDevOpsOrganisationToRunThese")}
-        >
-          <TestsTable rows={testRows} running={false} />
-        </ConnectorTestsRegion>
+        <ConnectorTestGroups rows={azureDevOpsRows(testRows)} />
 
         <AccessSection scopes={view.scopes} auditingConfirmedOff={false} />
       </ConnectorScreen>
@@ -416,12 +412,9 @@ export default function AzureDevOpsConnection({ access }: {
 
   const headerActions: ConnectorActions = {
     label: t("providers.azureDevops.azureDevOpsConnectionActions"),
-    primary: {
-      label: runLabel,
-      loading: runNowMutation.isPending || running,
-      disabled: runNowMutation.isPending || running || disconnected,
-      start: handleRunNow,
-    },
+    primary: disconnected
+      ? { label: t("providers.common.reconnect"), disabled: connectMutation.isPending, start: openConnect }
+      : { label: runLabel, loading: runNowMutation.isPending || running, disabled: runNowMutation.isPending || running, start: handleRunNow },
     schedule: {
       enabled: scheduleOn,
       editDisabled: scheduleMutation.isPending || disconnected,
@@ -437,9 +430,7 @@ export default function AzureDevOpsConnection({ access }: {
       ] : []),
       ...credentials.items,
       { type: "divider" as const },
-      ...(disconnected
-        ? [{ label: t("providers.common.reconnect"), onClick: openConnect }]
-        : [{
+      ...(disconnected ? [] : [{
           label: t("providers.common.disconnect"),
           variant: "destructive" as const,
           isDisabled: disconnectMutation.isPending,
@@ -463,8 +454,6 @@ export default function AzureDevOpsConnection({ access }: {
           ? { loadedAt: new Date(connectionQuery.dataUpdatedAt).toISOString(), retry: refreshConnection }
           : null
       }
-      canReconnect={!connectMutation.isPending}
-      onReconnect={openConnect}
     />
   );
 
@@ -603,23 +592,8 @@ export default function AzureDevOpsConnection({ access }: {
       notice={notice}
       facts={facts}
       overlays={overlays}
+      results={{ rows: azureDevOpsRows(testRows), connection: { disconnected, running, nextRunAt: details.nextRunAt, latestRun: view.latestRun } }}
     >
-      <ConnectorTestsRegion
-        isDescriptionShown
-        running={running}
-        description={
-          view.latestRun === null
-            ? running
-              ? t("providers.common.theFirstRunIsInProgressResultsAppear")
-              : scheduleOn
-                ? t("providers.azureDevops.noResultYetTheFirstScheduledRunRecords")
-                : t("providers.azureDevops.noResultYetRunNowOrEnableThe")
-            : t("providers.azureDevops.latestResultsForTheOrganisationAndSelectedRepositories")
-        }
-      >
-        <TestsTable rows={testRows} running={running} />
-      </ConnectorTestsRegion>
-
       <RepositoriesSection
         repositories={view.repositories}
         notCovered={view.notCovered}

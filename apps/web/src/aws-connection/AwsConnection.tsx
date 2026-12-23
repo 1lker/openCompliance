@@ -1,6 +1,7 @@
 import { ConnectorHelpRegion } from "../ui/layout/ConnectorHelp";
-import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
-import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
+import { ConnectorOutcome, ConnectorTestGroups } from "../connectors/ConnectorResults";
+import { providerDisplay } from "../connectors/providerDisplay";
+import { OutcomeBody } from "../ui/layout/OutcomePanel";
 import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
@@ -43,7 +44,7 @@ import { ISM_1660_POLICY_NAME, ISM_1660_RULE_ID, ISM_1660_SCOPED_POLICY } from "
 import { awsConnectionKeys, awsRunRefetchInterval } from "./queries";
 import AccountsRegion from "./AccountsRegion";
 import AddAccountDrawer from "./AddAccountDrawer";
-import { accountName, nameList, testRow, unreadReason, unreadRegions } from "./accounts";
+import { accountName, testRow, unreadReason, unreadRegions } from "./accounts";
 import {
   loadAwsConnection,
   removeAwsAccount,
@@ -97,23 +98,15 @@ function verifyFailure(error: unknown, added: AwsAccount | null): VerifyFailure 
   }
 }
 
-function regionList(regions: readonly string[]): string {
-  return regions.length === 0 ? connectorText("providers.aws.everyRegionEnabledForTheAccount") : regions.join(", ");
-}
-
 /** The one notice the page shows (DESIGN.md pattern 18), most pressing first. */
 function pageNotice({
   refreshFailure,
-  disconnected,
   verifyFailed,
   verification,
-  accounts,
 }: {
   refreshFailure: { loadedAt: string; retry: () => void } | null;
-  disconnected: boolean;
   verifyFailed: VerifyFailure | null;
   verification: AwsVerification | null;
-  accounts: readonly AwsAccount[];
 }): ReactNode {
   if (refreshFailure) {
     return (
@@ -122,20 +115,6 @@ function pageNotice({
         title={connectorText("providers.aws.awsDataCouldNotBeRefreshed")}
         loadedAt={refreshFailure.loadedAt}
         onRetry={refreshFailure.retry}
-      />
-    );
-  }
-  if (disconnected) {
-    return (
-      <Banner
-        status="warning"
-        role="status"
-        title={connectorText("providers.aws.awsIsDisconnected")}
-        description={(
-          <>
-            <Trans ns="evidence-connectors" i18nKey="providers.aws.awsReconnect" components={{ part0: <TextLink href={views.connectors.href}>{views.connectors.label}</TextLink> }} />
-          </>
-        )}
       />
     );
   }
@@ -149,28 +128,6 @@ function pageNotice({
         role="status"
         title={connectorText("providers.aws.missingPermissions", { count: verification.missing.length, amount: connectorCount(verification.missing.length) })}
         description={connectorText("providers.aws.theTestsThatNeedRecordInsufficientEvidenceUntil", { v0: verification.missing.join(", ") })}
-      />
-    );
-  }
-  const unread = accounts.length > 1 ? accounts.filter((account) => unreadReason(account) !== null) : [];
-  if (unread.length > 0) {
-    return (
-      <Banner
-        status="warning"
-        role="status"
-        title={connectorText("providers.aws.accounts.unread", { count: unread.length, amount: connectorCount(unread.length) })}
-        description={connectorText("providers.aws.accounts.unreadHint", { names: nameList(unread.map(accountName)) })}
-      />
-    );
-  }
-  const regions = unreadRegions(accounts);
-  if (regions) {
-    return (
-      <Banner
-        status="warning"
-        role="status"
-        title={connectorText("providers.aws.notEveryRegionCouldBeReadInThe")}
-        description={connectorText("providers.aws.notReadInTheLastRunResultsThat", { v0: regions })}
       />
     );
   }
@@ -474,6 +431,10 @@ export default function AwsConnection({ access }: {
   const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
   const runLabel = latestRun ? t("providers.common.runAgain") : t("providers.common.runNow");
 
+  const addAccount = () => {
+    toast.clearFailures();
+    setAddingAccount(true);
+  };
   const headerActions: ConnectorActions = {
     label: t("providers.aws.awsConnectionActions"),
     primary: {
@@ -489,6 +450,7 @@ export default function AwsConnection({ access }: {
       edit: openSchedule,
       disable: () => saveSchedule(intervalHours, false, false),
     },
+    beforeSchedule: disconnected ? [] : [{ label: t("providers.aws.accounts.add"), onClick: addAccount }, { type: "divider" }],
     items: credentials.items,
     lifecycle: {
       disconnected,
@@ -524,8 +486,6 @@ export default function AwsConnection({ access }: {
           ? <DateText value={schedule.nextRunAt} withTime />
           : t("providers.common.notScheduled"),
     },
-    // Each account has its own Regions, which its row names.
-    ...(several ? [] : [{ label: t("providers.aws.regions"), value: regionList(connection.regions) }]),
   ];
 
   const accessFacts: FactItem[] = [
@@ -548,12 +508,13 @@ export default function AwsConnection({ access }: {
       : []),
   ];
 
+  const unread = accounts.filter((account) => unreadReason(account) !== null);
+  const lastRunFailed = accounts.length > 0 && unread.length === accounts.length;
+  const testRows = connection.tests.map((test) => testRow(test, connection));
   const notice = pageNotice({
     refreshFailure: query.isRefetchError ? { loadedAt: new Date(query.dataUpdatedAt).toISOString(), retry: refresh } : null,
-    disconnected,
-    verifyFailed,
-    verification,
-    accounts,
+    verifyFailed: disconnected ? null : verifyFailed,
+    verification: disconnected ? null : verification,
   });
 
   const overlays = (
@@ -612,6 +573,23 @@ export default function AwsConnection({ access }: {
     </>
   );
 
+  // An account no run could read in full comes before the tests it holds back; accounts in order follow them.
+  const isEveryAccountRead = accounts.every((account) => account.latestRun?.complete);
+  const accountsRegion = (
+    <AccountsRegion
+      accounts={accounts}
+      disconnected={disconnected}
+      busy={verifying || removingAccount}
+      onAdd={addAccount}
+      onVerify={(account) => verify(account.addedAt ? account : null)}
+      onRemove={(account) => {
+        toast.clearFailures();
+        setRemoveError("");
+        setRemoving(account);
+      }}
+    />
+  );
+
   return (
     <ConnectorScreen
       provider="aws"
@@ -619,37 +597,32 @@ export default function AwsConnection({ access }: {
       actions={headerActions}
       notice={notice}
       facts={<Facts placement="page" items={connectionFacts} />}
+      plainFacts
       overlays={overlays}
     >
-      <AccountsRegion
-        accounts={accounts}
-        disconnected={disconnected}
-        busy={verifying || removingAccount}
-        onAdd={() => {
-          toast.clearFailures();
-          setAddingAccount(true);
-        }}
-        onVerify={(account) => verify(account.addedAt ? account : null)}
-        onRemove={(account) => {
-          toast.clearFailures();
-          setRemoveError("");
-          setRemoving(account);
+      <ConnectorOutcome
+        rows={testRows}
+        reads={{
+          name: providerDisplay.aws.label,
+          disconnected,
+          running,
+          lastRunFailed,
+          failureReason: unread[0] && (unread[0].latestRun?.failure === "assume_role_failed" ? t("providers.aws.accounts.roleRefused") : unreadReason(unread[0])),
+          gap: unread.length > 0
+            ? t("providers.aws.accounts.gap", { count: unread.length, amount: connectorCount(unread.length), total: connectorCount(accounts.length) })
+            : unreadRegions(accounts) ? t("providers.aws.accounts.gapRegions") : null,
+          nextRunAt: schedule?.enabled ? schedule.nextRunAt ?? null : null,
         }}
       />
+      <OutcomeBody>
+      {!isEveryAccountRead || latestRun === null ? accountsRegion : null}
 
-      <ConnectorTestsRegion
-        isDescriptionShown
-        running={running}
-        description={running ? t("providers.aws.aRunIsInProgressResultsUpdateHere") : undefined}
-      >
-        <ConnectorTestsTable
-          label={t("providers.aws.awsTests")}
-          checkAction="always"
-          showCheckExplanation
-          running={false}
-          rows={connection.tests.map((test) => testRow(test, connection))}
-        />
-      </ConnectorTestsRegion>
+      <ConnectorTestGroups
+        rows={testRows}
+        // When no account could be read, the opening sentence says why once for every test.
+        reasonOf={lastRunFailed ? () => null : undefined}
+      />
+      {isEveryAccountRead && latestRun !== null ? accountsRegion : null}
 
       <Region
         title={t("providers.common.access")}
@@ -705,6 +678,7 @@ export default function AwsConnection({ access }: {
       <IdentityCenterScopeRegion />
 
       <OptionalAppControlPolicyRegion roleName={connection.roleName} />
+      </OutcomeBody>
     </ConnectorScreen>
   );
 }

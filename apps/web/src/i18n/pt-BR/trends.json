@@ -1,0 +1,65 @@
+{
+  "title": "Tendências",
+  "period": "Período",
+  "exportPdf": "Exportar PDF",
+  "exportFailed": "Não foi possível baixar o relatório. Tente novamente.",
+  "loadFailed": "Não foi possível carregar as tendências",
+  "retry": "Tentar novamente",
+  "loading": "Carregando tendências",
+  "notCollected": "Não coletado",
+  "notRecorded": "Não registrado",
+  "changeSince": "Variação desde {{period}}",
+  "resultsDeleted": "Alguns resultados excluídos",
+  "changeOf": "{{change}} desde {{period}}",
+  "chart": "Gráfico",
+  "table": "Tabela",
+  "viewOf": "Visualização: {{name}}",
+  "showAll": "Mostrar tudo ({{value}})",
+  "showFewer": "Mostrar menos",
+  "result": {
+    "failed": "Falhou",
+    "insufficientEvidence": "Evidência insuficiente",
+    "passed": "Passou",
+    "noResult": "Sem resultado"
+  },
+  "outcome": {
+    "lead_one": "Testes com falha em {{date}}: {{failed}} de {{value}}.",
+    "lead_many": "Testes com falha em {{date}}: {{failed}} de {{value}}.",
+    "lead_other": "Testes com falha em {{date}}: {{failed}} de {{value}}.",
+    "fewer": "São {{value}} a menos do que em {{date}}.",
+    "more": "São {{value}} a mais do que em {{date}}.",
+    "same": "São tantos quanto em {{date}}.",
+    "noResult_one": "Outro teste não teve resultado.",
+    "noResult_many": "Outros {{value}} testes não tiveram resultado.",
+    "noResult_other": "Outros {{value}} testes não tiveram resultado."
+  },
+  "tests": {
+    "title": "Resultados dos testes",
+    "help": "Cada teste conta uma vez em cada intervalo exibido, pelo pior dos seus últimos resultados no fim dele. Um resultado com falha ou insuficiente conta até que uma execução posterior o substitua. Uma aprovação deixa de contar quando a fonte é desconectada ou desativada, ou se tiver mais de 8 dias, ou mais do que o intervalo de envio de um teste personalizado. O teste fica então sem resultado. Um intervalo em que nenhum teste foi executado fica vazio. Se resultados que contavam foram excluídos pelas suas regras de retenção, o intervalo informa isso.",
+    "recordedSince": "Primeiro resultado registrado: {{date}}",
+    "none": "Nenhum teste foi executado neste período",
+    "noneHint": "Os resultados aparecem aqui quando um conector ou um teste personalizado os registra.",
+    "openTests": "Abrir testes"
+  },
+  "requirements": {
+    "title": "Requisitos atendidos",
+    "of": "Requisitos atendidos: {{name}}",
+    "unit": "de {{total}} atendidos",
+    "metOf": "{{met}} de {{total}}",
+    "help": "Requisitos atendidos no fim de cada intervalo exibido, conforme as evidências e revisões registradas até então. A linha superior representa todos os requisitos aplicáveis. Limites do passado: um intervalo aparece como não registrado quando um resultado que ele contava foi excluído pelas suas regras de retenção. Documentos de evidência e resultados anexados que foram excluídos não contam em nenhum intervalo, por isso números antigos podem ser menores do que eram. Se uma desconexão antiga não foi registrada, os dias dela contam como se o conector tivesse permanecido conectado. Só contam os testes que você acompanha hoje.",
+    "none": "Nenhum referencial ativo",
+    "noneHint": "Ative um referencial para acompanhar os requisitos que ele atende.",
+    "openFrameworks": "Abrir referenciais"
+  },
+  "breakdown": {
+    "label": "Agrupar resultados por",
+    "byConnector": "Resultados dos testes por conector",
+    "byFramework": "Resultados dos testes por referencial",
+    "connector": "Conector",
+    "framework": "Referencial",
+    "custom": "Testes personalizados",
+    "change": "Variação",
+    "help": "Testes com falha no fim do último intervalo com resultados e a mudança desde o primeiro. Um teste pode apoiar vários referenciais.",
+    "noneFramework": "Nenhum teste executado neste período apoia um referencial ativo."
+  }
+}
