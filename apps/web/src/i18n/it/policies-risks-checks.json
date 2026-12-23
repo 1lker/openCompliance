@@ -523,8 +523,11 @@
       "codeHosts": "Hosting del codice",
       "hrSystems": "Sistemi HR",
       "deviceManagement": "Gestione dei dispositivi",
-      "destination": "I nomi tra parentesi quadre indicano quali segnaposto sono stati compilati. Gli altri dati del profilo aziendale compaiono in «Document Control». Modificare o rimuovere i valori nel testo della bozza."
+      "destination": "I nomi tra parentesi quadre indicano quali segnaposto sono stati compilati. Gli altri dati del profilo aziendale compaiono nelle informazioni sul documento, all’inizio del testo della politica. Modificare o rimuovere i valori nel testo della bozza."
     },
+    "templateLanguage": "Lingua della politica",
+    "templateLanguageLocked": "Il testo della bozza è stato modificato, quindi la lingua non può più cambiare. Annullare le modifiche o ricominciare per scegliere un’altra lingua.",
+    "templateLanguageSaved": "La bozza è già salvata, quindi la lingua non può più cambiare.",
     "chooseATemplate": "Scegli un modello",
     "templateLoadFailed": "Impossibile caricare i modelli",
     "loadingTemplates": "Caricamento modelli",

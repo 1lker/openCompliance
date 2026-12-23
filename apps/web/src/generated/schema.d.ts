@@ -38840,6 +38840,8 @@ export interface components {
          */
         PolicyDistributionTrigger: "initial" | "material_revision" | "renewal" | "reissue";
         PolicyDraftRequest: {
+            /** @description The language of the template text to adapt; English when left out. */
+            language?: string | null;
             templateId: string;
         };
         PolicyFeedbackTarget: {
@@ -39174,6 +39176,11 @@ export interface components {
             starterControls: string[];
             title: string;
             /**
+             * @description The same template in other languages. The catalog file itself holds none: they come from
+             *     the language files.
+             */
+            translations: components["schemas"]["TemplateTranslation"][];
+            /**
              * Format: int32
              * @description Raised by a release that changes the template's text. A policy started from a template keeps
              *     the version it came from; a newer one is offered as a comparison, never applied.
@@ -39204,13 +39211,18 @@ export interface components {
         /** @description The starter template a policy was started from, and the version this release ships of it. */
         PolicyTemplateOrigin: {
             id: string;
+            /** @description The language of the template text the policy was started from. */
+            language: string;
             /**
              * Format: int32
-             * @description The version this release ships; null when this release no longer ships the template. Higher
-             *     than `version` when a newer template text is available to compare.
+             * @description The version this release ships; null when `title` is. Higher than `version` when a newer
+             *     template text is available to compare.
              */
             latestVersion: number | null;
-            /** @description The template's title in this release; null when this release no longer ships the template. */
+            /**
+             * @description The template's title in that language in this release; null when this release no longer
+             *     ships the template in that language.
+             */
             title: string | null;
             /**
              * Format: int32
@@ -47303,8 +47315,26 @@ export interface components {
         /** @description The starter template a new policy draft is started from. */
         TemplateStart: {
             id: string;
+            /** @description The language of the template text the draft was started from; English when left out. */
+            language?: string;
             /** Format: int32 */
             version: number;
+        };
+        /**
+         * @description One template's texts in another language. Its controls, frameworks and sources are the
+         *     template's own.
+         */
+        TemplateTranslation: {
+            content: string;
+            guidance: string[];
+            /** @description Language code of these texts, such as `tr`. */
+            language: string;
+            ownerRole: string;
+            /** @description The template's placeholders in this language, in the template's own order. */
+            placeholders: string[];
+            purpose: string;
+            scope: string;
+            title: string;
         };
         /**
          * @description Scan coverage status established for one in-scope asset.

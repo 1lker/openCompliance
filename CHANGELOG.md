@@ -7,6 +7,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- All 32 starter policy templates are also in Turkish. The template drawer has a **Policy language** field that opens on
+  the language you read the app in when the templates have it.
+- Eight English templates have a new version with legal corrections: the three KVKK templates and those for incident
+  response, personal data breaches, acceptable use, data protection and privacy notices. A policy started from an
+  earlier version shows the changes to compare; nothing changes in the policy itself.
 - When a member account of an AWS Organization lists no IAM Identity Center instance in any Region, the three Identity
   Center tests can now read "Not applicable" for it instead of insufficient evidence. That needs another connected
   account of the same organization that read the organization's instance in full in the same run. It follows AWS's

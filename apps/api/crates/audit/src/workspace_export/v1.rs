@@ -1989,7 +1989,7 @@ pub(super) const TABLES: &[Table] = &[
     table!(program_policies, Export(Workspace),
         Export(Portable) => [workspace_id, id, created_at, created_by_member_id, request_id,
             owner_member_id, review_interval_months, retired_at, retired_by_member_id,
-            retirement_request_id, template_id, template_version],
+            retirement_request_id, template_id, template_version, template_language],
     ),
     table!(program_policy_control_links, Export(Workspace),
         Export(Portable) => [workspace_id, id, policy_id, control_id, policy_revision,

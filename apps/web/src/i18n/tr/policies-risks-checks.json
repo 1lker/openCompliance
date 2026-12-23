@@ -523,8 +523,11 @@
       "codeHosts": "Kod barındırma",
       "hrSystems": "İK sistemleri",
       "deviceManagement": "Cihaz yönetimi",
-      "destination": "Köşeli parantez içindeki adlar, doldurulan yer tutucuları gösterir. Şirket profilindeki diğer bilgiler Document Control bölümüne eklenir. Taslak metninde bu bilgileri değiştirebilir veya silebilirsiniz."
+      "destination": "Köşeli parantez içindeki adlar, doldurulan yer tutucuları gösterir. Şirket profilindeki diğer bilgiler politika metninin başındaki belge bilgilerine eklenir. Taslak metninde bu bilgileri değiştirebilir veya silebilirsiniz."
     },
+    "templateLanguage": "Politika dili",
+    "templateLanguageLocked": "Taslak metnini düzenlediğiniz için dili artık değiştirilemez. Başka bir dil seçmek için düzenlemelerinizi geri alın veya baştan başlayın.",
+    "templateLanguageSaved": "Taslak zaten kaydedildiği için dili artık değiştirilemez.",
     "chooseATemplate": "Şablon seçin",
     "templateLoadFailed": "Şablonlar yüklenemedi",
     "loadingTemplates": "Şablonlar yükleniyor",
