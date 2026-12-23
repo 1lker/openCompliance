@@ -206,6 +206,10 @@ pub struct AccessReviewAccount {
     pub removal_recorded_at: Option<DateTime<Utc>>,
     /// The viewer's own account, which they may not decide.
     pub own: bool,
+    /// Whether somebody other than who decided it has to decide it again before anybody may sign
+    /// the open review off: they could be the signer, and nobody else looked at it.
+    #[sqlx(default)]
+    pub decide_again: bool,
     /// A service account of the workspace, as it stood when a workspace members review started.
     /// Null for a member or an account of another system.
     #[sqlx(json(nullable))]
@@ -311,9 +315,9 @@ pub struct AccessReviewDetail {
     pub signs_as_participant: bool,
     /// Whether the open review has nobody in the workspace who may sign it off.
     pub lacks_signer: bool,
-    /// Whether it lacks a signer only because one program manager decided every account: it is
-    /// enough that somebody else decides one of them.
-    pub has_sole_decider: bool,
+    /// Whether it lacks a signer only until somebody else decides the accounts with `decideAgain`
+    /// again.
+    pub needs_other_decision: bool,
     /// Whether everybody who may sign the open review off took part in it, so that the signed-off
     /// review will say so. The same for every viewer.
     pub participant_signs: bool,
@@ -816,6 +820,18 @@ async fn read_detail(
     } else {
         work::SignersLeft::default()
     };
+    let decide_again = if signers.nobody {
+        work::read_decide_again(&mut *connection, &member.workspace_id, id)
+            .await
+            .map_err(errors::database_unavailable)?
+    } else {
+        Vec::new()
+    };
+    for account in &mut accounts {
+        account.decide_again = decide_again
+            .iter()
+            .any(|again| again.to_string() == account.id);
+    }
     let mut former_managers =
         if all_accounts && (signers.participants_only || review.signer_took_part) {
             work::read_former_managers(&mut *connection, &member.workspace_id, id)
@@ -845,7 +861,7 @@ async fn read_detail(
         can_sign_off: signing.allowed,
         signs_as_participant: signing.allowed && !signing.independent,
         lacks_signer: signers.nobody,
-        has_sole_decider: signers.sole_decider,
+        needs_other_decision: !decide_again.is_empty(),
         participant_signs: signers.participants_only,
         former_managers,
         evidence: added,

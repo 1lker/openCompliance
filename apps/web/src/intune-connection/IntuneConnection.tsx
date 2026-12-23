@@ -351,7 +351,9 @@ export default function IntuneConnection({ access }: {
       notice={<IntuneNotice connection={connection} dataFailure={dataFailure} />}
       facts={facts}
       overlays={overlays}
-      results={{ rows: testRows.map((row) => ({ ...row, facts: [row.scopeSummary, row.scopeDetail] })), connection }}
+      results={{ rows: testRows.map((row) => ({
+        ...row, targetId: connection.tenantId ?? undefined, facts: [row.scopeSummary, row.scopeDetail],
+      })), connection }}
     >
       <IntuneDevicesRegion
         parameters={connection.parameters}

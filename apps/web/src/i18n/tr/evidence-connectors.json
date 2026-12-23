@@ -670,6 +670,14 @@
         "margin": "Üst ya da alt bilgi"
       },
       "source": "{{place}}: “{{quote}}”"
+    },
+    "say": {
+      "failedOn": "Bu doğrulama {{date}} tarihinde başarısız oldu.",
+      "undecidedOn": "{{date}} tarihinde bu doğrulamanın sonucuna varmak için yeterli kanıt yoktu.",
+      "passedOn": "Bu doğrulama {{date}} tarihinde geçti.",
+      "notApplicableOn": "Bu doğrulama {{date}} tarihinde uygulanabilir değildi.",
+      "undecidedDate": "{{date}} tarihinde test edildi.",
+      "failedDate": "{{date}} tarihinde başarısız oldu."
     }
   },
   "connectors": {
@@ -2124,6 +2132,7 @@
       "noCurrentBesides_other": "Diğer {{value}} testin güncel sonucu yok.",
       "noCurrentResult": "Güncel sonuç yok",
       "noneApplies": "Okunan verilere uygulanan test yok.",
+      "noneNeeded": "Framework'leriniz bu testlerin hiçbirini gerektirmiyor.",
       "noApplicableResults": "Uygulanan testlerin henüz sonucu yok.",
       "noTests": "Bu bağlayıcının kendi testi yok.",
       "unavailable": "Test sonuçları yüklenemedi.",

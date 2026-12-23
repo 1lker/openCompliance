@@ -4,11 +4,12 @@ import { sessionScopeKey } from "../shared/access";
 import { readCatalog } from "../test-catalog/transport";
 import { loadOnePasswordConnection } from "./transport";
 import { REVALIDATE_INTERVAL_MS } from "../shared/queryTiming";
+import { testCatalogKey } from "../test-catalog/queries";
 
 /** Query keys of the 1Password connection, scoped to the signed-in session. */
 export const onePasswordConnectionKeys = {
   connection: (access: WorkspaceAccess) => ["onepassword-connection", ...sessionScopeKey(access)] as const,
-  tests: (access: WorkspaceAccess) => ["onepassword-tests", ...sessionScopeKey(access)] as const,
+  tests: testCatalogKey,
 };
 
 /** The 1Password connection, polled while a run holds the schedule lease so results appear when it ends. */

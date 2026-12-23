@@ -685,6 +685,14 @@
         "margin": "Intestazione o piè di pagina"
       },
       "source": "{{place}}: «{{quote}}»"
+    },
+    "say": {
+      "failedOn": "Questa verifica non è stata superata il {{date}}.",
+      "undecidedOn": "Il {{date}} le evidenze non bastavano per decidere questa verifica.",
+      "passedOn": "Questa verifica è stata superata il {{date}}.",
+      "notApplicableOn": "Questa verifica non era applicabile il {{date}}.",
+      "undecidedDate": "Verificato il {{date}}.",
+      "failedDate": "Non superato il {{date}}."
     }
   },
   "connectors": {
@@ -2173,6 +2181,7 @@
       "noCurrentBesides_other": "Altri {{value}} test non hanno un risultato attuale.",
       "noCurrentResult": "Nessun risultato attuale",
       "noneApplies": "Nessun test si applica ai dati letti.",
+      "noneNeeded": "I tuoi framework non richiedono nessuno di questi test.",
       "noApplicableResults": "Nessun test applicabile ha ancora un risultato.",
       "noTests": "Questo connettore non ha test propri.",
       "unavailable": "Impossibile caricare i risultati dei test.",

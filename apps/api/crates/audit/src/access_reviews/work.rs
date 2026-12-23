@@ -155,15 +155,31 @@ fn shares_decisions(member: &str) -> String {
     )
 }
 
+/// SQL: an account of `account` that keeps its access and matches no member, so it could be the own
+/// account of whoever decided it.
+const KEPT_UNMATCHED: &str = "(account.decision='keep' AND account.member_id IS NULL
+    AND account.linked_members='{}')";
+
+/// SQL: whether the member alone looked at an account of `review` that matches no member.
+fn kept_unmatched(member: &str) -> String {
+    format!(
+        "EXISTS (SELECT 1 FROM access_review_accounts account
+                 WHERE (account.workspace_id,account.review_id)=(review.workspace_id,review.id)
+                   AND account.decided_by_member_id={member} AND {KEPT_UNMATCHED})"
+    )
+}
+
 /// SQL: whether the member may sign the open review `review` off: somebody who took no part in
 /// it, or while the workspace has nobody like that, another program manager than its reviewer, as
-/// long as they did not decide every account alone. The review keeps that such a signer took part.
+/// long as they did not decide every account alone and somebody else decided to keep each account
+/// that matches no member. The review keeps that such a signer took part.
 pub fn may_sign_off(member: &str) -> String {
     format!(
-        "({independent} OR ({manages} AND {shares} AND NOT {anybody}))",
+        "({independent} OR ({manages} AND {shares} AND NOT {kept} AND NOT {anybody}))",
         independent = signs_independently(member),
         manages = manages_beside_reviewer(member),
         shares = shares_decisions(member),
+        kept = kept_unmatched(member),
         anybody = has_independent_signer(),
     )
 }
@@ -182,15 +198,70 @@ pub fn lacks_signer() -> String {
     format!("cardinality({})=0", signers())
 }
 
-/// SQL: whether nobody may sign the review `review` off only because one program manager decided
-/// every account, so that a decision by somebody else is enough.
-pub fn has_sole_decider() -> String {
+/// SQL: whether `account` of a `review` without a signer has to be decided again by somebody else
+/// than who decided it: a program manager who could sign kept it and it matches no member, or one
+/// decided every account, and this is the first that the reviewer can decide too.
+fn decide_again() -> String {
+    let alone = manages_beside_reviewer("account.decided_by_member_id");
+    let in_review = "(account.workspace_id,account.review_id)=(review.workspace_id,review.id)";
     format!(
-        "({} AND EXISTS (SELECT 1 FROM workspace_members sole
-                         WHERE sole.workspace_id=review.workspace_id AND {}))",
-        lacks_signer(),
-        manages_beside_reviewer("sole.member_id"),
+        "({alone} AND ({KEPT_UNMATCHED} OR (
+             account.id=(SELECT min(account.id) FROM access_review_accounts account
+                         WHERE {in_review} AND account.removed_on IS NULL
+                           AND account.changed_on IS NULL AND NOT {reviewers_own})
+             AND NOT EXISTS (SELECT 1 FROM access_review_accounts account
+                             WHERE {in_review} AND {KEPT_UNMATCHED} AND {alone}))))",
+        reviewers_own = linked("review.reviewer_member_id"),
     )
+}
+
+/// SQL: whether the review `review` lacks a signer only until somebody else decides an account.
+pub fn needs_other_decision() -> String {
+    format!(
+        "({lacks} AND EXISTS (
+             SELECT 1 FROM access_review_accounts account
+             WHERE (account.workspace_id,account.review_id)=(review.workspace_id,review.id) AND {again}))",
+        lacks = lacks_signer(),
+        again = decide_again(),
+    )
+}
+
+/// SQL: how many decided accounts of the open review `review` the member is asked to decide again:
+/// their reviewer, or another program manager.
+pub fn left_again_for(member: &str) -> String {
+    format!(
+        "(CASE WHEN {lacks} THEN (
+             SELECT count(*) FROM access_review_accounts account
+             WHERE (account.workspace_id,account.review_id)=(review.workspace_id,review.id)
+               AND {again} AND account.decided_by_member_id<>{member} AND NOT {linked}
+               AND ({REVIEWER}={member} OR {manages})) ELSE 0 END)",
+        lacks = lacks_signer(),
+        again = decide_again(),
+        linked = linked(member),
+        manages = manages_program(member),
+    )
+}
+
+/// The accounts of an open review that somebody else than who decided them has to decide again
+/// before anybody may sign.
+pub(super) async fn read_decide_again(
+    connection: &mut PgConnection,
+    workspace: &str,
+    review: i64,
+) -> Result<Vec<i64>, sqlx::Error> {
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT account.id FROM access_reviews review
+         JOIN access_review_accounts account
+           ON (account.workspace_id,account.review_id)=(review.workspace_id,review.id)
+         WHERE review.workspace_id=$1 AND review.id=$2 AND review.signed_off_at IS NULL
+           AND (SELECT {lacks}) AND {again}",
+        lacks = lacks_signer(),
+        again = decide_again(),
+    )))
+    .bind(workspace)
+    .bind(review)
+    .fetch_all(connection)
+    .await
 }
 
 /// How the member could sign the open review off.
@@ -227,8 +298,6 @@ pub(super) struct SignersLeft {
     pub nobody: bool,
     /// Only somebody who took part may.
     pub participants_only: bool,
-    /// Nobody may, only because one program manager decided every account.
-    pub sole_decider: bool,
 }
 
 pub(super) async fn read_signers_left(
@@ -237,12 +306,10 @@ pub(super) async fn read_signers_left(
     review: i64,
 ) -> Result<SignersLeft, sqlx::Error> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT {lacks} AS nobody, NOT {lacks} AND NOT {independent} AS participants_only,
-                {sole} AS sole_decider
+        "SELECT {lacks} AS nobody, NOT {lacks} AND NOT {independent} AS participants_only
          FROM access_reviews review WHERE review.workspace_id=$1 AND review.id=$2",
         lacks = lacks_signer(),
         independent = has_independent_signer(),
-        sole = has_sole_decider(),
     )))
     .bind(workspace)
     .bind(review)

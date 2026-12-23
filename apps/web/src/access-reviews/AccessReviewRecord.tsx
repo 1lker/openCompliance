@@ -33,7 +33,7 @@ import { accountLabel } from "./accountText";
 import { DecideAccounts, type AccountAction } from "./DecideAccounts";
 import { FinishedReview, FinishedReviewFacts } from "./FinishedReview";
 import { accessReviewKeys, accessReviewQuery, rememberAccessReview } from "./queries";
-import { formerManagersText } from "./reviewSentence";
+import { formerManagersText, otherDecisionText } from "./reviewSentence";
 import { accessReviewsHref, type AccessReviewRoute } from "./route";
 import { systemLabel } from "./systems";
 import { exportAccessReview, signOffAccessReview, type AccessReviewDetail } from "./transport";
@@ -44,7 +44,7 @@ type Opened = AccountAction | { kind: "sign_off"; read: AccessReviewDetail } | {
 /** What still has to happen once every account is decided. */
 function allDecidedText(ready: boolean, detail: AccessReviewDetail): string {
   if (!ready) return translate("pendingHint");
-  if (detail.lacksSigner) return translate(detail.hasSoleDecider ? "soleDecider" : "noSigner");
+  if (detail.lacksSigner) return detail.needsOtherDecision ? otherDecisionText(detail) : translate("noSigner");
   if (detail.participantSigns) {
     return [translate(detail.signsAsParticipant ? "signTookPart" : "participantSigns"), formerManagersText(detail)]
       .filter(Boolean).join(" ");
@@ -163,7 +163,7 @@ export default function AccessReviewRecord({
         workspace: access.workspaceId,
         review: current.review,
         formerManagers: current.formerManagers,
-        decisions: current.accounts.map(({ own: _own, ...row }) => row),
+        decisions: current.accounts.map(({ own: _own, decideAgain: _decideAgain, ...row }) => row),
       };
       saveBlob(new Blob([JSON.stringify(evidence, null, 2)], { type: "application/json" }), `access-review-${reviewId}.json`);
     } catch (error) {

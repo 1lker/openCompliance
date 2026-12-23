@@ -12,7 +12,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   leaver's app membership open on purpose (migration 0615).
 - A two-person team can finish an access review. When no program manager is left who took no part, one who did signs,
   also when they decided on some of the accounts. Nobody decides on their own access, the review's main reviewer never
-  signs, and somebody else must have decided at least one account. The page says so before the sign-off, and the record,
+  signs, and somebody else must have decided at least one account and every kept account that matches no member; the page
+  puts those back under To decide for that person. The page says so before the sign-off, and the record,
   the evidence and the export show an auditor who decided each account and that the signer took part. The record
   and the evidence also name program managers who had taken no part but lost that role or left while the review was
   open, with the day. Somebody let in again with `issue-access` counts as working here again; the command refuses it
@@ -303,6 +304,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   day. Choose a valid document or another status.
 - On a restored or drill copy whose collection is paused, **Add domain**, **Read again** and **Check website** on a
   vendor are refused, so the copy contacts no vendor. Reviews are still recorded, with the signals read before.
+- A connector's page counts a result only where the Tests screen counts it, so its totals can be lower after the update.
+  Tests that no active framework needs are listed in a group of their own. The Google Workspace page still shows one of
+  its tests only; Tests shows them all. Email domains now counts its tests, not one row for each domain.
 
 ## 0.2.0 (2026-12-23)
 

@@ -4,11 +4,12 @@ import { sessionScopeKey } from "../shared/access";
 import { readCatalog } from "../test-catalog/transport";
 import { loadCrowdStrikeFalconConnection } from "./transport";
 import { REVALIDATE_INTERVAL_MS } from "../shared/queryTiming";
+import { testCatalogKey } from "../test-catalog/queries";
 
 /** Query keys of the CrowdStrike Falcon connection, scoped to the signed-in session. */
 export const crowdStrikeFalconConnectionKeys = {
   connection: (access: WorkspaceAccess) => ["crowdstrike-falcon-connection", ...sessionScopeKey(access)] as const,
-  tests: (access: WorkspaceAccess) => ["crowdstrike-falcon-tests", ...sessionScopeKey(access)] as const,
+  tests: testCatalogKey,
 };
 
 /** The CrowdStrike Falcon connection, polled while a run holds the schedule lease so results appear when it ends. */

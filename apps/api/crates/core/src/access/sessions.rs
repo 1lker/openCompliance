@@ -740,21 +740,26 @@ pub async fn grant(
         .execute(&mut *connection)
         .await?;
     lock_workspace(&mut *connection, workspace).await?;
-    let has_ended: bool = sqlx::query_scalar(
-        "SELECT EXISTS (
-             SELECT 1 FROM workspace_member_profiles profile
+    let ended: Option<bool> = sqlx::query_scalar(
+        "SELECT profile.tombstoned_at IS NOT NULL FROM workspace_member_profiles profile
              WHERE profile.workspace_id = $1 AND profile.member_id = $2
                AND (profile.deactivated_at IS NOT NULL OR NOT EXISTS (
                    SELECT 1 FROM workspace_members member
-                   WHERE (member.workspace_id, member.member_id) = (profile.workspace_id, profile.member_id))))",
+                   WHERE (member.workspace_id, member.member_id) = (profile.workspace_id, profile.member_id)))",
     )
     .bind(workspace)
     .bind(member)
-    .fetch_one(&mut *connection)
+    .fetch_optional(&mut *connection)
     .await?;
-    if has_ended && is_address_taken(&mut *connection, workspace, member).await? {
+    if ended == Some(true) {
         return Err(io::Error::other(
-            "another member has this member's email address; change one of the addresses first",
+            "this member's details were erased; use a new member ID for the person",
+        )
+        .into());
+    }
+    if ended.is_some() && is_address_taken(&mut *connection, workspace, member).await? {
+        return Err(io::Error::other(
+            "another member has this member's email address; end the other membership first",
         )
         .into());
     }
@@ -781,8 +786,7 @@ pub async fn grant(
     }
     sqlx::query(
         "UPDATE workspace_member_profiles
-         SET deactivated_by_member_id = NULL, deactivated_at = NULL, retention_due_at = NULL,
-             tombstoned_at = NULL
+         SET deactivated_by_member_id = NULL, deactivated_at = NULL, retention_due_at = NULL
          WHERE workspace_id = $1 AND member_id = $2 AND deactivated_at IS NOT NULL",
     )
     .bind(workspace)
