@@ -2153,6 +2153,15 @@ a:has(.oc-break-at-separators) {
     gap: var(--spacing-2);
   }
 
+  /* On its own line an action without a fill starts with its words under the title, not with its padding. */
+  .oc-region-tools:has(> .oc-region-actions > .oc-actions > button[data-variant="ghost"]:first-child) {
+    margin-inline-start: calc(-1 * var(--spacing-3));
+  }
+
+  .oc-region-actions > .oc-actions > button[data-variant="ghost"]:first-child {
+    text-align: start;
+  }
+
   .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)) > .oc-region-heading > .oc-region-title {
     flex: 1 1 auto;
     max-inline-size: 100%;
