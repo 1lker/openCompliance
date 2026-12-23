@@ -494,6 +494,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   next start; its two earlier Trust Center documents are withdrawn and stay under Evidence.
 - When the server cannot save a scheduled read of GitHub, GitLab, Google Workspace or an email domain, it waits an hour
   before it reads the source again. It used to read it again every few minutes for as long as saving failed.
+- A person whose earlier certificate had already lapsed when a training was assigned gets the training's full time,
+  instead of being overdue the same day. A lapsed completion shows its date and can be withdrawn. Upgrade
+  applies migration `0624_training_due_from_assignment`.
 
 ## 0.2.0 (2026-12-23)
 

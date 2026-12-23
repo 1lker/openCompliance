@@ -345,6 +345,19 @@ async fn a_participant_completes_a_training_assigned_to_everyone_and_the_manager
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(refused["error"], "training_completion_date_invalid");
 
+    // A completion that lapsed before the assignment leaves the assignment's full 30 days.
+    let (status, lapsed) = fixture
+        .post(
+            &format!("/api/trainings/{id}/complete"),
+            &fixture.sam,
+            "sam",
+            json!({ "completedOn": days_ago(500) }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{lapsed}");
+    assert_eq!(lapsed["state"], "due", "{lapsed}");
+    assert!(lapsed["dueOn"].as_str().unwrap() > days_ago(0).as_str());
+
     let (status, done) = fixture
         .post(
             &format!("/api/trainings/{id}/complete"),
@@ -374,7 +387,7 @@ async fn a_participant_completes_a_training_assigned_to_everyone_and_the_manager
             .fetch_one(&fixture.pool)
             .await
             .unwrap();
-    assert_eq!(completions, 1);
+    assert_eq!(completions, 2);
 
     let (_, work) = fixture.get("/api/my-work", &fixture.sam).await;
     assert!(!work.to_string().contains("complete_training"), "{work}");
