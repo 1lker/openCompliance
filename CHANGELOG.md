@@ -323,6 +323,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   and Settings names the ways members really sign in: a link, a password, a passkey.
 - The command menu finds every section of Settings, the pages inside an area, such as Questionnaires, access reviews by
   the system they cover, and open tasks.
+- To move the GitLab connection to another GitLab address after disconnecting, give that address its own token: remove
+  the connection and set GitLab up again. When the server's environment names the token file, write the file again.
 
 ## 0.2.0 (2026-12-23)
 
