@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { DescriptionTip } from "../DescriptionTip";
 import { formatCount } from "../format";
 import { PersonAvatar } from "../PersonAvatar";
+import { useListKeyboard } from "./useListKeyboard";
 import "./decision-rows.css";
 
 /**
@@ -108,6 +109,8 @@ export function DecisionRow({ id, person, isService = false, title, detail, hold
   isBusy?: boolean;
 }) {
   const { t } = useTranslation("shell-home");
+  // Here and not in the group: a group may hold other rows, which these keys do not reach.
+  useListKeyboard();
   const titleId = useId();
   const detailsId = useId();
   const [isOpen, setIsOpen] = useState(false);

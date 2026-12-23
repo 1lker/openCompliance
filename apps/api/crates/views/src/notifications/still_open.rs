@@ -12,6 +12,7 @@ use sqlx::PgConnection;
 
 use super::{
     choices,
+    fanout::VENDOR_SIGNALS,
     message::{Message, notification_path},
 };
 use crate::{
@@ -104,6 +105,10 @@ pub(super) async fn still_open(
             Some(risk) => readable(connection, member, RecordKind::Risk, risk).await,
             None => Ok(MANAGE_PROGRAM.admits(member)),
         },
+        // The public signals of a vendor are read by those who manage vendors, not by auditors.
+        "vendors" if link.get("tab") == Some("signals") && !MANAGE_PROGRAM.admits(member) => {
+            Ok(false)
+        }
         "vendors" => match link.get("vendor") {
             Some(vendor) => readable(connection, member, RecordKind::Vendor, vendor).await,
             None => Ok(READ_VENDORS.admits(member)),
@@ -112,6 +117,8 @@ pub(super) async fn still_open(
             Some(check) => checks::in_scope(connection, member, check).await,
             None => Ok(member.is_operator()),
         },
+        // Such a message names every vendor it tells of.
+        "my-work" if link.get("kind") == Some(VENDOR_SIGNALS) => Ok(MANAGE_PROGRAM.admits(member)),
         "my-work" => match link.get("peek") {
             Some(peek) => work_item_open(connection, member, peek).await,
             None => Ok(true),

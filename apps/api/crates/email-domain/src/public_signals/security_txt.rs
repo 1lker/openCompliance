@@ -19,7 +19,7 @@ const MAX_CONTACTS: usize = 5;
 const MAX_FIELD: usize = 300;
 
 /// The years of a date the database reads back.
-const STORABLE_YEARS: std::ops::RangeInclusive<i32> = 1..=9999;
+pub(super) const STORABLE_YEARS: std::ops::RangeInclusive<i32> = 1..=9999;
 
 /// What a file says, as far as the signal needs it.
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -57,7 +57,11 @@ pub fn parse(body: &str) -> Parsed {
             {
                 parsed.contacts.push(value.to_owned());
             }
-            "policy" if parsed.policy.is_none() && value.starts_with("https://") => {
+            "policy"
+                if parsed.policy.is_none()
+                    && value.starts_with("https://")
+                    && !value.chars().any(char::is_control) =>
+            {
                 parsed.policy = Some(value.to_owned());
             }
             "expires" if parsed.expires.is_none() => {

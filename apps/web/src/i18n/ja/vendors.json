@@ -682,5 +682,40 @@
     "openFindings": "未完了の指摘事項",
     "closedFindings": "完了した指摘事項",
     "late": "期限超過"
+  },
+  "signalChanges": {
+    "title": "変更点",
+    "daily": "毎日取得",
+    "weekly": "毎週取得",
+    "unscheduled": "定期取得なし",
+    "nextRead": "· 次回の取得",
+    "fromWebsite": "· ベンダーのWebサイトから登録",
+    "markSeen": "確認済みにする",
+    "seenFailed": "変更を確認済みにできませんでした。もう一度お試しください。",
+    "showAll": "{{value}}件をすべて表示",
+    "noneSince": "確認された変更なし。比較の開始日:",
+    "lastRead": "最終取得日:",
+    "someUnread": "取得していない公開情報があります。",
+    "notCompared": "比較できる以前の取得がまだない公開情報があります。",
+    "breachOn": "漏えい日",
+    "expiredOn": "期限切れの日",
+    "found": "検出日時",
+    "ended": "復旧日",
+    "seenBy": "確認者",
+    "publicDns": "公開DNSレコード",
+    "named": "{{title}}: {{change}}",
+    "breachSummary": "Have I Been Pwnedに新しい漏えい情報",
+    "new_one": "新規{{value}}件",
+    "new_other": "新規{{value}}件",
+    "many_one": "公開情報{{value}}件に変更",
+    "many_other": "公開情報{{value}}件に変更",
+    "kind": {
+      "breach_listed": "新しい漏えい情報",
+      "certificate_expired": "Webサイトの証明書が期限切れ",
+      "tls_lost": "WebサイトのTLSが未充足に変化",
+      "email_lost": "SPFまたはDMARCのテストが不合格に変化",
+      "security_txt_lost": "security.txtが未充足に変化",
+      "security_page_gone": "セキュリティページが見つかりません"
+    }
   }
 }

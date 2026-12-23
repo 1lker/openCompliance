@@ -3,6 +3,7 @@
 use std::{error::Error, io, sync::Arc};
 
 use axum::{Extension, Router};
+use open_compliance_audit::vendors::signal_schedule;
 use open_compliance_connectors::{
     connector_contract::Provider, repository_scope::ScmDeploymentScope, startup::enabled_or_off,
 };
@@ -147,6 +148,12 @@ pub(super) async fn start_and_layer(
             .map(|value| value.to_string_lossy().into_owned())
             .as_deref(),
     )?;
+    let signal_schedule = signal_schedule::configured(
+        crate::config::environment_os(signal_schedule::SETTING)
+            .map(|value| value.to_string_lossy().into_owned())
+            .as_deref(),
+    )?
+    .filter(|_| !state.access.read_only);
     open_compliance_views::release_update::enabled(
         crate::config::environment(open_compliance_views::release_update::SETTING).as_deref(),
     )?;
@@ -208,6 +215,11 @@ pub(super) async fn start_and_layer(
         tokio::spawn(evidence_retention::job::run(
             state.pool.clone(),
             state.evidence_store.clone(),
+        ))
+    });
+    let evidence_prechecks = (background && !state.access.approval_example).then(|| {
+        tokio::spawn(open_compliance_controls::evidence_prechecks::run(
+            state.clone(),
         ))
     });
     let policy_distribution_schedule = background.then(|| {
@@ -670,6 +682,14 @@ pub(super) async fn start_and_layer(
         Arc::clone(&dns),
         breach_notices,
     );
+    let vendor_signals = signal_schedule.map(|schedule| {
+        router = std::mem::take(&mut router).layer(Extension(schedule));
+        tokio::spawn(signal_schedule::run(
+            state.pool.clone(),
+            Arc::clone(&public_signals),
+            schedule,
+        ))
+    });
     let mut configs = ConnectorConfigs::default();
     router = router
         .layer(Extension(public_signals))
@@ -889,6 +909,7 @@ pub(super) async fn start_and_layer(
         usage_worker,
         signup_worker,
         audit_phases,
+        vendor_signals,
         task_sync,
         scheduler,
         evidence_schedule,
@@ -902,6 +923,7 @@ pub(super) async fn start_and_layer(
         access_review_schedule,
         receipt_cleanup,
         evidence_retention_job,
+        evidence_prechecks,
         policy_distribution_schedule,
         email_domains,
         google_scheduler,

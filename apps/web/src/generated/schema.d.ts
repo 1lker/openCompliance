@@ -7172,6 +7172,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/documents/{id}/prechecks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listEvidencePrechecks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/documents/{id}/uses": {
         parameters: {
             query?: never;
@@ -7422,6 +7438,23 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["submitEvidenceForm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/evidence-prechecks/availability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Tells a screen that could not read the notes whether there are any to miss. */
+        get: operations["readEvidencePrecheckAvailability"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -15029,6 +15062,22 @@ export interface paths {
         get: operations["getVendorPublicSignals"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/vendors/{id}/public-signals/changes/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["markVendorSignalChangesSeen"];
         delete?: never;
         options?: never;
         head?: never;
@@ -25866,6 +25915,8 @@ export interface components {
             access: components["schemas"]["Member"];
             baseUrl: string;
             enabled: boolean;
+            /** @description Whether the model reads files newly added as evidence and writes a note for the reviewer. */
+            evidencePrechecks: boolean;
             hasKey: boolean;
             model: string;
             /** Format: int64 */
@@ -27366,6 +27417,33 @@ export interface components {
         };
         /** @enum {string} */
         EvidencePeriodState: "covered" | "gap" | "open" | "not_required";
+        EvidencePrecheck: {
+            /** Format: int32 */
+            attempt: number | null;
+            /** Format: date-time */
+            checkedAt: string | null;
+            controlId: string;
+            controlTitle: string;
+            /** @description The evidence request the file answers; null when it was added to the control itself. */
+            evidenceRequestId: string | null;
+            findings: components["schemas"]["PrecheckFinding"][];
+            /** @description The evidence item the file was added to; null when it answers none. */
+            itemName: string | null;
+            /** @description The model that read the file; null when none did. */
+            model: string | null;
+            state: components["schemas"]["PrecheckState"];
+            /** Format: int32 */
+            version: number;
+        };
+        EvidencePrecheckAvailability: {
+            access: components["schemas"]["Member"];
+            enabled: boolean;
+        };
+        EvidencePrechecks: {
+            access: components["schemas"]["Member"];
+            /** @description Newest first. Empty while the pre-check is off and has never read the document. */
+            prechecks: components["schemas"]["EvidencePrecheck"][];
+        };
         /** @description The report's four counts without the underlying gap lists. */
         EvidenceProgress: {
             checks: components["schemas"]["EvidenceCount"];
@@ -31189,7 +31267,7 @@ export interface components {
             currentDigest: string;
             /**
              * @description You recorded the current revision of a record the register holds, or one since the latest
-             *     approval: your approval then needs `singleOperator`.
+             *     independent approval: your approval then needs `singleOperator`.
              */
             editedByYou: boolean;
             kind: components["schemas"]["IsmsRegisterKind"];
@@ -33363,6 +33441,13 @@ export interface components {
             memberId: string;
             reason?: string | null;
             requestId: string;
+            workspaceId: string;
+        };
+        /** @description Marks changes of a vendor's public signals as seen. */
+        MarkVendorSignalChangesSeen: {
+            /** @description The changes the member had in front of them, at most 50. */
+            ids: string[];
+            memberId: string;
             workspaceId: string;
         };
         /**
@@ -39177,6 +39262,77 @@ export interface components {
              */
             userNamed: boolean;
         };
+        /**
+         * @description What a finding is about.
+         * @enum {string}
+         */
+        PrecheckAspect: "readable" | "subject" | "date" | "period" | "missing" | "steering";
+        PrecheckFinding: {
+            /** @description Words of the request or the control that nothing in the file answers. */
+            asked?: string | null;
+            aspect: components["schemas"]["PrecheckAspect"];
+            /**
+             * Format: date
+             * @description The day the file is dated, or the first day it covers.
+             */
+            from?: string | null;
+            outcome: components["schemas"]["PrecheckOutcome"];
+            reason: components["schemas"]["PrecheckReason"];
+            source?: components["schemas"]["PrecheckSource"] | null;
+            /**
+             * Format: date
+             * @description The last day the file covers.
+             */
+            to?: string | null;
+        };
+        /**
+         * @description How a finding reads for the reviewer. None of them accepts or refuses the evidence.
+         * @enum {string}
+         */
+        PrecheckOutcome: "seems_to_fit" | "look_closer" | "cannot_tell";
+        /** @description Where a part of the text stands in its file. */
+        PrecheckPlace: {
+            /** @enum {string} */
+            kind: "page";
+            /** Format: int32 */
+            number: number;
+        } | {
+            /** @enum {string} */
+            kind: "slide";
+            /** Format: int32 */
+            number: number;
+        } | {
+            /** @enum {string} */
+            kind: "row";
+            /** Format: int32 */
+            number: number;
+            sheet: string;
+        } | {
+            /** @enum {string} */
+            kind: "paragraph";
+            /** Format: int32 */
+            number: number;
+        } | {
+            /** @enum {string} */
+            kind: "margin";
+        } | {
+            /** @enum {string} */
+            kind: "line";
+            /** Format: int32 */
+            number: number;
+        };
+        /**
+         * @description Why a finding reads as it does.
+         * @enum {string}
+         */
+        PrecheckReason: "text_read" | "text_partly_read" | "no_text" | "file_unreadable" | "subject_fits" | "subject_differs" | "subject_unclear" | "date_found" | "date_in_future" | "date_not_found" | "date_unclear" | "period_found" | "period_covered" | "period_partly_covered" | "period_outside" | "period_not_stated" | "asked_part_not_found" | "text_addresses_model";
+        /** @description The words of the file a finding relies on, and where they stand. */
+        PrecheckSource: {
+            place: components["schemas"]["PrecheckPlace"];
+            quote: string;
+        };
+        /** @enum {string} */
+        PrecheckState: "waiting" | "done" | "failed" | "not_sent";
         PrepareAuditRequestAnswer: {
             attachment?: components["schemas"]["AuditRequestAttachmentInput"] | null;
             memberId: string;
@@ -43741,6 +43897,12 @@ export interface components {
             apiKey?: string | null;
             baseUrl: string;
             enabled: boolean;
+            /**
+             * @description Omit to keep the current choice on the same endpoint. On another endpoint it turns off,
+             *     so files never go to an address nobody turned it on for. Removing the key turns it off too,
+             *     and one request cannot remove the key and turn it on.
+             */
+            evidencePrechecks?: boolean | null;
             memberId: string;
             model: string;
             /** Format: int64 */
@@ -45157,6 +45319,16 @@ export interface components {
             memberId: string;
             workspaceId: string;
         };
+        /**
+         * @description What changed.
+         * @enum {string}
+         */
+        SignalChangeKind: "breach_listed" | "certificate_expired" | "tls_lost" | "email_lost" | "security_txt_lost" | "security_page_gone";
+        /**
+         * @description How often every listed domain is read.
+         * @enum {string}
+         */
+        SignalSchedule: "daily" | "weekly";
         /**
          * @description Whether a signal holds for the domain. `Unknown` is never read as met or as not met: the
          *     domain could not be read, so nothing is claimed about it.
@@ -49508,7 +49680,10 @@ export interface components {
         /** @description A vendor's listed domains with their signals. */
         VendorPublicSignals: {
             access: components["schemas"]["Member"];
+            /** @description What reads found changed, the changes nobody has seen yet first, at most 50. */
+            changes: components["schemas"]["VendorSignalChange"][];
             domains: components["schemas"]["VendorSignalDomain"][];
+            schedule: components["schemas"]["SignalSchedule"] | null;
             summary: components["schemas"]["VendorSignalSummary"] | null;
             /** @description The trust or security page the vendor's record names, when it names one. */
             trustPage: string | null;
@@ -49612,12 +49787,58 @@ export interface components {
             residualScores?: components["schemas"]["RiskScores"] | null;
             treatment?: components["schemas"]["RiskTreatmentStrategy"] | null;
         };
+        /** @description One change found by a read. */
+        VendorSignalChange: {
+            /**
+             * Format: int64
+             * @description How many accounts the catalogue counts in the breach.
+             */
+            accounts: number | null;
+            domain: string;
+            /**
+             * Format: date-time
+             * @description When a later read found the signal in place again.
+             */
+            endedAt: string | null;
+            /**
+             * Format: date-time
+             * @description When the read that found it was made.
+             */
+            foundAt: string;
+            id: string;
+            kind: components["schemas"]["SignalChangeKind"];
+            /**
+             * Format: date
+             * @description The day of the breach, or the day the certificate or file expired.
+             */
+            occurredOn: string | null;
+            /** @description Whether it still waits for someone to see it. */
+            open: boolean;
+            /** Format: date-time */
+            seenAt: string | null;
+            seenBy: components["schemas"]["PersonRef"] | null;
+            /** @description The public address the change was read from; null for public DNS. */
+            sourceUrl: string | null;
+            /** @description The breach, as the catalogue names it. */
+            title: string | null;
+        };
         /** @description One listed domain and what was last read for it. */
         VendorSignalDomain: {
             /** Format: date-time */
             addedAt: string;
             addedBy: components["schemas"]["PersonRef"];
+            /**
+             * Format: date-time
+             * @description The read every signal known now has been compared with since; null while the last read is
+             *     the first of one of them.
+             */
+            comparedSince: string | null;
             domain: string;
+            /**
+             * Format: date-time
+             * @description When the schedule reads it next; null when it is not read on a schedule.
+             */
+            nextReadAt: string | null;
             signals: components["schemas"]["DomainSignals"] | null;
         };
         /**
@@ -50265,7 +50486,7 @@ export interface components {
          * @description What the member does to complete one kind of work. The web renders it as the row's button.
          * @enum {string}
          */
-        WorkAction: "review_control" | "upload_evidence" | "open_check" | "decide_exception" | "acknowledge_policy" | "record_report" | "record_retest" | "assign_remediation" | "review_audit" | "record_vendor_review" | "renew_vendor_agreement" | "review_policy" | "assign_owner" | "open_connection" | "verify_fix" | "decide_risk_acceptance" | "review_risk_acceptance" | "accept_residual_risk" | "open_management_review" | "open_internal_audit" | "open_corrective_action" | "respond" | "collect_evidence" | "publish_policy" | "complete_setup" | "open_processing_activity" | "open_data_subject_request" | "open_vulnerability" | "open_change_record" | "open_incident" | "open_incident_follow_up" | "send_reminders" | "start_renewal" | "complete_training" | "complete_task" | "open_offboarding" | "open_new_hire" | "review_access" | "sign_off_access_review" | "answer_audit_request" | "send_audit_answer" | "decide_audit_answer" | "review_evidence" | "approve_change" | "decide_vulnerability_acceptance" | "confirm_false_positive" | "open_risk_treatment" | "record_policy_review" | "revise_policy" | "sign_document" | "review_governance_record" | "review_privacy_assessment" | "approve_privacy_assessment" | "complete_management_review_action";
+        WorkAction: "review_control" | "upload_evidence" | "open_check" | "decide_exception" | "acknowledge_policy" | "record_report" | "record_retest" | "assign_remediation" | "review_audit" | "record_vendor_review" | "renew_vendor_agreement" | "review_vendor_signals" | "review_policy" | "assign_owner" | "open_connection" | "verify_fix" | "decide_risk_acceptance" | "review_risk_acceptance" | "accept_residual_risk" | "open_management_review" | "open_internal_audit" | "open_corrective_action" | "respond" | "collect_evidence" | "publish_policy" | "complete_setup" | "open_processing_activity" | "open_data_subject_request" | "open_vulnerability" | "open_change_record" | "open_incident" | "open_incident_follow_up" | "send_reminders" | "start_renewal" | "complete_training" | "complete_task" | "open_offboarding" | "open_new_hire" | "review_access" | "sign_off_access_review" | "answer_audit_request" | "send_audit_answer" | "decide_audit_answer" | "review_evidence" | "approve_change" | "decide_vulnerability_acceptance" | "confirm_false_positive" | "open_risk_treatment" | "record_policy_review" | "revise_policy" | "sign_document" | "review_governance_record" | "review_privacy_assessment" | "approve_privacy_assessment" | "complete_management_review_action";
         WorkCheckAccount: {
             provider: components["schemas"]["ConnectorProvider"];
             targetId: string;
@@ -50371,7 +50592,7 @@ export interface components {
          * @description The kinds of work a member can be asked to do. Each kind has one module under `sources`.
          * @enum {string}
          */
-        WorkKind: "control_review" | "evidence_request" | "remediation_task" | "exception_decision" | "expired_exception" | "policy_acknowledgement" | "finding" | "engagement" | "vendor_review" | "vendor_certificate" | "vendor_agreement_renewal" | "failed_check" | "insufficient_evidence" | "policy_approval" | "control_owner" | "risk_owner" | "connector_attention" | "risk_acceptance_decision" | "risk_acceptance_review" | "risk_owner_acceptance" | "management_review" | "internal_audit" | "corrective_action" | "review_follow_up" | "setup_evidence" | "setup_policy" | "setup_step" | "processing_activity" | "data_subject_request" | "vulnerability" | "change_record" | "security_incident" | "incident_follow_up" | "policy_acknowledgements_overdue" | "policy_acknowledgement_renewal" | "training" | "mention" | "ad_hoc_task" | "offboarding_overdue" | "new_hire_step" | "access_review" | "audit_request" | "evidence_review" | "change_approval" | "vulnerability_decision" | "risk_treatment_item" | "policy_review" | "policy_publication" | "policy_changes" | "document_signature" | "privacy_approval" | "ai_system_review" | "obligation_review" | "dpia_review" | "transfer_assessment_review" | "management_review_action";
+        WorkKind: "control_review" | "evidence_request" | "remediation_task" | "exception_decision" | "expired_exception" | "policy_acknowledgement" | "finding" | "engagement" | "vendor_review" | "vendor_certificate" | "vendor_agreement_renewal" | "vendor_signal_change" | "failed_check" | "insufficient_evidence" | "policy_approval" | "control_owner" | "risk_owner" | "connector_attention" | "risk_acceptance_decision" | "risk_acceptance_review" | "risk_owner_acceptance" | "management_review" | "internal_audit" | "corrective_action" | "review_follow_up" | "setup_evidence" | "setup_policy" | "setup_step" | "processing_activity" | "data_subject_request" | "vulnerability" | "change_record" | "security_incident" | "incident_follow_up" | "policy_acknowledgements_overdue" | "policy_acknowledgement_renewal" | "training" | "mention" | "ad_hoc_task" | "offboarding_overdue" | "new_hire_step" | "access_review" | "audit_request" | "evidence_review" | "change_approval" | "vulnerability_decision" | "risk_treatment_item" | "policy_review" | "policy_publication" | "policy_changes" | "document_signature" | "privacy_approval" | "ai_system_review" | "obligation_review" | "dpia_review" | "transfer_assessment_review" | "management_review_action";
         /**
          * @description Where the team works.
          * @enum {string}
@@ -85699,6 +85920,65 @@ export interface operations {
             };
         };
     };
+    listEvidencePrechecks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Document ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the workspace's model noted about the document for its reviewers */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidencePrechecks"];
+                };
+            };
+            /** @description Invalid document ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description This role cannot open the document; the attempt is recorded; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Document not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     listEvidenceDocumentUses: {
         parameters: {
             query?: never;
@@ -87362,6 +87642,44 @@ export interface operations {
             };
             /** @description Private storage unavailable */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readEvidencePrecheckAvailability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Whether the workspace's model reads new evidence */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidencePrecheckAvailability"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description This role cannot open evidence documents; or the route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -128503,6 +128821,78 @@ export interface operations {
                 };
             };
             /** @description The signals could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    markVendorSignalChangesSeen: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Vendor ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarkVendorSignalChangesSeen"];
+            };
+        };
+        responses: {
+            /** @description The named changes are seen; one seen before keeps who saw it first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorPublicSignals"];
+                };
+            };
+            /** @description Invalid vendor ID or request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Vendor not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The changes could not be marked */
             500: {
                 headers: {
                     [name: string]: unknown;

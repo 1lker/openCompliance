@@ -147,7 +147,9 @@ pub(crate) struct ParsedItem {
 impl ParsedItem {
     fn vendor_id(self) -> Result<i64, AppError> {
         match self.kind {
-            WorkKind::VendorReview | WorkKind::VendorCertificate => Ok(self.id),
+            WorkKind::VendorReview | WorkKind::VendorCertificate | WorkKind::VendorSignalChange => {
+                Ok(self.id)
+            }
             WorkKind::VendorAgreementRenewal => self.parent_id.ok_or_else(invalid),
             _ => Err(invalid()),
         }
@@ -212,6 +214,7 @@ fn parse_items(items: &[WorkItemKey], kind: BatchKind) -> Result<Vec<ParsedItem>
                     | WorkKind::VendorReview
                     | WorkKind::VendorCertificate
                     | WorkKind::VendorAgreementRenewal
+                    | WorkKind::VendorSignalChange
             ),
             BatchKind::DueDate => matches!(
                 item.kind,
@@ -358,7 +361,8 @@ async fn require_eligible_owner(
             WorkKind::RiskOwner
             | WorkKind::VendorReview
             | WorkKind::VendorCertificate
-            | WorkKind::VendorAgreementRenewal => {
+            | WorkKind::VendorAgreementRenewal
+            | WorkKind::VendorSignalChange => {
                 if !ANY_OPERATOR.admits(&target) {
                     return Err(unprocessable(ErrorCode::InvalidRemediationOwner));
                 }
@@ -407,7 +411,8 @@ pub(crate) async fn lock_targets(
             }
             WorkKind::VendorReview
             | WorkKind::VendorCertificate
-            | WorkKind::VendorAgreementRenewal => {
+            | WorkKind::VendorAgreementRenewal
+            | WorkKind::VendorSignalChange => {
                 vendors.insert(item.vendor_id()?);
             }
             _ => return Err(invalid()),
@@ -1321,7 +1326,8 @@ pub async fn bulk_assign_owner(
             }
             WorkKind::VendorReview
             | WorkKind::VendorCertificate
-            | WorkKind::VendorAgreementRenewal => {
+            | WorkKind::VendorAgreementRenewal
+            | WorkKind::VendorSignalChange => {
                 let vendor_id = item.vendor_id()?;
                 if item.kind == WorkKind::VendorAgreementRenewal
                     && !renewal_is_open(&mut tx, &member.workspace_id, vendor_id, item.id).await?
