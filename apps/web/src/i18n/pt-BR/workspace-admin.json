@@ -29,6 +29,7 @@
     "removeSaved": "Remover chave salva",
     "confirmRemove": "Remover chave salva?",
     "keyNeeded": "A criação de rascunhos deixará de funcionar se o modelo exigir uma chave.",
+    "keyNeededEvidence": "A leitura de novas evidências com IA será desativada, e a criação de rascunhos deixará de funcionar se o modelo exigir uma chave.",
     "removeKey": "Remover chave",
     "removeFailed": "Não foi possível remover a chave. Feche e confira as configurações mais recentes.",
     "draftSaved": "Configurações de rascunhos salvas",

@@ -75,8 +75,9 @@ What needs a closer look comes first, then what the note can't tell. The review 
 - **Who sees it.** Only members who may open the document.
 - **Uploads do not wait.** A file is read in the background, usually within a minute. The model has 120 seconds for one file, and files are read one after another, so a model on a slow machine may not manage long files. If the model does not answer, the file is tried once more after ten minutes, and again when the settings are saved anew. The upload is unaffected.
 - **Cost.** At most 100 readings by the model per workspace in 24 hours, and about 40,000 characters of each file. Files over the limit wait up to a week, oldest first. A file that is deleted no longer counts.
-- **Which files.** Files added after the switch was turned on: PDF, Word, Excel, PowerPoint, CSV and text. A picture or a scan has no text to read, so nothing is sent and the note says so. Pictures, footnotes and comments inside a document are not read. Evidence that an import or an access review created is not read.
+- **Which files.** Files given as evidence after the switch was turned on. An older document counts as new when it is linked to a control or submitted for a request. It reads PDF, Word, Excel, PowerPoint, CSV and text. A picture or a scan has no text to read, so nothing is sent and the note says so. Pictures, footnotes and comments inside a document are not read. Evidence that an import or an access review created is not read.
 - **Another address.** When the address changes, files that waited for the old one are not sent to the new one.
+- **Turning it off.** No further file is sent. A request that is already on its way to the model finishes, and notes that were written stay. Removing the saved key turns it off too.
 - **Deletion.** When a file is deleted, its note is deleted with it.
 
 ## What leaves your installation
@@ -91,7 +92,7 @@ Your provider's own terms decide what it keeps. Check them, or use a model you h
 
 ## What is recorded
 
-**Activity** records who viewed or saved the drafting settings, who tested the connection and who requested a policy draft or an answer, also when the request failed. A check follow-up is recorded when its draft is created, not when a request to the model fails. The entries hold no prompt, draft or key. The API never returns the key after it is saved.
+**Activity** records who viewed or saved the drafting settings, who turned **Read new evidence with AI** on or off (a new address is recorded as turned on again), who tested the connection and who requested a policy draft or an answer, also when the request failed. A check follow-up is recorded when its draft is created, not when a request to the model fails. The entries hold no prompt, draft or key. The API never returns the key after it is saved.
 
 ## Check follow-ups and the server setting
 

@@ -307,18 +307,16 @@ export function DocumentParts({
   // The preview shows the newest version whose file is still stored: the current one unless retention deleted it.
   const current = document.currentVersion;
   const previewVersion = isStored(current) ? current : defaultTargetVersion;
-  const prechecks = usePrechecks(access, document.id);
-  const notes = prechecks.data ?? [];
+  const precheck = usePrechecks(access, document.id);
 
   return (
     <>
       {access && isStorageSetUp && previewVersion && (
         <DocumentPreviewBand isPage={isPage} access={access} documentId={document.id} version={previewVersion} onOpenFull={onPreview} />
       )}
-      {(notes.length > 0 || prechecks.isError) && (
+      {(precheck.notes.length > 0 || precheck.isFailed) && (
         <DocumentBand isPage={isPage} title={t("evidence.precheck.title")}>
-          <PrecheckNotes notes={notes} currentVersion={current.version} isFailed={prechecks.isError} isRetrying={prechecks.isFetching}
-            onRetry={() => void prechecks.refetch()} />
+          <PrecheckNotes {...precheck} currentVersion={current.version} />
         </DocumentBand>
       )}
       <DocumentBand isPage={isPage} title={t("evidence.versions")}>

@@ -29,6 +29,7 @@
     "removeSaved": "Kayıtlı anahtarı kaldır",
     "confirmRemove": "Kayıtlı anahtar kaldırılsın mı?",
     "keyNeeded": "Model anahtar gerektiriyorsa taslak oluşturma çalışmaz.",
+    "keyNeededEvidence": "Yeni kanıtların yapay zekâ ile okunması kapanır; model anahtar gerektiriyorsa taslak oluşturma da çalışmaz.",
     "removeKey": "Anahtarı kaldır",
     "removeFailed": "Anahtar kaldırılamadı. Pencereyi kapatıp güncel ayarları kontrol edin.",
     "draftSaved": "Taslak ayarları kaydedildi",

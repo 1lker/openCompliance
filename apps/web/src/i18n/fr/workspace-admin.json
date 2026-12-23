@@ -29,6 +29,7 @@
     "removeSaved": "Retirer la clé enregistrée",
     "confirmRemove": "Retirer la clé enregistrée ?",
     "keyNeeded": "La rédaction cessera de fonctionner si le modèle nécessite une clé.",
+    "keyNeededEvidence": "La lecture des nouvelles preuves avec l’IA sera désactivée, et la rédaction cessera de fonctionner si le modèle nécessite une clé.",
     "removeKey": "Retirer la clé",
     "removeFailed": "Impossible de retirer la clé. Fermez et vérifiez les derniers paramètres.",
     "draftSaved": "Paramètres de rédaction enregistrés",

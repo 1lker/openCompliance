@@ -251,6 +251,10 @@ pub(super) fn routes() -> ApiRoutes {
             ),
         )
         .route(
+            "/evidence-prechecks/availability",
+            route_guard::get(Members(OWN_CONTROLS), evidence_prechecks::availability),
+        )
+        .route(
             "/documents/{id}/versions",
             route_guard::post(
                 MembersRecordingRefusals(OWN_CONTROLS),

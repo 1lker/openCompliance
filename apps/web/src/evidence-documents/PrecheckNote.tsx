@@ -11,7 +11,10 @@ import { ContentStack, PageFailure, TextLink, TightStack } from "../ui/layout";
 import type { GroupTone } from "../ui/layout/GroupMark";
 import { ProofList, ProofRow } from "../ui/layout/ProofRows";
 import { FoldedRows } from "../ui/layout/Rows";
-import { precheckKey, readPrechecks, type EvidencePrecheck, type PrecheckFinding } from "./prechecks";
+import { reachesSection } from "../workspace-session/capabilities";
+import {
+  precheckAvailabilityKey, precheckKey, readPrecheckAvailability, readPrechecks, type EvidencePrecheck, type PrecheckFinding,
+} from "./prechecks";
 
 /** No tone is green: a note never says that evidence is good, only where a reviewer should look. Each sentence says the rest. */
 const TONES: Record<PrecheckFinding["outcome"], GroupTone> = {
@@ -21,10 +24,14 @@ const TONES: Record<PrecheckFinding["outcome"], GroupTone> = {
 };
 const ORDER: PrecheckFinding["outcome"][] = ["look_closer", "cannot_tell", "seems_to_fit"];
 
-/** What the AI model noted about a document; `undefined` while it is read, and empty where the pre-check is off. */
+/**
+ * What the AI model noted about a document; empty while it is read, where the pre-check is off, and for who may not open
+ * documents. A failure counts only where the pre-check is on: elsewhere there is no note to miss.
+ */
 export function usePrechecks(access: WorkspaceAccess | undefined, documentId: string | undefined) {
-  const enabled = access !== undefined && access.workspaceId !== "demo" && access.role === "operator" && documentId !== undefined;
-  return useQuery({
+  const enabled = access !== undefined && access.workspaceId !== "demo" && access.role === "operator"
+    && reachesSection(access, "evidenceDocuments") && documentId !== undefined;
+  const { data, isError, isFetching, refetch } = useQuery({
     queryKey: enabled ? precheckKey(access, documentId) : ["evidence-prechecks", "idle"],
     enabled,
     queryFn: ({ signal }) => {
@@ -33,18 +40,31 @@ export function usePrechecks(access: WorkspaceAccess | undefined, documentId: st
     },
     refetchInterval: ({ state }) => state.data?.some((note) => note.state === "waiting") ? REVALIDATE_INTERVAL_MS : false,
   });
+  const isAsking = enabled && isError;
+  const availability = useQuery({
+    queryKey: isAsking ? precheckAvailabilityKey(access) : ["evidence-precheck-availability", "idle"],
+    enabled: isAsking,
+    queryFn: ({ signal }) => {
+      if (!isAsking) throw new Error("No failure to explain");
+      return readPrecheckAvailability(access, signal);
+    },
+  });
+  return {
+    notes: data ?? [],
+    isFailed: isError && availability.data === true,
+    isRetrying: isFetching,
+    onRetry: () => void refetch(),
+  };
 }
 
 /** The note on one submission of an evidence request, as the notes to show; empty where there is none. */
 export function useSubmissionPrecheck(access: WorkspaceAccess, request: EvidenceRequest | undefined) {
   const submission = request?.submission;
-  const { data, isError, isFetching, refetch } = usePrechecks(access, submission?.document?.documentId);
+  const precheck = usePrechecks(access, submission?.document?.documentId);
   return {
-    notes: data?.filter((note) => note.controlId === request?.controlId && note.evidenceRequestId === request.id
-      && note.attempt === submission?.attempt) ?? [],
-    isFailed: isError,
-    isRetrying: isFetching,
-    onRetry: () => void refetch(),
+    ...precheck,
+    notes: precheck.notes.filter((note) => note.controlId === request?.controlId && note.evidenceRequestId === request.id
+      && note.attempt === submission?.attempt),
   };
 }
 

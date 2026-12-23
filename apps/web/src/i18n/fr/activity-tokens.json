@@ -166,6 +166,8 @@
     "ai_assistant_write_refused": "Modification de l’assistant IA refusée",
     "ai_drafting_settings_read": "Paramètres de rédaction assistée par IA consultés",
     "ai_drafting_settings_saved": "Paramètres de rédaction assistée par IA enregistrés",
+    "ai_evidence_reading_on": "Lecture des nouvelles preuves avec l’IA activée",
+    "ai_evidence_reading_off": "Lecture des nouvelles preuves avec l’IA désactivée",
     "ai_drafting_test_requested": "Test de connexion demandé pour la rédaction assistée par IA",
     "ai_policy_draft_requested": "Brouillon de politique demandé",
     "api_token_change_recorded": "Fiche de changement transmise avec un jeton API",

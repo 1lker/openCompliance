@@ -29,6 +29,7 @@
     "removeSaved": "Opgeslagen sleutel verwijderen",
     "confirmRemove": "Opgeslagen sleutel verwijderen?",
     "keyNeeded": "Als het model een sleutel vereist, kun je geen concepten meer genereren.",
+    "keyNeededEvidence": "Het lezen van nieuw bewijs met AI wordt uitgezet, en als het model een sleutel vereist, kun je geen concepten meer genereren.",
     "removeKey": "Sleutel verwijderen",
     "removeFailed": "Kan de sleutel niet verwijderen. Sluit het venster en controleer de nieuwste instellingen.",
     "draftSaved": "Conceptinstellingen opgeslagen",

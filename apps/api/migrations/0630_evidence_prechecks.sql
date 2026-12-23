@@ -51,3 +51,18 @@ END
 $$;
 CREATE TRIGGER evidence_prechecks_follow_file AFTER UPDATE OF tombstoned_at ON evidence_document_versions
     FOR EACH ROW WHEN (NEW.tombstoned_at IS NOT NULL) EXECUTE FUNCTION evidence_prechecks_follow_file();
+
+-- Who had evidence read by the model, or stopped it, and when. A new address is recorded as turned on
+-- again, because the consent is for one address.
+DO $$
+DECLARE
+    installed text;
+BEGIN
+    SELECT pg_get_expr(conbin, conrelid) INTO STRICT installed FROM pg_constraint
+    WHERE conrelid = 'access_events'::regclass AND conname = 'access_events_kind_check';
+    ALTER TABLE access_events DROP CONSTRAINT access_events_kind_check;
+    EXECUTE format(
+        'ALTER TABLE access_events ADD CONSTRAINT access_events_kind_check CHECK ((%s) OR kind IN (%s))',
+        installed, '''ai_evidence_reading_on'', ''ai_evidence_reading_off'''
+    );
+END $$;

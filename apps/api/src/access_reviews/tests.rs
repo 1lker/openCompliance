@@ -919,6 +919,7 @@ impl<'a> Evidence<'a> {
         for path in [
             String::new(),
             "/uses".to_owned(),
+            "/prechecks".to_owned(),
             "/versions/1/download".to_owned(),
             "/versions/1/download?purpose=preview".to_owned(),
             "/versions/1/redactions".to_owned(),

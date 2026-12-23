@@ -19,7 +19,8 @@ use utoipa::ToSchema;
 
 use crate::{
     ApiError, AppError, AppState,
-    access::Member,
+    access::{self, Member},
+    ai_drafting,
     errors::database_unavailable,
     evidence_documents::{documents_operator, workspace_document},
     validation::positive_id,
@@ -111,6 +112,34 @@ pub struct EvidencePrechecks {
     access: Member,
     /// Newest first. Empty while the pre-check is off and has never read the document.
     prechecks: Vec<EvidencePrecheck>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct EvidencePrecheckAvailability {
+    access: Member,
+    enabled: bool,
+}
+
+/// Tells a screen that could not read the notes whether there are any to miss.
+#[utoipa::path(
+    get, path = "/api/evidence-prechecks/availability", operation_id = "readEvidencePrecheckAvailability",
+    responses(
+        (status = 200, description = "Whether the workspace's model reads new evidence", body = EvidencePrecheckAvailability),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "This role cannot open evidence documents", body = ApiError)
+    )
+)]
+pub async fn availability(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<EvidencePrecheckAvailability>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let enabled = ai_drafting::reads_evidence(&mut tx, &member.workspace_id).await?;
+    tx.commit().await.map_err(database_unavailable)?;
+    Ok(Json(EvidencePrecheckAvailability {
+        access: member,
+        enabled,
+    }))
 }
 
 #[derive(FromRow)]

@@ -544,10 +544,28 @@ async fn disabled_calls_are_logged_and_sources_are_workspace_scoped() {
     .await
     .unwrap();
     assert_eq!(kept, 0);
-    // Another address turns it off unless the same save turns it on again.
+    // Removing the key or naming another address turns it off, and each change of it is recorded.
     on["version"] = json!(3);
+    let mut keyless = on.clone();
+    keyless.as_object_mut().unwrap().remove("evidencePrechecks");
+    keyless["apiKey"] = json!("");
+    assert_eq!(save(keyless).await.1["evidencePrechecks"], false);
+    on["version"] = json!(4);
+    assert_eq!(save(on.clone()).await.1["evidencePrechecks"], true);
+    on["version"] = json!(5);
     on["baseUrl"] = json!("https://models.example.org/v1");
     on.as_object_mut().unwrap().remove("evidencePrechecks");
     assert_eq!(save(on).await.1["evidencePrechecks"], false);
+    let changes: Vec<String> = sqlx::query_scalar(
+        "SELECT kind FROM access_events WHERE workspace_id = $1 AND kind LIKE 'ai_evidence_reading_%' ORDER BY id",
+    )
+    .bind(&workspace)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        changes,
+        ["on", "off", "on", "off"].map(|change| format!("ai_evidence_reading_{change}"))
+    );
     std::fs::remove_dir_all(directory).unwrap();
 }

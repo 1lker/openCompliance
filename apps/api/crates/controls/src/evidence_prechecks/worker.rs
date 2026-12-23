@@ -82,7 +82,8 @@ pub async fn check_next(state: &AppState, store: &EvidenceStore) -> Result<bool,
     Ok(true)
 }
 
-/// Takes one file, oldest first, from the workspace that used the fewest checks in the last day.
+/// Takes one file, oldest first, from the workspace whose files took the fewest turns in the last
+/// day. Turns without a model, such as pictures, count here too, but not against the day's limit.
 /// The version stays locked against deletion until its row is there to be deleted with it.
 async fn claim(state: &AppState) -> Result<Option<Claimed>, AppError> {
     // A server that stopped during the last try leaves its row running. This ends before a version is
@@ -118,11 +119,11 @@ async fn claim(state: &AppState) -> Result<Option<Claimed>, AppError> {
               AND (note.pin_id = ask.pin_id
                    OR (note.control_id, note.evidence_request_id, note.attempt) = (ask.control_id, ask.evidence_request_id, ask.attempt))
              LEFT JOIN (
-                 SELECT workspace_id, sum(tries) AS checks FROM evidence_prechecks
-                 WHERE started_at > now() - interval '24 hours'
+                 SELECT workspace_id, sum(tries) AS turns, sum(tries) FILTER (WHERE
                    -- One that outlived its lease may have reached the model before its server stopped.
-                   AND (state = 'running' OR model IS NOT NULL
-                        OR finished_at >= started_at + make_interval(mins => $4))
+                   state = 'running' OR model IS NOT NULL
+                   OR finished_at >= started_at + make_interval(mins => $4)) AS checks
+                 FROM evidence_prechecks WHERE started_at > now() - interval '24 hours'
                  GROUP BY workspace_id
              ) today ON today.workspace_id = settings.workspace_id
              WHERE {IS_DUE}
@@ -135,7 +136,7 @@ async fn claim(state: &AppState) -> Result<Option<Claimed>, AppError> {
                     OR (note.tries < $2 AND (
                         (note.state = 'failed' AND note.finished_at < now() - make_interval(mins => $3))
                         OR (note.state = 'running' AND note.started_at < now() - make_interval(mins => $4)))))
-             ORDER BY COALESCE(today.checks, 0), ask.asked_at, ask.document_id
+             ORDER BY COALESCE(today.turns, 0), ask.asked_at, ask.document_id
              LIMIT 1
              FOR SHARE OF v
          ), renewed AS (

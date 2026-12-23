@@ -62,7 +62,7 @@ pub struct SaveDraftingSettings {
     #[schema(write_only)]
     api_key: Option<String>,
     /// Omit to keep the current choice on the same endpoint. On another endpoint it turns off,
-    /// so files never go to an address nobody turned it on for.
+    /// so files never go to an address nobody turned it on for. Removing the key turns it off too.
     evidence_prechecks: Option<bool>,
     version: i64,
 }
@@ -194,6 +194,15 @@ pub(crate) enum PrecheckModel {
     Ready(WorkspaceModel),
 }
 
+/// Whether the workspace has its model read new evidence.
+pub(crate) async fn reads_evidence(
+    db: &mut PgConnection,
+    workspace: &str,
+) -> Result<bool, AppError> {
+    let settings = Settings::load(db, workspace).await?;
+    Ok(settings.evidence_prechecks_on_at.is_some())
+}
+
 pub(crate) async fn precheck_model(
     db: &mut PgConnection,
     state: &AppState,
@@ -310,9 +319,11 @@ pub async fn save(
     {
         return Err(invalid());
     }
-    let evidence_prechecks = input
-        .evidence_prechecks
-        .unwrap_or_else(|| current.evidence_prechecks_on_at.is_some() && current.base_url == base);
+    let evidence_prechecks = input.evidence_prechecks.unwrap_or_else(|| {
+        // Removing the key takes back the consent to send evidence to its address.
+        let is_key_removed = key.as_ref().is_some_and(|key| key.is_empty());
+        current.evidence_prechecks_on_at.is_some() && current.base_url == base && !is_key_removed
+    });
     let sealed = match key {
         Some(k) if k.is_empty() => None,
         Some(k) => {
@@ -356,6 +367,14 @@ pub async fn save(
     .map_err(database_unavailable)?;
     log(&mut tx, &member, "ai_drafting_settings_saved").await?;
     let saved = Settings::load(&mut tx, workspace).await?;
+    // Another address is a new consent, so it is recorded as turned on again.
+    if saved.evidence_prechecks_on_at != current.evidence_prechecks_on_at {
+        let kind = match saved.evidence_prechecks_on_at {
+            Some(_) => "ai_evidence_reading_on",
+            None => "ai_evidence_reading_off",
+        };
+        log(&mut tx, &member, kind).await?;
+    }
     tx.commit().await.map_err(database_unavailable)?;
     Ok(saved.view(member))
 }

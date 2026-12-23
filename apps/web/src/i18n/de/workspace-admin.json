@@ -29,6 +29,7 @@
     "removeSaved": "Gespeicherten Schlüssel entfernen",
     "confirmRemove": "Gespeicherten Schlüssel entfernen?",
     "keyNeeded": "Falls das Modell einen Schlüssel benötigt, lassen sich keine Entwürfe mehr erstellen.",
+    "keyNeededEvidence": "Das Lesen neuer Nachweise mit KI wird ausgeschaltet. Falls das Modell einen Schlüssel benötigt, lassen sich auch keine Entwürfe mehr erstellen.",
     "removeKey": "Schlüssel entfernen",
     "removeFailed": "Schlüssel konnte nicht entfernt werden. Schließen Sie das Fenster und prüfen Sie die aktuellen Einstellungen.",
     "draftSaved": "Entwurfseinstellungen gespeichert",

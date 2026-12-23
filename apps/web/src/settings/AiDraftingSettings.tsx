@@ -1,4 +1,5 @@
 import { availabilityKey } from "../ai-drafting/transport";
+import { precheckAvailabilityKey } from "../evidence-documents/prechecks";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { ToggleCard } from "../ui/layout/SettingRow";
@@ -62,6 +63,7 @@ function DraftingRow({ access, saved }: { access: WorkspaceAccess; saved: Drafti
     onSuccess: (result) => {
       cache.setQueryData(draftingKey(access), result);
       void cache.invalidateQueries({ queryKey: availabilityKey(access), exact: true });
+      void cache.invalidateQueries({ queryKey: precheckAvailabilityKey(access), exact: true });
       setRemoving(undefined);
       toast.done(t("settings.removedKey"));
     },
@@ -84,7 +86,7 @@ function DraftingRow({ access, saved }: { access: WorkspaceAccess; saved: Drafti
         }
       />
       {removing && <ConfirmDialog
-        cancelLabel={t("cancel")} title={t("settings.confirmRemove")} description={t("settings.keyNeeded")}
+        cancelLabel={t("cancel")} title={t("settings.confirmRemove")} description={removing.evidencePrechecks ? t("settings.keyNeededEvidence") : t("settings.keyNeeded")}
         actionLabel={t("settings.removeKey")} isBusy={remove.isPending} onClose={() => setRemoving(undefined)}
         error={remove.isError ? t("settings.removeFailed") : undefined}
         onConfirm={() => remove.mutate(removing)} />}
@@ -130,6 +132,7 @@ function DraftingForm({ access, saved, close }: { access: WorkspaceAccess; saved
       setApiKey("");
       cache.setQueryData(draftingKey(access), result);
       void cache.invalidateQueries({ queryKey: availabilityKey(access), exact: true });
+      void cache.invalidateQueries({ queryKey: precheckAvailabilityKey(access), exact: true });
       close();
       toast.done(t("settings.draftSaved"));
     },

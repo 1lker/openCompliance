@@ -7427,6 +7427,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/evidence-prechecks/availability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Tells a screen that could not read the notes whether there are any to miss. */
+        get: operations["readEvidencePrecheckAvailability"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/example/roster": {
         parameters: {
             query?: never;
@@ -27375,6 +27392,10 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
+        EvidencePrecheckAvailability: {
+            access: components["schemas"]["Member"];
+            enabled: boolean;
+        };
         EvidencePrechecks: {
             access: components["schemas"]["Member"];
             /** @description Newest first. Empty while the pre-check is off and has never read the document. */
@@ -43828,7 +43849,7 @@ export interface components {
             enabled: boolean;
             /**
              * @description Omit to keep the current choice on the same endpoint. On another endpoint it turns off,
-             *     so files never go to an address nobody turned it on for.
+             *     so files never go to an address nobody turned it on for. Removing the key turns it off too.
              */
             evidencePrechecks?: boolean | null;
             memberId: string;
@@ -87424,6 +87445,44 @@ export interface operations {
             };
             /** @description Private storage unavailable */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readEvidencePrecheckAvailability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Whether the workspace's model reads new evidence */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidencePrecheckAvailability"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description This role cannot open evidence documents; or the route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

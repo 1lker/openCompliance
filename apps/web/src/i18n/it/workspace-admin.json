@@ -29,6 +29,7 @@
     "removeSaved": "Rimuovi chiave salvata",
     "confirmRemove": "Rimuovere la chiave salvata?",
     "keyNeeded": "Se il modello richiede una chiave, la generazione di bozze non funzionerà più.",
+    "keyNeededEvidence": "La lettura delle nuove evidenze con l’IA verrà disattivata e, se il modello richiede una chiave, la generazione di bozze non funzionerà più.",
     "removeKey": "Rimuovi chiave",
     "removeFailed": "Impossibile rimuovere la chiave. Chiudere e verificare le impostazioni aggiornate.",
     "draftSaved": "Impostazioni delle bozze salvate",

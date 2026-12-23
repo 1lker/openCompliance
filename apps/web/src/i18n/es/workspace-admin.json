@@ -29,6 +29,7 @@
     "removeSaved": "Quitar clave guardada",
     "confirmRemove": "¿Quitar la clave guardada?",
     "keyNeeded": "La redacción dejará de funcionar si el modelo requiere una clave.",
+    "keyNeededEvidence": "Se desactivará la lectura de la evidencia nueva con IA, y la redacción dejará de funcionar si el modelo requiere una clave.",
     "removeKey": "Quitar clave",
     "removeFailed": "No se pudo quitar la clave. Cierre y revise los últimos ajustes.",
     "draftSaved": "Ajustes de redacción guardados",

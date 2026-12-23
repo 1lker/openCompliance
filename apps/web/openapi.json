@@ -44850,6 +44850,48 @@
         "x-required-capability": "contribution:own_controls"
       }
     },
+    "/api/evidence-prechecks/availability": {
+      "get": {
+        "tags": [
+          "evidence_prechecks"
+        ],
+        "summary": "Tells a screen that could not read the notes whether there are any to miss.",
+        "operationId": "readEvidencePrecheckAvailability",
+        "responses": {
+          "200": {
+            "description": "Whether the workspace's model reads new evidence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidencePrecheckAvailability"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This role cannot open evidence documents; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "contribution:own_controls"
+      }
+    },
     "/api/example/roster": {
       "get": {
         "tags": [
@@ -143855,6 +143897,21 @@
           }
         }
       },
+      "EvidencePrecheckAvailability": {
+        "type": "object",
+        "required": [
+          "access",
+          "enabled"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
       "EvidencePrechecks": {
         "type": "object",
         "required": [
@@ -201172,7 +201229,7 @@
               "boolean",
               "null"
             ],
-            "description": "Omit to keep the current choice on the same endpoint. On another endpoint it turns off,\nso files never go to an address nobody turned it on for."
+            "description": "Omit to keep the current choice on the same endpoint. On another endpoint it turns off,\nso files never go to an address nobody turned it on for. Removing the key turns it off too."
           },
           "memberId": {
             "type": "string"

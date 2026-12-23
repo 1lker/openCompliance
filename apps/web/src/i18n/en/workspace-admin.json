@@ -29,6 +29,7 @@
     "removeSaved": "Remove saved key",
     "confirmRemove": "Remove saved key?",
     "keyNeeded": "Drafting will stop working if the model requires a key.",
+    "keyNeededEvidence": "Reading new evidence with AI is turned off, and drafting will stop working if the model requires a key.",
     "removeKey": "Remove key",
     "removeFailed": "Could not remove the key. Close and check the latest settings.",
     "draftSaved": "Drafting settings saved",
