@@ -1,6 +1,6 @@
 import { QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
-import { ApiError, isExampleReadOnlyError, isRecordLevelForbiddenError } from "../shared/apiError";
+import { ApiError, isExampleReadOnlyError, isRecordLevelForbiddenError, isServerBusyError } from "../shared/apiError";
 import { sessionScopeKey } from "../shared/access";
 
 export { sessionScopeKey };
@@ -11,6 +11,14 @@ const TRANSIENT_STATUSES: ReadonlySet<number> = new Set([502, 503, 504]);
 /** A read that never reached the server (`fetch` rejects with a `TypeError`), or one a gateway could not answer. */
 export function isTransientFailure(error: unknown): boolean {
   return error instanceof TypeError || (error instanceof ApiError && TRANSIENT_STATUSES.has(error.status));
+}
+
+/**
+ * Whether a write that failed may still have been saved: its answer never arrived (a network failure, a time limit, a
+ * gateway) or could not be read. A server that was too busy says so itself, and it saved nothing.
+ */
+export function isOutcomeUnknown(error: unknown): boolean {
+  return !(error instanceof ApiError) || (isTransientFailure(error) && !isServerBusyError(error));
 }
 
 /**

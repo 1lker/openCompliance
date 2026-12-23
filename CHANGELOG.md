@@ -231,6 +231,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   or with a role whose name reads like it are still decided on their own. For scripts:
   `POST /api/access-reviews/{id}/decisions/several`, which does not check for such accounts.
 - Home and Frameworks load faster in a workspace whose controls share tests with many results.
+- When the server has no free database connection, starting an access review says to try again. It could name a system
+  such as Okta as unreadable, although nothing was wrong with it. Policy decisions, policy imports, acknowledgements and
+  changes to evidence requests that the busy server refused now say that nothing was saved.
 
 ## 0.2.0 (2026-12-23)
 
