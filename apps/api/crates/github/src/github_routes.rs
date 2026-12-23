@@ -1112,7 +1112,7 @@ pub async fn capture(
     let (captured, full_name) = match upstream {
         Ok(result) => result,
         Err(Some(CaptureError::PullRequestNotFound)) => {
-            return Err(source_error(SourceError::ScopeDenied));
+            return Err(AppError::bad_gateway(ErrorCode::PullRequestNotFound));
         }
         Err(Some(CaptureError::Source(error))) => {
             github_inventory::record_health(

@@ -3697,6 +3697,7 @@
       "couldNotLoadTheTestResults": "テスト結果を読み込めませんでした",
       "couldNotReadTheAppManifestTryAgain": "アプリのマニフェストを読み取れませんでした。もう一度お試しください。",
       "couldNotRecordThisPullRequestTryAgain": "このプルリクエストを記録できませんでした。もう一度お試しください。",
+      "pullRequestNotFound": "このリポジトリにこの番号のプルリクエストは見つかりませんでした。番号を確認して、もう一度お試しください。",
       "couldNotRefreshGitHubConnection": "GitHubの接続情報を更新できませんでした",
       "couldNotRefreshTheRecordedGitHubCoverage": "記録済みのGitHubの網羅範囲を更新できませんでした",
       "couldNotRunTheTestsTryAgain": "テストを実行できませんでした。もう一度お試しください。",

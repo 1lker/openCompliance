@@ -3776,6 +3776,7 @@
       "couldNotLoadTheTestResults": "Impossible de charger les résultats des tests",
       "couldNotReadTheAppManifestTryAgain": "Impossible de lire le manifeste de l’application. Réessayez.",
       "couldNotRecordThisPullRequestTryAgain": "Impossible d’enregistrer cette pull request. Réessayez.",
+      "pullRequestNotFound": "GitHub n’a trouvé aucune pull request portant ce numéro dans ce dépôt. Vérifiez le numéro et réessayez.",
       "couldNotRefreshGitHubConnection": "Impossible d’actualiser la connexion à GitHub",
       "couldNotRefreshTheRecordedGitHubCoverage": "Impossible d’actualiser la couverture GitHub enregistrée",
       "couldNotRunTheTestsTryAgain": "Impossible d’exécuter les tests. Réessayez.",

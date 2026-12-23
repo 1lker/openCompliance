@@ -3697,6 +3697,7 @@
       "couldNotLoadTheTestResults": "Testergebnisse konnten nicht geladen werden",
       "couldNotReadTheAppManifestTryAgain": "Das App-Manifest konnte nicht gelesen werden. Versuchen Sie es erneut.",
       "couldNotRecordThisPullRequestTryAgain": "Der Pull Request konnte nicht erfasst werden. Versuchen Sie es erneut.",
+      "pullRequestNotFound": "GitHub hat in diesem Repository keinen Pull Request mit dieser Nummer gefunden. Prüfen Sie die Nummer und versuchen Sie es erneut.",
       "couldNotRefreshGitHubConnection": "Verbindung zu GitHub konnte nicht aktualisiert werden",
       "couldNotRefreshTheRecordedGitHubCoverage": "Erfasste Abdeckung für GitHub konnte nicht aktualisiert werden",
       "couldNotRunTheTestsTryAgain": "Die Tests konnten nicht ausgeführt werden. Versuchen Sie es erneut.",

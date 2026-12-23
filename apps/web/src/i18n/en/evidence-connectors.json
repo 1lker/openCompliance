@@ -3697,6 +3697,7 @@
       "couldNotLoadTheTestResults": "Could not load the test results",
       "couldNotReadTheAppManifestTryAgain": "Could not read the App manifest. Try again.",
       "couldNotRecordThisPullRequestTryAgain": "Could not record this pull request. Try again.",
+      "pullRequestNotFound": "GitHub found no pull request with this number in this repository. Check the number and try again.",
       "couldNotRefreshGitHubConnection": "Could not refresh GitHub connection",
       "couldNotRefreshTheRecordedGitHubCoverage": "Could not refresh the recorded GitHub coverage",
       "couldNotRunTheTestsTryAgain": "Could not run the tests. Try again.",

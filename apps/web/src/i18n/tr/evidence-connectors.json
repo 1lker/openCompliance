@@ -3697,6 +3697,7 @@
       "couldNotLoadTheTestResults": "Test sonuçları yüklenemedi",
       "couldNotReadTheAppManifestTryAgain": "Uygulama bildirimi okunamadı. Tekrar deneyin.",
       "couldNotRecordThisPullRequestTryAgain": "Bu çekme isteği kaydedilemedi. Tekrar deneyin.",
+      "pullRequestNotFound": "GitHub bu kod deposunda bu numarayla bir çekme isteği bulamadı. Numarayı kontrol edip tekrar deneyin.",
       "couldNotRefreshGitHubConnection": "GitHub bağlantısı yenilenemedi",
       "couldNotRefreshTheRecordedGitHubCoverage": "Kayıtlı GitHub kapsamı yenilenemedi",
       "couldNotRunTheTestsTryAgain": "Testler çalıştırılamadı. Tekrar deneyin.",
