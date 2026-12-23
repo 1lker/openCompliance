@@ -662,7 +662,7 @@
     "notReviewed": "Deze leverancier is nog niet beoordeeld.",
     "ended": "De relatie met deze leverancier is beëindigd op {{date}}.",
     "endedUndated": "De relatie met deze leverancier is beëindigd.",
-    "dataUnknown": "Niet vastgelegd is wat er met uw gegevens is gebeurd.",
+    "dataUnknown": "Niet vastgelegd is wat er met je gegevens is gebeurd.",
     "noTier": "Deze leverancier heeft nog geen klasse.",
     "tierWhy": "De klasse bepaalt hoe vaak deze wordt beoordeeld.",
     "findingsOverdue_one": "{{value}} bevinding uit de laatste beoordelingen is over de datum.",

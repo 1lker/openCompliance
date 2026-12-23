@@ -1,5 +1,7 @@
 # Snyk setup
 
+The full guide to the Snyk connector: the plan it needs, regional hosts, permissions, repository scope and findings in the vulnerabilities register.
+
 > **Snyk Enterprise plan required:** Snyk restricts REST API access, Service Accounts, and custom roles exclusively to **Snyk Enterprise** plans. **Free and Team plans are out of scope** (tokens from Free or Team plans return HTTP `401 Unauthorized`).
 
 The Snyk connector reads accessible Snyk organizations, imported repository targets, active projects, latest scan timestamps, and open project issues from Snyk REST API (`2024-10-15`) through a read-only Enterprise Service Account API token. Each run evaluates two automated checks:
