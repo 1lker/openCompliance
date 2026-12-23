@@ -11,6 +11,7 @@ import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import ControlEvidenceSubmission from "./ControlEvidenceSubmission";
 import { awaitsSubmission, readEvidenceRequest, submissionIds, submitEvidenceRequest, type EvidenceChoice, type EvidenceRequest,
   type SubmissionIds } from "./evidenceRequestTransport";
+import { uploadFailureMessages } from "../evidence-documents/DocumentUploadDrawer";
 
 type Loaded = { kind: "loading" | "error" | "unavailable" } | { kind: "ready"; request: EvidenceRequest };
 
@@ -20,7 +21,7 @@ export function submissionFailure(code: string | undefined) {
     case "evidence_date_after_upload": return translate("theEvidenceDateAndTheEndOfIts");
     case "evidence_date_outside_period": return translate("theEvidenceDateMustFallWithinThePeriod");
     case "request_id_reused": return translate("thisRequestConflictsWithASavedOperationReview");
-    default: return translate("couldNotSubmitEvidenceTryAgain");
+    default: return (code && uploadFailureMessages[code]) || translate("couldNotSubmitEvidenceTryAgain");
   }
 }
 

@@ -26,6 +26,7 @@ import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { isValidIsoDate } from "./helpers";
 import type { AuditFeedbackEvent } from "./types";
+import { TASK_OWNER } from "../shared/ownerEligibility";
 
 function toDateValue(value: string): DateInputProps["value"] {
   return isValidIsoDate(value) ? (value as DateInputProps["value"]) : undefined;
@@ -316,7 +317,7 @@ export default function ExceptionToNonconformityDrawer({
       <FormSection title={auditT("ownershipAndSchedule")}>
         <PersonPicker
           access={access}
-          role="operator"
+          role="operator" {...TASK_OWNER}
           label={auditT("owner")}
           labelTooltip={auditT("aDifferentMemberMustReviewEffectivenessBeforeThisCorrective")}
           value={ownerMemberId}

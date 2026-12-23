@@ -50,7 +50,7 @@ export function PinToControlDrawer({
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const controlChoices = usePinControlChoices(access, isOpen, onAccessChange);
+  const controlChoices = usePinControlChoices(access, onAccessChange);
   const pinAction = useDocumentPinAction({ access, onAccessError: pinAccessError(onAccessChange), onPinned });
   const { clear: clearPin } = pinAction;
 
@@ -108,14 +108,7 @@ export function PinToControlDrawer({
       />
       <ControlPinFields
         label={t("evidence.controls")}
-        controls={controlChoices.controls}
-        isLoading={controlChoices.isLoading}
-        isDenied={controlChoices.isDenied}
-        isLoadError={controlChoices.isLoadError}
-        hasNextPage={controlChoices.hasNextPage}
-        isFetchingNextPage={controlChoices.isFetchingNextPage}
-        onFetchNextPage={() => void controlChoices.fetchNextPage()}
-        onRetryLoad={() => void controlChoices.refetch()}
+        choices={controlChoices}
         selectedIds={selectedControlIds}
         onSelectIds={setSelectedControlIds}
         evidenceOn={evidenceOn}

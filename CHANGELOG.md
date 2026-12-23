@@ -7,6 +7,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- A GitHub or Slack connection saved with the wrong key can be removed from its page and set up again.
+- A connector reads again as soon as its credentials are changed, instead of showing the old refusal until the next
+  scheduled run.
+- The Slack page says when Slack refused the token or could not be read, and its tests no longer report that nobody
+  was found when the member list was not read. The Okta page says when the sign-in policies could not be read.
 - Two people editing the same policy draft no longer overwrite each other without notice: the second save is
   refused, says that the policy changed and keeps the typed text. An entry of the Statement of Applicability closes
   after it is saved, and the name and description of a program scope entry can be changed again.
@@ -15,6 +20,19 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   inside it are not judged yet, or where the policies cannot be listed. If you made the custom role with the
   commands shown in the app, add `compute.firewallPolicies.list` to it; Security Reviewer already has it. In
   organization scope the Compute Engine API must also be on in the service account's own project.
+- Owner choices for controls, tests, corrective actions and remediation tasks list only people who may own them, so
+  the save is no longer refused.
+- A control's next review date set by its last review is shown as such in the edit form, instead of an older date
+  whose change did nothing.
+- Submitting evidence says why a file was refused, and the control choice for a document or an evidence form searches
+  the whole register.
+- Once a Statement of Applicability is approved, starting again from the adopted controls asks first and says that
+  the approved exclusions and justifications are not carried over.
+- Audits ask before a typed reply, message or note is thrown away, and name open requests before an engagement is
+  completed and a missing audit team before it is released.
+- An auditor who completes an audit is told why the access ended, and the People register samples
+  leave out an auditor whom the register knows only from signing in, and say how many were left out.
+- The offline check of a handoff package prints the last day of the period, not the day after it.
 - Changing the server address of a connector asks for its token or key again: the saved one is kept only for the
   address it was entered for.
 - A file attached to an answer in an open audit is no longer deleted when its retention period ends.
