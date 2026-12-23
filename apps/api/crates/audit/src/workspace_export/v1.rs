@@ -599,7 +599,7 @@ pub(super) const TABLES: &[Table] = &[
         Never(Operational) => [connection_generation],
     ),
     table!(connector_read_targets, Export(Workspace),
-        Export(Portable) => [workspace_id, provider, target_id, since],
+        Export(Portable) => [workspace_id, provider, target_id, since, removed_at],
     ),
     table!(connector_repositories_left, Export(Workspace),
         Export(Portable) => [workspace_id, provider, repository_id, left_at, left_by_member_id,

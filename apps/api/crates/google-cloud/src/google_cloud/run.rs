@@ -189,7 +189,7 @@ pub async fn collect_and_record(
 }
 
 /// Records every test as insufficient evidence for each project of the workspace that has a
-/// Google Cloud record and was not read in this run, except one that is gone: nothing is expected of
+/// Google Cloud record, or that an earlier walk found, and was not read in this run, except one that is gone: nothing is expected of
 /// it, so its missing answer is no news. Returns how many projects it recorded.
 #[allow(clippy::too_many_arguments)]
 async fn record_unread(
@@ -203,15 +203,20 @@ async fn record_unread(
     summary: &mut Summary,
 ) -> Result<usize, RunError> {
     let recorded = sqlx::query_as::<_, (String, String)>(
-        "SELECT DISTINCT ON (target_id) target_id, target_name
-         FROM connector_check_records
-         WHERE workspace_id = $1 AND provider = $2 AND NOT (target_id = ANY($3))
+        "SELECT DISTINCT ON (target_id) target_id, COALESCE(target_name, target_id)
+         FROM (
+             SELECT target_id, target_name FROM connector_check_records
+             WHERE workspace_id = $1 AND provider = $2
+             UNION ALL
+             SELECT target_id, NULL FROM connector_known_targets($1, $2)
+         ) project
+         WHERE NOT (target_id = ANY($3))
            AND NOT EXISTS (
                SELECT 1 FROM connector_repositories_left known
                WHERE (known.workspace_id, known.provider, known.repository_id)
-                     = ($1, $2, connector_check_records.target_id)
+                     = ($1, $2, project.target_id)
                  AND known.returned_at IS NULL)
-         ORDER BY target_id",
+         ORDER BY target_id, target_name NULLS LAST",
     )
     .bind(workspace)
     .bind(Provider::GoogleCloud.as_str())

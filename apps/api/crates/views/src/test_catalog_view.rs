@@ -997,10 +997,24 @@ async fn never_read(
         return Ok(BTreeMap::new());
     }
     let rows: Vec<NeverRead> = sqlx::query_as(
-        "SELECT asked.rule_id, missing.target_id, missing.target_name, missing.since
-         FROM unnest($2::text[], $3::text[]) AS asked(provider, rule_id)
-         CROSS JOIN LATERAL connector_targets_never_read($1, asked.provider, asked.rule_id) missing
-         ORDER BY asked.rule_id, missing.target_id",
+        // A cloud target has no name of its own; its newest result of any test may have given it one.
+        "WITH missing AS MATERIALIZED (
+             SELECT asked.provider, asked.rule_id, found.*
+             FROM unnest($2::text[], $3::text[]) AS asked(provider, rule_id)
+             CROSS JOIN LATERAL connector_targets_never_read($1, asked.provider, asked.rule_id) found
+         ), named AS (
+             SELECT DISTINCT ON (head.provider, head.target_id)
+                    head.provider, head.target_id, record.target_name
+             FROM live_connector_heads head
+             JOIN connector_check_records record USING (workspace_id, check_id)
+             WHERE head.workspace_id = $1 AND (head.provider, head.target_id) IN (
+                 SELECT provider, target_id FROM missing WHERE target_name IS NULL)
+             ORDER BY head.provider, head.target_id, head.checked_at DESC
+         )
+         SELECT missing.rule_id, missing.target_id, missing.since,
+                COALESCE(missing.target_name, named.target_name, missing.target_id) AS target_name
+         FROM missing LEFT JOIN named USING (provider, target_id)
+         ORDER BY missing.rule_id, missing.target_id",
     )
     .bind(workspace)
     .bind(providers)

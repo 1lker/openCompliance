@@ -4,12 +4,14 @@
 -- without a result on one of them has not come to it yet.
 
 -- What a cloud connector is to read, and since when: the settings name it, or a walk of the Google
--- Cloud organization found it. The server fills it when it starts and with every run.
+-- Cloud organization found it. The server fills it when it starts and with every run. `removed_at` is
+-- the time of the settings or the walk that no longer name it.
 CREATE TABLE connector_read_targets (
     workspace_id text NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
     provider text NOT NULL CHECK (provider IN ('azure', 'google_cloud')),
     target_id text NOT NULL,
     since timestamptz NOT NULL,
+    removed_at timestamptz CHECK (removed_at >= since),
     PRIMARY KEY (workspace_id, provider, target_id)
 );
 
@@ -32,7 +34,9 @@ BEGIN
               = (workspace, provider_name, named.id)
           AND known.returned_at IS NULL)
     ORDER BY named.id
-    ON CONFLICT (workspace_id, provider, target_id) DO NOTHING;
+    ON CONFLICT (workspace_id, provider, target_id) DO UPDATE
+        SET since = EXCLUDED.since, removed_at = NULL
+        WHERE connector_read_targets.removed_at <= EXCLUDED.since;
 END
 $$;
 
@@ -57,14 +61,16 @@ BEGIN
                      = (workspace, provider_name, head.target_id)
                  AND known.returned_at > read_from)
     ));
-    DELETE FROM connector_read_targets known
+    UPDATE connector_read_targets known SET removed_at = read_from
     WHERE (known.workspace_id, known.provider) = (workspace, provider_name)
-      AND NOT known.target_id = ANY(targets) AND known.since <= read_from;
+      AND NOT known.target_id = ANY(targets) AND known.since <= read_from
+      AND known.removed_at IS NULL;
     PERFORM note_connector_targets_read(workspace, provider_name, targets, read_from);
 END
 $$;
 
--- As in 0617, with the cloud connectors. Their targets have no name here: the settings give an ID only.
+-- As in 0617, with the cloud connectors. Their targets have no name here: the settings give an ID
+-- only, and whoever shows one takes the name its newest result gave it.
 CREATE OR REPLACE FUNCTION connector_chosen_targets(workspace text, provider_name text)
 RETURNS TABLE (target_id text, target_name text, since timestamptz) LANGUAGE sql STABLE AS $$
     SELECT known.repository_id::text, known.full_name, COALESCE(known.decided_at, known.observed_at)
@@ -91,6 +97,7 @@ RETURNS TABLE (target_id text, target_name text, since timestamptz) LANGUAGE sql
     SELECT known.target_id, NULL, known.since
     FROM connector_read_targets known
     WHERE known.provider = provider_name AND known.workspace_id = workspace
+      AND known.removed_at IS NULL
 $$;
 
 CREATE OR REPLACE FUNCTION connector_known_targets(workspace text, provider_name text)
@@ -109,28 +116,19 @@ RETURNS TABLE (target_id text) LANGUAGE sql STABLE AS $$
     UNION ALL
     SELECT known.target_id FROM connector_read_targets known
     WHERE known.provider = provider_name AND known.workspace_id = workspace
+      AND known.removed_at IS NULL
 $$;
 
--- As in 0617. A target without a name takes the one its newest result of any test gave it, else its ID.
-CREATE OR REPLACE FUNCTION connector_targets_never_read(workspace text, provider_name text, rule text)
-RETURNS TABLE (target_id text, target_name text, since timestamptz) LANGUAGE sql STABLE AS $$
-    WITH read_ones AS MATERIALIZED (
-        SELECT run.repository_id::text AS target_id FROM github_scheduled_check_runs run
-        WHERE provider_name = 'github' AND rule = 'github.change-approval'
-          AND run.workspace_id = workspace
-        UNION
-        SELECT split_part(head.target_id, '#', 1) FROM live_connector_heads head
-        WHERE NOT (provider_name = 'github' AND rule = 'github.change-approval')
-          AND (head.workspace_id, head.provider, head.rule_id) = (workspace, provider_name, rule)
-    )
-    SELECT chosen.target_id, COALESCE(chosen.target_name, (
-               SELECT record.target_name FROM live_connector_heads head
-               JOIN connector_check_records record USING (workspace_id, check_id)
-               WHERE (head.workspace_id, head.provider, head.target_id)
-                     = (workspace, provider_name, chosen.target_id)
-               ORDER BY head.checked_at DESC LIMIT 1), chosen.target_id), chosen.since
-    FROM connector_chosen_targets(workspace, provider_name) chosen
-    WHERE chosen.target_id NOT IN (SELECT read_ones.target_id FROM read_ones)
-      AND EXISTS (SELECT 1 FROM connector_known_targets(workspace, provider_name) known
-                  JOIN read_ones USING (target_id))
-$$;
+-- What the connectors read before this update, so that the first run after it, which may find only
+-- some of an organization's projects, is compared with all of them.
+INSERT INTO connector_read_targets (workspace_id, provider, target_id, since)
+SELECT head.workspace_id, head.provider, head.target_id, min(head.checked_at)
+FROM live_connector_heads head
+WHERE head.provider IN ('azure', 'google_cloud') AND head.target_id NOT LIKE 'prowler:%'
+  AND head.rule_id NOT LIKE 'custom.%'
+  AND NOT EXISTS (
+      SELECT 1 FROM connector_repositories_left known
+      WHERE (known.workspace_id, known.provider, known.repository_id)
+            = (head.workspace_id, head.provider, head.target_id)
+        AND known.returned_at IS NULL)
+GROUP BY head.workspace_id, head.provider, head.target_id;
