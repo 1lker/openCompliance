@@ -525,11 +525,13 @@ function AcknowledgementRoot() {
   }, []);
   return (
     <Theme theme={theme} mode={appearance.mode}>
-      <LayerProvider>
-        <Suspense fallback={null}>
-          <PublicAcknowledgement proof={proof} />
-        </Suspense>
-      </LayerProvider>
+      <ComponentWords>
+        <LayerProvider>
+          <Suspense fallback={null}>
+            <PublicAcknowledgement proof={proof} />
+          </Suspense>
+        </LayerProvider>
+      </ComponentWords>
     </Theme>
   );
 }
