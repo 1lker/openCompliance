@@ -878,6 +878,7 @@
     "areaDenied": "Autorizzazioni insufficienti per vedere questa sezione dell’area di lavoro.",
     "backToOverview": "Torna alla panoramica",
     "couldNotLoadEvidence": "Impossibile caricare le evidenze",
+    "couldNotLoadHome": "Impossibile caricare la Home",
     "couldNotVerifyWorkspaceSession": "Impossibile verificare la sessione dell’area di lavoro",
     "theChecksCouldNotBeRetrieved": "Impossibile recuperare le verifiche. Riprovare.",
     "yourWorkspaceSessionCouldNotBe": "Impossibile verificare la sessione dell’area di lavoro. Riprovare.",

@@ -878,6 +878,7 @@
     "areaDenied": "Vous n’avez pas l’autorisation de consulter cette rubrique de l’espace de travail.",
     "backToOverview": "Retour à la vue d’ensemble",
     "couldNotLoadEvidence": "Impossible de charger les preuves",
+    "couldNotLoadHome": "Impossible de charger l’accueil",
     "couldNotVerifyWorkspaceSession": "Impossible de vérifier la session de l’espace de travail",
     "theChecksCouldNotBeRetrieved": "Impossible de récupérer les vérifications. Réessayez.",
     "yourWorkspaceSessionCouldNotBe": "Impossible de vérifier votre session dans l’espace de travail. Réessayez.",

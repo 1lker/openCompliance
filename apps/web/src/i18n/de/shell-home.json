@@ -850,6 +850,7 @@
     "areaDenied": "Sie dürfen diesen Bereich nicht einsehen.",
     "backToOverview": "Zurück zur Übersicht",
     "couldNotLoadEvidence": "Nachweise konnten nicht geladen werden",
+    "couldNotLoadHome": "Startseite konnte nicht geladen werden",
     "couldNotVerifyWorkspaceSession": "Sitzung im Arbeitsbereich konnte nicht verifiziert werden",
     "theChecksCouldNotBeRetrieved": "Prüfungen konnten nicht abgerufen werden. Versuchen Sie es erneut.",
     "yourWorkspaceSessionCouldNotBe": "Ihre Sitzung im Arbeitsbereich konnte nicht verifiziert werden. Versuchen Sie es erneut.",

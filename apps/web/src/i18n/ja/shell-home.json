@@ -850,6 +850,7 @@
     "areaDenied": "ワークスペースのこの領域を表示する権限がありません。",
     "backToOverview": "概要に戻る",
     "couldNotLoadEvidence": "証拠を読み込めませんでした",
+    "couldNotLoadHome": "ホームを読み込めませんでした",
     "couldNotVerifyWorkspaceSession": "ワークスペースのセッションを確認できませんでした",
     "theChecksCouldNotBeRetrieved": "チェックを取得できませんでした。再試行してください。",
     "yourWorkspaceSessionCouldNotBe": "ワークスペースのセッションを確認できませんでした。再試行してください。",
