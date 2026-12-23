@@ -12,6 +12,7 @@ struct Format {
     evidence: bool,
 }
 
+pub const PDF: &str = "application/pdf";
 pub const PPTX: &str = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
 pub const DOCX: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 pub const XLSX: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -19,7 +20,7 @@ pub const MP4: &str = "video/mp4";
 
 const FORMATS: [Format; 9] = [
     Format {
-        media_type: "application/pdf",
+        media_type: PDF,
         extensions: &["pdf"],
         matches: |bytes| bytes.starts_with(b"%PDF-"),
         evidence: true,

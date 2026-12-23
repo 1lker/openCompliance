@@ -190,6 +190,11 @@
     "in_progress": "In Bearbeitung"
   },
   "document": {
+    "column": {
+      "access": "Zugriff",
+      "published": "Veröffentlicht",
+      "downloads": "Downloads"
+    },
     "edit": "Veröffentlichtes Dokument bearbeiten",
     "subtitle": "{{title}} · Version {{version}}",
     "title": "Öffentlicher Titel",
@@ -263,11 +268,9 @@
     "reload": "Laden Sie die Nachweisdokumente erneut, um eines auszuwählen.",
     "upload": "Laden Sie vor der Veröffentlichung im Trust Center ein Nachweisdokument hoch.",
     "searchAgain": "Suchen Sie erneut nach Nachweisdokumenten, um eines auszuwählen.",
-    "choose": "Wählen Sie vor der Veröffentlichung ein Nachweisdokument aus.",
     "waitVersions": "Warten Sie, bis die Dokumentversionen geladen sind.",
     "reloadVersions": "Laden Sie die Dokumentversionen vor der Veröffentlichung erneut.",
     "noVersions": "Für dieses Dokument wurde noch keine Version zur Veröffentlichung hochgeladen.",
-    "selectVersion": "Wählen Sie vor der Veröffentlichung eine Version aus.",
     "select": "Wählen Sie ein Nachweisdokument aus.",
     "versionRequired": "Wählen Sie eine Version aus.",
     "action": "Dokument veröffentlichen",

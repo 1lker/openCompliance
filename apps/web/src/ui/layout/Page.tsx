@@ -309,14 +309,14 @@ export type PageProps = Partial<PageHeaderProps> & {
    */
   keepsHeaderEmbedded?: boolean;
   /**
-   * A record whose `OutcomePanel` leads: the facts stand beside it as one plain narrow column, each label over its
-   * value, with no surface and no heading of their own, and stay in view while the content scrolls. In a narrow column
-   * they follow the content, because the panel already says who and when.
+   * The facts stand beside the content as one plain narrow column, each label over its value, with no surface and no
+   * heading of their own, and stay in view while the content scrolls. In a narrow column they follow the content;
+   * `leadFacts` names the ones a phone still shows under the title.
    */
   plainFacts?: boolean;
   /**
-   * The labels of at most two `plainFacts` a phone shows under the title, because the panel's sentence does not say
-   * them (who owns the record, when it is due). They leave the list after the content there; wider pages ignore this.
+   * The labels of at most two `plainFacts` a phone shows under the title, because no panel's sentence says them there
+   * (who owns the record, when it is due). They leave the list after the content there; wider pages ignore this.
    */
   leadFacts?: readonly string[];
   /** Page-level `Banner` rendered above `facts` and regions without drawing a divider beneath itself. */
@@ -442,6 +442,12 @@ function WorkspacePage({
   const tabControlSize: TabListSize | undefined = useMediaQuery(TAB_CONTROL_SIZE_MEDIA_QUERY) ? "sm" : undefined;
   // The places a part of the content may fill (`PageSlot`): each is drawn only while something claims it.
   const [slotClaims, setSlotClaims] = useState<Record<PageSlotName, number>>({ status: 0, notice: 0, facts: 0 });
+  // An empty register's own create button stands in for the header's (product owner, 23 Dec 2026).
+  const [createClaims, setCreateClaims] = useState(0);
+  const claimCreateAction = useCallback(() => {
+    setCreateClaims((claims) => claims + 1);
+    return () => setCreateClaims((claims) => claims - 1);
+  }, []);
   const [statusSlot, setStatusSlot] = useState<HTMLElement | null>(null);
   const [noticeSlot, setNoticeSlot] = useState<HTMLElement | null>(null);
   const [factsSlot, setFactsSlot] = useState<HTMLElement | null>(null);
@@ -452,8 +458,8 @@ function WorkspacePage({
   const isConnector = type === "connection" && mark?.kind === "connector";
   const propertiesPlacement = isConnector && !narrow && !plainFacts ? "strip" : "peek";
   const slots = useMemo<PageSlotsValue>(
-    () => ({ claim: claimSlot, propertiesPlacement, targets: { status: statusSlot, notice: noticeSlot, facts: factsSlot } }),
-    [claimSlot, propertiesPlacement, statusSlot, noticeSlot, factsSlot],
+    () => ({ claim: claimSlot, claimCreateAction, propertiesPlacement, targets: { status: statusSlot, notice: noticeSlot, facts: factsSlot } }),
+    [claimSlot, claimCreateAction, propertiesPlacement, statusSlot, noticeSlot, factsSlot],
   );
 
   useEffect(() => {
@@ -667,7 +673,7 @@ function WorkspacePage({
           status={headerStatus}
           arrivalBack={resolvedArrivalBack}
           breadcrumbs={resolvedBreadcrumbs}
-          primaryAction={primaryAction}
+          primaryAction={createClaims > 0 ? undefined : primaryAction}
           secondaryActions={secondaryActions}
           actions={resolvedActions}
           headingId={resolvedHeadingId}

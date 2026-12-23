@@ -2441,6 +2441,13 @@ pub fn evaluate_project_visibility(
     }
 }
 
+/// What an unread project list of `organization` is recorded on. The other tests of the organization
+/// are recorded on its name, so this one ends alone once the list is read again. No name of an
+/// organization holds a slash. The migrations 0623 and later write the same.
+pub fn project_list_target(organization: &str) -> String {
+    format!("{organization}/projects")
+}
+
 pub(crate) fn public_project_check(
     target: Target,
     judged: &JudgedProjectVisibility,

@@ -1,4 +1,5 @@
 {
+  "handoffTooLargeNext": "Retire las evidencias que el equipo de auditoría no necesite o repártalas en dos encargos y vuelva a exportar. Si el encargo está completado, reábralo primero.",
   "actionOutcome": {
     "effectiveOn": "La corrección se consideró eficaz el {{date}}.",
     "reviewedBy": "Revisada por {{person}}.",
@@ -1299,7 +1300,6 @@
   "recordCount_one": "{{recordCount}} registro",
   "recordCount_many": "{{recordCount}} registros",
   "recordCount_other": "{{recordCount}} registros",
-  "keepTheApprovalNoteWithinCharacters": "Limite la nota de aprobación a {{limit}} caracteres.",
   "approvalRecordsYourNameAndTheDate": "La aprobación registra su nombre y la fecha y conserva una copia de los datos del registro ({{records}}).",
   "lastApproved": "Última aprobación",
   "changesSince": "Cambios desde",
@@ -1523,7 +1523,6 @@
   "draftVRevision": "Borrador v{{versionNumber}} · Revisión {{revision}}",
   "saveEntry": "Guardar entrada",
   "keepTheJustificationWithinCharacters": "Limite la justificación a {{limit}} caracteres.",
-  "linkAtMostWorkspaceControls": "Vincule como máximo {{limit}} controles del espacio de trabajo.",
   "currentLinkedControls": "Controles vinculados actualmente",
   "suggestedExclusionForReview": "Exclusión sugerida para revisión",
   "currentlyApplicableNothingIsExcludedUntilYou": "Actualmente aplicable — no se excluye nada hasta que confirme",

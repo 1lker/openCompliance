@@ -190,6 +190,11 @@
     "in_progress": "In uitvoering"
   },
   "document": {
+    "column": {
+      "access": "Toegang",
+      "published": "Gepubliceerd",
+      "downloads": "Downloads"
+    },
     "edit": "Gepubliceerd document bewerken",
     "subtitle": "{{title}} · Versie {{version}}",
     "title": "Openbare titel",
@@ -263,11 +268,9 @@
     "reload": "Laad de bewijsdocumenten opnieuw om er een te kiezen.",
     "upload": "Upload een bewijsdocument voordat je iets publiceert in het Trust Center.",
     "searchAgain": "Doorzoek de bewijsdocumenten opnieuw om er een te kiezen.",
-    "choose": "Kies een bewijsdocument voordat je publiceert.",
     "waitVersions": "Wacht tot de documentversies zijn geladen.",
     "reloadVersions": "Laad de documentversies opnieuw voordat je publiceert.",
     "noVersions": "Dit document heeft geen geüploade versies om te publiceren.",
-    "selectVersion": "Kies een versie voordat je publiceert.",
     "select": "Kies een bewijsdocument.",
     "versionRequired": "Kies een versie.",
     "action": "Document publiceren",

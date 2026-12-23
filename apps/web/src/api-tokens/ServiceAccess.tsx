@@ -101,7 +101,7 @@ export default function ServiceAccess({ access, token, busy, onClose, onRevoke, 
       </FormSection>}
       {targetCount > SEARCH_FROM && (
         <TextInput label={t("searchAccess")} isLabelHidden placeholder={t("searchAccess")} type="search"
-          startIcon="search" hasClear value={query} onChange={setQuery} />
+          isOptional startIcon="search" hasClear value={query} onChange={setQuery} />
       )}
       {needle && groups.every(({ targets }) => !targets.length) && <Text as="p" color="secondary">{t("noAccessMatches")}</Text>}
       {groups.map(({ label, targets }) => targets.length > 0 && (

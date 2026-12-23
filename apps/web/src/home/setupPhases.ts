@@ -7,9 +7,10 @@ type Phase = (typeof SETUP_PHASES)[number];
 /** Declaration order is reading order. A new API step must have a phase before TypeScript will build. */
 const phaseByStep = {
   frameworks_active: "getSetUp",
+  // Controls come first: the applicability statement lists them, and they are the first records a new program needs.
+  requirements_mapped: "getSetUp",
   scope_recorded: "getSetUp",
   applicability_recorded: "getSetUp",
-  requirements_mapped: "getSetUp",
   responsibilities_assigned: "getSetUp",
   owners_assigned: "getSetUp",
   connectors_working: "getSetUp",
@@ -33,6 +34,14 @@ export function isRoadmapStep(key: StepKey) {
 
 export function phaseSteps(phase: Phase) {
   return STEP_KEYS.filter((key) => phaseByStep[key] === phase);
+}
+
+/**
+ * The one phase the checklist shows outside its stage view: the first with an open step. The company profile counts as
+ * a step of the first phase.
+ */
+export function openPhase(isOpen: (key: StepKey) => boolean, isProfileOpen: boolean) {
+  return SETUP_PHASES.find((phase) => (phase === "getSetUp" && isProfileOpen) || phaseSteps(phase).some(isOpen));
 }
 
 /** A step's place in the checklist's reading order; a step only the stage view lists comes last. */

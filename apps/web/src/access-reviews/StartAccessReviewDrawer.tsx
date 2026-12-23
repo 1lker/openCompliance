@@ -306,7 +306,7 @@ export default function StartAccessReviewDrawer({
         <FilterBar label={t("searchSystems")} count={providers.length ? t("selectedSystems", {
           count: providers.length, formattedCount: formatCount(providers.length),
         }) : undefined}>
-          <TextInput type="search" startIcon="search" label={t("searchSystems")} isLabelHidden
+          <TextInput type="search" isOptional startIcon="search" label={t("searchSystems")} isLabelHidden
             placeholder={t("searchSystems")} value={systemQuery} onChange={setSystemQuery} isDisabled={busy} />
         </FilterBar>
       )}
