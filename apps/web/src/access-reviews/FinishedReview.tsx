@@ -1,4 +1,5 @@
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { Text } from "@astryxdesign/core/Text";
 import { useTranslation } from "react-i18next";
 import { controlRecordHref } from "../controls/links";
 import { DateText } from "../ui/DateText";
@@ -6,7 +7,7 @@ import { formatCount } from "../ui/format";
 import { ContentStack, Facts, TightStack } from "../ui/layout";
 import { DecisionGroup } from "../ui/layout/DecisionRows";
 import { FactAction } from "../ui/layout/FactAction";
-import { OutcomeAttention, OutcomeBody, OutcomePanel, OutcomeSteps, type OutcomeStep } from "../ui/layout/OutcomePanel";
+import { OutcomeAttention, OutcomeBody, OutcomeDetails, OutcomePanel, OutcomeSteps, type OutcomeStep } from "../ui/layout/OutcomePanel";
 import { inOrderOfEvents } from "../ui/layout/outcomeStepOrder";
 import { TextLink } from "../ui/layout/TextLink";
 import { Mark } from "../ui/marks/Mark";
@@ -79,6 +80,7 @@ export function FinishedReviewFacts({ detail, onAddEvidence }: {
 export function FinishedReview({ detail }: { detail: AccessReviewDetail }) {
   const { t } = useTranslation("access-reviews");
   const { review, accounts } = detail;
+  const { lead, rest, note } = reviewSentence(detail);
   // A reviewer of one system sees only its accounts, so nothing here may speak for the others.
   const inPart = (text: string) => (detail.allAccounts ? text : `${text} ${t("sentencePart")}`);
   const removed = accounts.filter((account) => account.state === "removed" || account.state === "removal_open");
@@ -123,7 +125,8 @@ export function FinishedReview({ detail }: { detail: AccessReviewDetail }) {
 
   return (
     <ContentStack>
-      <OutcomePanel {...reviewSentence(detail)}>
+      <OutcomePanel lead={lead} rest={rest}>
+        {note && <OutcomeDetails><Text as="p" color="secondary">{note}</Text></OutcomeDetails>}
         {accounts.length > 0 && (
           <SegmentedBar isLead tone="solid" total={accounts.length} segments={[
             { label: t("removed"), count: removed.length, variant: "accent" as const },

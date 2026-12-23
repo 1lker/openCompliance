@@ -35,6 +35,8 @@ import {
   initialOverrideRows, SupportDateOverridesEditor, validateOverrideRows,
   type SupportDateOverrideRow,
 } from "./SupportDateOverridesEditor";
+import { useMissingInput } from "../ui/forms/useMissingInput";
+import { stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
 
 /** The id of a setting's description, which its Change button names with `aria-describedby`. */
 function settingDescriptionId(setting: TestSetting): string {
@@ -218,14 +220,9 @@ function SettingDialog({ setting, busy, error, fieldError, onClearFieldError, on
   const { t } = useTranslation("security-operations");
   const [form, setForm] = useState<SettingForm>(() => initial(setting));
   const value = formValue(setting, form);
-  const valid = value !== null && typeof value !== "string";
-  // What is missing shows once the member has changed something, never on a dialog they have only opened.
-  const [edited, setEdited] = useState(false);
   const close = () => { if (!busy) onClose(); };
-  const fieldStatus = fieldError ? { type: "error" as const, message: fieldError } : undefined;
   const editText = (field: TextField) => (text: string) => {
     onClearFieldError();
-    setEdited(true);
     setForm((previous) => ({ ...previous, [field]: text }));
   };
 
@@ -233,6 +230,9 @@ function SettingDialog({ setting, busy, error, fieldError, onClearFieldError, on
     if (value !== null && typeof value !== "string" && !busy) onSave(value);
   }
 
+  const { showMissing, missingStatus } = useMissingInput(typeof value === "string" ? ["value", value]
+    : value === null ? ["value", t("tests.invalidCount")] : null);
+  const fieldStatus = fieldError ? { type: "error" as const, message: fieldError } : missingStatus("value");
   return (
     <FormDialog
       isOpen
@@ -242,11 +242,10 @@ function SettingDialog({ setting, busy, error, fieldError, onClearFieldError, on
       onSubmit={submit}
       submitLabel={t("tests.saveSetting")}
       isSubmitting={busy}
-      isSubmitDisabled={!valid}
       secondaryActions={onConfirmNone && (
         <Button label={t("tests.confirmNone")} variant="secondary" isDisabled={busy} onClick={onConfirmNone} />
       )}
-      disabledReason={edited && typeof value === "string" ? value : undefined}
+      onMissing={showMissing}
       error={error || undefined}
     >
       {setting.control === "days" && (
@@ -321,7 +320,7 @@ function SettingDialog({ setting, busy, error, fieldError, onClearFieldError, on
           rows={form.overrides}
           nameHint={setting.nameHint}
           busy={busy}
-          fieldError={fieldError || undefined}
+          fieldError={fieldStatus?.message}
           onChange={(updater) => {
             onClearFieldError();
             setForm((previous) => ({ ...previous, overrides: updater(previous.overrides) }));
@@ -347,7 +346,7 @@ function SettingDialog({ setting, busy, error, fieldError, onClearFieldError, on
             value={form.min}
             onChange={editText("min")}
             isDisabled={busy}
-            status={fieldError ? { type: "error" } : undefined}
+            status={fieldStatus ? { type: "error" } : undefined}
           />
           <TextInput
             label={t("tests.maximum")}
@@ -482,10 +481,12 @@ export function TestSettingsSection({ access, ruleId, settings, onChanged, onAcc
     } catch (failure) {
       if (request.signal.aborted) return;
       if (isAuthError(failure)) {
-        setEditing(null);
-        setError("");
-        setFieldError("");
         onAccessChange(failure);
+        stopUnlessDeferred(() => {
+          setEditing(null);
+          setError("");
+          setFieldError("");
+        });
         return;
       }
       const invalid = invalidSettingError(failure);

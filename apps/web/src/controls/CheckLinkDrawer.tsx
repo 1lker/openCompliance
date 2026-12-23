@@ -4,14 +4,19 @@ import { Button } from "@astryxdesign/core/Button";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
+import { TextInput } from "@astryxdesign/core/TextInput";
 import { checkSubjectText, SelfReportedSubject } from "../evidence/CheckSourceFacts";
+import { testTitle } from "../i18n/testTitles";
+import { TITLE_MAX } from "../shared/limits";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
-import { Actions, ContentStack, Facts, InlineFacts, InlineRow, MachineText, Rows } from "../ui/layout";
+import { Actions, ContentStack, Facts, InlineFacts, InlineRow, MachineText, Rows, TightStack } from "../ui/layout";
+import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import type { CheckCursor, CheckSummary, EvidencePreview } from "./evidenceTransport";
+import { newerResultFact } from "./NewerResult";
 
 export type CheckLinkDrawerStage = "choose" | "confirm" | "stale-evidence" | "stale-control";
 
@@ -31,6 +36,8 @@ export function CheckLinkDrawer({
   busy,
   loading,
   error,
+  search,
+  onSearch,
   onSelectCheck,
   onLoadOlder,
   onRetryChoices,
@@ -50,6 +57,9 @@ export function CheckLinkDrawer({
   busy: boolean;
   loading?: boolean;
   error?: string;
+  /** The text the listed checks were searched for. */
+  search: string;
+  onSearch: (text: string) => void;
   onSelectCheck: (checkId: string) => void;
   onLoadOlder: (cursor: CheckCursor) => void;
   onRetryChoices: () => void;
@@ -60,6 +70,9 @@ export function CheckLinkDrawer({
   onClose: () => void;
 }) {
   const { t } = useTranslation("controls-frameworks");
+  const searchBox = useDebouncedSearch(search, onSearch, { maxLength: TITLE_MAX, discardOn: stage });
+  const newerResult = preview && choices?.checks.find((check) => check.id === preview.id)?.newerResult;
+  const newer = preview && newerResultFact(preview.status, newerResult);
   const isWorking = busy || Boolean(loading);
   const stepSubtitle = stage === "choose"
     ? (subtitle ? t("firstLinkStep", { value: subtitle }) : t("step1Of2ChooseACheck"))
@@ -88,6 +101,18 @@ export function CheckLinkDrawer({
     >
       {stage === "choose" && (
         <ContentStack>
+          <TextInput
+            label={t("searchChecks")}
+            isLabelHidden
+            type="search"
+            enterKeyHint="search"
+            startIcon="search"
+            placeholder={t("searchChecks")}
+            hasClear
+            value={searchBox.draft}
+            onChange={searchBox.onChange}
+            onKeyDown={searchBox.onKeyDown}
+          />
           {loading && !choices && (
             <RegionSkeleton label={t("loadingCheckEvidence")} rows={3} />
           )}
@@ -100,14 +125,19 @@ export function CheckLinkDrawer({
                 return (
                   <ListItem
                     key={check.id}
-                    label={check.title}
-                    onClick={alreadyLinked ? undefined : () => onSelectCheck(check.id)}
+                    label={testTitle(check.title)}
+                    onClick={alreadyLinked ? undefined : () => {
+                      // A search still waiting to run would end the check's own read.
+                      searchBox.reset(search);
+                      onSelectCheck(check.id);
+                    }}
                     isDisabled={isWorking || alreadyLinked}
                     description={(
                       <InlineFacts
                         items={[
                           checkSubjectText(check),
                           <DateText key="at" value={check.checkedAt} withTime />,
+                          newerResultFact(check.status, check.newerResult),
                         ]}
                       />
                     )}
@@ -122,7 +152,7 @@ export function CheckLinkDrawer({
               })}
             </Rows>
           ) : choices && !choices.nextCursor && (
-            <Text as="p" color="secondary">{t("noChecksAvailableToLink")}</Text>
+            <Text as="p" color="secondary">{t(search ? "noChecksMatch" : "noChecksAvailableToLink")}</Text>
           )}
           {choices?.nextCursor && (
             <Actions>
@@ -143,7 +173,7 @@ export function CheckLinkDrawer({
       )}
       {stage === "confirm" && preview && (
         <Facts placement="stack">
-          <MetadataListItem label={t("check")}>{preview.title}</MetadataListItem>
+          <MetadataListItem label={t("check")}>{testTitle(preview.title)}</MetadataListItem>
           {preview.selfReported ? (
             <SelfReportedSubject subject={preview.repository} source={preview.selfReported} />
           ) : (
@@ -154,7 +184,10 @@ export function CheckLinkDrawer({
             </MetadataListItem>
           )}
           <MetadataListItem label={t("checkResult")}>
-            <CheckResultBadge result={preview.status} />
+            <TightStack>
+              <CheckResultBadge result={preview.status} />
+              {newer && <InlineFacts items={[newer]} />}
+            </TightStack>
           </MetadataListItem>
           <MetadataListItem label={t("checked")}>
             <DateText value={preview.checkedAt} withTime />

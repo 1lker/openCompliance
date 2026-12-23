@@ -212,7 +212,7 @@ export default function VulnerabilitiesView({
   // Selecting rows is for an operator who manages the program, on the wide list only (as Controls); the narrow
   // list keeps its one-tap row actions.
   const canBulk = reachesSection(access, "reassignVulnerabilityOwners") && reachesSection(access, "changeVulnerabilityStatuses");
-  const { bulkChangeOwner } = useVulnerabilityMutations(access);
+  const { bulkChangeOwner, readAfterUnconfirmed } = useVulnerabilityMutations(access);
   const changeOwners = bulkChangeOwner.mutateAsync;
   const [bulkOwnerTargets, setBulkOwnerTargets] = useState<BulkTarget[] | null>(null);
   const [bulkStatusTargets, setBulkStatusTargets] = useState<BulkTarget[] | null>(null);
@@ -613,7 +613,7 @@ export default function VulnerabilitiesView({
         title={titleLink(item)}
         status={item.status === groupStatus ? undefined : <VulnerabilityStatusText status={item.status} />}
         columns={([
-          { key: "owner", size: operator ? "owner" : "person", content: canChangeOwner(item) ? ownerField(item, true) : personFact(item.owner, [], item.ownerActive) },
+          { key: "owner", size: operator ? "owner" : "person", content: canChangeOwner(item) ? ownerField(item, true) : personFact(item.owner, [], item.ownerActive), namesItself: canChangeOwner(item) },
           { key: "severity", size: "level", content: <VulnerabilitySeverityFact severity={item.severity} /> },
           { key: "source", size: "phrase", content: foundIn(item) },
           { key: "deadline", size: "due", content: <VulnerabilityDeadlineFact vulnerability={item} /> },
@@ -672,6 +672,7 @@ export default function VulnerabilitiesView({
   // section cut short at its first page ends with a link to the filter that lists all of it.
   const sectionView = (section: VulnerabilitySection) => {
     const isFirstOpen = openSections[0]?.key === section.key;
+    const names = section.key === "past_due" ? [...factHeaders, statusHeader] : factHeaders;
     return (
       <RowSection
         key={section.key}
@@ -690,7 +691,8 @@ export default function VulnerabilitiesView({
             idKey="id"
             columns={columnsFor(section.key === "past_due" ? undefined : section.key)}
             sortHeaders={isFirstOpen ? sortHeaders : undefined}
-            factHeaders={!isFirstOpen ? undefined : section.key === "past_due" ? [...factHeaders, statusHeader] : factHeaders}
+            factHeaders={isFirstOpen ? names : undefined}
+            factNames={names}
             isOneColumnList
             plugins={tablePlugins}
             hasSelectAll={false}
@@ -869,6 +871,7 @@ export default function VulnerabilitiesView({
             register={ownerBatch}
             onClose={() => setBulkOwnerTargets(null)}
             onSuccess={(result) => finishBulk(result, bulkOwnerTargets ?? [], OWNER_CHANGE, "reassigned")}
+            onUnconfirmed={() => readAfterUnconfirmed(activeTargetIds)}
             onAccessChange={onAccessChange}
             returnFocusFallbackRef={tableRef}
           />
@@ -882,6 +885,7 @@ export default function VulnerabilitiesView({
             selectedIds={activeTargetIds}
             onClose={() => setBulkStatusTargets(null)}
             onSuccess={(result, status) => finishBulk(result, bulkStatusTargets ?? [], STATUS_CHANGE, status)}
+            onUnconfirmed={() => readAfterUnconfirmed(activeTargetIds)}
             onAccessChange={onAccessChange}
             returnFocusFallbackRef={tableRef}
           />

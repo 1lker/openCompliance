@@ -171,9 +171,9 @@ async fn zero_secret_leakage_and_catalog_hygiene() {
             .map(|item| item.name.as_str())
             .collect::<Vec<_>>(),
         [
-            super::test_support::ISSUE_CRIT_OVERDUE_ID,
-            super::test_support::ISSUE_HIGH_OVERDUE_ID,
-            super::test_support::ISSUE_CRIT_IGNORED_ID
+            "Critical SSRF past remediation deadline",
+            "High open redirect past remediation deadline",
+            "Ignored critical issue recorded in triage trail"
         ]
     );
     inputs

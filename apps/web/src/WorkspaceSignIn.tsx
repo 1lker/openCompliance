@@ -111,7 +111,7 @@ export default function WorkspaceSignIn({
       {/* The public example accepts no sign-in link or code: its roles are the way in. */}
       {!publicExample && (
         <EvidenceSignIn onSuccess={signedIn} showHeading={false} returnTo={oidcReturnTo(requested, unknownHref)}
-          invitationCode={invitationCode} resetCode={resetCode} />
+          invitationCode={invitationCode} resetCode={resetCode} hostInstall={hostInstall} />
       )}
     </SignInFrame>
   );

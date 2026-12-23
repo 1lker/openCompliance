@@ -28,6 +28,7 @@ import { AWS_ACCOUNT_ID } from "./constants";
 import { connectionState, connectorRowHealth, lastRunIncomplete } from "./connectionState";
 import { fileImportDisplay, providerDisplay, taskSyncDisplay } from "./providerDisplay";
 import { rowActionsLabel } from "./rowFocus";
+import { refusalReasonText } from "./serverText";
 import {
   reconnectsOnOwnScreen,
   type Connector, type ConnectorHealth, type ConnectorProvider, type InventoryProvider,
@@ -38,7 +39,7 @@ export type ConnectorAction = "scope" | "rotate" | "disconnect" | "reconnect";
 
 /** One group of the list by connection state, drawn as a section that folds, its label and count as the trigger. */
 /** The mark each group's heading carries. */
-const SECTION_TONES: Record<string, GroupTone | undefined> = { attention: "attention", connected: "good", not_connected: "idle" };
+const SECTION_TONES: Record<string, GroupTone | undefined> = { attention: "attention", connected: "good", named: "idle", not_connected: "idle" };
 
 export type ConnectorSection = {
   id: string;
@@ -236,7 +237,7 @@ function statusDetail(row: ConnectorListRow): { fact: ReactNode; title: string; 
   // The server refused the saved settings, so the connector is off: the row says so, and which setting is wrong.
   if (row.kind === "not_enabled" && row.refusal !== undefined) {
     const title = connectorText("connectors.settingsRefused");
-    return { fact: title, title, attention: true, note: row.refusal };
+    return { fact: title, title, attention: true, note: refusalReasonText(row.refusal) };
   }
   if (row.kind !== "inventory") return undefined;
   const { connector } = row;
@@ -625,7 +626,7 @@ export default function ConnectorTable({
         }] : []),
         { key: "target", size: "detail", content: attention ? undefined : summary },
         { key: "tests", size: "short", content: tests },
-        shape.hasRequirements ? { key: "requirements", size: "reference", content: requirements } : { key: "run", size: "reference", content: ran },
+        shape.hasRequirements ? { key: "requirements", size: "reference", content: requirements } : { key: "run", size: "reference", content: ran, namesItself: row.kind !== "task_sync" },
       ];
       return (
         <RowSummary
@@ -716,6 +717,7 @@ export default function ConnectorTable({
               verticalAlign="top"
               columns={[columnFor(shape)]}
               factHeaders={named.has(section.id) ? headersFor(shape) : undefined}
+              factNames={headersFor(shape)}
               isOneColumnList
             />
           </RowSection>

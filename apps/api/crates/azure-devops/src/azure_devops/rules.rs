@@ -18,9 +18,9 @@ use super::{
         UnexpandedGroup, UserEntitlement,
     },
     constants::{
-        MAX_REF_NAME_LEN, MIN_APPROVAL_COUNT_POLICY_TYPE_ID, PERM_ADVSEC_VIEW_ALERTS,
-        PERM_VIEW_AUDIT_LOG, SCOPE_ADVSEC, SCOPE_AUDIT_LOG, SCOPE_CODE, SCOPE_GRAPH,
-        SCOPE_MEMBER_ENTITLEMENT, SCOPE_PROJECT,
+        AUDIT_ACTIVITY_DAYS, MAX_REF_NAME_LEN, MIN_APPROVAL_COUNT_POLICY_TYPE_ID,
+        PERM_ADVSEC_VIEW_ALERTS, PERM_VIEW_AUDIT_LOG, SCOPE_ADVSEC, SCOPE_AUDIT_LOG, SCOPE_CODE,
+        SCOPE_GRAPH, SCOPE_MEMBER_ENTITLEMENT, SCOPE_PROJECT,
     },
 };
 use crate::{
@@ -644,9 +644,9 @@ pub const CATALOG: [CatalogRule; 12] = [
         versions: &[RuleVersion {
             version: AUDITING_ON.version,
             checks: "A read-only query of the organisation audit log (and optional AuditLog Read permission check) combined with any operator confirmation that auditing is off.",
-            passes_when: "The audit log API succeeds and returns at least one audit log entry.",
+            passes_when: "The audit log API succeeds and returns at least one audit log entry from the last 8 days.",
             fails_when: "The operator confirmed that organisation auditing is turned off (Microsoft's API cannot distinguish disabled auditing from an empty log on its own).",
-            insufficient_when: "The audit log returned zero entries, the identity lacks vso.auditlog or 'View audit log', the organisation is not backed by Microsoft Entra ID, or the API could not be reached.",
+            insufficient_when: "The audit log returned no entry from the last 8 days (older entries stay for 90 days and don't show that auditing is still on), the identity lacks vso.auditlog or 'View audit log', the organisation is not backed by Microsoft Entra ID, or the API could not be reached.",
             ..RuleVersion::BASE
         }],
     },
@@ -1092,6 +1092,10 @@ pub struct JudgedAuditing {
     pub api_note: Option<String>,
 }
 
+/// What a person can do when the audit log holds no recent entry. Opening the log is an audited
+/// action, so it leaves an entry when auditing is on.
+pub(super) const CONFIRM_AUDITING_STEP: &str = "check that Log Audit Events is on under Organization settings > Security > Policies, open Organization settings > Auditing once and run this check again";
+
 pub fn evaluate_auditing(judged: &JudgedAuditing) -> (Outcome, String) {
     if judged
         .auditing_policy_confirmed
@@ -1123,8 +1127,9 @@ pub fn evaluate_auditing(judged: &JudgedAuditing) -> (Outcome, String) {
     }
     (
         Outcome::InsufficientEvidence,
-        "audit log returned no entries; Azure DevOps API cannot distinguish disabled auditing from an empty log"
-            .to_owned(),
+        format!(
+            "the audit log holds no entry from the last {AUDIT_ACTIVITY_DAYS} days, so auditing may be off; {CONFIRM_AUDITING_STEP}"
+        ),
     )
 }
 
@@ -2439,6 +2444,13 @@ pub fn evaluate_project_visibility(
             format!("project {project_label} reported missing or unknown visibility"),
         ),
     }
+}
+
+/// What an unread project list of `organization` is recorded on. The other tests of the organization
+/// are recorded on its name, so this one ends alone once the list is read again. No name of an
+/// organization holds a slash. The migrations 0623 and later write the same.
+pub fn project_list_target(organization: &str) -> String {
+    format!("{organization}/projects")
 }
 
 pub(crate) fn public_project_check(

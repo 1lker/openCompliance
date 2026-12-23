@@ -23,6 +23,7 @@ import type { AuditCheckEvidence } from "../audit-engagements/types";
 import { CoveredBy } from "../check-exceptions/ExceptionCoverage";
 import { parsePinnedProwlerCheck } from "../controls/prowlerEvidenceTransport";
 import { inlineCount } from "../i18n/auditEngagements";
+import { testTitle } from "../i18n/testTitles";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { formatCount } from "../ui/format";
@@ -130,6 +131,7 @@ export function SharedCheckRecord({
   const { t } = useTranslation("evidence-connectors");
   const { t: auditT } = useTranslation("audit-engagements");
   const { t: controlsT } = useTranslation("controls-frameworks");
+  const { t: securityT } = useTranslation("security-operations");
   const { selection, engagement, disposition } = item;
   const isTombstoned = Boolean(selection.tombstonedAt && !selection.redacted);
   const isReadable = isReviewerInspectableSelection(selection) && !isTombstoned;
@@ -144,7 +146,7 @@ export function SharedCheckRecord({
   const check = isReadable && evidence ? sharedCheckOf(evidence) : undefined;
   const prowler = check && selection.checkId.startsWith("prowler-") ? parsePinnedProwlerCheck(check) : undefined;
   const redaction = isReadable ? evidence?.redaction : undefined;
-  const title = check?.title
+  const title = (check && testTitle(check.title))
     ?? (selection.withdrawnAt && selection.title === "[Withdrawn]" ? auditT("withdrawnCheck")
       : selection.redactionMissing && selection.title === "[Redacted]" ? auditT("restrictedCheck")
       : pinnedSelectionLabel(selection));
@@ -332,7 +334,7 @@ export function SharedCheckRecord({
               <OutcomeSection title={t("evidence.details")}>
                 <Facts placement="peek" aria-label={prowler ? auditT("pinnedProwlerVerificationIdentifiers") : undefined}>
                   {prowler?.scannerVersion && (
-                    <MetadataListItem label={controlsT("scanner")}>{`Prowler ${prowler.scannerVersion}`}</MetadataListItem>
+                    <MetadataListItem label={controlsT("scanner")}>{securityT("prowler.version", { version: prowler.scannerVersion })}</MetadataListItem>
                   )}
                   {prowler?.prowlerCheckId && (
                     <MetadataListItem label={auditT("scannerCheck")}>

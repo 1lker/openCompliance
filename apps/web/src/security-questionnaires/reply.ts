@@ -1,4 +1,5 @@
 import { base64Of } from "../shared/base64";
+import { PDF_TYPE } from "./transport";
 
 /** A local, unsent MIME draft. Only the server's approved answers go into the attachment.
  * Keep all visitor text out of headers except for the single validated mailbox. */
@@ -8,9 +9,10 @@ export async function replyDraft(to: string, subject: string, message: string,
   const encode = (text: string) => base64Of(new Blob([text]));
   const attached = await Promise.all(attachments.map(async ({ format, answers }) => {
     // The attachment's own name: the customer's file name is visitor text.
-    const [type, name] = format === "file"
-      ? ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "answers.xlsx"]
-      : ["text/csv; charset=utf-8", "answers.csv"];
+    const [type, name] = format === "csv" ? ["text/csv; charset=utf-8", "answers.csv"]
+      : answers.type.includes("wordprocessingml") ? ["application/vnd.openxmlformats-officedocument.wordprocessingml.document", "answers.docx"]
+      : answers.type === PDF_TYPE ? [PDF_TYPE, "answers.pdf"]
+      : ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "answers.xlsx"];
     return [
       "--answers-part",
       `Content-Type: ${type}; name="${name}"`,

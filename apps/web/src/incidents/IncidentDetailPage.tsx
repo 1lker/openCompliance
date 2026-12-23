@@ -66,7 +66,7 @@ import {
   DEFAULT_ART34_CHECKLIST,
   INCIDENT_KIND_LABELS,
   INCIDENT_STATE_LABELS,
-  IncidentSeverityText,
+  IncidentSeverityMark,
   IncidentStateText,
   NotificationDecisionText,
   PROCESSING_ROLE_LABELS,
@@ -110,6 +110,7 @@ import {
   type IncidentSettings,
   type IncidentTimelineEntry,
 } from "./types";
+import { timelineText } from "./timelineText";
 import { PageUnavailable } from "../routes/ViewUnavailable";
 import { RecordNotFound } from "../ui/states";
 
@@ -123,7 +124,7 @@ function TimelineEntryRow({ entry }: { entry: IncidentTimelineEntry }) {
   const { t } = useTranslation("incidents-actions-registers");
   return (
     <TimelineEntry
-      title={entry.summary}
+      title={timelineText(entry.summary)}
       meta={[
         <Person key="author" person={entry.author} inline />,
         <DateText key="at" value={entry.occurredAt} withTime />,
@@ -134,7 +135,7 @@ function TimelineEntryRow({ entry }: { entry: IncidentTimelineEntry }) {
       {entry.redacted ? (
         <Text color="secondary">{t("redactedForAuditReview")}</Text>
       ) : entry.body ? (
-        <WrittenText as="p">{entry.body}</WrittenText>
+        <WrittenText as="p">{timelineText(entry.body)}</WrittenText>
       ) : null}
     </TimelineEntry>
   );
@@ -1133,7 +1134,7 @@ export default function IncidentDetailPage({
       placement="page"
       items={[
         { label: t("owner"), value: <Person person={incident.owner} operator={incident.ownerActive ? undefined : false} /> },
-        { label: t("severity"), value: <IncidentSeverityText severity={incident.severity} settings={settings} /> },
+        { label: t("severity"), value: <IncidentSeverityMark severity={incident.severity} settings={settings} /> },
         { label: t("detected"), value: <DateText value={incident.detectedAt} withTime /> },
         { label: t("reporter"), value: <Person person={incident.reporter} emptyLabel={t("notSet")} /> },
         ...(hasBreach

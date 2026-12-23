@@ -7,6 +7,7 @@ import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { WrittenText } from "../ui/WrittenText";
 import { ScopeEntryPicker, type ScopeSelectionItem } from "./ScopeEntryPicker";
 import type { ScopeEntry } from "./transport";
+import { MissingNote, useMissingInput } from "../ui/forms/useMissingInput";
 
 function toScopeEntry(item: ScopeSelectionItem | undefined): ScopeEntry | undefined {
   if (!item || item.description === undefined || item.createdAt === undefined || item.createdByMemberId === undefined) {
@@ -40,6 +41,7 @@ export default function ScopeAssignmentForm({ access, controlTitle, busy, error,
     if (!busy && selectedEntries.length > 0) save(selectedEntries);
   }
 
+  const { showMissing, missingStatus } = useMissingInput(selectedEntries.length === 0 ? ["entries", translate("chooseScope")] : null);
   return (
     <FormDrawer
       cancelLabel={t("cancel")}
@@ -48,8 +50,7 @@ export default function ScopeAssignmentForm({ access, controlTitle, busy, error,
       size="wide"
       submitLabel={selectedEntries.length > 1 ? translate("assignEntries", { value: formatCount(selectedEntries.length) }) : translate("saveScope")}
       isSubmitting={busy}
-      isSubmitDisabled={selectedEntries.length === 0}
-      disabledReason={selectedEntries.length === 0 ? translate("chooseScope") : undefined}
+      onMissing={showMissing}
       isDirty={selectedEntries.length > 0}
       error={error || undefined}
       onSubmit={submit}
@@ -66,6 +67,7 @@ export default function ScopeAssignmentForm({ access, controlTitle, busy, error,
         emptyText={translate("scopeEmpty")}
         onAccessError={onAccessError}
       />
+      <MissingNote status={missingStatus("entries")} />
       {singleSelected && (
         <WrittenText as="p" id="selected-scope-description">
           {singleSelected.description}

@@ -19,6 +19,7 @@ import {
 import type { EngagementPeriod } from "./queries";
 import { MAX_ENGAGEMENT_SELECTIONS } from "./types";
 import type { RegisterChoices, useAssuranceChoices } from "./useAssuranceChoices";
+import type { MissingStatus } from "../ui/forms/useMissingInput";
 
 /**
  * The picker's value for a stored pack. A framework shipped in parts is offered once, as its required part, so an
@@ -64,6 +65,7 @@ export function EngagementAssuranceFields({
   refusedScopeEntries,
   onScopeAccessError,
   dates,
+  typeStatus,
 }: {
   access: WorkspaceAccess;
   value: AssuranceInput;
@@ -78,6 +80,8 @@ export function EngagementAssuranceFields({
   onScopeAccessError: (failure: unknown) => void;
   /** The as-of date or period fields, shown right after the type that decides them. */
   dates: ReactNode;
+  /** The message under the type while the form still needs it. */
+  typeStatus?: MissingStatus;
 }) {
   const { t: auditT } = useTranslation("audit-engagements");
   const [scopeOpen, setScopeOpen] = useState(false);
@@ -98,7 +102,7 @@ export function EngagementAssuranceFields({
   return (
     <>
       <Selector
-        label={auditT("auditType")}
+        label={auditT("auditType")} status={typeStatus}
         labelTooltip={auditT("pointInTimeAuditsAreJudgedAtADate")}
         placeholder={auditT("chooseTheAuditType")}
         options={assuranceTypes().map(({ value: type, label, description }) => ({ value: type, label, description }))}

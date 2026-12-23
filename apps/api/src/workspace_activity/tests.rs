@@ -425,6 +425,23 @@ async fn activity_names_people_from_the_same_workspace_only() {
         ]
     );
 
+    // A link to one event finds it wherever it stands in the list, and never another workspace's.
+    let linked = page["events"][2]["id"].as_str().unwrap();
+    let (status, one) = get(&app, &format!("{ACTIVITY}?id={linked}"), Some(&owner)).await;
+    assert_eq!(status, StatusCode::OK, "{one}");
+    assert_eq!(one["events"], json!([page["events"][2]]));
+    assert_eq!(one["events"][0]["role"], "tester");
+    let foreign: i64 = sqlx::query_scalar(
+        "INSERT INTO access_events (workspace_id, member_id, kind) VALUES ($1, 'shared', 'signed_out') RETURNING id",
+    )
+    .bind(&other_workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let (status, none) = get(&app, &format!("{ACTIVITY}?id={foreign}"), Some(&owner)).await;
+    assert_eq!(status, StatusCode::OK, "{none}");
+    assert_eq!(none["events"], json!([]));
+
     // An invited or removed reviewer is a person too: named from this workspace's profiles only,
     // and a member with no name here has an empty display name, never another workspace's.
     let _ = crate::members::codes::issue_code(&pool, &workspace, "unnamed", Role::Reviewer, None)
@@ -1246,7 +1263,7 @@ async fn activity_export_enforces_workspace_isolation_digests_notice_validation_
     let lines: Vec<&str> = first_csv.lines().collect();
     assert_eq!(
         lines[0],
-        "id,recorded_at,kind,action,actor_id,actor_name,member_id,member_name,record_type,record_id,record_title,engagement_id,engagement_title,summary"
+        "\u{feff}id,recorded_at,kind,action,actor_id,actor_name,member_id,member_name,record_type,record_id,record_title,engagement_id,engagement_title,summary"
     );
     let vendor_row: Vec<&str> = lines
         .iter()

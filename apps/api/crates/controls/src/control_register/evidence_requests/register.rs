@@ -20,7 +20,7 @@ use utoipa::ToSchema;
 
 use super::{
     PINNED_REQUEST_JOINS, REQUEST_UNANSWERED, assignee_eligibility, bind_actor, by_id,
-    pinned_request_fields, request_period_covered, roles, tell_assignee,
+    pinned_request_fields, request_period_covered, review::ReviewDecision, roles, tell_assignee,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -48,8 +48,10 @@ use crate::{
 /// stale while its control's evidence is stale. Otherwise it is collected when a reviewer accepted
 /// its latest submission as control evidence, or passing evidence covers the period it asks for
 /// before anyone answered it, and that evidence is fresh. Any other request, whether it still
-/// waits, waits for review or was rejected, is due soon while its control is due soon and never
-/// provided otherwise.
+/// waits, waits for review or was rejected, is due soon while its control is due soon. Otherwise it
+/// is not accepted while evidence was submitted for it that no reviewer accepted, and never
+/// provided when none was, or when the control was revised after the evidence was accepted and has
+/// none on its current revision.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum RegisterState {
@@ -57,6 +59,7 @@ pub(crate) enum RegisterState {
     DueSoon,
     Overdue,
     Stale,
+    NotAccepted,
     NeverProvided,
 }
 
@@ -67,6 +70,7 @@ impl RegisterState {
             Self::DueSoon => "due_soon",
             Self::Overdue => "overdue",
             Self::Stale => "stale",
+            Self::NotAccepted => "not_accepted",
             Self::NeverProvided => "never_provided",
         }
     }
@@ -247,6 +251,11 @@ struct RegisterRequest {
     #[serde(alias = "last_submitted_at")]
     #[schema(required = true)]
     last_submitted_at: Option<DateTime<Utc>>,
+    /// What the reviewer decided on the latest submission; null while it waits for review and before
+    /// the first submission.
+    #[serde(alias = "last_decision")]
+    #[schema(required = true)]
+    last_decision: Option<ReviewDecision>,
 }
 
 /// Requests by state, under the owner, framework and control filters but not the state filter.
@@ -257,8 +266,9 @@ struct RegisterCounts {
     due_soon: i64,
     overdue: i64,
     stale: i64,
+    not_accepted: i64,
     never_provided: i64,
-    /// Every request the counts cover; the five states add up to it.
+    /// Every request the counts cover; the six states add up to it.
     total: i64,
 }
 
@@ -357,6 +367,9 @@ fn register_ctes() -> String {
                         WHEN ({REQUEST_ACCEPTED} OR (answer.unanswered AND answer.covered))
                              AND control.freshness IN ('current','due_soon') THEN 'collected'
                         WHEN control.freshness='due_soon' THEN 'due_soon'
+                        WHEN NOT {REQUEST_ACCEPTED} AND EXISTS (SELECT 1 FROM control_evidence_request_submissions sent
+                            WHERE (sent.workspace_id,sent.control_id,sent.evidence_request_id)=(request.workspace_id,request.control_id,request.id))
+                             THEN 'not_accepted'
                         ELSE 'never_provided' END AS state
             FROM control_evidence_requests request
             JOIN control_freshness control ON (control.workspace_id,control.id)=(request.workspace_id,request.control_id)
@@ -431,6 +444,7 @@ fn register_sql() -> String {
                 'dueSoon',count(*) FILTER (WHERE state='due_soon'),
                 'overdue',count(*) FILTER (WHERE state='overdue'),
                 'stale',count(*) FILTER (WHERE state='stale'),
+                'notAccepted',count(*) FILTER (WHERE state='not_accepted'),
                 'neverProvided',count(*) FILTER (WHERE state='never_provided'),
                 'total',count(*)) FROM filtered) AS counts,
             COALESCE((SELECT jsonb_agg(projection ORDER BY projection.due_on,projection.control_id::bigint,projection.id::bigint) FROM (
@@ -446,7 +460,14 @@ fn register_sql() -> String {
                           AND {PACK_ACTIVE}),'[]'::jsonb) AS requirements,
                     (SELECT max(submission.submitted_at) FROM control_evidence_request_submissions submission
                      WHERE (submission.workspace_id,submission.control_id,submission.evidence_request_id)
-                         =(request.workspace_id,request.control_id,request.id)) AS last_submitted_at
+                         =(request.workspace_id,request.control_id,request.id)) AS last_submitted_at,
+                    (SELECT review.decision FROM control_evidence_request_submissions submission
+                     LEFT JOIN control_evidence_request_reviews review
+                       ON (review.workspace_id,review.control_id,review.evidence_request_id,review.attempt)
+                         =(submission.workspace_id,submission.control_id,submission.evidence_request_id,submission.attempt)
+                     WHERE (submission.workspace_id,submission.control_id,submission.evidence_request_id)
+                         =(request.workspace_id,request.control_id,request.id)
+                     ORDER BY submission.attempt DESC LIMIT 1) AS last_decision
                 FROM page
                 JOIN control_evidence_requests request
                   ON (request.workspace_id,request.control_id,request.id)=(page.workspace_id,page.control_id,page.id)
@@ -471,7 +492,7 @@ fn register_sql() -> String {
     get, path="/api/workspace/evidence-requests", operation_id="listEvidenceRegister",
     params(
         ("q"=Option<String>,Query,description="Text the request prompt, control title, or mapped requirement contains, ignoring case; at most 160 characters"),
-        ("state"=Option<String>,Query,description="Comma-separated states: collected, due_soon, overdue, stale, never_provided"),
+        ("state"=Option<String>,Query,description="Comma-separated states: collected, due_soon, overdue, stale, not_accepted, never_provided"),
         ("owner"=Option<String>,Query,description="Comma-separated member IDs; none for requests whose assignee may no longer be asked"),
         ("framework"=Option<String>,Query,description="Comma-separated IDs of active framework packs"),
         ("control"=Option<String>,Query,description="Comma-separated control IDs"),

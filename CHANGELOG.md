@@ -7,6 +7,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- File size limits for questionnaires and imports: the cells of a questionnaire or framework workbook may hold 64 MiB of
+  text together, and the files of a staged migration archive 256 MiB, or four times its compressed size when that is
+  more. A larger file is refused. One workbook and one archive are read at a time; a request that waits
+  longer than 5 seconds is told that the server is busy.
 - When a member account of an AWS Organization lists no IAM Identity Center instance in any Region, the three Identity
   Center tests can now read "Not applicable" for it instead of insufficient evidence. That needs another connected
   account of the same organization that read the organization's instance in full in the same run. It follows AWS's
@@ -25,6 +29,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   in that of the members who can assign them, and such assets count as assets without an owner. A corrective
   action leaves its owner's queue once they report it completed, because only someone else may verify it.
 - A message on an audit request that is sent twice, for example after a lost connection, is stored once.
+  The same goes for an audit request itself when the same person sends it again within two minutes.
+- Trouble in one workspace no longer keeps a server's other workspaces waiting for policy rounds,
+  overdue access review notices or notices about expiring Trust Center proof.
+- The exported document of an ISMS register says when a later approval replaced the one it shows, or when
+  the records changed since.
 - PDFs print Japanese, Chinese, Korean, Arabic, Hebrew, Thai, Hindi, Armenian and Georgian, in names too: policies,
   signature documents and their certificates, ISMS registers, SOC 2 documents, and the record of accepted Trust Center
   terms, which also prints Greek, Cyrillic and every Turkish letter now. The app names the characters a PDF still
@@ -247,10 +256,14 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   names its address. See [AI drafting](docs/ai-drafting.md#read-new-evidence).
 - Vendors' public signals are now read on a schedule, every day by default. A new breach notice, an expired website
   certificate, lost email protection, or a `security.txt` or security page that disappeared shows under **What
-  changed** on the vendor, in its owner's My work and, collected into one message a day, in their inbox. The first read after the
-  update announces nothing. A vendor without a listed domain gets the one of its website. **Before you update:** the
-  server now contacts vendors' domains and the breach catalogue on its own; set
-  `OPEN_COMPLIANCE_VENDOR_SIGNAL_READS=off` to prevent that, or `weekly` to read less often.
+  changed** on the vendor, in its owner's My work and, collected into one message a day except for a new breach notice,
+  in their inbox. The first read after the update announces nothing. A vendor without a listed domain gets the one of
+  its website. **Before you update:** the server now contacts vendors' domains and the breach catalogue on its own;
+  set `OPEN_COMPLIANCE_VENDOR_SIGNAL_READS=off` to prevent that, or `weekly` to read less often.
+- A vendor's **What changed** names what the last read left out: a security page that could not be read, and a
+  `security.txt` that was not compared because its contact is not shown. A program manager who also owns vendors
+  gets the changes told at the same time as one message instead of two. A new breach notice is sent at once, also to
+  someone who already got a message that day.
 - When a decision in an access review can't be saved because the review changed in the meantime, its dialog stays open
   with the reason that was typed and says what happened. A decision for several accounts drops those that can no longer
   be decided, and the rest can be saved again. The list keys (J, K, X, Enter and Escape) now work on the accounts of a
@@ -331,7 +344,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - The command menu finds every section of Settings, the pages inside an area, such as Questionnaires, access reviews by
   the system they cover, and open tasks.
 - To move the GitLab connection to another GitLab address after disconnecting, give that address its own token: remove
-  the connection and set GitLab up again. When the server's environment names the token file, write the file again.
+  the connection and set GitLab up again. When the server's environment names the token file, write a new token to the
+  file after disconnecting. A connected GitLab keeps running after the update, and the same address keeps its token.
+  If GitLab was already disconnected before the update, write a new token once the first attempt is refused.
+  Upgrade applies migration `0632_gitlab_disconnected_tokens`.
 - Dates no longer move by a day around midnight. A policy's **Effective from** is a UTC date, says so, and is saved
   exactly as shown. My work and Home show since when something waits, or when a check ran, in the reader's own time
   zone, like every other screen, and the failed checks file from My work carries the time of
@@ -357,19 +373,21 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   - Snyk: both tests read insufficient evidence while an active project names no target, because its repository is
     unknown.
   - Netlify: a site for which Netlify gives no `ssl_url` reads insufficient evidence.
-- A customer's security questionnaire goes back in the Excel file it came in. Upload the workbook, approve the
+- A customer's security questionnaire goes back in the Excel or Word file it came in. Upload the file, approve the
   answers, and **Download answered file** writes them into the customer's own cells, dropdowns included; everything
   else in the file stays as it was. Only approved answers are written, and never as formulas. A file with macros,
   embedded objects, data connections, links to other files or functions that fetch data is answered as before and
   exported as CSV. **Download email draft** attaches the answered file, and the CSV when something did not fit.
-  Workspaces that receive questionnaires through the Trust Center keep the visitor's workbook until it is declined or
-  the contact details are erased.
+  Workspaces that receive questionnaires through the Trust Center keep the visitor's file until it is declined or the
+  contact details are erased.
+- A PDF questionnaire with form fields can be uploaded too, in the app and through the Trust Center. Its fields are
+  read as questions, and **Download answered file** gives back the same PDF with the approved answers in them. A PDF
+  with scripts or a signature is answered as before and exported as CSV; one without form fields can't be read.
 - A test reads "Insufficient evidence" while a selected repository or project of GitHub, GitLab, Bitbucket or Azure
   DevOps was never read, instead of "Passed" on the strength of the others. An AWS account already worked that way.
   Tests names the repository and says that the next run reads it. After the update, passed tests, control figures and
   framework progress can drop until that run, and past days in Trends too. A control's change approval test
-  waits for such a repository only while its schedule runs. Azure subscriptions and Google Cloud projects are not covered
-  yet.
+  waits for such a repository only while its schedule runs.
 - A control whose test reads "Insufficient evidence" no longer counts as passing because a check of that test that passed
   is attached to it. The attached check stays, and the test counts beside it.
 - A check shared with an auditor opens as a page of its own, laid out like the check page your team sees: the result
@@ -384,9 +402,17 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   Workspace, AWS, Slack, Jira and the other connectors that read one account). Before, the last failures of the old one
   stayed on Tests, Home and the controls for good. The old account's results stop counting when the first run on the new
   one is stored, also when that run could not read everything; until then they stay. A custom test keeps its result.
-  Results of an old GitHub, GitLab, Bitbucket or Azure DevOps account and its repositories stay as before. After the
-  update the number of failed tests can go down, a control held back only by such a failure can read differently, and an
-  open task on one offers "Close by decision". Upgrade applies migration `0618_connector_accounts_left_behind`.
+  After the update the number of failed tests can go down, a control held back only by such a failure can read
+  differently, and an open task on one offers "Close by decision". Upgrade applies migration
+  `0618_connector_accounts_left_behind`.
+- The same now holds for code hosts. When a GitLab, Bitbucket or Azure DevOps connection is moved to another host,
+  workspace or organization, no result of the old one counts, its repositories included; for GitHub, that starts when
+  the new account's repositories are listed, by a member or by the next scheduled run. A repository that a listing of
+  the same account leaves out keeps its results, because lost access looks the same. An Azure DevOps project list that
+  could not be read once holds its test back only until the list is read again. When an account, subscription, project,
+  domain or repository is read again and still fails, people are told again. The digest email says when a due task is
+  on a source nothing reads any more, so that it can be closed without proof. After the update the number of failed
+  tests can go down. Upgrade applies migration `0623_code_hosts_left_behind`.
 - Connector pages name what failed and say why. Cloudflare and Okta tests name failing members, zones and
   administrators by email or domain instead of their provider ID, and an Okta administrator the last run could not
   read keeps the login an earlier run saw, or shows its Okta ID. The Cloudflare zone tests say why an account without
@@ -394,6 +420,200 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   cannot be saved says which values it takes, and an empty list can be confirmed in its dialog. An Okta address
   copied from the Admin Console is saved without its "-admin" part, the form that replaces a key says how to change
   the account, and turning a connector back on waits until its connection is loaded.
+- Deactivating a member names what else they still own and a handover does not move: vendors, processing activities,
+  data subject requests, incidents, vulnerabilities, risk treatment actions, audit requests, tasks and assets.
+- Evidence requests say where the last submission stands: waiting for review, returned for changes, accepted, rejected
+  or followed up. A check linked to a control names the later result of the same test on the same target when it reads
+  differently; the link keeps the result it was made with. The list to link a check from has a search and names later
+  results too. The Prowler page says before an import when the server has no private evidence storage.
+- An AI assistant whose connection was refreshed but which did not get the answer can ask again within a minute and gets
+  the same tokens. A refresh token that was used longer ago now ends its connection, and the member connects the
+  assistant again.
+- People who read the app in a language other than English no longer download the English texts too, about 350 KB. A
+  text their language lacks still shows in English.
+- Vulnerabilities, incidents and corrective actions show their severity as the same level chip as risks: bars for low,
+  medium and high, and a filled square for critical. Incidents keep their columns when a severity has a long name.
+- Custom rules, HIPAA risk assessments, Prowler scans, security questionnaires, SOC 2 documents, applicability
+  statements, import reports, evidence requests, external findings and a framework's preview show their facts beside
+  the content without a box, as the other records do. A phone shows the two that matter most under the title and the
+  rest after the content.
+- A test's page opens with what its last run found, in one sentence. A test that reads several repositories or accounts
+  shows how many failed, passed or have no current result, and lists each with its own state.
+- Tests, connector coverage, the setup checklist and audit request lists load faster in a workspace with many test
+  results, and a long activity export takes about half the time.
+- A two-person team can finish an access review. When no program manager is left who took no part, one who did signs,
+  also when they decided on some of the accounts. Nobody decides on their own access, the review's main reviewer never
+  signs, and somebody else must have decided at least one account and every kept account that matches no member; the page
+  puts those back under To decide for that person. The page says so before the sign-off, and the record,
+  the evidence and the export show an auditor who decided each account and that the signer took part. The record
+  and the evidence also name program managers who had taken no part but lost that role or left while the review was
+  open, with the day. Somebody let in again with `issue-access` counts as working here again; the command refuses it
+  while another member has the same email address.
+- Undoing a departure says when the app membership stays closed, also when it was ended under Members or its custom role
+  was deleted. Policies that waited for the person keep the due date they had. Activity shows when somebody left a
+  leaver's app membership open on purpose (migration 0621). Somebody added again under a new member ID with the same
+  email address no longer signs an access review off as if they had not taken part.
+- When the answer to a change of several records is lost, the dialog says "Not confirmed. Try again." instead of
+  "Nothing was changed", because the change may have been saved. Trying again finishes it without saving it twice, and
+  closing the dialog reads the list again. This covers new owners, vulnerability statuses, evidence requests and the
+  changes in My work. When the server loses its database connection while it saves such a change, it answers `504`
+  instead of `500`, so the app no longer takes that for a change that was refused.
+- One connected system whose stored data cannot be read no longer hides the other systems when an access review starts:
+  it is listed as "Not working".
+- With text at 200% on a phone, lists, records, My work, Inbox, Home, Frameworks, Settings and the organisation chart no
+  longer split words, cut names and dates, or scroll sideways. Owner filters show each person's initials. An AWS
+  asset's history says "Marked as not seen", because the same event is written when its account is no longer read.
+- Keyboard and screen reader use: the focus no longer gets lost after you save an answer in a security questionnaire,
+  fill its answers, or switch between the password and the sign-in link, and first setup moves it to a missing name. A
+  screen reader hears the column name before each fact in a list, and which questionnaire fields are optional.
+- Files downloaded in Safari stay available while it asks whether to allow downloads from the site, also the private key
+  of a new GitHub App and the import templates for changes and vulnerabilities.
+- A new audit engagement for a period that already runs, or is over, no longer starts with a plan that is late: a
+  planning phase that would be over begins on the day the plan is made. A closed engagement no longer
+  says that its report is done, and marks dates it never reached as planned.
+- Only when nobody else may send it can the person who prepared an answer to an audit request send it themselves; a
+  member who has not signed in yet does not count. The audit team list gives a reviewer a new sign-in link, an
+  auditor's email address needs a complete domain, and a handoff package that is too large says what to do next.
+- The setup checklist on Home counts finished training and approved risk acceptances, once a workspace assigns training
+  or accepts a risk. A checklist that read complete can open again for them.
+- Closing the panel of a new GitHub App, or leaving it with **Install the App**, asks first until its
+  private key is saved to the connection or the person says they stored it. A click on **Download key** or **Copy key**
+  no longer counts as stored.
+- A cloud install's update removes the Open Compliance images that earlier updates replaced, except the last
+  one. A server that follows `main` with automatic updates kept all of them until its disk was full and the app
+  stopped.
+- The Activity log says more about each change. Reviews of a control and changes of a member's own notification choices
+  are recorded now, the review on the control's own Activity tab too. A row about a member names that member, and
+  shows the role, the name or the holder before and after where it was recorded. Turning AI assistant access on or
+  off, and creating, editing or completing a task, each has its own entry, and a task's entry opens the task. Events
+  from before the update keep the words they had. A link to one event opens it however many newer events there are.
+- A first setup no longer leaves the administrator without a way back in. Home and My work ask a member who came in
+  with a link, and has no password, passkey or connected sign-in provider, to set a password. The setup form
+  requires the work email that password belongs to, and the sign-in link page names the server command that gives the only administrator a
+  new code.
+- Connectors lists the tools chosen in the setup in an open group of their own, and a list with one group opens it.
+  The setup checklist asks for controls before the program scope and the applicability statement. Without a document
+  to choose, the document form opens on the upload.
+- The public demo prepares the work list Home shows when it starts, so Home no longer says "Could not load the queue"
+  on a small server.
+- The example workspace shows more: a security questionnaire that arrived as a customer's Excel file and is partly
+  answered, a Trust Center with the project's name, two documents about it and the status of SOC 2 (three parts),
+  ISO/IEC 27001 and GDPR, and two failing Google Workspace tests. An example that is already running gets them at its
+  next start; its two earlier Trust Center documents are withdrawn and stay under Evidence.
+- When the server cannot save a scheduled read of GitHub, GitLab, Google Workspace or an email domain, it waits an hour
+  before it reads the source again. It used to read it again every few minutes for as long as saving failed.
+- A person whose earlier certificate had already lapsed when a training was assigned gets the training's full time,
+  instead of being overdue the same day. A lapsed completion shows its date and can be withdrawn. Upgrade
+  applies migration `0624_training_due_from_assignment`.
+- Members are told when a training is assigned to them, by a change to its audience or because they joined a group that
+  has it, when somebody replies in a comment thread they wrote in, and when the owner of a task they asked for finishes
+  it. Each follows the member's own choice for **Assigned to me**. My work also lists open incidents whose owner left or
+  cannot open them for the members who manage the program. Upgrade applies migration `0625_member_notices`.
+- A linked check that passed stops counting for its control once a later result of the same test on the same target
+  failed: the failure counts in its place on the control, in framework readiness and in the reports, until a later run
+  replaces it. After the update a control or a readiness figure can go down for that reason, and Trends shows it from
+  the day of the failure. Signed statements, closed audit periods and the requests a pass linked before the failure had
+  closed stay as they were.
+- An evidence request reads **Not accepted yet** instead of **Never provided** when evidence was sent but no reviewer
+  accepted it, and the list can be filtered by it. Scripts that read `GET /api/workspace/evidence-requests` get the new
+  state `not_accepted` and its count `notAccepted`.
+- When a vendor's last review decided to end the relationship, its owner has the vendor in My work until it is
+  offboarded, instead of seeing it again at the next review date. A completed action of a treatment plan shows the
+  day it was completed.
+- The owner of an incident follow-up or of a treatment plan action now has it in My work and can complete it there,
+  whatever their presets. They read only that action, not the incident or the risk register. The owner of a treatment
+  plan action also gets a notice, and completing a follow-up is recorded on the incident's timeline.
+- An update of a large database is no longer reported as failed while it is still running: `docker compose up -d --wait`
+  waits up to 30 minutes for the app to apply its migrations, and returns within seconds once it is ready. A cloud
+  install waits as long, and `opencompliance restore` no longer stops the app while it updates an older backup.
+- A migration that fails says which one and why, where the database stopped, and which copy of the database undoes the
+  update. An older version that refuses a newer database names that copy too. The steps to
+  [undo an update](docs/workspace-recovery.md#undo-an-update) now save the version in `.env`, and the steps to
+  [restore a backup](docs/workspace-recovery.md#restore-a-backup) work as written for a server set up with
+  `scripts/setup.sh`.
+- An access review reads more account lists: a CSV may separate columns with semicolons or tabs, call the account
+  "Email" or "Username", and hold other columns, which are left out. A refused file says what is wrong and in which
+  row, and the form offers a sample file. Your own account in a review says who decides on it.
+- More people can open Home at the same time. The server opens up to 20 database connections instead of 5 (fewer on a
+  small server: 10 with 2 cores and 2 GB), and a request that still gets none after about 8 seconds answers `503
+  server_busy` instead of `500 access_unavailable`. In a large workspace that can still happen when many people open
+  Home at the same moment. A database that admits fewer than 40 connections gets half of them used, and never fewer
+  than 5. If other applications share your database, set `OPEN_COMPLIANCE_DATABASE_MAX_CONNECTIONS` ([Database
+  connections](docs/self-hosting.md#database-connections)).
+- The other connectors name what failed too, instead of a provider ID: people by email or display name (Slack, Entra ID,
+  1Password, JumpCloud, Tailscale, Google Workspace, KnowBe4, BambooHR, Rippling, Deel, Vercel, Netlify, Render),
+  devices by their name (Intune, Jamf Pro, Kandji, Fleet, SentinelOne, Sophos, CrowdStrike, Microsoft Defender, Qualys,
+  Tenable), and projects, sites, services, incidents and issues by their title. A record without a name keeps its ID,
+  and accepted exceptions still match on the ID. When a Cloudflare account has no active domain, the test says so and
+  says it once.
+- When you add checks to an existing audit engagement, the Add evidence panel says that unredacted checks can show names
+  and email addresses of people. An engagement limited to redacted check copies does not show it.
+- `opencompliance update` on a cloud install that checks who built the image takes its backup before it downloads the
+  new one. A server that restarts after a failed backup then still starts the version it had.
+- Test titles are shown in your language on every screen, not only on some connector pages: Tests, Evidence, Exceptions,
+  Controls, Activity and the connector pages. So are the entries the server adds to an incident's timeline, also the
+  ones already recorded, what each Slack test covered, and why a connector's settings were refused. Records you write
+  and exports keep their wording. The search on Evidence and My work, in Activity's record filter, in the command
+  menu and in an audit's evidence picker finds a test by the title you see.
+- CSV files open in Excel on Windows with names such as Şule or Çağrı intact. This covers audit populations, vendor and
+  security questionnaires, the activity log, access review and policy acknowledgement evidence, processing activities,
+  HIPAA risk assessments, new hires, offboarding and the import templates. Exports already stored stay as they were.
+- In a vendor questionnaire, **None currently held** clears the other certifications, and picking a certification clears
+  it. An older answer that held both reads as unanswered.
+- A test on Azure or Google Cloud reads "Insufficient evidence" while a subscription or project the connector is to read
+  was never read, instead of "Passed" on the strength of the others, as for a selected repository. Of a Google
+  Cloud organization these are the projects its last complete read found, and any found since, also when the run stopped
+  before it came to one. Passed tests, control figures and framework progress can drop until the next run
+  reads it. Upgrade applies migration `0628_cloud_targets_never_read`.
+- **Run again** on GitHub also reads the pull requests merged since the last collection, for every selected
+  repository, so change approvals, coverage and the last complete run move with it. Until now only the schedule
+  read them. The next scheduled run follows one interval later. It works with the schedule off too.
+  In the panel of the change approval test, **Run again** starts the same run instead of asking for dates.
+- After GitHub is disconnected, its page no longer shows an earlier pass when the results cannot be read again, and
+  every connector's page says that it is disconnected while its results still load. On GitLab, a project taken out
+  of scope no longer keeps a test failed because its last run read its merge requests in several parts.
+- A leaver to whom no system or checklist item applies reads "Nothing to check" in Leavers, its counts and the CSV
+  export. Until now they counted as removed on time. The API has the new state `nothing_to_check`.
+- A removal of access can no longer be dated before the person's known first day, and the form points out a leaving
+  day before it. A person's own page can mark them as left and undo a departure.
+- Home, My work and the setup checklist answer faster in a workspace with many test results. Home reads only what its
+  test counts need instead of the whole list of tests, and My work reads the details of a row only for the rows it
+  shows.
+- Erasing a former member, for a privacy request or when a retention period ends, also clears the name, email and
+  department in their **People** entry. The entry stays under the member ID, because policy rounds and trainings refer
+  to it, and the next read of an HR system or directory does not fill it again. The update finishes earlier erasures:
+  migration `0630_erased_members_in_people` clears the entries of members whose details were erased before, which cannot
+  be undone. It leaves alone anyone who works here again, an entry that the last read of an HR system or directory still
+  lists as working here, and an entry under an open legal hold on people records. Such an entry keeps its details, and
+  that member cannot be erased a second time.
+  [Privacy](docs/privacy.md#erase-a-persons-details) lists what an erasure removes and what stays as evidence.
+- When two people add the same HIPAA threat to the risk register, the first linked risk stays linked, and the second
+  person is told. Linking another risk to that threat through `/api` answers 409 `threat_already_linked`.
+- An encrypted PDF, such as a report its auditor locked against changes, can be shared on request in the Trust Center.
+  It cannot carry the line that names its requester, so the app asks before it shares the file as uploaded. The
+  document and its access requests say so. Upgrade applies migration `0631_trust_document_unstamped`.
+- Google Cloud accepts a service account key file only with one of Google's own token addresses in it. Key files
+  downloaded from Google have one, so nothing needs to be done for them.
+- Scheduled retention runs every 10 minutes instead of every 30 seconds. It no longer looks again at every record of a
+  class on legal hold, which kept a server with a long history busy without end, and it deletes in steps of 5,000
+  records, so a first run over a long history keeps its progress when the server restarts. What is deleted, and how
+  long it is kept, does not change.
+- Approving a Trust Center access request covers the documents the manager saw. A request that changed in the meantime is
+  not approved; the page shows the current list to look at again.
+- Some connector tests that passed before can now fail or read insufficient evidence at their next run, with nothing
+  changed on your side. Earlier results stay as recorded.
+  - Google Cloud and Azure firewall tests (SSH, RDP and all ports open to the internet) count `::/0`, every IPv6
+    address, as the internet by default. If you set `OPEN_COMPLIANCE_GCP_PUBLIC_SOURCE_RANGES` or
+    `OPEN_COMPLIANCE_AZURE_INTERNET_SOURCES` to the former default, it reads as the new one. Any other list stays as you
+    set it.
+  - The same tests, the Cloud SQL, DigitalOcean firewall, database and Kubernetes tests, and the Supabase network
+    test also fail when the ranges of one rule or list only together hold every address, such as `0.0.0.0/1` with
+    `128.0.0.0/1`.
+  - Confluence spaces: access given to anonymous visitors by a space role counts too. A space whose permissions or
+    roles cannot be read, or name nobody, reads insufficient evidence.
+  - Azure DevOps auditing: the two auditing tests count only entries of the last 8 days, so an old entry no longer
+    shows that auditing is on. In an organization without a recent entry they read insufficient evidence and say what
+    to check.
 
 ## 0.2.0 (2026-12-23)
 

@@ -17,7 +17,7 @@ use quick_xml::events::{BytesStart, Event};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use super::active::is_inert;
+use super::active::{Kind, is_inert};
 use super::parse::{ParsedQuestion, Spot};
 use crate::framework_packs::publisher::xlsx::{Cells, ROWS_MAX, Workbook, cell_position};
 use crate::framework_packs::publisher::xml::{attribute, reference};
@@ -29,7 +29,7 @@ const CHOICE_TEXT_MAX: usize = TITLE_MAX;
 /// The same in bytes, with room for spaces around it; a character takes four at most.
 const CHOICE_BYTES_MAX: usize = 8 * CHOICE_TEXT_MAX;
 /// Most bytes of choices kept for one questionnaire; each question holds its own copy.
-const CHOICES_BYTES_MAX: usize = 1024 * 1024;
+pub(super) const CHOICES_BYTES_MAX: usize = 1024 * 1024;
 /// Most cells looked at for the choices of one questionnaire's dropdowns.
 const LIST_CELLS_MAX: usize = 1_000_000;
 /// Most memory the sheets read for dropdown choices may take together. A list on a sheet past it is
@@ -76,10 +76,54 @@ pub enum AnswerPlace {
         #[schema(required = true)]
         replaces: Option<String>,
     },
+    /// A cell of a table in a Word document, or the content control in it.
+    TableCell {
+        /// The table's name: the line above it, or `#` and its number.
+        table: String,
+        /// The row, from 1.
+        row: u32,
+        /// The column, from 0.
+        column: u32,
+        #[serde(rename = "commentColumn")]
+        #[schema(required = true)]
+        comment_column: Option<u32>,
+        /// The header above the cell.
+        #[schema(required = true)]
+        header: Option<String>,
+        #[serde(rename = "commentHeader")]
+        #[schema(required = true)]
+        comment_header: Option<String>,
+        /// The start of the text the cell already has, which the answer replaces.
+        #[schema(required = true)]
+        replaces: Option<String>,
+    },
+    /// The empty paragraph below a question written as text in a Word document, or a new one.
+    Below {
+        /// The question among the written ones, from 1.
+        question: u32,
+        /// The heading the question stands under. Places stored before it was read have none.
+        #[serde(default)]
+        #[schema(required = true)]
+        heading: Option<String>,
+    },
+    /// A form field of a PDF. It takes the text, or the choice when it offers any.
+    Field {
+        /// The field's full name in the form.
+        name: String,
+        /// The page it is on, from 1.
+        page: u32,
+        /// The most characters it takes.
+        #[serde(rename = "maxLength")]
+        #[schema(required = true)]
+        max_length: Option<u32>,
+        /// The start of the text or the choice the field already has, which the answer replaces.
+        #[schema(required = true)]
+        replaces: Option<String>,
+    },
 }
 
 /// What the file asks for one question.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Asked {
     /// `None` when the file has no cell that can take the answer.
     pub place: Option<AnswerPlace>,
@@ -88,6 +132,7 @@ pub struct Asked {
 }
 
 /// One approved answer and where it goes.
+#[derive(Deserialize, Serialize)]
 pub struct Filling {
     pub place: AnswerPlace,
     pub choice: Option<String>,
@@ -97,12 +142,17 @@ pub struct Filling {
 /// Whether the file is an Excel workbook that may be kept and given back: no macros, no active
 /// content and nothing that reaches out of the file.
 pub fn returnable(bytes: &[u8], visitor: bool) -> bool {
-    content_matches(XLSX, bytes) && is_inert(bytes, visitor)
+    content_matches(XLSX, bytes) && is_inert(bytes, visitor, Kind::Workbook)
 }
 
 /// Whether an answer in every place found leaves a file that reads back as it should.
 pub fn can_fill(bytes: Vec<u8>, asked: &[Asked]) -> bool {
-    let answers = asked
+    fill(bytes, trial(asked)).is_some()
+}
+
+/// An answer for every place found.
+pub(super) fn trial(asked: &[Asked]) -> Vec<Filling> {
+    asked
         .iter()
         .filter_map(|asked| {
             Some(Filling {
@@ -111,8 +161,7 @@ pub fn can_fill(bytes: Vec<u8>, asked: &[Asked]) -> bool {
                 answer: "0".to_owned(),
             })
         })
-        .collect();
-    fill(bytes, answers).is_some()
+        .collect()
 }
 
 /// Whether the file is an archive, as a workbook is, rather than text.
@@ -501,10 +550,11 @@ fn listed_choices(listed: &str) -> Option<Vec<String>> {
 }
 
 /// The choices without blanks and repeats, or `None` when there are none or too many.
-fn usable<'a>(choices: impl Iterator<Item = &'a str>) -> Option<Vec<String>> {
+pub(super) fn usable<T: AsRef<str>>(choices: impl Iterator<Item = T>) -> Option<Vec<String>> {
     let mut found: Vec<String> = Vec::new();
     let mut known = HashSet::new();
     for choice in choices {
+        let choice = choice.as_ref();
         // One long cell may be named by the dropdown of every question, so it is not read through.
         if choice.len() > CHOICE_BYTES_MAX {
             return None;
@@ -634,7 +684,10 @@ fn can_fill_sheet<'a>(xml: &str, places: impl Iterator<Item = &'a AnswerPlace>) 
     for place in places {
         let AnswerPlace::Cell {
             cell, comment_cell, ..
-        } = place;
+        } = place
+        else {
+            return false;
+        };
         for cell in std::iter::once(cell).chain(comment_cell) {
             let Some((column, row)) = cell_position(cell) else {
                 return false;
@@ -728,11 +781,23 @@ fn ask(lists: &mut Lists<'_>, page: &Page<'_>, spot: &Spot) -> Option<Asked> {
 }
 
 /// The start of a text, with a mark where it goes on.
-fn shortened(text: &str) -> String {
+pub(super) fn shortened(text: &str) -> String {
     match text.char_indices().nth(REPLACED_TEXT_MAX) {
         Some((end, _)) => format!("{}…", &text[..end]),
         None => text.to_owned(),
     }
+}
+
+/// The text with line breaks as `\n` and without the characters XML cannot hold.
+pub(super) fn storable(text: &str) -> String {
+    text.replace("\r\n", "\n")
+        .replace('\r', "\n")
+        .chars()
+        .filter(|character| {
+            matches!(character, '\t' | '\n')
+                || (!character.is_control() && !matches!(character, '\u{fffe}' | '\u{ffff}'))
+        })
+        .collect()
 }
 
 /// What one cell gets.
@@ -767,14 +832,7 @@ impl Content {
     /// The text as a sheet stores it: line breaks as `\n`, no character XML cannot hold, and an
     /// underscore escaped where Excel would read `_x0041_` as a letter.
     fn text(text: &str) -> Self {
-        let text = text.replace("\r\n", "\n").replace('\r', "\n");
-        let text: String = text
-            .chars()
-            .filter(|character| {
-                matches!(character, '\t' | '\n')
-                    || (!character.is_control() && !matches!(character, '\u{fffe}' | '\u{ffff}'))
-            })
-            .collect();
+        let text = storable(text);
         let mut stored = String::with_capacity(text.len());
         for (at, character) in text.char_indices() {
             let escape = &text.as_bytes()[at..];
@@ -816,7 +874,10 @@ pub fn fill(bytes: Vec<u8>, answers: Vec<Filling>) -> Option<Vec<u8>> {
             cell,
             comment_cell,
             ..
-        } = filling.place;
+        } = filling.place
+        else {
+            return None;
+        };
         let changes = sheets.entry(sheet).or_default();
         let mut put = |cell: &str, content| {
             let (column, row) = cell_position(cell)?;
@@ -890,7 +951,7 @@ pub fn fill(bytes: Vec<u8>, answers: Vec<Filling>) -> Option<Vec<u8>> {
 }
 
 /// The package with `parts` replaced and every other entry copied as it is stored.
-fn repack(bytes: &[u8], parts: &HashMap<String, String>) -> Option<Vec<u8>> {
+pub(super) fn repack(bytes: &[u8], parts: &HashMap<String, String>) -> Option<Vec<u8>> {
     let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).ok()?;
     let mut writer = zip::ZipWriter::new(Cursor::new(Vec::with_capacity(bytes.len())));
     let mut written = 0;
@@ -1329,7 +1390,11 @@ pub(super) mod tests {
             "IFERROR(__xludf.DUMMYFUNCTION(\"IF(A1,\"\"Don't\"\",IMPORTXML(B2))\"),0)",
         ] {
             let sheet = SHEET.replace("B4<", &format!("{formula}<"));
-            assert!(!is_inert(&zip(&[("xl/worksheets/a.dat", &sheet)]), true));
+            assert!(!is_inert(
+                &zip(&[("xl/worksheets/a.dat", &sheet)]),
+                true,
+                Kind::Workbook
+            ));
         }
         for sheet in [
             "<?xml version='1.0' encoding=\"UTF-7\"?><f>+AFc-EBSERVICE(A1)</f>",
@@ -1343,21 +1408,41 @@ pub(super) mod tests {
             "<f>\"<f>WEBSERVICE(A1)</f></f>",
             r#"<cfvo type="formula" val="WEBSERVICE(&quot;https://example.com&quot;)"/>"#,
         ] {
-            assert!(!is_inert(&zip(&[("xl/worksheets/a.xml", sheet)]), true));
+            assert!(!is_inert(
+                &zip(&[("xl/worksheets/a.xml", sheet)]),
+                true,
+                Kind::Workbook
+            ));
         }
         for kind in ["externalLink", "oleObject", "connections"] {
             let relations =
                 format!("<Relationships><Relationship Type=\"x/{kind}\"/></Relationships>");
-            assert!(!is_inert(&zip(&[("xl/_rels/a.rels", &relations)]), true));
+            assert!(!is_inert(
+                &zip(&[("xl/_rels/a.rels", &relations)]),
+                true,
+                Kind::Workbook
+            ));
         }
         // One that Google Sheets kept as a text may work with the workbook's own cells.
         let own = r#"<f>IFERROR(__xludf.DUMMYFUNCTION("JOIN(""|"",A1:A3)&amp;"&amp;"""Image (a)"""),"a|b")</f>"#;
-        assert!(is_inert(&zip(&[("xl/worksheets/a.xml", own)]), true));
+        assert!(is_inert(
+            &zip(&[("xl/worksheets/a.xml", own)]),
+            true,
+            Kind::Workbook
+        ));
         let line_ends = r#"<f>SUBSTITUTE('My_x0020_sheet'!A1,"_x000D_","")</f>"#;
-        assert!(is_inert(&zip(&[("xl/worksheets/a.xml", line_ends)]), true));
+        assert!(is_inert(
+            &zip(&[("xl/worksheets/a.xml", line_ends)]),
+            true,
+            Kind::Workbook
+        ));
         // Excel for Mac stores its page setup as a property list.
         let setup = r#"<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict/></plist>"#;
-        assert!(is_inert(&zip(&[("xl/printerSettings/a.bin", setup)]), true));
+        assert!(is_inert(
+            &zip(&[("xl/printerSettings/a.bin", setup)]),
+            true,
+            Kind::Workbook
+        ));
         // A place that turns out to hold a formula is refused.
         assert!(fill(book(), vec![filling(place("C4", None), None, "x")]).is_none());
     }

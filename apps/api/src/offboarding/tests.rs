@@ -684,6 +684,15 @@ async fn a_departure_closes_a_membership_only_for_who_manages_members(
         .post(&leave, &ada, "ada", mark("left-kept", json!(false)))
         .await;
     assert_eq!(status, StatusCode::OK, "{body}");
+    let kept: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM access_events
+         WHERE workspace_id = $1 AND kind = 'people_membership_kept'",
+    )
+    .bind(workspace)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    assert_eq!(kept, 1);
     let (status, body) = fixture
         .post(&leave, &ada, "ada", mark("left-3", json!(true)))
         .await;
@@ -931,6 +940,79 @@ async fn undoing_opens_only_what_the_departure_closed(
     let (status, body) = fixture.post(&undo(linked), ada, "ada", json!({})).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(presets().await, Some(vec![]));
+
+    // Ended under Members, or with a custom role that is gone: the answer says it stays closed.
+    store::deactivate(&mut pool.acquire().await.unwrap(), workspace, "kim", "ada")
+        .await
+        .unwrap();
+    let sync = "/api/program/policy-audience/people/sync";
+    let (status, body) = fixture
+        .post(sync, ada, "ada", json!({ "requestId": "sync-ended" }))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let membership = async || {
+        let (status, body) = fixture
+            .get("/api/program/policy-audience/people", ada)
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let people = body["people"].as_array().unwrap();
+        let person = people.iter().find(|person| person["id"] == linked).unwrap();
+        (
+            person["appMembership"].clone(),
+            person["closedRole"].clone(),
+        )
+    };
+    assert_eq!(membership().await, (json!("closed_since"), Value::Null));
+    // Added again under a new member ID, they have an account and nothing stays closed.
+    open("kim-2", Role::Participant, &[]).await;
+    assert_eq!(membership().await, (Value::Null, Value::Null));
+    store::deactivate(
+        &mut pool.acquire().await.unwrap(),
+        workspace,
+        "kim-2",
+        "ada",
+    )
+    .await
+    .unwrap();
+    let (status, body) = fixture.post(&undo(linked), ada, "ada", json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["membershipLost"], true, "{body}");
+    open("kim", Role::Participant, &[]).await;
+    sqlx::query(
+        "UPDATE policy_directory_people SET member_id = 'kim' WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(workspace)
+    .bind(linked.parse::<i64>().unwrap())
+    .execute(pool)
+    .await
+    .unwrap();
+    let (status, body) = fixture
+        .post(&leave(linked), ada, "ada", close("left-role", "kim"))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    sqlx::query(
+        "UPDATE policy_directory_person_departures SET closed_custom_role_id = 'deleted'
+         WHERE workspace_id = $1 AND closed_member_id = 'kim' AND rejoined_at IS NULL",
+    )
+    .bind(workspace)
+    .execute(pool)
+    .await
+    .unwrap();
+    assert_eq!(membership().await, (json!("closed_since"), Value::Null));
+    let (status, body) = fixture.post(&undo(linked), ada, "ada", json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        (&body["membershipOpened"], &body["membershipLost"]),
+        (&json!(false), &json!(true))
+    );
+    sqlx::query(
+        "UPDATE policy_directory_people SET member_id = 'kim' WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(workspace)
+    .bind(linked.parse::<i64>().unwrap())
+    .execute(pool)
+    .await
+    .unwrap();
 
     // The directory took the group away while the membership was closed, then ended the account.
     open("kim", Role::Operator, &[Preset::Contributor]).await;
@@ -1398,7 +1480,16 @@ async fn checklist_owners_evidence_and_incomplete_filter_follow_each_item() {
     }
     let path = format!("{OFFBOARDING}/{departure}/confirmations");
     let completion = |key: &str| json!({ "itemKey": key, "removedOn": today(), "reference": " " });
-    assert_eq!(f.record(departure).await["items"], json!([]));
+    // Nothing applies to the leaver, which is no proof of a removal on time.
+    let nothing = f.record(departure).await;
+    assert_eq!(nothing["items"], json!([]));
+    assert_eq!(nothing["state"], "nothing_to_check");
+    let (_, page) = f
+        .get(&format!("{OFFBOARDING}?state=nothing_to_check"), &f.priya)
+        .await;
+    assert_eq!(page["total"], 1);
+    assert_eq!(page["summary"]["nothingToCheck"], 1);
+    assert_eq!(page["summary"]["onTime"], 0);
     let (status, _) = f.post(&path, &f.priya, "priya", completion(&keys[0])).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 
@@ -1455,6 +1546,19 @@ async fn checklist_owners_evidence_and_incomplete_filter_follow_each_item() {
 
     let (status, _) = f.post(&path, &f.priya, "priya", completion(&keys[1])).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
+    // Access cannot end before the first day, once that day is known.
+    sqlx::query(
+        "UPDATE policy_directory_people SET joined_on_known = true WHERE workspace_id = $1",
+    )
+    .bind(&f.workspace)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    let mut early = completion(&keys[0]);
+    early["removedOn"] = json!(left_on - Days::new(401));
+    let (status, body) = f.post(&path, &f.priya, "priya", early).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["error"], "offboarding_removal_before_start", "{body}");
     let (status, body) = f.post(&path, &f.priya, "priya", completion(&keys[0])).await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
     assert_eq!(body["record"]["state"], "late");

@@ -1448,6 +1448,13 @@ pub async fn list(
     // The approval example holds no credentials: every provider the server leaves unconfigured
     // reads as connected to its synthetic account, with what the example's seed recorded.
     if state.access.approval_example {
+        let runs = connector_inventory::example::recorded_runs(
+            &mut tx,
+            &member.workspace_id,
+            &connector_inventory::example::PROVIDERS,
+        )
+        .await
+        .map_err(errors::database_unavailable)?;
         for provider in connector_inventory::example::PROVIDERS {
             if connector_inventory::example::in_inventory(provider)
                 && !connectors.iter().any(|known| known.provider() == provider)
@@ -1457,6 +1464,7 @@ pub async fn list(
                         &mut tx,
                         &member.workspace_id,
                         provider,
+                        &runs,
                     )
                     .await
                     .map_err(errors::database_unavailable)?,
@@ -1997,6 +2005,7 @@ async fn set_connected(
                 &member.workspace_id,
                 &member.member_id,
                 row.disconnected_at.is_none(),
+                &platforms.gitlab,
             )
             .await
             .map_err(errors::database_unavailable)?;

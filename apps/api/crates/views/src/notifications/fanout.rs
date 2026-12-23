@@ -2,7 +2,7 @@
 //! event concerns, as that member chose (as it happens, in their digest, or not at all), and once
 //! to each workspace destination subscribed to the event's category.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Utc};
 use serde_json::Value;
@@ -205,14 +205,26 @@ async fn deliver(
     ) else {
         return Ok(Handed::ToAll);
     };
-    let message = message_for(kind, category, events);
     let key = format!("event:{}", first.id);
     let workspace = first.workspace_id.as_str();
 
     // Every recipient is queued even when the server sends no email: the event still goes to
     // their in-app inbox when they keep it there.
     let mut handed = Handed::ToAll;
-    for member in recipients(connection, first, category).await? {
+    let mut own_events: BTreeMap<String, Vec<EventRow>> = BTreeMap::new();
+    let same_recipients = |a: &EventRow, b: &EventRow| {
+        a.recipient_scope.0 == b.recipient_scope.0 && a.actor_member_id == b.actor_member_id
+    };
+    for group in events.chunk_by(same_recipients) {
+        for member in recipients(connection, &group[0], category).await? {
+            own_events
+                .entry(member)
+                .or_default()
+                .extend_from_slice(group);
+        }
+    }
+    for (member, events) in own_events {
+        let message = message_for(kind, category, &events);
         let mut own = sqlx::Acquire::begin(&mut *connection).await?;
         let queued = worker::queue_for(
             &mut own,
@@ -234,6 +246,7 @@ async fn deliver(
         }
     }
 
+    let message = message_for(kind, category, events);
     for destination in
         destinations::subscribed_for_category(connection, workspace, category).await?
     {
@@ -482,6 +495,7 @@ fn message_for(
             K::AuditRequestMessage => {
                 format!("There is a new message on the audit request {title}")
             }
+            K::RequestedTaskFinished => format!("The task you asked for is done: {title}"),
             K::WorkDigest => format!("Your work digest: {title}"),
         };
         (headline, first.link_path.clone(), Vec::new(), 0)

@@ -61,7 +61,7 @@ jobs:
           files=$(git diff --name-only "$BASE_SHA" HEAD)
           printf '%s\n' "$files"
           has() { grep -Eq "$1" <<< "$files" && echo true || echo false; }
-          rust=$(has '^(apps/api/|Cargo\.(toml|lock)$|rust-toolchain\.toml$|scripts/test-database\.sh$|\.config/nextest\.toml$|apps/web/openapi\.json$|apps/web/src/generated/|\.github/workflows/checks\.yml$)')
+          rust=$(has '^(apps/api/|Cargo\.(toml|lock)$|rust-toolchain\.toml$|scripts/test-database\.sh$|\.config/nextest\.toml$|apps/web/openapi\.json$|apps/web/src/generated/|apps/web/src/i18n/[^/]+/test-titles\.json$|\.github/workflows/checks\.yml$)')
           image=$(has '^(Dockerfile$|\.dockerignore$|compose[^/]*\.yaml$|deploy/docker/|scripts/test-evidence-access\.sh$|\.github/workflows/checks\.yml$)')
           {
             echo "rust=$rust"

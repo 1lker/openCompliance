@@ -70,6 +70,7 @@ import {
   type RecordPeriod,
 } from "./types";
 import { getCachedEngagementDetail } from "./useEngagementDetail";
+import { MissingNote, useMissingInput } from "../ui/forms/useMissingInput";
 
 function countBundleSlots(target: EvidenceSelectionBundle): number {
   return canonicalizeSelections(target.selections).length
@@ -378,6 +379,8 @@ export default function AddEvidenceDrawer({
   const isoSlots = isoSoaNewSlots + selectedRiskSnapshots.length;
   const chosenSlots = standardChosen + isoSlots;
   const hasAnySelection = standardChosen > 0 || selectedIsoSoa !== null || selectedRiskSnapshots.length > 0;
+  const addsUnredactedChecks = canonicalSelections.some((selection) => selection.kind === "check")
+    && !engagement.restrictedExportClasses?.includes("check_receipts");
   const committedCount = heldCount + chosenSlots;
   const effectiveCount = committedCount + pendingCheckCount;
   const remainingCapacity = Math.max(MAX_ENGAGEMENT_SELECTIONS - heldCount, 0);
@@ -758,6 +761,8 @@ export default function AddEvidenceDrawer({
     </Actions>
   );
 
+  const { showMissing, missingStatus } = useMissingInput(hasAnySelection || pendingCheckCount > 0 ? null
+    : ["records", canAddNewRecords ? auditT("chooseAtLeastOneRecordToAdd") : auditT("chooseAnApprovedISO27001StatementOfApplicabilityVersion")]);
   return (
     <FormDrawer
       title={auditT("addEvidence")}
@@ -766,23 +771,20 @@ export default function AddEvidenceDrawer({
       onSubmit={() => void submit()}
       submitLabel={auditT("addEvidence")}
       isSubmitting={busy}
-      isSubmitDisabled={!canSubmit}
+      isSubmitDisabled={engagementClosed || engagementFull}
       isDirty={!engagementFull && !engagementClosed && (hasAnySelection || pendingCheckCount > 0)}
       error={error || undefined}
+      onMissing={showMissing}
       disabledReason={
         engagementClosed
           ? (error ? undefined : auditT("thisEngagementIsClosedSoNothingCanBeAdded"))
           : engagementFull
             ? (error ? undefined : auditT("thisEngagementAlreadyHoldsLimitRecordsTheMostIt", { limit: inlineCount(MAX_ENGAGEMENT_SELECTIONS) }))
-            : !hasAnySelection && pendingCheckCount === 0
-              ? (canAddNewRecords
-                ? auditT("chooseAtLeastOneRecordToAdd")
-                : auditT("chooseAnApprovedISO27001StatementOfApplicabilityVersion"))
-              : effectiveCount > MAX_ENGAGEMENT_SELECTIONS
-                ? auditT("anEngagementCanHoldAtMostLimitRecords", { limit: inlineCount(MAX_ENGAGEMENT_SELECTIONS) })
-                : pendingCheckCount > 0
-                  ? auditT("waitingForSelectedChecksToFinishLoading")
-                  : undefined
+            : effectiveCount > MAX_ENGAGEMENT_SELECTIONS
+              ? auditT("anEngagementCanHoldAtMostLimitRecords", { limit: inlineCount(MAX_ENGAGEMENT_SELECTIONS) })
+              : pendingCheckCount > 0
+                ? auditT("waitingForSelectedChecksToFinishLoading")
+                : undefined
       }
       formRef={formRef}
     >
@@ -845,7 +847,10 @@ export default function AddEvidenceDrawer({
                   refusals={refusals}
                   extraTrayItems={extraTrayItems}
                   replacementCount={isReplacingIsoSoa ? 1 : 0}
-                  trayExtraNote={isReplacingIsoSoa ? auditT("soaReplacementUsesExistingSlot") : undefined}
+                  trayExtraNote={[
+                    isReplacingIsoSoa && auditT("soaReplacementUsesExistingSlot"),
+                    addsUnredactedChecks && auditT("unredactedChecksCanNamePeople"),
+                  ].filter(Boolean).join(" · ") || undefined}
                   policyVersionsSlot={(
                     <PolicyRosterPicker
                       access={access}
@@ -903,6 +908,7 @@ export default function AddEvidenceDrawer({
                   onAuthFailure={onAuthFailure}
                 />
               </AsOfDateContext.Provider>
+              <MissingNote status={missingStatus("records")} />
             </FormSection>
           ) : (
             <>
@@ -961,6 +967,7 @@ export default function AddEvidenceDrawer({
                   busy={busy || engagementClosed}
                 />
               )}
+              {!canAddNewRecords && <MissingNote status={missingStatus("records")} />}
             </ContentStack>
           </FormSection>
         </>

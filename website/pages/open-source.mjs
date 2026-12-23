@@ -1,7 +1,7 @@
 import { site } from "../site.config.mjs";
 import { facts } from "../lib/facts.mjs";
 import { faq, icon, markup } from "../lib/html.mjs";
-import { breadcrumbSchema, ctaBand } from "../lib/layout.mjs";
+import { breadcrumbSchema, ctaBand, faqSchema } from "../lib/layout.mjs";
 
 const rows = [
   ["Where it runs", "Your server or cloud account", "The vendor's cloud"],
@@ -31,16 +31,16 @@ export default {
       ["Home", "/"],
       ["Why open source", "/open-source-compliance-software"],
     ]),
+    faqSchema(questions),
   ],
   body: markup`
 <section class="page-head">
   <div class="wrap">
-    <p class="eyebrow">Why open source</p>
     <h1>Open-source compliance software</h1>
     <p class="lead">Compliance automation does not have to be a subscription. Open Compliance is a self-hosted, open-source alternative to hosted tools such as Vanta, Drata and Secureframe. Here is an honest comparison.</p>
   </div>
 </section>
-<section class="wrap narrow prose os-body">
+<section class="wrap prose os-body">
   <h2>Open Compliance compared with hosted compliance tools</h2>
   <div class="table-scroll">
   <table class="compare">

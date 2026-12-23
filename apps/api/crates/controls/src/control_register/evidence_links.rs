@@ -20,7 +20,7 @@ use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::Member,
     check_review, check_review_store as reviews,
-    checks::{CheckStatus, SelfReportedSource},
+    checks::{CheckStatus, NewerResult, SelfReportedSource, newer_result_json, standing_failure},
     errors,
     people::{PersonRef, person_sql},
 };
@@ -48,6 +48,37 @@ const LINK_SELECT: &str = concat!(
     " AS self_reported
      FROM control_evidence_links WHERE workspace_id=$1 AND control_id=$2"
 );
+
+/// SQL: a `CROSS JOIN LATERAL` yielding `counted`: the `check_id`, `result` and `checked_at` the
+/// linked check `link` (an alias of `control_evidence_links`) counts with. That is the result it was
+/// linked with, except that a pass stops counting once a later result on the same target failed
+/// ([`standing_failure`]): the failure counts in its place, under its own check, so a control whose
+/// test already reads that failure counts it once. Every count, state and gap that reads linked
+/// checks joins this; the link itself, signed statements and the raw export keep what was recorded.
+/// With `before` (a `timestamptz` expression) it is judged as of that moment; a null value is now.
+pub fn counted_link_join(link: &str, before: Option<&str>) -> String {
+    let failure = standing_failure(
+        &format!("{link}.workspace_id"),
+        &format!("{link}.check_id"),
+        &format!("{link}.checked_at"),
+        before,
+    );
+    format!(
+        "CROSS JOIN LATERAL (
+             SELECT COALESCE(failure.check_id, {link}.check_id) AS check_id,
+                    CASE WHEN failure.check_id IS NULL THEN {link}.result ELSE 'failed' END AS result,
+                    COALESCE(failure.checked_at, {link}.checked_at) AS checked_at
+             FROM (SELECT TRUE) linked_check
+             LEFT JOIN LATERAL ({failure}) failure ON {link}.result = 'passed'
+         ) counted"
+    )
+}
+
+/// SQL: [`counted_link_join`] with the result each check was linked with, for the last day of a closed
+/// audit period: a result that came later never changes it.
+pub(crate) fn recorded_link_join(link: &str) -> String {
+    format!("CROSS JOIN LATERAL (SELECT {link}.check_id, {link}.result, {link}.checked_at) counted")
+}
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -99,6 +130,12 @@ struct EvidenceLink {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(value_type = Option<SelfReportedSource>)]
     self_reported: Option<SqlJson<SelfReportedSource>>,
+    /// The newest later result of the same rule on the same target or subject, in the list only; absent
+    /// when the linked check is the newest. The link itself keeps the result it was made with.
+    #[sqlx(default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(value_type = Option<NewerResult>)]
+    newer_result: Option<SqlJson<NewerResult>>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -227,8 +264,11 @@ pub async fn list(
     let before = query.before.as_deref().map(positive_id).transpose()?;
     require_control(&mut tx, &member, id, false).await?;
     let mut links = sqlx::query_as::<_, EvidenceLink>(sqlx::AssertSqlSafe(format!(
-        "{LINK_SELECT} AND ($3::bigint IS NULL OR control_evidence_links.id < $3)
-         ORDER BY control_evidence_links.id DESC LIMIT $4"
+        "SELECT link.*, {newer_result} AS newer_result FROM (
+             {LINK_SELECT} AND ($3::bigint IS NULL OR control_evidence_links.id < $3)
+             ORDER BY control_evidence_links.id DESC LIMIT $4
+         ) link ORDER BY link.id::bigint DESC",
+        newer_result = newer_result_json("$1", "link.check_id", "link.checked_at"),
     )))
     .bind(&member.workspace_id)
     .bind(id)

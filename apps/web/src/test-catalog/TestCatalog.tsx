@@ -1,9 +1,11 @@
+import { personOption } from "../ui/people/personOption";
 import { CodeTags, PersonCell } from "../ui/layout/RowFacts";
 import { SortMenu } from "../ui/SortMenu";
 import { visibleProperties } from "../ui/listDisplay";
 import { usePageGroups } from "../ui/layout/GroupedRegister";
 import { GroupMark, type GroupTone } from "../ui/layout/GroupMark";
 import { formatInlineCount, translate } from "../i18n/securityOperations";
+import { testTitle } from "../i18n/testTitles";
 import { translate as customText } from "../i18n/policiesRisksChecks";
 import { searchText } from "../connectors/connectorText";
 import { Trans, useTranslation } from "react-i18next";
@@ -343,7 +345,7 @@ function CatalogList({
       if (entry.owner) byId.set(entry.owner.person.id, personName(entry.owner.person));
     }
     const list = [...byId.entries()]
-      .map(([value, label]) => ({ value, label }))
+      .map(([value, label]) => personOption(value, label))
       .sort((left, right) => left.label.localeCompare(right.label));
     if (filters.owner && !byId.has(filters.owner)) {
       list.unshift({ value: filters.owner, label: filters.owner === access.memberId ? t("tests.yourTests") : t("tests.selectedOwner") });
@@ -382,7 +384,7 @@ function CatalogList({
       if (filters.owner && entry.owner?.person.id !== filters.owner) return false;
       if (!needle) return true;
       const requirements = entry.requirements.map((req) => `${req.frameworkName} ${req.identifier}`).join(" ");
-      return searchText(`${entry.title} ${entry.ruleId} ${providerDisplay[entry.provider].label} ${requirements}`, i18n.language).includes(needle);
+      return searchText(`${testTitle(entry.title)} ${entry.title} ${entry.ruleId} ${providerDisplay[entry.provider].label} ${requirements}`, i18n.language).includes(needle);
     });
   }, [entries, filters.framework, filters.owner, filters.provider, filters.q, i18n.language]);
   // A test that waits for its source to be connected cannot run and has nothing to show, so the list leaves it out
@@ -405,7 +407,7 @@ function CatalogList({
         const byProvider = collator.compare(providerDisplay[a.provider].label, providerDisplay[b.provider].label);
         if (byProvider) return filters.sort === "provider_desc" ? -byProvider : byProvider;
       }
-      return filters.sort === "title_desc" ? collator.compare(b.title, a.title) : collator.compare(a.title, b.title);
+      return filters.sort === "title_desc" ? collator.compare(testTitle(b.title), testTitle(a.title)) : collator.compare(testTitle(a.title), testTitle(b.title));
     });
   }, [filters.sort, filters.status, i18n.language, listed, reviewer]);
   const resultCounts = useMemo(() => countResults(scoped, reviewer), [reviewer, scoped]);
@@ -567,13 +569,13 @@ function CatalogList({
               <Mark kind="connector" id={entry.provider} label={providerDisplay[entry.provider].label}>
                 {narrow ? (
                   <Link href={testRecordHref(entry.ruleId, "runs", filters)} color="inherit">
-                    {entry.title}
+                    {testTitle(entry.title)}
                   </Link>
                 ) : (
                   <Link
                     href={catalogHref(filters, entry.ruleId)}
                     color="inherit"
-                    tooltip={entry.title}
+                    tooltip={testTitle(entry.title)}
                     aria-current={isCurrent ? "true" : undefined}
                     onClick={(event) => {
                       if (!isPlainLinkClick(event)) return;
@@ -582,7 +584,7 @@ function CatalogList({
                       openPeek(entry.ruleId, peekRuleId !== null);
                     }}
                   >
-                    {entry.title}
+                    {testTitle(entry.title)}
                   </Link>
                 )}
               </Mark>
@@ -717,6 +719,7 @@ function CatalogList({
               <RegisterTable
                 kind="records"
                 factHeaders={groupHeaders(section, listed, inResultGroup)}
+                factNames={headersFor(listed, inResultGroup)}
                 aria-label={sectionLabel(section)}
                 data={listed}
                 idKey="ruleId"

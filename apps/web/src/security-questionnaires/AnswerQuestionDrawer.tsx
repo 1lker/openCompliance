@@ -6,14 +6,14 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { formatNumber } from "../i18n";
 import { formatInlineCount } from "../i18n/privacy";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { ApiError, apiErrorCode } from "../shared/apiError";
-import { isValidText } from "../shared/decoders";
+import { codePointLength, isValidText } from "../shared/decoders";
 import { LONG_CONTENT_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -26,8 +26,9 @@ import { AnswerSource, languageName, LibrarySource } from "./AnswerSource";
 import { opensWith } from "./choice";
 import { questionnaireKeys } from "./queries";
 import {
-  answerQuestion, createAnswer, listAnswers, type QuestionnaireAnswer, type QuestionnaireDetail, type SecurityQuestion,
+  answerQuestion, createAnswer, hasCommentPlace, listAnswers, tableNumber, type QuestionnaireAnswer, type QuestionnaireDetail, type SecurityQuestion,
 } from "./transport";
+import { stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
 
 /** The choice an answer opens with, such as "Yes" in "Yes, for every account"; the person sees it before approving. */
 function choiceIn(answer: string, choices: string[]): string | null {
@@ -57,6 +58,7 @@ export default function AnswerQuestionDrawer({
   onSaved,
   onStale,
   onAuthFailure,
+  returnFocusFallbackRef,
 }: {
   access: WorkspaceAccess;
   questionnaireId: string;
@@ -69,6 +71,8 @@ export default function AnswerQuestionDrawer({
   /** Reads the question again after a save was refused because it changed. */
   onStale: () => Promise<void>;
   onAuthFailure: (error?: ApiError) => void;
+  /** Takes the focus when a saved answer moved the question to another tab. */
+  returnFocusFallbackRef: RefObject<HTMLElement | null>;
 }) {
   const drafting = useDraftingAction(access);
   const { t } = useTranslation("privacy");
@@ -88,7 +92,11 @@ export default function AnswerQuestionDrawer({
   /** A save was refused because someone, or a draft, answered the question first. */
   const [overtaken, setOvertaken] = useState(false);
   const [problemKey, setProblem] = useState("");
-  const problem = problemKey && t(problemKey, { limit: formatNumber(LONG_CONTENT_MAX) });
+  /** The most characters the customer's form takes for this answer. */
+  const fieldLimit = question.answerPlace?.kind === "field" ? question.answerPlace.maxLength : null;
+  const problem = problemKey && t(problemKey, {
+    limit: formatNumber(problemKey === "questionnaires.fieldLimit" && fieldLimit !== null ? fieldLimit : LONG_CONTENT_MAX),
+  });
   const serverError = useServerError(error && t(error), problem ? { field: "answer", message: problem } : undefined);
   const toast = useActionToast();
   const mutation = useRef<AbortController | null>(null);
@@ -122,6 +130,10 @@ export default function AnswerQuestionDrawer({
     if (mutation.current) return;
     if (typed !== "" && !isValidText(typed, LONG_CONTENT_MAX)) {
       setProblem("questionnaires.answerLength");
+      return;
+    }
+    if (approved && fieldLimit !== null && codePointLength(typed) > fieldLimit) {
+      setProblem("questionnaires.fieldLimit");
       return;
     }
     if (approved && choices.length > 0 && choice === null) {
@@ -160,7 +172,7 @@ export default function AnswerQuestionDrawer({
         const code = apiErrorCode(failure);
         if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
           onAuthFailure(failure);
-          onClose();
+          stopUnlessDeferred(onClose);
         } else if (failure instanceof ControlScopeError) {
           onAuthFailure();
           onClose();
@@ -181,12 +193,43 @@ export default function AnswerQuestionDrawer({
     });
   }
 
+  /** Where the approved answer goes in the customer's file. */
+  function goesInto() {
+    if (!answerPlace) return t("questionnaires.noCell");
+    if (answerPlace.kind === "below") {
+      return answerPlace.heading ? t("questionnaires.goesBelowUnder", { heading: answerPlace.heading }) : t("questionnaires.goesBelow");
+    }
+    if (answerPlace.kind === "table_cell") {
+      const number = tableNumber(answerPlace.table);
+      const place = t("questionnaires.goesIntoTable", {
+        table: number ? t("questionnaires.tableNumber", { number }) : answerPlace.table,
+        row: named(formatNumber(answerPlace.row), answerPlace.header),
+      });
+      return choices.length > 0 && answerPlace.commentHeader
+        ? `${place}. ${t("questionnaires.textIntoComment", { comment: answerPlace.commentHeader })}` : place;
+    }
+    if (answerPlace.kind === "field") {
+      return [
+        t("questionnaires.goesIntoField", { page: formatNumber(answerPlace.page) }),
+        fieldLimit !== null && t("questionnaires.fieldTakes", { limit: formatNumber(fieldLimit) }),
+        choices.length === 0 && t("questionnaires.fieldCutsOff"),
+      ].filter(Boolean).join(" ");
+    }
+    const { sheet, commentCell } = answerPlace;
+    const cell = named(answerPlace.cell, answerPlace.header);
+    const place = choices.length > 0 && commentCell
+      ? t("questionnaires.goesIntoBoth", { sheet, cell, comment: named(commentCell, answerPlace.commentHeader) })
+      : t("questionnaires.goesInto", { sheet, cell });
+    return answerPlace.hidden ? `${place} ${t("questionnaires.cellHidden")}` : place;
+  }
+
   const results = library.data?.items ?? [];
   return (
     <FormDrawer
       title={question.section ? question.section : t("questionnaires.questionNumber", { position: formatInlineCount(question.position) })}
       size="wide"
       onClose={() => { if (!mutation.current) onClose(); }}
+      returnFocusFallbackRef={returnFocusFallbackRef}
       onSubmit={submit}
       cancelLabel={t("actions.cancel")}
       submitLabel={t("questionnaires.save")}
@@ -199,14 +242,7 @@ export default function AnswerQuestionDrawer({
         <Text><bdi>{question.question}</bdi></Text>
         {hasFile && (
           <Text type="supporting" color="secondary">
-            {answerPlace
-              ? choices.length > 0 && answerPlace.commentCell
-                ? t("questionnaires.goesIntoBoth", {
-                  sheet: answerPlace.sheet, cell: named(answerPlace.cell, answerPlace.header), comment: named(answerPlace.commentCell, answerPlace.commentHeader),
-                })
-                : t("questionnaires.goesInto", { sheet: answerPlace.sheet, cell: named(answerPlace.cell, answerPlace.header) })
-              : t("questionnaires.noCell")}
-            {answerPlace?.hidden && ` ${t("questionnaires.cellHidden")}`}
+            {goesInto()}
           </Text>
         )}
         <TextInput
@@ -217,6 +253,7 @@ export default function AnswerQuestionDrawer({
           value={searchBox.draft}
           onChange={searchBox.onChange}
           onKeyDown={searchBox.onKeyDown}
+          isOptional
           isDisabled={busy}
         />
         {searchText !== "" && (results.length > 0 ? (
@@ -240,7 +277,7 @@ export default function AnswerQuestionDrawer({
             ))}
           </RadioList>
         ) : library.isFetched && (
-          <Text type="supporting" color="secondary">{t("questionnaires.noResults")}</Text>
+          <Text type="supporting" color="secondary" role="status">{t("questionnaires.noResults")}</Text>
         ))}
       </FormSection>
       <FormSection title={t("questionnaires.answer")} description={drafting.available ? t(visitor ? "aiDraft.visitorIntro" : "aiDraft.intro") : undefined}
@@ -268,6 +305,7 @@ export default function AnswerQuestionDrawer({
             value={choice}
             placeholder={t("questionnaires.chooseChoice")}
             status={choiceMissing && choice === null ? { type: "error", message: t("questionnaires.choiceRequired") } : undefined}
+            isOptional={!approved}
             isDisabled={busy}
             onChange={(option) => {
               // Text that is only the choice before it does not stay beside another one.
@@ -281,14 +319,17 @@ export default function AnswerQuestionDrawer({
           label={t("questionnaires.answer")}
           value={answer}
           onChange={writeAnswer}
+          isOptional={!approved || choice !== null}
           status={problem ? { type: "error", message: problem } : undefined}
           isDisabled={busy}
         />
-        {choices.length > 0 && answerPlace && !answerPlace.commentCell && typed !== "" && typed !== choice && (
+        {choices.length > 0 && answerPlace && !hasCommentPlace(answerPlace) && typed !== "" && typed !== choice && (
           <Notice status="info" title={t("questionnaires.choiceOnly")} description={t("questionnaires.choiceOnlyHint")} />
         )}
-        {answerPlace?.replaces && (
-          <Notice status="warning" title={t("questionnaires.replacesText", { cell: answerPlace.cell })} description={answerPlace.replaces} />
+        {answerPlace && answerPlace.kind !== "below" && answerPlace.replaces && (
+          <Notice status="warning" description={answerPlace.replaces}
+            title={answerPlace.kind === "cell" ? t("questionnaires.replacesText", { cell: answerPlace.cell })
+              : t(answerPlace.kind === "field" ? "questionnaires.replacesFieldText" : "questionnaires.replacesDocumentText")} />
         )}
         {overtaken && question.answer && typed !== question.answer.trim() && (
           <Notice status="info" title={t("questionnaires.savedMeanwhile")} description={question.answer} />

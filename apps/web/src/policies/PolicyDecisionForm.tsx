@@ -54,17 +54,6 @@ export function PolicyReviewForm({ revision, busy, error, errorCode, refusal, on
 
   const normalized = normalizePolicyReason(reason);
   const approving = decision === "approved";
-  const disabledReason = !decision
-    ? t("policies.chooseApproveOrRequestChanges")
-    : !normalized
-      ? (reason.trim() ? t("policies.reviewReasonLimit", { limit: formatNumber(TEXT_MAX) }) : t("policies.enterAReviewReason"))
-      : approving && effectiveRejected
-        ? t("policies.enterAValidEffectiveDate")
-        : approving && !effectiveFrom
-          ? t("policies.chooseTheDateThisRevisionTakesEffect")
-          : approving && nextReviewRejected
-            ? t("policies.invalidNextReview")
-            : undefined;
 
   useEffect(() => {
     if (refusal || (errorCode && DISMISS_CONFIRM_CODES.has(errorCode))) {
@@ -88,14 +77,16 @@ export function PolicyReviewForm({ revision, busy, error, errorCode, refusal, on
   function submit() {
     const found: Errors = {};
     if (!decision) found.decision = t("policies.chooseApproveOrRequestChanges");
-    if (!normalized) found.reason = t("policies.reviewReasonLimit", { limit: formatNumber(TEXT_MAX) });
+    if (!normalized) found.reason = reason.trim() ? t("policies.reviewReasonLimit", { limit: formatNumber(TEXT_MAX) }) : t("policies.enterAReviewReason");
     if (approving && !deferPublication) {
       const checked = validatePolicyDecisionDates(effectiveFrom, nextReviewOn);
       if (checked.effectiveFromError) found.effectiveFrom = checked.effectiveFromError;
       if (checked.nextReviewOnError) found.nextReviewOn = checked.nextReviewOnError;
+      if (effectiveRejected) found.effectiveFrom = t("policies.enterAValidEffectiveDate");
+      if (nextReviewRejected) found.nextReviewOn = t("policies.invalidNextReview");
     }
     setErrors(found);
-    if (disabledReason || !decision || !normalized || Object.keys(found).length > 0) return;
+    if (!decision || !normalized || Object.keys(found).length > 0) return;
     if (approving && own) {
       setConfirmFailed(false);
       setConfirming(true);
@@ -117,7 +108,7 @@ export function PolicyReviewForm({ revision, busy, error, errorCode, refusal, on
   return (
     <>
       <FormDrawer title={t("policies.reviewRevision")} subtitle={t("policies.numberedRevision", { value: formatInlineCount(revision.revision) })}
-        submitLabel={t("policies.recordReview")} isSubmitting={busy} error={confirmOpen ? "" : error} disabledReason={disabledReason} onSubmit={submit} onClose={onCancel}
+        submitLabel={t("policies.recordReview")} isSubmitting={busy} error={confirmOpen ? "" : error} onSubmit={submit} onClose={onCancel}
         isDirty={decision !== undefined || reason !== "" || effectiveFrom !== defaultEffectiveFrom || nextReviewOn !== undefined}>
         {refusal && (
           <PlaceholderRefusal placeholders={refusal} subject="revision" isOpen={false}

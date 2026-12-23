@@ -457,6 +457,75 @@ pub struct Catalog {
     pub(crate) access: Option<Member>,
 }
 
+/// The places a test read whose latest results are the same, as one.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = TestOutcome)]
+struct Outcome {
+    result: CheckStatus,
+    /// Present and true when the results no longer count, as in the catalog's `lapsed`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    lapsed: bool,
+    /// Present and true when no run has read the places yet, so `checkedAt` is not when one did.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    unread: bool,
+    /// When the oldest of them was checked.
+    checked_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = TestOutcomes)]
+struct RuleOutcomes {
+    state: RuleState,
+    /// Whether the workspace follows the test's results, as in the catalog's `needed`.
+    needed: bool,
+    scopes: Vec<Outcome>,
+}
+
+/// What a count of the tests by result needs of the catalog: every entry in its order, without the
+/// places it read.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = TestCatalogOutcomes)]
+pub struct CatalogOutcomes {
+    entries: Vec<RuleOutcomes>,
+    access: Member,
+}
+
+impl CatalogOutcomes {
+    pub(crate) fn of(catalog: Catalog, access: Member) -> Self {
+        let entries = catalog
+            .entries
+            .into_iter()
+            .map(|entry| {
+                let mut scopes: Vec<Outcome> = Vec::new();
+                for scope in &entry.scopes {
+                    let unread = scope.awaits_first_run();
+                    match scopes.iter_mut().find(|known| {
+                        (known.result, known.lapsed, known.unread)
+                            == (scope.result, scope.lapsed, unread)
+                    }) {
+                        Some(known) => known.checked_at = known.checked_at.min(scope.checked_at),
+                        None => scopes.push(Outcome {
+                            result: scope.result,
+                            lapsed: scope.lapsed,
+                            unread,
+                            checked_at: scope.checked_at,
+                        }),
+                    }
+                }
+                RuleOutcomes {
+                    state: entry.state,
+                    needed: entry.needed,
+                    scopes,
+                }
+            })
+            .collect();
+        Self { entries, access }
+    }
+}
+
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = TestRun)]
@@ -603,6 +672,15 @@ impl ScopeState {
     /// Whether the scope only says that no run has read it yet ([`unread_scope`]).
     pub(crate) fn never_read(&self) -> bool {
         self.check_id.is_none() && self.coverage == CoverageState::Unknown
+    }
+
+    /// Whether the scope names a target that no run has read since it was added, selected or put back
+    /// in scope, as the web app's `isUnreadTarget` tells it from a run that found its source
+    /// unavailable.
+    fn awaits_first_run(&self) -> bool {
+        self.never_read()
+            && self.run_reason.is_none()
+            && self.coverage_reasons == [CoverageReason::SourceUnavailable]
     }
 }
 
@@ -817,51 +895,77 @@ async fn latest_results(
     rule_id: Option<&str>,
 ) -> Result<Vec<ResultRow>, sqlx::Error> {
     let organization_rules: Vec<&str> = ORGANIZATION_RULES.iter().map(|rule| rule.id).collect();
-    sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "WITH visible AS (
-             SELECT record.rule_id, record.rule_version, record.provider, record.target_id,
-                    record.target_name, record.check_id, checks.status AS result, checks.checked_at,
-                    record.coverage, record.coverage_reasons,
-                    {UNSET_SETTINGS_SQL} AS unset_settings,
-                    {OVERLAPPING_SETTINGS_SQL} AS overlapping_settings,
-                    {ENTERED_SETTINGS_SQL} AS entered_settings
-             FROM connector_check_records record
-             JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
-             WHERE {VISIBLE} AND record.target_id NOT LIKE 'prowler:%'
-               AND NOT EXISTS (SELECT 1 FROM custom_rule_results custom
-                                  WHERE (custom.workspace_id, custom.check_id)
-                                      = (record.workspace_id, record.check_id))
-               AND ($3::text IS NULL OR record.rule_id = $3)
-               -- A removed AWS account no longer counts, and one added again counts from then on.
-               AND NOT {left}
-               AND (record.provider <> 'github' OR NOT record.rule_id = ANY($4)
-                    OR EXISTS (SELECT 1 FROM github_organization_reads link
-                               WHERE (link.workspace_id, link.check_id)
-                                     = (record.workspace_id, record.check_id)
-                                 AND link.installation_id = $5::text::numeric))
-         )
-         SELECT latest.*, NOT counted.counts AS lapsed,
-                CASE WHEN NOT counted.counts THEN (
-                    SELECT known.returned_at FROM connector_repositories_left known
-                    WHERE (known.workspace_id, known.provider, known.repository_id)
-                          = ($1, latest.provider, split_part(latest.target_id, '#', 1))
-                      AND connector_repository_unread($1, latest.provider, latest.rule_id, latest.target_id)
-                ) END AS unread_since
-         FROM (
-             SELECT DISTINCT ON (rule_id, target_id) *,
-                    max(checked_at) FILTER (WHERE coverage = 'complete')
-                        OVER (PARTITION BY rule_id, target_id) AS last_complete_run_at
-             FROM visible
-             ORDER BY rule_id, target_id, checked_at DESC, check_id DESC
-         ) latest
-         CROSS JOIN LATERAL (SELECT {counts} AS counts) counted
-         ORDER BY latest.rule_id, latest.target_id",
+    // For the workspace's own members a target's current result is its head, so its history is not
+    // read. An organization result read through another installation, or one not shared with a
+    // reviewer, can hide an older one that counts, so there every record is a candidate.
+    let candidates = if viewer.reviewer.is_none() {
+        "SELECT head.check_id FROM live_connector_heads head
+         WHERE head.workspace_id = $1 AND ($3::text IS NULL OR head.rule_id = $3)
+           AND NOT (head.provider = 'github' AND head.rule_id = ANY($4))
+         UNION ALL
+         SELECT record.check_id FROM connector_check_records record
+         WHERE record.workspace_id = $1 AND ($3::text IS NULL OR record.rule_id = $3)
+           AND record.provider = 'github' AND record.rule_id = ANY($4)"
+    } else {
+        "SELECT record.check_id FROM connector_check_records record
+         WHERE record.workspace_id = $1 AND ($3::text IS NULL OR record.rule_id = $3)"
+    };
+    let current = format!(
+        "{VISIBLE} AND record.target_id NOT LIKE 'prowler:%'
+         AND NOT EXISTS (SELECT 1 FROM custom_rule_results custom
+                         WHERE (custom.workspace_id, custom.check_id)
+                             = (record.workspace_id, record.check_id))
+         -- A removed AWS account no longer counts, and one added again counts from then on.
+         AND NOT {left}
+         AND (record.provider <> 'github' OR NOT record.rule_id = ANY($4)
+              OR EXISTS (SELECT 1 FROM github_organization_reads link
+                         WHERE (link.workspace_id, link.check_id)
+                               = (record.workspace_id, record.check_id)
+                           AND link.installation_id = $5::text::numeric))",
         left = checks::left_by_aws_account(
             "record.workspace_id",
             "record.provider",
             "record.target_id",
             "checks.checked_at",
         ),
+    );
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "WITH candidate AS ({candidates}), latest AS (
+             SELECT DISTINCT ON (record.rule_id, record.target_id)
+                    record.rule_id, record.rule_version, record.provider, record.target_id,
+                    record.target_name, record.check_id, checks.status AS result, checks.checked_at,
+                    record.coverage
+             FROM candidate
+             JOIN connector_check_records record
+               ON (record.workspace_id, record.check_id) = ($1, candidate.check_id)
+             JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
+             WHERE {current}
+             ORDER BY record.rule_id, record.target_id, checks.checked_at DESC, record.check_id DESC
+         )
+         SELECT latest.*, record.coverage_reasons,
+                {UNSET_SETTINGS_SQL} AS unset_settings,
+                {OVERLAPPING_SETTINGS_SQL} AS overlapping_settings,
+                {ENTERED_SETTINGS_SQL} AS entered_settings,
+                CASE WHEN latest.coverage = 'complete' THEN latest.checked_at ELSE (
+                    SELECT max(checks.checked_at)
+                    FROM connector_check_records record
+                    JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
+                    WHERE (record.provider, record.rule_id, record.target_id)
+                          = (latest.provider, latest.rule_id, latest.target_id)
+                      AND record.coverage = 'complete' AND {current}
+                ) END AS last_complete_run_at,
+                NOT counted.counts AS lapsed,
+                CASE WHEN NOT counted.counts THEN (
+                    SELECT known.returned_at FROM connector_repositories_left known
+                    WHERE (known.workspace_id, known.provider, known.repository_id)
+                          = ($1, latest.provider, split_part(latest.target_id, '#', 1))
+                      AND connector_repository_unread($1, latest.provider, latest.rule_id, latest.target_id)
+                ) END AS unread_since
+         FROM latest
+         JOIN connector_check_records record
+           ON (record.workspace_id, record.check_id) = ($1, latest.check_id)
+         CROSS JOIN LATERAL (SELECT {counts} AS counts) counted
+         ORDER BY latest.rule_id, latest.target_id",
         counts = result_counts(
             "$1",
             "latest.provider",
@@ -972,7 +1076,8 @@ fn hold_back_unread(scopes: &mut [ScopeState]) {
     }
 }
 
-/// A selected repository that a test never read, while it read another one.
+/// A selected repository, or a subscription or project to be read, that a test never read, while it
+/// read another one.
 #[derive(FromRow)]
 struct NeverRead {
     rule_id: String,
@@ -981,7 +1086,7 @@ struct NeverRead {
     since: DateTime<Utc>,
 }
 
-/// The selected repositories each of the `rules` never read, by the rule. Every screen and total asks
+/// The targets each of the `rules` never read, by the rule. Every screen and total asks
 /// the same question ([`checks::target_never_read`]).
 async fn never_read(
     connection: &mut PgConnection,
@@ -996,10 +1101,24 @@ async fn never_read(
         return Ok(BTreeMap::new());
     }
     let rows: Vec<NeverRead> = sqlx::query_as(
-        "SELECT asked.rule_id, missing.target_id, missing.target_name, missing.since
-         FROM unnest($2::text[], $3::text[]) AS asked(provider, rule_id)
-         CROSS JOIN LATERAL connector_targets_never_read($1, asked.provider, asked.rule_id) missing
-         ORDER BY asked.rule_id, missing.target_id",
+        // A cloud target has no name of its own; its newest result of any test may have given it one.
+        "WITH missing AS MATERIALIZED (
+             SELECT asked.provider, asked.rule_id, found.*
+             FROM unnest($2::text[], $3::text[]) AS asked(provider, rule_id)
+             CROSS JOIN LATERAL connector_targets_never_read($1, asked.provider, asked.rule_id) found
+         ), named AS (
+             SELECT DISTINCT ON (head.provider, head.target_id)
+                    head.provider, head.target_id, record.target_name
+             FROM live_connector_heads head
+             JOIN connector_check_records record USING (workspace_id, check_id)
+             WHERE head.workspace_id = $1 AND (head.provider, head.target_id) IN (
+                 SELECT provider, target_id FROM missing WHERE target_name IS NULL)
+             ORDER BY head.provider, head.target_id, head.checked_at DESC
+         )
+         SELECT missing.rule_id, missing.target_id, missing.since,
+                COALESCE(missing.target_name, named.target_name, missing.target_id) AS target_name
+         FROM missing LEFT JOIN named USING (provider, target_id)
+         ORDER BY missing.rule_id, missing.target_id",
     )
     .bind(workspace)
     .bind(providers)
@@ -1013,12 +1132,12 @@ async fn never_read(
     Ok(by_rule)
 }
 
-/// What a reviewer sees in place of the selected repositories no run has read.
+/// What a reviewer sees in place of the targets no run has read.
 const UNSHARED_RESOURCES: &str = "Resources not shared with you";
 /// The target ID of that row; the web app translates the row's name by it.
 const UNSHARED_RESOURCES_ID: &str = "not-shared-resources";
 
-/// Lists each selected repository the test never read as insufficient evidence, once another one has
+/// Lists each target the test never read as insufficient evidence, once another one has
 /// a result that counts. A reviewer reads one row that names none of them.
 fn add_never_read(
     scopes: &mut Vec<ScopeState>,

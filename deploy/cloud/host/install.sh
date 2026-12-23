@@ -21,6 +21,9 @@ DOCKER_KEY_FINGERPRINT=9DC858229FC7DD38854AE2D88D81803C0EBFCD88
 GITHUB_CLI_SIGNER=2C6106201985B60E6C7AC87323F3D4EA75716059
 # Docker's default address pools: only the bundled proxy reaches the app on these networks.
 TRUSTED_PROXY_IPS=172.16.0.0/12,192.168.0.0/16
+# How long a start may take, in seconds: the app answers only after its migrations. The same as the
+# health check's start period in the Dockerfile. An app that exits ends the wait at once.
+START_WAIT_SECONDS=1800
 
 log() { printf '[opencompliance] %s\n' "$*" >&2; }
 fail() { log "ERROR: $*"; exit 1; }
@@ -500,6 +503,18 @@ secret_files_problem() {
 
 compose() { (cd "$SRC" && docker compose "$@"); }
 
+# A tag such as main moves to the new image on every update and leaves the old one on the disk without a tag.
+# Called only once the new image runs, so a failed update removes nothing. The newest untagged image stays:
+# usually the version before, or after a failed update the one that never started. Any version can be pulled again.
+remove_replaced_images() {
+    local id
+    docker image ls -q --no-trunc --filter dangling=true \
+        --filter 'label=org.opencontainers.image.title=Open Compliance' | awk '!seen[$0]++' | tail -n +2 \
+        | while IFS= read -r id; do
+            docker image rm "$id" >/dev/null || log "could not remove the replaced image $id"
+        done
+}
+
 pull_image() {
     local attempt
     for attempt in 1 2 3 4 5 6; do
@@ -652,7 +667,7 @@ start_stack() {
     refuse_unfinished_restore
     log "starting Open Compliance"
     block_metadata_from_containers
-    compose up -d --remove-orphans --wait --wait-timeout 600 \
+    compose up -d --remove-orphans --wait --wait-timeout "$START_WAIT_SECONDS" \
         || { compose ps; compose logs --tail 80; log "the stack did not become healthy"; return 1; }
 }
 
@@ -703,6 +718,7 @@ main() {
     [ "$OC_DEMO" = true ] || systemctl enable --quiet --now opencompliance-site.timer
     [ "$started" != unfinished ] || refuse_unfinished_restore
     [ "$started" = true ] || fail "Open Compliance did not start; see sudo opencompliance logs"
+    remove_replaced_images || log "could not list replaced images; see sudo docker system df"
     announce
 }
 

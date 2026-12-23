@@ -18,14 +18,19 @@ Preview `website/dist` with any static server that maps `/soc-2` to `soc-2.html`
 | --- | --- |
 | `site.config.mjs` | Site address, repository, demo link, privacy contact and analytics keys |
 | `pages/*.mjs` | One page each. Framework guides use `lib/article.mjs` |
-| `lib/` | Page layout, shared pieces, and the framework list shown on the site |
-| `assets/` | Stylesheet, script, Inter font (SIL Open Font License) and screenshots |
+| `lib/` | Page layout, shared pieces, the framework list, and the owners' logos copied from the app |
+| `assets/` | Stylesheets, scripts, Inter and Schibsted Grotesk fonts (SIL Open Font License) and screenshots |
 | `public/` | Files copied as they are: icons, social card, web manifest |
-| `scripts/images.py` | Turns the four app screenshots in `docs/images` into WebP files and crops |
+| `scripts/images.py` | Turns the app screenshots in `docs/images` into WebP files and crops, and writes `favicon.ico` |
 | `scripts/images.mjs` | Renders the social card, GitHub social preview and icons with Playwright |
 | `vercel.json` | Build command, clean URLs, redirects, security headers and caching |
 
-The build also writes `sitemap.xml`, `robots.txt` and `.well-known/security.txt`.
+The build also writes `sitemap.xml`, `robots.txt`, `llms.txt`, `llms-full.txt` and `.well-known/security.txt`.
+
+- `sitemap.xml` dates a page by its `updated` value, or by the last commit to its source. On a shallow clone the build fetches the history first; without it, the page has no date.
+- `robots.txt` names the AI crawlers the site welcomes (`lib/crawlers.mjs`).
+- `llms.txt` lists every page for AI agents and links the guides as Markdown. `llms-full.txt` holds all guides in one file. On Vercel, a client that sends `Accept: text/markdown` for a guide gets the Markdown too.
+- A guide's description is its own opening sentences, so start a guide by saying what it is about.
 
 Build markup with the `markup` template tag from `lib/html.mjs`. It escapes every value it interpolates, so a name, label or number can never become a tag; the result of another `markup` template, an icon or a screenshot goes in as it is. A field written as HTML on purpose (a guide's `lead`, `sections[].html`, a FAQ answer) passes through `raw()` in `lib/`, and only text written in this repository may.
 
@@ -43,12 +48,12 @@ Keep guides accurate, plain and useful on their own: a reader who never installs
 
 ## GitHub Pages
 
-The GitHub Pages workflow publishes the checked site on pushes that change website inputs on `main` in the upstream repository. It skips the build and deployment until Pages uses GitHub Actions. In Settings → Pages, select **GitHub Actions** as the source, then run the workflow on `main` for the first deployment. The workflow reads the origin and base path from Pages, including after a custom domain is configured.
+The GitHub Pages workflow publishes the checked site on pushes that change website inputs on `main` in the upstream repository. It skips the build and deployment until Pages uses GitHub Actions. In Settings → Pages, select **GitHub Actions** as the source, then run the workflow on `main` for the first deployment. The workflow reads the base path from Pages, including after a custom domain is configured. Canonical addresses, the sitemap and social cards still name secoa.ai, so search engines treat this copy as the same site and not as a second one.
 
 To reproduce the project site with a plain directory-index server, build and check with the same environment, then mount `website/dist/` at `/openCompliance/`.
 
 ```sh
-export OC_SITE_OFFLINE=1 OC_SITE_ORIGIN=https://1lker.github.io OC_SITE_BASE_PATH=/openCompliance
+export OC_SITE_OFFLINE=1 OC_SITE_BASE_PATH=/openCompliance
 node website/build.mjs
 node website/check.mjs
 ```

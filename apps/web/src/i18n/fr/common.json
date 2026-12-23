@@ -6,6 +6,9 @@
     "formerMember": "Ancien membre",
     "inProgress": "En cours"
   },
+  "change": {
+    "notConfirmed": "Confirmation impossible. Réessayez."
+  },
   "person": {
     "noOwner": "Pas de responsable",
     "left": "Départ de l’espace de travail",
@@ -449,7 +452,8 @@
       "on_time": "Dans les délais",
       "late": "Terminé en retard",
       "open": "Ouvert",
-      "overdue": "En retard"
+      "overdue": "En retard",
+      "nothing_to_check": "Rien à vérifier"
     },
     "new_hire": {
       "in_progress": "En cours",
@@ -471,7 +475,8 @@
       "on_time": "Retrait dans les délais",
       "late": "Retrait tardif",
       "open": "Ouvert",
-      "overdue": "En retard"
+      "overdue": "En retard",
+      "nothing_to_check": "Rien à vérifier"
     },
     "training": {
       "complete": "Terminé",

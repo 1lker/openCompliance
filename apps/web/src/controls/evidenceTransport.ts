@@ -2,6 +2,7 @@ import { isCheckStatus, isOptionalSelfReported, type SelfReportedSource, type Wo
 import { loadCheckReview, loadReviewedEvidenceRevision, reviewMatchesAccess } from "../auditor-review/transport";
 import type { ReviewedEvidenceReceipt } from "../auditor-review/types";
 import type { components } from "../generated/schema";
+import { i18n } from "../i18n";
 import { isPersonOf } from "../people/personRecord";
 import { ApiError } from "../shared/apiError";
 import { isPositiveSafeInteger, isRecord, isTimestamp } from "../shared/decoders";
@@ -30,10 +31,15 @@ function evidenceLinkId(value: unknown): value is string {
   return typeof value === "string" && /^[1-9][0-9]*$/.test(value);
 }
 
+function isOptionalNewerResult(value: unknown): value is components["schemas"]["NewerResult"] | undefined {
+  return value === undefined || (isRecord(value) && isCheckStatus(value.result) && isTimestamp(value.checkedAt)
+    && typeof value.replacesPass === "boolean");
+}
+
 function isCheckSummary(value: unknown): value is CheckSummary {
   return isRecord(value) && id(value.id) && typeof value.title === "string"
     && typeof value.repository === "string" && isTimestamp(value.checkedAt)
-    && isCheckStatus(value.status) && isOptionalSelfReported(value.selfReported);
+    && isCheckStatus(value.status) && isOptionalSelfReported(value.selfReported) && isOptionalNewerResult(value.newerResult);
 }
 
 function isLink(value: unknown): value is EvidenceLink {
@@ -41,7 +47,8 @@ function isLink(value: unknown): value is EvidenceLink {
     && isPositiveSafeInteger(value.controlRevision) && isTimestamp(value.checkedAt) && isTimestamp(value.linkedAt)
     && typeof value.evidenceRevisionDigest === "string" && digestPattern.test(value.evidenceRevisionDigest)
     && isCheckStatus(value.result) && id(value.linkedByMemberId)
-    && isPersonOf(value.linkedBy, value.linkedByMemberId) && isOptionalSelfReported(value.selfReported);
+    && isPersonOf(value.linkedBy, value.linkedByMemberId) && isOptionalSelfReported(value.selfReported)
+    && isOptionalNewerResult(value.newerResult);
 }
 
 function evidencePath(controlId: string) {
@@ -65,10 +72,15 @@ function isCheckCursor(value: unknown): value is CheckCursor {
 export async function listEvidenceChoices(
   access: WorkspaceAccess,
   cursor: CheckCursor | null,
+  search: string,
   signal: AbortSignal,
   results?: readonly CheckSummary["status"][],
 ) {
-  const query = new URLSearchParams({ limit: "15" });
+  const query = new URLSearchParams({ limit: "15", newerResults: "true" });
+  if (search) {
+    query.set("search", search);
+    query.set("language", i18n.language);
+  }
   if (results?.length) {
     query.set("result", results.join(","));
   }

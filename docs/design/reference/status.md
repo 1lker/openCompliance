@@ -17,7 +17,7 @@ Rules: DESIGN.md §2.1 (forms and the three weights), §2.2 (families), §2.4 (o
 | Source coverage | `CoverageText` |
 | Connection health | `ConnectorHealthText` |
 | Reviewer disposition | `DispositionText` (reviewer name follows as text) |
-| A rated level (a risk's rating; a vendor's tier with `isQuiet`) | `LevelMark`: rising bars, never a state's glyph |
+| A rated level (a risk's rating; the severity of a vulnerability, an incident or a corrective action; a vendor's tier with `isQuiet`) | `LevelMark`: rising bars, and a filled square for critical; never a state's glyph |
 | Readiness, freshness, remediation, exception, evidence item | `ReadinessText`, `FreshnessText`, `RemediationStatusText`, `ExceptionStateText`, `EvidenceItemStateText` |
 
 - Astryx `Badge` and `StatusDot` are imported only in `src/ui/status` (lint, static and lazy imports). A screen never
@@ -40,7 +40,7 @@ Rules: DESIGN.md §2.1 (forms and the three weights), §2.2 (families), §2.4 (o
 
 ### Placement for new status information
 
-[Preserve existing chips and columns](../../../DESIGN.md#preserve-visible-information-and-actions) when grouping, filtering or resizing. In a result card with multiple targets, keep each target’s status visible beside its name.
+[Preserve existing chips and columns](../../../DESIGN.md#preserve-visible-information-and-actions) when grouping, filtering or resizing. With multiple targets, keep each target’s status visible beside its name.
 
 1. The page title, tab, segmented value, filter value, region or `RowSection` heading or card group label names the
    state: no chip for it. Under an alarm heading (`Needs attention`, `Overdue`) a more specific reason is the plain
@@ -196,7 +196,7 @@ Use the following rules when adding new status information. [Preserve existing c
 1. **The context names it: no chip.** When the nearest page title, tab, segmented control value, active filter value, region or `RowSection` heading, or card group label names the state (or implies it: "Active frameworks", "Revoked tokens", filter `Result: Failed`), the rows and cards under it draw no chip for that fact. In a section whose heading already raises the alarm (`Needs attention`, `Overdue`), a row's more specific reason (`Stale`, `Required evidence missing`) stays, as the plain Attention form (warning icon and words, `appearance="plain"`), not as a chip.
 2. **The resting state is not marked on rows without a status column.** In a `ListRow`, `RowSummary`, `Tile`, card or meta line, the resting state of a family draws nothing; only a departure from it does. Resting states: lifecycle `Active`, `In use`, `Enabled`, `Published`, `In force`, `Current`; coverage `Covered`, `Collected`, `Current`, `Assessed`; time state any plain date. Not resting, so always shown: every check result, every Attention and Failure, `Draft`, `Retired`, `Revoked`, `Expired`, `Overdue`. One exception, kept by the product owner: `Connected` stays on every connector row of Connectors.
 3. **Add a status column when its rows can differ.** Keep the column when a filter narrows the results. Every cell shows its chip (§2.4).
-4. **One chip per row.** A row shows at most one chip: the loudest state (Failure, then Attention, then the rest). Every other fact of the row is plain text in its meta line.
+4. **One chip per row.** A row shows at most one chip: the loudest state (Failure, then Attention, then the rest). Every other fact of the row is plain text in its meta line. A rated level (`LevelMark`) is no state and does not count: it stands beside the state's chip.
 5. **Once per record.** A record's lifecycle chip appears once: in the page header's `status` slot, or as the `Status` fact of its Properties panel, never both and never again in the content.
 6. **Where it sits.** In a table, in the status column. On a list row or card, at the end of the title line, never under the description or at the card's foot; from 640 px a list row with a meta line centres its status and `⋯` on the title and meta lines together (product owner, 18 Dec 2026). Never inside a heading, a link or a button label.
 7. **Not for non-states.** Roles, kinds, categories, counts, `Read-only`, editions and "Latest 30" are plain text (2.2). A count is never a chip.

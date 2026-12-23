@@ -126,10 +126,12 @@ pub struct CheckSummaryQuery {
     after_checked_at: Option<DateTime<Utc>>,
     after_id: Option<String>,
     search: Option<String>,
+    language: Option<String>,
     result: Option<String>,
     provider: Option<String>,
     repository: Option<String>,
     current: Option<bool>,
+    newer_results: Option<bool>,
 }
 
 #[utoipa::path(
@@ -138,10 +140,12 @@ pub struct CheckSummaryQuery {
         ("findingIds" = Option<String>, Query, description = "Comma-separated check IDs for one connector table. Restricts the list to those IDs and includes findings only for operators with check access."),
         ("limit" = Option<u16>, Query, description = "Page size from 1 to 100. Defaults to 25."),
         ("search" = Option<String>, Query, description = "Text the check title, repository, target name, rule ID or identifier contains, ignoring case and surrounding whitespace"),
+        ("language" = Option<String>, Query, description = "Interface language code, for example tr. With it, search also matches a built-in test's title as that language shows it."),
         ("result" = Option<String>, Query, description = "Comma-separated check results to keep: passed, failed, insufficient_evidence, not_applicable. Absent keeps every result."),
         ("provider" = Option<String>, Query, description = "Comma-separated connector providers to keep (for example github, aws, google_workspace). Absent keeps every connector and self-reported check."),
         ("repository" = Option<String>, Query, description = "Repository or target name to keep, ignoring case and surrounding whitespace."),
         ("current" = Option<bool>, Query, description = "true keeps only current checks, which the overview totals count: the latest run of each rule on each target, without a pass that is over 8 days old or whose source is disconnected, and every self-reported check. Absent or false keeps earlier runs too."),
+        ("newerResults" = Option<bool>, Query, description = "true names on each check the newest later result of the same rule on the same target or subject, for a member who reads every check of the workspace. Defaults to false."),
         ("groupByResult" = Option<bool>, Query, description = "Group by failed, insufficient_evidence, passed, then not_applicable and include filtered resultCounts. Defaults to false."),
         ("afterResult" = Option<checks::CheckStatus>, Query, description = "Copy status from nextCursor with afterCheckedAt and afterId. Required only for grouped cursors, otherwise omit."),
         ("afterCheckedAt" = Option<DateTime<Utc>>, Query, description = "Copy checkedAt verbatim from nextCursor. Requires afterId."),
@@ -249,10 +253,12 @@ pub async fn list_check_summaries(
             finding_ids: finding_ids.as_deref(),
             group_by_result,
             search,
+            language: query.language.as_deref(),
             results: results.as_deref(),
             providers: providers.as_deref(),
             repository,
             current: query.current.unwrap_or(false),
+            newer_results: query.newer_results.unwrap_or(false),
         },
     )
     .await

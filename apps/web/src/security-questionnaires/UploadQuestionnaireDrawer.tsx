@@ -20,8 +20,9 @@ import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { Notice } from "../ui/states/Notice";
 import {
-  createQuestionnaire, previewQuestionnaire, type FileProblem, type QuestionnaireDetail, type SheetChoice, type SheetPreview,
+  createQuestionnaire, previewQuestionnaire, type FileProblem, type FormPreview, type QuestionnaireDetail, type SheetChoice, type SheetPreview,
 } from "./transport";
+import { stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
 
 type Field = "title" | "requester" | "file" | "dueOn";
 
@@ -32,6 +33,10 @@ const FILE_PROBLEMS = {
   questionnaire_text_too_long: "questionnaires.fileTooLong",
   import_too_large: "questionnaires.fileTooLarge",
   payload_too_large: "questionnaires.fileTooLarge",
+  questionnaire_pdf_has_no_fields: "questionnaires.filePdfNoFields",
+  pdf_encrypted: "questionnaires.filePdfLocked",
+  pdf_unreadable: "questionnaires.filePdfUnreadable",
+  pdf_too_large: "questionnaires.fileTooLarge",
 };
 
 function fileProblem(code: string) {
@@ -80,7 +85,8 @@ function isAsFound(sheet: Sheet) {
  * DESIGN.md pattern 2 (create form): uploads a questionnaire a customer sent. Once a file is chosen the server reads
  * its sheets without storing anything, and each sheet gets a card: whether to read it, its question column and its
  * section column and, for a file that can be given back, the columns its answers go into, as found by the column headers in
- * any app language, which the person may change.
+ * any app language, which the person may change. A PDF form has no columns to choose: the file field says how many
+ * questions its fields ask.
  */
 export default function UploadQuestionnaireDrawer({
   access,
@@ -106,6 +112,7 @@ export default function UploadQuestionnaireDrawer({
   const mutation = useRef<AbortController | null>(null);
   const requestKey = useRef<{ key: string; id: string } | undefined>(undefined);
   const [sheets, setSheets] = useState<Sheet[] | null>(null);
+  const [form, setForm] = useState<FormPreview | null>(null);
   const [sheetProblems, setSheetProblems] = useState<Record<number, string>>({});
   const [unfillable, setUnfillable] = useState<FileProblem | null>(null);
   const reading = useRef<AbortController | null>(null);
@@ -122,7 +129,8 @@ export default function UploadQuestionnaireDrawer({
       const found = await previewQuestionnaire(access, await base64Of(chosen), withRequestTimeout(controller.signal));
       if (controller.signal.aborted) return;
       setUnfillable(found.fileProblem);
-      setSheets(found.sheets.map((preview) => ({
+      setForm(found.form);
+      setSheets(found.form ? null : found.sheets.map((preview) => ({
         preview,
         read: preview.readByDefault,
         questionColumn: preview.questionColumn?.toString(),
@@ -135,7 +143,7 @@ export default function UploadQuestionnaireDrawer({
       const problem = fileProblem(apiErrorCode(failure) ?? "");
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
         onAuthFailure(failure);
-        onClose();
+        stopUnlessDeferred(onClose);
       } else if (failure instanceof ControlScopeError) {
         onAuthFailure();
         onClose();
@@ -202,7 +210,7 @@ export default function UploadQuestionnaireDrawer({
       const problem = fileProblem(code);
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
         onAuthFailure(failure);
-        onClose();
+        stopUnlessDeferred(onClose);
       } else if (failure instanceof ControlScopeError) {
         onAuthFailure();
         onClose();
@@ -222,6 +230,7 @@ export default function UploadQuestionnaireDrawer({
     }
   }
 
+  const isDocument = /\.docx$/i.test(file?.name ?? "");
   const status = (field: Field) => problems[field] ? { type: "error" as const, message: t(problems[field]) } : undefined;
   const sheetSummary = (sheet: Sheet) => {
     if (sheet.preview.problem === "unreadable") return t("questionnaires.sheetUnreadable");
@@ -239,6 +248,12 @@ export default function UploadQuestionnaireDrawer({
       isCounted && t("questionnaires.sheetWithoutCell", { count: without, value: formatInlineCount(without) }),
     ].filter(Boolean).join(" ");
   };
+  const formSummary = ({ questionCount, withoutField, unnamedFields }: FormPreview) => [
+    t("questionnaires.sheetQuestions", { count: questionCount, value: formatInlineCount(questionCount) }),
+    !unfillable && withoutField > 0 && t("questionnaires.formWithoutField", { count: withoutField, value: formatInlineCount(withoutField) }),
+    unnamedFields > 0 && t("questionnaires.formUnnamed", { count: unnamedFields, value: formatInlineCount(unnamedFields) }),
+    t("questionnaires.formAsks"),
+  ].filter(Boolean).join(" ");
   const columnOptions = (preview: SheetPreview) => preview.columns.map(({ column, header, sample }) => ({
     value: column.toString(),
     // Two columns may have one name.
@@ -270,7 +285,8 @@ export default function UploadQuestionnaireDrawer({
         <FileInput
           label={t("questionnaires.file")}
           labelTooltip={t("questionnaires.fileHint")}
-          accept=".csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+          description={form ? formSummary(form) : undefined}
+          accept=".csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.pdf,application/pdf"
           value={file}
           status={status("file")}
           isDisabled={busy}
@@ -278,6 +294,7 @@ export default function UploadQuestionnaireDrawer({
             const chosen = Array.isArray(value) ? value[0] ?? null : value;
             setFile(chosen);
             setSheets(null);
+            setForm(null);
             setUnfillable(null);
             setSheetProblems({});
             setProblems(({ file: _replaced, ...rest }) => rest);
@@ -300,7 +317,7 @@ export default function UploadQuestionnaireDrawer({
           isDisabled={busy}
         />
         <DateField label={t("questionnaires.dueDate")} value={dueOn} onChange={setDueOn} status={status("dueOn")} isDisabled={busy} />
-        {sheets && unfillable && (
+        {(sheets ?? form) && unfillable && (
           <Notice status="info" title={t("questionnaires.answersAsCsv")} description={t(`questionnaires.fileProblem.${unfillable}`)} />
         )}
       </FormSection>
@@ -308,16 +325,21 @@ export default function UploadQuestionnaireDrawer({
         const options = columnOptions(sheet.preview);
         const answerOptions = emptyColumnOptions(sheet.preview, options).filter((option) => option.value !== sheet.questionColumn);
         const problem = sheetProblems[index];
+        const { name, tableNumber } = sheet.preview;
+        // The questions a document asks outside its tables have their answers below them: no column to choose.
+        const isWritten = isDocument && name === "";
+        const partTitle = tableNumber !== null ? t("questionnaires.tableNumber", { number: formatInlineCount(tableNumber) })
+          : isWritten ? t("questionnaires.writtenQuestions") : name || file?.name || t("questionnaires.file");
         return (
-          <FormSection key={`${index}:${sheet.preview.name}`} title={sheet.preview.name || file?.name || t("questionnaires.file")}>
+          <FormSection key={`${index}:${sheet.preview.name}`} title={partTitle}>
             <CheckboxInput
-              label={t("questionnaires.readSheet")}
+              label={t(isDocument ? "questionnaires.readPart" : "questionnaires.readSheet")}
               description={[sheetSummary(sheet), sheet.preview.hidden && t("questionnaires.sheetHidden")].filter(Boolean).join(" ") || undefined}
               value={sheet.read}
               isDisabled={busy || sheet.preview.problem === "unreadable"}
               onChange={(read) => changeSheet(index, { read })}
             />
-            {sheet.read && (<>
+            {sheet.read && !isWritten && (<>
               <FieldPair>
                 <Selector
                   label={t("questionnaires.questionColumn")}
