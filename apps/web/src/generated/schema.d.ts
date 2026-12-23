@@ -25035,6 +25035,12 @@ export interface components {
              *     Absent when the catalogue could not be read, is switched off, or the read is older.
              */
             breaches?: components["schemas"]["BreachNotice"][] | null;
+            /**
+             * Format: date-time
+             * @description When `breaches` was read, set only when a later read could not read the catalogue and the
+             *     stored notices were kept.
+             */
+            breachesReadAt?: string | null;
             email: components["schemas"]["EmailSignal"];
             /** Format: date-time */
             readAt: string;
@@ -48375,6 +48381,11 @@ export interface components {
         VendorSignalSummary: {
             /** Format: int32 */
             met: number;
+            /**
+             * Format: date-time
+             * @description When the oldest listed domain was last read; null when one has never been read.
+             */
+            readAt: string | null;
             /** Format: int32 */
             total: number;
         };

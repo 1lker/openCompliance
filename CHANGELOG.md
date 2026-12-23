@@ -30,6 +30,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   terms, which also prints Greek, Cyrillic and every Turkish letter now. The app names the characters a PDF still
   cannot show, such as Tamil, Khmer or emoji, before the download, and refuses them in a document that is signed.
   Records of terms accepted before the update stay as they were written.
+- More unknowns stay visible. Snyk and Qualys findings with a severity, type or status the product does not know no
+  longer count as nothing, so those checks can now read as insufficient evidence. A vendor's
+  public signal no longer counts once the certificate or security.txt it saw has expired, the list says when the
+  signals were read, and breach notices stay when the catalogue cannot be read again. Pressing **Finish connecting
+  Slack** twice now connects once.
 
 ## 0.2.0 (2026-12-23)
 

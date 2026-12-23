@@ -134207,6 +134207,14 @@
             },
             "description": "Breaches the public catalogue listed for the domain at readAt; empty when it listed none.\nAbsent when the catalogue could not be read, is switched off, or the read is older."
           },
+          "breachesReadAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When `breaches` was read, set only when a later read could not read the catalogue and the\nstored notices were kept."
+          },
           "email": {
             "$ref": "#/components/schemas/EmailSignal"
           },
@@ -216229,12 +216237,21 @@
         "description": "How many of the signals hold for a vendor: email-domain protection, TLS and security.txt\neach hold when they are met on every listed domain; the trust page when the vendor's record\nnames a trust or security page. A count of facts, never a rating.",
         "required": [
           "met",
-          "total"
+          "total",
+          "readAt"
         ],
         "properties": {
           "met": {
             "type": "integer",
             "format": "int32"
+          },
+          "readAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the oldest listed domain was last read; null when one has never been read."
           },
           "total": {
             "type": "integer",
