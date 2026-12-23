@@ -45,7 +45,7 @@ The design rules behind these checks are in [DESIGN.md](DESIGN.md).
 - We have not yet run a structured test with screen readers (NVDA, JAWS, VoiceOver or TalkBack). Automated scans catch only part of what a screen reader user meets.
 - Firefox and Safari are not in the automated tests. Current versions should work, but they are not checked on every change.
 - Automated scans cover only a few screens on every change. Sign-in and the public Trust Center are not among them.
-- On phones, some small links inside lists, such as those on the connector pages, are lower than the 44 CSS px above, and lower than the 24 CSS px WCAG 2.2 asks for.
+- On phones, some links inside lists are lower than the 44 CSS px above. A row's title can be about 22 CSS px high by itself, though pressing anywhere on the row opens the record.
 - The interface comes in nine languages. A text that is not translated yet appears in English ([Languages](docs/languages.md)).
 - Exported files, such as evidence bundles, audit handoff packages and CSV downloads, have not been checked for accessibility.
 
