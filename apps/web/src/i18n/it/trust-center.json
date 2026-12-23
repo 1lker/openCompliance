@@ -508,7 +508,8 @@
     "withdrawn": "I documenti condivisi sono stati ritirati. Richiedere un nuovo link all’organizzazione.",
     "after": "Dopo l’accettazione",
     "error": "Impossibile registrare l’accettazione. Riprovare.",
-    "pageTitle": "{{title}}: documenti condivisi"
+    "pageTitle": "{{title}}: documenti condivisi",
+    "nameCharacters": "Il documento PDF non può mostrare questi caratteri del tuo nome: {{characters}}. Scrivi il tuo nome in lettere latine."
   },
   "fullName": "Nome e cognome",
   "downloadTitle": "Scarica {{title}}",

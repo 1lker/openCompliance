@@ -8,6 +8,12 @@ In **Policies**, choose **New policy**. Start with a template or write the team'
 
 Submit the revision for review. Choose **Manage approvers** to name who must approve it; everyone listed must approve, and the last approver sets the date it takes effect. An earlier revision stays in force until then. If the policy needs signatures, each signatory receives a request after the approvals, and publication waits for every signature. Check which revision is in force before assigning it to the intended readers. A reader opens **Assigned policies**, reads the revision and acknowledges it.
 
+## Characters a PDF cannot show
+
+PDFs print text and names in Latin, Greek, Cyrillic, Chinese, Japanese, Korean, Arabic, Hebrew, Thai, Devanagari (Hindi, Marathi, Nepali), Armenian and Georgian letters. Other scripts, such as Tamil or Khmer, and emoji are missing. Before you download a policy, an ISMS register or a SOC 2 document that contains them, the app names the characters. **Download anyway** gives you the file with a mark in the place of each and a sentence that says so.
+
+A policy that needs signatures cannot be approved with such characters in its title or text, because the signed PDF has to show all of it. Replace them and submit the revision again.
+
 ## Check the record
 
 Compare the acknowledged revision with the one currently required. Acknowledgement records that a person confirmed reading a revision. To check whether the team follows the procedure, examine [evidence](evidence-documents.md) separately.

@@ -2168,5 +2168,21 @@
     "followUpsOpenLabel": "Abertos",
     "followUpsOverdueLabel": "Atrasados",
     "exerciseNeedsRecord": "O exercício não tem registro"
+  },
+  "assetOpening": {
+    "retired": "Este ativo não precisa de análise, porque está desativado.",
+    "removed": "{{source}} não lista este ativo há 30 dias.",
+    "notSeen": "Este ativo não é visto desde {{date}}.",
+    "reviewLate": "A análise deste ativo venceu em {{date}}.",
+    "noOwner": "Este ativo não tem responsável.",
+    "noScope": "Nenhum item de escopo está registrado.",
+    "undecided": "O escopo deste ativo não foi decidido.",
+    "outOfScope": "Este ativo está fora do escopo.",
+    "listedOn": "{{source}} listou este ativo pela última vez em {{date}}.",
+    "nextReview": "A próxima análise é em {{date}}.",
+    "noReview": "Nenhuma análise está agendada.",
+    "steps": "Etapas deste ativo",
+    "stepNotSeen": "Marcado como não visto",
+    "reviewToday": "A análise deste ativo vence hoje."
   }
 }

@@ -245,10 +245,24 @@ function ownerFact(item: WorkItem): string {
  */
 const WRITTEN_DETAIL_KINDS: ReadonlySet<WorkKind> = new Set<WorkKind>([
   "evidence_request",
+  "evidence_review",
   "review_follow_up",
   "exception_decision",
   "finding",
 ]);
+
+/** The titles two rows of one kind share, such as two evidence requests on one control. Only these rows show their written detail. */
+function sharedTitles(rows: readonly QueueRow[]): ReadonlySet<string> {
+  const seen = new Set<string>();
+  const shared = new Set<string>();
+  for (const row of rows) {
+    if (!WRITTEN_DETAIL_KINDS.has(row.kind)) continue;
+    const key = `${row.kind}:${row.title}`;
+    if (seen.has(key)) shared.add(key);
+    seen.add(key);
+  }
+  return shared;
+}
 
 /**
  * The end of a row on Home, where the group's heading already says why the row is there: one short phrase of how late
@@ -366,6 +380,7 @@ export function WorkRows({
   if (openKey && !accounts.has(openKey)) setOpenKey(null);
   const reasons = useConnectionReasons(access, isHome && rows.some((row) => row.kind === "connector_attention"));
   const narrow = useIsNarrow();
+  const shared = sharedTitles(rows);
   const List = isHome ? Rows : WorkList;
   const list = (
     <List aria-labelledby={headingId} aria-busy={isBusy}>
@@ -402,7 +417,8 @@ export function WorkRows({
         // Home lists each check on its own, so it names the check's source from the item itself.
         const source = (item.kind === "failed_check" || item.kind === "insufficient_evidence")
           ? account ?? (isHome ? item.checkAccount ?? undefined : undefined) : undefined;
-        const detailText = source ? accountLabel(source) : item.detail && !isGroupedRow(item) && !WRITTEN_DETAIL_KINDS.has(item.kind)
+        const detailText = source ? accountLabel(source) : item.detail && !isGroupedRow(item)
+          && (!WRITTEN_DETAIL_KINDS.has(item.kind) || shared.has(`${item.kind}:${item.title}`))
           ? checkSubjectText({ repository: generatedDetail(item, item.detail), selfReported: item.selfReported })
           : null;
         const href = workRowHref(item, item.group, access);

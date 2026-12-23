@@ -9844,6 +9844,16 @@
           "required": true
         },
         "responses": {
+          "200": {
+            "description": "The same message sent again within two minutes; nothing was added",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditRequestDetail"
+                }
+              }
+            }
+          },
           "201": {
             "description": "Message posted",
             "content": {
@@ -42057,6 +42067,16 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "The signed PDF could not show some characters of the text or the name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissingCharacters"
+                }
+              }
+            }
           }
         },
         "x-required-capability": "any_internal_member | reviewer | tester | participant"
@@ -52887,6 +52907,16 @@
               }
             }
           },
+          "422": {
+            "description": "The PDF cannot show some characters of the text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissingCharacters"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Export unavailable",
             "content": {
@@ -61711,6 +61741,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "allowMissingCharacters",
+            "in": "path",
+            "description": "Take the file with a mark in the place of each character it cannot show. Without it such a\nfile is refused with those characters named.",
+            "required": true,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -61765,6 +61804,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The PDF cannot show some characters of the text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissingCharacters"
                 }
               }
             }
@@ -66232,6 +66281,17 @@
           "control_register::policies::pdf"
         ],
         "operationId": "downloadPoliciesInForcePdf",
+        "parameters": [
+          {
+            "name": "allowMissingCharacters",
+            "in": "path",
+            "description": "Take the file with a mark in the place of each character it cannot show. Without it such a\nfile is refused with those characters named.",
+            "required": true,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "One PDF with the revision in force of every policy that is not retired, each from a new page, in title order",
@@ -66274,6 +66334,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The PDF cannot show some characters of the texts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissingCharacters"
                 }
               }
             }
@@ -69165,6 +69235,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "allowMissingCharacters",
+            "in": "path",
+            "description": "Take the file with a mark in the place of each character it cannot show. Without it such a\nfile is refused with those characters named.",
+            "required": true,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -69229,6 +69308,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The PDF cannot show some characters of the text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissingCharacters"
                 }
               }
             }
@@ -78027,6 +78116,16 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "The PDF record could not show some characters of the name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissingCharacters"
+                }
+              }
+            }
           }
         },
         "x-required-capability": "public"
@@ -84122,6 +84221,16 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "The signed PDF could not show some characters of the text or the title",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissingCharacters"
+                }
+              }
+            }
           }
         },
         "x-required-capability": "program_management:workspace"
@@ -84188,6 +84297,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The certificate could not show some characters of the name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissingCharacters"
                 }
               }
             }
@@ -84940,6 +85059,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The PDF cannot show some characters of the text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissingCharacters"
                 }
               }
             }
@@ -88592,6 +88721,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The PDF record of accepted terms could not show some characters of the new terms",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissingCharacters"
                 }
               }
             }
@@ -134652,6 +134791,14 @@
             },
             "description": "Breaches the public catalogue listed for the domain at readAt; empty when it listed none.\nAbsent when the catalogue could not be read, is switched off, or the read is older."
           },
+          "breachesReadAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When `breaches` was read, set only when a later read could not read the catalogue and the\nstored notices were kept."
+          },
           "email": {
             "$ref": "#/components/schemas/EmailSignal"
           },
@@ -139220,6 +139367,7 @@
           "false_positive_already_decided",
           "false_positive_pending",
           "fleet_run_in_progress",
+          "pdf_characters_missing",
           "people_source_changed",
           "people_source_not_connected",
           "personio_run_in_progress",
@@ -142751,6 +142899,10 @@
           "format"
         ],
         "properties": {
+          "allowMissingCharacters": {
+            "type": "boolean",
+            "description": "Take a PDF with a mark in the place of each character it cannot show. Without it such a file\nis refused with those characters named."
+          },
           "approvalId": {
             "type": [
               "string",
@@ -142825,6 +142977,10 @@
           "format"
         ],
         "properties": {
+          "allowMissingCharacters": {
+            "type": "boolean",
+            "description": "Take a PDF with a mark in the place of each character it cannot show. Without it such a file\nis refused with those characters named."
+          },
           "format": {
             "$ref": "#/components/schemas/Soc2DocumentFormat"
           },
@@ -164334,6 +164490,26 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0
+          }
+        }
+      },
+      "MissingCharacters": {
+        "type": "object",
+        "description": "Why a PDF was not written: characters of its text that it cannot show.",
+        "required": [
+          "error",
+          "characters"
+        ],
+        "properties": {
+          "characters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Each character once, in the order they appear; a long list ends early."
+          },
+          "error": {
+            "$ref": "#/components/schemas/ErrorCode"
           }
         }
       },
@@ -217164,12 +217340,21 @@
         "description": "How many of the signals hold for a vendor: email-domain protection, TLS and security.txt\neach hold when they are met on every listed domain; the trust page when the vendor's record\nnames a trust or security page. A count of facts, never a rating.",
         "required": [
           "met",
-          "total"
+          "total",
+          "readAt"
         ],
         "properties": {
           "met": {
             "type": "integer",
             "format": "int32"
+          },
+          "readAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the oldest listed domain was last read; null when one has never been read."
           },
           "total": {
             "type": "integer",
@@ -219482,7 +219667,18 @@
           "sign_off_access_review",
           "answer_audit_request",
           "send_audit_answer",
-          "decide_audit_answer"
+          "decide_audit_answer",
+          "review_evidence",
+          "approve_change",
+          "decide_vulnerability_acceptance",
+          "confirm_false_positive",
+          "open_risk_treatment",
+          "record_policy_review",
+          "revise_policy",
+          "sign_document",
+          "review_governance_record",
+          "review_privacy_assessment",
+          "complete_management_review_action"
         ]
       },
       "WorkCheckAccount": {
@@ -219785,7 +219981,20 @@
           "ad_hoc_task",
           "offboarding_overdue",
           "access_review",
-          "audit_request"
+          "audit_request",
+          "evidence_review",
+          "change_approval",
+          "vulnerability_decision",
+          "risk_treatment_item",
+          "policy_review",
+          "policy_publication",
+          "policy_changes",
+          "document_signature",
+          "ai_system_review",
+          "obligation_review",
+          "dpia_review",
+          "transfer_assessment_review",
+          "management_review_action"
         ]
       },
       "WorkModel": {

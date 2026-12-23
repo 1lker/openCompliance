@@ -1161,6 +1161,7 @@
     "remove": "Supprimer la connexion",
     "confirmRemove": "Supprimer la connexion {{label}} ?",
     "removeHint": "Les clés et les informations de compte enregistrées sont supprimées de ce serveur et ses tests ne s’exécutent plus. Les exécutions, contrôles et reçus antérieurs restent lisibles et exportables. Pour relancer ses tests, reconnectez-le.",
+    "removeAwsHint": "Les clés et les informations de compte enregistrées sont supprimées de ce serveur et ses tests ne s’exécutent plus. Les exécutions, contrôles et reçus antérieurs restent lisibles et exportables. Pour relancer ses tests, reconnectez-le. Les comptes ajoutés sont aussi supprimés. Pour les lire à nouveau, ajoutez-les après la reconnexion.",
     "removed": "Connexion {{label}} supprimée.",
     "removeFailed": "La connexion {{label}} n’a pas pu être supprimée. Réessayez.",
     "removeServerSet": "{{label}} est configuré dans l’environnement du serveur et ne peut pas être supprimé ici.",
@@ -1721,7 +1722,20 @@
       "ad_hoc_task": "Tâche",
       "offboarding_overdue": "Procédure de départ en retard",
       "access_review": "Revue des accès",
-      "audit_request": "Demande d’audit"
+      "audit_request": "Demande d’audit",
+      "evidence_review": "Preuve à examiner",
+      "change_approval": "Approbation de changement",
+      "vulnerability_decision": "Décision sur une vulnérabilité",
+      "risk_treatment_item": "Traitement du risque",
+      "policy_review": "Revue de politique",
+      "policy_publication": "Politique à publier",
+      "policy_changes": "Modifications de la politique",
+      "document_signature": "Signature",
+      "ai_system_review": "Revue d’un système d’IA",
+      "obligation_review": "Revue d’une obligation",
+      "dpia_review": "Revue d’AIPD",
+      "transfer_assessment_review": "Revue d’une évaluation de transfert",
+      "management_review_action": "Action de revue de direction"
     },
     "scope": {
       "mine": "Mon travail",
@@ -1900,7 +1914,9 @@
       "report": "1 constat attend votre rapport.",
       "latestReport": "Dernier rapport",
       "scope": "Périmètre : {{text}}"
-    }
+    },
+    "vulnerabilityAcceptance": "Acceptation du risque proposée",
+    "vulnerabilityFalsePositive": "Faux positif proposé"
   },
   "assistants": {
     "permission": {

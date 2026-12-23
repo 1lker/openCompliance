@@ -1150,6 +1150,7 @@
     "remove": "Remove connection",
     "confirmRemove": "Remove the {{label}} connection?",
     "removeHint": "The saved keys and account details are deleted from this server and its tests stop running. Every earlier run, check and receipt stays readable and exportable. To run its tests again, connect it again.",
+    "removeAwsHint": "The saved keys and account details are deleted from this server and its tests stop running. Every earlier run, check and receipt stays readable and exportable. To run its tests again, connect it again. Accounts added beside it are removed too; to read them again, add them after you reconnect.",
     "removed": "{{label}} connection removed.",
     "removeFailed": "The {{label}} connection could not be removed. Try again.",
     "removeServerSet": "{{label}} is set up in the server's environment, so it cannot be removed here.",
@@ -1688,7 +1689,20 @@
       "ad_hoc_task": "Task",
       "offboarding_overdue": "Overdue offboarding",
       "access_review": "Access review",
-      "audit_request": "Audit request"
+      "audit_request": "Audit request",
+      "evidence_review": "Evidence to review",
+      "change_approval": "Change approval",
+      "vulnerability_decision": "Vulnerability decision",
+      "risk_treatment_item": "Risk treatment",
+      "policy_review": "Policy review",
+      "policy_publication": "Policy to publish",
+      "policy_changes": "Policy changes",
+      "document_signature": "Signature",
+      "ai_system_review": "AI system review",
+      "obligation_review": "Obligation review",
+      "dpia_review": "DPIA review",
+      "transfer_assessment_review": "Transfer assessment review",
+      "management_review_action": "Management review action"
     },
     "scope": {
       "mine": "Mine",
@@ -1860,7 +1874,9 @@
       "report": "1 finding is waiting for your report.",
       "latestReport": "Latest report",
       "scope": "Scope: {{text}}"
-    }
+    },
+    "vulnerabilityAcceptance": "Proposed risk acceptance",
+    "vulnerabilityFalsePositive": "Proposed false positive"
   },
   "assistants": {
     "permission": {

@@ -30,7 +30,8 @@ pub(super) const INTERNAL_AUDITS: Source = Source {
 };
 
 /// Open nonconformities and corrective actions (status `open` or `action_completed`), governed by
-/// their due date. Every assigned owner sees their own open corrective actions; members who manage
+/// their due date. Every assigned owner sees their own until they report the action completed, because
+/// only another member may verify it; members who manage
 /// the program also see workspace open corrective actions whose owner is still eligible (strictly
 /// disjoint from `missing_owners::CORRECTIVE_ACTIONS`).
 pub(super) const CORRECTIVE_ACTIONS: Source = Source {
@@ -198,7 +199,8 @@ fn corrective_actions() -> String {
     let viewer_manages_program = MANAGE_PROGRAM.member_sql("viewer");
     let owner_admitted = REMEDIATION_OWNERS.member_sql("owner");
     corrective_actions_where(&format!(
-        "latest.owner_member_id = $2
+        "NOT (latest.status = 'action_completed' AND latest.owner_member_id = $2)
+         AND (latest.owner_member_id = $2
          OR (
              EXISTS (
                  SELECT 1 FROM workspace_members viewer
@@ -212,7 +214,7 @@ fn corrective_actions() -> String {
                    AND owner.member_id = latest.owner_member_id
                    AND {owner_admitted}
              )
-         )"
+         ))"
     ))
 }
 
