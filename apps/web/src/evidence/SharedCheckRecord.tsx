@@ -332,7 +332,7 @@ export function SharedCheckRecord({
               <OutcomeSection title={t("evidence.details")}>
                 <Facts placement="peek" aria-label={prowler ? auditT("pinnedProwlerVerificationIdentifiers") : undefined}>
                   {prowler?.scannerVersion && (
-                    <MetadataListItem label={controlsT("scanner")}>{`Prowler ${prowler.scannerVersion}`}</MetadataListItem>
+                    <MetadataListItem label={controlsT("scanner")}>{auditT("prowler")} {prowler.scannerVersion}</MetadataListItem>
                   )}
                   {prowler?.prowlerCheckId && (
                     <MetadataListItem label={auditT("scannerCheck")}>
