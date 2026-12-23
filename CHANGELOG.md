@@ -30,6 +30,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   account it came from. Custom tests and access reviews cover every account. A workspace with one account keeps
   working as before ([Several accounts in one workspace](docs/connectors/aws-account-setup.md#several-accounts-in-one-workspace)).
   Upgrade applies migration `0588_aws_accounts`.
+- Everyone who wrote or edited a Statement of Applicability draft is refused as its independent approver, as for a
+  policy, not only the person who edited it last. They can still record a single-operator approval. Upgrade applies
+  migration `0595_iso27001_soa_draft_editors`.
 - A passed result stops counting on every page, total and export once its source is disconnected, turned off or
   loses its settings, and connecting it again does not bring the old pass back. A pass older than eight days also
   leaves Home, as it already left controls. The Tests page shows such a test as "No current result" and says why;

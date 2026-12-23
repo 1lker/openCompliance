@@ -17253,7 +17253,7 @@ export interface components {
             expectedRevision: number;
             memberId: string;
             requestId: string;
-            /** @description Required when the approver is the last draft editor; rejected when the approver is independent. */
+            /** @description Required when the approver created or edited the draft; rejected when the approver is independent. */
             singleOperator?: boolean;
             workspaceId: string;
         };

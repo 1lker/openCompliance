@@ -107269,7 +107269,7 @@
           },
           "singleOperator": {
             "type": "boolean",
-            "description": "Required when the approver is the last draft editor; rejected when the approver is independent."
+            "description": "Required when the approver created or edited the draft; rejected when the approver is independent."
           },
           "workspaceId": {
             "type": "string"
