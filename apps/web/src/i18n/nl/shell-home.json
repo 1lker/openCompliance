@@ -2071,5 +2071,11 @@
     "blocked": "Als GitHub niet opent, kopieer dan de link en gebruik die op een ander apparaat of netwerk.",
     "continue": "Doorgaan op GitHub",
     "copyFailed": "De link kan niet worden gekopieerd. Selecteer hem hier en kopieer hem zelf."
-  }
+  },
+  "fileSize": {
+    "bytes": "{{amount}} B",
+    "kiB": "{{value}} KiB",
+    "miB": "{{value}} MiB"
+  },
+  "languageFailed": "Kan {{language}} niet laden. Laad de pagina opnieuw om het nog eens te proberen. Niet-opgeslagen wijzigingen gaan verloren."
 }

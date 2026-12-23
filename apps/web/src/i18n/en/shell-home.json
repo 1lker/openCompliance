@@ -2071,5 +2071,11 @@
     "blocked": "If GitHub does not open, copy the link and use it on another device or network.",
     "continue": "Continue on GitHub",
     "copyFailed": "The link could not be copied. Select it here and copy it yourself."
-  }
+  },
+  "fileSize": {
+    "bytes": "{{amount}} B",
+    "kiB": "{{value}} KiB",
+    "miB": "{{value}} MiB"
+  },
+  "languageFailed": "Could not load {{language}}. Reload the page to try again. Unsaved changes will be lost."
 }

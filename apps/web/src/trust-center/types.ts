@@ -1,6 +1,5 @@
 import type { components } from "../generated/schema";
-import { isProgramRecordId } from "../program-scope/transport";
-import { isRecord, isTimestamp, isTrimmedText } from "../shared/decoders";
+import { isProgramRecordId, isRecord, isTimestamp, isTrimmedText } from "../shared/decoders";
 import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
 
 export type TrustCenterOverview = components["schemas"]["TrustCenterOverview"];

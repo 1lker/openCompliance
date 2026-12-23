@@ -2071,5 +2071,11 @@
     "blocked": "GitHub が開かない場合は、リンクをコピーして別のデバイスまたはネットワークで開いてください。",
     "continue": "GitHub で続ける",
     "copyFailed": "リンクをコピーできませんでした。ここで選択して手動でコピーしてください。"
-  }
+  },
+  "fileSize": {
+    "bytes": "{{amount}} B",
+    "kiB": "{{value}} KiB",
+    "miB": "{{value}} MiB"
+  },
+  "languageFailed": "{{language}}を読み込めませんでした。もう一度試すには、ページを再読み込みしてください。保存していない変更は失われます。"
 }

@@ -2111,5 +2111,11 @@
     "blocked": "Se o GitHub não abrir, copie o link e use-o em outro dispositivo ou rede.",
     "continue": "Continuar no GitHub",
     "copyFailed": "Não foi possível copiar o link. Selecione-o aqui e copie manualmente."
-  }
+  },
+  "fileSize": {
+    "bytes": "{{amount}} B",
+    "kiB": "{{value}} KiB",
+    "miB": "{{value}} MiB"
+  },
+  "languageFailed": "Não foi possível carregar o idioma {{language}}. Recarregue a página para tentar novamente. As alterações não salvas serão perdidas."
 }
