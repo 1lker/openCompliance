@@ -224,6 +224,25 @@ async fn acceptance_passing_failing_missing_roster_unreadable_and_secret_hygiene
     let verified = bundle.replay_judged(RULES, &JUDGES).unwrap();
     assert_eq!(verified.outcome, ContractOutcome::Passed);
 
+    // A check-in dated in the future is unknown, not recent.
+    let mut ahead = passed.receipt.inputs.clone();
+    for device in &mut ahead.devices {
+        device.last_checkin = Some(ahead.observed_at + chrono::Duration::hours(1));
+    }
+    let check = filevault_result(
+        "northwind",
+        &ahead,
+        &super::rules::assess_filevault(&ahead),
+        &settings,
+        passed.started_at,
+    );
+    assert_eq!(check.outcome(), ContractOutcome::InsufficientEvidence);
+    let replayed = portable::export("northwind", &check)
+        .unwrap()
+        .replay_judged(RULES, &JUDGES)
+        .unwrap();
+    assert_eq!(replayed.outcome, check.outcome());
+
     // Ensure token and recovery-key sentinel appear nowhere in receipt, bundle, Debug, or logs.
     let receipt_json = serde_json::to_string(&passed.receipt).unwrap();
     let bundle_json = serde_json::to_string(&bundle).unwrap();

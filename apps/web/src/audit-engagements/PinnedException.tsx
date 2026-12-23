@@ -20,7 +20,7 @@ const named = (person: PersonRecord | undefined) => <bdi>{person ? personName(pe
  * The exception of a check an auditor reads in an engagement, read-only: its state, the facts it was
  * granted on, then the proposal and the decision, each with who made it, when, and why.
  */
-export function PinnedException({ exception }: { exception: CheckException }) {
+export function PinnedException({ exception, level = 3 }: { exception: CheckException; level?: 2 | 3 }) {
   const { t: auditT } = useTranslation("audit-engagements");
   const { decision } = exception;
   const expiry = exception.state === "expired" ? null : expiryLabel(exception.state);
@@ -28,7 +28,7 @@ export function PinnedException({ exception }: { exception: CheckException }) {
     <ContentStack as="section" aria-labelledby="pinned-check-exception-heading">
       <TightStack>
         <InlineRow>
-          <Heading level={3} id="pinned-check-exception-heading">{auditT("exception")}</Heading>
+          <Heading level={level} id="pinned-check-exception-heading">{auditT("exception")}</Heading>
           <ExceptionStateText state={exception.state} proposedAt={exception.proposedAt} expiresAt={exception.expiresAt} />
         </InlineRow>
         {decision?.singleOperator && <Text as="p" color="secondary">{singleOperatorText(exception)}</Text>}

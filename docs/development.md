@@ -12,6 +12,8 @@ pnpm --dir apps/web build
 pnpm --dir apps/web lint
 ```
 
+`build` type-checks first; `pnpm --dir apps/web typecheck` runs only that. It uses TypeScript 7's native compiler (`typescript-native`), while `typescript` stays at 5.9 for the tools that need its JavaScript API: the lint parser and the API type generator.
+
 `lint` refuses a new CSS import outside `apps/web/src/ui` and a new inline `style`; DESIGN.md explains why. The checks workflow runs it too; run it before opening a pull request.
 
 If `pnpm --dir apps/web ...` from the repository root fails with `ERR_PNPM_BAD_PM_VERSION` when Corepack's global pnpm differs from `apps/web/package.json`'s `pnpm@11.25.0`, run commands from inside `apps/web` (`cd apps/web && pnpm ...`).
@@ -25,7 +27,7 @@ pnpm --dir apps/web exec playwright install chromium
 pnpm --dir apps/web test
 ```
 
-`pnpm --dir apps/web test` runs every spec in `chromium-1440` by default (`workers: 2`); pass a spec path to run one spec on the default project (for example `pnpm --dir apps/web test tests/evidence.spec.ts`). Docker-only specs skip as expected. Pass `--project=chromium-360` to run the phone-width smoke (the tests tagged `@narrow`) instead of the default.
+`pnpm --dir apps/web test` runs every spec in `chromium-1440` by default (`workers: 2`); pass a spec path to run one spec on the default project (for example `pnpm --dir apps/web test tests/evidence.spec.ts`). Docker-only specs skip as expected. No trace is recorded; add `--trace on` when you run a failing test again. Pass `--project=chromium-360` to run the phone-width smoke (the tests tagged `@narrow`) instead of the default.
 
 Run both projects (`chromium-1440`, and the `@narrow` smoke in `chromium-360`) before opening a pull request:
 

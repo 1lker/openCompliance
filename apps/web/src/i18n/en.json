@@ -43,7 +43,6 @@
     "proceed": "Proceed with transfer",
     "suspend": "Suspend transfer",
     "invalid": "Complete this field.",
-    "invalidRisk": "Describe the remaining risk in up to 16,000 characters.",
     "failed": "Could not load transfer assessments.",
     "savingFailed": "Could not record the assessment. Try again.",
     "stale": "The vendor changed. Reopen the latest vendor record before signing off.",
@@ -657,13 +656,8 @@
     "failed": "Could not save changes. Try again.",
     "load": "Could not load governance records",
     "missing": "Record unavailable in this workspace",
-    "placeholder": "Search risks",
-    "emptyList": "Add a risk in Risks first.",
-    "noMatch": "No matching risks.",
-    "moreMatch": "Type more of the risk title to narrow the list.",
     "loadFailed": "Could not load risks.",
-    "basics": "Basics",
-    "ownershipAndLinks": "Ownership and links"
+    "basics": "Basics"
   },
   "cookies": {
     "publicationEvent": "Cookie banner published",

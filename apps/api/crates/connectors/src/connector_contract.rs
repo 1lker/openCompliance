@@ -87,6 +87,59 @@ pub enum Provider {
 }
 
 impl Provider {
+    /// Whether every result this connector records names the one account it reads, or the provider
+    /// itself while no run could tell the account. A result on another target then says that the
+    /// connector reads another account now, and nothing reads the former one again.
+    pub(crate) fn reads_one_account(self) -> bool {
+        matches!(
+            self,
+            Self::GoogleWorkspace
+                | Self::Slack
+                | Self::Entra
+                | Self::Okta
+                | Self::Jumpcloud
+                | Self::Supabase
+                | Self::Vercel
+                | Self::Cloudflare
+                | Self::Netlify
+                | Self::Render
+                | Self::Digitalocean
+                | Self::MongodbAtlas
+                | Self::Intune
+                | Self::JamfPro
+                | Self::Kandji
+                | Self::CrowdstrikeFalcon
+                | Self::MicrosoftDefenderEndpoint
+                | Self::Datadog
+                | Self::Knowbe4
+                | Self::Onepassword
+                | Self::Pagerduty
+                | Self::Bamboohr
+                | Self::Jira
+                | Self::Linear
+                | Self::Snyk
+                | Self::Snowflake
+                | Self::TenableVm
+                | Self::QualysVmdr
+                | Self::Fleet
+                | Self::Personio
+                | Self::Auth0
+                | Self::Tailscale
+                | Self::Sentinelone
+                | Self::Oci
+                | Self::Anthropic
+                | Self::Openai
+                | Self::Clerk
+                | Self::Doppler
+                | Self::Kubernetes
+                | Self::Sentry
+                | Self::Posthog
+                | Self::Notion
+                | Self::Confluence
+                | Self::Zendesk
+        )
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Github => "github",

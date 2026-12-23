@@ -587,12 +587,6 @@ impl Receipt {
         Some((evaluated.receipt.scanned, evaluated.receipt.sla))
     }
 
-    /// Replays both rules under `settings` and returns their `(scanned, sla)` outcomes.
-    pub fn replay_with_settings(&self, settings: &RuleSettings) -> Option<(Outcome, Outcome)> {
-        let (scanned, sla) = self.replay_assessments_with_settings(settings)?;
-        Some((scanned.outcome, sla.outcome))
-    }
-
     /// Combined run-level outcome across both Tenable VM rules.
     pub fn overall_outcome(&self) -> Outcome {
         if self.scanned.outcome == Outcome::Failed || self.sla.outcome == Outcome::Failed {

@@ -70,7 +70,7 @@ const OPEN: &str = "FROM audit_engagement_requests request
             OR engagement.access_ends_on>=(now() AT TIME ZONE 'UTC')::date)";
 
 const DUE_ON: &str = "LEAST(request.auditor_due_on,request.internal_due_on)";
-const ASKED_ON: &str = "(request.requested_at AT TIME ZONE 'UTC')::date";
+const ASKED_AT: &str = "request.requested_at";
 
 /// SQL: a row's second line. What was sampled stays here, because the digest sends only titles.
 const DETAIL: &str = "CASE WHEN request.population_id IS NULL THEN ''
@@ -83,7 +83,7 @@ fn request_rows(status: &str, owner: &str, active: &str, filter: &str) -> String
                 NULL::text AS check_id,NULL::text AS evidence_revision_digest,
                 {} AS title,{status} || {DETAIL} AS detail,
                 {DUE_ON} AS due_on,
-                CASE WHEN {DUE_ON} IS NULL THEN {ASKED_ON} END AS waiting_since,
+                CASE WHEN {DUE_ON} IS NULL THEN {ASKED_AT} END AS waiting_since,
                 {owner} AS owner_member_id,{active} AS owner_active,
                 FALSE AS can_move_due_date
          {OPEN} AND {filter}",
@@ -118,7 +118,7 @@ fn unassigned() -> String {
                 engagement.title AS title,
                 count(*)::text || CASE count(*) WHEN 1 THEN ' request' ELSE ' requests' END AS detail,
                 min({DUE_ON}) AS due_on,
-                CASE WHEN min({DUE_ON}) IS NULL THEN min({ASKED_ON}) END AS waiting_since,
+                CASE WHEN min({DUE_ON}) IS NULL THEN min({ASKED_AT}) END AS waiting_since,
                 NULL::text AS owner_member_id,FALSE AS owner_active,FALSE AS can_move_due_date
          {OPEN} AND request.state IN ('open','returned')
            AND (request.owner_member_id IS NULL OR NOT {})
@@ -163,7 +163,7 @@ fn decisions() -> String {
         "SELECT request.id::text AS id,request.engagement_id AS parent_id,NULL::integer AS revision,
                 NULL::text AS check_id,NULL::text AS evidence_revision_digest,
                 {} AS title,'Answer to review · ' || {DETAIL} AS detail,NULL::date AS due_on,
-                (request.state_changed_at AT TIME ZONE 'UTC')::date AS waiting_since,
+                request.state_changed_at AS waiting_since,
                 NULL::text AS owner_member_id,NULL::boolean AS owner_active,
                 FALSE AS can_move_due_date
          FROM audit_engagement_requests request

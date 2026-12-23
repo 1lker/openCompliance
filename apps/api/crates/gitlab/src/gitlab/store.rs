@@ -31,7 +31,7 @@ use crate::{
     connector_contract::{
         CheckResult, CoverageState, Provider,
         health::{self, HealthState},
-        schedule::{INTERVAL_HOURS, LEASE_SECONDS},
+        schedule::{INTERVAL_HOURS, LEASE_SECONDS, UNRECORDED_RETRY_HOURS},
         store as contract_store,
     },
     connector_inventory,
@@ -1359,6 +1359,29 @@ async fn release_lease_matching(pool: &PgPool, workspace: &str, claim: ClaimedLe
     .await;
 }
 
+/// Ends the lease of a run that could not be recorded and makes the next read due within
+/// [`UNRECORDED_RETRY_HOURS`]. A scheduled claim leaves the due time in the past, so without this
+/// the schedule would read GitLab again at every poll for as long as the database refuses the run.
+async fn release_unrecorded_lease(pool: &PgPool, workspace: &str, claim: ClaimedLease) {
+    let _ = sqlx::query(
+        "UPDATE gitlab_connections
+         SET lease_until = NULL,
+             next_due_at = CASE
+                 WHEN NOT schedule_enabled THEN next_due_at
+                 WHEN next_due_at > statement_timestamp()
+                     THEN LEAST(next_due_at, statement_timestamp() + make_interval(hours => $4))
+                 ELSE statement_timestamp() + make_interval(hours => $4) END,
+             updated_at = statement_timestamp()
+         WHERE workspace_id = $1 AND claim_fence = $2 AND lease_until = $3",
+    )
+    .bind(workspace)
+    .bind(claim.claim_fence)
+    .bind(claim.lease_until)
+    .bind(UNRECORDED_RETRY_HOURS)
+    .execute(pool)
+    .await;
+}
+
 /// Runs one GitLab collection pass across all selected projects for `workspace`, enforcing:
 /// - `connector_inventory` disconnect checks before and inside every post-HTTP write transaction,
 /// - `base_url` re-validation under `config.secure()` on every run,
@@ -1449,6 +1472,10 @@ async fn collect_workspace_with_options(
             .await;
             match check {
                 Ok(stored) => (stored, *claim),
+                Err(err @ (RunError::Database | RunError::ServerBusy)) => {
+                    release_unrecorded_lease(pool, workspace, *claim).await;
+                    return Err(err);
+                }
                 Err(err) => {
                     release_lease_matching(pool, workspace, *claim).await;
                     return Err(err);
@@ -1475,8 +1502,12 @@ async fn collect_workspace_with_options(
         claim,
     )
     .await;
-    if result.is_err() {
-        release_lease_matching(pool, workspace, claim).await;
+    match &result {
+        Err(RunError::Database | RunError::ServerBusy) => {
+            release_unrecorded_lease(pool, workspace, claim).await;
+        }
+        Err(_) => release_lease_matching(pool, workspace, claim).await,
+        Ok(_) => {}
     }
     result
 }

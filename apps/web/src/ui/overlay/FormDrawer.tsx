@@ -43,7 +43,6 @@ import { useScrollEdges } from "./useScrollEdges";
 import { PAGE_DRAWER_WIDTH, WIDE_DRAWER_WIDTH } from "./widths";
 import { translate as commonText } from "../../i18n/common";
 
-export { DRAWER_CLOSING_ATTR } from "./OverlayPresence";
 
 /** Our own checks and messages run on submit, so the browser's native bubbles stay out of the way. VStack types no form attributes. */
 const noValidate: Record<string, unknown> = { noValidate: true, [UNSAVED_MANAGED_ATTR]: "true" };

@@ -83,7 +83,7 @@ Only managed Macs (`mdm_enabled = true`, `device__family = Mac`) outside `exclud
 
 - **Pass:** At least one managed Mac is in scope, both Prism listings completed cleanly, every in-scope Mac has a non-empty serial number and a check-in within `max_days_since_last_checkin`, every in-scope Mac reports FileVault `status = true` without `key_escrowed = false`, and no FileVault Mac record is absent from the managed `device_information` roster.
 - **Fail:** Any in-scope Mac with a recent check-in reports FileVault `status = false`, reports `key_escrowed = false`, or has no FileVault status report when `prism/filevault` completed; or any in-scope FileVault record is absent from a complete `device_information` roster (`missing_from_roster`). Confirmed failures always take precedence over missing serial numbers.
-- **Insufficient evidence:** The token file is unreadable, the token was refused (401), a permission is missing (403), requests were rate-limited or a page failed, `max_days_since_last_checkin` is unset, no managed Mac is in scope, a device omits `mdm_enabled` or `device__family`, or an in-scope Mac has a stale/missing check-in, missing serial number, or unknown FileVault status.
+- **Insufficient evidence:** The token file is unreadable, the token was refused (401), a permission is missing (403), requests were rate-limited or a page failed, `max_days_since_last_checkin` is unset, no managed Mac is in scope, a device omits `mdm_enabled` or `device__family`, or an in-scope Mac has a stale/missing check-in or one dated in the future, missing serial number, or unknown FileVault status.
 
 ## Offline receipts and replay
 
