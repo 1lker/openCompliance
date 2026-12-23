@@ -1616,7 +1616,7 @@ export function EngagementDetailSheet({
             access={access}
             member={{
               memberId: activeCode.memberId, displayName: activeCode.name, contactEmail: activeCode.contactEmail, role: "reviewer",
-              deactivatedAt: null, identityLinked: false, codeExpiresAt: activeCode.code.expiresAt, lastSignedInAt: null,
+              deactivatedAt: null, identityLinked: false, codeExpiresAt: activeCode.code.expiresAt, invitationIssued: true, lastSignedInAt: null,
               exampleRoster: false, standing: "needsAction",
             }}
             code={activeCode.code}

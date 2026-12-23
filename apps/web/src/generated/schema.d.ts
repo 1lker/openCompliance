@@ -28534,7 +28534,10 @@ export interface components {
             access: components["schemas"]["Member"];
             reference: components["schemas"]["FrameworkReference"];
         };
-        /** @description One framework entry of a settings update. */
+        /**
+         * @description One framework entry of a settings update. A part of SOC 2 that names a document without a status is stored as
+         *     `compliant` while another part is.
+         */
         FrameworkSetting: {
             /** @description A currently published Trust Center document; omitted or null cites none. */
             certificateId?: string | null;
@@ -31246,6 +31249,8 @@ export interface components {
             id: string;
             linkedControlIds: string[];
             measurementMethod: string;
+            /** @description Active, with a target date before today in UTC. */
+            overdue: boolean;
             owner: components["schemas"]["PersonRef"];
             ownerActive: boolean;
             ownerMemberId: string;
@@ -33632,6 +33637,11 @@ export interface components {
             /** @description A member of the example roster: role, sign-in code and membership cannot be changed. */
             exampleRoster: boolean;
             identityLinked: boolean;
+            /**
+             * @description Whether an invitation or sign-in link was ever issued since the membership began. False for
+             *     a member a directory or an identity subject provisioned, whom nobody invited.
+             */
+            invitationIssued: boolean;
             /** Format: date-time */
             lastSignedInAt: string | null;
             memberId: string;
@@ -50692,6 +50702,11 @@ export interface components {
              * @description UTC date the member was asked, for work that waits on them without a deadline; null otherwise.
              */
             waitingSince: string | null;
+            /**
+             * Format: date-time
+             * @description The instant behind `waiting_since`, so a reader sees the day it was in their own time zone; left out with it.
+             */
+            waitingSinceAt?: string | null;
         };
         /**
          * @description Identifies one open work item in a bulk request or outcome. `parentId` names the owning control
@@ -69736,7 +69751,7 @@ export interface operations {
                     "application/json": components["schemas"]["GitlabConnectionStatus"];
                 };
             };
-            /** @description Invalid GitLab URL, forbidden address, private CA PEM, scope, or unexpected credential field */
+            /** @description Invalid GitLab URL, forbidden address, private CA PEM, scope, or unexpected credential field, or a new address with the token kept from the previous one */
             400: {
                 headers: {
                     [name: string]: unknown;

@@ -148,6 +148,20 @@ async fn all_managed_macs_encrypted_and_with_approved_app_pass() {
         assert_eq!(check.outcome(), Outcome::Failed.contract());
         assert!(check.failing_resources().is_empty());
     }
+
+    // An inventory report dated in the future is unknown, not recent.
+    let mut ahead = receipt.inputs.clone();
+    for computer in &mut ahead.computers {
+        computer.report_date = Some(ahead.observed_at + chrono::Duration::hours(1));
+    }
+    for check in checks(&ahead) {
+        assert_eq!(check.outcome(), Outcome::InsufficientEvidence.contract());
+        let replayed = crate::connector_contract::portable::export(WORKSPACE, &check)
+            .unwrap()
+            .replay_judged(rules::RULES, &rules::JUDGES)
+            .unwrap();
+        assert_eq!(replayed.outcome, check.outcome());
+    }
 }
 
 #[derive(Clone, Default)]

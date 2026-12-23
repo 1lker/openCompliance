@@ -99,9 +99,6 @@ jobs:
       - run: pnpm --dir apps/web lint
       - run: pnpm --dir apps/web i18n:missing --check
       - run: pnpm --dir apps/web build
-        env:
-          # Type-checking the web app and generated API types exceeds Node 22's 4 GiB heap.
-          NODE_OPTIONS: --max-old-space-size=6144
       - if: needs.changes.outputs.rust == 'true'
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
 
@@ -236,7 +233,7 @@ jobs:
         with:
           package_json_file: apps/web/package.json
       - run: pnpm --dir apps/web install --frozen-lockfile
-      - run: pnpm --dir apps/web exec playwright install --with-deps chromium
+      - run: pnpm --dir apps/web exec playwright install --with-deps --only-shell chromium
       - name: Test in the browser
         env:
           ARGS: ${{ needs.changes.outputs.e2e-args }}
@@ -301,7 +298,7 @@ jobs:
         with:
           package_json_file: apps/web/package.json
       - run: pnpm --dir apps/web install --frozen-lockfile
-      - run: pnpm --dir apps/web exec playwright install --with-deps chromium
+      - run: pnpm --dir apps/web exec playwright install --with-deps --only-shell chromium
       # Compose names a built image <project>-app; tag the loaded image so `up` reuses it.
       - name: Load the image
         run: |

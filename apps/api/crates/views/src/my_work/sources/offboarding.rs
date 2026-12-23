@@ -21,7 +21,7 @@ fn items() -> String {
             person.display_name AS title,
             CASE WHEN count(*) = 1 THEN left(min(item.item_name), 80)
                  ELSE count(*)::text || ' overdue' END AS detail,
-            min(item.deadline_on) AS due_on,NULL::date AS waiting_since,
+            min(item.deadline_on) AS due_on,NULL::timestamptz AS waiting_since,
             NULL::text AS owner_member_id,NULL::boolean AS owner_active,
             FALSE AS can_move_due_date
      FROM offboarding_overdue_items item
