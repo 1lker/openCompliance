@@ -1818,6 +1818,13 @@
           "dateRead": "2026-12-05"
         },
         {
+          "title": "Directive (EU) 2022/2555 (NIS2 Directive)",
+          "url": "https://eur-lex.europa.eu/eli/dir/2022/2555/oj/eng",
+          "publisher": "European Union (EUR-Lex)",
+          "licence": "EU Official Journal Open Reuse (Commission Decision 2011/833/EU)",
+          "dateRead": "2026-12-23"
+        },
+        {
           "title": "Law No. 6698 on the Protection of Personal Data",
           "url": "https://www.kvkk.gov.tr/Icerik/6649/Personal-Data-Protection-Law",
           "publisher": "Personal Data Protection Authority (KVKK)",
@@ -2668,6 +2675,7 @@
         "[Policy Owner Role]"
       ],
       "guidance": [
+        "No lawyer has reviewed this text. Have a lawyer read it before you put it in force.",
         "Decide whether you act as controller, processor or both, and for which processing. Much of this policy depends on that answer.",
         "Keep the records of processing activities in Open Compliance's Privacy section so this policy can point to them.",
         "Remove paragraphs that do not apply, for example children's data, rather than leaving them unanswered.",
@@ -3669,6 +3677,7 @@
         "[Backup Retention Period - set by the operator per Backup Policy]"
       ],
       "guidance": [
+        "No lawyer has reviewed this text. Have a lawyer read it before you put it in force.",
         "Build the retention schedule from real record types: customer data, logs, backups, HR files, contracts.",
         "Statutory periods differ by country and sector. Confirm each period with whoever gives you legal advice.",
         "Legal holds must stop deletion. Say who can place and lift a hold.",
@@ -4511,8 +4520,8 @@
           "dateRead": "2026-12-05"
         },
         {
-          "title": "Board Principle Decision No. 2026/921 on processing biometric data to track working time (announcement)",
-          "url": "https://www.kvkk.gov.tr/Icerik/8912/29-04-2026-tarihli-ve-2026-921-sayili-mesai-takibi-amaciyla-biyometrik-veri-islenmesi-hakkinda-ilke-karari-na-iliskin-gorus-talepleri-hakkinda-kamuoyu-duyurusu",
+          "title": "Board Principle Decision No. 2026/921 on processing biometric data to track working time",
+          "url": "https://www.resmigazete.gov.tr/eskiler/2026/06/20260602-3.pdf",
           "publisher": "Personal Data Protection Authority (KVKK)",
           "licence": "Turkish legislation and Board decisions (no copyright under Law No. 5846, Article 31; referenced, not reproduced)",
           "dateRead": "2026-12-23"
@@ -4752,6 +4761,7 @@
         "[Breach Exercise Cadence - set by the operator]"
       ],
       "guidance": [
+        "No lawyer has reviewed this text. Have a lawyer read it before you put it in force.",
         "This policy works with the incident response policy. Keep one reporting channel and one decision flow.",
         "GDPR requires notice to the authority within 72 hours of becoming aware, unless the breach is unlikely to result in a risk. Record the reasoning either way.",
         "Keep a breach register even for breaches that need no notification.",
@@ -4898,6 +4908,7 @@
         "[Processor DSR Forwarding Target - set by the operator]"
       ],
       "guidance": [
+        "No lawyer has reviewed this text. Have a lawyer read it before you put it in force.",
         "Give one intake channel and log every request. Open Compliance's Privacy section tracks requests and their deadlines.",
         "The GDPR deadline is one month, extendable by two further months for complex requests, with notice to the person.",
         "Verify identity in proportion to the request; do not ask for more data than needed.",
@@ -5030,6 +5041,7 @@
         "[Transfer Re-Evaluation Cadence - set by the operator]"
       ],
       "guidance": [
+        "No lawyer has reviewed this text. Have a lawyer read it before you put it in force.",
         "Map where personal data goes, including support tools and sub-processors outside your region.",
         "For each transfer, record the mechanism used: adequacy decision, standard contractual clauses or another basis.",
         "Transfer impact assessments should be short and kept with the vendor record.",
@@ -5161,6 +5173,7 @@
         "[Notice Reconciliation Cadence - set by the operator]"
       ],
       "guidance": [
+        "No lawyer has reviewed this text. Have a lawyer read it before you put it in force.",
         "This policy governs how notices are written and kept current; the notices themselves are separate documents.",
         "Keep an inventory of every notice: website, product, job applicants, employees.",
         "Version each notice and record when material changes were communicated.",
@@ -5203,7 +5216,7 @@
           "dateRead": "2026-12-05"
         },
         {
-          "title": "Board Principle Decision No. 2026/347 on keeping explicit consent and privacy notice texts separate (title and summary)",
+          "title": "Board Principle Decision No. 2026/347 on keeping explicit consent and privacy notice texts separate",
           "url": "https://www.resmigazete.gov.tr/eskiler/2026/03/20260324-3.pdf",
           "publisher": "Personal Data Protection Authority (KVKK)",
           "licence": "Turkish legislation and Board decisions (no copyright under Law No. 5846, Article 31; referenced, not reproduced)",
@@ -5434,7 +5447,7 @@
         "[Breach Exercise Cadence - set by the operator]"
       ],
       "guidance": [
-        "This text is a starting point, not legal advice. Have a lawyer who knows the KVKK read it before you put it in force.",
+        "No lawyer has reviewed this text. Have a lawyer read it before you put it in force.",
         "Use the same reporting channel and response team as your incident response policy; this plan adds the KVKK decisions and deadlines.",
         "The Board reads 'the shortest time' in Article 12(5) as 72 hours from when you learn of the breach. File what you know within that time and add the rest later.",
         "Record every breach and the reasons for your notification decision, including breaches you decide not to notify.",
@@ -5531,7 +5544,7 @@
         "[Approver Role]"
       ],
       "guidance": [
-        "This text is a starting point, not legal advice. Have a lawyer who knows the KVKK read it before you put it in force.",
+        "No lawyer has reviewed this text. Have a lawyer read it before you put it in force.",
         "The Regulation requires this policy from data controllers that must register with VERBIS. Others still have to dispose of data on time, so the policy is useful for them too.",
         "Build the retention table from your personal data processing inventory, one row per processing activity, so the two never disagree.",
         "Choose a periodic disposal interval you can keep; the Regulation allows at most six months.",
@@ -5629,7 +5642,7 @@
         "[Breach / Incident Reporting Channel]"
       ],
       "guidance": [
-        "This text is a starting point, not legal advice. Have a lawyer who knows the KVKK read it before you put it in force.",
+        "No lawyer has reviewed this text. Have a lawyer read it before you put it in force.",
         "List every process that touches special categories of personal data first; many teams find health reports in HR and biometric data in door access.",
         "The Board's measures are specific: encrypted storage with keys kept apart, two-factor remote access, logged actions and encrypted transfers. Check each one against your systems.",
         "Keep the number of people with access small and review it on a schedule.",
@@ -5651,8 +5664,8 @@
           "dateRead": "2026-12-15"
         },
         {
-          "title": "Board Principle Decision No. 2026/921 on processing biometric data to track working time (announcement)",
-          "url": "https://www.kvkk.gov.tr/Icerik/8912/29-04-2026-tarihli-ve-2026-921-sayili-mesai-takibi-amaciyla-biyometrik-veri-islenmesi-hakkinda-ilke-karari-na-iliskin-gorus-talepleri-hakkinda-kamuoyu-duyurusu",
+          "title": "Board Principle Decision No. 2026/921 on processing biometric data to track working time",
+          "url": "https://www.resmigazete.gov.tr/eskiler/2026/06/20260602-3.pdf",
           "publisher": "Personal Data Protection Authority (KVKK)",
           "licence": "Turkish legislation and Board decisions (no copyright under Law No. 5846, Article 31; referenced, not reproduced)",
           "dateRead": "2026-12-23"

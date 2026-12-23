@@ -351,6 +351,7 @@
         "[Politika Sorumlusu Rolü]"
       ],
       "guidance": [
+        "Bu metni bir avukat incelemedi. Yürürlüğe koymadan önce bir avukata okutun.",
         "Hangi işlemelerde veri sorumlusu, hangilerinde veri işleyen olduğunuza karar verin. Bu politikanın büyük bölümü o cevaba bağlıdır.",
         "İşleme faaliyeti kayıtlarını Open Compliance'ın Gizlilik bölümünde tutun ki politika onlara yönlendirebilsin.",
         "Sizin için geçerli olmayan paragrafları (örneğin çocukların verileri) cevapsız bırakmak yerine çıkarın.",
@@ -565,6 +566,7 @@
         "[Yedek Saklama Süresi - kuruluş, Yedekleme Politikasına göre belirler]"
       ],
       "guidance": [
+        "Bu metni bir avukat incelemedi. Yürürlüğe koymadan önce bir avukata okutun.",
         "Saklama tablosunu gerçek kayıt türlerinizden oluşturun: müşteri verileri, günlük kayıtları, yedekler, özlük dosyaları, sözleşmeler.",
         "Yasal süreler ülkeye ve sektöre göre değişir. Her süreyi size hukuki danışmanlık veren kişiyle teyit edin. Türkiye'de KVKK Kişisel Veri Saklama ve İmha Politikasını da kullanın.",
         "Hukuki saklama kararı silmeyi durdurmalıdır. Bu kararı kimin verebileceğini ve kaldırabileceğini yazın.",
@@ -778,6 +780,7 @@
         "[İhlal Tatbikatı Sıklığı - kuruluş belirler]"
       ],
       "guidance": [
+        "Bu metni bir avukat incelemedi. Yürürlüğe koymadan önce bir avukata okutun.",
         "Bu politika olay müdahale politikasıyla birlikte çalışır. Tek bir bildirim kanalı ve tek bir karar akışı kullanın.",
         "GDPR, ihlalin risk doğurmasının muhtemel olmadığı haller dışında, öğrenildikten sonra mümkünse 72 saat içinde makama bildirim ister. Hangi yönde karar verirseniz verin gerekçesini yazın. Türkiye'deki veriler için KVKK Kişisel Veri İhlali Müdahale Planını da kullanın; oradaki ölçütler farklıdır.",
         "Bildirim gerektirmeyen ihlaller için de ihlal kaydı tutun.",
@@ -807,6 +810,7 @@
         "[Veri İşleyenin Başvuruyu İletme Süresi - kuruluş belirler]"
       ],
       "guidance": [
+        "Bu metni bir avukat incelemedi. Yürürlüğe koymadan önce bir avukata okutun.",
         "Tek bir başvuru kanalı verin ve her başvuruyu kaydedin. Open Compliance'ın Gizlilik bölümü başvuruları ve sürelerini izler.",
         "GDPR'da süre bir aydır; karmaşık başvurularda kişiye bildirilerek iki ay daha uzatılabilir. KVKK'da süre en geç otuz gündür ve uzatma yoktur.",
         "Kimliği başvuruyla orantılı biçimde doğrulayın, gerekenden fazla veri istemeyin.",
@@ -834,6 +838,7 @@
         "[Aktarımı Yeniden Değerlendirme Sıklığı - kuruluş belirler]"
       ],
       "guidance": [
+        "Bu metni bir avukat incelemedi. Yürürlüğe koymadan önce bir avukata okutun.",
         "Kişisel verilerin nereye gittiğini haritalayın; destek araçlarını ve bölgeniz dışındaki alt işleyenleri de ekleyin.",
         "Her aktarım için kullanılan yolu kaydedin: yeterlilik kararı, standart sözleşme maddeleri veya başka bir dayanak.",
         "Aktarım etki değerlendirmelerini kısa tutun ve tedarikçi kaydıyla birlikte saklayın.",
@@ -861,6 +866,7 @@
         "[Aydınlatma Metni Mutabakatı Sıklığı - kuruluş belirler]"
       ],
       "guidance": [
+        "Bu metni bir avukat incelemedi. Yürürlüğe koymadan önce bir avukata okutun.",
         "Bu politika aydınlatma metinlerinin nasıl yazıldığını ve güncel tutulduğunu düzenler. Metinlerin kendisi ayrı belgelerdir.",
         "Her aydınlatma metninin envanterini tutun: internet sitesi, ürün, iş başvuruları, çalışanlar.",
         "Her metne sürüm verin ve önemli değişikliklerin ne zaman duyurulduğunu kaydedin.",
@@ -927,7 +933,7 @@
         "[İhlal Tatbikatı Sıklığı - kuruluş belirler]"
       ],
       "guidance": [
-        "Bu metin bir başlangıç noktasıdır, hukuki danışmanlık değildir. Yürürlüğe koymadan önce KVKK bilen bir avukata okutun.",
+        "Bu metni bir avukat incelemedi. Yürürlüğe koymadan önce bir avukata okutun.",
         "Olay müdahale politikanızdaki bildirim kanalını ve müdahale ekibini kullanın. Bu plan onlara KVKK'ya özgü kararları ve süreleri ekler.",
         "Kurul, madde 12/5'teki \"en kısa sürede\" ifadesini ihlalin öğrenilmesinden itibaren en geç 72 saat olarak yorumlar. Bildiklerinizi bu süre içinde bildirin, kalanını sonradan tamamlayın.",
         "Bildirmemeye karar verdikleriniz dahil her ihlali ve bildirim kararınızın gerekçesini kayda geçirin.",
@@ -959,7 +965,7 @@
         "[Onaylayan Rolü]"
       ],
       "guidance": [
-        "Bu metin bir başlangıç noktasıdır, hukuki danışmanlık değildir. Yürürlüğe koymadan önce KVKK bilen bir avukata okutun.",
+        "Bu metni bir avukat incelemedi. Yürürlüğe koymadan önce bir avukata okutun.",
         "Yönetmelik bu politikayı VERBİS'e kayıt olmakla yükümlü veri sorumlularından ister. Diğerleri de verileri süresinde imha etmek zorundadır, bu yüzden politika onlar için de yararlıdır.",
         "Saklama ve imha süreleri tablosunu kişisel veri işleme envanterinizden, her işleme faaliyeti için bir satır olacak şekilde hazırlayın. Böylece ikisi hiçbir zaman çelişmez.",
         "Uyabileceğiniz bir periyodik imha aralığı seçin. Yönetmelik en fazla altı aya izin verir.",
@@ -991,7 +997,7 @@
         "[İhlal / Olay Bildirim Kanalı]"
       ],
       "guidance": [
-        "Bu metin bir başlangıç noktasıdır, hukuki danışmanlık değildir. Yürürlüğe koymadan önce KVKK bilen bir avukata okutun.",
+        "Bu metni bir avukat incelemedi. Yürürlüğe koymadan önce bir avukata okutun.",
         "Önce özel nitelikli kişisel verilere dokunan tüm süreçleri listeleyin. Birçok ekip insan kaynaklarında sağlık raporu, kapı girişlerinde biyometrik veri bulur.",
         "Kurulun önlemleri somuttur: şifreli saklama ve ayrı ortamda tutulan anahtarlar, uzaktan erişimde iki kademeli kimlik doğrulama, işlem kayıtları ve şifreli aktarım. Her birini sistemlerinizle karşılaştırın.",
         "Erişimi olan kişi sayısını düşük tutun ve düzenli aralıklarla gözden geçirin.",
