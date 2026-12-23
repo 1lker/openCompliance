@@ -1,4 +1,5 @@
-// Takes the README's screenshots, phone strip and banner (docs/images/*.png).
+// Takes the README's images (docs/images/*.png): the hero, one picture per feature and the phone strip, and the full
+// screenshots the website uses.
 //
 // Needs: a running instance with the example workspace (APPROVAL_EXAMPLE=true, see
 // docs/approval-example.md) and the web app's packages (pnpm --dir apps/web install, with
@@ -7,7 +8,7 @@
 //   node scripts/capture-readme-images.mjs --base http://127.0.0.1:3000 [--out docs/images]
 //
 // Afterwards run website/scripts/images.py, which makes the website's copies from these files.
-import { readFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -26,12 +27,12 @@ if (!base) {
   process.exit(2);
 }
 
-// The numbers the banner states. README.md, scripts/record-demo.mjs and the website state them too.
-const FRAMEWORKS = 30;
-const CONNECTORS = 57;
 const CONTROL = "Independent approval of production changes";
 // The check the Evidence screenshot opens beside the list: a real pull request of this repository, with its observations.
 const CHECK = /^Change approval #712/;
+/** The failed test the README shows with what failed and why it matters. */
+const FAILED_TEST = "/tests?rule=aws-iam-admin-users-mfa";
+const ENGAGEMENT = "SOC 2 change approval review, December 2026";
 // The same browser identity on every machine, so the search field's shortcut hint does not change.
 const USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
@@ -73,7 +74,14 @@ async function session(width, height, mode) {
   const link = new URL(await page.getByRole("link", { name: CONTROL }).first().getAttribute("href"), base);
   const peek = link.searchParams.get("peek");
   const control = peek ? `/controls/${peek.split(":")[1]}` : link.pathname;
-  return { shot, control, close: () => context.close() };
+  /** The path of the example engagement's own page; its row opens the side panel, whose address holds the ID. */
+  const engagement = async () => {
+    await page.goto(`${base}/audits/engagements`);
+    await page.getByText(ENGAGEMENT).first().click();
+    await page.waitForURL(/peek=/);
+    return `/audits/engagements?engagement=${new URL(page.url()).searchParams.get("peek")}`;
+  };
+  return { shot, control, engagement, close: () => context.close() };
 }
 
 /** Renders a page built here from constants and the screenshots taken above. */
@@ -96,80 +104,76 @@ function phoneStrip(screens, dark) {
   return [html, width, PHONE.height + 2 * PHONE.gap];
 }
 
-const inter = readFileSync(join(root, "website/assets/fonts/inter-latin.woff2")).toString("base64");
-const SCALE = 0.727; // the banner shows each 1440 px screenshot at this size
-const glyph = (ring, dot) => `<svg width="38" height="38" viewBox="0 0 64 64"><path d="M51.41 27.16A20 20 0 1 1 36.84 12.59" fill="none" stroke="${ring}" stroke-width="9.5"/><circle cx="46.14" cy="17.86" r="6" fill="${dot}"/></svg>`;
-/** One tilted card: the part of a screenshot that starts at (fromX, fromY), which leaves out the sidebar and the top row. */
-const card = (screen, dark, fromX, fromY, left, top, width, height) =>
-  `<div class="card ${dark ? "d" : "l"}" style="left:${left}px;top:${top}px;width:${width}px;height:${height}px"><div class="clip">` +
-  `<img src="${dataUrl(screen)}" style="width:${1440 * SCALE}px;left:${-fromX * SCALE}px;top:${-fromY * SCALE}px"></div></div>`;
-function banner(shots, dark) {
-  const accent = dark ? "#6cc896" : "#1d6b45";
-  const own = dark ? shots.dark : shots.light;
-  const other = dark ? shots.light : shots.dark;
-  return `<!doctype html><html><head><style>
-@font-face { font-family: Inter; src: url(data:font/woff2;base64,${inter}) format("woff2"); font-weight: 100 900; }
-* { box-sizing: border-box; margin: 0; }
-body { width: 1200px; height: 600px; overflow: hidden; position: relative; font-family: Inter, sans-serif; -webkit-font-smoothing: antialiased;
-  color: ${dark ? "#fafafa" : "#18181b"};
-  background: ${dark
-    ? "radial-gradient(60% 70% at 0% 100%, rgba(29,107,69,.38), transparent 70%), radial-gradient(40% 40% at 100% 0%, rgba(29,107,69,.22), transparent 70%), #0b0b10"
-    : "radial-gradient(60% 70% at 0% 100%, #dcebe1, transparent 70%), #f6f7f9"}; }
-.brand { position: absolute; left: 72px; top: 67px; display: flex; align-items: center; gap: 12px; font-size: 22.5px; font-weight: 600; letter-spacing: -0.01em; }
-h1 { position: absolute; left: 72px; top: 139px; font-size: 59px; line-height: 59px; font-weight: 760; letter-spacing: -0.04em; white-space: nowrap; }
-h1 span { color: ${accent}; }
-p { position: absolute; left: 72px; top: 402px; width: 450px; font-size: 19.5px; line-height: 27.5px; color: ${dark ? "#a1a1aa" : "#52525b"}; }
-.chips { position: absolute; left: 72px; top: 514px; display: flex; gap: 8px; }
-.chips div { height: 33px; padding: 0 11px; display: flex; align-items: center; border-radius: 999px; font-size: 14px; font-weight: 600; white-space: nowrap;
-  border: 1px solid ${dark ? "#2a2a31" : "#e4e4e7"}; background: ${dark ? "#17171c" : "#fff"}; }
-.chips b { font-weight: 600; color: ${accent}; margin-right: 5px; }
-.card { position: absolute; overflow: hidden; border-radius: 13px; transform: rotate(-1.6deg); transform-origin: 0 0; box-shadow: 0 30px 60px -20px rgba(0,0,0,${dark ? ".6" : ".28"}); }
-.card.l { background: #fff; border: 1px solid #e4e4e7; }
-.card.d { background: rgb(20,21,26); border: 1px solid #2a2a31; }
-.clip { position: absolute; left: 40px; top: 0; right: 0; bottom: 0; overflow: hidden; }
-.card img { position: absolute; display: block; }
-</style></head><body>
-<div class="brand">${glyph(dark ? "#f1efe8" : "#1c1b18", accent)}Open Compliance</div>
-<h1>Compliance,<br>automated.<br><span>On your own<br>servers.</span></h1>
-<p>Open-source compliance automation. Connect your stack, collect evidence on a schedule and hand your auditor everything in one place.</p>
-<div class="chips"><div><b>${FRAMEWORKS}</b>frameworks</div><div><b>${CONNECTORS}</b>connectors</div><div>Self-hosted</div><div>Apache 2.0</div></div>
-${card(own.frameworks, dark, 277, 64, 711, 38, 620, 300)}
-${card(other.controls, !dark, 277, 64, 638, 205, 700, 500)}
-${card(own.evidence, dark, 277, 64, 793, 369, 520, 320)}
-</body></html>`;
-}
+// A window on a soft ground, sized so its text stays readable at the README's width. The numbers are CSS pixels.
+const DESKTOP = { width: 1440, height: 900 };
+const FEATURE = { width: 1200, height: 550 };
+const MARGIN = 40;
+/** The public Trust Center has no sidebar and starts with an introduction, so its picture is taller to reach the frameworks. */
+const TRUST_CENTER = { width: 1200, height: 860 };
+/** The app's panel without the sidebar and the top row, which every picture would repeat. */
+const PANEL_LEFT = 258;
+const PANEL_TOP = 57;
 
-const { writeFileSync } = await import("node:fs");
-const shots = {};
+/** One screenshot as a window on a ground; the window runs off the lower edge, which says that the page goes on. */
+function windowOnGround(screen, view, crop, dark) {
+  const width = view.width - crop.left - crop.right;
+  const height = view.height - crop.top;
+  const html = `<!doctype html><html><head><style>* { box-sizing: border-box; margin: 0; }
+    body { overflow: hidden; background: ${dark
+      ? "radial-gradient(70% 90% at 0% 100%, #16291f, transparent 70%), #101116"
+      : "radial-gradient(70% 90% at 0% 100%, #dcebe1, transparent 70%), #eef0f4"}; }
+    .window { position: absolute; left: ${MARGIN}px; top: ${MARGIN}px; width: ${width}px; height: ${height}px; overflow: hidden;
+      border-radius: 12px 12px 0 0; box-shadow: 0 0 0 1px ${dark ? "#2a2a31" : "#dfe1e7"}, 0 16px 40px -12px rgba(0,0,0,${dark ? ".6" : ".22"}); }
+    img { position: absolute; display: block; width: ${view.width}px; left: ${-crop.left}px; top: ${-crop.top}px; }
+    </style></head><body><div class="window"><img src="${dataUrl(screen)}"></div></body></html>`;
+  return [html, width + 2 * MARGIN, height + MARGIN];
+}
+const WHOLE = { left: 0, top: 0, right: 0 };
+const PANEL = { left: PANEL_LEFT, top: PANEL_TOP, right: 9 };
+
+const save = (name, buffer) => { writeFileSync(join(out, `${name}.png`), buffer); console.log(`${name}.png`); };
+
 for (const mode of ["light", "dark"]) {
-  const suffix = mode === "dark" ? "-dark" : "";
-  const save = (name, buffer) => { writeFileSync(join(out, `${name}.png`), buffer); console.log(`${name}.png`); return buffer; };
-  const desktop = await session(1440, 900, mode);
-  const frameworks = await desktop.shot("/frameworks", "Applicability statements");
-  const controls = await desktop.shot("/controls", CONTROL);
-  const evidence = await desktop.shot("/evidence", "Observations", CHECK);
-  shots[mode] = { frameworks, controls, evidence };
-  save(`home${suffix}`, await desktop.shot("/", "Needs attention"));
-  save(`controls${suffix}`, controls);
-  save(`record${suffix}`, await desktop.shot(desktop.control, "Evidence items"));
-  save(`frameworks${suffix}`, frameworks);
-  save(`trust-center${suffix}`, await desktop.shot("/trust-center", "Trust Center"));
-  // Evidence and Audits are in the README in the light appearance only.
-  if (mode === "light") {
-    save("evidence", evidence);
-    save("audits", await desktop.shot("/audits", "Audits"));
+  const dark = mode === "dark";
+  const suffix = dark ? "-dark" : "";
+
+  // Full screenshots. The website uses them too; Controls, Frameworks and Evidence there in the light appearance only.
+  const desktop = await session(DESKTOP.width, DESKTOP.height, mode);
+  const home = await desktop.shot("/", "Needs attention");
+  save(`home${suffix}`, home);
+  await render(...windowOnGround(home, DESKTOP, WHOLE, dark), `hero${suffix}`);
+  if (!dark) {
+    save("controls", await desktop.shot("/controls", CONTROL));
+    save("frameworks", await desktop.shot("/frameworks", "Applicability statements"));
+    save("evidence", await desktop.shot("/evidence", "Observations", CHECK));
   }
   await desktop.close();
+
+  const feature = await session(FEATURE.width, FEATURE.height, mode);
+  const pictures = [
+    ["connectors", "/aws", "Region", PANEL],
+    ["test", FAILED_TEST, "MFA for IAM administrators", PANEL],
+    ["frameworks", "/frameworks", "Applicability statements", PANEL],
+    ["audit", await feature.engagement(), "SOC 2 change approval review", PANEL],
+  ];
+  for (const [name, path, ready, crop] of pictures) {
+    await render(...windowOnGround(await feature.shot(path, ready), FEATURE, crop, dark), `feature-${name}${suffix}`);
+  }
+  await feature.close();
+
+  const trust = await session(TRUST_CENTER.width, TRUST_CENTER.height, mode);
+  const trustCenter = await trust.shot("/trust/approval-example", "Published documents");
+  await render(...windowOnGround(trustCenter, TRUST_CENTER, WHOLE, dark), `feature-trust-center${suffix}`);
+  await trust.close();
 
   const phone = await session(PHONE.width, PHONE.height, mode);
   const screens = [
     await phone.shot("/", "Needs attention"),
     await phone.shot("/controls", CONTROL),
-    await phone.shot(phone.control, "Evidence items"),
+    await phone.shot(phone.control, CONTROL),
     await phone.shot("/frameworks", "Applicability statements"),
   ];
   await phone.close();
-  await render(...phoneStrip(screens, mode === "dark"), `phone-${mode}`);
+  await render(...phoneStrip(screens, dark), `phone-${mode}`);
 }
-for (const dark of [false, true]) await render(banner(shots, dark), 1200, 600, `banner-${dark ? "dark" : "light"}`);
 await browser.close();
