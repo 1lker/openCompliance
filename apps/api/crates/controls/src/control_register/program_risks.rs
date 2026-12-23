@@ -1139,24 +1139,6 @@ async fn require_active_scope(
     lock_active_entries(connection, member, scope_ids).await
 }
 
-#[cfg(test)]
-mod score_tests {
-    use super::{RiskLevel, settle_rating};
-
-    #[test]
-    fn refuses_a_score_off_the_scale_or_against_its_band() {
-        for (level, score) in [
-            (None, 0),
-            (None, 6),
-            (Some(RiskLevel::High), 3),
-            (Some(RiskLevel::Low), 3),
-        ] {
-            let (mut level, mut value) = (level, Some(score));
-            assert!(settle_rating(&mut level, &mut value).is_err());
-        }
-    }
-}
-
 /// Tells the member who became the owner of the risk. An internal member reads the risks they own.
 pub async fn tell_owner(
     connection: &mut PgConnection,
@@ -1180,4 +1162,22 @@ pub async fn tell_owner(
     )
     .await
     .map_err(errors::database_unavailable)
+}
+
+#[cfg(test)]
+mod score_tests {
+    use super::{RiskLevel, settle_rating};
+
+    #[test]
+    fn refuses_a_score_off_the_scale_or_against_its_band() {
+        for (level, score) in [
+            (None, 0),
+            (None, 6),
+            (Some(RiskLevel::High), 3),
+            (Some(RiskLevel::Low), 3),
+        ] {
+            let (mut level, mut value) = (level, Some(score));
+            assert!(settle_rating(&mut level, &mut value).is_err());
+        }
+    }
 }
