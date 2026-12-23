@@ -818,7 +818,7 @@ export default function RipplingConnection({ access }: {
           <Text as="p" color="secondary">{t("providers.rippling.theLatestRunDidNotReadTheRoster")}</Text>
         ) : (
           <Facts placement="page">
-            <MetadataListItem label={t("providers.common.people2")}>{roster.people.length}</MetadataListItem>
+            <MetadataListItem label={t("providers.common.people")}>{roster.people.length}</MetadataListItem>
             <MetadataListItem label={t("providers.common.active")}>{count("active")}</MetadataListItem>
             <MetadataListItem label={t("providers.common.notStarted")}>{count("not_started")}</MetadataListItem>
             <MetadataListItem label={t("providers.common.left")}>{count("leaver")}</MetadataListItem>
