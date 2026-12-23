@@ -149,6 +149,7 @@ export function useOwnerBatchSelection<T extends Record<string, unknown>>({
           register={register}
           onClose={() => setTargets(null)}
           onSuccess={finish}
+          onUnconfirmed={() => onReassigned([])}
           onAccessChange={onAccessChange}
           returnFocusFallbackRef={tableRef}
         />

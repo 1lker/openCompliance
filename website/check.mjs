@@ -54,7 +54,9 @@ for (const file of pages) {
   if (!text.includes('property="og:image"')) say("no og:image");
 
   for (const [, img] of text.matchAll(/<img\b([^>]*)>/g)) {
-    if (!/\balt="[^"]+"/.test(img)) say(`image without alt text: ${img.slice(0, 80)}`);
+    // An owner's logo beside its name is decorative (lib/marks.mjs); every other image needs words.
+    const decorative = img.includes('class="mark"') && img.includes('alt=""');
+    if (!decorative && !/\balt="[^"]+"/.test(img)) say(`image without alt text: ${img.slice(0, 80)}`);
     if (!/\bwidth="\d+"/.test(img) || !/\bheight="\d+"/.test(img)) say(`image without width and height: ${img.slice(0, 80)}`);
   }
   for (const [, href] of text.matchAll(/\s(?:href|src|data-source)="(\/[^"]*)"/g)) {

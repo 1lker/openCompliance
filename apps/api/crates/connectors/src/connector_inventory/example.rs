@@ -152,12 +152,51 @@ pub fn resources(provider: Provider) -> Vec<String> {
     names.iter().map(|name| (*name).to_owned()).collect()
 }
 
+/// When a provider's results were recorded, and whether the latest read its whole scope.
+#[derive(sqlx::FromRow)]
+pub struct RecordedRuns {
+    provider: String,
+    last_attempt_at: Option<DateTime<Utc>>,
+    last_complete_run_at: Option<DateTime<Utc>>,
+    last_run_complete: Option<bool>,
+}
+
+/// The runs of `providers` as the results the seed recorded tell them, read once for all of them. A
+/// provider without a result has no row.
+pub async fn recorded_runs(
+    connection: &mut PgConnection,
+    workspace: &str,
+    providers: &[Provider],
+) -> Result<Vec<RecordedRuns>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT record.provider, max(checks.checked_at) AS last_attempt_at,
+                max(checks.checked_at) FILTER (WHERE record.coverage = 'complete')
+                    AS last_complete_run_at,
+                (array_agg(record.coverage = 'complete'
+                           ORDER BY checks.checked_at DESC, checks.id DESC))[1] AS last_run_complete
+         FROM connector_check_records record
+         JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
+         WHERE record.workspace_id = $1 AND record.provider = ANY($2)
+         GROUP BY record.provider",
+    )
+    .bind(workspace)
+    .bind(
+        providers
+            .iter()
+            .map(|provider| provider.as_str())
+            .collect::<Vec<_>>(),
+    )
+    .fetch_all(connection)
+    .await
+}
+
 /// The example's connector for `provider`: connected to its synthetic account, with the health
-/// the seed recorded and run times read from the results the seed recorded.
+/// the seed recorded and the run times in `runs` ([`recorded_runs`]).
 pub async fn connector(
     connection: &mut PgConnection,
     workspace: &str,
     provider: Provider,
+    runs: &[RecordedRuns],
 ) -> Result<Connector, sqlx::Error> {
     let bootstrap = Bootstrap {
         provider,
@@ -171,31 +210,17 @@ pub async fn connector(
         has_connection: true,
     };
     let mut connector = describe(connection, workspace, &bootstrap).await?;
-    let (last_attempt_at, last_complete_run_at, last_run_complete): (
-        Option<DateTime<Utc>>,
-        Option<DateTime<Utc>>,
-        Option<bool>,
-    ) = sqlx::query_as(
-        "SELECT max(checks.checked_at),
-                max(checks.checked_at) FILTER (WHERE record.coverage = 'complete'),
-                (array_agg(record.coverage = 'complete'
-                           ORDER BY checks.checked_at DESC, checks.id DESC))[1]
-         FROM connector_check_records record
-         JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
-         WHERE record.workspace_id = $1 AND record.provider = $2",
-    )
-    .bind(workspace)
-    .bind(provider.as_str())
-    .fetch_one(connection)
-    .await?;
-    connector.last_attempt_at = last_attempt_at.or(connector.last_attempt_at);
-    connector.last_complete_run_at = last_complete_run_at.or(connector.last_complete_run_at);
-    if let Some(complete) = last_run_complete {
-        connector.last_run_coverage = Some(if complete {
-            super::RunCoverage::Complete
-        } else {
-            super::RunCoverage::Incomplete
-        });
+    if let Some(run) = runs.iter().find(|run| run.provider == provider.as_str()) {
+        connector.last_attempt_at = run.last_attempt_at.or(connector.last_attempt_at);
+        connector.last_complete_run_at =
+            run.last_complete_run_at.or(connector.last_complete_run_at);
+        if let Some(complete) = run.last_run_complete {
+            connector.last_run_coverage = Some(if complete {
+                super::RunCoverage::Complete
+            } else {
+                super::RunCoverage::Incomplete
+            });
+        }
     }
     connector.next_run_at = connector
         .last_attempt_at

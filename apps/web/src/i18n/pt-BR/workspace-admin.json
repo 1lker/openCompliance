@@ -1900,6 +1900,7 @@
     "accessReviewLeft_many": "{{value}} contas restantes",
     "accessReviewReady": "Pronta para assinar",
     "accessReviewNoSigner": "Falta outro gestor para assinar",
+    "accessReviewSoleDecider": "Outra pessoa precisa decidir sobre uma conta",
     "overdueAcknowledgements": "{{value}} em atraso",
     "auditRequestsUnassigned_one": "{{value}} solicitação a atribuir",
     "auditRequestsUnassigned_other": "{{value}} solicitações a atribuir",
