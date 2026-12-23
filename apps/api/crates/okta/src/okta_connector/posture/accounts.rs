@@ -298,7 +298,7 @@ pub(super) fn inactive_result(
     let coverage = if undecided.is_empty() && !dated.is_empty() {
         Coverage::complete()
     } else {
-        Coverage::interrupted(!dated.is_empty(), CoverageReason::SourceUnavailable)
+        Coverage::interrupted(!dated.is_empty(), CoverageReason::NotStated)
     };
     let build = |kept: usize| {
         let mut facts = vec![run.fact("summary", "Unused accounts", summary.clone())];
@@ -465,7 +465,7 @@ pub(super) fn super_admins_result(
             SUPER_ADMINS,
             settings,
             Verdict {
-                coverage: Coverage::interrupted(true, CoverageReason::SourceUnavailable),
+                coverage: Coverage::interrupted(true, CoverageReason::NotStated),
                 outcome: Outcome::InsufficientEvidence,
                 facts: vec![run.fact("summary", "Super administrators", summary)],
                 description: format!("Okta {}: {summary}", run.org),
@@ -521,7 +521,7 @@ pub(super) fn super_admins_result(
     }
     let mut coverage = Coverage::complete();
     if holders.undecided > 0 && outcome != Outcome::Passed {
-        coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+        coverage = coverage.and(true, CoverageReason::NotStated);
     }
     if holders.unread > 0 {
         summary.push_str(&format!(
@@ -530,7 +530,9 @@ pub(super) fn super_admins_result(
         ));
         coverage = coverage.and(
             true,
-            super::coverage_reason(inputs.accounts_error.unwrap_or(SourceError::Unavailable)),
+            inputs
+                .accounts_error
+                .map_or(CoverageReason::NotStated, super::coverage_reason),
         );
     }
     let mut blocking = Vec::new();

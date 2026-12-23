@@ -62,7 +62,7 @@ fn active_user(
         username: Some(id.to_owned()),
         email: Some(email.to_owned()),
         state: Some("ACTIVATED".to_owned()),
-        activated: true,
+        activated: Some(true),
         suspended: false,
         mfa,
         totp_enabled,
@@ -253,7 +253,7 @@ fn passing_provider_inputs() -> Inputs {
                 username: Some("former".to_owned()),
                 email: Some("former@northwind.example".to_owned()),
                 state: Some("SUSPENDED".to_owned()),
-                activated: true,
+                activated: Some(true),
                 suspended: true,
                 mfa: mfa_off(),
                 totp_enabled: Some(false),
@@ -702,7 +702,7 @@ fn admin_mfa_flag_off_fails_for_single_org_and_provider_tenants() {
     failed.users[0].mfa = mfa_off();
     failed.users[1].enable_user_portal_multifactor = Some(false);
     failed.users[2].suspended = false;
-    failed.users[2].activated = false;
+    failed.users[2].activated = Some(false);
     failed.systems[0].fde.as_mut().unwrap().key_present = Some(false);
     let results = rules::evaluate_all(WORKSPACE, &failed);
     let users = results[1].failing_resources();
@@ -728,6 +728,22 @@ fn admin_mfa_flag_off_fails_for_single_org_and_provider_tenants() {
         assert_eq!(mixed[index].outcome(), ContractOutcome::Failed);
         assert!(mixed[index].failing_resources().is_empty());
     }
+
+    // A user record without `activated` is not an inactive user: the check cannot pass over it.
+    let mut unstated = passing_provider_inputs();
+    assert_eq!(
+        rules::evaluate_all(WORKSPACE, &unstated)[1].outcome(),
+        ContractOutcome::Passed
+    );
+    unstated.users[1].activated = None;
+    unstated.users[1].mfa = mfa_off();
+    let undecided = &rules::evaluate_all(WORKSPACE, &unstated)[1];
+    assert_eq!(undecided.outcome(), ContractOutcome::InsufficientEvidence);
+    assert_eq!(
+        undecided.collection().coverage.reasons(),
+        &[CoverageReason::NotStated]
+    );
+    assert_offline_replay_matches(&unstated);
 
     // Pagination gap after seeing an admin missing MFA still fails!
     admin_off.administrators_error = Some(SourceError::PaginationGap);
