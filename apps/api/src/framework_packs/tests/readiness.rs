@@ -612,6 +612,21 @@ async fn a_failure_attached_later_holds_the_days_before_it_was_attached() {
         links["links"][0]["newerResult"]["result"], "passed",
         "{links}"
     );
+    // A reviewer granted only the linked run is not told about the later one.
+    let reviewer = sign_in(&f.pool, &f.app, &f.workspace, "reviewer", Role::Reviewer).await;
+    sqlx::query("INSERT INTO review_grants (workspace_id, member_id, check_id) VALUES ($1, 'reviewer', 'run')")
+        .bind(&f.workspace)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    for (cookie, newer) in [(&f.operator, json!("passed")), (&reviewer, Value::Null)] {
+        let path = "/api/check-summaries?newerResults=true&limit=100";
+        let (status, page) = call(&f.app, path, Some(cookie), None).await;
+        assert_eq!(status, StatusCode::OK, "{page}");
+        let checks = page["checks"].as_array().unwrap();
+        let run = checks.iter().find(|check| check["id"] == "run").unwrap();
+        assert_eq!(run["newerResult"]["result"], newer, "{run}");
+    }
 
     // A failure does not count on the days its repository was out of scope. Once it is back, the
     // test has no answer until a run reads the repository again, whatever it says elsewhere.

@@ -122,9 +122,12 @@ function requestCount(count: number) {
   return evidenceCount("requests", count);
 }
 
-/** Where the latest submission stands with the reviewer; null before the first one. The peek says it in the same words. */
+/**
+ * Where the latest submission stands with the reviewer; null before the first one, and for a returned one nobody has to
+ * send again because other evidence covers the request.
+ */
 function reviewStage(request: RegisterRequest) {
-  if (!request.lastSubmittedAt) return null;
+  if (!request.lastSubmittedAt || (request.lastDecision === "returned" && !request.awaitingSubmission)) return null;
   switch (request.lastDecision) {
     case null: return <LifecycleText key="review" kind="evidence_request" state="awaiting_review" size="supporting" />;
     case "returned":

@@ -5,12 +5,12 @@ import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useEffect, useState } from "react";
 import { checkSubjectText, SelfReportedSubject } from "../evidence/CheckSourceFacts";
-import { SEARCH_DEBOUNCE_MS } from "../shared/limits";
+import { TITLE_MAX } from "../shared/limits";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { Actions, ContentStack, Facts, InlineFacts, InlineRow, MachineText, Rows, TightStack } from "../ui/layout";
+import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
@@ -69,13 +69,7 @@ export function CheckLinkDrawer({
   onClose: () => void;
 }) {
   const { t } = useTranslation("controls-frameworks");
-  const [draft, setDraft] = useState(search);
-  const typed = draft.replace(/\0/g, "").trim();
-  useEffect(() => {
-    if (stage !== "choose" || typed === search) return undefined;
-    const timer = window.setTimeout(() => onSearch(typed), SEARCH_DEBOUNCE_MS);
-    return () => window.clearTimeout(timer);
-  }, [onSearch, search, stage, typed]);
+  const searchBox = useDebouncedSearch(search, onSearch, { maxLength: TITLE_MAX });
   const newerResult = preview && choices?.checks.find((check) => check.id === preview.id)?.newerResult;
   const newer = preview && newerResultFact(preview.status, newerResult);
   const isWorking = busy || Boolean(loading);
@@ -114,8 +108,9 @@ export function CheckLinkDrawer({
             startIcon="search"
             placeholder={t("searchChecks")}
             hasClear
-            value={draft}
-            onChange={setDraft}
+            value={searchBox.draft}
+            onChange={searchBox.onChange}
+            onKeyDown={searchBox.onKeyDown}
           />
           {loading && !choices && (
             <RegionSkeleton label={t("loadingCheckEvidence")} rows={3} />
@@ -130,7 +125,11 @@ export function CheckLinkDrawer({
                   <ListItem
                     key={check.id}
                     label={check.title}
-                    onClick={alreadyLinked ? undefined : () => onSelectCheck(check.id)}
+                    onClick={alreadyLinked ? undefined : () => {
+                      // A search still waiting to run would end the check's own read.
+                      searchBox.reset(search);
+                      onSelectCheck(check.id);
+                    }}
                     isDisabled={isWorking || alreadyLinked}
                     description={(
                       <InlineFacts
