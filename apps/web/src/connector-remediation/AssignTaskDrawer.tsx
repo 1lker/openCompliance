@@ -214,7 +214,8 @@ export default function AssignTaskDrawer({
           : differs && !reason.trim() ? ["reason", t("connectors.giveAReasonForTheDifferentDate")] : null, isOpen);
   return (
     <FormDrawer isOpen={isOpen} title={title} onClose={onClose} onSubmit={() => void submit()}
-      submitLabel={title} isSubmitting={busy} isDirty={isDirty} onMissing={showMissing} disabledReason={existingTask || ready ? undefined : t("connectors.chooseASeverity")}
+      submitLabel={title} isSubmitting={busy} isDirty={isDirty} onMissing={showMissing} disabledReason={!existingTask && defaults.phase === "error" ? t("connectors.couldNotLoadTheDefaultDueDates") : undefined}
+      isSubmitDisabled={!existingTask && defaults.phase === "loading"}
       error={failure ? FAILURE_TEXT[failure] : undefined}>
       <Text color="secondary">{copy.subtitle}</Text>
       <PersonPicker access={access} role="operator" {...TASK_OWNER} label={t("connectors.owner")} status={missingStatus("owner")} value={owner}
