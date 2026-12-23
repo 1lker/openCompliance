@@ -29541,6 +29541,11 @@ export interface components {
             populations?: components["schemas"]["HandoffPopulation"][];
             prowlerEvidence?: components["schemas"]["SelectedProwlerEvidence"][];
             /**
+             * @description Selected vendors, incidents, change records and vulnerabilities as they stood when the
+             *     package was exported, each with the package path of its JSON file.
+             */
+            records?: components["schemas"]["HandoffRecord"][];
+            /**
              * @description Ledger of redacted derivatives included in this package, linking each redacted digest to
              *     its original digest and named redacted fields.
              */
@@ -29701,6 +29706,8 @@ export interface components {
             /** Format: int32 */
             auditTeam: number;
             /** Format: int32 */
+            changes: number;
+            /** Format: int32 */
             checks: number;
             /** Format: int32 */
             controls: number;
@@ -29714,6 +29721,8 @@ export interface components {
             githubWindowSample: number;
             /** Format: int32 */
             governanceRecords: number;
+            /** Format: int32 */
+            incidents: number;
             /** Format: int32 */
             internalAudits: number;
             /** Format: int32 */
@@ -29753,7 +29762,26 @@ export interface components {
             risks: number;
             /** Format: int32 */
             scopeEntries: number;
+            /** Format: int32 */
+            vendors: number;
+            /** Format: int32 */
+            vulnerabilities: number;
         };
+        /** @description A selected record and the package file that holds it. */
+        HandoffRecord: {
+            /** @description SHA-256 of the record's file. */
+            digest: string;
+            /** @description Path of the record's JSON file inside the package. */
+            file: string;
+            id: string;
+            kind: components["schemas"]["HandoffRecordKind"];
+            title: string;
+        };
+        /**
+         * @description The kind of a record the package carries as a file of its own.
+         * @enum {string}
+         */
+        HandoffRecordKind: "vendor" | "incident" | "change" | "vulnerability";
         /**
          * @description One immutable redacted derivative entry recorded in `handoff.json` and checked offline by
          *     `verify-handoff`.
@@ -35038,7 +35066,7 @@ export interface components {
          * @description A kind of record an engagement can select and a handoff package does not carry.
          * @enum {string}
          */
-        NotIncludedKind: "vendors" | "dataSubjectRequests" | "incidents" | "changes" | "vulnerabilities" | "processingRecords" | "impactAssessments" | "transferAssessments" | "responsibilityRegister";
+        NotIncludedKind: "dataSubjectRequests" | "processingRecords" | "impactAssessments" | "transferAssessments" | "responsibilityRegister";
         /**
          * @description Canonical notification category shared across `notification_events`, `in_app_notifications`,
          *     `member_notification_preferences`, and `notification_destinations.events`.

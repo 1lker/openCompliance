@@ -14,7 +14,7 @@ use super::{
     format::{
         ALGORITHM, CONTROLS_FOLDER, DOCUMENTS_FOLDER, FALLBACK_DOCUMENT_NAME, FORMAT,
         FORMAT_VERSION, HANDOFF_FILE, MANIFEST_FILE, ML_ALGORITHM, ML_SIGNATURE_FILE,
-        NOT_AVAILABLE, POLICIES_FOLDER, POLICY_ROSTERS_FOLDER, POPULATIONS_FOLDER,
+        NOT_AVAILABLE, POLICIES_FOLDER, POLICY_ROSTERS_FOLDER, POPULATIONS_FOLDER, RECORDS_FOLDER,
         REDACTION_INCLUDED_NOTE, SECTIONS, SIGNATURE_FILE, STATEMENT,
     },
     manifest::{
@@ -49,6 +49,11 @@ pub fn policy_path(policy_id: &str, revision: i32) -> String {
 /// The package path of a pinned control revision JSON record.
 pub fn control_path(control_id: &str, revision: i32) -> String {
     format!("{CONTROLS_FOLDER}/{control_id}/r{revision}/control.json")
+}
+
+/// The package path of a selected record's JSON file, in the folder of its kind.
+pub fn record_path(kind_folder: &str, record_id: i64) -> String {
+    format!("{RECORDS_FOLDER}/{kind_folder}/{record_id}.json")
 }
 
 /// The package path of a released population version (`json` or `csv`).

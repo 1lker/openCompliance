@@ -77,6 +77,7 @@ pub mod github_window_sample;
 pub mod governance_records;
 pub mod handoff;
 pub mod handoff_history;
+pub mod handoff_records;
 pub mod iso27001_soa;
 pub mod manual_evidence;
 pub mod not_included;

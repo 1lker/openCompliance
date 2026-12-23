@@ -330,12 +330,14 @@
   "itRecordsWhatTheAuditTeamWas": "Le dossier consigne les éléments présentés à l’équipe d’audit. Il ne contient aucune décision de certification ni opinion d’audit.",
   "selectedNotInPackage": "Sélectionnés, absents du dossier",
   "selectedNotInPackageHelp": "Ce dossier ne contient pas ces types de fiches.",
-  "notInPackage": {
+  "packageRecords": {
     "vendors": "Fournisseurs",
-    "dataSubjectRequests": "Demandes de personnes concernées",
     "incidents": "Incidents",
     "changes": "Fiches de changement",
-    "vulnerabilities": "Vulnérabilités",
+    "vulnerabilities": "Vulnérabilités"
+  },
+  "notInPackage": {
+    "dataSubjectRequests": "Demandes de personnes concernées",
     "processingRecords": "Registres des traitements",
     "impactAssessments": "Analyses d’impact relatives à la protection des données",
     "transferAssessments": "Évaluations des transferts",

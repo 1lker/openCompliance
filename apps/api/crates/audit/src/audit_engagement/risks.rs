@@ -103,6 +103,12 @@ pub(super) async fn attach(
     Ok(inserted == risk_ids.len() as u64)
 }
 
+impl SelectedRisk {
+    pub(super) fn id(&self) -> &str {
+        &self.id
+    }
+}
+
 /// The selected risks at their pinned revisions, by risk ID.
 pub(super) async fn selected(
     connection: &mut PgConnection,
