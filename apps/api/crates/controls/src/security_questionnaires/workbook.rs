@@ -1260,6 +1260,7 @@ pub(super) mod tests {
             "<?xml version='1.0' encoding=\"UTF-7\"?><f>+AFc-EBSERVICE(A1)</f>",
             r#"<f>=WEB_x0053_ERVICE("https://example.com/"&amp;B2)</f>"#,
             "<f>WEBSERVICE(A1)<f></f></f>",
+            "<f>\"<f>WEBSERVICE(A1)</f></f>",
             r#"<cfvo type="formula" val="WEBSERVICE(&quot;https://example.com&quot;)"/>"#,
         ] {
             assert!(!is_inert(&zip(&[("xl/worksheets/a.xml", sheet)]), true));

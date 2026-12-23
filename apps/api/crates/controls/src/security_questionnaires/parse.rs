@@ -556,17 +556,27 @@ fn columns_of(
             .filter(|(_, row)| row.contains_key(&question))
             .any(|(_, row)| row.contains_key(&column))
     };
+    // Over a second header row, "Response" may stand for two columns, "Previous" and "Current".
+    let second = below
+        .first()
+        .filter(|(_, row)| !row.contains_key(&question));
+    let is_split = |column: u32| {
+        second.is_some_and(|(_, second)| {
+            second.contains_key(&column)
+                && second.contains_key(&(column + 1))
+                && !row.contains_key(&(column + 1))
+        })
+    };
     let to_fill = |names: &[String], less: &[String], over_text: bool, columns: &[u32]| {
         let mut fit: Vec<(u32, &str, bool)> = columns
             .iter()
             .filter_map(|column| Some((*column, without_brackets(row.get(column)?))))
             .filter(|(_, name)| header_names(name, names, false))
             .map(|(column, name)| (column, name, names.contains(&fold(name))))
-            .filter(|(_, name, is_plain)| {
-                *is_plain
-                    || ![&words.other, &words.theirs]
-                        .iter()
-                        .any(|others| header_names(name, others, false))
+            .filter(|(column, name, is_plain)| {
+                (*is_plain || !header_names(name, &words.other, false))
+                    && !is_theirs(&row[column])
+                    && !is_split(*column)
             })
             .collect();
         if fit.len() > 1 {
@@ -695,6 +705,19 @@ fn next_header(rows: &[(u32, Row)], header: &Row, question: u32) -> Option<usize
     })
 }
 
+/// Whether a header, its hints included, says that the customer fills in the column.
+fn is_theirs(cell: &str) -> bool {
+    let cell = fold(cell);
+    WORDS.theirs.iter().any(|word| {
+        if word.chars().any(char::is_lowercase) {
+            cell.split(|character: char| !character.is_alphanumeric())
+                .any(|token| token == word)
+        } else {
+            cell.contains(word.as_str())
+        }
+    })
+}
+
 /// Whether a cell is short like a header, and no sentence. A hint in brackets does not count.
 fn is_short(cell: &str) -> bool {
     let name = without_brackets(cell).trim();
@@ -723,8 +746,14 @@ enum Doubt {
     Below,
 }
 
-/// Whether the row at `index` may be a header that is not known as one.
-fn doubt(rows: &[(u32, Row)], index: usize, columns: &Layout, question: u32) -> Doubt {
+/// Whether the row at `index`, below `header`, may be a header that is not known as one.
+fn doubt(
+    rows: &[(u32, Row)],
+    index: usize,
+    header: Option<&Row>,
+    columns: &Layout,
+    question: u32,
+) -> Doubt {
     let words = &*WORDS;
     let row = &rows[index].1;
     // The same text in the next row or the one before says what kind of answer is wanted.
@@ -735,6 +764,13 @@ fn doubt(rows: &[(u32, Row)], index: usize, columns: &Layout, question: u32) -> 
             .flatten()
             .filter_map(|near| rows.get(near)?.1.get(&column))
             .any(|near| Some(fold(near)) == cell)
+    };
+    // What the header above says already is no news.
+    let is_same = |column: u32| {
+        header
+            .and_then(|header| header.get(&column))
+            .zip(row.get(&column))
+            .is_some_and(|(above, cell)| fold(above) == fold(cell))
     };
     let all_short = row.len() > 1 && row.values().all(|cell| is_short(cell));
     let named: Vec<u32> = row
@@ -755,25 +791,35 @@ fn doubt(rows: &[(u32, Row)], index: usize, columns: &Layout, question: u32) -> 
                         && (header_names(name, &words.answer, false)
                             || Some(column) != columns.comment_column && is_plain(&words.comment))
             };
-            is_named && !is_kind(column)
+            is_named && !is_kind(column) && !is_same(column)
         })
         .map(|(column, _)| *column)
         .collect();
     let Some(answer) = columns.answer_column else {
         return Doubt::None;
     };
+    let cell = row.get(&answer).map(|cell| fold(without_brackets(cell)));
+    let is_one_of = |names: &[String]| {
+        cell.as_ref().is_some_and(|cell| names.contains(cell)) && !is_kind(answer)
+    };
     if !named.is_empty() {
-        return if named == [answer] {
-            Doubt::Row
-        } else {
-            Doubt::Below
-        };
+        // "Expected response" in the same column is another one than "Response".
+        let is_plain = named == [answer] && is_one_of(&words.answer) && !is_theirs(&row[&answer]);
+        return if is_plain { Doubt::Row } else { Doubt::Below };
     }
-    // A header without any known word: "Requirement, Guidance".
-    let is_header = row.contains_key(&answer)
-        && !is_kind(answer)
-        && row.get(&question).is_some_and(|cell| is_short(cell));
-    if is_header { Doubt::Below } else { Doubt::None }
+    // A header with no word for an answer: "Requirement, Guidance".
+    let is_other = !is_same(answer)
+        && row.get(&question).is_some_and(|cell| is_short(cell))
+        && [&words.section, &words.comment, &words.other, &words.theirs]
+            .iter()
+            .any(|names| is_one_of(names));
+    if is_other {
+        Doubt::Below
+    } else if is_same(answer) {
+        Doubt::Row
+    } else {
+        Doubt::None
+    }
 }
 
 /// Which sheets an upload with no chosen sheets reads: those with a question header, or when no
@@ -881,7 +927,7 @@ fn questions(
         let names = (name(columns.answer_column), name(columns.comment_column));
         let mut is_certain = true;
         for (index, (number, row)) in rows.iter().enumerate().take(end).skip(from) {
-            let doubt = doubt(rows, index, &columns, question_column);
+            let doubt = doubt(rows, index, header, &columns, question_column);
             is_certain &= doubt != Doubt::Below;
             if let Some(column) = columns.section_column
                 && let Some(named) = text(row.get(&column).map_or("", String::as_str), TITLE_MAX)?
@@ -1092,6 +1138,14 @@ mod tests {
                 "Question,Answer\nA?,\nRequirement,Guidance,Response\nEncrypt backups,,\nB?,,\n"
             ),
             [(2, 0, Some(1)), (0, 0, None), (0, 0, None), (0, 0, None)]
+        );
+        assert_eq!(
+            places("Question,Response\nVendor name,Acme\nRequirement,Expected response\nLogs,\n"),
+            [(2, 0, Some(1)), (0, 0, None), (0, 0, None)]
+        );
+        assert_eq!(
+            places("Question,Response,\n,Previous,Current\nA?,,\n"),
+            [(0, 0, None)]
         );
         assert_eq!(
             places("Question,Response due,Not applicable\nA?,,\n\u{feff},,\n"),

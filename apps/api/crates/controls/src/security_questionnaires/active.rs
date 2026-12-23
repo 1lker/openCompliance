@@ -117,7 +117,7 @@ fn read(bytes: &[u8], visitor: bool) -> Option<()> {
             known_parts(xml)?;
         } else if !lower.ends_with(".vml") || is_well_formed(xml) {
             // The drawings of old comments are often not well formed; Excel reads no such sheet.
-            formulas_stay_inside(xml)?;
+            formulas_stay_inside(&lower, xml)?;
         }
     }
     Some(())
@@ -177,11 +177,12 @@ fn is_well_formed(xml: &str) -> bool {
     }
 }
 
-fn formulas_stay_inside(xml: &str) -> Option<()> {
+fn formulas_stay_inside(name: &str, xml: &str) -> Option<()> {
     let mut reader = Reader::from_str(xml);
-    let mut formula: Option<String> = None;
-    // One such element may stand in another, whose text goes on after it.
-    let mut depth = 0usize;
+    // The formulas that are open. One may only stand in another that has no text of its own, as a
+    // rule's does: otherwise it is unclear what is read as one.
+    let mut open: Vec<String> = Vec::new();
+    let mut is_outer = false;
     loop {
         let event = reader.read_event().ok()?;
         if let Event::Start(element) | Event::Empty(element) = &event {
@@ -198,35 +199,40 @@ fn formulas_stay_inside(xml: &str) -> Option<()> {
         }
         match event {
             Event::Start(element) if FORMULAS.contains(&element.local_name().as_ref()) => {
-                formula.get_or_insert_default();
-                depth += 1;
+                open.push(String::new());
+                is_outer = false;
             }
             Event::End(element) if FORMULAS.contains(&element.local_name().as_ref()) => {
-                depth = depth.checked_sub(1)?;
-                if depth == 0
-                    && let Some(formula) = formula.take()
-                {
-                    stays_inside(&formula).then_some(())?;
+                let formula = open.pop()?;
+                if is_outer && !formula.trim().is_empty() {
+                    return None;
+                }
+                stays_inside(&formula).then_some(())?;
+                if let Some(outer) = open.last() {
+                    outer.trim().is_empty().then_some(())?;
+                    is_outer = true;
+                } else {
+                    is_outer = false;
                 }
             }
             Event::Text(text) => {
-                if let Some(formula) = &mut formula {
+                if let Some(formula) = open.last_mut() {
                     formula.push_str(&text.xml10_content());
                 }
             }
             Event::CData(text) => {
-                if let Some(formula) = &mut formula {
+                if let Some(formula) = open.last_mut() {
                     formula.push_str(&text);
                 }
             }
             Event::GeneralRef(entity) => {
-                if let Some(formula) = &mut formula {
+                if let Some(formula) = open.last_mut() {
                     formula.push(reference(&entity)?);
                 }
             }
-            // Entities of its own could spell a formula in a way that is not read here.
             // The page setup that Excel for Mac stores is a property list, which names its type.
-            Event::DocType(kind) if is_property_list(&kind) => {}
+            Event::DocType(kind) if is_page_setup(name, &kind) => {}
+            // Entities of its own could spell a formula in a way that is not read here.
             Event::DocType(_) => return None,
             Event::Eof => return Some(()),
             _ => {}
@@ -234,9 +240,12 @@ fn formulas_stay_inside(xml: &str) -> Option<()> {
     }
 }
 
-/// Whether a document type is Apple's for property lists, with no entities of the file's own.
-fn is_property_list(kind: &str) -> bool {
-    kind.trim_start().starts_with("plist ") && !kind.contains('[')
+/// Whether a document type is the one of the page setup Excel for Mac stores: Apple's for property
+/// lists, with no entities of the file's own.
+fn is_page_setup(name: &str, kind: &str) -> bool {
+    name.starts_with("xl/printersettings/")
+        && kind.trim_start().starts_with("plist PUBLIC \"-//Apple")
+        && !kind.contains('[')
 }
 
 /// Whether the text has a character written as Excel writes one, `_x0053_` for S, which could

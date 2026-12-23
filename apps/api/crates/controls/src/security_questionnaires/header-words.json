@@ -66,7 +66,7 @@
   },
   "other": {
     "de": ["fällig", "frist", "datum", "termin", "art", "typ", "format", "status", "optionen", "anwendbar", "verantwortlich", "nummer"],
-    "en": ["due", "date", "dates", "deadline", "type", "format", "status", "owner", "option", "options", "applicable", "required", "score", "id", "ids", "by", "number", "no", "nr", "ref", "reference", "code", "guidance", "help", "instructions", "category", "categories", "weight", "topic"],
+    "en": ["due", "date", "dates", "deadline", "type", "format", "status", "owner", "option", "options", "choice", "choices", "applicable", "required", "score", "id", "ids", "by", "number", "nr", "ref", "reference", "code", "guidance", "help", "instructions", "category", "categories", "weight", "topic"],
     "es": ["fecha", "plazo", "límite", "tipo", "formato", "estado", "opciones", "aplicable", "aplica", "responsable", "número", "numéro"],
     "fr": ["date", "échéance", "délai", "limite", "type", "format", "statut", "état", "options", "applicable", "responsable", "número", "numéro"],
     "id": ["tanggal", "tenggat", "batas", "jenis", "tipe", "format", "status", "pilihan", "berlaku", "nomor"],
@@ -81,18 +81,18 @@
     "zh-CN": ["期限", "日期", "截止", "类型", "格式", "状态", "适用", "编号"]
   },
   "theirs": {
-    "de": ["vorherige", "vorheriger", "bisherige", "letzte", "prüfer", "auditor", "intern", "interne", "erwartete", "muster", "beispiel", "kunde", "kunden"],
-    "en": ["previous", "prior", "last", "old", "auditor", "auditors", "assessor", "reviewer", "reviewers", "internal", "analyst", "evaluator", "expected", "ideal", "model", "sample", "example", "suggested", "customer", "client", "buyer"],
-    "es": ["anterior", "previa", "última", "auditor", "revisor", "interno", "internos", "interna", "internas", "analista", "esperada", "ejemplo", "sugerida", "cliente"],
-    "fr": ["précédente", "antérieure", "dernière", "auditeur", "évaluateur", "réviseur", "interne", "internes", "analyste", "attendue", "exemple", "suggérée", "client"],
+    "de": ["prüfung", "vorherige", "vorheriger", "bisherige", "letzte", "prüfer", "auditor", "intern", "interne", "erwartete", "muster", "beispiel", "kunde", "kunden"],
+    "en": ["review", "previous", "prior", "last", "old", "auditor", "auditors", "assessor", "reviewer", "reviewers", "internal", "analyst", "evaluator", "expected", "ideal", "model", "sample", "example", "suggested", "customer", "client", "buyer"],
+    "es": ["revisión", "anterior", "previa", "última", "auditor", "revisor", "interno", "internos", "interna", "internas", "analista", "esperada", "ejemplo", "sugerida", "cliente"],
+    "fr": ["revue", "précédente", "antérieure", "dernière", "auditeur", "évaluateur", "réviseur", "interne", "internes", "analyste", "attendue", "exemple", "suggérée", "client"],
     "id": ["sebelumnya", "terakhir", "auditor", "peninjau", "internal", "analis", "diharapkan", "contoh", "pelanggan"],
-    "it": ["precedente", "ultima", "auditor", "revisore", "interno", "interni", "interna", "interne", "analista", "attesa", "prevista", "esempio", "cliente"],
+    "it": ["revisione", "precedente", "ultima", "auditor", "revisore", "interno", "interni", "interna", "interne", "analista", "attesa", "prevista", "esempio", "cliente"],
     "ja": ["前回", "過去", "監査", "レビュー", "社内", "内部", "期待", "例"],
     "ko": ["이전", "지난", "감사", "검토", "내부", "예상", "예시"],
-    "nl": ["vorige", "vorig", "eerder", "laatste", "auditor", "beoordelaar", "intern", "interne", "analist", "verwacht", "verwachte", "voorbeeld", "klant"],
+    "nl": ["beoordeling", "vorige", "vorig", "eerder", "laatste", "auditor", "beoordelaar", "intern", "interne", "analist", "verwacht", "verwachte", "voorbeeld", "klant"],
     "pl": ["poprzednia", "ostatnia", "audytor", "audytora", "recenzent", "wewnętrzne", "wewnętrzny", "analityk", "oczekiwana", "przykład", "przykładowa", "klient", "klienta"],
-    "pt-BR": ["anterior", "última", "auditor", "revisor", "interno", "internos", "interna", "internas", "analista", "esperada", "exemplo", "sugerida", "cliente"],
-    "tr": ["önceki", "geçmiş", "son", "denetçi", "inceleyen", "değerlendiren", "iç", "dahili", "analist", "beklenen", "örnek", "önerilen", "müşteri"],
+    "pt-BR": ["revisão", "anterior", "última", "auditor", "revisor", "interno", "internos", "interna", "internas", "analista", "esperada", "exemplo", "sugerida", "cliente"],
+    "tr": ["inceleme", "önceki", "geçmiş", "son", "denetçi", "inceleyen", "değerlendiren", "iç", "dahili", "analist", "beklenen", "örnek", "önerilen", "müşteri"],
     "uk": ["попередня", "остання", "аудитор", "аудитора", "рецензент", "внутрішні", "внутрішній", "аналітик", "очікувана", "приклад", "клієнт", "клієнта"],
     "zh-CN": ["以前", "上次", "审计", "审核", "内部", "预期", "示例"]
   }
