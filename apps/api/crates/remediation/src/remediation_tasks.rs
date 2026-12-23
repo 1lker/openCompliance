@@ -632,7 +632,7 @@ pub async fn tell_owner(
     id: i64,
     owner: &str,
 ) -> Result<(), AppError> {
-    store::tell_owner(tx, &member.workspace_id, id, &member.member_id, owner)
+    store::tell_owner(tx, &member.workspace_id, id, Some(&member.member_id), owner)
         .await
         .map_err(store_error)
 }

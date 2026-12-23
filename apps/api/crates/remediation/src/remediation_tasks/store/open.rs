@@ -344,6 +344,8 @@ pub(crate) async fn open(
     .await
     .map_err(Error::InputStorage)?;
     if newly_assigned {
+        // The job opens the task in its owner's name, so nobody is left out as the one who acted.
+        let actor = (!input.automatic).then_some(actor);
         tell_owner(tx, workspace, id, actor, &input.owner_member_id).await?;
     }
     task(tx, workspace, id).await
@@ -354,7 +356,7 @@ pub(crate) async fn tell_owner(
     tx: &mut Transaction<'_, Postgres>,
     workspace: &str,
     id: i64,
-    actor: &str,
+    actor: Option<&str>,
     owner: &str,
 ) -> Result<(), Error> {
     let task = task(tx, workspace, id).await?;
@@ -362,7 +364,7 @@ pub(crate) async fn tell_owner(
         tx,
         Change {
             workspace,
-            actor: Some(actor),
+            actor,
             kind: "remediation_task",
             id: &task.id,
             title: &task.title,

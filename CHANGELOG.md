@@ -62,7 +62,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Notices about assignments and approvals now arrive. A member is told when an evidence request or a task is given
   to them, when a policy, a change, a risk acceptance, a check exception or a decision on a vulnerability waits for
   them, and when what they submitted was decided. Items one person hands over in one step arrive as a single
-  notice, and so do the requests the evidence schedule opens on one day. Settings already listed these notices, but
+  notice, and so do the requests the evidence schedule opens together. A digest leaves out what the member may no
+  longer open. Settings already listed these notices, but
   nothing sent them.
 - Offboarding: a leaver's record lists the service accounts the person answered for on their end date that still
   worked then. Each stays open, and becomes overdue like any other access, until the account is revoked,
