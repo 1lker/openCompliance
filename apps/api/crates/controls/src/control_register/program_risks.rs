@@ -24,7 +24,9 @@ use crate::{
         undecidable::{Listed, settle},
     },
     errors, limits,
+    notices::{self, Change},
     people::{PersonRef, person_json, person_sql},
+    route_guard::ANY_INTERNAL_MEMBER,
     valid_id,
 };
 
@@ -1069,6 +1071,7 @@ pub async fn create(
             .execute(&mut *tx)
             .await
             .map_err(errors::database_input)?;
+            tell_owner(&mut tx, &member, id, &input.title, &input.owner_member_id).await?;
             StatusCode::CREATED
         } else {
             StatusCode::OK
@@ -1134,6 +1137,31 @@ async fn require_active_scope(
     )
     .await?;
     lock_active_entries(connection, member, scope_ids).await
+}
+
+/// Tells the member who became the owner of the risk. An internal member reads the risks they own.
+pub async fn tell_owner(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+    title: &str,
+    owner: &str,
+) -> Result<(), AppError> {
+    notices::became_owner(
+        connection,
+        Change {
+            workspace: &member.workspace_id,
+            actor: Some(&member.member_id),
+            kind: "risk",
+            id: &id.to_string(),
+            title,
+            link: &format!("/risk-register?risk={id}"),
+        },
+        owner,
+        ANY_INTERNAL_MEMBER,
+    )
+    .await
+    .map_err(errors::database_unavailable)
 }
 
 #[cfg(test)]

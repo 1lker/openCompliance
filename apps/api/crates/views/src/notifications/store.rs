@@ -139,14 +139,15 @@ pub(crate) async fn take_digest_items(
         if let Some(category) = NotificationCategory::parse(&row.category)
             && still_open(connection, member, category, &row.link_path).await?
         {
-            open.push(row);
+            open.push((category, row));
         }
     }
     let more = open.len().saturating_sub(limit) as i64;
     let lines = open
         .into_iter()
         .take(limit)
-        .map(|item| UpdateLine {
+        .map(|(category, item)| UpdateLine {
+            category: Some(category),
             text: item.title,
             link_path: super::message::notification_path(&item.link_path).to_owned(),
         })

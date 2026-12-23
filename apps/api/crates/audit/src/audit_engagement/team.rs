@@ -1013,6 +1013,7 @@ pub async fn complete(
         AuditTarget::Engagement(&id),
     )
     .await?;
+    super::requests::notices::completed(&mut tx, &member, &engagement).await?;
     end_closed_sessions(&mut tx, &member.workspace_id, &id).await?;
     let operator_view = Member::new(
         &member.workspace_id,

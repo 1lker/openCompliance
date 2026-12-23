@@ -19,6 +19,7 @@ use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
     errors::{self, conflict, invalid, invalid_code, not_found},
+    notices::{self, Change},
     people, valid_id,
     validation::{positive_id, text},
 };
@@ -31,8 +32,8 @@ use super::{
         INCIDENT_OWNERS, Idempotency, ListFilters, Reader, append_system_timeline_entry,
         check_readable, compute_summary, db_now, list_activity, list_follow_ups, list_incidents,
         load_follow_up, load_incident_detail, load_settings, load_timeline_entry,
-        load_timeline_page, next_reference, parse_follow_up_status, record_idempotency,
-        record_incident_event, replace_links, save_settings,
+        load_timeline_page, next_reference, owner_of, parse_follow_up_status, record_idempotency,
+        record_incident_event, replace_links, save_settings, tell_owner,
     },
     types::{
         AppendTimelineEntry, BreachProcessingRole, BreachStatusFilter, ChangeIncidentOwner,
@@ -428,6 +429,7 @@ pub async fn create(
     )
     .await?;
 
+    tell_owner(&mut tx, &member, incident_id, None).await?;
     if input.kind.involves_personal_data() {
         sqlx::query(
             "INSERT INTO incident_breach_assessments
@@ -728,6 +730,7 @@ pub async fn update(
         .ok_or_else(not_found)?;
     }
 
+    let previous_owner = owner_of(&mut tx, &member.workspace_id, incident_id).await?;
     sqlx::query(
         "UPDATE incidents SET
             title = $3, description = $4, kind = $5, is_exercise = $6, severity = $7,
@@ -752,6 +755,7 @@ pub async fn update(
     .execute(&mut *tx)
     .await
     .map_err(errors::database_input)?;
+    tell_owner(&mut tx, &member, incident_id, Some(&previous_owner)).await?;
 
     if input.kind.involves_personal_data() {
         sqlx::query(
@@ -1089,6 +1093,7 @@ pub async fn change_owner(
     )
     .await?;
 
+    let previous_owner = owner_of(&mut tx, &member.workspace_id, incident_id).await?;
     sqlx::query(
         "UPDATE incidents SET owner_member_id = $3, updated_by_member_id = $4, updated_at = $5
          WHERE workspace_id = $1 AND id = $2",
@@ -1101,6 +1106,7 @@ pub async fn change_owner(
     .execute(&mut *tx)
     .await
     .map_err(errors::database_input)?;
+    tell_owner(&mut tx, &member, incident_id, Some(&previous_owner)).await?;
 
     record_incident_event(
         &mut tx,
@@ -2084,10 +2090,11 @@ pub async fn close(
     .map_err(errors::database_input)?;
 
     for item in &input.follow_up_items {
-        sqlx::query(
+        let follow_up: i64 = sqlx::query_scalar(
             "INSERT INTO incident_follow_ups
                 (workspace_id, incident_id, title, owner_member_id, due_on, created_by_member_id)
-             VALUES ($1, $2, $3, $4, $5, $6)",
+             VALUES ($1, $2, $3, $4, $5, $6)
+             RETURNING id",
         )
         .bind(&member.workspace_id)
         .bind(incident_id)
@@ -2095,9 +2102,24 @@ pub async fn close(
         .bind(&item.owner_member_id)
         .bind(item.due_on)
         .bind(&member.member_id)
-        .execute(&mut *tx)
+        .fetch_one(&mut *tx)
         .await
         .map_err(errors::database_input)?;
+        // The owner may not be able to open the incident, and finds the follow-up in My work.
+        notices::assigned(
+            &mut tx,
+            Change {
+                workspace: &member.workspace_id,
+                actor: Some(&member.member_id),
+                kind: "incident_follow_up",
+                id: &follow_up.to_string(),
+                title: &item.title,
+                link: "/my-work",
+            },
+            &item.owner_member_id,
+        )
+        .await
+        .map_err(errors::database_unavailable)?;
     }
 
     let closure_text = closure_body(input.follow_up_items.len());

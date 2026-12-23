@@ -62,8 +62,8 @@ Check the screen against the guide in DESIGN.md first. Then ask:
 
 ## 4. Report
 
-Lead with the change that would help the reader most. Report the eight most harmful findings at most, then name the
-smaller ones in one line each.
+Lead with the change that would help the reader most. Report every finding, the most harmful
+first, and give the smaller ones one line each.
 
 | Priority | Means |
 | --- | --- |

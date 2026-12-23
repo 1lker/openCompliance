@@ -23,6 +23,7 @@ use crate::{
     control_register::{
         CONTROL_OWNERS, PAGE_SIZE, TODAY_UTC, current_control_definitions,
         evidence_requests::{REQUEST_AWAITING_SUBMISSION, roles::ASSIGNEES, tell_assignee},
+        program_risks,
         reviews::{review_due_date_movable, review_due_on},
         revisions::{hand_over_owner_revision, move_next_review_revision, reassign_owner_revision},
     },
@@ -37,6 +38,7 @@ use crate::{
     route_guard::{Admits, Internal},
     valid_id,
     validation::{optional_text, positive_id, text},
+    vendors,
 };
 
 /// Internal members of the workspace in any preset (for risks and vendors).
@@ -821,11 +823,11 @@ pub(crate) async fn assign_risk_owner(
     owner_member_id: &str,
     per_item_request_id: &str,
 ) -> Result<Option<BulkSkipReason>, AppError> {
-    let (current_rev, current_owner, closed) = sqlx::query_as::<_, (i32, String, bool)>(
-        "SELECT snapshot.revision, snapshot.owner_member_id, (risk.closed_at IS NOT NULL)
+    let (title, current_rev, current_owner, closed) = sqlx::query_as::<_, (String, i32, String, bool)>(
+        "SELECT snapshot.title, snapshot.revision, snapshot.owner_member_id, (risk.closed_at IS NOT NULL)
          FROM program_risks risk
          JOIN LATERAL (
-             SELECT revision, owner_member_id
+             SELECT title, revision, owner_member_id
              FROM program_risk_snapshots
              WHERE (workspace_id, risk_id) = (risk.workspace_id, risk.id)
              ORDER BY revision DESC LIMIT 1
@@ -884,7 +886,7 @@ pub(crate) async fn assign_risk_owner(
         .bind(&member.workspace_id)
         .bind(risk_id)
         .bind(next_rev)
-        .execute(connection)
+        .execute(&mut *connection)
         .await
         .map_err(errors::database_input)?;
     } else {
@@ -899,10 +901,11 @@ pub(crate) async fn assign_risk_owner(
         .bind(risk_id)
         .bind(next_rev)
         .bind(current_rev)
-        .execute(connection)
+        .execute(&mut *connection)
         .await
         .map_err(errors::database_input)?;
     }
+    program_risks::tell_owner(connection, member, risk_id, &title, owner_member_id).await?;
     Ok(None)
 }
 
@@ -938,17 +941,18 @@ async fn assign_vendor_owner(
     per_item_request_id: &str,
     digest: &[u8],
 ) -> Result<Option<BulkSkipReason>, AppError> {
-    let (current_rev, is_ended, current_owner) = sqlx::query_as::<_, (i32, bool, String)>(
-        "SELECT revision, status = 'ended', owner_member_id
+    let (name, current_rev, is_ended, current_owner) =
+        sqlx::query_as::<_, (String, i32, bool, String)>(
+            "SELECT name, revision, status = 'ended', owner_member_id
          FROM vendor_current
          WHERE workspace_id = $1 AND vendor_id = $2",
-    )
-    .bind(&member.workspace_id)
-    .bind(vendor_id)
-    .fetch_optional(&mut *connection)
-    .await
-    .map_err(errors::database_unavailable)?
-    .ok_or_else(not_found)?;
+        )
+        .bind(&member.workspace_id)
+        .bind(vendor_id)
+        .fetch_optional(&mut *connection)
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(not_found)?;
     if is_ended {
         return Ok(Some(BulkSkipReason::NotOpen));
     }
@@ -987,9 +991,10 @@ async fn assign_vendor_owner(
     .bind(&member.member_id)
     .bind(per_item_request_id)
     .bind(digest)
-    .execute(connection)
+    .execute(&mut *connection)
     .await
     .map_err(errors::database_input)?;
+    vendors::tell_owner(connection, member, vendor_id, &name, owner_member_id).await?;
     Ok(None)
 }
 

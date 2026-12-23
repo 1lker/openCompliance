@@ -53,8 +53,8 @@ impl SourceError {
             Self::PermissionDenied => CoverageReason::MissingPermission,
             Self::RateLimited => CoverageReason::RateLimit,
             Self::PaginationGap => CoverageReason::PaginationGap,
-            Self::CredentialExpired
-            | Self::ProviderNotRegistered
+            Self::CredentialExpired => CoverageReason::CredentialRefused,
+            Self::ProviderNotRegistered
             | Self::NotFound
             | Self::Unavailable
             | Self::ResponseTooLarge => CoverageReason::SourceUnavailable,

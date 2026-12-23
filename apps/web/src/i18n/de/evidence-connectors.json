@@ -698,6 +698,7 @@
     "verified": "Verifiziert",
     "partialRead": "Teilweise gelesen",
     "credentialsRefused": "Anmeldedaten abgelehnt",
+    "savedCredentialRefused": "Die gespeicherten Anmeldedaten haben nicht funktioniert.",
     "cloudHosting": "Cloud & Hosting",
     "identityWorkspace": "Identität & Arbeitsbereich",
     "codeDelivery": "Code & Bereitstellung",

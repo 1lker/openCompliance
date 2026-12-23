@@ -26,6 +26,9 @@ pub(crate) const POLICY_ROSTERS_FOLDER: &str = "policy-rosters";
 pub(crate) const POPULATIONS_FOLDER: &str = "populations";
 /// Folder holding canonical control revision records pinned to the engagement.
 pub(crate) const CONTROLS_FOLDER: &str = "controls";
+/// Folder holding one JSON file for each selected vendor, incident, change record and
+/// vulnerability.
+pub(crate) const RECORDS_FOLDER: &str = "records";
 /// The file name used when a document's own name has no usable character left.
 pub(crate) const FALLBACK_DOCUMENT_NAME: &str = "content";
 

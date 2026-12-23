@@ -1681,6 +1681,7 @@
   "paginationGap": "page manquante",
   "rateLimit": "limite de requêtes",
   "sourceUnavailable": "source indisponible",
+  "credentialRefused": "identifiants non valides",
   "outOfLicence": "hors licence",
   "undecidedRosterDifference": "écart de liste à trancher",
   "testSettingNotSet": "paramètre de test non défini",

@@ -712,6 +712,7 @@
     "verified": "Verificado",
     "partialRead": "Lectura parcial",
     "credentialsRefused": "Credenciales rechazadas",
+    "savedCredentialRefused": "Las credenciales guardadas no funcionaron.",
     "cloudHosting": "Nube y alojamiento",
     "identityWorkspace": "Identidad y espacio de trabajo",
     "codeDelivery": "Código y entrega",

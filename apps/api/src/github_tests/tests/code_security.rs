@@ -196,7 +196,7 @@ fn missing_permission_refused_auth_and_incomplete_paging_are_insufficient_eviden
             .any(|obs| obs.key.starts_with(run::MISSING_PERMISSION_KEY))
     );
 
-    // 401 expired/rejected credential: SourceUnavailable, NEVER MissingPermission.
+    // 401 expired/rejected credential: CredentialRefused, NEVER MissingPermission.
     let auth_gap = Gap::authentication();
     let expired = CodeSecurityFacts {
         defaults: Err(auth_gap),
@@ -208,7 +208,7 @@ fn missing_permission_refused_auth_and_incomplete_paging_are_insufficient_eviden
     assert_eq!(replayed(&result), Outcome::InsufficientEvidence);
     assert_eq!(
         result.collection().coverage.reasons(),
-        &[CoverageReason::SourceUnavailable]
+        &[CoverageReason::CredentialRefused]
     );
 
     // Incomplete paging or rate limit on any listing -> InsufficientEvidence, never Pass.

@@ -3089,6 +3089,7 @@ fn coverage_reason_priority(reason: CoverageReason) -> u8 {
         CoverageReason::RateLimit => 1,
         CoverageReason::PaginationGap => 2,
         CoverageReason::SourceUnavailable
+        | CoverageReason::CredentialRefused
         | CoverageReason::NotStated
         | CoverageReason::NotInUse
         | CoverageReason::TooEarly

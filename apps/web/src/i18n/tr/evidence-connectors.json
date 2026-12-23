@@ -698,6 +698,7 @@
     "verified": "Doğrulandı",
     "partialRead": "Kısmen okundu",
     "credentialsRefused": "Kimlik bilgileri reddedildi",
+    "savedCredentialRefused": "Kayıtlı kimlik bilgileri çalışmadı.",
     "cloudHosting": "Bulut ve barındırma",
     "identityWorkspace": "Kimlik ve çalışma alanı",
     "codeDelivery": "Kod ve teslimat",

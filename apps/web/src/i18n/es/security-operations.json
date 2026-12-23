@@ -546,6 +546,7 @@
     "paginationGap": "No se pudieron leer todas las páginas",
     "rateLimit": "El proveedor limitó las solicitudes",
     "sourceUnavailable": "La fuente no estaba disponible",
+    "credentialRefused": "Las credenciales guardadas no funcionaron",
     "licence": "Requiere un plan o complemento de pago del proveedor",
     "unconfirmedRoster": "Queda por resolver una discrepancia en la lista de personal",
     "missingSetting": "Falta un ajuste de la prueba",

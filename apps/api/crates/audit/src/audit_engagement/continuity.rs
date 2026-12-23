@@ -164,6 +164,7 @@ fn coverage_reason(code: &str) -> CoverageReason {
         "page_limit" | "window_limit" | "invalid_response" | "coverage_incomplete" => {
             CoverageReason::PaginationGap
         }
+        "authentication_failed" => CoverageReason::CredentialRefused,
         _ => CoverageReason::SourceUnavailable,
     }
 }
