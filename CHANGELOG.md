@@ -397,6 +397,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   cannot be saved says which values it takes, and an empty list can be confirmed in its dialog. An Okta address
   copied from the Admin Console is saved without its "-admin" part, the form that replaces a key says how to change
   the account, and turning a connector back on waits until its connection is loaded.
+<<<<<<< Updated upstream
 - Deactivating a member names what else they still own and a handover does not move: vendors, processing activities,
   data subject requests, incidents, vulnerabilities, risk treatment actions, audit requests, tasks and assets.
 - Evidence requests say where the last submission stands: waiting for review, returned for changes, accepted, rejected
@@ -406,6 +407,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - An AI assistant whose connection was refreshed but which did not get the answer can ask again within a minute and gets
   the same tokens. A refresh token that was used longer ago now ends its connection, and the member connects the
   assistant again.
+=======
+- With text at 200% on a phone, lists, records, My work, Inbox, Home, Frameworks, Settings and the organisation chart no
+  longer split words, cut names and dates, or scroll sideways. Owner filters show each person's initials. An AWS
+  asset's history says "Marked as not seen", because the same event is written when its account is no longer read.
+>>>>>>> Stashed changes
 
 ## 0.2.0 (2026-12-23)
 

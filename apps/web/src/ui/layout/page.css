@@ -2941,6 +2941,13 @@ button.oc-list-row-trigger {
   overflow-wrap: anywhere;
 }
 
+/* On the narrowest phones the "⋯" reaches into the page's edge, so a one-word name beside its state is never split. */
+@media (width < 22rem) {
+  .oc-list-row-summary[data-inline-status] > .oc-list-row-head > .oc-list-row-menu {
+    margin-inline-end: calc(-1 * var(--spacing-3));
+  }
+}
+
 .oc-list-row-summary[data-inline-status] .oc-list-row-meta-line {
   position: relative;
   padding-inline-start: calc(var(--spacing-5) + var(--spacing-1));

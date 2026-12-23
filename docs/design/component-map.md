@@ -231,6 +231,7 @@ Sizes in this map are those of the pages that have not moved to a model. A page 
 | `PersonCell`, `PersonTitle`, `CodeTags`, `LateFact`, `RowTile` | `ui/layout/RowFacts.tsx` | A register row's facts with a shape: initials and name in a column or as the title, requirement codes as tags, a passed date, a neutral leading icon. | registers | A hand-made span; a tint for a state. |
 | `GroupMark` | `ui/layout/GroupMark.tsx` | A list group's state as a solid glyph before its name. Not where each row leads with its own mark (Controls). | registers, Home, My work | A coloured dot. |
 | `PersonAvatar` | `ui/PersonAvatar.tsx` | Initials on the person's own tint, always beside the name. | `Person`, `PersonCell` | Alone, without the name. |
+| `personOption` | `ui/people/personOption.tsx` | A person as an option of an `Owner` filter: initials, then the name. | 7 registers | A bare name in a list of people. |
 | `Person` | `ui/Person.tsx` | Avatar + display name; relationship label, `You`, `Left the workspace` as supporting text. | 193 · 53 | Never a member ID; Astryx `Avatar` only inside `Person`. |
 | `Identifier` | `ui/Identifier.tsx` | Muted chip, hairline ring, `font-size-adjust: 0.5`, middle-truncated past 16 characters, secondary copy icon; Details tabs, receipts, export dialogs, Access facts only. | 122 · 41 | `MachineText` in rows. |
 | `DateText` | `ui/DateText.tsx` | `3 Dec 2026`, `3 Dec 2026, 12:00 GMT+3` in `<time>`: a time in the viewer's zone, named, with UTC in the tooltip; never raw ISO. | 1081 · 95 | Astryx `Timestamp` for visible text. |
