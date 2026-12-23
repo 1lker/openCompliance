@@ -1877,7 +1877,7 @@ pub(super) fn lb_https_and_redirect(
                     lb.network,
                     undecided.map_or_else(
                         || "NOT JUDGED: forwards only TCP or UDP, so HTTPS is up to what stands behind it".to_owned(),
-                        |reason| format!("UNDECIDED: {reason}"),
+                        |reason| format!("UNKNOWN: {reason}"),
                     )
                 ),
                 "GET /v2/load_balancers",

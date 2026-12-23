@@ -808,7 +808,7 @@ pub const CATALOG: &[CatalogRule] = &[
         how_to_fix: "Restrict inbound SSH (22) and RDP (3389) rules on Cloud Firewalls to corporate/VPN CIDRs, bastion Droplets, or tags, and remove 0.0.0.0/0 and ::/0.",
         versions: &[RuleVersion {
             version: FIREWALL_NO_OPEN_ADMIN_PORTS.version,
-            checks: "Reads GET /v2/firewalls (only firewall:read needed) and checks inbound TCP allow rules covering port 22, port 3389, or all ports ('0') from 0.0.0.0/0 or ::/0.",
+            checks: "Reads GET /v2/firewalls (only firewall:read needed) and checks inbound TCP allow rules covering port 22, port 3389, or all ports ('0') from 0.0.0.0/0 or ::/0, whatever the status of the firewall.",
             passes_when: "No in-scope Cloud Firewall permits inbound TCP 22, 3389, or all ports from 0.0.0.0/0 or ::/0.",
             fails_when: "At least one in-scope Cloud Firewall allows inbound TCP 22, 3389, or all ports from 0.0.0.0/0 or ::/0.",
             insufficient_when: "The token lacks firewall:read, GET /v2/firewalls failed or did not complete pagination, or the team has no active Cloud Firewall while a public Droplet runs or the Droplets cannot be read.",
