@@ -682,5 +682,40 @@
     "openFindings": "Açık bulgular",
     "closedFindings": "Kapanan bulgular",
     "late": "Süresi geçti"
+  },
+  "signalChanges": {
+    "title": "Değişenler",
+    "daily": "Her gün okunur",
+    "weekly": "Her hafta okunur",
+    "unscheduled": "Düzenli okunmuyor",
+    "nextRead": "· Sonraki okuma",
+    "fromWebsite": "· Tedarikçinin web sitesinden eklendi",
+    "markSeen": "Görüldü olarak işaretle",
+    "seenFailed": "Değişiklikler görüldü olarak işaretlenemedi. Yeniden deneyin.",
+    "showAll": "Tümünü göster ({{value}})",
+    "noneSince": "Doğrulanmış değişiklik yok. Karşılaştırmanın başlangıcı:",
+    "lastRead": "Son okuma:",
+    "someUnread": "Bazı sinyaller okunmadı.",
+    "notCompared": "Henüz her sinyalin karşılaştırılacak daha önceki bir okuması yok.",
+    "breachOn": "İhlal tarihi",
+    "expiredOn": "Bitiş tarihi",
+    "found": "Bulunma tarihi",
+    "ended": "Yeniden yerinde:",
+    "seenBy": "Gören",
+    "publicDns": "Herkese açık DNS kayıtları",
+    "named": "{{title}}: {{change}}",
+    "breachSummary": "Have I Been Pwned sitesinde yeni ihlal bildirimi",
+    "new_one": "{{value}} yeni",
+    "new_other": "{{value}} yeni",
+    "many_one": "{{value}} kamuya açık sinyal değişti",
+    "many_other": "{{value}} kamuya açık sinyal değişti",
+    "kind": {
+      "breach_listed": "Yeni ihlal bildirimi",
+      "certificate_expired": "Web sitesi sertifikasının süresi doldu",
+      "tls_lost": "Web sitesi TLS'i artık karşılanmıyor",
+      "email_lost": "SPF veya DMARC testi artık geçmiyor",
+      "security_txt_lost": "security.txt artık karşılanmıyor",
+      "security_page_gone": "Güvenlik sayfası bulunamadı"
+    }
   }
 }

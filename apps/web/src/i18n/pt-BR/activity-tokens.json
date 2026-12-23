@@ -166,6 +166,8 @@
     "ai_assistant_write_refused": "Alteração do assistente de IA recusada",
     "ai_drafting_settings_read": "Configurações de redação com IA visualizadas",
     "ai_drafting_settings_saved": "Configurações de redação com IA salvas",
+    "ai_evidence_reading_on": "Leitura de novas evidências com IA ativada",
+    "ai_evidence_reading_off": "Leitura de novas evidências com IA desativada",
     "ai_drafting_test_requested": "Teste de conexão para redação com IA solicitado",
     "ai_policy_draft_requested": "Rascunho de política solicitado",
     "api_token_change_recorded": "Registro de mudança enviado com token de API",

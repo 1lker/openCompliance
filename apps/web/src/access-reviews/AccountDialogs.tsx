@@ -15,16 +15,20 @@ import { DateText } from "../ui/DateText";
 import { Facts } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { Person } from "../ui/Person";
+import { DecidedAccounts } from "./DecidedAccounts";
 import { serviceScopeLabel } from "./serviceAccounts";
 import { systemLabel } from "./systems";
 import { DateField } from "../ui/DateField";
 import { useActionToast } from "../ui/feedback";
+import { formatCount } from "../ui/format";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import {
+  decideAccessAccounts,
   recordAccessDecision,
   recordAccessRemoval,
   recordAccessChange,
   type AccessDecision,
+  type AccessReview,
   type AccessReviewAccount,
   type AccessReviewDetail,
 } from "./transport";
@@ -38,8 +42,8 @@ type DialogProps = {
   onClose: () => void;
   onSaved: (detail: AccessReviewDetail) => void;
   onAuthFailure: (error?: ApiError) => void;
-  /** The review changed under the dialog (signed off, or the account was decided elsewhere): read it again. */
-  onStale: () => void;
+  /** The review changed under the dialog, so nothing was saved: reads it again. Undefined when it could not be read. */
+  onRefused: () => Promise<AccessReviewDetail | undefined>;
 };
 
 /** Runs one write, keeping at most one in flight and dropping its answer once the dialog closed. */
@@ -58,7 +62,7 @@ function useWrite() {
 }
 
 /** DESIGN.md pattern 11 sibling: a decision dialog with the account’s frozen access details. */
-export function DecideAccountDialog({ access, reviewId, account, label, initialDecision, onClose, onSaved, onAuthFailure, onStale }: DialogProps & {
+export function DecideAccountDialog({ access, reviewId, account, label, initialDecision, onClose, onSaved, onAuthFailure, onRefused }: DialogProps & {
   /** The decision the row's button named; the dialog opens with it chosen. */
   initialDecision?: AccessDecision;
 }) {
@@ -67,6 +71,7 @@ export function DecideAccountDialog({ access, reviewId, account, label, initialD
   const [reason, setReason] = useState(account.reason ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [isClosed, setIsClosed] = useState(false);
   const [problem, setProblem] = useState<{ decision?: string; reason?: string }>({});
   const write = useWrite();
   const toast = useActionToast();
@@ -93,15 +98,21 @@ export function DecideAccountDialog({ access, reviewId, account, label, initialD
         toast.done(decision === "keep" ? t("keptToast") : decision === "change" ? t("changeToast") : t("revokeToast"));
         onSaved(detail);
       },
-      (failure: unknown) => {
+      async (failure: unknown) => {
         if (controller.signal.aborted) return;
         const code = apiErrorCode(failure);
         if (code === "access_review_own_account") setError(t("ownDecision"));
-        else if (code === "access_review_completed" || code === "access_review_removal_recorded") onStale();
         else if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAuthFailure(failure);
         else if (failure instanceof ControlScopeError) onAuthFailure();
-        else if (failure instanceof ApiError && failure.status === 404) onStale();
-        else setError(t("decisionFailed"));
+        else if (failure instanceof ApiError && (failure.status === 404 || failure.status === 409)) {
+          const current = await onRefused();
+          if (controller.signal.aborted) return;
+          const row = current?.accounts.find(({ id }) => id === account.id);
+          const isOver = current !== undefined
+            && (current.review.status === "completed" || !row || Boolean(row.removedOn ?? row.changedOn));
+          setIsClosed(isOver);
+          setError(t(isOver ? "refusedAccount" : "refusedChanged"));
+        } else setError(t("decisionFailed"));
       },
     ).finally(() => {
       write.end(controller);
@@ -118,6 +129,7 @@ export function DecideAccountDialog({ access, reviewId, account, label, initialD
       onSubmit={submit}
       submitLabel={t("save")}
       isSubmitting={busy}
+      isSubmitDisabled={isClosed}
       error={error}
     >
       {account.provider && (
@@ -181,8 +193,111 @@ export function DecideAccountDialog({ access, reviewId, account, label, initialD
   );
 }
 
+const SEVERAL_TITLE: Readonly<Record<AccessDecision, string>> = {
+  keep: "keepSeveral", change: "changeSeveral", revoke: "removeSeveral",
+};
+const SEVERAL_SAVED: Readonly<Record<AccessDecision, string>> = {
+  keep: "keptMany", change: "changeMany", revoke: "removeMany",
+};
+
+/**
+ * One decision and one reason for the accounts selected in an open review; each account keeps them as its own. When some
+ * were decided elsewhere meanwhile, the server saves none: they leave the list, and the reason stays for the rest.
+ */
+export function DecideSeveralDialog({ access, review, accounts: selected, decision, onClose, onSaved, onAuthFailure, onRefused }: Omit<DialogProps, "reviewId" | "account" | "label"> & {
+  review: AccessReview;
+  accounts: readonly AccessReviewAccount[];
+  decision: AccessDecision;
+}) {
+  const { t } = useTranslation("access-reviews");
+  const [accounts, setAccounts] = useState(selected);
+  const [isClosed, setIsClosed] = useState(false);
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [problem, setProblem] = useState<string>();
+  const write = useWrite();
+  const toast = useActionToast();
+  const total = { count: accounts.length, formattedCount: formatCount(accounts.length) };
+
+  function submit() {
+    if (write.busy()) return;
+    const text = trimProgramText(reason);
+    const isMissing = decision !== "keep" && !isValidText(text, TEXT_MAX);
+    setProblem(isMissing ? t(decision === "change" ? "changeRequired" : "reasonRequired") : undefined);
+    if (isMissing) return;
+    const controller = write.start();
+    setBusy(true);
+    setError("");
+    const input = { accountIds: accounts.map(({ id }) => id), decision, ...(text ? { reason: text } : {}) };
+    void decideAccessAccounts(access, review.id, input, withRequestTimeout(controller.signal)).then(
+      (detail) => {
+        if (controller.signal.aborted) return;
+        toast.done(t(SEVERAL_SAVED[decision], total));
+        onSaved(detail);
+      },
+      async (failure: unknown) => {
+        if (controller.signal.aborted) return;
+        const code = apiErrorCode(failure);
+        if (code === "access_review_own_account") setError(t("ownDecision"));
+        else if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAuthFailure(failure);
+        else if (failure instanceof ControlScopeError) onAuthFailure();
+        else if (failure instanceof ApiError && (failure.status === 404 || failure.status === 409)) {
+          const current = await onRefused();
+          if (controller.signal.aborted) return;
+          // An earlier press may have saved while its answer was lost. The server saves all or none, so this decision
+          // on every account is that one.
+          const mine = new Set(current?.accounts.filter((row) => row.decidedBy?.id === access.memberId
+            && row.decision === decision && (row.reason ?? "") === text).map(({ id }) => id));
+          if (current && accounts.every(({ id }) => mine.has(id))) {
+            toast.done(t(SEVERAL_SAVED[decision], total));
+            onSaved(current);
+            return;
+          }
+          const waiting = new Set(current?.review.status === "in_review"
+            ? current.accounts.filter(({ state }) => state === "to_decide").map(({ id }) => id) : []);
+          const rest = current ? accounts.filter(({ id }) => waiting.has(id)) : accounts;
+          const gone = accounts.length - rest.length;
+          // With none left the list stays as it was, beside the text that says so.
+          setIsClosed(rest.length === 0);
+          if (rest.length > 0) setAccounts(rest);
+          setError(rest.length === 0 ? t("refusedAll")
+            : gone > 0 ? t("refusedSome", { count: gone, formattedCount: formatCount(gone) }) : t("refusedChanged"));
+        } else setError(t("decisionFailed"));
+      },
+    ).finally(() => {
+      write.end(controller);
+      if (!controller.signal.aborted) setBusy(false);
+    });
+  }
+
+  return (
+    <FormDialog
+      cancelLabel={t("cancel")}
+      title={t(SEVERAL_TITLE[decision], total)}
+      onClose={() => { if (!write.busy()) onClose(); }}
+      onSubmit={submit}
+      submitLabel={t("save")}
+      isSubmitting={busy}
+      isSubmitDisabled={isClosed}
+      error={error}
+    >
+      <TextArea
+        label={t(decision === "change" ? "changePrompt" : "reason")}
+        description={t("severalReason")}
+        isOptional={decision === "keep"}
+        value={reason}
+        onChange={setReason}
+        isDisabled={busy}
+        status={problem ? { type: "error", message: problem } : undefined}
+      />
+      <DecidedAccounts review={review} accounts={accounts} />
+    </FormDialog>
+  );
+}
+
 /** Record the date and ticket for an applied change or removal. */
-export function RecordCompletionDialog({ access, reviewId, account, label, onClose, onSaved, onAuthFailure, onStale }: DialogProps) {
+export function RecordCompletionDialog({ access, reviewId, account, label, onClose, onSaved, onAuthFailure, onRefused }: DialogProps) {
   const { t } = useTranslation("access-reviews");
   const change = account.decision === "change";
   const action = change ? t("recordChange") : t("recordRemoval");
@@ -190,6 +305,7 @@ export function RecordCompletionDialog({ access, reviewId, account, label, onClo
   const [reference, setReference] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [isClosed, setIsClosed] = useState(false);
   const [problem, setProblem] = useState<{ completedOn?: string; reference?: string }>({});
   const write = useWrite();
   const toast = useActionToast();
@@ -215,16 +331,21 @@ export function RecordCompletionDialog({ access, reviewId, account, label, onClo
         toast.done(change ? t("completedToast") : t("removedToast"));
         onSaved(detail);
       },
-      (failure: unknown) => {
+      async (failure: unknown) => {
         if (controller.signal.aborted) return;
         const code = apiErrorCode(failure);
         if (code === "access_review_own_account") setError(t("ownCompletion"));
-        else if (code === "access_review_completed" || code === "access_review_account_not_revoked"
-          || code === "access_review_removal_recorded") onStale();
         else if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAuthFailure(failure);
         else if (failure instanceof ControlScopeError) onAuthFailure();
-        else if (failure instanceof ApiError && failure.status === 404) onStale();
-        else if (failure instanceof ApiError && failure.status === 400) {
+        else if (failure instanceof ApiError && (failure.status === 404 || failure.status === 409)) {
+          const current = await onRefused();
+          if (controller.signal.aborted) return;
+          const row = current?.accounts.find(({ id }) => id === account.id);
+          const isOver = current !== undefined && (current.review.status === "completed" || !row
+            || row.decision !== account.decision || Boolean(row.removedOn ?? row.changedOn));
+          setIsClosed(isOver);
+          setError(t(isOver ? "refusedStep" : "refusedChanged"));
+        } else if (failure instanceof ApiError && failure.status === 400) {
           setProblem({ completedOn: t("dateRange") });
         } else setError(t("completionFailed"));
       },
@@ -243,6 +364,7 @@ export function RecordCompletionDialog({ access, reviewId, account, label, onClo
       onSubmit={submit}
       submitLabel={action}
       isSubmitting={busy}
+      isSubmitDisabled={isClosed}
       error={error}
     >
       {change && <TextArea label={t("requestedChange")} value={account.reason ?? ""} isDisabled />}

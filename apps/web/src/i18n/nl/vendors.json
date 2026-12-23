@@ -682,5 +682,40 @@
     "openFindings": "Open bevindingen",
     "closedFindings": "Gesloten bevindingen",
     "late": "Over de datum"
+  },
+  "signalChanges": {
+    "title": "Wat is er veranderd",
+    "daily": "Elke dag uitgelezen",
+    "weekly": "Elke week uitgelezen",
+    "unscheduled": "Niet periodiek uitgelezen",
+    "nextRead": "· Volgende uitlezing",
+    "fromWebsite": "· Overgenomen van de website van de leverancier",
+    "markSeen": "Als gezien markeren",
+    "seenFailed": "De wijzigingen konden niet als gezien worden gemarkeerd. Probeer het opnieuw.",
+    "showAll": "Alle {{value}} tonen",
+    "noneSince": "Geen bevestigde wijziging sinds",
+    "lastRead": "Laatst uitgelezen op",
+    "someUnread": "Sommige signalen zijn niet uitgelezen.",
+    "notCompared": "Nog niet elk signaal heeft een eerdere uitlezing om mee te vergelijken.",
+    "breachOn": "Datalek op",
+    "expiredOn": "Verlopen op",
+    "found": "Gevonden",
+    "ended": "Weer aanwezig sinds",
+    "seenBy": "Gezien door",
+    "publicDns": "Openbare DNS-records",
+    "named": "{{title}}: {{change}}",
+    "breachSummary": "Nieuwe melding van een datalek op Have I Been Pwned",
+    "new_one": "{{value}} nieuw",
+    "new_other": "{{value}} nieuw",
+    "many_one": "{{value}} openbaar signaal gewijzigd",
+    "many_other": "{{value}} openbare signalen gewijzigd",
+    "kind": {
+      "breach_listed": "Nieuwe melding van een datalek",
+      "certificate_expired": "Websitecertificaat verlopen",
+      "tls_lost": "TLS van de website niet meer voldaan",
+      "email_lost": "SPF- of DMARC-test niet meer geslaagd",
+      "security_txt_lost": "security.txt niet meer voldaan",
+      "security_page_gone": "Beveiligingspagina niet gevonden"
+    }
   }
 }

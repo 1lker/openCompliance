@@ -36,6 +36,7 @@ mod treatment_items;
 mod vendor_agreements;
 mod vendor_certificates;
 mod vendor_reviews;
+mod vendor_signals;
 
 mod change_records;
 mod data_subject_requests;
@@ -60,6 +61,7 @@ pub const SOURCES: &[&Source] = &[
     &vendor_reviews::SOURCE,
     &vendor_agreements::SOURCE,
     &vendor_certificates::SOURCE,
+    &vendor_signals::SOURCE,
     &check_results::FAILED,
     &check_results::INSUFFICIENT_EVIDENCE,
     &policy_approvals::SOURCE,

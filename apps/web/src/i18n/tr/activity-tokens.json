@@ -165,6 +165,8 @@
     "ai_assistant_write_refused": "Yapay zekâ asistanının değişikliği reddedildi",
     "ai_drafting_settings_read": "Yapay zekâ ile taslak oluşturma ayarları görüntülendi",
     "ai_drafting_settings_saved": "Yapay zekâ ile taslak oluşturma ayarları kaydedildi",
+    "ai_evidence_reading_on": "Yeni kanıtların yapay zekâ ile okunması açıldı",
+    "ai_evidence_reading_off": "Yeni kanıtların yapay zekâ ile okunması kapatıldı",
     "ai_drafting_test_requested": "Yapay zekâ ile taslak oluşturma için bağlantı testi istendi",
     "ai_policy_draft_requested": "Politika taslağı istendi",
     "api_token_change_recorded": "Değişiklik kaydı API anahtarıyla gönderildi",

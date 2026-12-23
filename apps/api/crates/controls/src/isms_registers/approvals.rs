@@ -317,8 +317,10 @@ fn in_register(records: &[FrozenRecord]) -> Vec<FrozenRecord> {
 }
 
 /// Whether `member`, themselves or through a service account they issued, recorded the current
-/// revision of a record the register holds, or any revision of one since the latest approval.
-/// Retiring a record that approval holds counts too. Their approval is then not independent.
+/// revision of a record the register holds, or any revision of one since the latest independent
+/// approval: a single-operator approval signs nothing off, so what its approver wrote stays theirs.
+/// Retiring a record that either that approval or the latest one holds counts too. Their approval
+/// is then not independent.
 async fn edited_by(
     db: &mut PgConnection,
     member: &Member,
@@ -332,11 +334,19 @@ async fn edited_by(
              FROM isms_register_revisions
              WHERE workspace_id = $1 AND kind = $2
              ORDER BY record_id, revision DESC
+         ), latest AS (
+             SELECT (record ->> 'id')::bigint AS record_id
+             FROM jsonb_array_elements((
+                 SELECT records FROM isms_register_approvals
+                 WHERE workspace_id = $1 AND kind = $2
+                 ORDER BY sequence DESC
+                 LIMIT 1
+             )) record
          ), approved AS (
              SELECT (record ->> 'id')::bigint AS record_id, (record ->> 'revision')::int AS revision
              FROM jsonb_array_elements((
                  SELECT records FROM isms_register_approvals
-                 WHERE workspace_id = $1 AND kind = $2
+                 WHERE workspace_id = $1 AND kind = $2 AND NOT single_operator
                  ORDER BY sequence DESC
                  LIMIT 1
              )) record
@@ -347,7 +357,8 @@ async fn edited_by(
              JOIN isms_register_revisions written
                ON written.workspace_id = $1 AND written.record_id = current.record_id
              LEFT JOIN approved ON approved.record_id = current.record_id
-             WHERE (current.status <> 'retired' OR approved.record_id IS NOT NULL)
+             WHERE (current.status <> 'retired' OR approved.record_id IS NOT NULL
+                    OR current.record_id IN (SELECT record_id FROM latest))
                AND (written.revision = current.revision
                     OR written.revision > COALESCE(approved.revision, 0))
                AND NOT {independent}
@@ -418,7 +429,7 @@ pub struct IsmsRegisterApprovalState {
     /// Records the register holds now, retired ones left out. An approval needs at least one.
     record_count: i32,
     /// You recorded the current revision of a record the register holds, or one since the latest
-    /// approval: your approval then needs `singleOperator`.
+    /// independent approval: your approval then needs `singleOperator`.
     edited_by_you: bool,
     /// SHA-256 of the register's canonical JSON as it is now. An approval sends it back as
     /// `expectedDigest`, so it approves exactly what was read.

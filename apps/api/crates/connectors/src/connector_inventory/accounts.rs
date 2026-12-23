@@ -41,8 +41,10 @@ pub trait Inventory: Send + Sync {
 
 pub type Target<'a> =
     std::pin::Pin<Box<dyn Future<Output = Result<Option<String>, sqlx::Error>> + Send + 'a>>;
-pub type Read<'a> =
-    std::pin::Pin<Box<dyn Future<Output = Option<Vec<ReviewIdentity>>> + Send + 'a>>;
+/// `None` when the provider could not be read, an error when our own database could not.
+pub type Read<'a> = std::pin::Pin<
+    Box<dyn Future<Output = Result<Option<Vec<ReviewIdentity>>, sqlx::Error>> + Send + 'a>,
+>;
 pub type Registry = fn(&axum::http::Extensions) -> Box<dyn Inventory>;
 
 pub const READERS: &[Provider] = &[

@@ -438,6 +438,7 @@
   "unrated": "Sem classificação",
   "complete": "Completo",
   "alreadyInThisEngagement": "Já está neste trabalho.",
+  "yourRoleCannotOpenChecksSoItCannotAdd": "Sua função não pode abrir verificações, por isso não pode adicioná-las.",
   "thisDocumentVersionIsAlreadySelected": "Esta versão do documento já está selecionada.",
   "thisEngagementAlreadyHoldsAnApplicabilityStatement": "Este trabalho já contém uma declaração de aplicabilidade.",
   "anEngagementCanIncludeOnlyOneApplicabilityStatement": "Cada trabalho só pode incluir uma declaração de aplicabilidade.",

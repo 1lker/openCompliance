@@ -51,6 +51,8 @@ pub enum WorkKind {
     VendorReview,
     VendorCertificate,
     VendorAgreementRenewal,
+    /// Public signals of a vendor that changed and that nobody has seen yet.
+    VendorSignalChange,
     FailedCheck,
     InsufficientEvidence,
     PolicyApproval,
@@ -121,7 +123,7 @@ pub enum WorkKind {
 }
 
 impl WorkKind {
-    const ALL: [Self; 57] = [
+    const ALL: [Self; 58] = [
         Self::ControlReview,
         Self::EvidenceRequest,
         Self::RemediationTask,
@@ -133,6 +135,7 @@ impl WorkKind {
         Self::VendorReview,
         Self::VendorCertificate,
         Self::VendorAgreementRenewal,
+        Self::VendorSignalChange,
         Self::FailedCheck,
         Self::InsufficientEvidence,
         Self::PolicyApproval,
@@ -194,6 +197,7 @@ impl WorkKind {
             Self::VendorReview => "vendor_review",
             Self::VendorCertificate => "vendor_certificate",
             Self::VendorAgreementRenewal => "vendor_agreement_renewal",
+            Self::VendorSignalChange => "vendor_signal_change",
             Self::FailedCheck => "failed_check",
             Self::InsufficientEvidence => "insufficient_evidence",
             Self::PolicyApproval => "policy_approval",
@@ -278,6 +282,8 @@ pub(crate) enum WorkAction {
     ReviewAudit,
     RecordVendorReview,
     RenewVendorAgreement,
+    /// Look at what changed in a vendor's public signals and mark it as seen.
+    ReviewVendorSignals,
     ReviewPolicy,
     AssignOwner,
     OpenConnection,
@@ -348,6 +354,7 @@ impl WorkAction {
             Self::ReviewAudit => "review_audit",
             Self::RecordVendorReview => "record_vendor_review",
             Self::RenewVendorAgreement => "renew_vendor_agreement",
+            Self::ReviewVendorSignals => "review_vendor_signals",
             Self::ReviewPolicy => "review_policy",
             Self::AssignOwner => "assign_owner",
             Self::OpenConnection => "open_connection",
@@ -543,7 +550,8 @@ fn kind_assigns_owner(kind: WorkKind, action: WorkAction) -> bool {
         | WorkKind::RiskOwner
         | WorkKind::VendorReview
         | WorkKind::VendorCertificate
-        | WorkKind::VendorAgreementRenewal => true,
+        | WorkKind::VendorAgreementRenewal
+        | WorkKind::VendorSignalChange => true,
         WorkKind::RemediationTask => !matches!(action, WorkAction::VerifyFix),
         _ => false,
     }

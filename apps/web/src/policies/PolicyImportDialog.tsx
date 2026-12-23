@@ -4,7 +4,7 @@ import { ListItem } from "@astryxdesign/core/List";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
-import { isTransientFailure } from "../data/queryClient";
+import { isOutcomeUnknown } from "../data/queryClient";
 import { BODY_LIMIT_2M } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -53,7 +53,7 @@ export function importSummary({ drafts, failed }: PolicyImportOutcome): { messag
 /** The server refuses a file it cannot read as its extension says with the same status as a wrong extension. */
 function failureOf(file: File, failure: unknown): ImportFailure {
   // Without the server's own answer the draft may have been saved.
-  if (!(failure instanceof ApiError) || isTransientFailure(failure)) return "unconfirmed";
+  if (!(failure instanceof ApiError) || isOutcomeUnknown(failure)) return "unconfirmed";
   if (failure.status === 415) {
     const name = file.name.toLowerCase();
     return EXTENSIONS.some((extension) => name.endsWith(extension)) ? "unreadable" : "type";

@@ -117,6 +117,8 @@ const labels = new Map<string, () => string>([
   ["api_token_status_read", () => translate("events.api_token_status_read")],
   ["ai_drafting_settings_read", () => translate("events.ai_drafting_settings_read")],
   ["ai_drafting_settings_saved", () => translate("events.ai_drafting_settings_saved")],
+  ["ai_evidence_reading_on", () => translate("events.ai_evidence_reading_on")],
+  ["ai_evidence_reading_off", () => translate("events.ai_evidence_reading_off")],
   ["ai_drafting_test_requested", () => translate("events.ai_drafting_test_requested")],
   ["ai_policy_draft_requested", () => translate("events.ai_policy_draft_requested")],
   ["ai_answer_requested", () => translate("events.ai_answer_requested")],

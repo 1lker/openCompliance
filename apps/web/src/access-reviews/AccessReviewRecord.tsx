@@ -28,7 +28,7 @@ import { RecordNotFound } from "../ui/states";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { ReviewStatus } from "./AccessReviewList";
 import { AddEvidenceDrawer } from "./AddEvidenceDrawer";
-import { DecideAccountDialog, RecordCompletionDialog } from "./AccountDialogs";
+import { DecideAccountDialog, DecideSeveralDialog, RecordCompletionDialog } from "./AccountDialogs";
 import { accountLabel } from "./accountText";
 import { DecideAccounts, type AccountAction } from "./DecideAccounts";
 import { FinishedReview, FinishedReviewFacts } from "./FinishedReview";
@@ -139,6 +139,12 @@ export default function AccessReviewRecord({
     void queryClient.invalidateQueries({ queryKey: accessReviewKeys.detail(access, reviewId), exact: true });
   };
 
+  /** After a refused save: the dialog stays open with what was typed and says what became of its accounts. */
+  const readAgain = async () => {
+    const { data, isSuccess } = await query.refetch();
+    return isSuccess ? data : undefined;
+  };
+
   async function exportEvidence() {
     setExporting(true);
     try {
@@ -238,7 +244,21 @@ export default function AccessReviewRecord({
                 onClose={() => setOpened(null)}
                 onSaved={(next) => saved(next, [active.account.id])}
                 onAuthFailure={onAccessChange}
-                onStale={stale}
+                onRefused={readAgain}
+              />
+            )}
+          </OverlayPresence>
+          <OverlayPresence value={opened?.kind === "several" ? opened : null}>
+            {(active) => (
+              <DecideSeveralDialog
+                access={access}
+                review={review}
+                accounts={active.accounts}
+                decision={active.decision}
+                onClose={() => setOpened(null)}
+                onSaved={(next) => saved(next, active.accounts.map(({ id }) => id))}
+                onAuthFailure={onAccessChange}
+                onRefused={readAgain}
               />
             )}
           </OverlayPresence>
@@ -252,7 +272,7 @@ export default function AccessReviewRecord({
                 onClose={() => setOpened(null)}
                 onSaved={(next) => saved(next, [active.account.id])}
                 onAuthFailure={onAccessChange}
-                onStale={stale}
+                onRefused={readAgain}
               />
             )}
           </OverlayPresence>

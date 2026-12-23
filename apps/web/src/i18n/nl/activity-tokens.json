@@ -165,6 +165,8 @@
     "ai_assistant_write_refused": "Wijziging door AI-assistent geweigerd",
     "ai_drafting_settings_read": "Instellingen voor concepten met AI bekeken",
     "ai_drafting_settings_saved": "Instellingen voor concepten met AI opgeslagen",
+    "ai_evidence_reading_on": "Lezen van nieuw bewijs met AI aangezet",
+    "ai_evidence_reading_off": "Lezen van nieuw bewijs met AI uitgezet",
     "ai_drafting_test_requested": "Verbindingstest voor concepten met AI aangevraagd",
     "ai_policy_draft_requested": "Beleidsconcept aangevraagd",
     "api_token_change_recorded": "Wijzigingsrecord verstuurd met een API-token",

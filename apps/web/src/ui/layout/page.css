@@ -2624,6 +2624,7 @@ button.oc-list-row-trigger {
 }
 
 .oc-rows > li[tabindex="-1"]:focus-visible,
+.oc-decision-row[tabindex="-1"]:focus-visible,
 .oc-register-table tbody > tr[tabindex="-1"]:focus-visible {
   outline: var(--focus-outline-width) var(--focus-outline-style) var(--focus-outline-color);
   outline-offset: calc(-1 * var(--focus-outline-width));

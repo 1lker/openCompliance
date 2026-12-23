@@ -10,14 +10,14 @@ const ENTRY_BYTES_MAX: u64 = 32 * 1024 * 1024;
 /// Most bytes all read entries together may unpack to.
 const TOTAL_BYTES_MAX: u64 = 96 * 1024 * 1024;
 
-pub(super) struct Archive {
+pub(crate) struct Archive {
     inner: zip::ZipArchive<Cursor<Vec<u8>>>,
     read: u64,
     limit: u64,
 }
 
 impl Archive {
-    pub(super) fn open(bytes: Vec<u8>) -> Option<Self> {
+    pub(crate) fn open(bytes: Vec<u8>) -> Option<Self> {
         let inner = zip::ZipArchive::new(Cursor::new(bytes)).ok()?;
         (inner.len() <= ENTRIES_MAX).then_some(Self {
             inner,
@@ -31,7 +31,7 @@ impl Archive {
     }
 
     /// Entry names in archive order, directories left out.
-    pub(super) fn names(&mut self) -> Vec<String> {
+    pub(crate) fn names(&mut self) -> Vec<String> {
         (0..self.inner.len())
             .filter_map(|index| {
                 let entry = self.inner.by_index(index).ok()?;
@@ -44,7 +44,7 @@ impl Archive {
     }
 
     /// The entry's text, or `None` when it is missing, too large or not UTF-8.
-    pub(super) fn text(&mut self, name: &str) -> Option<String> {
+    pub(crate) fn text(&mut self, name: &str) -> Option<String> {
         let entry = self.inner.by_name(name).ok()?;
         let allowed = ENTRY_BYTES_MAX.min(self.limit.saturating_sub(self.read));
         if entry.size() > allowed {

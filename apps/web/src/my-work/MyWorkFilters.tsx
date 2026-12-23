@@ -30,6 +30,7 @@ const NO_OWNER_KINDS: readonly WorkKind[] = [
   "risk_acceptance_review",
   "vendor_review",
   "vendor_certificate",
+  "vendor_signal_change",
   "vendor_agreement_renewal",
   "setup_evidence",
   "setup_policy",

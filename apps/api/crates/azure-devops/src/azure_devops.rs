@@ -2380,17 +2380,26 @@ pub async fn schedule(pool: PgPool, config: Arc<Config>) {
 }
 
 /// Read only the same user entitlements as a collection, with the stored organization's credential.
+/// `None` when Azure DevOps could not be read, an error when our own database could not.
 pub async fn review_accounts(
     config: &Config,
     pool: &PgPool,
+) -> Result<Option<Vec<open_compliance_connectors::ReviewIdentity>>, sqlx::Error> {
+    let stored = {
+        let mut db = pool.acquire().await?;
+        store::connection(&mut db, config.workspace(), false).await?
+    };
+    Ok(match stored {
+        Some(stored) => organization_accounts(config, stored).await,
+        None => None,
+    })
+}
+
+async fn organization_accounts(
+    config: &Config,
+    stored: store::StoredConnection,
 ) -> Option<Vec<open_compliance_connectors::ReviewIdentity>> {
     use open_compliance_connectors::ReviewIdentity;
-    let stored = {
-        let mut db = pool.acquire().await.ok()?;
-        store::connection(&mut db, config.workspace(), false)
-            .await
-            .ok()??
-    };
     if stored.is_disconnected() {
         return None;
     }

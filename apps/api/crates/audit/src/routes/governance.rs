@@ -184,6 +184,11 @@ pub(super) fn routes() -> ApiRoutes {
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
+            "/vendors/{id}/public-signals/changes/seen",
+            route_guard::post(Members(MANAGE_PROGRAM), vendors::signal_changes::mark_seen)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
             "/program/risks/{id}/vendor-findings",
             route_guard::get(Members(MANAGE_PROGRAM), vendors::reviews::for_risk),
         )

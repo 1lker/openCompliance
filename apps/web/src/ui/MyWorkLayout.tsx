@@ -34,6 +34,7 @@ const WORK_GLYPHS: Record<string, LucideIcon> = {
   policy_acknowledgements_overdue: FileText, policy_acknowledgement_renewal: FileText,
   finding: Bug, engagement: ClipboardList, review_follow_up: ClipboardList,
   vendor_review: Building2, vendor_certificate: Building2, vendor_agreement_renewal: Building2,
+  vendor_signal_change: Building2,
   failed_check: CircleAlert, insufficient_evidence: CircleAlert, connector_attention: Plug,
   risk_owner: Target, risk_acceptance_decision: Target, risk_acceptance_review: Target, risk_owner_acceptance: Target,
   management_review: CalendarCheck, internal_audit: ClipboardCheck, setup_step: ListChecks,

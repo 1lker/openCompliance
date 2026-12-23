@@ -205,6 +205,12 @@ export function keepAccessAccounts(access: WorkspaceAccess, reviewId: string, ac
   return post(access, `${reviewsPath}/${encodeURIComponent(reviewId)}/decisions/keep`, { accountIds }, signal);
 }
 
+/** Records one decision and one reason on every account named, or on none of them when one cannot take it. */
+export function decideAccessAccounts(access: WorkspaceAccess, reviewId: string,
+  input: Omit<components["schemas"]["DecideAccessAccounts"], "workspaceId" | "memberId">, signal: AbortSignal): Promise<AccessReviewDetail> {
+  return post(access, `${reviewsPath}/${encodeURIComponent(reviewId)}/decisions/several`, input, signal);
+}
+
 export function recordAccessRemoval(access: WorkspaceAccess, reviewId: string,
   input: Omit<RemovalBody, "workspaceId" | "memberId">, signal: AbortSignal): Promise<AccessReviewDetail> {
   return post(access, `${reviewsPath}/${encodeURIComponent(reviewId)}/removals`, input, signal);

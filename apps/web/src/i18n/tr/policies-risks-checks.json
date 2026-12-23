@@ -139,6 +139,7 @@
     "accept": "Taslağı kullan",
     "cancel": "İptal",
     "loading": "Çalışma alanındaki kayıtlardan taslak hazırlanıyor…",
+    "paused": "Bu kurulum geri yüklenmiş bir kopya olduğundan yapay zekâ sağlayıcısına hiçbir şey gönderilmez.",
     "off": "Yapay zekâyla taslak oluşturma kapatıldı veya ayarlar değişti. Metniniz korunuyor.",
     "missing": "Seçilen şablona erişilemiyor.",
     "failed": "Yapay zekâ sağlayıcısından taslak alınamadı. Metniniz korunuyor.",

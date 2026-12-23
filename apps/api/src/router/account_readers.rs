@@ -94,31 +94,31 @@ impl Configs {
         pool: &PgPool,
         workspace: &str,
         provider: Provider,
-    ) -> Option<Vec<ReviewIdentity>> {
-        self.bound_target(workspace, provider)?;
+    ) -> Result<Option<Vec<ReviewIdentity>>, sqlx::Error> {
+        macro_rules! accounts {
+            ($config:ty, $read:path) => {
+                match self.0.get::<Arc<$config>>() {
+                    Some(config) => $read(config, pool).await,
+                    None => Ok(None),
+                }
+            };
+        }
+        if self.bound_target(workspace, provider).is_none() {
+            return Ok(None);
+        }
         match provider {
-            Provider::Slack => {
-                crate::slack_connector::schedule::review_accounts(
-                    self.0.get::<Arc<crate::slack_connector::Config>>()?,
-                    pool,
-                )
-                .await
-            }
+            Provider::Slack => accounts!(
+                crate::slack_connector::Config,
+                crate::slack_connector::schedule::review_accounts
+            ),
             Provider::Gitlab => {
-                crate::gitlab::store::review_accounts(
-                    self.0.get::<Arc<crate::gitlab::Config>>()?,
-                    pool,
-                )
-                .await
+                accounts!(crate::gitlab::Config, crate::gitlab::store::review_accounts)
             }
-            Provider::AzureDevops => {
-                crate::azure_devops::review_accounts(
-                    self.0.get::<Arc<crate::azure_devops::Config>>()?,
-                    pool,
-                )
-                .await
-            }
-            _ => None,
+            Provider::AzureDevops => accounts!(
+                crate::azure_devops::Config,
+                crate::azure_devops::review_accounts
+            ),
+            _ => Ok(None),
         }
     }
 }
