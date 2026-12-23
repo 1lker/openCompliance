@@ -177,6 +177,8 @@ export default function ControlReviews({
     if (loadFailure && isScopeFailure(loadFailure) && !isAuthError(loadFailure)) onAccessError(loadFailure);
   }, [loadFailure, onAccessError]);
   const [task, setTask] = useState<"review" | "change" | "interval" | null>(null);
+  /** The control's revision when the review form was opened: the page reads the control again meanwhile. */
+  const openedRevision = useRef(control.revision);
   const [choice, setChoice] = useState<ReviewChoice | null>(null);
   const [error, setError] = useState("");
   const request = useRef<{ key: string; id: string } | null>(null);
@@ -233,9 +235,10 @@ export default function ControlReviews({
       closeFocusCleanup.current = null;
       request.current = null;
       setError("");
+      openedRevision.current = control.revision;
       setTask("review");
     }
-  }, [pendingReviewOpen, onReviewOpenHandled, schedule, effectiveCanChange]);
+  }, [pendingReviewOpen, onReviewOpenHandled, schedule, effectiveCanChange, control.revision]);
 
   useEffect(() => {
     if (pendingIntervalOpen && schedule && effectiveCanChange) {
@@ -253,6 +256,7 @@ export default function ControlReviews({
     closeFocusCleanup.current = null;
     request.current = null;
     setError("");
+    openedRevision.current = control.revision;
     setTask(next);
   }
 
@@ -280,7 +284,7 @@ export default function ControlReviews({
     try {
       const signal = withRequestTimeout();
       const saved = await record.mutateAsync({
-        review: { ...review, requestId: requestIdOf(review), expectedRevision: control.revision }, signal,
+        review: { ...review, requestId: requestIdOf(review), expectedRevision: openedRevision.current }, signal,
       });
       if (review.outcome === "not_applicable") {
         // The review saved the control's next revision, which the page shows as it does a changed review's.

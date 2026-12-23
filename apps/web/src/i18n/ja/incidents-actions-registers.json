@@ -1254,7 +1254,6 @@
   "edited": "編集済み · {{value}}",
   "registerApproved": "台帳を承認しました",
   "youMadeTheLatestEditToA": "この台帳の記録を最後に編集したのはご自身です。別の承認者に依頼するか、以下で単独の運用担当者による承認を確認してください。",
-  "theRegisterChangedSinceYouOpenedThis": "開いた後に台帳が変更されました。変更を確認して再度承認してください。",
   "addARecordBeforeApprovingTheRegister": "台帳を承認する前に記録を追加してください。",
   "couldNotApproveTheRegisterTryAgain": "台帳を承認できませんでした。もう一度お試しください。",
   "recordCount_one": "記録{{recordCount}}件",

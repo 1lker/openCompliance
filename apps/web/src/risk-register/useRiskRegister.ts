@@ -359,6 +359,7 @@ export function useRiskRegister(
   async function reloadRisk(reference: Risk, signal: AbortSignal, minimum = reference.revision + 1) {
     const latest = await readLatest(reference, minimum, signal);
     if (!signal.aborted) remember(latest);
+    return latest;
   }
 
   async function confirmReceipt(saved: Receipt, signal: AbortSignal) {

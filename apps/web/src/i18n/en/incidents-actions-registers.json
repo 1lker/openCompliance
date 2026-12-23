@@ -1254,7 +1254,6 @@
   "edited": "Edited · {{value}}",
   "registerApproved": "Register approved",
   "youMadeTheLatestEditToA": "You made the latest edit to a record of this register. Ask another approver to approve it, or confirm a single-operator approval below.",
-  "theRegisterChangedSinceYouOpenedThis": "The register changed since you opened this. Check the changes, then approve again.",
   "addARecordBeforeApprovingTheRegister": "Add a record before approving the register.",
   "couldNotApproveTheRegisterTryAgain": "Could not approve the register. Try again.",
   "recordCount_one": "{{recordCount}} record",
