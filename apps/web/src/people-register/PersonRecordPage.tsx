@@ -1,7 +1,7 @@
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { AccountStatus } from "../access-reviews/AccountStatus";
 import { memberRole, systemName } from "../access-reviews/accountText";
@@ -73,6 +73,12 @@ function accountSystem(account: PersonAccount): string {
   return account.provider ? systemName(account.provider) : account.systemName;
 }
 
+/** What the account may do, as its access review shows it: a connected system states its roles as groups. */
+function heldRole({ source, role, groups }: PersonAccount): ReactNode {
+  const held = source === "workspace_members" && role ? memberRole(role) : role ?? groups?.join(", ");
+  return held ? <bdi>{held}</bdi> : null;
+}
+
 /** The accounts the newest access review of each system lists, and why an account may be missing from them. */
 function Accounts({ record }: { record: PersonRecord }) {
   const { t } = useTranslation("people");
@@ -91,9 +97,7 @@ function Accounts({ record }: { record: PersonRecord }) {
               meta={<InlineFacts items={[
                 // A workspace member's account is their member ID, which no screen shows.
                 account.source !== "workspace_members" && <bdi>{account.account}</bdi>,
-                account.role
-                  ? <bdi>{account.source === "workspace_members" ? memberRole(account.role) : account.role}</bdi>
-                  : t("personRecord.roleUnknown"),
+                heldRole(account) ?? t("personRecord.roleUnknown"),
                 <>{t("personRecord.reviewedAsOf")} <DateText value={account.asOf} /></>,
               ]} />}
               status={<AccountStatus account={account} />}

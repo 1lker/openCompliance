@@ -221,7 +221,9 @@ function isPersonTask(value: unknown): value is PersonTask {
 function isPersonAccount(value: unknown): value is PersonAccount {
   return isRecord(value) && isId(value.reviewId) && isOneOf(ACCOUNT_SOURCES, value.source) && isNonBlankString(value.systemName)
     && isNullable(value.provider, isNonBlankString) && isNonBlankString(value.account)
-    && isNullable(value.role, isNonBlankString) && isOneOf(ACCOUNT_STATES, value.state)
+    && isNullable(value.role, isNonBlankString)
+    && (value.groups === null || (Array.isArray(value.groups) && value.groups.every(isNonBlankString)))
+    && isOneOf(ACCOUNT_STATES, value.state)
     && isNullable(value.removedOn, isControlDate) && isNullable(value.changedOn, isControlDate) && isTimestamp(value.asOf);
 }
 

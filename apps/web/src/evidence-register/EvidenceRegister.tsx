@@ -104,6 +104,7 @@ import {
 } from "./transport";
 import { EmptyState, Pager } from "../ui/states";
 import { ActionLink } from "../ui/layout/ActionLink";
+import { closeAfterRefusal } from "../ui/overlay/formAuthGuard";
 
 const SKIP_REASONS = {
   get not_open() { return evidenceText("evidence.itNoLongerWaitsForEvidence"); },
@@ -861,9 +862,9 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
             onCancel={() => { if (!rowSubmitInflight.current) setSubmittingRequest(null); }}
             onConfirm={(choice) => saveRowSubmission(active, choice)}
             onScopeError={(failure) => {
-              setSubmittingRequest(null);
               if (failure instanceof ApiError) onAccessChange(failure);
               else onAccessChange();
+              closeAfterRefusal(failure, () => setSubmittingRequest(null));
             }}
           />
         )}

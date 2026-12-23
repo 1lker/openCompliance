@@ -17,6 +17,7 @@ import { attachWindowSample, type SampleCheck, type WindowSample } from "./githu
 import { selectionMatches } from "./helpers";
 import type { AuditEngagementDetail } from "./types";
 import { testTitle } from "../i18n/testTitles";
+import { closeAfterRefusal } from "../ui/overlay/formAuthGuard";
 
 export default function EngagementGitHubWindow({
   access, detail, githubConnected, headingLevel = 2, onSelectSample, onAuthFailure, onRefresh,
@@ -52,12 +53,14 @@ export default function EngagementGitHubWindow({
   }, [saved]);
 
   const rejectScope = useCallback((failure?: ApiError) => {
-    request.current?.abort();
-    request.current = null;
-    setBusy(false);
-    setOpen(false);
-    setSaved(undefined);
     onAuthFailure(failure);
+    closeAfterRefusal(failure, () => {
+      request.current?.abort();
+      request.current = null;
+      setBusy(false);
+      setOpen(false);
+      setSaved(undefined);
+    });
   }, [onAuthFailure]);
 
   async function attach(sample: WindowSample) {

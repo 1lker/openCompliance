@@ -59,8 +59,12 @@ pub struct PersonAccount {
     provider: Option<String>,
     /// The login in that system; for workspace members the member's ID.
     account: String,
+    /// The role a pasted list or the workspace gives the account.
     #[schema(required = true)]
     role: Option<String>,
+    /// The roles a connected system gives the account; null when it stated none.
+    #[schema(required = true)]
+    groups: Option<Vec<String>>,
     state: AccessReviewAccountState,
     /// The day the access was removed in the system.
     #[schema(required = true)]
@@ -161,7 +165,7 @@ async fn accounts(
     shared_email: bool,
 ) -> Result<Vec<PersonAccount>, AppError> {
     sqlx::query_as::<_, PersonAccount>(sqlx::AssertSqlSafe(format!(
-        "SELECT review.id::text AS review_id, review.source, review.system_name, account.provider, account.account, account.role,
+        "SELECT review.id::text AS review_id, review.source, review.system_name, account.provider, account.account, account.role, account.groups,
                 CASE WHEN account.decision IS NULL THEN 'to_decide'
                      WHEN account.decision = 'keep' THEN 'kept'
                      WHEN account.decision = 'change' THEN 'changed'

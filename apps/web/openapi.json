@@ -49094,7 +49094,7 @@
             }
           },
           "409": {
-            "description": "The newest version is completed (assessment_version_completed), or the threat is not rated applicable (threat_not_applicable)",
+            "description": "The newest version is completed (assessment_version_completed), the threat is not rated applicable (threat_not_applicable), or it already has another linked risk (threat_already_linked)",
             "content": {
               "application/json": {
                 "schema": {
@@ -80330,7 +80330,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The version pinned at approval, verified against its digest; the download is recorded. A PDF carries a line naming the requester, the day and the Trust Center on every page, appended after the stored file. A HEAD request answers as a GET would and is not recorded",
+            "description": "The version pinned at approval, verified against its digest; the download is recorded. A PDF carries a line naming the requester, the day and the Trust Center on every page, appended after the stored file, unless it is encrypted and an operator accepted that it goes out as stored. A HEAD request answers as a GET would and is not recorded",
             "content": {
               "application/octet-stream": {
                 "schema": {
@@ -90711,7 +90711,7 @@
             }
           },
           "422": {
-            "description": "A PDF shared on request cannot carry the line each download stamps with its requester: it is encrypted (pdf_encrypted), cannot be read (pdf_unreadable), or it or its stamped copy is past the evidence store's object limit (pdf_too_large)",
+            "description": "A PDF shared on request cannot carry the line each download stamps with its requester: it is encrypted (pdf_encrypted, unless allowUnstamped accepts that), cannot be read (pdf_unreadable), or it or its stamped copy is past the evidence store's object limit (pdf_too_large)",
             "content": {
               "application/json": {
                 "schema": {
@@ -90833,7 +90833,7 @@
             }
           },
           "422": {
-            "description": "A PDF shared on request cannot carry the line each download stamps with its requester: it is encrypted (pdf_encrypted), cannot be read (pdf_unreadable), or it or its stamped copy is past the evidence store's object limit (pdf_too_large)",
+            "description": "A PDF shared on request cannot carry the line each download stamps with its requester: it is encrypted (pdf_encrypted, unless allowUnstamped accepts that), cannot be read (pdf_unreadable), or it or its stamped copy is past the evidence store's object limit (pdf_too_large)",
             "content": {
               "application/json": {
                 "schema": {
@@ -106274,6 +106274,7 @@
           "title",
           "documentVersion",
           "published",
+          "unstamped",
           "downloadCount",
           "lastDownloadedAt"
         ],
@@ -106307,6 +106308,10 @@
           },
           "title": {
             "type": "string"
+          },
+          "unstamped": {
+            "type": "boolean",
+            "description": "Whether the grant's downloads do not name the requester, because the PDF is encrypted and is\nsent as stored; before a decision, whether they would not."
           }
         }
       },
@@ -108365,6 +108370,13 @@
             ],
             "description": "What visitors read about the frameworks a withdrawn Trust Center document proved: still compliant (`keep`),\n`in_progress`, or the name only (`unset`). Absent when it proved none."
           },
+          "trustCenterUnstamped": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "True when the member accepted that an encrypted PDF shared on request is downloaded as uploaded, without the\nline that names its requester. Absent otherwise."
+          },
           "typedName": {
             "type": [
               "string",
@@ -109684,9 +109696,17 @@
             "description": "The empty paragraph below a question written as text in a Word document, or a new one.",
             "required": [
               "question",
+              "heading",
               "kind"
             ],
             "properties": {
+              "heading": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The heading the question stands under. Places stored before it was read have none."
+              },
               "kind": {
                 "type": "string",
                 "enum": [
@@ -143571,6 +143591,7 @@
           "tenant_and_client_required",
           "test_not_failing",
           "text_required",
+          "threat_already_linked",
           "threat_not_applicable",
           "ticket_already_open",
           "ticket_may_exist",
@@ -145978,7 +145999,7 @@
           "pollIntervalSeconds": {
             "type": "integer",
             "format": "int64",
-            "description": "Shared scheduler polling interval in seconds (`30`).",
+            "description": "Pause between two scheduled retention passes in seconds (`600`).",
             "minimum": 0
           },
           "protectedCheckFields": {
@@ -181562,6 +181583,7 @@
           "provider",
           "account",
           "role",
+          "groups",
           "state",
           "removedOn",
           "changedOn",
@@ -181585,6 +181607,16 @@
             "format": "date",
             "description": "The day a requested change was made in the system."
           },
+          "groups": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The roles a connected system gives the account; null when it stated none."
+          },
           "provider": {
             "type": [
               "string",
@@ -181607,7 +181639,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "The role a pasted list or the workspace gives the account."
           },
           "source": {
             "$ref": "#/components/schemas/AccessReviewSource"
@@ -190378,6 +190411,10 @@
           "access": {
             "$ref": "#/components/schemas/TrustCenterDocumentAccess",
             "description": "Who may download it; defaults to anyone."
+          },
+          "allowUnstamped": {
+            "type": "boolean",
+            "description": "Accepts that a PDF shared on request is downloaded as stored, without the line that names\nits requester, when it is encrypted and cannot carry one. Any other PDF is still stamped."
           },
           "confirmNonPublicDisclosure": {
             "type": "boolean",
@@ -219270,6 +219307,7 @@
           "access",
           "validUntil",
           "expired",
+          "unstamped",
           "downloadCount",
           "status",
           "publishedAt",
@@ -219335,6 +219373,10 @@
           },
           "status": {
             "$ref": "#/components/schemas/TrustCenterDocumentStatus"
+          },
+          "unstamped": {
+            "type": "boolean",
+            "description": "Whether it is shared on request as stored: it is an encrypted PDF, so its downloads do not\nname their requester, and an operator accepted that."
           },
           "updatedAt": {
             "type": [
@@ -221348,6 +221390,10 @@
                 "type": "null"
               }
             ]
+          },
+          "allowUnstamped": {
+            "type": "boolean",
+            "description": "Accepts that a PDF this update shares on request is downloaded as stored, without the line\nthat names its requester, when it is encrypted and cannot carry one."
           },
           "confirmNonPublicDisclosure": {
             "type": "boolean",
@@ -227467,7 +227513,7 @@
     "maxRecordIdLen": 256,
     "minRetentionDays": 1,
     "pageSize": 30,
-    "pollIntervalSeconds": 30,
+    "pollIntervalSeconds": 600,
     "protectedCheckFields": [
       "id",
       "status",

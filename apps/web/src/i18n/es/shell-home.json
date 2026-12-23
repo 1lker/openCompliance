@@ -9,7 +9,9 @@
   "refusedSave": {
     "expired": "Su sesión ha finalizado",
     "denied": "No tiene permiso para guardar esto",
-    "signIn": "Copie lo que necesite o inicie sesión en otra pestaña y vuelva a guardar.",
+    "kept": "Lo que escribió sigue aquí. Inicie sesión de nuevo como la misma persona en la pestaña nueva y vuelva a esta.",
+    "signIn": "Iniciar sesión",
+    "discardBody": "Su sesión ha finalizado y se perderá lo que escribió.",
     "checkRole": "Copie lo que necesite antes de cerrar o pida a un administrador que revise su rol.",
     "back": "Volver no está disponible mientras se rechace este guardado. {{submit}} lo intenta de nuevo y {{cancel}} cierra el panel.",
     "saving": "Guardando"

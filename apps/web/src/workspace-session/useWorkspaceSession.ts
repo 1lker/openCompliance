@@ -33,6 +33,7 @@ import {
   selectWorkspaceChecks,
 } from "./selectors";
 import type { PendingSessionDenial, ViewRefusal, WorkspaceState, WorkspaceView } from "./types";
+import { rememberSignedOut } from "./sessionHint";
 import { useDataViewLifecycle } from "./useDataViewLifecycle";
 import { useReviewScopeState } from "./useReviewScopeState";
 import { useSignInLanding } from "./useSignInLanding";
@@ -368,6 +369,7 @@ export function useWorkspaceSession() {
   const endSession = useCallback(() => discardScope({ kind: "sign_in" }), [discardScope]);
   const handleSignOut = useCallback(() => {
     clearRecentRecords();
+    rememberSignedOut();
     recordSignOutRef.current(accessRef.current, roleRestrictedRef.current);
     discardScope({ kind: "sign_in" });
   }, [discardScope]);
@@ -483,7 +485,7 @@ export function useWorkspaceSession() {
             } else {
               pendingAction = applyExpiry;
               deferred.signInSince = authClock.current;
-              updateDeferredFormAuthFailure(401, deferred);
+              if (!updateDeferredFormAuthFailure(401, deferred)) applyExpiry();
             }
           }
         });

@@ -757,6 +757,7 @@ define_error_codes! {
     TenantAndClientRequired => "tenant_and_client_required",
     TestNotFailing => "test_not_failing",
     TextRequired => "text_required",
+    ThreatAlreadyLinked => "threat_already_linked",
     ThreatNotApplicable => "threat_not_applicable",
     TicketAlreadyOpen => "ticket_already_open",
     TicketMayExist => "ticket_may_exist",

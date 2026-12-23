@@ -485,7 +485,7 @@ pub async fn rate_threat(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Role not allowed", body = ApiError),
         (status = 404, description = "Assessment, threat or risk unavailable", body = ApiError),
-        (status = 409, description = "The newest version is completed (assessment_version_completed), or the threat is not rated applicable (threat_not_applicable)", body = ApiError),
+        (status = 409, description = "The newest version is completed (assessment_version_completed), the threat is not rated applicable (threat_not_applicable), or it already has another linked risk (threat_already_linked)", body = ApiError),
         (status = 500, description = "Link could not be stored", body = ApiError)
     )
 )]
