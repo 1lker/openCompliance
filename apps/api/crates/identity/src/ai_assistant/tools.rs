@@ -33,7 +33,7 @@ pub(crate) enum Place {
     Select(&'static str, &'static str),
     /// Keep the rows of the authorised page whose field has this value. Never forwarded to the
     /// route.
-    Filter(&'static str, &'static str),
+    Filter(&'static str),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -477,7 +477,7 @@ fn summaries(rows: &Value, keys: &[&str]) -> Value {
 fn test_rows(tool: &Tool, arguments: Option<&Value>, catalogue: &Value) -> Value {
     let asked = |row: &Value| {
         tool.arguments.iter().all(|argument| match argument.place {
-            Place::Filter(_, field) => arguments
+            Place::Filter(field) => arguments
                 .and_then(|given| given[argument.name].as_str())
                 .is_none_or(|value| {
                     row[field]
@@ -818,7 +818,7 @@ pub(crate) const TOOLS: &[Tool] = &[
             name: "connector",
             description: "Only this connector's tests, by the provider value of a row, such as github.",
             kind: Kind::Text,
-            place: Place::Filter("entries", "provider"),
+            place: Place::Filter("provider"),
         }],
     },
     Tool {
@@ -2395,10 +2395,10 @@ pub(crate) fn address(tool: &Tool, arguments: Option<&Value>) -> Result<String, 
             (Place::Query(name) | Place::RequiredQuery(name), Some(given)) => {
                 query.push(format!("{name}={}", encode(&value(argument, given)?)));
             }
-            (Place::Select(..) | Place::Filter(..), Some(given)) => {
+            (Place::Select(..) | Place::Filter(_), Some(given)) => {
                 value(argument, given)?;
             }
-            (Place::Query(_) | Place::Filter(..), None) => {}
+            (Place::Query(_) | Place::Filter(_), None) => {}
         }
     }
     if query.is_empty() {
