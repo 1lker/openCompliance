@@ -290,7 +290,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   "Compliant" behind. Documents published before have no such day and stay as they are. API clients set it as
   `validUntil`. Activity also records what a member chose for the public page when they withdrew such a proof.
 - **Edit framework status** no longer saves "Compliant" for a framework whose document is taken off after its last valid
-  day. Choose a valid document or another status.
+  day. Choose a valid document or another status. The list of documents says which ones have passed that day. The rule
+  covers a framework stored in parts, such as SOC 2: a part that names a document without a status now shares
+  "Compliant" with the others, so the public page no longer reads "Compliant" once that document ends. A save
+  leaves each part with its own document unless you choose another one for the framework. When you withdraw a
+  document, your answer also covers the parts that were "Compliant" without a document. Upgrade applies migration
+  `0615_trust_center_shared_status`.
 - On a restored or drill copy whose collection is paused, **Add domain**, **Read again** and **Check website** on a
   vendor are refused, so the copy contacts no vendor. Reviews are still recorded, with the signals read before.
 - A connector's page counts a result only where the Tests screen counts it, so its totals can be lower after the update.

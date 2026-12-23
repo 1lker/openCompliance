@@ -147746,7 +147746,7 @@
       },
       "FrameworkSetting": {
         "type": "object",
-        "description": "One framework entry of a settings update.",
+        "description": "One framework entry of a settings update. A part of SOC 2 that names a document without a status is stored as\n`compliant` while another part is.",
         "required": [
           "packId"
         ],
