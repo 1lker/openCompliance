@@ -20,7 +20,7 @@ use utoipa::ToSchema;
 
 use super::{
     PINNED_REQUEST_JOINS, REQUEST_UNANSWERED, assignee_eligibility, bind_actor, by_id,
-    pinned_request_fields, request_period_covered, roles,
+    pinned_request_fields, request_period_covered, roles, tell_assignee,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -1155,6 +1155,15 @@ pub async fn reassign(
             ControlActivity::EvidenceRequestReassigned,
         )
         .await?;
+        tell_assignee(
+            &mut tx,
+            &member.workspace_id,
+            Some(&member.member_id),
+            control_id,
+            request_id,
+        )
+        .await
+        .map_err(errors::database_unavailable)?;
         result.updated.push(key(control_id, request_id));
     }
     rest(&mut result, &keys, remaining);

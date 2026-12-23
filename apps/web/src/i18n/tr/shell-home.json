@@ -22,7 +22,8 @@
     "savedValue": "Kayıtlı değer",
     "yourValue": "Sizinki",
     "inField": "Aşağıdaki alandaki seçiminiz",
-    "lastChangedBy": "Son değiştiren"
+    "lastChangedBy": "Son değiştiren",
+    "decideAgain": "Siz açtıktan sonra bu kayıt değişti. Hiçbir şey kaydedilmedi. Yeni sürümü okumak için bunu kapatın, sonra yeniden karar verin."
   },
   "nav": {
     "operator": "Operatör",
@@ -569,6 +570,7 @@
     "noContactEmail": "İletişim e-postası yok",
     "memberDeactivated": "Üye devre dışı",
     "channelNotSetUp": "Kanal kurulmamış",
+    "memberCanNoLongerOpenIt": "Üye artık bu kaydı açamıyor",
     "raisedBeforeThisChannelWasSet": "Kanal kurulmadan önce oluşturuldu",
     "addressNotAllowed": "Adrese izin verilmiyor",
     "turnedOffByTheMember": "Üye tarafından kapatıldı",
@@ -826,6 +828,8 @@
     "providerFailed_one": "{{provider}} için {{value}} doğrulama başarısız oldu",
     "providerFailed_other": "{{provider}} için {{value}} doğrulama başarısız oldu",
     "digest": "Çalışma alanınızda son tarihi yaklaşan veya geçen {{value}} iş var.",
+    "assigned": "Size {{value}} öğe atandı",
+    "approvals": "{{value}} öğe için onayınız istendi",
     "updates_one": "Çalışma alanınızda son tarihi yaklaşan veya geçen {{value}} iş ve {{updates}} güncelleme var.",
     "updates_other": "Çalışma alanınızda son tarihi yaklaşan veya geçen {{value}} iş ve {{updates}} güncelleme var."
   },

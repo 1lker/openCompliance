@@ -22,7 +22,8 @@
     "savedValue": "Nu opgeslagen",
     "yourValue": "Uw waarde",
     "inField": "Uw keuze in het veld hieronder",
-    "lastChangedBy": "Laatst gewijzigd door"
+    "lastChangedBy": "Laatst gewijzigd door",
+    "decideAgain": "Dit is gewijzigd nadat u het opende. Er is niets vastgelegd. Sluit dit venster om de nieuwere versie te lezen en beslis daarna opnieuw."
   },
   "nav": {
     "operator": "Operator",
@@ -566,6 +567,7 @@
     "noContactEmail": "Geen contactadres",
     "memberDeactivated": "Lid gedeactiveerd",
     "channelNotSetUp": "Kanaal niet ingesteld",
+    "memberCanNoLongerOpenIt": "Het lid kan het niet meer openen",
     "raisedBeforeThisChannelWasSet": "Ontstaan vóór het instellen van dit kanaal",
     "addressNotAllowed": "Adres niet toegestaan",
     "turnedOffByTheMember": "Uitgeschakeld door het lid",
@@ -826,6 +828,8 @@
     "providerFailed_one": "{{value}} controles mislukt in {{provider}}",
     "providerFailed_other": "{{value}} controles mislukt in {{provider}}",
     "digest": "{{value}} items met een naderende of verstreken deadline in je werkruimte.",
+    "assigned": "Er zijn {{value}} items aan u toegewezen",
+    "approvals": "Je goedkeuring is gevraagd voor {{value}} items",
     "updates_one": "{{value}} items met een naderende of verstreken deadline en {{updates}} update in je werkruimte.",
     "updates_other": "{{value}} items met een naderende of verstreken deadline en {{updates}} updates in je werkruimte."
   },

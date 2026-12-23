@@ -1287,7 +1287,32 @@
     "options": "Options",
     "currentPolicy": "Politique actuelle",
     "fixByDays": "Délai de correction en jours",
-    "scans": "Analyses"
+    "scans": "Analyses",
+    "opening": {
+      "open": "Cette vulnérabilité est ouverte.",
+      "inProgress": "Cette vulnérabilité est en cours de traitement.",
+      "openLate": "Cette vulnérabilité est encore ouverte après son échéance.",
+      "due": "L’échéance est le {{date}}.",
+      "wasDue": "L’échéance était le {{date}}.",
+      "acceptanceWaits": "Une proposition d’acceptation du risque attend une décision.",
+      "falsePositiveWaits": "Un signalement de faux positif attend une confirmation.",
+      "fixedOnTime": "Cette vulnérabilité a été corrigée dans les délais.",
+      "fixedLate": "Cette vulnérabilité a été corrigée après son échéance.",
+      "fixed": "Cette vulnérabilité a été corrigée.",
+      "earlierLate": "Une correction précédente est arrivée après l’échéance.",
+      "acceptedUntil": "Le risque de cette vulnérabilité est accepté jusqu’au {{date}}.",
+      "accepted": "Le risque de cette vulnérabilité est accepté.",
+      "notFixed": "Elle n’est pas corrigée.",
+      "falsePositive": "Cette vulnérabilité a été confirmée comme faux positif.",
+      "steps": "Étapes de cette vulnérabilité",
+      "stepNotFixed": "Pas encore corrigée",
+      "stepAccepted": "Risque accepté",
+      "stepAcceptanceEnds": "Fin de l’acceptation",
+      "byScan": "Cette vulnérabilité a été clôturée, car une analyse complète ne la signalait plus.",
+      "closedOnTime": "Elle a été clôturée dans les délais.",
+      "closedLate": "Elle a été clôturée après son échéance.",
+      "stepFixDue": "Correction attendue"
+    }
   },
   "changes": {
     "hoursRule": "Entrez un nombre d’heures entier positif (1 ou plus).",
