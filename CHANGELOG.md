@@ -7,6 +7,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- The app opens faster. The server no longer holds back small answers on a connection that is already in use, about
+  40 ms for each one. The code most screens share is one file that arrives after the first page's own code, a screen
+  loads ahead when you point at its link, and the sidebar's screens load while the browser is idle (not when the
+  browser saves data or the connection is slow).
 - When a member account of an AWS Organization lists no IAM Identity Center instance in any Region, the three Identity
   Center tests can now read "Not applicable" for it instead of insufficient evidence. That needs another connected
   account of the same organization that read the organization's instance in full in the same run. It follows AWS's

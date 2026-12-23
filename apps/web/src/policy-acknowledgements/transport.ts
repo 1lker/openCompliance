@@ -8,7 +8,6 @@ import { isClosedRole } from "../members/transport";
 import { isPersonOf, peopleOf, personOf, type OptionalPeople } from "../people/personRecord";
 import {
   decodeRosterCounts,
-  isPolicyRecipientState,
   normalizePolicyDraft,
   parseContentDispositionFilename,
   type DownloadedExport,
@@ -17,6 +16,7 @@ import {
   type PolicyRosterCounts,
   type PolicyRosterSourceKind,
 } from "../policies/transport";
+import { isPolicyRecipientState } from "../policies/recipientState";
 import { isProgramRecordId, listProgramRecords } from "../program-scope/transport";
 import { ALLOW_MISSING_CHARACTERS } from "../pdf-characters/missingCharacters";
 import { sameMemberScope } from "../shared/access";

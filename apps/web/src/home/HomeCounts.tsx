@@ -14,6 +14,7 @@ import { packKey, type FrameworkReadiness, type PackSummary } from "../framework
 import { isScopeFailure } from "../framework-packs/useFrameworkPacks";
 import { workspaceHref } from "../routes/paths";
 import { sameMemberScope, sessionScopeKey } from "../shared/access";
+import { STALE_TIME } from "../shared/queryTiming";
 import { withRequestTimeout } from "../shared/timeouts";
 import { RelativeTime } from "../ui/DateText";
 import { SegmentedBar } from "../ui/SegmentedBar";
@@ -172,6 +173,7 @@ export function useNextAudit(access: WorkspaceAccess, milestone: NextAuditMilest
   const summary = useQuery({
     queryKey: [...auditEngagementKeys.all(access), "home", milestone.engagementId, title],
     enabled: canOpen,
+    staleTime: STALE_TIME.sameScreen,
     refetchOnWindowFocus: false,
     queryFn: async ({ signal }) => {
       let after: string | undefined;

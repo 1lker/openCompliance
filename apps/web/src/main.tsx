@@ -5,6 +5,7 @@ import { I18nextProvider } from "react-i18next";
 import { i18n, loadFirstLanguage, visitorLanguage } from "./i18n";
 import { observeReadOnlyRefusals } from "./example-roles/readOnlyRefusals";
 import { isPublicTrustCenterPath } from "./routes/paths";
+import { isLoadingAhead } from "./shared/loadingAhead";
 import { getUnsavedChanges } from "./shared/unsavedChanges";
 import { showStartFailure } from "./startFailure";
 import { trustCenterSiteSlug } from "./trust-center/public/embedded";
@@ -34,6 +35,8 @@ if (window.parent !== window && new URLSearchParams(window.location.search).get(
 // not updated).
 const RELOADED_AT = "open-compliance.reloaded-for-new-version";
 window.addEventListener("vite:preloadError", () => {
+  // A screen fetched before anyone opened it: opening it asks again, and a failure then is handled below.
+  if (isLoadingAhead()) return;
   const last = Number(sessionStorage.getItem(RELOADED_AT) ?? 0);
   if (Date.now() - last < 60_000 || getUnsavedChanges().dirty) return;
   // Only an update takes this running version's own entry file away. A load the browser
@@ -59,23 +62,26 @@ async function loadVisitorPage() {
 }
 
 /**
- * Fetches the workspace's code without running it, while its words are still on their way. The build lists the files in
+ * Fetches code without running it, and is done when every file has arrived or failed. The build lists the files in
  * `index.html` (`workspaceFiles` in `vite.config.ts`); one that cannot be fetched here is asked for again by the import.
  */
-function fetchWorkspaceFiles() {
-  const files = document.querySelector<HTMLMetaElement>('meta[name="workspace-files"]')?.content.split(" ") ?? [];
-  for (const file of files) {
+async function fetchFiles(list: "workspace-files" | "screen-files") {
+  const files = document.querySelector<HTMLMetaElement>(`meta[name="${list}"]`)?.content.split(" ") ?? [];
+  await Promise.all(files.map((file) => new Promise((settled) => {
     const link = document.createElement("link");
     link.rel = "modulepreload";
     link.href = `/${file}`;
+    link.onload = settled;
+    link.onerror = settled;
     document.head.append(link);
-  }
+  })));
 }
 
 /** The workspace's words come first: some of its modules read messages as they load (`connectors/providerDisplay.ts`). */
 async function loadWorkspace() {
   const words = loadFirstLanguage("all");
-  fetchWorkspaceFiles();
+  // What the screens share waits for the first paint's own files, so a slow connection does not split between them.
+  void Promise.all([fetchFiles("workspace-files"), words]).then(() => fetchFiles("screen-files"), () => undefined);
   await words;
   return (await import("./App")).default;
 }
