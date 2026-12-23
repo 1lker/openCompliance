@@ -58227,6 +58227,15 @@ export interface operations {
             };
         };
         responses: {
+            /** @description The same request sent again right after the first: the first is returned and nothing is recorded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditRequestDetail"];
+                };
+            };
             /** @description Request recorded */
             201: {
                 headers: {
