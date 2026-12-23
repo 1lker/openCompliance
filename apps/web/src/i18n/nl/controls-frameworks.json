@@ -1683,6 +1683,7 @@
   "testSettingNotSet": "testinstelling niet ingesteld",
   "overlappingTestSettings": "overlappende testinstellingen",
   "noPeopleRoster": "geen personeelslijst uit een HR-systeem",
+  "notStated": "de bron gaf niet genoeg informatie om te beslissen",
   "selfReported": "Zelf gemeld",
   "subject": "Onderwerp",
   "selfReportedThroughTheAPIToken": "Zelf gemeld via het API-token",

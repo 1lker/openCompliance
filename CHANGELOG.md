@@ -10,6 +10,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Two people editing the same policy draft no longer overwrite each other without notice: the second save is
   refused, says that the policy changed and keeps the typed text. An entry of the Statement of Applicability closes
   after it is saved, and the name and description of a program scope entry can be changed again.
+- A test that could not be decided because the source answered without the needed detail now says "The source didn't
+  state enough to decide" instead of "The source was unavailable", and its guidance no longer sends you to look for a
+  connection fault. It applies to Okta, JumpCloud, Cloudflare and Datadog; earlier results keep their recorded
+  reason. Upgrade applies migration `0589_not_stated_coverage_reason`.
 - Changing the server address of a connector asks for its token or key again: the saved one is kept only for the
   address it was entered for.
 - A file attached to an answer in an open audit is no longer deleted when its retention period ends.

@@ -109,12 +109,15 @@ export function ResultPeek({ access, result, entry, check, lastComplete, setting
     ? settingsHref ?? testRecordHref(ruleId, "settings") : undefined;
   const fix = gap && (fixSettings || (missingPermission && setup));
   const roster = gap && reasons.includes("no_people_roster") ? rosterAction(access) : undefined;
-  const limited = reasons.some((reason) =>
+  const sourceGaps = reasons.filter((reason) =>
     reason !== "setting_not_set" && reason !== "overlapping_settings" && reason !== "no_people_roster");
+  const limited = sourceGaps.length > 0;
+  // The connection works when the source only stated too little, so its link promises no fix there.
+  const setupLabel = sourceGaps.every((reason) => reason === "not_stated") ? "tests.openConnector" : "tests.peekFix";
   const limitation = limited && display ? (
     <>
       {missingPermission ? t("tests.peekPermission", { provider: display.label }) : completeSentence(reasonText(reasons), i18n.language)}
-      {setup && !fix && <>{" "}<TextLink href={setup}>{t("tests.peekFix")}</TextLink></>}
+      {setup && !fix && <>{" "}<TextLink href={setup}>{t(setupLabel)}</TextLink></>}
     </>
   ) : undefined;
   const finding = run?.finding;

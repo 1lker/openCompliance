@@ -3055,7 +3055,7 @@ fn coverage_reason_priority(reason: CoverageReason) -> u8 {
         CoverageReason::MissingPermission => 0,
         CoverageReason::RateLimit => 1,
         CoverageReason::PaginationGap => 2,
-        CoverageReason::SourceUnavailable => 3,
+        CoverageReason::SourceUnavailable | CoverageReason::NotStated => 3,
         CoverageReason::UnconfirmedRoster | CoverageReason::NoPeopleRoster => 4,
         CoverageReason::SettingNotSet | CoverageReason::OverlappingSettings => 5,
         CoverageReason::OutOfLicence => 6,

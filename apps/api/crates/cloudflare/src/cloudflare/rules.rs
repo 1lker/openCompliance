@@ -1578,7 +1578,7 @@ fn check_account_2fa_enforced(inputs: &Inputs) -> CheckResult {
             "settings.enforce_twofactor is false.",
         ),
         None => (
-            Coverage::interrupted(true, CoverageReason::SourceUnavailable),
+            Coverage::interrupted(true, CoverageReason::NotStated),
             ContractOutcome::InsufficientEvidence,
             "settings.enforce_twofactor was omitted or null.",
         ),
@@ -2510,7 +2510,7 @@ fn check_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult {
     let members = latest_by_id(&inputs.members, |member| member.id.as_str());
     if members.is_empty() {
         return not_judged(
-            Coverage::interrupted(false, CoverageReason::SourceUnavailable),
+            Coverage::interrupted(false, CoverageReason::NotStated),
             Observation {
                 key: "evidence-gap-members".to_owned(),
                 label: "Evidence gap".to_owned(),
@@ -2689,7 +2689,7 @@ fn check_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult {
         coverage = coverage.and(true, CoverageReason::SettingNotSet);
     }
     if total > 0 && !members_without_email.is_empty() {
-        coverage = coverage.and(!by_email.is_empty(), CoverageReason::SourceUnavailable);
+        coverage = coverage.and(!by_email.is_empty(), CoverageReason::NotStated);
     }
 
     let summary_detail = if conflicts == 0 {
@@ -4373,7 +4373,7 @@ fn check_waf_managed_rules_enabled_with_version(
             WafEntitlement::Unknown => {
                 let reason = entry
                     .entitlements_error
-                    .map_or(CoverageReason::SourceUnavailable, coverage_reason);
+                    .map_or(CoverageReason::NotStated, coverage_reason);
                 gap_reasons.push(reason);
                 evals.push(WafZoneEval {
                     zone: &entry.zone,
@@ -4516,7 +4516,7 @@ fn check_waf_managed_rules_enabled_with_version(
                                 });
                             }
                             Some(AccountWafMatch::Unproven(ids)) => {
-                                gap_reasons.push(CoverageReason::SourceUnavailable);
+                                gap_reasons.push(CoverageReason::NotStated);
                                 evals.push(WafZoneEval {
                                     zone: &entry.zone,
                                     standing: WafZoneStanding::Unreadable,

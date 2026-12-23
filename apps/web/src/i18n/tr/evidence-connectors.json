@@ -655,6 +655,7 @@
     "settingsCount_other": "{{count}}\u00a0ayar",
     "unsetNames": "Ayarlanmamış: {{names}}",
     "noPeopleRoster": "İK sisteminden çalışan listesi yok",
+    "notStated": "Kaynak, karar vermeye yetecek bilgi vermedi",
     "noCompleteRun": "Tam çalıştırma yok",
     "lastRunIncomplete": "Son çalıştırma tamamlanmadı",
     "theSecretFileCannotBeRead": "Gizli bilgi dosyası okunamıyor.",

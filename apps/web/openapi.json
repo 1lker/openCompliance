@@ -119492,7 +119492,8 @@
           "unconfirmed_roster",
           "setting_not_set",
           "overlapping_settings",
-          "no_people_roster"
+          "no_people_roster",
+          "not_stated"
         ]
       },
       "ConnectorCoverageView": {

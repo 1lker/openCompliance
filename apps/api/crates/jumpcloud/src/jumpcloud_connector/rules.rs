@@ -1321,7 +1321,7 @@ fn admin_mfa_result(workspace: &str, inputs: &Inputs) -> CheckResult {
             observed_at,
         });
         if org.require_admin_mfa.is_none() {
-            coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+            coverage = coverage.and(true, CoverageReason::NotStated);
             observations.push(Observation {
                 key: "evidence-gap-require-admin-mfa-absent".to_owned(),
                 label: "Evidence gap".to_owned(),
@@ -1420,7 +1420,7 @@ fn admin_mfa_result(workspace: &str, inputs: &Inputs) -> CheckResult {
                     }
                     None => {
                         active_admins_unknown_mfa = active_admins_unknown_mfa.saturating_add(1);
-                        coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                        coverage = coverage.and(true, CoverageReason::NotStated);
                         admin_rows.push((
                             1,
                             Observation {
@@ -1440,7 +1440,7 @@ fn admin_mfa_result(workspace: &str, inputs: &Inputs) -> CheckResult {
                 }
             }
             if admin_listing_complete && active_admins_total == 0 {
-                coverage = coverage.and(observed_any, CoverageReason::SourceUnavailable);
+                coverage = coverage.and(observed_any, CoverageReason::NotStated);
                 observations.push(Observation {
                     key: "evidence-gap-no-active-admins".to_owned(),
                     label: "Evidence gap".to_owned(),
@@ -1468,7 +1468,7 @@ fn admin_mfa_result(workspace: &str, inputs: &Inputs) -> CheckResult {
         // Single-organisation tenant: JumpCloud exposes NO documented read endpoint for the
         // administrator roster or each administrator's MFA enrolment. Per Acceptance #2, the
         // organisation flag alone NEVER passes as per-administrator proof.
-        coverage = coverage.and(observed_any, CoverageReason::SourceUnavailable);
+        coverage = coverage.and(observed_any, CoverageReason::NotStated);
         observations.push(Observation {
             key: "evidence-gap-single-org-admins".to_owned(),
             label: "Per-administrator roster not readable".to_owned(),
@@ -1889,7 +1889,7 @@ fn users_mfa_result_for(workspace: &str, inputs: &Inputs, rule: RuleIdentity) ->
             }
             UserMfaStanding::MissingObject => {
                 missing_non_excluded.push(user.id.clone());
-                coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                coverage = coverage.and(true, CoverageReason::NotStated);
                 user_rows.push((
                     1,
                     Observation {
@@ -1905,7 +1905,7 @@ fn users_mfa_result_for(workspace: &str, inputs: &Inputs, rule: RuleIdentity) ->
             }
             UserMfaStanding::MissingConfigured => {
                 missing_non_excluded.push(user.id.clone());
-                coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                coverage = coverage.and(true, CoverageReason::NotStated);
                 user_rows.push((
                     1,
                     Observation {
@@ -1921,7 +1921,7 @@ fn users_mfa_result_for(workspace: &str, inputs: &Inputs, rule: RuleIdentity) ->
             }
             UserMfaStanding::MissingPortalMfa => {
                 missing_non_excluded.push(user.id.clone());
-                coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                coverage = coverage.and(true, CoverageReason::NotStated);
                 let mfa = user.mfa.as_ref();
                 let configured_text = opt_bool(mfa.and_then(|m| m.configured));
                 let exclusion_text = opt_bool(mfa.and_then(|m| m.exclusion));
@@ -1955,7 +1955,7 @@ fn users_mfa_result_for(workspace: &str, inputs: &Inputs, rule: RuleIdentity) ->
     let non_excluded_missing = missing_non_excluded.len();
 
     if inputs.users_error.is_none() && inputs.users.is_empty() {
-        coverage = coverage.and(false, CoverageReason::SourceUnavailable);
+        coverage = coverage.and(false, CoverageReason::NotStated);
         facts.push(Observation {
             key: "evidence-gap-empty-users".to_owned(),
             label: "Evidence gap".to_owned(),
@@ -1970,7 +1970,7 @@ fn users_mfa_result_for(workspace: &str, inputs: &Inputs, rule: RuleIdentity) ->
         && non_excluded_failing == 0
         && non_excluded_missing == 0
     {
-        coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+        coverage = coverage.and(true, CoverageReason::NotStated);
         facts.push(Observation {
             key: "evidence-gap-no-active-users".to_owned(),
             label: "Evidence gap".to_owned(),

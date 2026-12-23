@@ -894,7 +894,7 @@ fn coverage_of(outcome: Outcome, whole: bool, observed_any: bool) -> Coverage {
     if outcome == Outcome::Passed || (outcome == Outcome::Failed && whole) {
         Coverage::complete()
     } else {
-        Coverage::interrupted(observed_any, CoverageReason::SourceUnavailable)
+        Coverage::interrupted(observed_any, CoverageReason::NotStated)
     }
 }
 
