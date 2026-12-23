@@ -7,6 +7,19 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- The Activity page opens again after somebody changes who can download a published Trust Center document, sends a
+  document for signature or signs in through an embedded link. When the browser cannot read the details of a record,
+  the page now lists it with its label, person and time and says so, instead of not opening.
+- One workspace can read several AWS accounts, each through its own read-only role. A test passes only when every
+  connected account was read and passed, an account that could not be read is named, and each check says which
+  account it came from. Custom tests and access reviews cover every account. A workspace with one account keeps
+  working as before ([Several accounts in one workspace](docs/connectors/aws-account-setup.md#several-accounts-in-one-workspace)).
+  Upgrade applies migration `0588_aws_accounts`.
+- A GitHub or Slack connection saved with the wrong key can be removed from its page and set up again.
+- A connector reads again as soon as its credentials are changed, instead of showing the old refusal until the next
+  scheduled run.
+- The Slack page says when Slack refused the token or could not be read, and its tests no longer report that nobody
+  was found when the member list was not read. The Okta page says when the sign-in policies could not be read.
 - A new install takes one command before the start, `scripts/setup.sh`. It saves the password, the release and the
   Compose files in `.env` and makes the encryption secret, so document uploads and saved connector credentials work
   from the first start and a new terminal finds the same server. An installed server needs no step to keep working.
@@ -19,16 +32,6 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   makes a new member. [Sign-in and access](docs/sign-in-and-access.md) has the command.
 - The activity log names the system, not the member, as the one who acted when a command on the server gave or ended
   someone's access.
-- One workspace can read several AWS accounts, each through its own read-only role. A test passes only when every
-  connected account was read and passed, an account that could not be read is named, and each check says which
-  account it came from. Custom tests and access reviews cover every account. A workspace with one account keeps
-  working as before ([Several accounts in one workspace](docs/connectors/aws-account-setup.md#several-accounts-in-one-workspace)).
-  Upgrade applies migration `0588_aws_accounts`.
-- A GitHub or Slack connection saved with the wrong key can be removed from its page and set up again.
-- A connector reads again as soon as its credentials are changed, instead of showing the old refusal until the next
-  scheduled run.
-- The Slack page says when Slack refused the token or could not be read, and its tests no longer report that nobody
-  was found when the member list was not read. The Okta page says when the sign-in policies could not be read.
 - Two people editing the same policy draft no longer overwrite each other without notice: the second save is
   refused, says that the policy changed and keeps the typed text. An entry of the Statement of Applicability closes
   after it is saved, and the name and description of a program scope entry can be changed again.
