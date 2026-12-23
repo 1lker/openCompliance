@@ -14,6 +14,7 @@ import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { RegisterLifecycle } from "../i18n/RegisterLifecycle";
+import { DueText } from "../ui/status/DueText";
 import { ReadinessText } from "../ui/status/ReadinessText";
 import ObjectiveDrawer from "./ObjectiveDrawer";
 import { invalidateObjectiveQueries, ismsObjectivesQuery } from "./queries";
@@ -82,7 +83,7 @@ export default function Objectives({ access, canManageObjectives, onAccessChange
       key: "targetOn",
       header: t("targetDate"),
       width: proportional(1.0, { minWidth: 0 }),
-      renderCell: (obj) => <DateText value={obj.targetOn} />,
+      renderCell: (obj) => obj.overdue ? <DueText date={obj.targetOn} state="overdue" /> : <DateText value={obj.targetOn} />,
     },
     {
       key: "controls",
@@ -111,7 +112,11 @@ export default function Objectives({ access, canManageObjectives, onAccessChange
               {obj.status === "met"
                 ? <ReadinessText state="met" size="supporting" />
                 : <RegisterLifecycle kind="record" state={objectiveLifecycleState(obj.status)} size="supporting" />}
-              <Text type="supporting" color="secondary"><Trans ns="incidents-actions-registers" i18nKey="target" components={{ date: <DateText value={obj.targetOn} /> }} /></Text>
+              {obj.overdue ? (
+                <DueText date={obj.targetOn} state="overdue" size="supporting" />
+              ) : (
+                <Text type="supporting" color="secondary"><Trans ns="incidents-actions-registers" i18nKey="target" components={{ date: <DateText value={obj.targetOn} /> }} /></Text>
+              )}
               <Text type="supporting" color="secondary" hasTabularNumbers>
                 {t("controlCount", { count: obj.linkedControlIds.length, length: formatCount(obj.linkedControlIds.length) })}
               </Text>

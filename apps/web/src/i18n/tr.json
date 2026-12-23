@@ -43,7 +43,6 @@
     "proceed": "Aktarıma devam et",
     "suspend": "Aktarımı askıya al",
     "invalid": "Bu alanı doldurun.",
-    "invalidRisk": "Kalan riski en fazla 16.000 karakterle açıklayın.",
     "failed": "Aktarım değerlendirmeleri yüklenemedi.",
     "savingFailed": "Değerlendirme kaydedilemedi. Tekrar deneyin.",
     "stale": "Tedarikçi bilgileri değişti. Onaylamadan önce güncel kaydı yeniden açın.",
@@ -657,13 +656,8 @@
     "failed": "Değişiklikler kaydedilemedi. Tekrar deneyin.",
     "load": "Yönetişim kayıtları yüklenemedi",
     "missing": "Bu çalışma alanında kayıt bulunamadı",
-    "placeholder": "Risklerde ara",
-    "emptyList": "Önce Riskler bölümüne bir risk ekleyin.",
-    "noMatch": "Eşleşen risk yok.",
-    "moreMatch": "Listeyi daraltmak için risk başlığından daha fazla karakter girin.",
     "loadFailed": "Riskler yüklenemedi.",
-    "basics": "Temel bilgiler",
-    "ownershipAndLinks": "Sahiplik ve bağlantılar"
+    "basics": "Temel bilgiler"
   },
   "cookies": {
     "publicationEvent": "Çerez bildirimi yayımlandı",

@@ -251,8 +251,8 @@ pub(crate) struct CheckSource {
     health: Option<HealthState>,
 }
 
-/// What keeps a repository out of scope: a member's decision. Without one, a cloud connector no longer
-/// reads the subscription or project.
+/// What keeps a repository out of scope: a member's decision. Without one, the subscription, project,
+/// email domain or account is no longer read.
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = RepositoryOutOfScope)]
@@ -704,8 +704,8 @@ pub fn left_by_aws_account(
 }
 
 /// SQL condition: the result recorded for `target` at `checked_at` is one its source left behind: an
-/// AWS account ([`left_by_aws_account`]), a repository a member took out of scope, or a subscription or
-/// project a cloud connector no longer reads ([`note_targets`]). Its callers ask
+/// AWS account ([`left_by_aws_account`]), a repository a member took out of scope, or a subscription,
+/// project, email domain or account no longer read ([`note_run_targets`]). Its callers ask
 /// about results that did not pass: back in scope, such a result of a GitHub pull request counts at once and
 /// one of the repository itself from its next run. What is left behind asks nothing of anyone.
 pub fn left_behind(workspace: &str, provider: &str, target: &str, checked_at: &str) -> String {
@@ -732,6 +732,33 @@ pub fn repository_unread(
                   WHERE (known.workspace_id, known.provider) = ({workspace}, {provider})
                     AND known.returned_at IS NOT NULL)
           AND connector_repository_unread({workspace}, {provider}, {rule}, {target}))"
+    )
+}
+
+/// The connectors whose tests read each target a member chose, one by one.
+pub const CHOSEN_TARGET_PROVIDERS: [Provider; 4] = [
+    Provider::Github,
+    Provider::Gitlab,
+    Provider::Bitbucket,
+    Provider::AzureDevops,
+];
+
+/// SQL condition: a repository is selected that `rule` never read, while it read another one. The
+/// rule's result on the others does not speak for it. The change approval test reads a repository on its
+/// schedule: once that has stopped for as long as a pass counts, it says nothing about any of them.
+pub fn target_never_read(workspace: &str, provider: &str, rule: &str) -> String {
+    let providers = CHOSEN_TARGET_PROVIDERS
+        .map(|provider| format!("'{}'", provider.as_str()))
+        .join(",");
+    // Of the many other connectors no result asks the function.
+    format!(
+        "({provider} IN ({providers})
+          AND ({rule} <> '{scheduled}' OR EXISTS (
+              SELECT 1 FROM github_scheduled_check_runs run
+              WHERE run.workspace_id = {workspace}
+                AND run.recorded_at >= statement_timestamp() - make_interval(days => {PASS_COUNTS_DAYS})))
+          AND EXISTS (SELECT 1 FROM connector_targets_never_read({workspace}, {provider}, {rule})))",
+        scheduled = crate::connector_contract::github::RULE.id,
     )
 }
 
@@ -787,26 +814,6 @@ fn latest_runs() -> String {
     )
 }
 
-/// Records which subscriptions or projects a cloud connector reads, from `read_from` on. The results
-/// of one it no longer reads count no more ([`left_behind`]); one that is back counts from its next
-/// run.
-pub async fn note_targets(
-    connection: &mut PgConnection,
-    workspace: &str,
-    provider: Provider,
-    targets: &[String],
-    read_from: DateTime<Utc>,
-) -> Result<(), sqlx::Error> {
-    sqlx::query("SELECT note_connector_targets($1, $2, $3, $4)")
-        .bind(workspace)
-        .bind(provider.as_str())
-        .bind(targets)
-        .bind(read_from)
-        .execute(connection)
-        .await
-        .map(|_| ())
-}
-
 /// Records that a run begun at `read_from` reads these targets, without a word on any other: one that
 /// had left before then is back.
 pub async fn note_targets_read(
@@ -826,7 +833,28 @@ pub async fn note_targets_read(
         .map(|_| ())
 }
 
-/// [`note_targets`] for the targets a connector's settings name, when its schedule starts: the server
+/// Records which subscriptions, projects or accounts a connector reads, at the end of a run that began
+/// at `read_from` and read all of `targets`. The results of one it no longer reads count no more
+/// ([`left_behind`]); one that is back counts from this run. When a run that began later read something
+/// else, the settings changed under this run, and it says nothing.
+pub async fn note_run_targets(
+    connection: &mut PgConnection,
+    workspace: &str,
+    provider: Provider,
+    targets: &[String],
+    read_from: DateTime<Utc>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("SELECT note_connector_run_targets($1, $2, $3, $4)")
+        .bind(workspace)
+        .bind(provider.as_str())
+        .bind(targets)
+        .bind(read_from)
+        .execute(connection)
+        .await
+        .map(|_| ())
+}
+
+/// [`note_run_targets`] for the targets a connector's settings name, when its schedule starts: the server
 /// starts it again after every change of the settings. False when nothing was recorded, because this
 /// installation is paused.
 pub async fn note_configured_targets(
@@ -859,9 +887,9 @@ pub const PASS_COUNTS_DAYS: i32 = 8;
 /// of them expressions. The one rule every screen, total and export reads: a failure and insufficient
 /// evidence count until a later run replaces them; a pass counts for [`PASS_COUNTS_DAYS`] and only
 /// while no member has disconnected its source, turned it off, removed its settings or switched it to
-/// another account since. No result counts while its repository is out of scope, or its subscription or
-/// project is no longer read. Back in scope the
-/// repository counts from its next run, and a GitHub pull request that did not pass at once.
+/// another account since. No result counts while its repository is out of scope, or its subscription,
+/// project, email domain or account is no longer read. Back in scope the repository counts from its
+/// next run, and a GitHub pull request that did not pass at once.
 pub fn result_counts(
     workspace: &str,
     provider: &str,

@@ -33,7 +33,7 @@ use crate::{
         CoverageReason, CoverageState, Provider, RuleIdentity,
         health::{self, HealthChange, HealthState},
         portable::Judge,
-        schedule::{LEASE_SECONDS, POLL_INTERVAL},
+        schedule::{LEASE_SECONDS, POLL_INTERVAL, release_unrecorded},
         store,
     },
     connector_inventory, hr_roster,
@@ -784,13 +784,7 @@ pub(crate) async fn run(
         Err(error) => Err(error),
     };
     if recorded.is_err() {
-        let released = match pool.acquire().await {
-            Ok(mut connection) => release(&mut connection, claim).await,
-            Err(error) => Err(error),
-        };
-        if released.is_err() {
-            tracing::error!("AWS run lease could not be released");
-        }
+        release_unrecorded(pool, Provider::Aws, &claim.workspace, claim.fence).await;
     }
     recorded
 }
@@ -1008,6 +1002,19 @@ async fn record(
         &config.workspace,
         Provider::Aws,
         combined_health(&health),
+    )
+    .await?;
+    // Every account the connection reads now. One it read under earlier settings is read no more.
+    let reads: Vec<String> = connected
+        .iter()
+        .map(|account| account.account_id.clone())
+        .collect();
+    open_compliance_connectors::checks::note_run_targets(
+        connection,
+        &config.workspace,
+        Provider::Aws,
+        &reads,
+        started_at,
     )
     .await?;
     let mut own_run = None;

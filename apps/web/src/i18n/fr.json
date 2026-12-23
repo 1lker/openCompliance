@@ -22,7 +22,6 @@
     "proceed": "Procéder au transfert",
     "suspend": "Suspendre le transfert",
     "invalid": "Remplissez ce champ.",
-    "invalidRisk": "Décrivez le risque résiduel en 16 000 caractères maximum.",
     "failed": "Impossible de charger les analyses des transferts.",
     "savingFailed": "Impossible d’enregistrer l’analyse. Réessayez.",
     "stale": "La fiche du fournisseur a changé. Rouvrez la dernière version avant de valider.",
@@ -531,13 +530,8 @@
     "failed": "Impossible d’enregistrer les modifications. Réessayez.",
     "load": "Impossible de charger les fiches de gouvernance",
     "missing": "Fiche indisponible dans cet espace de travail",
-    "placeholder": "Rechercher un risque",
-    "emptyList": "Ajoutez d’abord un risque dans la rubrique Risques.",
-    "noMatch": "Aucun risque correspondant.",
-    "moreMatch": "Précisez le titre du risque pour affiner la recherche.",
     "loadFailed": "Impossible de charger les risques.",
-    "basics": "Informations générales",
-    "ownershipAndLinks": "Responsable et liens"
+    "basics": "Informations générales"
   },
   "cookies": {
     "publicationEvent": "Bandeau de cookies publié",

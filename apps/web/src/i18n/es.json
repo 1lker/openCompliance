@@ -43,7 +43,6 @@
     "proceed": "Proceder con la transferencia",
     "suspend": "Suspender la transferencia",
     "invalid": "Complete este campo.",
-    "invalidRisk": "Describa el riesgo residual en un máximo de 16 000 caracteres.",
     "failed": "No se pudieron cargar las evaluaciones de las transferencias.",
     "savingFailed": "No se pudo registrar la evaluación. Inténtelo de nuevo.",
     "stale": "Cambió la información del proveedor. Vuelva a abrir la última versión del registro antes de dar su aprobación.",
@@ -667,13 +666,8 @@
     "failed": "No se pudieron guardar los cambios. Inténtelo de nuevo.",
     "load": "No se pudieron cargar los registros de gobernanza",
     "missing": "Registro no disponible en este espacio de trabajo",
-    "placeholder": "Buscar riesgos",
-    "emptyList": "Primero añada un riesgo en Riesgos.",
-    "noMatch": "No hay riesgos que coincidan.",
-    "moreMatch": "Escriba más caracteres del título del riesgo para acotar la lista.",
     "loadFailed": "No se pudieron cargar los riesgos.",
-    "basics": "Datos básicos",
-    "ownershipAndLinks": "Responsables y enlaces"
+    "basics": "Datos básicos"
   },
   "cookies": {
     "publicationEvent": "Aviso de cookies publicado",
