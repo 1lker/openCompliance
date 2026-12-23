@@ -414,6 +414,26 @@ impl Fixture {
         control
     }
 
+    /// How many tests passed and had no result in the last seven days, today included.
+    async fn passed_and_without_result_this_week(&self) -> [Option<i64>; 2] {
+        /// Long enough for the report to be cut into weeks.
+        const PERIOD_DAYS: u64 = 41;
+        let today = self.today().await;
+        let (status, trends) = call(
+            &self.app,
+            &format!(
+                "/api/workspace/trends?from={}&to={today}",
+                today - Days::new(PERIOD_DAYS)
+            ),
+            Some(&self.operator),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{trends}");
+        let week = trends["tests"].as_array().unwrap().last().unwrap().clone();
+        ["passed", "noResult"].map(|result| week[result].as_i64())
+    }
+
     /// Deletes the check `id` the way a retention run does.
     async fn delete_result(&self, id: &str) {
         let mut tx = self.pool.begin().await.unwrap();
@@ -486,6 +506,10 @@ async fn a_past_day_counts_an_automated_item_through_the_controls_own_test() {
     assert_eq!(f.met_by_day().await, [Some(1); 4]);
 
     // A pass counts until a member disconnects its source, on a past day as today.
+    assert_eq!(
+        f.passed_and_without_result_this_week().await,
+        [Some(1), Some(0)]
+    );
     sqlx::query(
         "INSERT INTO connector_inventory (workspace_id,provider,resources,updated_by_member_id,
                                           disconnected_by_member_id,disconnected_at)
@@ -497,6 +521,10 @@ async fn a_past_day_counts_an_automated_item_through_the_controls_own_test() {
     .await
     .unwrap();
     assert_eq!(f.met_by_day().await, [Some(1), Some(0), Some(0), Some(0)]);
+    assert_eq!(
+        f.passed_and_without_result_this_week().await,
+        [Some(0), Some(1)]
+    );
 
     // Connecting it again leaves the days without it as they were, and the old pass gone.
     for sql in [

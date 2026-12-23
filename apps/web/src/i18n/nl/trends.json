@@ -22,9 +22,18 @@
     "passed": "Geslaagd",
     "noResult": "Geen resultaat"
   },
+  "outcome": {
+    "lead_one": "{{failed}} van {{value}} test is mislukt in het tijdvak {{period}}.",
+    "lead_other": "Mislukt in het tijdvak {{period}}: {{failed}} van {{value}} tests.",
+    "fewer": "Dat zijn er {{value}} minder dan in het tijdvak {{period}}.",
+    "more": "Dat zijn er {{value}} meer dan in het tijdvak {{period}}.",
+    "same": "Dat zijn er evenveel als in het tijdvak {{period}}.",
+    "noResult_one": "Nog {{value}} test had geen resultaat.",
+    "noResult_other": "Nog {{value}} tests hadden geen resultaat."
+  },
   "tests": {
     "title": "Testresultaten",
-    "help": "Elke test telt één keer per getoond tijdvak, met het slechtste van de laatste resultaten. Een test die in die tijd niet is uitgevoerd, heeft geen resultaat. Resultaten die door uw bewaarregels zijn verwijderd, ontbreken ook hier.",
+    "help": "Elke test telt één keer per getoond tijdvak, met het slechtste van de laatste resultaten. Een test die in die tijd niet is uitgevoerd, heeft geen resultaat. Resultaten die door uw bewaarregels zijn verwijderd, ontbreken ook hier. Ook een geslaagd resultaat telt niet meer zodra de bron is losgekoppeld of uitgeschakeld, of als het aan het einde van het tijdvak ouder is dan 8 dagen.",
     "recordedSince": "Eerste vastgelegde resultaat: {{date}}",
     "none": "In deze periode is geen test uitgevoerd",
     "noneHint": "Resultaten verschijnen hier zodra een connector of een eigen test ze heeft vastgelegd.",

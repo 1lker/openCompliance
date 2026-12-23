@@ -22,9 +22,20 @@
     "passed": "Superada",
     "noResult": "Sin resultado"
   },
+  "outcome": {
+    "lead_one": "Pruebas fallidas en el periodo {{period}}: {{failed}} de {{value}}.",
+    "lead_many": "Pruebas fallidas en el periodo {{period}}: {{failed}} de {{value}}.",
+    "lead_other": "Pruebas fallidas en el periodo {{period}}: {{failed}} de {{value}}.",
+    "fewer": "Son {{value}} menos que en el periodo {{period}}.",
+    "more": "Son {{value}} más que en el periodo {{period}}.",
+    "same": "Son tantas como en el periodo {{period}}.",
+    "noResult_one": "{{value}} prueba más no tuvo resultado.",
+    "noResult_many": "{{value}} pruebas más no tuvieron resultado.",
+    "noResult_other": "{{value}} pruebas más no tuvieron resultado."
+  },
   "tests": {
     "title": "Resultados de las pruebas",
-    "help": "Cada prueba cuenta una vez por intervalo mostrado, según el peor de sus últimos resultados. Una prueba que no se ejecutó en ese tiempo no tiene resultado. Los resultados eliminados por sus reglas de conservación tampoco aparecen aquí.",
+    "help": "Cada prueba cuenta una vez por intervalo mostrado, según el peor de sus últimos resultados. Una prueba que no se ejecutó en ese tiempo no tiene resultado. Los resultados eliminados por sus reglas de conservación tampoco aparecen aquí. Un resultado superado tampoco cuenta cuando su fuente se desconecta o se desactiva, o si tiene más de 8 días al final del intervalo.",
     "recordedSince": "Primer resultado registrado: {{date}}",
     "none": "No se ejecutó ninguna prueba en este período",
     "noneHint": "Los resultados aparecen aquí cuando un conector o una prueba personalizada los registra.",

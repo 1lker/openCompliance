@@ -212043,7 +212043,7 @@
           "noResult": {
             "type": "integer",
             "format": "int64",
-            "description": "Tests that had run before and did not run in the step."
+            "description": "Tests that had run before and did not run in the step, or whose pass no longer counted at\nits end: its source was disconnected or turned off, or it was older than 8 days."
           },
           "passed": {
             "type": "integer",

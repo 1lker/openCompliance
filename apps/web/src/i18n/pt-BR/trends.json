@@ -22,9 +22,20 @@
     "passed": "Passou",
     "noResult": "Sem resultado"
   },
+  "outcome": {
+    "lead_one": "Testes com falha no período {{period}}: {{failed}} de {{value}}.",
+    "lead_many": "Testes com falha no período {{period}}: {{failed}} de {{value}}.",
+    "lead_other": "Testes com falha no período {{period}}: {{failed}} de {{value}}.",
+    "fewer": "São {{value}} a menos do que no período {{period}}.",
+    "more": "São {{value}} a mais do que no período {{period}}.",
+    "same": "São tantos quanto no período {{period}}.",
+    "noResult_one": "Outro teste não teve resultado.",
+    "noResult_many": "Outros {{value}} testes não tiveram resultado.",
+    "noResult_other": "Outros {{value}} testes não tiveram resultado."
+  },
   "tests": {
     "title": "Resultados dos testes",
-    "help": "Cada teste conta uma vez por intervalo exibido, pelo pior dos seus últimos resultados. Um teste que não foi executado nesse tempo não tem resultado. Resultados excluídos pelas suas regras de retenção também não aparecem aqui.",
+    "help": "Cada teste conta uma vez por intervalo exibido, pelo pior dos seus últimos resultados. Um teste que não foi executado nesse tempo não tem resultado. Resultados excluídos pelas suas regras de retenção também não aparecem aqui. Uma aprovação também deixa de contar quando a fonte é desconectada ou desativada, ou se tiver mais de 8 dias no fim do intervalo.",
     "recordedSince": "Primeiro resultado registrado: {{date}}",
     "none": "Nenhum teste foi executado neste período",
     "noneHint": "Os resultados aparecem aqui quando um conector ou um teste personalizado os registra.",

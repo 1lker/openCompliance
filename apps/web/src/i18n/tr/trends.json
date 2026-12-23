@@ -22,9 +22,18 @@
     "passed": "Başarılı",
     "noResult": "Sonuç yok"
   },
+  "outcome": {
+    "lead_one": "{{period}} döneminde {{value}} testten {{failed}} tanesi başarısız oldu.",
+    "lead_other": "{{period}} döneminde {{value}} testten {{failed}} tanesi başarısız oldu.",
+    "fewer": "Bu, {{period}} dönemine göre {{value}} daha az.",
+    "more": "Bu, {{period}} dönemine göre {{value}} daha fazla.",
+    "same": "Bu, {{period}} dönemiyle aynı sayıda.",
+    "noResult_one": "{{value}} testin daha sonucu yoktu.",
+    "noResult_other": "{{value}} testin daha sonucu yoktu."
+  },
   "tests": {
     "title": "Test sonuçları",
-    "help": "Her test, gösterilen her dönemde son sonuçlarının en kötüsüyle bir kez sayılır. O sürede çalışmayan testin sonucu yoktur. Saklama kurallarınızla silinen sonuçlar burada da yer almaz.",
+    "help": "Her test, gösterilen her dönemde son sonuçlarının en kötüsüyle bir kez sayılır. O sürede çalışmayan testin sonucu yoktur. Saklama kurallarınızla silinen sonuçlar burada da yer almaz. Kaynağının bağlantısı kesilen veya kapatılan ya da dönem sonunda 8 günden eski olan başarılı sonuç da sonuç sayılmaz.",
     "recordedSince": "İlk kayıtlı sonuç: {{date}}",
     "none": "Bu dönemde hiçbir test çalışmadı",
     "noneHint": "Bir entegrasyon veya özel test sonuç kaydettiğinde burada görünür.",

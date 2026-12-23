@@ -17,6 +17,7 @@ import { ChartTable, comparedSteps, ProgressTrend, ProgressTrendGrid, ResultColu
 import { useActionToast } from "../ui/feedback";
 import { formatCount, formatDate, formatDayMonth, formatDaySpan, formatNumberChange } from "../ui/format";
 import { DateRangeFilter, Page, PageFailure, Region } from "../ui/layout";
+import { OutcomePanel } from "../ui/layout/OutcomePanel";
 import { PageHostProvider } from "../ui/layout/PageHostContext";
 import { Mark } from "../ui/marks/Mark";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -93,6 +94,30 @@ function TableToggle({ isTable, name, onChange }: { isTable: boolean; name: stri
       <SegmentedControlItem value="chart" label={t("chart")} />
       <SegmentedControlItem value="table" label={t("table")} />
     </SegmentedControl>
+  );
+}
+
+/** The page's answer: the last whole step's failed tests, against the first whole one. Nothing while no step is whole. */
+function TrendsOutcome({ trends, steps }: { trends: Trends; steps: readonly ChartStep[] }) {
+  const { t } = useTranslation("trends");
+  const compared = comparedSteps(steps, trends.tests);
+  const last = compared && trends.tests[compared.last];
+  if (!last) return null;
+  const total = last.failed + last.insufficientEvidence + last.passed;
+  const { change } = failedTests(steps, trends.tests);
+  const first = steps[compared.first]?.label;
+  const rest = [
+    change !== undefined && (change === 0
+      ? t("outcome.same", { period: first })
+      : t(change < 0 ? "outcome.fewer" : "outcome.more", { value: formatCount(Math.abs(change)), period: first })),
+    last.noResult > 0 && t("outcome.noResult", { count: last.noResult, value: formatCount(last.noResult) }),
+  ].filter(Boolean).join(" ");
+  return (
+    <OutcomePanel
+      isSlim
+      lead={t("outcome.lead", { count: total, value: formatCount(total), failed: formatCount(last.failed), period: steps[compared.last]?.label })}
+      rest={rest || undefined}
+    />
   );
 }
 
@@ -293,6 +318,7 @@ export default function TrendsView({ access, search, onNavigateSearch }: {
           <RegionSkeleton label={t("loading")} rows={6} />
         ) : (
           <>
+            <TrendsOutcome trends={trends} steps={steps} />
             <TestsOverTime trends={trends} steps={steps} />
             <RequirementsOverTime trends={trends} steps={steps} />
             <TestsBySource key={route.by} trends={trends} steps={steps} by={route.by} onBy={(by) => go({ by })} />

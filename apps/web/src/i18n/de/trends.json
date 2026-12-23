@@ -22,9 +22,18 @@
     "passed": "Bestanden",
     "noResult": "Kein Ergebnis"
   },
+  "outcome": {
+    "lead_one": "{{failed}} von {{value}} Test ist im Zeitabschnitt {{period}} fehlgeschlagen.",
+    "lead_other": "Im Zeitabschnitt {{period}} fehlgeschlagen: {{failed}} von {{value}} Tests.",
+    "fewer": "Das sind {{value}} weniger als im Zeitabschnitt {{period}}.",
+    "more": "Das sind {{value}} mehr als im Zeitabschnitt {{period}}.",
+    "same": "Das sind genauso viele wie im Zeitabschnitt {{period}}.",
+    "noResult_one": "{{value}} weiterer Test hatte kein Ergebnis.",
+    "noResult_other": "{{value}} weitere Tests hatten kein Ergebnis."
+  },
   "tests": {
     "title": "Testergebnisse",
-    "help": "Jeder Test zählt je angezeigtem Zeitabschnitt einmal, mit dem schlechtesten seiner letzten Ergebnisse. Ein Test, der in dieser Zeit nicht lief, hat kein Ergebnis. Nach Ihren Aufbewahrungsregeln gelöschte Ergebnisse fehlen auch hier.",
+    "help": "Jeder Test zählt je angezeigtem Zeitabschnitt einmal, mit dem schlechtesten seiner letzten Ergebnisse. Ein Test, der in dieser Zeit nicht lief, hat kein Ergebnis. Nach Ihren Aufbewahrungsregeln gelöschte Ergebnisse fehlen auch hier. Auch ein bestandenes Ergebnis zählt nicht mehr, sobald seine Quelle getrennt oder ausgeschaltet ist oder wenn es am Ende des Zeitabschnitts älter als 8 Tage ist.",
     "recordedSince": "Erstes aufgezeichnetes Ergebnis: {{date}}",
     "none": "In diesem Zeitraum lief kein Test",
     "noneHint": "Ergebnisse erscheinen hier, sobald ein Konnektor oder ein eigener Test sie aufgezeichnet hat.",

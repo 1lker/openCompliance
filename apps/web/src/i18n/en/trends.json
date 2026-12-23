@@ -22,9 +22,18 @@
     "passed": "Passed",
     "noResult": "No result"
   },
+  "outcome": {
+    "lead_one": "{{failed}} of {{value}} test failed in the period {{period}}.",
+    "lead_other": "{{failed}} of {{value}} tests failed in the period {{period}}.",
+    "fewer": "That is {{value}} fewer than in {{period}}.",
+    "more": "That is {{value}} more than in {{period}}.",
+    "same": "That is as many as in {{period}}.",
+    "noResult_one": "{{value}} more test had no result.",
+    "noResult_other": "{{value}} more tests had no result."
+  },
   "tests": {
     "title": "Test results",
-    "help": "Each test counts once per period shown, by the worst of its latest results. A test that did not run in that time has no result. Results deleted under your retention rules are missing here too.",
+    "help": "Each test counts once per period shown, by the worst of its latest results. A test that did not run in that time has no result. Results deleted under your retention rules are missing here too. A pass also counts as no result once its source is disconnected or turned off, or when it is older than 8 days at the end of the period.",
     "recordedSince": "First recorded result: {{date}}",
     "none": "No test ran in this period",
     "noneHint": "Results appear here once a connector or a custom test has recorded them.",

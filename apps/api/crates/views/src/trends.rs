@@ -103,7 +103,8 @@ struct TestCounts {
     failed: i64,
     insufficient_evidence: i64,
     passed: i64,
-    /// Tests that had run before and did not run in the step.
+    /// Tests that had run before and did not run in the step, or whose pass no longer counted at
+    /// its end: its source was disconnected or turned off, or it was older than 8 days.
     no_result: i64,
 }
 
@@ -244,6 +245,16 @@ struct RunRow {
     check_id: Option<String>,
     result: CheckStatus,
     checked_at: DateTime<Utc>,
+    /// The position of the first step at whose end the run, a pass, no longer counted.
+    #[sqlx(skip)]
+    lapsed_in: Option<usize>,
+}
+
+impl RunRow {
+    /// Whether the run still counted at the end of the step at `position`.
+    fn counts_in(&self, position: usize) -> bool {
+        self.lapsed_in.is_none_or(|lapsed| position < lapsed)
+    }
 }
 
 /// A connector's run, which also decides whether a control's own test held.
@@ -363,6 +374,8 @@ type TestHistory = BTreeMap<TestKey, Vec<Option<StepResult>>>;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum StepResult {
     Ran(CheckStatus),
+    /// It ran in the step, and no pass of it still counted at its end.
+    Lapsed,
     NoResult,
 }
 
@@ -380,6 +393,7 @@ fn key(row: &RunRow) -> Option<TestKey> {
 /// Folds the runs into each test's result per step. In a step the test ran in, its result is the
 /// worst across the latest run on every target by then, as the Tests page reads it: a target that
 /// was not read in the step keeps its last result, so a standing failure is never shown as a pass.
+/// A pass that no longer counted at the step's end (`RunRow::lapsed_in`) is no result.
 /// `retired` gives the moment a custom test was retired: from the step it falls in, a missing run
 /// is no longer a missing result.
 fn history(
@@ -416,7 +430,8 @@ fn history(
                 steps.next().unwrap_or_default().into_iter().collect();
             let results = steps
                 .zip(ends)
-                .map(|(ran, end)| {
+                .enumerate()
+                .map(|(position, (ran, end))| {
                     let has_run = !ran.is_empty();
                     standing.extend(ran);
                     let read: Vec<&RunRow> = standing
@@ -424,18 +439,28 @@ fn history(
                         .copied()
                         .filter(|run| !accounts.iter().any(|account| account.left(run, *end)))
                         .collect();
-                    let mut worst = read
+                    if read
                         .iter()
-                        .map(|run| run.result)
-                        .max_by_key(|result| severity(*result))
-                        .filter(|result| *result != CheckStatus::NotApplicable)?;
-                    if worst == CheckStatus::Passed
-                        && accounts.iter().any(|account| account.unread(&read, *end))
+                        .all(|run| run.result == CheckStatus::NotApplicable)
                     {
-                        worst = CheckStatus::InsufficientEvidence;
+                        return None;
                     }
                     if has_run {
-                        Some(StepResult::Ran(worst))
+                        let worst = read
+                            .iter()
+                            .filter(|run| run.counts_in(position))
+                            .map(|run| run.result)
+                            .max_by_key(|result| severity(*result))
+                            .filter(|result| *result != CheckStatus::NotApplicable);
+                        Some(match worst {
+                            None => StepResult::Lapsed,
+                            Some(CheckStatus::Passed)
+                                if accounts.iter().any(|account| account.unread(&read, *end)) =>
+                            {
+                                StepResult::Ran(CheckStatus::InsufficientEvidence)
+                            }
+                            Some(result) => StepResult::Ran(result),
+                        })
                     } else {
                         retired_at
                             .is_none_or(|at| at >= end)
@@ -461,6 +486,11 @@ fn count(
             let Some(result) = result else { continue };
             let slot = match result {
                 StepResult::NoResult => {
+                    total.no_result += 1;
+                    continue;
+                }
+                StepResult::Lapsed => {
+                    total.collected = true;
                     total.no_result += 1;
                     continue;
                 }
@@ -512,13 +542,13 @@ type LatestRuns<'a> = BTreeMap<(&'a str, &'a str), BTreeMap<&'a str, &'a RunRow>
 
 /// What each connector test said at the end of a step, by the rule a control's own tests follow
 /// (`evidence_schedule::control_test_results`): the worst across the latest run on every target,
-/// leaving out the passes that no longer counted then (`lapsed`) and a run that was not applicable.
+/// leaving out the passes that no longer counted then and a run that was not applicable.
 /// A pull request's pass reads as insufficient evidence while a repository's window was `unread`,
 /// and a pass on AWS while one of the `accounts` was not read.
 fn recorded_tests(
     latest: &LatestRuns<'_>,
     followed: &HashSet<(String, String)>,
-    lapsed: &HashSet<String>,
+    position: usize,
     unread: bool,
     accounts: &[AwsAccount],
     end: DateTime<Utc>,
@@ -546,9 +576,7 @@ fn recorded_tests(
                 .into_iter()
                 .filter(|run| match run.result {
                     CheckStatus::NotApplicable => false,
-                    CheckStatus::Passed => {
-                        run.check_id.as_ref().is_none_or(|id| !lapsed.contains(id))
-                    }
+                    CheckStatus::Passed => run.counts_in(position),
                     CheckStatus::Failed | CheckStatus::InsufficientEvidence => true,
                 })
                 .collect();
@@ -634,31 +662,19 @@ async fn followed_tests(
     Ok(followed.into_iter().collect())
 }
 
-/// Adds to `lapsed` the check of every pass in `latest` that no longer counts at `end`, by the rule
+/// Notes on every connector's pass the first step at whose end it no longer counted, by the rule
 /// today's results follow (`checks::result_counts`). A pass that has lapsed never counts again, so
-/// each step asks about the others only.
-async fn add_lapsed_passes(
+/// each step asks about the others only. A step that ends today is judged at `now`.
+async fn mark_lapsed_passes(
     connection: &mut PgConnection,
     workspace: &str,
-    latest: &LatestRuns<'_>,
-    end: DateTime<Utc>,
-    lapsed: &mut HashSet<String>,
+    rows: &mut [RunRow],
+    ends: &[DateTime<Utc>],
+    now: DateTime<Utc>,
 ) -> Result<(), sqlx::Error> {
-    let (mut providers, mut ids, mut checked) = (Vec::new(), Vec::new(), Vec::new());
-    for ((provider, _), targets) in latest {
-        for run in targets.values() {
-            if let (CheckStatus::Passed, Some(id)) = (run.result, &run.check_id)
-                && !lapsed.contains(id)
-            {
-                providers.push(*provider);
-                ids.push(id.as_str());
-                checked.push(run.checked_at);
-            }
-        }
-    }
-    let gone: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-        "SELECT pass.check_id
-         FROM unnest($2::text[], $3::text[], $4::timestamptz[]) AS pass(provider, check_id, checked_at)
+    let rule = format!(
+        "SELECT pass.row FROM unnest($2::text[], $3::bigint[], $4::timestamptz[])
+             AS pass(provider, row, checked_at)
          WHERE NOT {}",
         result_counts_at(
             "$1",
@@ -667,15 +683,56 @@ async fn add_lapsed_passes(
             "pass.checked_at",
             "$5::timestamptz"
         )
-    )))
-    .bind(workspace)
-    .bind(&providers)
-    .bind(&ids)
-    .bind(&checked)
-    .bind(end)
-    .fetch_all(connection)
-    .await?;
-    lapsed.extend(gone);
+    );
+    // The rows are in the order of their steps: the latest on every target so far, by its place.
+    let mut latest: HashMap<(String, String, String, String), usize> = HashMap::new();
+    let mut next = 0;
+    for (position, end) in ends.iter().enumerate() {
+        while let Some(row) = rows
+            .get(next)
+            .filter(|row| usize::try_from(row.step).is_ok_and(|step| step <= position + 1))
+        {
+            if let Some(provider) = &row.provider {
+                latest.insert(
+                    (
+                        row.kind.clone(),
+                        provider.clone(),
+                        row.rule_id.clone(),
+                        row.target_id.clone(),
+                    ),
+                    next,
+                );
+            }
+            next += 1;
+        }
+        let (mut providers, mut places, mut checked) = (Vec::new(), Vec::new(), Vec::new());
+        for (place, row) in latest
+            .values()
+            .filter_map(|place| Some((*place, rows.get(*place)?)))
+        {
+            if row.result == CheckStatus::Passed && row.lapsed_in.is_none() {
+                providers.push(row.provider.clone());
+                places.push(i64::try_from(place).unwrap_or(i64::MAX));
+                checked.push(row.checked_at);
+            }
+        }
+        let lapsed: Vec<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(rule.as_str()))
+            .bind(workspace)
+            .bind(&providers)
+            .bind(&places)
+            .bind(&checked)
+            .bind((*end).min(now))
+            .fetch_all(&mut *connection)
+            .await?;
+        for place in lapsed {
+            if let Some(row) = usize::try_from(place)
+                .ok()
+                .and_then(|place| rows.get_mut(place))
+            {
+                row.lapsed_in = Some(position);
+            }
+        }
+    }
     Ok(())
 }
 
@@ -848,7 +905,10 @@ async fn compute(
     let end = *ends.last().ok_or_else(invalid)?;
     let workspace = &member.workspace_id;
 
-    let rows = runs(&mut *tx, workspace, &starts, end)
+    let mut rows = runs(&mut *tx, workspace, &starts, end)
+        .await
+        .map_err(database_unavailable)?;
+    mark_lapsed_passes(&mut *tx, workspace, &mut rows, &ends, now)
         .await
         .map_err(database_unavailable)?;
     let first = *starts.first().ok_or_else(invalid)?;
@@ -898,7 +958,6 @@ async fn compute(
     // Walk the steps once, carrying the latest run on every target forward.
     let mut requirements: HashMap<i64, Vec<Option<RequirementCount>>> = HashMap::new();
     let mut latest = LatestRuns::new();
-    let mut lapsed: HashSet<String> = HashSet::new();
     let unread: Vec<bool> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT {} FROM unnest($2::timestamptz[]) WITH ORDINALITY AS step(at, position)
          ORDER BY step.position",
@@ -954,19 +1013,14 @@ async fn compute(
             HashMap::new()
         } else {
             let recorded = match on {
-                Some(_) => {
-                    add_lapsed_passes(&mut *tx, workspace, &latest, *end, &mut lapsed)
-                        .await
-                        .map_err(database_unavailable)?;
-                    recorded_tests(
-                        &latest,
-                        &followed,
-                        &lapsed,
-                        unread.get(index).copied().unwrap_or_default(),
-                        &accounts,
-                        *end,
-                    )
-                }
+                Some(_) => recorded_tests(
+                    &latest,
+                    &followed,
+                    index,
+                    unread.get(index).copied().unwrap_or_default(),
+                    &accounts,
+                    *end,
+                ),
                 None => Vec::new(),
             };
             figures_on(&mut *tx, member, &judged, window, on, &recorded).await?

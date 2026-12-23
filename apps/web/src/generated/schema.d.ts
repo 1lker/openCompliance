@@ -47278,7 +47278,8 @@ export interface components {
             insufficientEvidence: number;
             /**
              * Format: int64
-             * @description Tests that had run before and did not run in the step.
+             * @description Tests that had run before and did not run in the step, or whose pass no longer counted at
+             *     its end: its source was disconnected or turned off, or it was older than 8 days.
              */
             noResult: number;
             /** Format: int64 */

@@ -22,9 +22,20 @@
     "passed": "Superata",
     "noResult": "Nessun risultato"
   },
+  "outcome": {
+    "lead_one": "Test non riusciti nel periodo {{period}}: {{failed}} su {{value}}.",
+    "lead_many": "Test non riusciti nel periodo {{period}}: {{failed}} su {{value}}.",
+    "lead_other": "Test non riusciti nel periodo {{period}}: {{failed}} su {{value}}.",
+    "fewer": "Sono {{value}} in meno rispetto al periodo {{period}}.",
+    "more": "Sono {{value}} in più rispetto al periodo {{period}}.",
+    "same": "Sono tanti quanti nel periodo {{period}}.",
+    "noResult_one": "{{value}} altro test non aveva risultati.",
+    "noResult_many": "{{value}} altri test non avevano risultati.",
+    "noResult_other": "{{value}} altri test non avevano risultati."
+  },
   "tests": {
     "title": "Risultati dei test",
-    "help": "Ogni test conta una volta per intervallo mostrato, con il peggiore dei suoi ultimi risultati. Un test non eseguito in quel periodo non ha risultato. I risultati eliminati dalle regole di conservazione mancano anche qui.",
+    "help": "Ogni test conta una volta per intervallo mostrato, con il peggiore dei suoi ultimi risultati. Un test non eseguito in quel periodo non ha risultato. I risultati eliminati dalle regole di conservazione mancano anche qui. Anche un esito positivo non conta più quando la sua fonte viene scollegata o disattivata, o se alla fine dell’intervallo ha più di 8 giorni.",
     "recordedSince": "Primo risultato registrato: {{date}}",
     "none": "Nessun test eseguito in questo periodo",
     "noneHint": "I risultati compaiono qui quando un connettore o un test personalizzato li ha registrati.",

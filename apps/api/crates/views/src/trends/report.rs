@@ -106,8 +106,9 @@ fn content(trends: &Trends) -> String {
     let _ = write!(
         text,
         "## Tests\n\nA test that ran in a step counts once, by the worst of the latest results on \
-         everything it checks. \"No result\" is a test that ran before and not in that step. It is \
-         never counted as passed.\n\n\
+         everything it checks. \"No result\" is a test that ran before and not in that step, or \
+         whose pass no longer counted at its end: the source was disconnected or turned off, or \
+         the pass was older than 8 days. It is never counted as passed.\n\n\
          | Period | Failed | Insufficient evidence | Passed | No result |\n|---|---|---|---|---|\n"
     );
     for (step, tests) in trends.steps.iter().zip(&trends.tests) {

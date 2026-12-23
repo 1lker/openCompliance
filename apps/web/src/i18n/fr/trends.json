@@ -22,9 +22,20 @@
     "passed": "Réussite",
     "noResult": "Aucun résultat"
   },
+  "outcome": {
+    "lead_one": "{{failed}} test sur {{value}} en échec sur la période {{period}}.",
+    "lead_many": "Tests en échec sur la période {{period}} : {{failed}} sur {{value}}.",
+    "lead_other": "Tests en échec sur la période {{period}} : {{failed}} sur {{value}}.",
+    "fewer": "C’est {{value}} de moins que sur la période {{period}}.",
+    "more": "C’est {{value}} de plus que sur la période {{period}}.",
+    "same": "C’est autant que sur la période {{period}}.",
+    "noResult_one": "{{value}} autre test n’avait aucun résultat.",
+    "noResult_many": "{{value}} autres tests n’avaient aucun résultat.",
+    "noResult_other": "{{value}} autres tests n’avaient aucun résultat."
+  },
   "tests": {
     "title": "Résultats des tests",
-    "help": "Chaque test compte une fois par intervalle affiché, selon le pire de ses derniers résultats. Un test qui n’a pas été exécuté pendant ce temps n’a pas de résultat. Les résultats supprimés par vos règles de conservation manquent aussi ici.",
+    "help": "Chaque test compte une fois par intervalle affiché, selon le pire de ses derniers résultats. Un test qui n’a pas été exécuté pendant ce temps n’a pas de résultat. Les résultats supprimés par vos règles de conservation manquent aussi ici. Une réussite ne compte plus non plus dès que sa source est déconnectée ou désactivée, ou si elle date de plus de 8 jours à la fin de l’intervalle.",
     "recordedSince": "Premier résultat enregistré : {{date}}",
     "none": "Aucun test exécuté pendant cette période",
     "noneHint": "Les résultats apparaissent ici dès qu’un connecteur ou un test personnalisé les a enregistrés.",
