@@ -51,11 +51,18 @@ export function roleReach(account: AccessReviewAccount, source: AccessReview["so
   return names.every((name) => known.usual.includes(name)) ? "usual" : "unknown";
 }
 
-/** Words a name carries when its role may reach far, in the app's languages. They settle nothing about the role. */
+/**
+ * Words a name carries when its role may reach far, in the app's languages. They settle nothing about the role, and an
+ * account they catch by mistake is only decided on its own.
+ */
 const FAR_REACHING_WORDS = new RegExp([
-  "admin", "amministrat", "beheer", "yönet", "管理",
-  "owner", "eigent[üu]mer", "inhaber", "propri[eé]t", "propiet", "eigenaar",
-  "root", "sudo", "wheel", "privileged", "break[-_ ]?glass", "(super|power)[-_ ]?user", "full[-_ ]?(access|control)",
+  "adm[iİ]n", "amministrat", "verwalter", "beheer", "yönet", "管理",
+  "owner", "eigent[üu]mer", "inhaber", "besitzer", "propri[eé]t", "propiet", "eigenaar", "\\bdono\\b", "sahi[pb]", "オーナー", "所有者",
+  "privil[eé]g", "bevoorrecht", "ayrıcalık", "特権",
+  "power[-_ ]?user", "s[uü]per[-_ ]?(user|usu|util|utente|gebruiker|kullanıcı)", "スーパーユーザー",
+  "full[-_ ]?(access|control)", "vollzugriff", "acceso total", "acc[eè]s complet", "accesso completo", "acesso total",
+  "volledige toegang", "tam erişim", "フルアクセス",
+  "root", "sudo", "wheel", "break[-_ ]?glass",
 ].join("|"), "i");
 
 /**

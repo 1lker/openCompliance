@@ -112,8 +112,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - An open access review lists the accounts to look at first, then those with high access, those a system left something
   out about, and those with nothing unusual. Each is decided on its row, and the last group can be kept in one press.
 - In an open access review several accounts can be selected and decided together, with one reason that is recorded on
-  each of them. A service account, and an account with a warning or high access, is still decided on its own in the
-  app. For scripts: `POST /api/access-reviews/{id}/decisions/several`, which does not check for such accounts.
+  each of them. In the app, service accounts, members with a custom role, and accounts with a warning, with high access
+  or with a role whose name reads like it are still decided on their own. For scripts:
+  `POST /api/access-reviews/{id}/decisions/several`, which does not check for such accounts.
 - On a finished access review, an AWS account kept without a console sign-in for more than 90 days is flagged.
 - Two people who change the Trust Center at the same time no longer undo each other. A form that was open while someone
   else saved the same part keeps what was typed and shows both values. Scripts that change it with
