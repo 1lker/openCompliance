@@ -559,6 +559,21 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - After GitHub is disconnected, its page no longer shows an earlier pass when the results cannot be read again, and
   every connector's page says that it is disconnected while its results still load. On GitLab, a project taken out
   of scope no longer keeps a test failed because its last run read its merge requests in several parts.
+- A leaver to whom no system or checklist item applies reads "Nothing to check" in Leavers, its counts and the CSV
+  export. Until now they counted as removed on time. The API has the new state `nothing_to_check`.
+- A removal of access can no longer be dated before the person's known first day, and the form points out a leaving
+  day before it. A person's own page can mark them as left and undo a departure.
+- Home, My work and the setup checklist answer faster in a workspace with many test results. Home reads only what its
+  test counts need instead of the whole list of tests, and My work reads the details of a row only for the rows it
+  shows.
+- Erasing a former member, for a privacy request or when a retention period ends, also clears the name, email and
+  department in their **People** entry. The entry stays under the member ID, because policy rounds and trainings refer
+  to it, and the next read of an HR system or directory does not fill it again. The update finishes earlier erasures:
+  migration `0630_erased_members_in_people` clears the entries of members whose details were erased before, which cannot
+  be undone. It leaves alone anyone who works here again, an entry that the last read of an HR system or directory still
+  lists as working here, and an entry under an open legal hold on people records. Such an entry keeps its details, and
+  that member cannot be erased a second time.
+  [Privacy](docs/privacy.md#erase-a-persons-details) lists what an erasure removes and what stays as evidence.
 
 ## 0.2.0 (2026-12-23)
 

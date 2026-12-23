@@ -122,6 +122,7 @@ define_openapi! {
         notifications::routes::rotate_destination_secret,
         notifications::routes::send_destination_test,
         test_catalog_routes::list,
+        test_catalog_routes::outcomes,
         test_catalog_routes::read,
         test_settings_routes::change,
         test_selection_routes::show,
