@@ -334,6 +334,13 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   exactly as shown. My work and Home show since when something waits, or when a check ran, in the reader's own time
   zone, like every other screen, and the failed checks file from My work carries the time of
   each check. A policy downloaded as Markdown names people and writes dates as its PDF does.
+- Two groups of tests can now read insufficient evidence where they passed or failed before. Stored results stay as
+  they were recorded.
+  - Device tests of Fleet, Kandji, Jamf Pro, JumpCloud, SentinelOne and Rippling, and the sensor coverage tests of
+    CrowdStrike, Microsoft Defender for Endpoint and Sophos Central, treat a last contact dated in the future as
+    unknown. Clocks may differ by two minutes.
+  - The JumpCloud and Render tests for leavers no longer count someone as removed while an account that is still in use
+    has no email address, because it could be theirs. Add the address, or close the account.
 
 ## 0.2.0 (2026-12-23)
 

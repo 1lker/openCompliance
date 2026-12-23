@@ -31,6 +31,16 @@ async fn every_computer_in_scope_encrypted_and_recently_synced_passes() {
     assert_eq!(receipt.assessment.outcome, Outcome::Passed);
     assert_eq!(receipt.assessment.coverage, CoverageState::Complete);
 
+    // A sync dated in the future is unknown, not recent.
+    let mut ahead = receipt.inputs.clone();
+    for device in &mut ahead.devices {
+        device.last_mdm_sync_at = Some(ahead.observed_at + chrono::Duration::hours(1));
+    }
+    assert_eq!(
+        super::rules::assess(&ahead).outcome,
+        Outcome::InsufficientEvidence
+    );
+
     let mut inputs = receipt.inputs;
     let check = |inputs: &super::rules::Inputs| {
         super::rules::result(
@@ -41,6 +51,10 @@ async fn every_computer_in_scope_encrypted_and_recently_synced_passes() {
             inputs.observed_at,
         )
     };
+    assert_eq!(
+        check(&ahead).outcome(),
+        crate::connector_contract::Outcome::InsufficientEvidence
+    );
     inputs.devices[0].is_encrypted = Some(false);
     let mut second = inputs.devices[0].clone();
     second.id = "second".to_owned();
