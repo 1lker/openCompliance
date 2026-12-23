@@ -211,6 +211,8 @@ export default function StatementDetail({
           onAccessError={detail.rejectScope}
         />
       )}
+      plainFacts
+      leadFacts={[t("recordedBy"), t("recorded")]}
       facts={facts}
       overlays={overlays}
     >
