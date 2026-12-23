@@ -235,10 +235,10 @@ pub(crate) fn coverage_reason(error: SourceError) -> CoverageReason {
         SourceError::ScopeDenied => CoverageReason::MissingPermission,
         SourceError::RateLimited => CoverageReason::RateLimit,
         SourceError::PaginationGap => CoverageReason::PaginationGap,
-        SourceError::Authentication
-        | SourceError::Unavailable
-        | SourceError::InvalidResponse
-        | SourceError::ResponseTooLarge => CoverageReason::SourceUnavailable,
+        SourceError::Authentication => CoverageReason::CredentialRefused,
+        SourceError::Unavailable | SourceError::InvalidResponse | SourceError::ResponseTooLarge => {
+            CoverageReason::SourceUnavailable
+        }
     }
 }
 
@@ -1749,18 +1749,10 @@ pub fn result(
             .to_owned()
     } else if !assessment.roster_complete {
         if let Some(recorded) = inputs.roster.as_ref() {
-            let all = recorded.source_label();
-            match recorded.incomplete_source_label() {
-                Some(incomplete) if incomplete != all => format!(
-                    "The latest device roster from {incomplete} is incomplete (active device connectors: {all}), so managed computers cannot be judged."
-                ),
-                Some(incomplete) => format!(
-                    "The latest device roster from {incomplete} is incomplete, so managed computers cannot be judged."
-                ),
-                None => format!(
-                    "The latest device roster from {all} is incomplete, so managed computers cannot be judged."
-                ),
-            }
+            format!(
+                "{}, so managed computers cannot be judged.",
+                recorded.shortfall()
+            )
         } else {
             format!(
                 "The latest device roster from {} is incomplete, so managed computers cannot be judged.",

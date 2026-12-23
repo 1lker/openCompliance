@@ -275,6 +275,11 @@ impl SelectedDocumentVersion {
         positive_id(&self.document_id)
     }
 
+    /// The document's ID as the API writes it, and the version.
+    pub(super) fn document_key(&self) -> (String, i32) {
+        (self.document_id.clone(), self.version)
+    }
+
     pub(super) fn version(&self) -> i32 {
         self.version
     }

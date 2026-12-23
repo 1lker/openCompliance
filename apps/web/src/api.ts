@@ -49,6 +49,7 @@ const validCoverageReasons: Record<CheckSource["coverageReasons"][number], true>
   pagination_gap: true,
   rate_limit: true,
   source_unavailable: true,
+  credential_refused: true,
   out_of_licence: true,
   unconfirmed_roster: true,
   setting_not_set: true,

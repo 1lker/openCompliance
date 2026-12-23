@@ -391,7 +391,8 @@ pub async fn collect(
     let (settings, roster) = {
         let mut connection = pool.acquire().await?;
         let settings = RuleSettings::resolve(&mut connection, &config.workspace).await?;
-        let roster = hr_roster::latest(&mut connection, &config.workspace).await?;
+        let roster =
+            hr_roster::latest_for_checks_of_any_age(&mut connection, &config.workspace).await?;
         (settings, roster)
     };
     Ok(observe_latest(config, roster, &settings, deadline).await)

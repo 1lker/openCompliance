@@ -12,6 +12,7 @@ import { ListRow, Rows } from "../../ui/layout";
 import { ConfirmDialog, FormDialog } from "../../ui/overlay/Dialogs";
 import { OverlayPresence } from "../../ui/overlay/OverlayPresence";
 import { Region } from "../../ui/Region";
+import { withItem, withItemMoved, type ListedItem } from "./listChange";
 import { COMMITMENT_ICON_NAMES, COMMITMENT_ICONS } from "../public/commitmentIcons";
 import { EmptyState } from "../../ui/states";
 import {
@@ -145,50 +146,60 @@ function EditCommitmentDialog({ commitment, busy, error, onClose, onSubmit }: {
 
 /**
  * DESIGN.md pattern 18 (Region with rows): the security commitments the organisation states on its public page.
- * Each save sends the whole list; order and removal live in each row's menu, as for the questions and answers.
+ * Each save works its change out on the list as saved now; order and removal live in each row's menu, as for the
+ * questions and answers.
  */
 export function CommitmentsRegion({ commitments, busy, onSave }: {
   commitments: readonly TrustCenterCommitment[];
   busy: boolean;
-  /** Saves the whole list; resolves to the failure to show, "" when the session changed, or null when saved. */
-  onSave: (commitments: TrustCenterCommitment[], done: string) => Promise<string | null>;
+  /**
+   * Saves the list `change` makes of the one saved now, or of nothing when the entry it is about is gone. Resolves to
+   * the failure to show, "" when the session changed, or null when saved.
+   */
+  onSave: (
+    change: (commitments: readonly TrustCenterCommitment[]) => TrustCenterCommitment[] | undefined,
+    done: string,
+  ) => Promise<{ message: string; changed?: true } | null>;
 }) {
   const { t } = useTranslation("trust-center");
-  /** The commitment being edited by its place in the list, or "new" for one being added. */
-  const [editing, setEditing] = useState<number | "new">();
-  const [removing, setRemoving] = useState<number>();
+  /** The commitment being edited as it was when the form opened, or "new" for one being added. */
+  const [editing, setEditing] = useState<ListedItem<TrustCenterCommitment> | "new">();
+  const [removing, setRemoving] = useState<ListedItem<TrustCenterCommitment>>();
   const [error, setError] = useState("");
   const toast = useActionToast();
 
-  function open(at: number | "new") {
+  function open(listed: ListedItem<TrustCenterCommitment> | "new") {
     setError("");
-    setEditing(at);
+    setEditing(listed);
   }
 
   async function save(commitment: TrustCenterCommitment) {
     if (editing === undefined) return;
-    const next = editing === "new"
-      ? [...commitments, commitment]
-      : commitments.map((item, index) => (index === editing ? commitment : item));
-    const failure = await onSave(next, editing === "new" ? t("commitment.added") : t("commitment.saved"));
+    const failure = await onSave(
+      (saved) => (editing === "new" ? [...saved, commitment] : withItem(saved, editing, commitment)),
+      editing === "new" ? t("commitment.added") : t("commitment.saved"),
+    );
+    if (failure?.changed) {
+      // What was typed stays, and saving again adds it as a new entry.
+      setEditing("new");
+      setError(t("failure.itemGone"));
     // "" means the session changed under the save: the dialog closes, as it does after a save.
-    if (failure) setError(failure);
+    } else if (failure?.message) setError(failure.message);
     else setEditing(undefined);
   }
 
-  async function move(index: number, by: -1 | 1) {
-    const next = [...commitments];
-    const [moved] = next.splice(index, 1);
-    if (!moved) return;
-    next.splice(index + by, 0, moved);
-    const failure = await onSave(next, t("feedback.order"));
-    if (failure) toast.failed(failure, { retry: () => void move(index, by) });
+  async function move(listed: ListedItem<TrustCenterCommitment>, by: -1 | 1) {
+    const failure = await onSave((saved) => withItemMoved(saved, listed, by), t("feedback.order"));
+    if (failure?.message) toast.failed(failure.message, failure.changed ? undefined : { retry: () => void move(listed, by) });
   }
 
   async function remove() {
     if (removing === undefined) return;
-    const failure = await onSave(commitments.filter((_, index) => index !== removing), t("commitment.removed"));
-    if (failure) setError(failure);
+    const failure = await onSave((saved) => withItem(saved, removing, undefined), t("commitment.removed"));
+    if (failure?.changed) {
+      setRemoving(undefined);
+      toast.failed(failure.message);
+    } else if (failure?.message) setError(failure.message);
     else setRemoving(undefined);
   }
 
@@ -217,17 +228,17 @@ export function CommitmentsRegion({ commitments, busy, onSave }: {
                     <bdi>{commitment.description}</bdi>
                   </Text>
                 )}
-                onActivate={() => open(index)}
+                onActivate={() => open({ item: commitment, at: index })}
                 activateLabel={t("commitment.editItem", { title: commitment.title })}
                 menu={(
                   <MoreMenu
                     alignment="end"
                     label={t("commitment.actions", { title: commitment.title })}
                     items={[
-                      { label: t("edit"), onClick: () => open(index) },
-                      ...(index > 0 ? [{ label: t("faq.up"), onClick: () => void move(index, -1) }] : []),
-                      ...(index < all.length - 1 ? [{ label: t("faq.down"), onClick: () => void move(index, 1) }] : []),
-                      { label: t("remove"), variant: "destructive" as const, onClick: () => { setError(""); setRemoving(index); } },
+                      { label: t("edit"), onClick: () => open({ item: commitment, at: index }) },
+                      ...(index > 0 ? [{ label: t("faq.up"), onClick: () => void move({ item: commitment, at: index }, -1) }] : []),
+                      ...(index < all.length - 1 ? [{ label: t("faq.down"), onClick: () => void move({ item: commitment, at: index }, 1) }] : []),
+                      { label: t("remove"), variant: "destructive" as const, onClick: () => { setError(""); setRemoving({ item: commitment, at: index }); } },
                     ]}
                   />
                 )}
@@ -237,10 +248,10 @@ export function CommitmentsRegion({ commitments, busy, onSave }: {
         ) : <EmptyState variant="first-use">{t("commitment.empty")}</EmptyState>}
       </Region>
 
-      <OverlayPresence value={editing === undefined ? null : { at: editing }}>
-        {({ at }) => (
+      <OverlayPresence value={editing ?? null}>
+        {(edited) => (
           <EditCommitmentDialog
-            commitment={at === "new" ? null : commitments[at] ?? null}
+            commitment={edited === "new" ? null : edited.item}
             busy={busy}
             error={error}
             onClose={() => { if (!busy) { setEditing(undefined); setError(""); } }}
@@ -249,7 +260,7 @@ export function CommitmentsRegion({ commitments, busy, onSave }: {
         )}
       </OverlayPresence>
 
-      <OverlayPresence value={removing === undefined ? null : commitments[removing] ?? null}>
+      <OverlayPresence value={removing?.item ?? null}>
         {(commitment) => (
           <ConfirmDialog
             isOpen

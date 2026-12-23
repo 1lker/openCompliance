@@ -8,7 +8,7 @@ use axum::{
     extract::{Path, State, rejection::JsonRejection},
     http::{HeaderMap, StatusCode},
 };
-use chrono::{DateTime, Days, Months, NaiveDate, Utc};
+use chrono::{DateTime, Datelike, Days, Months, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
@@ -39,28 +39,85 @@ pub enum AdHocRepeat {
     Yearly,
 }
 
+/// Earlier occurrences read to find a series' day of the month. Within so many steps every
+/// repeat meets a month long enough for the 31st, and a leap year for 29 February.
+const MONTH_DAY_LOOKBACK: i32 = 12;
+
 impl AdHocRepeat {
     /// The due date one interval after `due_on`, or `None` for a task that does not repeat or on
-    /// calendar overflow. A month-end date keeps to the last day of a shorter month.
-    fn after(self, due_on: NaiveDate) -> Option<NaiveDate> {
-        match self {
-            Self::None => None,
-            Self::Weekly => due_on.checked_add_days(Days::new(7)),
-            Self::Monthly => due_on.checked_add_months(Months::new(1)),
-            Self::Quarterly => due_on.checked_add_months(Months::new(3)),
-            Self::Yearly => due_on.checked_add_months(Months::new(12)),
-        }
+    /// calendar overflow. Monthly and longer steps land on `month_day`, or on the last day of a
+    /// shorter month.
+    fn after(self, due_on: NaiveDate, month_day: u32) -> Option<NaiveDate> {
+        let months = match self {
+            Self::None => return None,
+            Self::Weekly => return due_on.checked_add_days(Days::new(7)),
+            Self::Monthly => 1,
+            Self::Quarterly => 3,
+            Self::Yearly => 12,
+        };
+        Some(on_month_day(
+            due_on.checked_add_months(Months::new(months))?,
+            month_day,
+        ))
     }
 
     /// The next occurrence's due date: the first interval step after `due_on` that is not before
     /// `today`, so a task completed late does not open an occurrence that is already overdue.
-    pub(crate) fn next_due(self, due_on: NaiveDate, today: NaiveDate) -> Option<NaiveDate> {
-        let mut next = self.after(due_on)?;
+    pub(crate) fn next_due(
+        self,
+        due_on: NaiveDate,
+        month_day: u32,
+        today: NaiveDate,
+    ) -> Option<NaiveDate> {
+        let mut next = self.after(due_on, month_day)?;
         while next < today {
-            next = self.after(next)?;
+            next = self.after(next, month_day)?;
         }
         Some(next)
     }
+}
+
+/// `month_day` in the month of `date`, or that month's last day when it is shorter.
+fn on_month_day(date: NaiveDate, month_day: u32) -> NaiveDate {
+    date.with_day(month_day.min(u32::from(date.num_days_in_month())))
+        .unwrap_or(date)
+}
+
+/// The day of the month a series is due on, from its due dates, oldest first. A date that a
+/// shorter month pulled back keeps the day it came from; any other day was chosen by a member and
+/// replaces it.
+fn series_month_day(due_dates: &[NaiveDate]) -> Option<u32> {
+    due_dates.iter().fold(None, |day, due_on| match day {
+        Some(day) if on_month_day(*due_on, day) == *due_on => Some(day),
+        _ => Some(due_on.day()),
+    })
+}
+
+/// The due dates of a task and of the occurrences before it with the same repeat, oldest first.
+async fn series_due_dates(
+    db: &mut PgConnection,
+    member: &Member,
+    id: i64,
+) -> Result<Vec<NaiveDate>, AppError> {
+    sqlx::query_scalar(
+        "WITH RECURSIVE series AS (
+             SELECT due_on, repeat, previous_task_id, 0 AS step
+             FROM ad_hoc_tasks WHERE workspace_id = $1 AND id = $2
+             UNION ALL
+             SELECT previous.due_on, previous.repeat, previous.previous_task_id, series.step + 1
+             FROM series JOIN ad_hoc_tasks previous
+               ON previous.workspace_id = $1 AND previous.id = series.previous_task_id
+              AND previous.repeat = series.repeat
+             WHERE series.step < $3
+         )
+         SELECT due_on FROM series ORDER BY step DESC",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(MONTH_DAY_LOOKBACK)
+    .fetch_all(db)
+    .await
+    .map_err(database_unavailable)
 }
 
 /// How a task was closed.
@@ -625,7 +682,9 @@ pub async fn complete_owned(
         None => {
             close(tx, member, id, AdHocOutcome::Done, note.as_deref()).await?;
             let today = today(tx).await?;
-            if let Some(next_due) = open.repeat.next_due(open.due_on, today) {
+            let due_dates = series_due_dates(tx, member, id).await?;
+            let month_day = series_month_day(&due_dates).unwrap_or_else(|| open.due_on.day());
+            if let Some(next_due) = open.repeat.next_due(open.due_on, month_day, today) {
                 sqlx::query(
                     "INSERT INTO ad_hoc_tasks
                          (workspace_id, title, details, owner_member_id, due_on, repeat, created_by,

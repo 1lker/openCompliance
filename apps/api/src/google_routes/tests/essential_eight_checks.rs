@@ -473,7 +473,7 @@ async fn essential_eight_checks_pass_fail_degrade_cleanly_for_legacy_scopes_and_
         assert_eq!(setup.replay(&check_id).await.outcome.as_str(), "failed");
     }
 
-    // 5. Revoked token (invalid_grant on refresh) classifies as SourceUnavailable (Authentication),
+    // 5. Revoked token (invalid_grant on refresh) classifies as CredentialRefused,
     // never as MissingPermission.
     setup.directory.lock().unwrap().valid_refresh = None;
     setup.run_scheduled().await;
@@ -487,7 +487,7 @@ async fn essential_eight_checks_pass_fail_degrade_cleanly_for_legacy_scopes_and_
         assert_eq!(outcome, "insufficient_evidence", "{rule}");
         assert_eq!(
             record["coverage"]["reasons"],
-            json!(["source_unavailable"]),
+            json!(["credential_refused"]),
             "{rule}: {record}"
         );
         assert!(!gap_details(&record).contains(scope), "{rule}: {record}");

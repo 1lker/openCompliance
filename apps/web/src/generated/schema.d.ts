@@ -10618,6 +10618,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/program/people/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPersonRecord"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/program/people/{id}/details": {
         parameters: {
             query?: never;
@@ -17535,7 +17551,7 @@ export interface components {
             note?: string | null;
             requestId: string;
             /**
-             * @description Required when you made the latest edit to a record the register holds (`editedByYou`);
+             * @description Required when you wrote or edited a record the register holds (`editedByYou`);
              *     rejected when the approver is independent.
              */
             singleOperator?: boolean;
@@ -18026,7 +18042,7 @@ export interface components {
             overdueRemediations: components["schemas"]["AttentionGroup"];
             /** @description Controls whose next review date is before today in UTC. */
             overdueReviews: components["schemas"]["AttentionGroup"];
-            /** @description Latest policy revisions not yet reviewed. */
+            /** @description Latest revisions not yet reviewed of policies that are not retired. */
             policyReviews: components["schemas"]["AttentionGroup"];
             /** @description Applicable controls whose current revision is linked to a scope entry and has no fresh evidence (stale or never provided); one row per control. */
             scopeEvidenceGaps: components["schemas"]["AttentionGroup"];
@@ -21318,7 +21334,7 @@ export interface components {
         /** @enum {string} */
         ConnectorCoverage: "complete" | "partial" | "unknown";
         /** @enum {string} */
-        ConnectorCoverageReason: "missing_permission" | "pagination_gap" | "rate_limit" | "source_unavailable" | "out_of_licence" | "unconfirmed_roster" | "setting_not_set" | "overlapping_settings" | "no_people_roster" | "not_stated" | "not_in_use" | "too_early" | "contradictory";
+        ConnectorCoverageReason: "missing_permission" | "pagination_gap" | "rate_limit" | "source_unavailable" | "credential_refused" | "out_of_licence" | "unconfirmed_roster" | "setting_not_set" | "overlapping_settings" | "no_people_roster" | "not_stated" | "not_in_use" | "too_early" | "contradictory";
         ConnectorCoverageView: {
             access: components["schemas"]["Member"];
             /** @description Every connector the release supports, in catalog order. */
@@ -26531,6 +26547,7 @@ export interface components {
             conditionalAccess: components["schemas"]["EntraReadState"];
             differences: components["schemas"]["EntraRosterDifference"][];
             eligibleAssignments: components["schemas"]["EntraReadState"];
+            eligibleGroupMembers: components["schemas"]["EntraReadState"] | null;
             enforcement: components["schemas"]["EntraPart"];
             otherHolders: components["schemas"]["EntraRoleHolder"][];
             registrationDetails: components["schemas"]["EntraReadState"];
@@ -29541,6 +29558,11 @@ export interface components {
             populations?: components["schemas"]["HandoffPopulation"][];
             prowlerEvidence?: components["schemas"]["SelectedProwlerEvidence"][];
             /**
+             * @description Selected vendors, incidents, change records and vulnerabilities as they stood when the
+             *     package was exported, each with the package path of its JSON file.
+             */
+            records?: components["schemas"]["HandoffRecord"][];
+            /**
              * @description Ledger of redacted derivatives included in this package, linking each redacted digest to
              *     its original digest and named redacted fields.
              */
@@ -29701,6 +29723,8 @@ export interface components {
             /** Format: int32 */
             auditTeam: number;
             /** Format: int32 */
+            changes: number;
+            /** Format: int32 */
             checks: number;
             /** Format: int32 */
             controls: number;
@@ -29714,6 +29738,8 @@ export interface components {
             githubWindowSample: number;
             /** Format: int32 */
             governanceRecords: number;
+            /** Format: int32 */
+            incidents: number;
             /** Format: int32 */
             internalAudits: number;
             /** Format: int32 */
@@ -29753,7 +29779,26 @@ export interface components {
             risks: number;
             /** Format: int32 */
             scopeEntries: number;
+            /** Format: int32 */
+            vendors: number;
+            /** Format: int32 */
+            vulnerabilities: number;
         };
+        /** @description A selected record and the package file that holds it. */
+        HandoffRecord: {
+            /** @description SHA-256 of the record's file. */
+            digest: string;
+            /** @description Path of the record's JSON file inside the package. */
+            file: string;
+            id: string;
+            kind: components["schemas"]["HandoffRecordKind"];
+            title: string;
+        };
+        /**
+         * @description The kind of a record the package carries as a file of its own.
+         * @enum {string}
+         */
+        HandoffRecordKind: "vendor" | "incident" | "change" | "vulnerability";
         /**
          * @description One immutable redacted derivative entry recorded in `handoff.json` and checked offline by
          *     `verify-handoff`.
@@ -30118,6 +30163,8 @@ export interface components {
         };
         /** @description One event in the inbox. */
         InboxItem: {
+            /** @description The member may no longer open the record: the title is empty and the link is the inbox itself. */
+            accessEnded: boolean;
             category: string;
             /** Format: date-time */
             createdAt: string;
@@ -30988,8 +31035,8 @@ export interface components {
              */
             sequence: number;
             /**
-             * @description The approver recorded the current revision of a record the approval froze, so no
-             *     independent approver signed the register off.
+             * @description The approver wrote or edited a record the approval froze, so no independent approver signed
+             *     the register off.
              */
             singleOperator: boolean;
         };
@@ -31016,8 +31063,8 @@ export interface components {
              */
             currentDigest: string;
             /**
-             * @description You recorded the current revision of a record the register holds, so you made its latest
-             *     edit: your approval then needs `singleOperator`.
+             * @description You recorded the current revision of a record the register holds, or one since the latest
+             *     approval: your approval then needs `singleOperator`.
              */
             editedByYou: boolean;
             kind: components["schemas"]["IsmsRegisterKind"];
@@ -35038,7 +35085,7 @@ export interface components {
          * @description A kind of record an engagement can select and a handoff package does not carry.
          * @enum {string}
          */
-        NotIncludedKind: "vendors" | "dataSubjectRequests" | "incidents" | "changes" | "vulnerabilities" | "processingRecords" | "impactAssessments" | "transferAssessments" | "responsibilityRegister";
+        NotIncludedKind: "dataSubjectRequests" | "processingRecords" | "impactAssessments" | "transferAssessments" | "responsibilityRegister";
         /**
          * @description Canonical notification category shared across `notification_events`, `in_app_notifications`,
          *     `member_notification_preferences`, and `notification_destinations.events`.
@@ -37494,6 +37541,34 @@ export interface components {
         PeriodState: "not_started" | "in_progress" | "ended";
         /** @enum {string} */
         PeriodStatus: "in_period" | "outside_period" | "unavailable";
+        /** @description An account an access review lists for the person, from the newest review of that system. */
+        PersonAccount: {
+            /** @description The login in that system; for workspace members the member's ID. */
+            account: string;
+            /**
+             * Format: date-time
+             * @description When the review froze its list of accounts.
+             */
+            asOf: string;
+            /**
+             * Format: date
+             * @description The day a requested change was made in the system.
+             */
+            changedOn: string | null;
+            /** @description The connected system; null for a pasted list and for workspace members. */
+            provider: string | null;
+            /**
+             * Format: date
+             * @description The day the access was removed in the system.
+             */
+            removedOn: string | null;
+            reviewId: string;
+            role: string | null;
+            source: components["schemas"]["AccessReviewSource"];
+            state: components["schemas"]["AccessReviewAccountState"];
+            /** @description The review's own name for what it covers. */
+            systemName: string;
+        };
         /**
          * @description What a correction changed about a person added by hand. Everybody who reads Activity sees which
          *     details were corrected; the name and the values only those who may open People, until the person
@@ -37523,6 +37598,23 @@ export interface components {
             id: string;
             name: string;
         };
+        PersonRecord: {
+            access: components["schemas"]["Member"];
+            accounts: components["schemas"]["PersonAccount"][];
+            /** @description The person's newest checklist as a new hire; null when they have none. */
+            newHireId: string | null;
+            person: components["schemas"]["RegisterPerson"];
+            policies: components["schemas"]["PersonTask"][];
+            /**
+             * Format: int64
+             * @description How many systems an access review has covered so far. With none, nothing is known about the
+             *     person's accounts.
+             */
+            reviewedSystems: number;
+            /** @description Whether another active person has the same work email, so accounts are not matched by it. */
+            sharedEmail: boolean;
+            trainings: components["schemas"]["PersonTask"][];
+        };
         /**
          * @description A person a record names (owner, reviewer, recorder, actor, ...). `displayName` is empty when
          *     the member never set one.
@@ -37548,6 +37640,20 @@ export interface components {
          * @enum {string}
          */
         PersonSource: "member" | "hr_roster" | "google_workspace" | "okta" | "entra" | "manual";
+        /** @description One policy or training asked of a person. */
+        PersonTask: {
+            /**
+             * Format: date
+             * @description The day it was acknowledged or completed.
+             */
+            doneOn: string | null;
+            /** Format: date */
+            dueOn: string | null;
+            /** @description The policy's or the training's ID. */
+            id: string;
+            state: components["schemas"]["PersonTaskState"];
+            title: string;
+        };
         /** @description Counts of what was asked of a person. */
         PersonTaskCounts: {
             /**
@@ -37566,6 +37672,11 @@ export interface components {
              */
             overdue: number;
         };
+        /**
+         * @description Where one policy or training asked of a person stands.
+         * @enum {string}
+         */
+        PersonTaskState: "overdue" | "open" | "done";
         /** @description What connected training tools hold for one person of the register. */
         PersonTrainingRecords: {
             access: components["schemas"]["Member"];
@@ -48735,6 +48846,12 @@ export interface components {
              */
             customDomain?: string | null;
             design?: components["schemas"]["PageDesign"] | null;
+            /**
+             * Format: date-time
+             * @description `updatedAt` of the settings the change was made on, null while they were never saved. When they changed since,
+             *     the update is refused with `revision_changed`; without it, with `expected_updated_at_required`.
+             */
+            expectedUpdatedAt: string | null;
             /** @description The full list of questions and answers, in order; omitted preserves it. */
             faqs?: components["schemas"]["TrustCenterFaq"][] | null;
             /** @description A PNG or ICO file up to 32 KB, base64-encoded; null removes it, omitted preserves it. */
@@ -93322,7 +93439,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Access denied, or an approver who made the latest edit to a record of the register without singleOperator (independent_approver_required); or the route does not admit the member's role */
+            /** @description Access denied, or an approver who wrote or edited a record of the register without singleOperator (independent_approver_required); or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -104178,6 +104295,74 @@ export interface operations {
                 };
             };
             /** @description People could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getPersonRecord: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Directory person */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The person with each policy and training asked of them, and their accounts in the newest access review of each system */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonRecord"];
+                };
+            };
+            /** @description Invalid person ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Person unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The person could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -122557,7 +122742,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Another workspace already uses this custom domain */
+            /** @description Another workspace already uses this custom domain, or the settings changed since they were read */
             409: {
                 headers: {
                     [name: string]: unknown;

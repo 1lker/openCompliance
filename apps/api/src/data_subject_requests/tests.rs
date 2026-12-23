@@ -516,9 +516,9 @@ async fn privacy_capability_and_role_boundaries_redact_non_privacy_operators_and
     });
     let page = format!("/api/public/trust-center/{workspace}");
     let settings = "/api/trust-center/settings";
-    let set_intake = |member: &str, enabled: bool| {
+    let set_intake = |member: &str, enabled: bool, version: Value| {
         json!({
-            "workspaceId": workspace, "memberId": member, "subprocessorsEnabled": false,
+            "workspaceId": workspace, "memberId": member, "expectedUpdatedAt": version, "subprocessorsEnabled": false,
             "privacyRequestsEnabled": enabled
         })
     };
@@ -533,7 +533,7 @@ async fn privacy_capability_and_role_boundaries_redact_non_privacy_operators_and
         Method::PUT,
         settings,
         Some(&privacy_cookie),
-        Some(set_intake("privacy-mgr", true)),
+        Some(set_intake("privacy-mgr", true, Value::Null)),
     )
     .await;
     assert_eq!(st, StatusCode::FORBIDDEN);
@@ -551,7 +551,7 @@ async fn privacy_capability_and_role_boundaries_redact_non_privacy_operators_and
         Method::PUT,
         settings,
         Some(&administrator),
-        Some(set_intake("site-admin", true)),
+        Some(set_intake("site-admin", true, Value::Null)),
     )
     .await;
     assert_eq!(st, StatusCode::OK, "{saved}");
@@ -564,6 +564,7 @@ async fn privacy_capability_and_role_boundaries_redact_non_privacy_operators_and
         Some(&privacy_cookie),
         Some(json!({
             "workspaceId": workspace, "memberId": "privacy-mgr",
+            "expectedUpdatedAt": saved["settings"]["updatedAt"],
             "subprocessorsEnabled": false, "title": "Example"
         })),
     )
@@ -587,7 +588,11 @@ async fn privacy_capability_and_role_boundaries_redact_non_privacy_operators_and
         Method::PUT,
         settings,
         Some(&administrator),
-        Some(set_intake("site-admin", false)),
+        Some(set_intake(
+            "site-admin",
+            false,
+            saved["settings"]["updatedAt"].clone(),
+        )),
     )
     .await;
     assert_eq!(st, StatusCode::OK, "{saved}");
@@ -2156,6 +2161,14 @@ async fn accept_opens_system_tasks_syncs_my_work_blocks_closure_until_all_tasks_
         people::without_status(&rev_events["events"])
     );
     assert_no_requester_pii(&rev_events, "reviewer dsr events endpoint post-closure");
+    // Which engagements select the request stays with those who manage it.
+    let selections = |page: &Value| {
+        let events = page["events"].as_array().unwrap().iter();
+        events
+            .filter(|ev| ev["detail"].get("engagementId").is_some())
+            .count()
+    };
+    assert_eq!((selections(&events_page), selections(&rev_events)), (1, 0));
 }
 
 #[tokio::test]
