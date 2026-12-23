@@ -923,7 +923,7 @@ export default function ControlRegister({
   const isWhole = !filtering && state.kind === "ready" && !route.q && secondaryFilterCount === 0 && !(sections && groupsPending);
   const registerSize = isWhole && !chosenGroup ? (wholeControls?.length ?? state.totalCount) : undefined;
   const filterBar = showToolbar ? (
-    <FilterBar foldOnNarrow isFolded committedSearch={route.q} label={t("filterControls")} count={narrow || registerSize !== undefined ? <VisuallyHidden role="status">{countLabel}</VisuallyHidden> : countLabel} endContent={sortControl}>
+    <FilterBar foldOnNarrow committedSearch={route.q} label={t("filterControls")} count={narrow || registerSize !== undefined ? <VisuallyHidden role="status">{countLabel}</VisuallyHidden> : countLabel} endContent={sortControl}>
       <TextInput
         label={t("searchControls")}
         isLabelHidden

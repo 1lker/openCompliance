@@ -354,7 +354,7 @@ fn insufficient_evidence_for_missing_members_permission_unreadable_listing_or_em
     }));
     assert_eq!(replayed(&result), Outcome::InsufficientEvidence);
 
-    // Expired/revoked credentials (401) map to SourceUnavailable, NOT MissingPermission.
+    // Expired/revoked credentials (401) map to CredentialRefused, NOT MissingPermission.
     let auth_failed = OrganizationAccountsFacts {
         members: Err(Gap::authentication()),
         outside_collaborators: Err(Gap::authentication()),
@@ -364,7 +364,7 @@ fn insufficient_evidence_for_missing_members_permission_unreadable_listing_or_em
     assert_eq!(result.outcome(), Outcome::InsufficientEvidence);
     assert_eq!(
         result.collection().coverage.reasons(),
-        &[CoverageReason::SourceUnavailable]
+        &[CoverageReason::CredentialRefused]
     );
     assert!(
         !result
@@ -773,7 +773,7 @@ async fn invitations_listing_pages_through_every_page_and_missing_members_permis
         collect::organization_invitations(&transport, &credentials, &installation, UNLIMITED).await;
     assert!(incomplete.is_err(), "{incomplete:?}");
 
-    // Expired/revoked token (401) returns SourceUnavailable, NOT MissingPermission.
+    // Expired/revoked token (401) returns CredentialRefused, NOT MissingPermission.
     source.with(|github| {
         github.refused.clear();
         github.refused.insert(
@@ -785,7 +785,7 @@ async fn invitations_listing_pages_through_every_page_and_missing_members_permis
         collect::organization_invitations(&transport, &credentials, &installation, UNLIMITED)
             .await
             .unwrap_err();
-    assert_eq!(auth_err.reason, CoverageReason::SourceUnavailable);
+    assert_eq!(auth_err.reason, CoverageReason::CredentialRefused);
     assert_eq!(auth_err.permission, None);
     server.abort();
 

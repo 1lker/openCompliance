@@ -23,9 +23,13 @@ const EMAIL_SUBJECT_MAX: usize = 200;
 const SLACK_HEADER_MAX: usize = 150;
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct PolicyMail {
     subject: String,
     body: String,
+    subject_many: String,
+    body_many: String,
+    item_many: String,
 }
 
 static POLICY_MAIL: std::sync::LazyLock<std::collections::HashMap<String, PolicyMail>> =
@@ -33,54 +37,100 @@ static POLICY_MAIL: std::sync::LazyLock<std::collections::HashMap<String, Policy
         serde_json::from_str(include_str!("policy-link.json")).expect("policy email catalogue")
     });
 
-/// The workspace supplies the language for a reader without an account. Only
-/// substitute the original template: a title containing a placeholder is literal.
-pub(super) fn policy_link_email(
+/// Fills the `{{name}}` places of a policy mail text. Only the original template is
+/// substituted: a title containing a placeholder is literal.
+fn fill_policy_mail(template: &str, values: &[(&str, &str)]) -> String {
+    let mut parts = template.split("{{");
+    let mut text = parts.next().unwrap_or_default().to_owned();
+    for part in parts {
+        let (key, rest) = part.split_once("}}").expect("checked mail placeholder");
+        let (_, value) = values
+            .iter()
+            .find(|(name, _)| *name == key)
+            .expect("checked mail placeholder");
+        text.push_str(value);
+        text.push_str(rest);
+    }
+    text
+}
+
+/// The workspace supplies the language for a reader without an account. One mail names every
+/// policy that waits for its reader, each with its own link.
+pub(super) fn policy_links_email(
     language: &str,
-    delivery: &crate::control_register::policies::acknowledgement_links::Delivery,
-) -> (String, String) {
+    deliveries: &[crate::control_register::policies::acknowledgement_links::Delivery],
+) -> Option<(String, String)> {
     use crate::control_register::policies::ACKNOWLEDGEMENT_LINK_DAYS;
 
+    let first = deliveries.iter().min_by_key(|delivery| delivery.due_on)?;
     let copy = POLICY_MAIL.get(language).unwrap_or(&POLICY_MAIL["en"]);
-    let workspace = sanitize_single_line(delivery.workspace_name.as_deref().unwrap_or(PRODUCT));
-    let policy = sanitize_single_line(&delivery.title);
-    let due = if language == "en" {
-        format_date(delivery.due_on)
-    } else {
-        delivery.due_on.to_string()
-    };
-    let revision = delivery.revision.to_string();
-    let days = ACKNOWLEDGEMENT_LINK_DAYS.to_string();
-    let render = |template: &str, workspace: &str, policy: &str| {
-        let mut parts = template.split("{{");
-        let mut text = parts.next().unwrap_or_default().to_owned();
-        for part in parts {
-            let (key, rest) = part.split_once("}}").expect("checked mail placeholder");
-            text.push_str(match key {
-                "workspace" => workspace,
-                "policy" => policy,
-                "revision" => &revision,
-                "due" => &due,
-                "days" => &days,
-                _ => unreachable!("checked mail placeholder"),
-            });
-            text.push_str(rest);
+    let date = |on: NaiveDate| {
+        if language == "en" {
+            format_date(on)
+        } else {
+            on.to_string()
         }
-        text
     };
-    // Keep both names and the deadline even when the header reaches its limit.
-    let budget = EMAIL_SUBJECT_MAX.saturating_sub(render(&copy.subject, "", "").chars().count());
-    let name_chars = workspace.chars().count().min(budget / 2);
-    let subject = render(
-        &copy.subject,
-        &clamp_chars(&workspace, name_chars),
-        &clamp_chars(&policy, budget - name_chars),
-    );
-    let body = render(&copy.body, &workspace, &policy);
-    (
-        sanitize_email_header(&subject),
-        format!("{body}\n\n{}", delivery.link),
-    )
+    let workspace = sanitize_single_line(first.workspace_name.as_deref().unwrap_or(PRODUCT));
+    let due = date(first.due_on);
+    let days = ACKNOWLEDGEMENT_LINK_DAYS.to_string();
+    if let [delivery] = deliveries {
+        let policy = sanitize_single_line(&delivery.title);
+        let revision = delivery.revision.to_string();
+        let render = |template: &str, workspace: &str, policy: &str| {
+            fill_policy_mail(
+                template,
+                &[
+                    ("workspace", workspace),
+                    ("policy", policy),
+                    ("revision", &revision),
+                    ("due", &due),
+                    ("days", &days),
+                ],
+            )
+        };
+        // Keep both names and the deadline even when the header reaches its limit.
+        let budget =
+            EMAIL_SUBJECT_MAX.saturating_sub(render(&copy.subject, "", "").chars().count());
+        let name_chars = workspace.chars().count().min(budget / 2);
+        let subject = render(
+            &copy.subject,
+            &clamp_chars(&workspace, name_chars),
+            &clamp_chars(&policy, budget - name_chars),
+        );
+        let body = render(&copy.body, &workspace, &policy);
+        return Some((
+            sanitize_email_header(&subject),
+            format!("{body}\n\n{}", delivery.link),
+        ));
+    }
+    let count = deliveries.len().to_string();
+    let render = |template: &str, workspace: &str| {
+        fill_policy_mail(
+            template,
+            &[
+                ("workspace", workspace),
+                ("count", &count),
+                ("due", &due),
+                ("days", &days),
+            ],
+        )
+    };
+    let budget = EMAIL_SUBJECT_MAX.saturating_sub(render(&copy.subject_many, "").chars().count());
+    let subject = render(&copy.subject_many, &clamp_chars(&workspace, budget));
+    let mut body = render(&copy.body_many, &workspace);
+    for delivery in deliveries {
+        let item = fill_policy_mail(
+            &copy.item_many,
+            &[
+                ("policy", &sanitize_single_line(&delivery.title)),
+                ("revision", &delivery.revision.to_string()),
+                ("due", &date(delivery.due_on)),
+            ],
+        );
+        body.push_str(&format!("\n\n{item}\n{}", delivery.link));
+    }
+    Some((sanitize_email_header(&subject), body))
 }
 
 /// One line of a digest: a title and its due date. Nothing else from the record is kept.

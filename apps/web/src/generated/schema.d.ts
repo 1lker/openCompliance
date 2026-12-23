@@ -17535,7 +17535,7 @@ export interface components {
             note?: string | null;
             requestId: string;
             /**
-             * @description Required when you made the latest edit to a record the register holds (`editedByYou`);
+             * @description Required when you wrote or edited a record the register holds (`editedByYou`);
              *     rejected when the approver is independent.
              */
             singleOperator?: boolean;
@@ -18026,7 +18026,7 @@ export interface components {
             overdueRemediations: components["schemas"]["AttentionGroup"];
             /** @description Controls whose next review date is before today in UTC. */
             overdueReviews: components["schemas"]["AttentionGroup"];
-            /** @description Latest policy revisions not yet reviewed. */
+            /** @description Latest revisions not yet reviewed of policies that are not retired. */
             policyReviews: components["schemas"]["AttentionGroup"];
             /** @description Applicable controls whose current revision is linked to a scope entry and has no fresh evidence (stale or never provided); one row per control. */
             scopeEvidenceGaps: components["schemas"]["AttentionGroup"];
@@ -21318,7 +21318,7 @@ export interface components {
         /** @enum {string} */
         ConnectorCoverage: "complete" | "partial" | "unknown";
         /** @enum {string} */
-        ConnectorCoverageReason: "missing_permission" | "pagination_gap" | "rate_limit" | "source_unavailable" | "out_of_licence" | "unconfirmed_roster" | "setting_not_set" | "overlapping_settings" | "no_people_roster" | "not_stated" | "not_in_use" | "too_early" | "contradictory";
+        ConnectorCoverageReason: "missing_permission" | "pagination_gap" | "rate_limit" | "source_unavailable" | "credential_refused" | "out_of_licence" | "unconfirmed_roster" | "setting_not_set" | "overlapping_settings" | "no_people_roster" | "not_stated" | "not_in_use" | "too_early" | "contradictory";
         ConnectorCoverageView: {
             access: components["schemas"]["Member"];
             /** @description Every connector the release supports, in catalog order. */
@@ -29541,6 +29541,11 @@ export interface components {
             populations?: components["schemas"]["HandoffPopulation"][];
             prowlerEvidence?: components["schemas"]["SelectedProwlerEvidence"][];
             /**
+             * @description Selected vendors, incidents, change records and vulnerabilities as they stood when the
+             *     package was exported, each with the package path of its JSON file.
+             */
+            records?: components["schemas"]["HandoffRecord"][];
+            /**
              * @description Ledger of redacted derivatives included in this package, linking each redacted digest to
              *     its original digest and named redacted fields.
              */
@@ -29701,6 +29706,8 @@ export interface components {
             /** Format: int32 */
             auditTeam: number;
             /** Format: int32 */
+            changes: number;
+            /** Format: int32 */
             checks: number;
             /** Format: int32 */
             controls: number;
@@ -29714,6 +29721,8 @@ export interface components {
             githubWindowSample: number;
             /** Format: int32 */
             governanceRecords: number;
+            /** Format: int32 */
+            incidents: number;
             /** Format: int32 */
             internalAudits: number;
             /** Format: int32 */
@@ -29753,7 +29762,26 @@ export interface components {
             risks: number;
             /** Format: int32 */
             scopeEntries: number;
+            /** Format: int32 */
+            vendors: number;
+            /** Format: int32 */
+            vulnerabilities: number;
         };
+        /** @description A selected record and the package file that holds it. */
+        HandoffRecord: {
+            /** @description SHA-256 of the record's file. */
+            digest: string;
+            /** @description Path of the record's JSON file inside the package. */
+            file: string;
+            id: string;
+            kind: components["schemas"]["HandoffRecordKind"];
+            title: string;
+        };
+        /**
+         * @description The kind of a record the package carries as a file of its own.
+         * @enum {string}
+         */
+        HandoffRecordKind: "vendor" | "incident" | "change" | "vulnerability";
         /**
          * @description One immutable redacted derivative entry recorded in `handoff.json` and checked offline by
          *     `verify-handoff`.
@@ -30990,8 +31018,8 @@ export interface components {
              */
             sequence: number;
             /**
-             * @description The approver recorded the current revision of a record the approval froze, so no
-             *     independent approver signed the register off.
+             * @description The approver wrote or edited a record the approval froze, so no independent approver signed
+             *     the register off.
              */
             singleOperator: boolean;
         };
@@ -31018,8 +31046,8 @@ export interface components {
              */
             currentDigest: string;
             /**
-             * @description You recorded the current revision of a record the register holds, so you made its latest
-             *     edit: your approval then needs `singleOperator`.
+             * @description You recorded the current revision of a record the register holds, or one since the latest
+             *     approval: your approval then needs `singleOperator`.
              */
             editedByYou: boolean;
             kind: components["schemas"]["IsmsRegisterKind"];
@@ -35040,7 +35068,7 @@ export interface components {
          * @description A kind of record an engagement can select and a handoff package does not carry.
          * @enum {string}
          */
-        NotIncludedKind: "vendors" | "dataSubjectRequests" | "incidents" | "changes" | "vulnerabilities" | "processingRecords" | "impactAssessments" | "transferAssessments" | "responsibilityRegister";
+        NotIncludedKind: "dataSubjectRequests" | "processingRecords" | "impactAssessments" | "transferAssessments" | "responsibilityRegister";
         /**
          * @description Canonical notification category shared across `notification_events`, `in_app_notifications`,
          *     `member_notification_preferences`, and `notification_destinations.events`.
@@ -93327,7 +93355,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Access denied, or an approver who made the latest edit to a record of the register without singleOperator (independent_approver_required); or the route does not admit the member's role */
+            /** @description Access denied, or an approver who wrote or edited a record of the register without singleOperator (independent_approver_required); or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;

@@ -173,9 +173,10 @@ pub fn coverage_reason(error: SourceError) -> CoverageReason {
         SourceError::OutOfLicence => CoverageReason::OutOfLicence,
         SourceError::RateLimited => CoverageReason::RateLimit,
         SourceError::PaginationGap => CoverageReason::PaginationGap,
-        SourceError::Authentication
-        | SourceError::Unauthorized
-        | SourceError::NoMachinesInRetention
+        SourceError::Authentication | SourceError::Unauthorized => {
+            CoverageReason::CredentialRefused
+        }
+        SourceError::NoMachinesInRetention
         | SourceError::EndpointNotFound
         | SourceError::Unavailable
         | SourceError::InvalidResponse

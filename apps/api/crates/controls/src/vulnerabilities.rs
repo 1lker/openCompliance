@@ -88,7 +88,7 @@ pub async fn list(
     let Query(query) = query.map_err(|_| invalid())?;
     let filters = query.normalize()?;
     let due_soon = due_soon_days(window);
-    let fields = vulnerability_fields("$13");
+    let fields = vulnerability_fields("$13", reader, "$2");
     let timeliness = timeliness_sql("$13");
     let visible = reader.visible_sql("$2");
 
@@ -456,7 +456,7 @@ pub async fn history(
         .transpose()?;
     require_readable_vulnerability(&mut tx, &member, reader, id).await?;
     let (mut history, next_before) =
-        load_history_page(&mut tx, &member.workspace_id, id, before).await?;
+        load_history_page(&mut tx, &member.workspace_id, reader, id, before).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     people::as_seen_by(member.role, &mut history);
     Ok(Json(VulnerabilityHistoryPage {

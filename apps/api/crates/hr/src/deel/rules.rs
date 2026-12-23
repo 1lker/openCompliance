@@ -87,16 +87,16 @@ pub enum SourceError {
 }
 
 /// Maps a Deel API error to a contract [`CoverageReason`]. Refused tokens (`Authentication`) map
-/// to `SourceUnavailable`, never `MissingPermission`.
+/// to `CredentialRefused`, never `MissingPermission`.
 pub(crate) fn coverage_reason(error: SourceError) -> CoverageReason {
     match error {
         SourceError::ScopeDenied | SourceError::FieldsRedacted => CoverageReason::MissingPermission,
         SourceError::RateLimited => CoverageReason::RateLimit,
         SourceError::PaginationGap => CoverageReason::PaginationGap,
-        SourceError::Authentication
-        | SourceError::Unavailable
-        | SourceError::InvalidResponse
-        | SourceError::ResponseTooLarge => CoverageReason::SourceUnavailable,
+        SourceError::Authentication => CoverageReason::CredentialRefused,
+        SourceError::Unavailable | SourceError::InvalidResponse | SourceError::ResponseTooLarge => {
+            CoverageReason::SourceUnavailable
+        }
     }
 }
 

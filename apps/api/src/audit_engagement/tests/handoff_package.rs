@@ -1120,13 +1120,142 @@ async fn tombstone_document_version(pool: &PgPool, workspace: &str, document_id:
     .unwrap();
 }
 
+/// Selects one incident with its restricted fields redacted, one change with a document the
+/// package carries and one it leaves out, one vulnerability and one data subject request.
+async fn select_operational_records(
+    pool: &PgPool,
+    workspace: &str,
+    engagement: &str,
+    carried_document: &str,
+    withdrawn_document: &str,
+) {
+    for statement in [
+        "WITH added AS (
+           INSERT INTO incidents (workspace_id, reference, kind, title, description, severity,
+             root_cause, detected_at, reported_at, reporter_member_id, owner_member_id,
+             created_by_member_id, updated_by_member_id, request_id, request_digest)
+           VALUES ($1, 'INC-1', 'security', 'Mail outage', 'Mail stopped', 'high',
+             'Restricted root cause', now(), now(), 'operator', 'operator', 'operator',
+             'operator', 'package-incident', decode(repeat('a', 64), 'hex'))
+           RETURNING id)
+         INSERT INTO audit_engagement_incidents
+           (workspace_id, engagement_id, incident_id, pinned_by_member_id)
+         SELECT $1, $2, id, 'operator' FROM added",
+        "WITH added AS (
+           INSERT INTO change_records
+             (workspace_id, title, category, change_type, state, requester_member_id)
+           VALUES ($1, 'Rotate mail keys', 'cloud-console-and-iam', 'standard', 'draft', 'operator')
+           RETURNING id),
+         linked AS (
+           INSERT INTO change_record_evidence_documents
+             (workspace_id, change_id, document_id, document_version, linked_by_member_id)
+           SELECT $1, added.id, document.id::bigint, 1, 'operator'
+           FROM added, unnest(ARRAY[$3, $4]) AS document (id))
+         INSERT INTO audit_engagement_changes (workspace_id, engagement_id, change_id)
+         SELECT $1, $2, id FROM added",
+        "WITH added AS (
+           INSERT INTO vulnerabilities (workspace_id, source, title, severity, severity_scale,
+             found_at, due_date, policy_days_at_recording, owner_member_id, status,
+             closed_timeliness, closed_at, closed_by_member_id, closure_evidence_document_id,
+             created_by_member_id, updated_by_member_id)
+           VALUES ($1, 'manual', 'Old TLS library', 'high', 'qualitative', now(),
+             current_date + 30, 30, 'operator', 'fixed', 'on_time', now(), 'operator', $4::bigint,
+             'operator', 'operator')
+           RETURNING id),
+         other AS (
+           INSERT INTO audit_engagements (workspace_id, id, title, period_from, period_until,
+             created_by_member_id, request_id, request_digest)
+           VALUES ($1, 'other-engagement', 'Other engagement title', DATE '2026-01-01',
+             DATE '2026-12-31', 'operator', 'other-engagement', decode(repeat('c', 64), 'hex'))
+           RETURNING id),
+         told AS (
+           INSERT INTO vulnerability_history
+             (workspace_id, vulnerability_id, kind, summary, actor_member_id)
+           SELECT $1, added.id, line.kind, line.summary, 'operator'
+           FROM added, (VALUES ('fixed', 'Marked fixed on time.'),
+             ('reviewer_selected', 'Selected under ''Other engagement title''.'),
+             ('reviewer_unselected', 'Removed from ''Other engagement title''.'))
+             AS line (kind, summary))
+         INSERT INTO vulnerability_reviewer_selections
+           (workspace_id, vulnerability_id, engagement_id, selected_by_member_id)
+         SELECT $1, added.id, engagement.id, 'operator'
+         FROM added, (SELECT $2 AS id UNION ALL SELECT id FROM other) AS engagement",
+        "WITH added AS (
+           INSERT INTO data_subject_requests (workspace_id, requester_ref, received_on,
+             intake_channel, processing_role, requester_type, request_types, summary,
+             owner_member_id, initial_due_on, created_by_member_id, updated_by_member_id,
+             request_id, request_digest)
+           VALUES ($1, 'REQ-PRIVATE', current_date, 'email', 'controller', 'customer_user',
+             ARRAY['erasure'], 'Private request', 'operator', current_date + 30, 'operator',
+             'operator', 'package-dsr', decode(repeat('b', 64), 'hex'))
+           RETURNING id)
+         INSERT INTO audit_engagement_data_subject_requests
+           (workspace_id, engagement_id, dsr_id, selected_by_member_id)
+         SELECT $1, $2, id, 'operator' FROM added",
+    ] {
+        sqlx::query(statement)
+            .bind(workspace)
+            .bind(engagement)
+            .bind(carried_document)
+            .bind(withdrawn_document)
+            .execute(pool)
+            .await
+            .unwrap();
+    }
+}
+
+/// Every selected record has its file, and none holds what the audit team may not read.
+fn assert_packaged_records(zip: &[u8], handoff: &Value, carried_document: &str) {
+    let held = files(zip);
+    let mut kinds = Vec::new();
+    for record in handoff["records"].as_array().unwrap() {
+        let (_, bytes) = held
+            .iter()
+            .find(|(name, _)| record["file"] == name.as_str())
+            .unwrap();
+        let text = std::str::from_utf8(bytes).unwrap();
+        for withheld in [
+            "contact@vendor.example",
+            "Vendor contact",
+            "Restricted root cause",
+            "Other engagement title",
+        ] {
+            assert!(!text.contains(withheld), "{text}");
+        }
+        let kind = record["kind"].as_str().unwrap().to_owned();
+        if kind == "change" {
+            let record: Value = serde_json::from_slice(bytes).unwrap();
+            let documents = record["evidenceDocuments"].as_array().unwrap();
+            assert_eq!(documents.len(), 1, "{record}");
+            assert_eq!(documents[0]["documentId"], carried_document);
+        }
+        if kind == "vulnerability" {
+            let record: Value = serde_json::from_slice(bytes).unwrap();
+            let closed = &record["vulnerability"];
+            assert_eq!(closed["status"], "fixed", "{record}");
+            assert_eq!(closed["closureEvidenceDocumentId"], Value::Null);
+            assert_eq!(closed["closureEvidenceDocumentTitle"], Value::Null);
+            assert_eq!(record["history"].as_array().unwrap().len(), 1, "{record}");
+        }
+        kinds.push(kind);
+    }
+    assert_eq!(kinds, ["vendor", "incident", "change", "vulnerability"]);
+    for (name, bytes) in &held {
+        assert!(
+            !String::from_utf8_lossy(bytes).contains("REQ-PRIVATE"),
+            "{name}"
+        );
+    }
+}
+
 fn assert_preview_matches_handoff(preview: &Value, handoff: &Value, expected_audit_team: usize) {
     let sections = preview["sections"].as_object().unwrap();
-    assert_eq!(sections.len(), 24, "{preview}");
-    assert!(sections.get("vendors").is_none(), "{preview}");
-    assert!(sections.get("vendorIds").is_none(), "{preview}");
-    assert!(handoff.get("vendors").is_none(), "{handoff}");
-    let not_included = json!([{ "kind": "vendors", "count": 1 }]);
+    assert_eq!(sections.len(), 28, "{preview}");
+    let records = |kind: &str| {
+        let listed = handoff["records"].as_array().unwrap().iter();
+        listed.filter(|record| record["kind"] == kind).count()
+    };
+    let not_included = json!([{ "kind": "dataSubjectRequests", "count": 1 }]);
     assert_eq!(preview["notIncluded"], not_included, "{preview}");
     assert_eq!(handoff["notIncluded"], not_included, "{handoff}");
 
@@ -1229,6 +1358,10 @@ fn assert_preview_matches_handoff(preview: &Value, handoff: &Value, expected_aud
             .map(|population| population["sampleCount"].as_u64().unwrap())
             .sum::<u64>(),
         "requests": handoff.get("requests").and_then(Value::as_array).map_or(0, Vec::len),
+        "vendors": records("vendor"),
+        "incidents": records("incident"),
+        "changes": records("change"),
+        "vulnerabilities": records("vulnerability"),
     });
     assert_eq!(preview["sections"], expected_sections, "{preview}");
     assert_eq!(preview["sections"]["auditTeam"], expected_audit_team);
@@ -1939,7 +2072,7 @@ async fn export_preview_matches_exported_handoff_package_and_reports_blocking_re
     assert_eq!(status, StatusCode::CREATED, "{nc_resp}");
     let nonconformity_id = nc_resp["nonconformity"]["id"].as_str().unwrap().to_owned();
 
-    // 9. Vendor (1): attached to the engagement; the package does not carry it and says so.
+    // 9. Vendor (1), with a contact the package must leave out.
     let (status, vendor_resp) = call(
         &app,
         "/api/vendors",
@@ -1954,6 +2087,7 @@ async fn export_preview_matches_exported_handoff_package_and_reports_blocking_re
             "dataShared": "none",
             "processingRole": "none",
             "country": "Ireland",
+            "contacts": [{ "name": "Vendor contact", "email": "contact@vendor.example" }],
         })),
     )
     .await;
@@ -2229,7 +2363,8 @@ async fn export_preview_matches_exported_handoff_package_and_reports_blocking_re
     .await;
     assert_eq!(status, StatusCode::CREATED, "{follow_up}");
 
-    // Confirm the vendor really is attached to the engagement detail while excluded from handoff.
+    select_operational_records(&pool, &workspace, &eng_id, &doc_normal, &doc_withdrawn).await;
+
     let (status, detail) = call(&app, &format!("{ENGAGEMENTS}/{eng_id}"), &operator, None).await;
     assert_eq!(status, StatusCode::OK, "{detail}");
     assert_eq!(detail["vendorIds"], json!([vendor_id]));
@@ -2283,7 +2418,9 @@ async fn export_preview_matches_exported_handoff_package_and_reports_blocking_re
         let verified = verify(&mut Cursor::new(zip), Some(&fingerprint));
         assert!(verified.passed(), "{}", verified.render());
         assert!(
-            verified.render().contains("not in this package: 1 vendor."),
+            verified
+                .render()
+                .contains("not in this package: 1 data subject request."),
             "{}",
             verified.render()
         );
@@ -2293,6 +2430,7 @@ async fn export_preview_matches_exported_handoff_package_and_reports_blocking_re
             .unwrap();
         let handoff: Value = serde_json::from_slice(&handoff_bytes).unwrap();
         assert_preview_matches_handoff(preview, &handoff, expected_team);
+        assert_packaged_records(zip, &handoff, &doc_normal);
         let shared = &handoff["governanceRecords"][0];
         assert_eq!(shared["id"], obligation["id"]);
         assert_eq!(shared["revision"], obligation["revision"]);

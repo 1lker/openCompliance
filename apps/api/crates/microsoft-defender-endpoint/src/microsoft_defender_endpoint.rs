@@ -530,7 +530,7 @@ fn reason_priority(reason: CoverageReason) -> u8 {
         CoverageReason::OutOfLicence => 1,
         CoverageReason::RateLimit => 2,
         CoverageReason::PaginationGap => 3,
-        CoverageReason::SourceUnavailable => 4,
+        CoverageReason::SourceUnavailable | CoverageReason::CredentialRefused => 4,
         _ => 5,
     }
 }

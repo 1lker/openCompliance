@@ -2856,6 +2856,36 @@ mod routes {
                 .all(|test| test["result"] == "insufficient_evidence"),
             "the newest results are the unread run's"
         );
+
+        // Azure refuses the credential after the subscription was read: the run is stored, and the
+        // connection's health names the refused credential.
+        let mut refused_part_way = compliant();
+        refused_part_way.fail(
+            STORAGE,
+            collect::STORAGE_API,
+            SourceError::CredentialExpired,
+        );
+        let results = run::collect(&refused_part_way, &settings, None)
+            .await
+            .unwrap();
+        let claim = requested(&pool, &settings).await;
+        let before = stored(&pool, &workspace).await;
+        run::record_run(&pool, &settings, &claim, &results, false)
+            .await
+            .unwrap();
+        assert!(stored(&pool, &workspace).await.0 > before.0);
+        let health: (String, Option<String>) = sqlx::query_as(
+            "SELECT state, reason FROM connector_health_events
+             WHERE workspace_id = $1 AND provider = 'azure' ORDER BY id DESC LIMIT 1",
+        )
+        .bind(&workspace)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            health,
+            ("degraded".to_owned(), Some("credential_refused".to_owned()))
+        );
     }
 
     struct RecordedEntraGroupDirectory {
