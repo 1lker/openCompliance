@@ -1700,6 +1700,7 @@
       "engagement": "Trabalho de auditoria",
       "vendor_review": "Análise do fornecedor",
       "vendor_certificate": "Certificado do fornecedor",
+      "vendor_signal_change": "Sinal do fornecedor",
       "failed_check": "Verificação com falha",
       "insufficient_evidence": "Evidência insuficiente",
       "policy_approval": "Aprovação de política",

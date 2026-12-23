@@ -1667,6 +1667,7 @@
       "engagement": "Auditauftrag",
       "vendor_review": "Anbieterüberprüfung",
       "vendor_certificate": "Anbieterzertifikat",
+      "vendor_signal_change": "Anbietersignal",
       "failed_check": "Fehlgeschlagene Prüfung",
       "insufficient_evidence": "Unzureichende Nachweise",
       "policy_approval": "Richtliniengenehmigung",

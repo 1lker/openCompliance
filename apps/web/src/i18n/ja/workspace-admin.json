@@ -1667,6 +1667,7 @@
       "engagement": "監査案件",
       "vendor_review": "ベンダーレビュー",
       "vendor_certificate": "ベンダーの証明書",
+      "vendor_signal_change": "ベンダーの公開情報",
       "failed_check": "不合格のチェック",
       "insufficient_evidence": "証拠不足",
       "policy_approval": "方針の承認",

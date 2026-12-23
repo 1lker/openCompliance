@@ -241,6 +241,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   until an administrator turns it on in Settings, uses the workspace's own AI model, decides nothing, and never sends
   restricted documents. A model on your own network works once the server's `OPEN_COMPLIANCE_AI_PRIVATE_ENDPOINTS`
   names its address. See [AI drafting](docs/ai-drafting.md#read-new-evidence).
+- Vendors' public signals are now read on a schedule, every day by default. A new breach notice, an expired website
+  certificate, lost email protection, or a `security.txt` or security page that disappeared shows under **What
+  changed** on the vendor, in its owner's My work and, collected into one message a day, in their inbox. The first read after the
+  update announces nothing. A vendor without a listed domain gets the one of its website. **Before you update:** the
+  server now contacts vendors' domains and the breach catalogue on its own; set
+  `OPEN_COMPLIANCE_VENDOR_SIGNAL_READS=off` to prevent that, or `weekly` to read less often.
 
 ## 0.2.0 (2026-12-23)
 
