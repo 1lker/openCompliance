@@ -825,6 +825,7 @@ async fn activity_returns_sign_in_throttling_oidc_and_trust_center_event_details
                     json!({
                         "workspaceId": workspace,
                         "memberId": "owner",
+                        "expectedUpdatedAt": null,
                         "title": "Northwind Trust Center",
                         "summary": "Public security overview",
                         "subprocessorsEnabled": false

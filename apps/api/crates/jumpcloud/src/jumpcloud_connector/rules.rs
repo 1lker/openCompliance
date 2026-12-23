@@ -388,7 +388,7 @@ pub enum SourceError {
 pub(crate) fn coverage_reason(error: SourceError) -> CoverageReason {
     match error {
         // HTTP 401 (revoked/reset credential) is NOT a missing permission.
-        SourceError::Authentication => CoverageReason::SourceUnavailable,
+        SourceError::Authentication => CoverageReason::CredentialRefused,
         SourceError::ScopeDenied => CoverageReason::MissingPermission,
         SourceError::PaymentRequired => CoverageReason::OutOfLicence,
         SourceError::RateLimited => CoverageReason::RateLimit,

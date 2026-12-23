@@ -10,7 +10,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Audits has a Trends tab: how test results and the requirements met in each framework changed over a chosen period, by
   connector and framework, with a PDF for a management review. It reads the results already recorded. A period without
   results is shown as a gap. Where results were deleted under the retention rules, the test counts say so and the
-  requirements met have no figure. Upgrade applies migration `0601_deleted_connector_results`.
+  requirements met have no figure. Upgrade applies migration `0603_deleted_connector_results`.
 - When a member account of an AWS Organization lists no IAM Identity Center instance in any Region, the three Identity
   Center tests can now read "Not applicable" for it instead of insufficient evidence. That needs another connected
   account of the same organization that read the organization's instance in full in the same run. It follows AWS's
@@ -113,6 +113,18 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   a change someone else made while it was open. The form keeps what was typed and shows what changed. Scripts that update
   a training through `/api` must send its `updatedAt` as `expectedUpdatedAt`, or get a 400 that names the field.
   The assistant tool `update_training` takes the same value as `expected_updated_at`.
+- An open access review lists the accounts to look at first, then those with high access, those a system left something
+  out about, and those with nothing unusual. Each is decided on its row, and the last group can be kept in one press.
+- On a finished access review, an AWS account kept without a console sign-in for more than 90 days is flagged.
+- Two people who change the Trust Center at the same time no longer undo each other. A form that was open while someone
+  else saved the same part keeps what was typed and shows both values. Scripts that change it with
+  `PUT /api/trust-center/settings` must send the settings' `updatedAt` as `expectedUpdatedAt`, or `null` when they were
+  never saved.
+- When the saved key or token of a source no longer works, the test result, the evidence record and the connector's
+  page say so and ask for a current one. They used to say that the source could not be reached. In `/api` answers this
+  is the new coverage reason `credential_refused`; results recorded before keep `source_unavailable`.
+- A person without an account who has several policies to acknowledge gets one mail that lists them, each with its own
+  link, instead of one mail per policy.
 
 ## 0.2.0 (2026-12-23)
 

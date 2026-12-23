@@ -73,8 +73,21 @@ pub async fn run_once_with_seal(
     steps.into_iter().collect()
 }
 
-/// Claim one directory recipient at a time. Only the lease and attempt count survive a
-/// restart. Generate the link after claiming, and release all locks before contacting SMTP.
+/// Policies named in one mail; a person with more gets the rest in the next one.
+const POLICY_LINKS_PER_MAIL: i64 = 50;
+
+/// One policy a person without an account still has to acknowledge, claimed for sending.
+#[derive(sqlx::FromRow)]
+struct ClaimedLink {
+    workspace_id: String,
+    id: i64,
+    link_mail_due: DateTime<Utc>,
+    default_language: String,
+}
+
+/// Claim one person at a time, with every policy that is due for them, so they get one mail. Only
+/// the lease and attempt count survive a restart. Generate the links after claiming, and release
+/// all locks before contacting SMTP.
 /// A suspended workspace's links do not open, so its invitations stay due until it is resumed.
 async fn deliver_policy_links(state: &AppState, config: &Config) -> Result<(), sqlx::Error> {
     use crate::control_register::policies::acknowledgement_links;
@@ -88,69 +101,96 @@ async fn deliver_policy_links(state: &AppState, config: &Config) -> Result<(), s
         return Ok(());
     };
     for _ in 0..PAGE_SIZE {
-        let claimed: Option<(String, i64, i32, DateTime<Utc>, String)> = sqlx::query_as(
-            "WITH due AS (
-                SELECT q.workspace_id,q.id FROM policy_distribution_recipients q
+        let claimed: Vec<ClaimedLink> = sqlx::query_as(
+            "WITH person AS (
+                SELECT q.workspace_id,q.person_id FROM policy_distribution_recipients q
                 JOIN workspace_lifecycle l ON l.workspace_id=q.workspace_id
                 WHERE q.link_mail_due<=now() AND l.suspended_at IS NULL
                 ORDER BY q.link_mail_due LIMIT 1 FOR UPDATE OF q SKIP LOCKED
+             ), due AS (
+                SELECT q.workspace_id,q.id FROM policy_distribution_recipients q
+                JOIN person USING (workspace_id,person_id)
+                WHERE q.link_mail_due<=now()
+                ORDER BY q.link_mail_due,q.id LIMIT $2 FOR UPDATE OF q SKIP LOCKED
              )
              UPDATE policy_distribution_recipients r SET link_mail_due=now()+make_interval(secs=>$1),
                  link_mail_attempts=link_mail_attempts+1
              FROM due JOIN workspaces w ON w.id=due.workspace_id
              WHERE (r.workspace_id,r.id)=(due.workspace_id,due.id)
-             RETURNING r.workspace_id,r.id,r.link_mail_attempts,r.link_mail_due,w.default_language")
-           .bind(f64::from(LEASE_SECONDS)).fetch_optional(&state.pool).await?;
-        let Some((workspace, id, attempt, lease, language)) = claimed else {
+             RETURNING r.workspace_id,r.id,r.link_mail_due,w.default_language",
+        )
+        .bind(f64::from(LEASE_SECONDS))
+        .bind(POLICY_LINKS_PER_MAIL)
+        .fetch_all(&state.pool)
+        .await?;
+        let Some(ClaimedLink {
+            workspace_id: workspace,
+            link_mail_due: lease,
+            default_language: language,
+            ..
+        }) = claimed.first()
+        else {
             break;
         };
-        let mut tx = state.pool.begin().await?;
-        let issued =
-            acknowledgement_links::issue_in_tx(&mut tx, &workspace, id, &config.public_origin)
-                .await;
-        let (sent, retry) = match issued {
-            Ok(delivery) if delivery.email.is_some() => {
-                tx.commit().await?;
-                let (subject, body) = super::message::policy_link_email(&language, &delivery);
-                let sent = transport::send_email(
-                    smtp,
-                    delivery.email.as_deref().expect("checked address"),
-                    subject,
-                    body,
-                    None,
-                    None,
-                )
+        let ids: Vec<i64> = claimed.iter().map(|link| link.id).collect();
+        let mut issued = Vec::new();
+        let mut retry = Vec::new();
+        for id in &ids {
+            let mut tx = state.pool.begin().await?;
+            match acknowledgement_links::issue_in_tx(&mut tx, workspace, *id, &config.public_origin)
+                .await
+            {
+                Ok(delivery) if delivery.email.is_some() => {
+                    tx.commit().await?;
+                    issued.push((*id, delivery));
+                }
+                Ok(_) => tx.rollback().await?,
+                Err(error) => {
+                    tx.rollback().await?;
+                    if !error.is_not_found() {
+                        retry.push(*id);
+                    }
+                }
+            }
+        }
+        // An address corrected in between ended the earlier links and queued their mail again.
+        let address = issued.last().and_then(|(_, link)| link.email.clone());
+        issued.retain(|(_, link)| link.email == address);
+        let (issued_ids, mut deliveries): (Vec<i64>, Vec<_>) = issued.into_iter().unzip();
+        deliveries.sort_by_key(|delivery| delivery.due_on);
+        let mut sent = Vec::new();
+        if let (Some(address), Some((subject, body))) = (
+            address,
+            super::message::policy_links_email(language, &deliveries),
+        ) {
+            if transport::send_email(smtp, &address, subject, body, None, None)
                 .await
                 .result
-                .is_ok();
-                (sent, !sent)
+                .is_ok()
+            {
+                sent = issued_ids;
+            } else {
+                retry.extend(issued_ids);
             }
-            Ok(_) => {
-                tx.rollback().await?;
-                (false, false)
-            }
-            Err(error) => {
-                tx.rollback().await?;
-                (false, !error.is_not_found())
-            }
-        };
-        let delay = (retry && attempt < i32::from(config.max_attempts))
-            .then(|| config.retry_after.as_secs_f64() * f64::from(attempt));
+        }
         // A workspace suspended after the claim refuses the link; keep the invitation due so the
         // first pass after the workspace is resumed sends it.
         sqlx::query(
             "UPDATE policy_distribution_recipients
-            SET link_emailed_at=CASE WHEN $5 THEN clock_timestamp() ELSE link_emailed_at END,
-                link_mail_due=CASE WHEN $4::float8 IS NOT NULL THEN now()+make_interval(secs=>$4)
-                    WHEN NOT $5 AND EXISTS (SELECT 1 FROM workspace_lifecycle l
+            SET link_emailed_at=CASE WHEN id=ANY($4) THEN clock_timestamp() ELSE link_emailed_at END,
+                link_mail_due=CASE WHEN id=ANY($5) AND link_mail_attempts<$6
+                        THEN now()+make_interval(secs=>$7*link_mail_attempts)
+                    WHEN NOT id=ANY($4) AND EXISTS (SELECT 1 FROM workspace_lifecycle l
                         WHERE l.workspace_id=$1 AND l.suspended_at IS NOT NULL) THEN now() END
-            WHERE workspace_id=$1 AND id=$2 AND link_mail_due=$3",
+            WHERE workspace_id=$1 AND id=ANY($2) AND link_mail_due=$3",
         )
         .bind(workspace)
-        .bind(id)
+        .bind(&ids)
         .bind(lease)
-        .bind(delay)
-        .bind(sent)
+        .bind(&sent)
+        .bind(&retry)
+        .bind(i32::from(config.max_attempts))
+        .bind(config.retry_after.as_secs_f64())
         .execute(&state.pool)
         .await?;
     }

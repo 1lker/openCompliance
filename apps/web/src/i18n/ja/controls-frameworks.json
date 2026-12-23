@@ -1673,6 +1673,7 @@
   "paginationGap": "ページ取得漏れ",
   "rateLimit": "レート制限",
   "sourceUnavailable": "取得元が利用不可",
+  "credentialRefused": "認証情報を使用できない",
   "outOfLicence": "ライセンス対象外",
   "undecidedRosterDifference": "名簿の差異が未判定",
   "testSettingNotSet": "テスト設定なし",

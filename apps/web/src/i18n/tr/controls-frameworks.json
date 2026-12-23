@@ -1673,6 +1673,7 @@
   "paginationGap": "sayfalama boşluğu",
   "rateLimit": "istek sınırı",
   "sourceUnavailable": "kaynak kullanılamıyor",
+  "credentialRefused": "kimlik bilgileri çalışmıyor",
   "outOfLicence": "lisans kapsamı dışında",
   "undecidedRosterDifference": "karara bağlanmamış liste farkı",
   "testSettingNotSet": "test ayarı yapılmamış",

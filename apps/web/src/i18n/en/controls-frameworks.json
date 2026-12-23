@@ -1673,6 +1673,7 @@
   "paginationGap": "pagination gap",
   "rateLimit": "rate limit",
   "sourceUnavailable": "source unavailable",
+  "credentialRefused": "credentials not working",
   "outOfLicence": "out of licence",
   "undecidedRosterDifference": "undecided roster difference",
   "testSettingNotSet": "test setting not set",

@@ -208,7 +208,7 @@ async fn redaction_sentinels_and_population_wide_omission_trigger_fields_redacte
 async fn http_error_classification_401_403_redirect_404_500_non_json_and_zero_body_echo() {
     let fake = FakeDeel::start().await;
 
-    // 1. Unreadable token file -> TokenUnreadable, Revoked, SourceUnavailable.
+    // 1. Unreadable token file -> TokenUnreadable, Revoked, CredentialRefused.
     let dir = tempfile::tempdir().unwrap();
     let missing_file = dir.path().join("does-not-exist");
     let bad_cfg = Config::fixture(WORKSPACE, fake.origin.clone(), missing_file);
@@ -218,10 +218,10 @@ async fn http_error_classification_401_403_redirect_404_500_non_json_and_zero_bo
     assert_eq!(unreadable.health.reason, None);
     assert_eq!(
         unreadable.receipt.assessment.coverage_reasons,
-        vec![CoverageReason::SourceUnavailable]
+        vec![CoverageReason::CredentialRefused]
     );
 
-    // 2. 401 on page 1 -> TokenRefused, Revoked, SourceUnavailable (NEVER MissingPermission).
+    // 2. 401 on page 1 -> TokenRefused, Revoked, CredentialRefused (NEVER MissingPermission).
     fake.revoke();
     let refused_p1 = collect(&fake).await;
     assert_eq!(refused_p1.failure, Some(Failure::TokenRefused));
@@ -229,7 +229,7 @@ async fn http_error_classification_401_403_redirect_404_500_non_json_and_zero_bo
     assert_eq!(refused_p1.health.reason, None);
     assert_eq!(
         refused_p1.receipt.assessment.coverage_reasons,
-        vec![CoverageReason::SourceUnavailable]
+        vec![CoverageReason::CredentialRefused]
     );
     assert!(
         !serde_json::to_string(&rules::result(
@@ -242,7 +242,7 @@ async fn http_error_classification_401_403_redirect_404_500_non_json_and_zero_bo
         .contains("must-never-echo-401")
     );
 
-    // 3. 401 on page 2 -> Revoked, SourceUnavailable (NEVER MissingPermission, NEVER PaginationGap).
+    // 3. 401 on page 2 -> Revoked, CredentialRefused (NEVER MissingPermission, NEVER PaginationGap).
     let fake2 = FakeDeel::start().await;
     fake2.set(2, vec![Page::status(StatusCode::UNAUTHORIZED)]);
     let refused_p2 = collect(&fake2).await;
@@ -255,7 +255,7 @@ async fn http_error_classification_401_403_redirect_404_500_non_json_and_zero_bo
     assert_eq!(refused_p2.health.reason, None);
     assert_eq!(
         refused_p2.receipt.assessment.coverage_reasons,
-        vec![CoverageReason::SourceUnavailable]
+        vec![CoverageReason::CredentialRefused]
     );
 
     // 4. 403 -> ScopeDenied, Degraded, MissingPermission, names people:read and worker:read.
