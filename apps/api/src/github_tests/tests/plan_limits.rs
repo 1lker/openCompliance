@@ -348,6 +348,39 @@ async fn real_permission_refusal_403_marks_missing_permission_and_degrades_healt
     }
 
     test.server.abort();
+
+    // GitHub answered for the installation and refused the credential for the reads after it: the
+    // results are stored and the connection's health names the refused credential.
+    let source = Synthetic::new(&EVERY);
+    source.with(|github| {
+        for path in [
+            PROTECTION_PATH,
+            RULES_PATH,
+            DEFAULT_SETUP_PATH,
+            ANALYSES_PATH,
+        ] {
+            github
+                .refused
+                .insert(path.to_owned(), StatusCode::UNAUTHORIZED);
+        }
+    });
+    let test = harness(&source).await;
+    let (status, report) = test
+        .run_now(&test.operator, "operator", &test.workspace)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    assert_eq!(
+        github_inventory_health(&test.router, &test.operator).await,
+        ("degraded".to_owned(), json!("credential_refused"))
+    );
+    let entry = repository_test(&report, BRANCH_PROTECTED.id);
+    assert_eq!(entry["outcome"], "insufficient_evidence", "{entry}");
+    assert_eq!(
+        entry["coverageReasons"],
+        json!(["credential_refused"]),
+        "{entry}"
+    );
+    test.server.abort();
 }
 
 #[tokio::test]

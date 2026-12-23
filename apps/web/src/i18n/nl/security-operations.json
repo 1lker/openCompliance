@@ -546,6 +546,7 @@
     "paginationGap": "Niet alle pagina’s konden worden gelezen",
     "rateLimit": "De provider beperkte het aantal verzoeken",
     "sourceUnavailable": "De bron was niet beschikbaar",
+    "credentialRefused": "De opgeslagen toegangsgegevens werkten niet",
     "licence": "Vereist een betaald abonnement of add-on bij de provider",
     "unconfirmedRoster": "Nog geen beslissing over een verschil in de ledenlijst",
     "missingSetting": "Er ontbreekt een testinstelling",

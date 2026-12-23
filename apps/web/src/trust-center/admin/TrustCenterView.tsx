@@ -40,6 +40,7 @@ import {
   type TrustCenterAccessRequest,
   type TrustCenterDocument,
   type TrustCenterDocumentFilter,
+  type TrustCenterOverview,
 } from "../types";
 import AccessLinkDialog from "./AccessLinkDialog";
 import AccessRequestsSection from "./AccessRequestsSection";
@@ -68,7 +69,8 @@ import { SettingRow, ToggleRow, ToggleRows } from "../../ui/layout/SettingRow";
 import UpdatesPage from "./UpdatesPage";
 import { parseTrustCenterSearch, sections, trustCenterHref, trustCenterSearch } from "./route";
 import SubprocessorsSection from "./SubprocessorsSection";
-import { isTrustCenterFailure, useTrustCenter } from "./useTrustCenter";
+import { withItem, withItemMoved, type ListedItem } from "./listChange";
+import { isTrustCenterFailure, useTrustCenter, type TrustCenterFailure } from "./useTrustCenter";
 import { PageUnavailable } from "../../routes/ViewUnavailable";
 
 export const PUBLISH_DOCUMENT_BUTTON_ID = "publish-trust-center-document";
@@ -252,9 +254,9 @@ export default function TrustCenterView({
   const [contactError, setContactError] = useState("");
   const [editingFrameworks, setEditingFrameworks] = useState(false);
   const [frameworksError, setFrameworksError] = useState("");
-  /** The question being edited by its place in the list, or "new" for one being added. */
-  const [editingFaq, setEditingFaq] = useState<number | "new">();
-  const [removingFaq, setRemovingFaq] = useState<number>();
+  /** The question being edited as it was when the form opened, or "new" for one being added. */
+  const [editingFaq, setEditingFaq] = useState<ListedItem<TrustCenterFaq> | "new">();
+  const [removingFaq, setRemovingFaq] = useState<ListedItem<TrustCenterFaq>>();
   const [faqsError, setFaqsError] = useState("");
   const [editingDomain, setEditingDomain] = useState(false);
   const [domainError, setDomainError] = useState("");
@@ -394,11 +396,14 @@ export default function TrustCenterView({
     setFocusTarget(source === "peek" ? { kind: "peek-menu", id: result.id } : { kind: "menu", id: result.id });
   }
 
-  async function handleSaveSettings(input: EditTrustCenterSettingsInput) {
-    if (!vm.overview) return;
+  // Each save of a form answers with the Trust Center as saved now when its settings changed since the form read them:
+  // the form then stays open and shows what changed.
+  async function handleSaveSettings(
+    read: TrustCenterOverview,
+    input: EditTrustCenterSettingsInput,
+  ): Promise<TrustCenterOverview | undefined> {
     setSettingsError("");
-    const result = await vm.updateSettings({
-      subprocessorsEnabled: vm.overview.settings.subprocessorsEnabled,
+    const result = await vm.updateSettings(read.settings, {
       title: input.title,
       summary: input.summary,
       brandAccent: input.brandAccent,
@@ -406,15 +411,17 @@ export default function TrustCenterView({
       ...(input.favicon !== undefined ? { favicon: input.favicon } : {}),
     });
     if (isTrustCenterFailure(result)) {
+      if (result.overview) return result.overview;
       if (result.message) setSettingsError(result.message);
       else setEditingSettings(false);
-      return;
+      return undefined;
     }
     setEditingSettings(false);
     setSettingsError("");
     toast.clearFailures();
     toast.done(tc("feedback.page"));
     setFocusTarget({ kind: "edit-settings" });
+    return undefined;
   }
 
   async function handleAccessDecision(
@@ -442,103 +449,112 @@ export default function TrustCenterView({
     toast.done(action === "decline" ? tc("feedback.declined") : tc("feedback.revoked"));
   }
 
-  async function handleSaveAccessSettings(input: EditAccessSettingsInput) {
-    if (!vm.overview) return;
+  async function handleSaveAccessSettings(
+    read: TrustCenterOverview,
+    input: EditAccessSettingsInput,
+  ): Promise<TrustCenterOverview | undefined> {
     setAccessSettingsError("");
-    const result = await vm.updateSettings({
-      subprocessorsEnabled: vm.overview.settings.subprocessorsEnabled,
+    const result = await vm.updateSettings(read.settings, {
       ndaText: input.ndaText,
       accessDays: input.accessDays,
       autoApproveDomains: input.autoApproveDomains,
       ndaExempt: input.ndaExempt,
     });
     if (isTrustCenterFailure(result)) {
+      if (result.overview) return result.overview;
       if (result.message) setAccessSettingsError(result.message);
       else setEditingAccess(false);
-      return;
+      return undefined;
     }
     setEditingAccess(false);
     toast.clearFailures();
     toast.done(tc("feedback.access"));
+    return undefined;
   }
 
-  async function handleSaveContact(input: EditContactInput) {
-    if (!vm.overview) return;
+  async function handleSaveContact(
+    read: TrustCenterOverview,
+    input: EditContactInput,
+  ): Promise<TrustCenterOverview | undefined> {
     setContactError("");
-    const result = await vm.updateSettings({
-      subprocessorsEnabled: vm.overview.settings.subprocessorsEnabled,
+    const result = await vm.updateSettings(read.settings, {
       contactEmail: input.contactEmail,
       privacyUrl: input.privacyUrl,
       links: input.links,
     });
     if (isTrustCenterFailure(result)) {
+      if (result.overview) return result.overview;
       if (result.message) setContactError(result.message);
       else setEditingContact(false);
-      return;
+      return undefined;
     }
     setEditingContact(false);
     toast.clearFailures();
     toast.done(tc("feedback.contact"));
+    return undefined;
   }
 
-  /** Saves the whole list; returns the failure to show, "" when the session changed, or null. */
-  async function saveFaqs(faqs: TrustCenterFaq[], done: string): Promise<string | null> {
-    if (!vm.overview) return "";
+  /** Saves the list `change` makes of the questions saved now; answers with the failure to show, or null. */
+  async function saveFaqs(
+    change: (faqs: readonly TrustCenterFaq[]) => TrustCenterFaq[] | undefined,
+    done: string,
+  ): Promise<TrustCenterFailure | null> {
     setFaqsError("");
-    const result = await vm.updateSettings({
-      subprocessorsEnabled: vm.overview.settings.subprocessorsEnabled,
-      faqs,
+    const result = await vm.changeSettings((settings) => {
+      const faqs = change(settings.faqs);
+      return faqs && { faqs };
     });
-    if (isTrustCenterFailure(result)) return result.message;
+    if (isTrustCenterFailure(result)) return result;
     toast.clearFailures();
     toast.done(done);
     return null;
   }
 
   async function handleSaveFaq(faq: TrustCenterFaq) {
-    if (!vm.overview || editingFaq === undefined) return;
-    const current = vm.overview.settings.faqs;
-    const next = editingFaq === "new"
-      ? [...current, faq]
-      : current.map((item, index) => (index === editingFaq ? faq : item));
-    const failure = await saveFaqs(next, editingFaq === "new" ? tc("feedback.added") : tc("feedback.saved"));
-    if (failure) setFaqsError(failure);
+    if (editingFaq === undefined) return;
+    const failure = await saveFaqs(
+      (saved) => (editingFaq === "new" ? [...saved, faq] : withItem(saved, editingFaq, faq)),
+      editingFaq === "new" ? tc("feedback.added") : tc("feedback.saved"),
+    );
+    if (failure?.changed) {
+      // What was typed stays, and saving again adds it as a new question.
+      setEditingFaq("new");
+      setFaqsError(tc("failure.itemGone"));
+    } else if (failure?.message) setFaqsError(failure.message);
     else setEditingFaq(undefined);
   }
 
-  async function handleMoveFaq(index: number, by: -1 | 1) {
-    if (!vm.overview) return;
-    const next = [...vm.overview.settings.faqs];
-    const [moved] = next.splice(index, 1);
-    if (!moved) return;
-    next.splice(index + by, 0, moved);
-    const failure = await saveFaqs(next, tc("feedback.order"));
-    if (failure) toast.failed(failure);
+  async function handleMoveFaq(listed: ListedItem<TrustCenterFaq>, by: -1 | 1) {
+    const failure = await saveFaqs((saved) => withItemMoved(saved, listed, by), tc("feedback.order"));
+    if (failure?.message) toast.failed(failure.message);
   }
 
   async function handleRemoveFaq() {
-    if (!vm.overview || removingFaq === undefined) return;
-    const next = vm.overview.settings.faqs.filter((_, index) => index !== removingFaq);
-    const failure = await saveFaqs(next, tc("feedback.removed"));
-    if (failure) setFaqsError(failure);
+    if (removingFaq === undefined) return;
+    const failure = await saveFaqs((saved) => withItem(saved, removingFaq, undefined), tc("feedback.removed"));
+    if (failure?.changed) {
+      setRemovingFaq(undefined);
+      toast.failed(failure.message);
+    } else if (failure?.message) setFaqsError(failure.message);
     else setRemovingFaq(undefined);
   }
 
-  async function handleSaveCustomDomain(customDomain: string | null) {
-    if (!vm.overview) return;
+  async function handleSaveCustomDomain(
+    read: TrustCenterOverview,
+    customDomain: string | null,
+  ): Promise<TrustCenterOverview | undefined> {
     setDomainError("");
-    const result = await vm.updateSettings({
-      subprocessorsEnabled: vm.overview.settings.subprocessorsEnabled,
-      customDomain,
-    });
+    const result = await vm.updateSettings(read.settings, { customDomain });
     if (isTrustCenterFailure(result)) {
+      if (result.overview) return result.overview;
       if (result.message) setDomainError(result.message);
       else setEditingDomain(false);
-      return;
+      return undefined;
     }
     setEditingDomain(false);
     toast.clearFailures();
     toast.done(customDomain ? tc("feedback.domain") : tc("feedback.domainRemoved"));
+    return undefined;
   }
 
   async function handleCheckCustomDomain() {
@@ -551,21 +567,22 @@ export default function TrustCenterView({
     toast.done(result.customDomain?.verifiedAt ? tc("feedback.verified") : tc("feedback.notFound"));
   }
 
-  async function handleSaveFrameworks(frameworks: FrameworkSetting[]) {
-    if (!vm.overview) return;
+  async function handleSaveFrameworks(
+    read: TrustCenterOverview,
+    frameworks: FrameworkSetting[],
+  ): Promise<TrustCenterOverview | undefined> {
     setFrameworksError("");
-    const result = await vm.updateSettings({
-      subprocessorsEnabled: vm.overview.settings.subprocessorsEnabled,
-      frameworks,
-    });
+    const result = await vm.updateSettings(read.settings, { frameworks });
     if (isTrustCenterFailure(result)) {
+      if (result.overview) return result.overview;
       if (result.message) setFrameworksError(result.message);
       else setEditingFrameworks(false);
-      return;
+      return undefined;
     }
     setEditingFrameworks(false);
     toast.clearFailures();
     toast.done(tc("feedback.framework"));
+    return undefined;
   }
 
   function openReadyStep(step: ReadyStep) {
@@ -581,11 +598,7 @@ export default function TrustCenterView({
   }
 
   async function handleFrameworks(enabled: boolean) {
-    if (!vm.overview) return;
-    const result = await vm.updateSettings({
-      subprocessorsEnabled: vm.overview.settings.subprocessorsEnabled,
-      frameworksEnabled: enabled,
-    });
+    const result = await vm.changeSettings(() => ({ frameworksEnabled: enabled }));
     if (isTrustCenterFailure(result)) {
       if (result.message) toast.failed(result.message, { retry: () => void handleFrameworks(enabled) });
       return;
@@ -596,11 +609,9 @@ export default function TrustCenterView({
 
   /** Shows or leaves out one section of the public page; what the section holds is kept either way. */
   async function handleSection(section: PublicSection, shown: boolean) {
-    if (!vm.overview) return;
-    const hidden = vm.overview.settings.hiddenSections.filter((item) => item !== section);
-    const result = await vm.updateSettings({
-      subprocessorsEnabled: vm.overview.settings.subprocessorsEnabled,
-      hiddenSections: shown ? hidden : [...hidden, section],
+    const result = await vm.changeSettings((settings) => {
+      const hidden = settings.hiddenSections.filter((item) => item !== section);
+      return { hiddenSections: shown ? hidden : [...hidden, section] };
     });
     if (isTrustCenterFailure(result)) {
       if (result.message) toast.failed(result.message, { retry: () => void handleSection(section, shown) });
@@ -611,7 +622,7 @@ export default function TrustCenterView({
   }
 
   async function handleTurnOnSubprocessors() {
-    const result = await vm.updateSettings({ subprocessorsEnabled: true });
+    const result = await vm.changeSettings(() => ({ subprocessorsEnabled: true }));
     if (isTrustCenterFailure(result)) {
       if (result.message) {
         toast.failed(result.message, { retry: () => void handleTurnOnSubprocessors() });
@@ -623,7 +634,7 @@ export default function TrustCenterView({
   }
 
   async function handleTurnOffSubprocessors() {
-    const result = await vm.updateSettings({ subprocessorsEnabled: false });
+    const result = await vm.changeSettings(() => ({ subprocessorsEnabled: false }));
     if (isTrustCenterFailure(result)) {
       if (result.message) setTask({ kind: "turn_off_subprocessors", error: result.message });
       return;
@@ -687,10 +698,7 @@ export default function TrustCenterView({
   const canManageIntake = meets(access, "workspace_administration:workspace");
 
   async function changePublication(key: "publicVisible" | "indexingEnabled" | "privacyRequestsEnabled" | "questionnaireUploadsEnabled", enabled: boolean) {
-    const result = await vm.updateSettings({
-      subprocessorsEnabled: overview.settings.subprocessorsEnabled,
-      [key]: enabled,
-    });
+    const result = await vm.changeSettings(() => ({ [key]: enabled }));
     if (isTrustCenterFailure(result)) {
       if (result.message) toast.failed(result.message);
       return;
@@ -862,10 +870,10 @@ export default function TrustCenterView({
             )}
           </OverlayPresence>
 
-          <OverlayPresence value={editingSettings ? overview.settings : null}>
-            {(activeSettings) => (
+          <OverlayPresence value={editingSettings ? overview : null}>
+            {(opened) => (
               <EditTrustCenterSettingsDialog
-                settings={activeSettings}
+                overview={opened}
                 busy={vm.isUpdatingSettings}
                 error={settingsError}
                 returnFocusFallbackRef={editSettingsRef}
@@ -876,7 +884,7 @@ export default function TrustCenterView({
                     setFocusTarget({ kind: "edit-settings" });
                   }
                 }}
-                onSubmit={(input) => void handleSaveSettings(input)}
+                onSubmit={handleSaveSettings}
               />
             )}
           </OverlayPresence>
@@ -946,10 +954,10 @@ export default function TrustCenterView({
             )}
           </OverlayPresence>
 
-          <OverlayPresence value={editingAccess ? overview.settings : null}>
-            {(activeSettings) => (
+          <OverlayPresence value={editingAccess ? overview : null}>
+            {(opened) => (
               <EditAccessSettingsDialog
-                settings={activeSettings}
+                overview={opened}
                 emailAvailable={overview.emailAvailable}
                 busy={vm.isUpdatingSettings}
                 error={accessSettingsError}
@@ -959,15 +967,15 @@ export default function TrustCenterView({
                     setAccessSettingsError("");
                   }
                 }}
-                onSubmit={(input) => void handleSaveAccessSettings(input)}
+                onSubmit={handleSaveAccessSettings}
               />
             )}
           </OverlayPresence>
 
-          <OverlayPresence value={editingFaq === undefined ? null : { at: editingFaq }}>
-            {({ at }) => (
+          <OverlayPresence value={editingFaq ?? null}>
+            {(edited) => (
               <EditFaqDialog
-                faq={at === "new" ? null : overview.settings.faqs[at] ?? null}
+                faq={edited === "new" ? null : edited.item}
                 busy={vm.isUpdatingSettings}
                 error={faqsError}
                 onClose={() => {
@@ -981,7 +989,7 @@ export default function TrustCenterView({
             )}
           </OverlayPresence>
 
-          <OverlayPresence value={removingFaq === undefined ? null : overview.settings.faqs[removingFaq] ?? null}>
+          <OverlayPresence value={removingFaq?.item ?? null}>
             {(faq) => (
               <ConfirmDialog
                 cancelLabel={tc("cancel")}
@@ -998,10 +1006,10 @@ export default function TrustCenterView({
             )}
           </OverlayPresence>
 
-          <OverlayPresence value={editingDomain ? overview.settings : null}>
-            {(activeSettings) => (
+          <OverlayPresence value={editingDomain ? overview : null}>
+            {(opened) => (
               <EditCustomDomainDialog
-                customDomain={activeSettings.customDomain}
+                overview={opened}
                 busy={vm.isUpdatingSettings}
                 error={domainError}
                 onClose={() => {
@@ -1010,15 +1018,15 @@ export default function TrustCenterView({
                     setDomainError("");
                   }
                 }}
-                onSubmit={(domain) => void handleSaveCustomDomain(domain)}
+                onSubmit={handleSaveCustomDomain}
               />
             )}
           </OverlayPresence>
 
-          <OverlayPresence value={editingContact ? overview.settings : null}>
-            {(activeSettings) => (
+          <OverlayPresence value={editingContact ? overview : null}>
+            {(opened) => (
               <EditContactDialog
-                settings={activeSettings}
+                overview={opened}
                 busy={vm.isUpdatingSettings}
                 error={contactError}
                 onClose={() => {
@@ -1027,16 +1035,15 @@ export default function TrustCenterView({
                     setContactError("");
                   }
                 }}
-                onSubmit={(input) => void handleSaveContact(input)}
+                onSubmit={handleSaveContact}
               />
             )}
           </OverlayPresence>
 
-          <OverlayPresence value={editingFrameworks ? overview.frameworks : null}>
-            {(activeFrameworks) => (
+          <OverlayPresence value={editingFrameworks ? overview : null}>
+            {(opened) => (
               <EditFrameworksDialog
-                frameworks={activeFrameworks}
-                documents={overview.documents}
+                overview={opened}
                 busy={vm.isUpdatingSettings}
                 error={frameworksError}
                 onClose={() => {
@@ -1045,7 +1052,7 @@ export default function TrustCenterView({
                     setFrameworksError("");
                   }
                 }}
-                onSubmit={(frameworks) => void handleSaveFrameworks(frameworks)}
+                onSubmit={handleSaveFrameworks}
               />
             )}
           </OverlayPresence>
@@ -1468,13 +1475,13 @@ export default function TrustCenterView({
           <CommitmentsRegion
             commitments={overview.settings.commitments}
             busy={vm.isUpdatingSettings}
-            onSave={async (commitments, done) => {
+            onSave={async (change, done) => {
               toast.clearFailures();
-              const result = await vm.updateSettings({
-                subprocessorsEnabled: overview.settings.subprocessorsEnabled,
-                commitments,
+              const result = await vm.changeSettings((settings) => {
+                const commitments = change(settings.commitments);
+                return commitments && { commitments };
               });
-              if (isTrustCenterFailure(result)) return result.message;
+              if (isTrustCenterFailure(result)) return result;
               toast.done(done);
               return null;
             }}
@@ -1506,17 +1513,17 @@ export default function TrustCenterView({
                     key={`${index}:${faq.question}`}
                     title={<bdi>{faq.question}</bdi>}
                     body={<Text color="secondary" maxLines={1}><bdi>{faq.answer}</bdi></Text>}
-                    onActivate={() => { setFaqsError(""); setEditingFaq(index); }}
+                    onActivate={() => { setFaqsError(""); setEditingFaq({ item: faq, at: index }); }}
                     activateLabel={tc("faq.editQuestion", { question: faq.question })}
                     menu={(
                       <MoreMenu
                         alignment="end"
                         label={tc("faq.actions", { question: faq.question })}
                         items={[
-                          { label: tc("edit"), onClick: () => { setFaqsError(""); setEditingFaq(index); } },
-                          ...(index > 0 ? [{ label: tc("faq.up"), onClick: () => void handleMoveFaq(index, -1) }] : []),
-                          ...(index < overview.settings.faqs.length - 1 ? [{ label: tc("faq.down"), onClick: () => void handleMoveFaq(index, 1) }] : []),
-                          { label: tc("remove"), variant: "destructive" as const, onClick: () => { setFaqsError(""); setRemovingFaq(index); } },
+                          { label: tc("edit"), onClick: () => { setFaqsError(""); setEditingFaq({ item: faq, at: index }); } },
+                          ...(index > 0 ? [{ label: tc("faq.up"), onClick: () => void handleMoveFaq({ item: faq, at: index }, -1) }] : []),
+                          ...(index < overview.settings.faqs.length - 1 ? [{ label: tc("faq.down"), onClick: () => void handleMoveFaq({ item: faq, at: index }, 1) }] : []),
+                          { label: tc("remove"), variant: "destructive" as const, onClick: () => { setFaqsError(""); setRemovingFaq({ item: faq, at: index }); } },
                         ]}
                       />
                     )}

@@ -470,7 +470,7 @@ async fn missing_roster_unset_settings_validation_and_provider_errors_are_insuff
         json!(["out_of_licence"])
     );
 
-    // Run 5: 401 unauthorized -> revoked health, source_unavailable (never missing_permission).
+    // Run 5: 401 unauthorized -> revoked health, credential_refused (never missing_permission).
     fake.set(ACCOUNT_PATH, vec![Page::status(StatusCode::UNAUTHORIZED)]);
     let (status, _) = post(
         &deployment,
@@ -487,7 +487,7 @@ async fn missing_roster_unset_settings_validation_and_provider_errors_are_insuff
     assert_eq!(revoked["health"], "revoked");
     assert_eq!(
         revoked["latestRun"]["assessment"]["coverageReasons"],
-        json!(["source_unavailable"])
+        json!(["credential_refused"])
     );
     let revoked_check = revoked["latestRun"]["checkId"].as_str().unwrap();
     let (bytes, digest) = export_check(&deployment, &operator, &workspace, revoked_check).await;

@@ -115,6 +115,15 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - An open access review lists the accounts to look at first, then those with high access, those a system left something
   out about, and those with nothing unusual. Each is decided on its row, and the last group can be kept in one press.
 - On a finished access review, an AWS account kept without a console sign-in for more than 90 days is flagged.
+- Two people who change the Trust Center at the same time no longer undo each other. A form that was open while someone
+  else saved the same part keeps what was typed and shows both values. Scripts that change it with
+  `PUT /api/trust-center/settings` must send the settings' `updatedAt` as `expectedUpdatedAt`, or `null` when they were
+  never saved.
+- When the saved key or token of a source no longer works, the test result, the evidence record and the connector's
+  page say so and ask for a current one. They used to say that the source could not be reached. In `/api` answers this
+  is the new coverage reason `credential_refused`; results recorded before keep `source_unavailable`.
+- A person without an account who has several policies to acknowledge gets one mail that lists them, each with its own
+  link, instead of one mail per policy.
 
 ## 0.2.0 (2026-12-23)
 

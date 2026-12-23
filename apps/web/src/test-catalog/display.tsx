@@ -19,6 +19,7 @@ const REASON_LABELS: Record<CoverageReason, string> = {
   pagination_gap: "tests.paginationGap",
   rate_limit: "tests.rateLimit",
   source_unavailable: "tests.sourceUnavailable",
+  credential_refused: "tests.credentialRefused",
   out_of_licence: "tests.licence",
   unconfirmed_roster: "tests.unconfirmedRoster",
   setting_not_set: "tests.missingSetting",

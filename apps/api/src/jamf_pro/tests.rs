@@ -564,11 +564,11 @@ async fn denied_privilege_and_refused_credentials_report_distinctly() {
     assert!(refused["privileges"][0]["granted"].is_null());
     assert_eq!(
         refused["latestRun"]["filevault"]["coverageReasons"],
-        json!(["source_unavailable"])
+        json!(["credential_refused"])
     );
     assert_eq!(
         refused["latestRun"]["antimalware"]["coverageReasons"],
-        json!(["source_unavailable"])
+        json!(["credential_refused"])
     );
     let refused_reason: Option<String> = sqlx::query_scalar(
         "SELECT reason FROM connector_health_events

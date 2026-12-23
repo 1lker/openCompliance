@@ -41,6 +41,9 @@ for (const locale of appLanguages) {
   for (const [part, keys] of Object.entries({
     subject: ["due", "policy", "workspace"],
     body: ["days", "due", "policy", "revision", "workspace"],
+    subjectMany: ["count", "due", "workspace"],
+    bodyMany: ["count", "days", "workspace"],
+    itemMany: ["due", "policy", "revision"],
   })) {
     const message = policyMail[locale]?.[part];
     const placeholders = typeof message === "string"

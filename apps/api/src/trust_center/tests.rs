@@ -177,6 +177,14 @@ async fn call_json(
     )
 }
 
+/// `updatedAt` of the Trust Center settings as `cookie`'s member reads them now.
+async fn settings_version(app: &Router, cookie: &str) -> Value {
+    let (status, overview) =
+        call_json(app, Method::GET, "/api/trust-center", Some(cookie), None).await;
+    assert_eq!(status, StatusCode::OK, "{overview}");
+    overview["settings"]["updatedAt"].clone()
+}
+
 struct UploadActor<'a> {
     app: &'a Router,
     workspace: &'a str,
@@ -514,6 +522,7 @@ async fn cross_workspace_isolation_returns_byte_identical_404_and_never_leaks_da
         Some(json!({
             "workspaceId": workspace_b,
             "memberId": "noor",
+            "expectedUpdatedAt": null,
             "subprocessorsEnabled": true
         })),
     )
@@ -528,6 +537,7 @@ async fn cross_workspace_isolation_returns_byte_identical_404_and_never_leaks_da
         Some(json!({
             "workspaceId": fx_a.workspace,
             "memberId": "priya",
+            "expectedUpdatedAt": null,
             "subprocessorsEnabled": true
         })),
     )
@@ -815,6 +825,7 @@ async fn trust_center_lists_are_not_truncated_by_a_fixed_cap() {
         Some(json!({
             "workspaceId": fx.workspace,
             "memberId": "priya",
+            "expectedUpdatedAt": null,
             "subprocessorsEnabled": true
         })),
     )

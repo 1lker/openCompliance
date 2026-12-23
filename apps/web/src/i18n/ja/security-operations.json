@@ -546,6 +546,7 @@
     "paginationGap": "一部のページを読み取れませんでした",
     "rateLimit": "プロバイダーがリクエストを制限しました",
     "sourceUnavailable": "取得元を利用できませんでした",
+    "credentialRefused": "保存済みの認証情報を使用できませんでした",
     "licence": "プロバイダーの有料プランまたはアドオンが必要です",
     "unconfirmedRoster": "名簿の差異が未判定です",
     "missingSetting": "テストの設定漏れ",

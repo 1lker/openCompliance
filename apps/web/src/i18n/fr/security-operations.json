@@ -546,6 +546,7 @@
     "paginationGap": "Impossible de lire toutes les pages",
     "rateLimit": "Le fournisseur a limité les requêtes",
     "sourceUnavailable": "La source n’était pas disponible",
+    "credentialRefused": "Les identifiants enregistrés n’ont pas fonctionné",
     "licence": "Nécessite une offre ou une option payante chez le fournisseur",
     "unconfirmedRoster": "Un écart entre les listes reste à examiner",
     "missingSetting": "Un paramètre de test n’est pas défini",

@@ -1552,14 +1552,14 @@ fn evaluated(outcome: workspace::Outcome) -> Outcome {
 
 /// Maps Google Workspace source errors to coverage reasons for Essential Eight checks:
 /// expired/revoked credentials (`Authentication`: 401 / `invalid_grant`) classify as
-/// `SourceUnavailable`, strictly separate from missing OAuth scopes (`ScopeDenied`: 403 /
+/// `CredentialRefused`, strictly separate from missing OAuth scopes (`ScopeDenied`: 403 /
 /// `insufficientPermissions` -> `MissingPermission`).
 fn coverage_reason(error: SourceError) -> CoverageReason {
     match error {
         SourceError::ScopeDenied => CoverageReason::MissingPermission,
         SourceError::RateLimited => CoverageReason::RateLimit,
-        SourceError::Authentication
-        | SourceError::Configuration
+        SourceError::Authentication => CoverageReason::CredentialRefused,
+        SourceError::Configuration
         | SourceError::Unavailable
         | SourceError::InvalidResponse
         | SourceError::ResponseTooLarge => CoverageReason::SourceUnavailable,
