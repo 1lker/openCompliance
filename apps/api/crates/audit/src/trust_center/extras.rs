@@ -643,8 +643,8 @@ pub(crate) async fn restate_unproven(
         // The caller's transaction ends here, so nothing above is kept.
         return Err(conflict(ErrorCode::FrameworkStatusUndecided));
     }
-    if expired && active > 0 {
-        restate_ended_families(&mut *connection, workspace_id, &proven, next).await?;
+    if active > 0 && !matches!(status, Some(UnprovenStatus::Keep)) {
+        restate_families(&mut *connection, workspace_id, &proven, next, expired).await?;
     }
     if active > 0 || inactive > 0 {
         // Settings opened before this must not write the old status or the withdrawn proof back.
@@ -665,16 +665,34 @@ pub(crate) async fn restate_unproven(
     })
 }
 
-/// Gives every part of the frameworks that packs `proven` belong to the status `next`, once their proof
-/// ended, also a part "In progress": the member gave one answer for the whole framework. The page had
-/// dropped "Compliant" for it, and the proof of another part must not bring it back.
-async fn restate_ended_families(
+/// Gives the parts of the frameworks that packs `proven` belong to the status `next`: the member gave one
+/// answer for the whole framework, so no part may keep "Compliant" with nothing behind it. A part that names
+/// another published document keeps its status, unless the withdrawn proof had `ended`. The page had then
+/// dropped "Compliant" for the framework, and the answer covers every part, also one "In progress".
+async fn restate_families(
     connection: &mut PgConnection,
     workspace_id: &str,
     proven: &[i64],
     next: Option<&str>,
+    ended: bool,
 ) -> Result<(), AppError> {
-    let packs = framework_parts(&mut *connection, workspace_id, proven).await?;
+    let mut packs = framework_parts(&mut *connection, workspace_id, proven).await?;
+    if !ended {
+        packs = sqlx::query_scalar(
+            "SELECT f.pack_id FROM trust_center_frameworks f
+             WHERE f.workspace_id = $1 AND f.pack_id = ANY($2) AND f.status = 'compliant'
+               AND NOT EXISTS (
+                   SELECT 1 FROM trust_center_documents t
+                   WHERE (t.workspace_id, t.id) = (f.workspace_id, f.certificate_publication_id)
+                     AND t.withdrawn_at IS NULL
+               )",
+        )
+        .bind(workspace_id)
+        .bind(&packs)
+        .fetch_all(&mut *connection)
+        .await
+        .map_err(errors::database_unavailable)?;
+    }
     // A row says a status, a document or both: a part left with neither has nothing to say.
     if next.is_none() {
         sqlx::query(
@@ -833,13 +851,19 @@ pub(crate) async fn store_frameworks(
                 })
                 .collect();
             let states = |status: &str| next.iter().any(|(stated, _)| *stated == Some(status));
-            // The page drops the word itself while a part names an ended document, and reads "In progress" while
-            // any part is.
-            if states("compliant")
-                && !states("in_progress")
-                && next.iter().all(|(_, past)| past.is_none())
-            {
+            // The page drops the word itself while a part names an ended document.
+            if !states("compliant") || next.iter().any(|(_, past)| past.is_some()) {
+                continue;
+            }
+            if !states("in_progress") {
                 return Err(conflict(ErrorCode::FrameworkStatusUndecided));
+            }
+            // The page reads "In progress" while any part is. Every part says so from here on, or the word
+            // would come back once that part is off.
+            for (id, status) in pack_ids.iter().zip(&mut statuses) {
+                if parts.contains(id) {
+                    *status = Some("in_progress");
+                }
             }
         }
     }

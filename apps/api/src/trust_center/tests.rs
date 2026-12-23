@@ -1680,6 +1680,38 @@ async fn update_published_document_preserves_publisher_and_post_idempotency_acro
         "{activity}"
     );
 
+    // Before its last day too, the answer covers a part that is compliant without a document.
+    sqlx::query(
+        "WITH renewed AS (
+             UPDATE trust_center_documents
+             SET withdrawn_at = NULL, withdrawn_by_member_id = NULL, valid_until = NULL
+             WHERE workspace_id = $1 AND id = $2
+         )
+         INSERT INTO trust_center_frameworks
+             (workspace_id, pack_id, status, certificate_publication_id)
+         SELECT $1, id, 'compliant', CASE framework WHEN 'aicpa-soc2-security' THEN $2 END
+         FROM framework_packs
+         WHERE workspace_id = $1 AND framework IN ('aicpa-soc2-security', 'aicpa-soc2-availability')
+         ON CONFLICT (workspace_id, pack_id) DO UPDATE SET status = 'compliant'",
+    )
+    .bind(&fx.workspace)
+    .bind(&pub_c_id)
+    .execute(&fx.pool)
+    .await
+    .unwrap();
+    let (status, withdrawn) = withdraw(Some("unset")).await;
+    assert_eq!(status, StatusCode::OK, "{withdrawn}");
+    let path = format!("/api/public/trust-center/{}", fx.workspace);
+    let (_, page) = call_json(&fx.app, Method::GET, &path, None, None).await;
+    assert!(
+        page["frameworks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|entry| entry["status"].is_null()),
+        "{page}"
+    );
+
     // A deactivated framework asks nothing, and doesn't come back as compliant without its proof.
     for statement in [
         "UPDATE trust_center_documents

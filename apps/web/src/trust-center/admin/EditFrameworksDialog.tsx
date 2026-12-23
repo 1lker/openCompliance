@@ -14,6 +14,8 @@ const NONE = "none";
 /** What the form says about each framework, by the key of its group. */
 type FormState = Record<string, { status: string; certificateId: string }>;
 
+type FieldNote = { type: "error" | "warning"; message: string };
+
 function publishedDocuments(overview: TrustCenterOverview) {
   return overview.documents.filter((doc) => doc.status === "published");
 }
@@ -120,11 +122,26 @@ export default function EditFrameworksDialog({
     { value: NONE, label: t("framework.none") },
     ...published.map((doc) => ({
       value: doc.id,
-      label: ended.has(doc.id) && doc.validUntil
-        ? t("framework.endedDocument", { title: doc.publicTitle, date: formatDate(doc.validUntil) })
-        : doc.publicTitle,
+      label: doc.publicTitle,
+      description: ended.has(doc.id) && doc.validUntil
+        ? t("framework.endedDocument", { date: formatDate(doc.validUntil) })
+        : undefined,
     })),
   ];
+
+  /** What stands under a row's document: why the row can't be saved so, or that the chosen document ended. */
+  function proofNote(row: (typeof rows)[number]): FieldNote | undefined {
+    if (needsProof(row)) return { type: "error", message: proofNeeded };
+    const validUntil = ended.has(row.certificateId)
+      ? published.find((doc) => doc.id === row.certificateId)?.validUntil
+      : undefined;
+    if (!validUntil) return undefined;
+    const date = formatDate(validUntil);
+    return {
+      type: "warning",
+      message: row.status === "compliant" ? t("framework.proofExpired", { date }) : t("framework.endedDocument", { date }),
+    };
+  }
 
   function update(key: string, change: Partial<{ status: string; certificateId: string }>) {
     setEdited(true);
@@ -159,7 +176,7 @@ export default function EditFrameworksDialog({
           statusOptions={statusOptions}
           certificateOptions={certificateOptions}
           busy={busy}
-          proofProblem={needsProof(row) ? proofNeeded : undefined}
+          proofNote={proofNote(row)}
           onStatus={(status) => update(row.key, { status })}
           onCertificate={(certificateId) => update(row.key, { certificateId })}
         />
@@ -175,7 +192,7 @@ function FrameworkFields({
   statusOptions,
   certificateOptions,
   busy,
-  proofProblem,
+  proofNote,
   onStatus,
   onCertificate,
 }: {
@@ -183,9 +200,9 @@ function FrameworkFields({
   status: string;
   certificateId: string;
   statusOptions: { value: string; label: string }[];
-  certificateOptions: { value: string; label: string }[];
+  certificateOptions: { value: string; label: string; description?: string }[];
   busy: boolean;
-  proofProblem?: string;
+  proofNote?: FieldNote;
   onStatus: (value: string) => void;
   onCertificate: (value: string) => void;
 }) {
@@ -205,7 +222,7 @@ function FrameworkFields({
         value={certificateId}
         options={certificateOptions}
         isDisabled={busy || certificateOptions.length === 1}
-        status={proofProblem ? { type: "error", message: proofProblem } : undefined}
+        status={proofNote}
         onChange={(value) => onCertificate(value ?? NONE)}
       />
     </>
