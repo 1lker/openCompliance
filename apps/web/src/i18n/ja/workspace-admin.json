@@ -2266,7 +2266,7 @@
         "asset_one": "資産{{value}}件",
         "asset_other": "資産{{value}}件"
       },
-      "otherWork": "ほかの担当：{{list}}。これらはここでは引き継がれません。それぞれの記録で新しい責任者を選んでください。"
+      "otherWork": "ほかの担当：{{list}}。それぞれの記録で新しい責任者を選んでください。"
     },
     "moreActions": "{{name}}のその他の操作",
     "self": "{{name}}（自分）",

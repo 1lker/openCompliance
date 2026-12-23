@@ -2330,7 +2330,7 @@
         "asset_many": "{{value}} activos",
         "asset_other": "{{value}} activos"
       },
-      "otherWork": "También a su cargo: {{list}}. No se transfieren aquí. Elija un nuevo responsable en cada registro."
+      "otherWork": "También a su cargo: {{list}}. Elija un nuevo responsable en cada registro."
     },
     "moreActions": "Más acciones para {{name}}",
     "self": "{{name}} (usted)",
