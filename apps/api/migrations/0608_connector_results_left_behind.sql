@@ -95,6 +95,26 @@ CREATE TRIGGER azure_devops_repositories_scope
     AFTER INSERT OR UPDATE OF decision ON azure_devops_repositories
     FOR EACH ROW EXECUTE FUNCTION note_connector_repository_scope('azure_devops', 'repository_id');
 
+-- A connector that now reads another account drops the old account's repositories. No run can read
+-- one again, so one that was back in scope is left for good instead of waiting for its next run.
+CREATE FUNCTION note_connector_repository_dropped() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    UPDATE connector_repositories_left known
+    SET left_at = statement_timestamp(), returned_at = NULL
+    WHERE (known.workspace_id, known.provider, known.repository_id)
+          = (OLD.workspace_id, TG_ARGV[0], to_jsonb(OLD) ->> TG_ARGV[1])
+      AND known.returned_at IS NOT NULL;
+    RETURN NULL;
+END
+$$;
+
+CREATE TRIGGER gitlab_projects_dropped AFTER DELETE ON gitlab_projects
+    FOR EACH ROW EXECUTE FUNCTION note_connector_repository_dropped('gitlab', 'project_id');
+CREATE TRIGGER bitbucket_repositories_dropped AFTER DELETE ON bitbucket_repositories
+    FOR EACH ROW EXECUTE FUNCTION note_connector_repository_dropped('bitbucket', 'repository_uuid');
+CREATE TRIGGER azure_devops_repositories_dropped AFTER DELETE ON azure_devops_repositories
+    FOR EACH ROW EXECUTE FUNCTION note_connector_repository_dropped('azure_devops', 'repository_id');
+
 -- The repositories that are out of scope today, by the latest decision on each: one reached through
 -- two GitHub installations has a decision for each.
 INSERT INTO connector_repositories_left
@@ -152,6 +172,12 @@ CREATE FUNCTION connector_repository_left(
                             AND result IN ('failed', 'insufficient_evidence'))))
     )
 $$;
+
+-- When a test last read a repository is asked for every result once a repository was back in scope.
+CREATE INDEX live_connector_heads_repository ON live_connector_heads
+    (workspace_id, provider, rule_id, split_part(target_id, '#', 1), checked_at);
+CREATE INDEX github_scheduled_check_runs_repository ON github_scheduled_check_runs
+    (workspace_id, (repository_id::text), recorded_at);
 
 -- Whether a repository is back in scope that this test read before and has not read since, so the
 -- test's passes on the other repositories do not speak for it. The approval test has read a

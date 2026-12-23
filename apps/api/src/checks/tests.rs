@@ -661,6 +661,10 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
         .execute(&pool)
         .await
         .unwrap();
+        // The connector reads another account now: no run can end the wait for the old repository.
+        let controls = get(&app, "/api/controls", Some(&operator)).await.1;
+        let health = &controls["controls"][0]["health"];
+        assert_eq!(health["insufficientChecks"], 0, "{health}");
         read_from(&pool, &workspace, "aws", "target").await;
 
         // Connecting or turning on again does not bring old passes back: it may be another account.
