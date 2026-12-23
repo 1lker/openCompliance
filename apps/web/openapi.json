@@ -88131,6 +88131,16 @@
               }
             }
           },
+          "422": {
+            "description": "The PDF record of accepted terms could not show some characters of the new terms",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissingCharacters"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Trust Center settings could not be stored",
             "content": {

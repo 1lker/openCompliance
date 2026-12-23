@@ -320,6 +320,8 @@ pub async fn act(
         {
             return Err(invalid());
         }
+        // The signed PDF and its certificate print the name.
+        pdf::require_printable(name)?;
         let (consented, signed): (DateTime<Utc>, DateTime<Utc>) =
             sqlx::query_as("SELECT clock_timestamp(),clock_timestamp()")
                 .fetch_one(&mut *tx)
@@ -362,6 +364,9 @@ impl Receipt {
     ) -> Result<(SignatureDocument, Vec<u8>, Vec<u8>), AppError> {
         let unavailable = || AppError::internal(ErrorCode::ExportUnavailable);
         let source = serde_json::to_vec(&(&doc.title, &doc.content)).map_err(|_| unavailable())?;
+        // A text requested before such characters were refused is still signed: the file says that it
+        // cannot show them, and the digest is of the text the signer read.
+        let title = pdf::shown(&doc.title).map_err(|_| unavailable())?;
         let mut facts = vec![
             ("Document", self.reference.clone()),
             ("Source SHA-256", sha256_hex(&source)),
@@ -376,20 +381,20 @@ impl Receipt {
             ("Signed", self.signed.to_rfc3339()),
         ];
         let document = pdf::Document {
-            title: doc.title.clone(),
+            title: title.clone(),
             facts: facts.clone(),
             content: doc.content.clone(),
             footer: self.reference.clone(),
         };
         // A signed copy and its certificate are sealed records: they carry no logo, so their
         // bytes never depend on a picture the workspace can change.
-        let bytes = pdf::render(&doc.title, &[document], None)
+        let bytes = pdf::render(&title, &[document], None)
             .map_err(|_| unavailable())?
-            .complete()?;
+            .into_bytes();
         let (key, seal) = open_compliance_core::server_secret::document_seal(&bytes)
             .map_err(|_| unavailable())?;
         facts.extend([
-            ("Title", doc.title.clone()),
+            ("Title", title),
             ("PDF SHA-256", sha256_hex(&bytes)),
             ("Ed25519 public key", hex_lower(key)),
             ("Ed25519 signature", hex_lower(seal)),

@@ -120186,6 +120186,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
+            /** @description The PDF record of accepted terms could not show some characters of the new terms */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MissingCharacters"];
+                };
+            };
             /** @description Trust Center settings could not be stored */
             500: {
                 headers: {

@@ -1486,6 +1486,7 @@ fn printed(row: &Row) -> Document {
     Document {
         title: row.title.clone(),
         blocks,
+        footer: None,
     }
 }
 

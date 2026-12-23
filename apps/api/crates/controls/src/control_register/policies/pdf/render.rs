@@ -13,7 +13,10 @@ use unicode_segmentation::UnicodeSegmentation;
 
 use super::{
     Rendered, direction,
-    faces::{FACES, Fonts, Outlines, RenderError, SYNTHETIC_BOLD, Subsets, identity},
+    faces::{
+        CHARACTERS_NOTE, FACES, Fonts, Outlines, RenderError, SYNTHETIC_BOLD, Subsets, identity,
+        missing_characters,
+    },
     line_break,
     markdown::{self, Block, Cell, Span, Style},
 };
@@ -60,12 +63,28 @@ const HEADER_FILL_GRAY: f32 = 0.93;
 
 /// One policy as printed: its title, the facts of its revision, its Markdown text, and the line
 /// each of its pages carries at the foot.
-#[derive(PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub(in crate::control_register::policies) struct Document {
     pub(in crate::control_register::policies) title: String,
     pub(in crate::control_register::policies) facts: Vec<(&'static str, String)>,
     pub(in crate::control_register::policies) content: String,
     pub(in crate::control_register::policies) footer: String,
+}
+
+impl Document {
+    /// Whether the bundled faces carry every character of the document.
+    fn is_shown(&self) -> Result<bool, RenderError> {
+        let facts = self.facts.iter().map(|(_, value)| value);
+        for text in [&self.title, &self.content, &self.footer]
+            .into_iter()
+            .chain(facts)
+        {
+            if !missing_characters(text)?.is_empty() {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
 }
 
 pub(crate) enum Op {
@@ -793,11 +812,33 @@ fn footer(fonts: &Fonts, text: &str, page: usize, pages: usize) -> Vec<Op> {
     ]
 }
 
-/// Lays out every document, each from a new page with its own page numbers, and writes one PDF
-/// titled `title`.
-/// The documents as one PDF, each from a new page. With the workspace's `logo` every document's
-/// first page carries it in the top margin; without one the file is the same as it ever was.
+/// The documents as one PDF titled `title`, each from a new page with its own page numbers. With
+/// the workspace's `logo` every document's first page carries it in the top margin; without one the
+/// file is the same as it ever was. A document with characters no face carries says so among its
+/// facts.
 pub(in crate::control_register::policies) fn render(
+    title: &str,
+    documents: &[Document],
+    logo: Option<&PrintLogo>,
+) -> Result<Rendered, RenderError> {
+    let file = render_once(title, documents, logo)?;
+    if file.missing.is_empty() {
+        return Ok(file);
+    }
+    let documents = documents
+        .iter()
+        .map(|document| {
+            let mut document = document.clone();
+            if !document.is_shown()? {
+                document.facts.push(("Note", CHARACTERS_NOTE.to_owned()));
+            }
+            Ok(document)
+        })
+        .collect::<Result<Vec<_>, RenderError>>()?;
+    render_once(title, &documents, logo)
+}
+
+fn render_once(
     title: &str,
     documents: &[Document],
     logo: Option<&PrintLogo>,
@@ -805,18 +846,18 @@ pub(in crate::control_register::policies) fn render(
     let fonts = Fonts::load()?;
     let mut pages = Vec::new();
     for document in documents {
-        let mut composer = Composer::new(&fonts);
+        let mut composer = Composer::new(fonts);
         composer.document(document);
         let count = composer.pages.len();
         for (index, mut page) in composer.pages.into_iter().enumerate() {
             if let (0, Some(logo)) = (index, logo) {
                 page.push(letterhead(logo));
             }
-            page.extend(footer(&fonts, &document.footer, index + 1, count));
+            page.extend(footer(fonts, &document.footer, index + 1, count));
             pages.push(page);
         }
     }
-    write(&fonts, title, &pages, logo)
+    write(fonts, title, &pages, logo)
 }
 
 /// Writes the pages as a PDF. `logo` is the picture every [`Op::Logo`] places; it is embedded

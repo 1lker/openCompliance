@@ -20,9 +20,9 @@ use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
 pub use direction::isolated;
-pub(crate) use faces::Fonts;
+pub(crate) use faces::{CHARACTERS_NOTE, Fonts};
 pub use faces::{
-    EmbeddedFont, EmbeddedLine, Outlines, RenderError, embedded_line, missing_characters,
+    EmbeddedFont, EmbeddedLine, Outlines, RenderError, embedded_line, missing_characters, shown,
 };
 pub(crate) use markdown::Style;
 pub(super) use render::{Document, render};

@@ -978,6 +978,7 @@ fn register_document(
     Document {
         title: labels.register.to_owned(),
         blocks,
+        footer: None,
     }
 }
 

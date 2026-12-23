@@ -17,6 +17,8 @@ use crate::control_register::policies::pdf::markdown;
 pub struct Document {
     pub title: String,
     pub blocks: Vec<Block>,
+    /// What the PDF names at the foot of every page, before the page number.
+    pub footer: Option<String>,
 }
 
 pub enum Block {

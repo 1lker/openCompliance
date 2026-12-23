@@ -5,13 +5,13 @@
 //! Roboto lacks print as plain text. A character no face carries prints as U+FFFD and is reported,
 //! so that a person is told before they take the file.
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::OnceLock};
 
 use pdf_writer::{
     Name, Str,
     types::{FontFlags, SystemInfo, UnicodeCmap},
 };
-use rustybuzz::{BufferClusterLevel, Direction, UnicodeBuffer};
+use rustybuzz::{BufferClusterLevel, Direction, Script, ShapePlan, UnicodeBuffer, script};
 use sha2::{Digest, Sha256};
 use subsetter::GlyphRemapper;
 use ttf_parser::{Face, GlyphId, RawFace, Tag};
@@ -148,6 +148,24 @@ pub fn missing_characters(text: &str) -> Result<Vec<char>, RenderError> {
     Ok(subsets.into_missing())
 }
 
+/// What a record says in the place of a stored value it cannot show, which nobody can still change.
+const CANNOT_SHOW: &str = "Written in characters this file cannot show";
+
+/// What a file says when it prints a mark in the place of characters it cannot show.
+pub(crate) const CHARACTERS_NOTE: &str =
+    "This file cannot show some characters and prints a mark in the place of each.";
+
+/// `text` when a file can show all of it, and otherwise a sentence that says it cannot. For a
+/// value that is already stored, such as the name an earlier signer typed.
+pub fn shown(text: &str) -> Result<String, RenderError> {
+    Ok(if missing_characters(text)?.is_empty() {
+        text
+    } else {
+        CANNOT_SHOW
+    }
+    .to_owned())
+}
+
 /// The plain text that prints for a character Roboto lacks: the arrows and check marks a policy
 /// uses in its lists and tables.
 fn stand_in(character: char) -> Option<&'static str> {
@@ -182,9 +200,22 @@ fn is_direction_mark(character: char) -> bool {
         '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
 }
 
+/// The script of each face from [`FIRST_SHAPED`] on.
+const SHAPED_SCRIPTS: [Script; FACES - FIRST_SHAPED] = [
+    script::ARABIC,
+    script::HEBREW,
+    script::THAI,
+    script::DEVANAGARI,
+    script::ARMENIAN,
+    script::GEORGIAN,
+];
+
 struct Program {
     face: rustybuzz::Face<'static>,
     scale: f32,
+    /// How the face lays its script out from left to right, and from right to left. Working it out
+    /// takes far longer than laying out a line with it.
+    plans: [OnceLock<ShapePlan>; 2],
 }
 
 impl Program {
@@ -194,6 +225,7 @@ impl Program {
         Ok(Self {
             face: rustybuzz::Face::from_face(face),
             scale,
+            plans: Default::default(),
         })
     }
 
@@ -315,13 +347,17 @@ impl Font {
         let mut buffer = UnicodeBuffer::new();
         buffer.push_str(text);
         buffer.set_cluster_level(BufferClusterLevel::Characters);
-        buffer.guess_segment_properties();
-        buffer.set_direction(if is_right_to_left {
+        let direction = if is_right_to_left {
             Direction::RightToLeft
         } else {
             Direction::LeftToRight
-        });
-        let shaped = rustybuzz::shape(&program.face, &[], buffer);
+        };
+        let script = SHAPED_SCRIPTS[face - FIRST_SHAPED];
+        buffer.set_direction(direction);
+        buffer.set_script(script);
+        let plan = program.plans[usize::from(is_right_to_left)]
+            .get_or_init(|| ShapePlan::new(&program.face, direction, Some(script), None, &[]));
+        let shaped = rustybuzz::shape_with_plan(&program.face, plan, buffer);
         // The glyphs that stand for the text from each place in it.
         let mut clusters: BTreeMap<usize, Vec<u16>> = BTreeMap::new();
         for info in shaped.glyph_infos() {
@@ -425,14 +461,21 @@ impl Font {
 
 pub(crate) struct Fonts([Font; EAST_ASIAN]);
 
+/// The faces as read, which every file and every check of a text shares.
+static FONTS: OnceLock<Fonts> = OnceLock::new();
+
 impl Fonts {
-    pub(crate) fn load() -> Result<Self, RenderError> {
-        Ok(Self([
+    pub(crate) fn load() -> Result<&'static Self, RenderError> {
+        if let Some(fonts) = FONTS.get() {
+            return Ok(fonts);
+        }
+        let fonts = Self([
             Font::load(0)?,
             Font::load(1)?,
             Font::load(2)?,
             Font::load(3)?,
-        ]))
+        ]);
+        Ok(FONTS.get_or_init(|| fonts))
     }
 
     pub(crate) fn get(&self, style: Style) -> &Font {

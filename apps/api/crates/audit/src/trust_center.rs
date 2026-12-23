@@ -1055,6 +1055,7 @@ fn json_rejection(rejection: JsonRejection) -> AppError {
         (status = 404, description = "Workspace unavailable in this scope", body = ApiError),
         (status = 409, description = "Another workspace already uses this custom domain", body = ApiError),
         (status = 413, description = "The settings update is larger than its limit", body = ApiError),
+        (status = 422, description = "The PDF record of accepted terms could not show some characters of the new terms", body = crate::control_register::policies::pdf::MissingCharacters),
         (status = 500, description = "Trust Center settings could not be stored", body = ApiError)
     )
 )]

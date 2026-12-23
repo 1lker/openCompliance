@@ -9,16 +9,13 @@ use std::io;
 
 use chrono::{DateTime, SecondsFormat, Utc};
 use open_compliance_controls::{
-    control_register::policies::pdf::missing_characters,
+    control_register::policies::pdf::shown,
     document_files::{self, Block, Document},
 };
 use open_compliance_core::canonical_json::sha256_hex;
 
 /// Largest record a grant keeps, in bytes; the `nda_pdf` column of migration 0333 checks the same.
 pub(crate) const RECORD_MAX_BYTES: usize = 256 * 1024;
-
-/// What the record says in the place of a value it cannot show, which nobody can still change.
-const CANNOT_SHOW: &str = "Written in characters this file cannot show";
 
 /// What the record states.
 pub(crate) struct NdaRecord<'a> {
@@ -43,10 +40,9 @@ pub(crate) fn render(record: &NdaRecord<'_>) -> io::Result<Vec<u8>> {
     document_files::pdf::render(&document(record)?, None).map(|file| file.into_bytes())
 }
 
-fn is_shown(text: &str) -> io::Result<bool> {
-    missing_characters(text)
-        .map(|missing| missing.is_empty())
-        .map_err(|_| io::Error::other("the bundled fonts could not be read"))
+/// `text`, or a sentence in its place when the file cannot show it.
+fn legible(text: &str) -> io::Result<String> {
+    shown(text).map_err(|_| io::Error::other("the bundled fonts could not be read"))
 }
 
 fn document(record: &NdaRecord<'_>) -> io::Result<Document> {
@@ -67,17 +63,15 @@ fn document(record: &NdaRecord<'_>) -> io::Result<Document> {
         ("Terms SHA-256", &sha256_hex(record.nda_text.as_bytes())),
         ("Access request", record.request_id),
     ] {
-        let shown = if is_shown(value)? { value } else { CANNOT_SHOW };
         blocks.push(Block::Field {
             label: label.to_owned(),
-            value: shown.to_owned(),
+            value: legible(value)?,
         });
     }
     blocks.push(Block::Heading("Terms".to_owned()));
-    if !is_shown(record.nda_text)? {
+    if legible(record.nda_text)? != record.nda_text {
         blocks.push(Block::Note(
-            "This file cannot show some characters of the terms and prints a mark in their place. \
-             The SHA-256 above is of the terms as they were shown when they were accepted."
+            "The SHA-256 above is of the terms as they were shown when they were accepted."
                 .to_owned(),
         ));
     }
@@ -85,6 +79,7 @@ fn document(record: &NdaRecord<'_>) -> io::Result<Document> {
     Ok(Document {
         title: "Confidentiality terms accepted".to_owned(),
         blocks,
+        footer: Some(format!("Access request {}", record.request_id)),
     })
 }
 
@@ -115,9 +110,10 @@ mod tests {
         for stated in [
             "Şule Öğüt",
             "山田 花子 สมชาย",
-            CANNOT_SHOW,
+            "Written in characters this file cannot show",
             "2026-12-16 09:30:00 UTC",
             &sha256_hex(terms.as_bytes()),
+            "Access request 0123456789abcdef0123456789abcdef · Page 1 of 1",
             "Section (a) applies.",
             "本契約の条項を遵守します。",
         ] {

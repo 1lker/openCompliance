@@ -544,8 +544,10 @@ async fn finish(
     secret: &EncryptionSecret,
 ) -> Result<Json<String>, AppError> {
     let store = store(state)?;
+    // A title or a name stored before such text was refused must not keep the request open for good.
+    let legible = |text: &str| pdf::shown(text).map_err(|_| unavailable());
     let mut facts = vec![
-        ("Document", doc.title.clone()),
+        ("Document", legible(&doc.title)?),
         ("Request", doc.id.to_string()),
         ("Source SHA-256", doc.source_hash.clone()),
     ];
@@ -555,7 +557,11 @@ async fn finish(
     for (name, member, at) in &rows {
         facts.push((
             "Signed",
-            format!("{} ({member}) · {}", pdf::isolated(name), at.to_rfc3339()),
+            format!(
+                "{} ({member}) · {}",
+                pdf::isolated(&legible(name)?),
+                at.to_rfc3339()
+            ),
         ))
     }
     let at = confirmation.at;

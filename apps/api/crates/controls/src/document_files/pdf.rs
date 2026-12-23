@@ -8,8 +8,8 @@ use std::io;
 
 use super::{Block, Document, markdown_blocks, printable};
 use crate::control_register::policies::pdf::{
-    Fonts, MARGIN, Op, PAGE_HEIGHT, PAGE_WIDTH, Rendered, Style as Face, direction, flow,
-    letterhead, line_break, markdown, write,
+    CHARACTERS_NOTE, Fonts, MARGIN, Op, PAGE_HEIGHT, PAGE_WIDTH, Rendered, Style as Face,
+    direction, flow, letterhead, line_break, markdown, write,
 };
 use open_compliance_core::workspace_logo::PrintLogo;
 use unicode_segmentation::UnicodeSegmentation;
@@ -172,12 +172,29 @@ impl<'f> Layout<'f> {
     }
 }
 
-/// The PDF file of `document` and the characters it could not show, under the workspace's `logo` when it has one.
+/// The PDF file of `document` and the characters it could not show, under the workspace's `logo`
+/// when it has one. A file that could not show some says so under its title.
 pub fn render(document: &Document, logo: Option<&PrintLogo>) -> io::Result<Rendered> {
+    let file = render_once(document, logo, None)?;
+    if file.missing.is_empty() {
+        Ok(file)
+    } else {
+        render_once(document, logo, Some(CHARACTERS_NOTE))
+    }
+}
+
+fn render_once(
+    document: &Document,
+    logo: Option<&PrintLogo>,
+    note: Option<&str>,
+) -> io::Result<Rendered> {
     let unavailable = || io::Error::other("the bundled fonts could not be read or cut down");
     let fonts = Fonts::load().map_err(|_| unavailable())?;
-    let mut layout = Layout::new(&fonts);
+    let mut layout = Layout::new(fonts);
     layout.block(TITLE, &document.title, BODY.leading);
+    if let Some(note) = note {
+        layout.block(NOTE, note, 0.0);
+    }
     for block in &document.blocks {
         match block {
             Block::Heading(text) => layout.block(HEADING, text, LABEL.leading + BODY.leading),
@@ -197,7 +214,11 @@ pub fn render(document: &Document, logo: Option<&PrintLogo>) -> io::Result<Rende
         .into_iter()
         .enumerate()
         .map(|(index, ops)| {
-            let footer = format!("Page {} of {count}", index + 1);
+            let page = format!("Page {} of {count}", index + 1);
+            let footer = match &document.footer {
+                Some(footer) => format!("{footer} · {page}"),
+                None => page,
+            };
             ops.into_iter()
                 .chain([placed(NOTE, MARGIN, MARGIN - NOTE.size, footer)])
                 .chain(logo.filter(|_| index == 0).map(letterhead))
@@ -205,7 +226,7 @@ pub fn render(document: &Document, logo: Option<&PrintLogo>) -> io::Result<Rende
         })
         .collect();
     let title: String = document.title.chars().filter(|c| printable(*c)).collect();
-    write(&fonts, &title, &pages, logo).map_err(|_| unavailable())
+    write(fonts, &title, &pages, logo).map_err(|_| unavailable())
 }
 
 /// A line of text that starts at `x` on `baseline`.
@@ -241,11 +262,14 @@ fn wrap(fonts: &Fonts, style: Style, paragraph: &str) -> Vec<String> {
     let mut filled = 0.0;
     for word in paragraph.split(' ') {
         let mut is_after_space = !line.is_empty();
-        // An empty word is one more space.
-        let mut parts = line_break::parts(word);
-        if parts.is_empty() {
-            parts.push("");
-        }
+        let gap = if is_after_space { space } else { 0.0 };
+        // Only a word that does not fit is taken apart: finding where Thai may break is slow. An
+        // empty word is one more space.
+        let parts = if word.is_empty() || filled + gap + width(word) <= TEXT_WIDTH {
+            vec![word]
+        } else {
+            line_break::parts(word)
+        };
         for part in parts {
             let gap = if is_after_space { space } else { 0.0 };
             let part_width = width(part);
