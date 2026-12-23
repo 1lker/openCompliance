@@ -1864,6 +1864,7 @@
     "accessReviewLeft_other": "Nog {{value}} accounts",
     "accessReviewReady": "Klaar om af te tekenen",
     "accessReviewNoSigner": "Andere manager nodig om af te tekenen",
+    "accessReviewSoleDecider": "Iemand anders moet over een account beslissen",
     "overdueAcknowledgements": "{{value}} te laat",
     "auditRequestsUnassigned_one": "{{value}} verzoek toe te wijzen",
     "auditRequestsUnassigned_other": "{{value}} verzoeken toe te wijzen",

@@ -1,19 +1,19 @@
-import { i18n } from "../i18n";
-import { options } from "../i18n/en/people.json";
+import { englishMessage, i18n } from "../i18n";
 import { ANSWER_LISTS } from "../program-profile/options";
 import type { ProgramAnswers } from "../program-profile/transport";
 import type { PolicyTemplate } from "./templatesTransport";
 
 // The shipped policy text is English, independent of the editor's interface language.
 const draftText = i18n.getFixedT("en", "policies-risks-checks");
+const answer = (key: string) => englishMessage("people", `options.${key}`) ?? key;
 const headcounts = {
-  up_to_10: options.upTo10, up_to_50: options.upTo50, up_to_200: options.upTo200,
-  up_to_1000: options.upTo1000, over_1000: options.moreThan1000,
+  up_to_10: answer("upTo10"), up_to_50: answer("upTo50"), up_to_200: answer("upTo200"),
+  up_to_1000: answer("upTo1000"), over_1000: answer("moreThan1000"),
 };
-const models = { remote: options.fullyRemote, hybrid: options.officeAndRemote, office: options.inAnOffice };
-const markets = { eu: options.europeanUnion, uk: options.unitedKingdom, us: options.unitedStates, tr: options.turkey };
+const models = { remote: answer("fullyRemote"), hybrid: answer("officeAndRemote"), office: answer("inAnOffice") };
+const markets = { eu: answer("europeanUnion"), uk: answer("unitedKingdom"), us: answer("unitedStates"), tr: answer("turkey") };
 const dataKinds = {
-  personal: options.personalDataOfCustomersOrTheirUsers, card_payments: options.paymentCardData, health: options.healthInformation,
+  personal: answer("personalDataOfCustomersOrTheirUsers"), card_payments: answer("paymentCardData"), health: answer("healthInformation"),
 };
 
 function names(keys: readonly string[], labels: Record<string, string>) {

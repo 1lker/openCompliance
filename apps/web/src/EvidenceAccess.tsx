@@ -54,8 +54,12 @@ export function EvidenceSignIn({
   const [passkeyOffered, setPasskeyOffered] = useState(false);
   const [resetOffered, setResetOffered] = useState(false);
   const [providers, setProviders] = useState<SignInProviderOption[]>([]);
-  // The password form took the place of the reset form the person just left.
-  const [leftReset, setLeftReset] = useState(false);
+  // The form shown took the place of one the person just left with a button, and takes the focus that button had.
+  const [switched, setSwitched] = useState(false);
+  const switchTo = (next: typeof way) => {
+    setSwitched(true);
+    setWay(next);
+  };
 
   useEffect(() => {
     const controller = new AbortController();
@@ -110,18 +114,15 @@ export function EvidenceSignIn({
       )}
       {method === "code" && passwordOffered && way === "reset" && resetCode && (
         <NewPassword headingLevel={sectionLevel} token={resetCode} secondary={saml} onSuccess={onSuccess}
-          onAskAgain={resetOffered ? () => setWay("forgot") : undefined} onSignIn={() => {
-            setLeftReset(true);
-            setWay("password");
-          }} />
+          onAskAgain={resetOffered ? () => switchTo("forgot") : undefined} onSignIn={() => switchTo("password")} />
       )}
       {method === "code" && passwordOffered && (way === "password" || way === "forgot") && (
-        <PasswordSignIn key={way} headingLevel={sectionLevel} onSuccess={onSuccess} onUseLink={() => setWay("link")}
-          secondary={formsSecondary} passkey={passkeyOffered} reset={resetOffered} forgot={way === "forgot"} takesFocus={leftReset} />
+        <PasswordSignIn key={way} headingLevel={sectionLevel} onSuccess={onSuccess} onUseLink={() => switchTo("link")}
+          secondary={formsSecondary} passkey={passkeyOffered} reset={resetOffered} forgot={way === "forgot"} takesFocus={switched} />
       )}
       {method === "code" && !(passwordOffered && way !== "link") && (
         <AccessCodeSignIn headingLevel={sectionLevel} onSuccess={onSuccess} invitationCode={invitationCode} secondary={formsSecondary} hostInstall={hostInstall}
-          onUsePassword={passwordOffered ? () => setWay("password") : undefined} />
+          onUsePassword={passwordOffered ? () => switchTo("password") : undefined} takesFocus={switched} />
       )}
     </ContentStack>
   );
@@ -215,7 +216,7 @@ function OidcSignIn({ headingLevel, returnTo, knownWorkspace, invitationCode, se
   );
 }
 
-function AccessCodeSignIn({ headingLevel, onSuccess, invitationCode, secondary, hostInstall, onUsePassword }: {
+function AccessCodeSignIn({ headingLevel, onSuccess, invitationCode, secondary, hostInstall, onUsePassword, takesFocus }: {
   secondary: boolean;
   hostInstall: boolean;
   headingLevel: 2 | 3;
@@ -223,6 +224,8 @@ function AccessCodeSignIn({ headingLevel, onSuccess, invitationCode, secondary, 
   invitationCode?: string;
   /** Shows the password form in this one's place, where the server signs members in with one. */
   onUsePassword?: () => void;
+  /** The form takes the place of one the person just left, and takes the keyboard focus with it. */
+  takesFocus: boolean;
 }) {
   const { t } = useTranslation();
   const [code, setCode] = useState(invitationCode ?? "");
@@ -276,6 +279,7 @@ function AccessCodeSignIn({ headingLevel, onSuccess, invitationCode, secondary, 
               label={t("signIn.code")}
               type="password"
               autoComplete="one-time-code"
+              hasAutoFocus={takesFocus}
               isRequired
               isDisabled={busy}
               value={code}

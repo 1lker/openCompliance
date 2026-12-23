@@ -5,7 +5,7 @@ import { PeekBand } from "../ui/overlay/ResultCard";
 import { WrittenText } from "../ui/WrittenText";
 import { gapSteps as steps } from "./gapSteps";
 import { CHANGE_APPROVAL_TEST } from "./constants";
-import { heldBackByUnsharedAccounts, isUnreadTarget } from "./display";
+import { heldBackByUnsharedAccounts, isUnreadTarget, isUnshared } from "./display";
 import type { TestCatalogEntry } from "./transport";
 
 function scheduledStep(reason: string | null) {
@@ -44,26 +44,45 @@ export function PeekGuidance({ entry, result }: {
   );
 }
 
-export function GapGuidance({ entry, showScope = false }: { entry: TestCatalogEntry; showScope?: boolean }) {
-  const { t } = useTranslation("security-operations");
+/**
+ * The steps that settle a test's gaps, as text keys: only steps for a gap the collector named. Where nothing beside
+ * them says which target was not read (`standsAlone`), the step for it says so itself.
+ */
+export function gapActions(entry: TestCatalogEntry, standsAlone = false): ReadonlySet<string> {
   const actions = new Set<string>();
+  const [nextRun, nextScheduledRun] = standsAlone
+    ? ["tests.gapUnreadRun", "tests.gapUnreadScheduledRun"] : ["tests.gapNextRun", "tests.gapNextScheduledRun"];
   for (const scope of entry.scopes) {
-    if (scope.result !== "insufficient_evidence") continue;
+    if (scope.lapsed || scope.result !== "insufficient_evidence") continue;
     const scheduled = scheduledStep(scope.runReason);
     if (scheduled) actions.add(scheduled);
     if (isUnreadTarget(scope)) {
-      actions.add(entry.ruleId === CHANGE_APPROVAL_TEST ? "tests.gapNextScheduledRun" : "tests.gapNextRun");
+      actions.add(entry.ruleId === CHANGE_APPROVAL_TEST ? nextScheduledRun : nextRun);
       continue;
     }
     for (const reason of scope.coverageReasons) actions.add(steps[reason]);
   }
+  return actions;
+}
+
+export function GapGuidance({ entry, showScope = false, stepsSaid = false }: {
+  entry: TestCatalogEntry;
+  showScope?: boolean;
+  /** The page's opening sentence already names the steps. */
+  stepsSaid?: boolean;
+}) {
+  const { t } = useTranslation("security-operations");
+  // The page counts several targets above the steps, and a panel names the one it speaks of.
+  const actions = gapActions(entry, !showScope && entry.scopes.length > 1);
   const provider = providerDisplay[entry.provider].label;
   const permissions = actions.has(steps.missing_permission) ? entry.permissions : [];
-  const scope = entry.resourceScope.trim() || entry.current.checks.trim();
+  // Nothing was assessed in part where no run has read the target yet.
+  const isPartlyRead = entry.scopes.some((item) => item.result === "insufficient_evidence" && !isUnreadTarget(item) && !isUnshared(item));
+  const scope = isPartlyRead ? entry.resourceScope.trim() || entry.current.checks.trim() : "";
   return (
     <TightStack>
       {showScope && scope && <WrittenText>{t("tests.gapRead", { provider, scope })}</WrittenText>}
-      {[...actions].map((key) => <WrittenText key={key}>{t(key, { provider })}</WrittenText>)}
+      {!stepsSaid && [...actions].map((key) => <WrittenText key={key}>{t(key, { provider })}</WrittenText>)}
       {permissions.length > 0 && (
         <WrittenText>{t("tests.permissionsTitle")} · {permissions.join(", ")}</WrittenText>
       )}

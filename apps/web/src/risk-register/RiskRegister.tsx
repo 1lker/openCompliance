@@ -1,3 +1,4 @@
+import { personOption } from "../ui/people/personOption";
 import { sortHeader } from "../ui/layout/RegisterSort";
 import { usePageGroups } from "../ui/layout/GroupedRegister";
 import { translate, formatInlineCount } from "../i18n/policiesRisksChecks";
@@ -266,10 +267,7 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
     knownOwnersRef.current.set(owner.id, personName(owner));
   }
   const ownerOptions = useMemo(() => {
-    const options = (records.page?.owners ?? []).map((owner) => ({
-      value: owner.id,
-      label: personName(owner),
-    }));
+    const options = (records.page?.owners ?? []).map((owner) => personOption(owner.id, personName(owner)));
     if (ownerFilter && !options.some((option) => option.value === ownerFilter)) {
       options.push({
         value: ownerFilter,
@@ -920,6 +918,7 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
             selectedIds={activeTargetIds}
             onClose={() => setBulkTargets(null)}
             onSuccess={handleBulkReassignSuccess}
+            onUnconfirmed={() => vm.refreshAfterBulk(activeTargetIds)}
             onAccessChange={onAccessChange}
             returnFocusFallbackRef={risksTableRef}
           />

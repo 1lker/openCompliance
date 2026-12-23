@@ -692,6 +692,8 @@
     "noneSince": "No confirmed change since",
     "lastRead": "Last read",
     "someUnread": "Some signals were not read.",
+    "securityTxtNotCompared": "security.txt of {{domain}} was not compared.",
+    "pageUnread": "Security page not read:",
     "notCompared": "Not every signal has an earlier read to compare with yet.",
     "breachOn": "Breach on",
     "expiredOn": "Expired on",
