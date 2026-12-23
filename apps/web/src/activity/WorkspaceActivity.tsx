@@ -214,11 +214,10 @@ export default function WorkspaceActivity({
       : people(member, relationship);
 
   const events = useMemo(() => activity.data?.events ?? [], [activity.data]);
-  const listSettled = activity.settled && Boolean(activity.data) && activity.failure === null;
-  const linkedId = parsed.peekId !== null && listSettled && !events.some((event) => event.id === parsed.peekId)
-    ? parsed.peekId
-    : null;
-  const linked = useLinkedActivityEvent(access, linkedId);
+  const listedPeek = parsed.peekId === null ? undefined : events.find((event) => event.id === parsed.peekId);
+  // The event is read on its own once the list answered without it, also when the list could not be read.
+  const listRead = !activity.unavailable && (activity.data !== undefined || activity.failure !== null);
+  const linked = useLinkedActivityEvent(access, parsed.peekId, listedPeek, listRead);
   const actorChoices = useActivityActors(access, events, parsed.actors, Boolean(activity.data));
   const actorLabelMap = useMemo(
     () => new Map(actorChoices.map((choice) => [choice.value, choice.label])),
@@ -482,7 +481,7 @@ export default function WorkspaceActivity({
   );
 
   const peekIndex = parsed.peekId ? events.findIndex((item) => item.id === parsed.peekId) : -1;
-  const peekEvent = events[peekIndex] ?? linked.data ?? null;
+  const peekEvent = listedPeek ?? (listRead ? linked.data : undefined) ?? null;
   const previousPeekEvent = peekIndex > 0 ? events[peekIndex - 1] : undefined;
   const nextPeekEvent = peekIndex >= 0 && peekIndex < events.length - 1 ? events[peekIndex + 1] : undefined;
 
@@ -629,7 +628,7 @@ export default function WorkspaceActivity({
       <ActivityEventPeek
         peekId={parsed.peekId}
         event={peekEvent}
-        isSettled={linkedId !== null && !linked.isPending}
+        isSettled={listRead && !linked.isPending}
         failure={linked.isError ? { isRetrying: linked.isFetching, onRetry: () => void linked.refetch() } : null}
         onClose={() => {
           cancelPendingSearch();

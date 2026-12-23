@@ -60,7 +60,7 @@ pub async fn rename(
     sqlx::query(
         "WITH previous AS (
              SELECT id, display_name FROM workspaces WHERE id = $1 AND display_name IS DISTINCT FROM $2
-             FOR UPDATE
+             FOR NO KEY UPDATE
          ), renamed AS (
              UPDATE workspaces SET display_name = $2 FROM previous WHERE workspaces.id = previous.id
          )

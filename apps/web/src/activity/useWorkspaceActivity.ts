@@ -154,14 +154,23 @@ export function useWorkspaceActivity(
 
 /**
  * The event a link opens when the page of the list on screen does not hold it, so that the link keeps working once
- * newer events have pushed it to a later page. `id` is null while the list holds the event or no event is open.
+ * newer events have pushed it to a later page. `listed` is the event as the list holds it: it is kept here, so an open
+ * event stays open when the next read of the list no longer has it.
  */
-export function useLinkedActivityEvent(access: WorkspaceAccess, id: string | null) {
+export function useLinkedActivityEvent(
+  access: WorkspaceAccess,
+  id: string | null,
+  listed: ActivityEvent | undefined,
+  listRead: boolean,
+) {
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    if (listed !== undefined) queryClient.setQueryData(activityKeys.event(access, listed.id), listed);
+  }, [access, listed, queryClient]);
   return useQuery({
     queryKey: activityKeys.event(access, id),
     queryFn: ({ signal }) => readActivityEvent(access, id!, withRequestTimeout(signal)),
-    enabled: id !== null,
-    // An event never changes once recorded.
+    enabled: id !== null && listed === undefined && listRead,
     staleTime: STALE_TIME.standard,
   });
 }
