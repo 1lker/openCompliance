@@ -27,6 +27,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   in that of the members who can assign them, and such assets count as assets without an owner. A corrective
   action leaves its owner's queue once they report it completed, because only someone else may verify it.
 - A message on an audit request that is sent twice, for example after a lost connection, is stored once.
+  The same goes for an audit request itself when the same person sends it again within two minutes.
+- Trouble in one workspace no longer keeps a server's other workspaces waiting for policy rounds,
+  overdue access review notices or notices about expiring Trust Center proof.
+- The exported document of an ISMS register says when a later approval replaced the one it shows, or when
+  the records changed since.
 - PDFs print Japanese, Chinese, Korean, Arabic, Hebrew, Thai, Hindi, Armenian and Georgian, in names too: policies,
   signature documents and their certificates, ISMS registers, SOC 2 documents, and the record of accepted Trust Center
   terms, which also prints Greek, Cyrillic and every Turkish letter now. The app names the characters a PDF still
@@ -379,6 +384,27 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   40 ms for each one. The code most screens share is one file that arrives after the first page's own code, a screen
   loads ahead when you point at its link, and the sidebar's screens load while the browser is idle (not when the
   browser saves data or the connection is slow).
+- No result counts any more for an email domain a member removed, for a project of an Azure DevOps organization the
+  connection left, and for the account a connector read before it was set to another one (Okta, Entra ID, Google
+  Workspace, AWS, Slack, Jira and the other connectors that read one account). Before, the last failures of the old one
+  stayed on Tests, Home and the controls for good. The old account's results stop counting when the first run on the new
+  one is stored, also when that run could not read everything; until then they stay. A custom test keeps its result.
+  Results of an old GitHub, GitLab, Bitbucket or Azure DevOps account and its repositories stay as before. After the
+  update the number of failed tests can go down, a control held back only by such a failure can read differently, and an
+  open task on one offers "Close by decision". Upgrade applies migration `0618_connector_accounts_left_behind`.
+- Connector pages name what failed and say why. Cloudflare and Okta tests name failing members, zones and
+  administrators by email or domain instead of their provider ID, and an Okta administrator the last run could not
+  read keeps the login an earlier run saw, or shows its Okta ID. The Cloudflare zone tests say why an account without
+  active zones gives no result. A pull request number GitHub does not know is reported as not found. A test setting that
+  cannot be saved says which values it takes, and an empty list can be confirmed in its dialog. An Okta address
+  copied from the Admin Console is saved without its "-admin" part, the form that replaces a key says how to change
+  the account, and turning a connector back on waits until its connection is loaded.
+- Deactivating a member names what else they still own and a handover does not move: vendors, processing activities,
+  data subject requests, incidents, vulnerabilities, risk treatment actions, audit requests, tasks and assets.
+- Evidence requests say where the last submission stands: waiting for review, returned for changes, accepted, rejected
+  or followed up. A check linked to a control names the later result of the same test on the same target when it reads
+  differently; the link keeps the result it was made with. The list to link a check from has a search and names later
+  results too. The Prowler page says before an import when the server has no private evidence storage.
 
 ## 0.2.0 (2026-12-23)
 

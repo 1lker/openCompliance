@@ -211,7 +211,7 @@ export const connections = {
     path: "**/api/connectors/okta",
     notSetUp: {
       access: operator, configured: false, org: null, health: "not_configured", disconnected: false,
-      schedule: null, nextRunAt: null, running: false, scopes: [], latestRun: null, roster: [],
+      schedule: null, nextRunAt: null, running: false, scopes: [], latestRun: null, roster: [], knownLogins: [],
     },
     connected: {
       access: operator, configured: true, org: "northwind.okta.com", health: "verified", disconnected: false,
@@ -230,7 +230,7 @@ export const connections = {
           },
         },
       },
-      roster: [],
+      roster: [], knownLogins: [],
     },
   },
   rippling: {
@@ -1519,6 +1519,7 @@ function buildWorkspaceReplies(documentStorage: boolean): Map<string, MockReply>
         updatedByMemberId: null,
         updatedAt: null,
       },
+      documentStorageAvailable: true,
       supportedVersionRange: "5.51.0..=5.54.0",
       supportedReleases: [
         {
