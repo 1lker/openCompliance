@@ -16355,6 +16355,11 @@ export interface components {
             changeReference?: string | null;
             /** Format: date */
             changedOn?: string | null;
+            /**
+             * @description Whether somebody other than who decided it has to decide it again before anybody may sign
+             *     the open review off: they could be the signer, and nobody else looked at it.
+             */
+            decideAgain: boolean;
             /** Format: date-time */
             decidedAt: string | null;
             decidedBy: components["schemas"]["PersonRef"] | null;
@@ -16424,11 +16429,6 @@ export interface components {
              *     who reads only a part of the review.
              */
             formerManagers: components["schemas"]["AccessReviewFormerManager"][];
-            /**
-             * @description Whether it lacks a signer only because one program manager decided every account: it is
-             *     enough that somebody else decides one of them.
-             */
-            hasSoleDecider: boolean;
             /** @description Whether the open review has nobody in the workspace who may sign it off. */
             lacksSigner: boolean;
             /**
@@ -16436,6 +16436,11 @@ export interface components {
              * @description When the newest decision on one of these accounts was recorded.
              */
             latestDecisionAt: string | null;
+            /**
+             * @description Whether it lacks a signer only until somebody else decides the accounts with `decideAgain`
+             *     again.
+             */
+            needsOtherDecision: boolean;
             /**
              * @description Whether everybody who may sign the open review off took part in it, so that the signed-off
              *     review will say so. The same for every viewer.
