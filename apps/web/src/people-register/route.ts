@@ -114,3 +114,12 @@ export function peopleHref(next: Partial<PeopleRoute> = {}): string {
 export function isPeopleStatus(value: string): value is PeopleStatus {
   return value === "active" || value === "left" || value === "all";
 }
+
+/** The person whose own page the address names, or null for the People tabs. */
+export function personRecordId(search: string): string | null {
+  return new URLSearchParams(search).get("person");
+}
+
+export function personRecordHref(personId: string): string {
+  return workspaceHref("people", { person: personId });
+}

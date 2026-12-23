@@ -139,6 +139,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   an audit. Upgrade applies migration `0603_audit_completed_notice`.
 - An inbox item about a record the member can no longer open says that access ended instead of naming the record. A
   digest that is sent late, after retries, checks each update again and only counts the work that was due.
+- A person in People has their own page, opened with "Open full record" in the side panel. It says which policies and
+  trainings they still owe and which accounts the newest access review of each system lists for them, also after they
+  left, and shows a new hire's onboarding steps. It says so when their accounts are not known. Scripts can read the
+  same with `GET /api/program/people/{id}`.
 
 ## 0.2.0 (2026-12-23)
 

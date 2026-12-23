@@ -10618,6 +10618,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/program/people/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPersonRecord"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/program/people/{id}/details": {
         parameters: {
             query?: never;
@@ -37524,6 +37540,34 @@ export interface components {
         PeriodState: "not_started" | "in_progress" | "ended";
         /** @enum {string} */
         PeriodStatus: "in_period" | "outside_period" | "unavailable";
+        /** @description An account an access review lists for the person, from the newest review of that system. */
+        PersonAccount: {
+            /** @description The login in that system; for workspace members the member's ID. */
+            account: string;
+            /**
+             * Format: date-time
+             * @description When the review froze its list of accounts.
+             */
+            asOf: string;
+            /**
+             * Format: date
+             * @description The day a requested change was made in the system.
+             */
+            changedOn: string | null;
+            /** @description The connected system; null for a pasted list and for workspace members. */
+            provider: string | null;
+            /**
+             * Format: date
+             * @description The day the access was removed in the system.
+             */
+            removedOn: string | null;
+            reviewId: string;
+            role: string | null;
+            source: components["schemas"]["AccessReviewSource"];
+            state: components["schemas"]["AccessReviewAccountState"];
+            /** @description The review's own name for what it covers. */
+            systemName: string;
+        };
         /**
          * @description What a correction changed about a person added by hand. Everybody who reads Activity sees which
          *     details were corrected; the name and the values only those who may open People, until the person
@@ -37553,6 +37597,23 @@ export interface components {
             id: string;
             name: string;
         };
+        PersonRecord: {
+            access: components["schemas"]["Member"];
+            accounts: components["schemas"]["PersonAccount"][];
+            /** @description The person's newest checklist as a new hire; null when they have none. */
+            newHireId: string | null;
+            person: components["schemas"]["RegisterPerson"];
+            policies: components["schemas"]["PersonTask"][];
+            /**
+             * Format: int64
+             * @description How many systems an access review has covered so far. With none, nothing is known about the
+             *     person's accounts.
+             */
+            reviewedSystems: number;
+            /** @description Whether another active person has the same work email, so accounts are not matched by it. */
+            sharedEmail: boolean;
+            trainings: components["schemas"]["PersonTask"][];
+        };
         /**
          * @description A person a record names (owner, reviewer, recorder, actor, ...). `displayName` is empty when
          *     the member never set one.
@@ -37578,6 +37639,20 @@ export interface components {
          * @enum {string}
          */
         PersonSource: "member" | "hr_roster" | "google_workspace" | "okta" | "entra" | "manual";
+        /** @description One policy or training asked of a person. */
+        PersonTask: {
+            /**
+             * Format: date
+             * @description The day it was acknowledged or completed.
+             */
+            doneOn: string | null;
+            /** Format: date */
+            dueOn: string | null;
+            /** @description The policy's or the training's ID. */
+            id: string;
+            state: components["schemas"]["PersonTaskState"];
+            title: string;
+        };
         /** @description Counts of what was asked of a person. */
         PersonTaskCounts: {
             /**
@@ -37596,6 +37671,11 @@ export interface components {
              */
             overdue: number;
         };
+        /**
+         * @description Where one policy or training asked of a person stands.
+         * @enum {string}
+         */
+        PersonTaskState: "overdue" | "open" | "done";
         /** @description What connected training tools hold for one person of the register. */
         PersonTrainingRecords: {
             access: components["schemas"]["Member"];
@@ -104211,6 +104291,74 @@ export interface operations {
                 };
             };
             /** @description People could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getPersonRecord: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Directory person */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The person with each policy and training asked of them, and their accounts in the newest access review of each system */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonRecord"];
+                };
+            };
+            /** @description Invalid person ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Person unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The person could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;
