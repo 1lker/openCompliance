@@ -7,6 +7,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- Invitation, sign-in link, password reset and company registration emails come in the reader's language, in all nine
+  languages of the app: the one they chose in Settings, or else the workspace's default. A company that registers
+  gets its emails, and its new workspace, in the language it read the registration page in. Migration `0660`.
 - Trust Center update emails and their confirmation come in the language the visitor read the page in, in all nine
   languages of the app. Migration `0647` widens the stored language; subscriptions made before keep theirs.
 - When a member account of an AWS Organization lists no IAM Identity Center instance in any Region, the three Identity

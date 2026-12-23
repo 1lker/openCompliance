@@ -571,7 +571,7 @@ pub(super) const TABLES: &[Table] = &[
     table!(company_signup_requests, Never(Installation),
         Never(Installation) => [id, company, administrator, email, confirmation_digest,
             confirmed_at, expires_at, requires_approval, verified_at, retry_at, possible_duplicate,
-            notice_pending],
+            notice_pending, language],
     ),
     table!(confluence_check_schedules, Export(Workspace),
         Export(Portable) => [workspace_id, interval_hours, enabled, updated_by_member_id,
