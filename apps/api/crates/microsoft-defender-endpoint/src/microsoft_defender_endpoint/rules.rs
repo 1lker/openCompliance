@@ -1600,18 +1600,10 @@ fn summary_detail(inputs: &Inputs, assessment: &Assessment) -> String {
             .to_owned();
     };
     if !recorded.roster.complete {
-        let all = recorded.source_label();
-        return match recorded.incomplete_source_label() {
-            Some(incomplete) if incomplete != all => format!(
-                "The latest device roster from {incomplete} is incomplete (active device connectors: {all}), so endpoint coverage is undecided."
-            ),
-            Some(incomplete) => format!(
-                "The latest device roster from {incomplete} is incomplete, so endpoint coverage is undecided."
-            ),
-            None => format!(
-                "The latest device roster from {all} is incomplete, so endpoint coverage is undecided."
-            ),
-        };
+        return format!(
+            "{}, so endpoint coverage is undecided.",
+            recorded.shortfall()
+        );
     }
     format!(
         "{} of {} computers in scope are onboarded and reporting; {} not onboarded, {} stale, {} unmatched, {} undecided, {} excluded.",

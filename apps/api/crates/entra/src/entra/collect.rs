@@ -683,6 +683,9 @@ pub struct Snapshot {
     /// Users and service principals who hold a role through a role-holding group, one holding
     /// per group role.
     pub via_groups: Read<Vec<Holding>>,
+    /// Users and service principals who can activate a membership of a role-holding group through
+    /// Privileged Identity Management for Groups. Their role is never active until they do.
+    pub eligible_via_groups: Read<Vec<Holding>>,
     /// Holdings read from a role listing or a group before it stopped early. They were observed,
     /// so they count, while the listing they come from stays incomplete.
     pub unfinished: Vec<Holding>,
@@ -724,6 +727,22 @@ pub struct Snapshot {
     pub risk_detections_unfinished: Vec<RiskDetection>,
 }
 
+impl Snapshot {
+    /// Every role holding the run observed, also from a listing that stopped early.
+    pub fn holdings(&self) -> impl Iterator<Item = &Holding> {
+        [
+            &self.active,
+            &self.eligible,
+            &self.via_groups,
+            &self.eligible_via_groups,
+        ]
+        .into_iter()
+        .filter_map(|read| read.value.as_ref().ok())
+        .flatten()
+        .chain(&self.unfinished)
+    }
+}
+
 pub(crate) fn roles_url() -> String {
     format!("{GRAPH}/roleManagement/directory/roleDefinitions?$select=id,displayName,templateId")
 }
@@ -738,6 +757,15 @@ pub(crate) fn eligible_url() -> String {
 
 pub fn members_url(group: &str) -> String {
     format!("{GRAPH}/groups/{group}/transitiveMembers?$select=id,displayName")
+}
+
+/// The principals who can activate a membership of `group`. Graph refuses the listing without a
+/// filter on the group or the principal, and `transitiveMembers` lists only active members.
+/// Source: <https://learn.microsoft.com/en-us/graph/api/privilegedaccessgroup-list-eligibilityscheduleinstances?view=graph-rest-1.0>
+pub(crate) fn eligible_members_url(group: &str) -> String {
+    format!(
+        "{GRAPH}/identityGovernance/privilegedAccess/group/eligibilityScheduleInstances?$filter=groupId%20eq%20'{group}'&$expand=principal"
+    )
 }
 
 pub(crate) fn user_url(id: &str) -> String {
@@ -939,6 +967,74 @@ async fn holding_listing(
         (Some(error), Ok(read)) => (Read::now(Err(error)), read),
         (Some(error), Err(_)) => (Read::now(Err(error)), Vec::new()),
     }
+}
+
+/// Adds the roles a group holds, each as `(role, scope, active)`, to every user and service
+/// principal among its `members`. A member whose type or ID is not stated is an invalid answer:
+/// it may be a person who holds the role. The others are still added.
+fn add_group_holdings(
+    holdings: &mut Vec<Holding>,
+    members: &[Value],
+    roles: &[(&str, Scope, bool)],
+) -> Result<(), SourceError> {
+    let mut result = Ok(());
+    for member in members {
+        if member["@odata.type"].as_str().is_none() {
+            result = Err(SourceError::Unavailable);
+            continue;
+        }
+        let member_kind = kind(member);
+        if !matches!(
+            member_kind,
+            PrincipalKind::User | PrincipalKind::ServicePrincipal
+        ) {
+            continue;
+        }
+        let Some(id) = object_id(member, "id") else {
+            result = Err(SourceError::Unavailable);
+            continue;
+        };
+        holdings.extend(roles.iter().map(|(role, scope, active)| Holding {
+            principal_id: id.clone(),
+            kind: member_kind,
+            display_name: text(member, "displayName"),
+            role_id: (*role).to_owned(),
+            held: Held::Group,
+            scope: *scope,
+            active: *active,
+        }));
+    }
+    result
+}
+
+/// Every principal who can activate a membership of `group`, with the first error that kept the
+/// list from being complete. A group that is eligible itself counts with its members.
+async fn eligible_principals(fetch: &impl Fetch, group: &str) -> (Vec<Value>, Option<SourceError>) {
+    let listing = list_all(fetch, eligible_members_url(group)).await;
+    let mut error = listing.gap;
+    let mut principals = Vec::new();
+    for item in &listing.items {
+        // An eligible owner can change the group but does not hold its roles.
+        if item["accessId"].as_str() == Some("owner") {
+            continue;
+        }
+        let principal = &item["principal"];
+        match kind(principal) {
+            PrincipalKind::User | PrincipalKind::ServicePrincipal => {
+                principals.push(principal.clone());
+            }
+            PrincipalKind::Group => match object_id(principal, "id") {
+                Some(id) => {
+                    let members = list_all(fetch, members_url(&id)).await;
+                    error = error.or(members.gap);
+                    principals.extend(members.items);
+                }
+                None => error = error.or(Some(SourceError::Unavailable)),
+            },
+            PrincipalKind::Other => error = error.or(Some(SourceError::Unavailable)),
+        }
+    }
+    (principals, error)
 }
 
 /// One read that answers `None` when Graph has no such object.
@@ -1996,6 +2092,8 @@ pub(crate) async fn snapshot_core_with_roster(
         .collect();
     let mut members = Vec::new();
     let mut members_error = None;
+    let mut eligible_members = Vec::new();
+    let mut eligible_members_error = None;
     for group in groups
         .iter()
         .map(|(group, _, _, _)| group)
@@ -2005,36 +2103,26 @@ pub(crate) async fn snapshot_core_with_roster(
         if let Some(error) = listing.gap {
             members_error.get_or_insert(error);
         }
-        for member in listing.items {
-            // A member whose type is not stated may be a person who holds the role.
-            if member["@odata.type"].as_str().is_none() {
-                members_error.get_or_insert(SourceError::Unavailable);
-                continue;
-            }
-            let member_kind = kind(&member);
-            if !matches!(
-                member_kind,
-                PrincipalKind::User | PrincipalKind::ServicePrincipal
-            ) {
-                continue;
-            }
-            let Some(id) = object_id(&member, "id") else {
-                members_error.get_or_insert(SourceError::Unavailable);
-                continue;
-            };
-            for (_, role, scope, active) in
-                groups.iter().filter(|(held_by, _, _, _)| held_by == group)
-            {
-                members.push(Holding {
-                    principal_id: id.clone(),
-                    kind: member_kind,
-                    display_name: text(&member, "displayName"),
-                    role_id: role.clone(),
-                    held: Held::Group,
-                    scope: *scope,
-                    active: *active,
-                });
-            }
+        let held_roles: Vec<_> = groups
+            .iter()
+            .filter(|(held_by, _, _, _)| held_by == group)
+            .map(|(_, role, scope, active)| (role.as_str(), *scope, *active))
+            .collect();
+        if let Err(error) = add_group_holdings(&mut members, &listing.items, &held_roles) {
+            members_error.get_or_insert(error);
+        }
+
+        let (principals, error) = eligible_principals(fetch, group).await;
+        if let Some(error) = error {
+            eligible_members_error.get_or_insert(error);
+        }
+        let inactive_roles: Vec<_> = held_roles
+            .iter()
+            .map(|(role, scope, _)| (*role, *scope, false))
+            .collect();
+        if let Err(error) = add_group_holdings(&mut eligible_members, &principals, &inactive_roles)
+        {
+            eligible_members_error.get_or_insert(error);
         }
     }
     let via_groups = Read::now(match members_error {
@@ -2044,6 +2132,13 @@ pub(crate) async fn snapshot_core_with_roster(
         }
         None => Ok(members),
     });
+    let eligible_via_groups = Read::now(match eligible_members_error {
+        Some(error) => {
+            unfinished.extend(eligible_members);
+            Err(error)
+        }
+        None => Ok(eligible_members),
+    });
     let expected = decisions.expected();
     let mut user_ids: BTreeSet<String> = expected
         .iter()
@@ -2051,7 +2146,7 @@ pub(crate) async fn snapshot_core_with_roster(
         .chain(decisions.excluded_ids())
         .collect();
     user_ids.extend(
-        [&active, &eligible, &via_groups]
+        [&active, &eligible, &via_groups, &eligible_via_groups]
             .into_iter()
             .filter_map(|read| read.value.as_ref().ok())
             .flatten()
@@ -2102,6 +2197,7 @@ pub(crate) async fn snapshot_core_with_roster(
         active,
         eligible,
         via_groups,
+        eligible_via_groups,
         unfinished,
         users,
         registration: registrations,
