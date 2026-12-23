@@ -162,6 +162,7 @@ pub(super) struct SubmittedEvidence {
     pub(super) control_revision: i32,
     pub(super) title: String,
     pub(super) document_reference: String,
+    /// Null when none was given, and for a file made from an access review the member may not read.
     #[schema(required = true)]
     pub(super) document_digest: Option<String>,
     /// Day the evidence is about; it governs every period check.

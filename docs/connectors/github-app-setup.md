@@ -131,7 +131,7 @@ Every organization result records the installation it was read through. Connecto
 ### Check it works
 
 1. On **GitHub**, choose **Verify repositories**: every selected repository is reachable. Select the repositories in scope, then choose **Run tests** under **Repository settings tests**.
-2. Each repository row shows its results; **View tests** lists every test with its result, and **Open check** opens the recorded check with its observations. The organization's tests appear under **Organization tests**. If a permission is missing, the screen names it with **Open GitHub**; accept it there and run the tests again. The results also appear in **Tests** and in the starter controls they support.
+2. Each repository row shows its results; **View tests** lists every test with its result, and the day of a result opens the recorded check with its observations. The organization's tests stand among the tests at the top of the page, each once for all repositories. If a permission is missing, the screen names it with **Open GitHub**; accept it there and run the tests again. The results also appear in **Tests** and in the starter controls they support.
 
 ## Upgrade from one configured repository
 

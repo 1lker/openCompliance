@@ -46,7 +46,7 @@ import type {
   AzureDevopsRepository,
   AzureDevopsScopePurpose,
 } from "./transport";
-import type { ConnectorTestRow } from "../connectors/ConnectorTestsTable";
+import type { ConnectorTestRow } from "../connectors/connectorTestRow";
 import { connectorText } from "../connectors/connectorText";
 
 function SupportingLine({ facts }: { facts: readonly (ReactNode | false | null | undefined)[] }) {

@@ -211,6 +211,17 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Opening a page no longer works out the readiness of every framework only to decide whether the menu shows Privacy.
   `GET /api/framework-packs?readiness=false` answers without those figures. The job that opens tasks for failing tests
   asks the database for less too.
+- Evidence requests and accepted evidence show the size, fingerprint and download of a file made from an access review
+  only to people who may open that file, as the list of pinned documents already did.
+- Withdrawing a Trust Center document that stands behind a framework shown as "Compliant" now asks what visitors read
+  from then on: "In progress", only the framework's name, or still "Compliant". The list of frameworks marks each one
+  that reads "Compliant" with no document behind it. API clients send the answer as `frameworkStatus`; without it such a
+  withdrawal is refused with `framework_status_undecided`. A framework that is not active loses the status with its
+  document, so it doesn't read "Compliant" when it is activated again.
+  GitHub's page counts each test once over all repositories, change approval included, and a repository's own results are
+  one press away.
+  On the pages of GitHub, Azure and Google Cloud a test no longer stands under Passed while a selected repository, a
+  configured subscription or a configured project has no result for it, so some tests can stop reading "Passed" there.
 
 ## 0.2.0 (2026-12-23)
 
