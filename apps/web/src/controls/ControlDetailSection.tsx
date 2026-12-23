@@ -21,6 +21,7 @@ import { CodeTags, FactLines, LateFact } from "../ui/layout/RowFacts";
 import { formatCount, formatLateness } from "../ui/format";
 import { SegmentedBar, type BarSegment } from "../ui/SegmentedBar";
 import { translate } from "../i18n/controlsFrameworks";
+import { StatusMark } from "../ui/status/StatusMark";
 import { WrittenText } from "../ui/WrittenText";
 import { changesControl } from "../workspace-session/capabilities";
 import RecordComments from "../comments/RecordComments";
@@ -91,6 +92,9 @@ export function ControlFactsStrip({ control }: { control: Control }) {
   const date = nextReviewDate(control);
   const late = date && control.reviewState === "overdue" ? formatLateness(date, new Date().toISOString()) ?? t("overdue") : null;
   const codes = control.requirementRefs ?? [];
+  const { health } = control;
+  // Checks without an evidence date do not all pass: what they show is on the page, and "No evidence" would be wrong.
+  const saysEvidence = !control.retirement && health && (health.evidenceDate || totalChecks(health) === 0);
   return (
     <Facts placement="page" aria-label={t("controlFacts")}>
       <MetadataListItem label={t("owner")}>
@@ -100,13 +104,20 @@ export function ControlFactsStrip({ control }: { control: Control }) {
         <MetadataListItem label={t("reviewDue")}>
           <FactLines lines={[
             date ? <DateText value={date} /> : t("noReviewDate"),
-            late && <LateFact>{late}</LateFact>,
+            // An excluded control still says that its date has passed, but not as something to catch up on.
+            late && (control.applicability === "excluded" ? late : <LateFact>{late}</LateFact>),
+            control.reviewState === "due_soon" && <StatusMark form="plain" icon="clock" label={t("dueSoon")} size="supporting" />,
             formatReviewInterval(control.reviewIntervalMonths),
           ]} />
         </MetadataListItem>
       )}
+      {saysEvidence && (
+        <MetadataListItem label={t(health.state === "due_soon" ? "evidenceDue" : "latestEvidence")}>
+          {health.evidenceDate ? <DateText value={health.evidenceDate} /> : t("noEvidence")}
+        </MetadataListItem>
+      )}
       <MetadataListItem label={t("requirements")}>
-        {codes.length > 0 ? <CodeTags codes={codes} max={FACT_CODES} isWrapping /> : t("noRequirementsMapped")}
+        {codes.length > 0 ? <CodeTags codes={codes} max={FACT_CODES} isWrapping /> : t("noneMapped")}
       </MetadataListItem>
       <MetadataListItem label={t("revision")}>
         <FactLines lines={[formatCount(control.revision), <DateText value={control.revisedAt} />]} />
@@ -264,10 +275,8 @@ export default function ControlDetailSection({
   const markProwlerStale = useCallback(() => markProwler(pin), [markProwler, pin]);
   const refreshEvidence = useCallback(() => {
     setEvidenceGeneration((n) => n + 1);
-    // A check linked or unlinked moves between the control's own tests and its linked checks.
-    void queryClient.invalidateQueries({ queryKey: evidenceItemKeys.tests(access, control.id), exact: true });
     onRefreshControl?.();
-  }, [access, control.id, onRefreshControl, queryClient]);
+  }, [onRefreshControl]);
   const proof = useControlProof({
     access,
     control,
@@ -308,7 +317,7 @@ export default function ControlDetailSection({
     <>
       {tab === "evidence" && (
         <>
-          <ControlPanel control={control} />
+          <ControlPanel control={{ ...control, health: proof.health }} />
           <OutcomeBody>
           {control.applicability === "excluded" && !control.retirement && control.applicabilityRationale && (
             <OutcomeSection title={t("applicabilityRationale")}>
@@ -329,6 +338,7 @@ export default function ControlDetailSection({
             extraAddActions={extraAddActions}
             onAccessError={onAccessError}
             onEvidenceChange={handleItemEvidenceChange}
+            onItemsChange={refreshEvidence}
           />
           {control.evidenceCadence === "periodic_manual" && (
             <ControlEvidencePeriods

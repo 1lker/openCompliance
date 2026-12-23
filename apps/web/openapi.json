@@ -38298,7 +38298,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The control's own tests with today's result. A test with no result to count, and one already linked to the current revision as a check, is left out",
+            "description": "The control's own tests with today's result, and its health read with them. A test with no result to count is only numbered, and one already linked to the current revision as a check is left out",
             "content": {
               "application/json": {
                 "schema": {
@@ -121426,18 +121426,29 @@
         "type": "object",
         "required": [
           "access",
-          "tests"
+          "tests",
+          "testsWithoutResult",
+          "health"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "health": {
+            "$ref": "#/components/schemas/ControlHealth",
+            "description": "The control's health read together with `tests`: it counts exactly these beside the checks\nlinked to the current revision, so the rest of its counts are the linked checks'."
           },
           "tests": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ControlTest"
             },
-            "description": "Failed tests first, then those with insufficient evidence, then the passing ones. The\ncontrol's health counts exactly these beside the checks linked to its current revision."
+            "description": "Failed tests first, then those with insufficient evidence, then the passing ones."
+          },
+          "testsWithoutResult": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Tests named for the control that have no result to count today: never run, not applicable,\nnot needed by an active framework, or a pass that no longer counts."
           }
         }
       },

@@ -357,7 +357,7 @@ impl CheckResults {
 /// SQL: the tests that check a control, by rule ID without its version: the automated test of
 /// its current definition, the connector tests of the starter entry it was adopted from (as the
 /// entry was offered) and the rule of each active evidence item.
-fn control_test_rules(workspace: &str, control: &str) -> String {
+pub(super) fn control_test_rules(workspace: &str, control: &str) -> String {
     format!(
         "SELECT DISTINCT split_part(named.rule,'@',1) AS rule_id FROM (
              SELECT COALESCE(latest.definition,jsonb_build_object('automatedRule',pc.automated_rule))->>'automatedRule' AS rule
@@ -404,7 +404,7 @@ pub(crate) const OWN_TEST_RESULT_DAYS: i32 = 8;
 /// SQL: the current result of each of the control's own tests ([`control_test_rules`]), read as
 /// the Tests page reads a test: its worst result across the latest run on each of its targets
 /// (`live_connector_heads`, imported Prowler findings left out, and a pass older than
-/// [`OWN_TEST_RESULT_DAYS`], or a custom test's pass whose source is disconnected, left out as no
+/// [`OWN_TEST_RESULT_DAYS`], or whose source is disconnected, left out as no
 /// result), with that run's `check_id`, `title` and `checked_at`, and the time of
 /// its newest run as `latest_at`, and the test's `rule_id` and `provider`. A removed check, a run that was not applicable and a test the
 /// workspace does not count (`test_rule_needed`, read once per test) are left out. These are
@@ -438,10 +438,7 @@ pub(crate) fn control_test_results(workspace: &str, control: &str) -> String {
          WHERE ch.tombstoned_at IS NULL AND ch.status::text<>'not_applicable'
            AND NOT (ch.status::text='passed'
                     AND ch.checked_at<statement_timestamp()-make_interval(days=>{OWN_TEST_RESULT_DAYS}))
-           AND NOT (ch.status::text='passed' AND EXISTS (
-                        SELECT 1 FROM custom_rule_results custom
-                        WHERE (custom.workspace_id,custom.check_id)=(ch.workspace_id,ch.id))
-                    AND {disconnected})
+           AND NOT (ch.status::text='passed' AND {disconnected})
          ORDER BY counted.provider,counted.rule_id,
                   CASE ch.status::text WHEN 'failed' THEN 0 WHEN 'insufficient_evidence' THEN 1 ELSE 2 END,
                   ch.checked_at DESC,ch.id"

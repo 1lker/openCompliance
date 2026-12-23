@@ -838,6 +838,16 @@ async fn a_result_marked_incomplete_or_without_coverage_never_shows_as_passed() 
         connected.1[0].unwrap() - health(&naming).await[0].unwrap(),
         1
     );
+    // The control's own page counts the same way, and no longer lists the pass it left out.
+    let tests = get(&app, &cookie, &format!("/api/controls/{naming}/tests")).await;
+    assert_eq!(
+        tests.body["health"]["passedChecks"].as_i64(),
+        health(&naming).await[0],
+        "{}",
+        tests.text
+    );
+    assert_eq!(tests.body["tests"], json!([]));
+    assert_eq!(tests.body["testsWithoutResult"], 1);
     let disconnected = get(&app, &cookie, &second_path).await;
     assert_eq!(disconnected.body["entry"]["state"], "source_disconnected");
 

@@ -2,7 +2,7 @@ import { translate } from "../i18n/controlsFrameworks";
 import { daysLate, formatCount } from "../ui/format";
 import { controlSourceName, totalChecks } from "./ControlHealthMark";
 import { nextReviewDate } from "./ControlFields";
-import type { Control } from "./transport";
+import type { Control, ControlHealth } from "./transport";
 
 /** What is due about the control's review, or that no date is set. An upcoming review says nothing. */
 function reviewSentence(control: Control): string | null {
@@ -13,6 +13,11 @@ function reviewSentence(control: Control): string | null {
   // The server decides that the review is late; the browser only counts the days, and says none it can't count.
   const days = daysLate(date, new Date().toISOString());
   return days > 0 ? translate("sayReviewLateDays", { count: days, formattedCount: formatCount(days) }) : translate("sayReviewLate");
+}
+
+/** Whether a member disconnected the source of the control's automated test, or it was never connected. */
+export function saySourceDisconnected(health: ControlHealth): string {
+  return translate(health.sourceExplicitlyDisconnected ? "sayWasDisconnected" : "sayDisconnected", { name: controlSourceName(health.sourceProvider) });
 }
 
 /**
@@ -38,8 +43,10 @@ export function controlSentence(control: Control): { lead: string; rest?: string
     !isBoth && health.insufficientChecks > 0 && translate("sayInsufficient", ofTotal(health.insufficientChecks)),
     health.notReportedChecks > 0 && translate("sayNotReported", ofTotal(health.notReportedChecks)),
     health.openRemediationCount > 0 && translate("sayNeedsWork", counted(health.openRemediationCount)),
-    health.sourceDisconnected && translate("sayDisconnected", { name: controlSourceName(health.sourceProvider) }),
-    health.missingRequiredItems > 0 && translate("sayMissing", counted(health.missingRequiredItems)),
+    health.sourceDisconnected && saySourceDisconnected(health),
+    health.missingRequiredItems > 0 && translate("sayMissing", {
+      ...counted(health.missingRequiredItems), total: formatCount(health.totalRequiredItems),
+    }),
     health.state === "stale" && translate("sayStale"),
     health.state === "never_provided" && translate("sayNoEvidence"),
   ].filter((problem): problem is string => Boolean(problem));

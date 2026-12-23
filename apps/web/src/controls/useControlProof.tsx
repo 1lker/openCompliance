@@ -9,10 +9,12 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { testHref } from "../test-catalog/display";
 import { formatCount, formatDate, formatLateness } from "../ui/format";
 import { InlineFacts } from "../ui/layout";
+import type { GroupTone } from "../ui/layout/GroupMark";
 import { goToSection } from "../ui/layout/OutcomePanel";
 import { ProofRow } from "../ui/layout/ProofRows";
 import { formatReviewInterval, nextReviewDate } from "./ControlFields";
-import { controlSourceName, controlSourceSetup } from "./ControlHealthMark";
+import { controlSourceSetup } from "./ControlHealthMark";
+import { saySourceDisconnected } from "./controlSentence";
 import { listControlTests, testSourceName, type ControlTest } from "./controlTestsTransport";
 import type { Control, ControlCheckStatus } from "./transport";
 
@@ -33,15 +35,31 @@ export function checkReading(result: ControlCheckStatus) {
   return { tone, state: translate(label) };
 }
 
-/** What a control's page lists beside its evidence items: work to do first (`needs`), and what stands (`proof`). */
+/** One of the control's own tests as a row that opens it on the Tests page. */
+export function controlTestRow(test: ControlTest) {
+  return (
+    <ProofRow key={`test:${test.provider}:${test.ruleId}`} {...checkReading(test.result)}
+      title={test.title} detail={testSourceName(test.provider)}
+      date={test.checkedAt} href={testHref(test.ruleId)} />
+  );
+}
+
+/** What a control's page lists beside its evidence items. */
 export type ControlProof = {
+  /** The health the page speaks of: the one read with the tests, and until then the control's own. */
+  health: Control["health"];
+  tests: ControlTest[];
+  /** What else holds the control back, each as a row that leads to it. */
   needs: ReactElement[];
+  /** The passing checks linked to the control, counted in one row. */
   proof: ReactElement[];
+  /** How many of the control's tests have no result to count. */
+  testsWithoutResult: number;
   status: "loading" | "ready" | "error";
   retry: () => void;
 };
 
-/** The control's own tests, its late review, and whatever else its health counts, each as a row that leads to it. */
+/** The control's own tests, its late review, and whatever else its health counts. */
 export function useControlProof({ access, control, isEnabled, onAccessError, onRecordReview, onOpenReviews }: {
   access: WorkspaceAccess;
   control: Control;
@@ -61,47 +79,50 @@ export function useControlProof({ access, control, isEnabled, onAccessError, onR
   const failure = query.error;
   useEffect(() => { if (failure && !isAuthError(failure)) onAccessError(failure); }, [failure, onAccessError]);
 
-  const tests = query.data ?? [];
-  const count = (result: ControlTest["result"]) => tests.filter((test) => test.result === result).length;
-  const testRow = (test: ControlTest) => (
-    <ProofRow key={`test:${test.provider}:${test.ruleId}`} {...checkReading(test.result)}
-      title={test.title} detail={testSourceName(test.provider)}
-      date={test.checkedAt} href={testHref(test.ruleId)} />
-  );
-
-  const { health } = control;
-  const needs = tests.filter((test) => test.result !== "passed").map(testRow);
-  if (health && query.data) {
-    // Checks linked to this revision are counted with the tests; what the tests do not explain is theirs.
-    const linked = [
-      { key: "failed", tone: "danger", label: "failed", count: health.failedChecks - count("failed") },
-      { key: "insufficient", tone: "gap", label: "insufficientEvidence", count: health.insufficientChecks - count("insufficient_evidence") },
-      { key: "notReported", tone: "gap", label: "checkNotReported", count: health.notReportedChecks },
-    ] as const;
-    needs.push(...linked.filter((entry) => entry.count > 0).map((entry) => (
-      <ProofRow key={`linked:${entry.key}`} tone={entry.tone} title={t("linkedChecks")} state={t(entry.label)}
-        detail={t("checkCount", { count: entry.count, value: formatCount(entry.count) })}
+  const tests = query.data?.tests ?? [];
+  const health = query.data?.health ?? control.health;
+  // A retired or excluded control asks for nothing: its late review and its missing source are no work.
+  const isSettled = Boolean(control.retirement) || control.applicability === "excluded";
+  const needs: ReactElement[] = [];
+  const proof: ReactElement[] = [];
+  if (query.data) {
+    // The health counts these tests and the linked checks, read in one go: what the tests leave over is the linked checks'.
+    const { health: counted } = query.data;
+    const count = (result: ControlTest["result"]) => tests.filter((test) => test.result === result).length;
+    const linkedRow = (key: string, tone: GroupTone, state: string, checks: number) => (
+      <ProofRow key={`linked:${key}`} tone={tone} title={t("linkedChecks")} state={state}
+        detail={t("checkCount", { count: checks, value: formatCount(checks) })}
         onOpen={() => goToSection(LINKED_CHECKS_HEADING_ID)} />
-    )));
+    );
+    const failed = counted.failedChecks - count("failed");
+    const insufficient = counted.insufficientChecks - count("insufficient_evidence");
+    const passed = counted.passedChecks - count("passed");
+    if (failed > 0) needs.push(linkedRow("failed", "danger", t("failed"), failed));
+    if (insufficient > 0) needs.push(linkedRow("insufficient", "gap", t("insufficientEvidence"), insufficient));
+    if (counted.notReportedChecks > 0) needs.push(linkedRow("notReported", "gap", t("checkNotReported"), counted.notReportedChecks));
+    if (passed > 0) proof.push(linkedRow("passed", "good", t("passed"), passed));
   }
   if (health && health.openRemediationCount > 0) {
-    needs.push(<ProofRow key="remediation" tone="attention" title={t("sayNeedsWork", { count: health.openRemediationCount, formattedCount: formatCount(health.openRemediationCount) })}
+    needs.push(<ProofRow key="remediation" tone={isSettled ? "idle" : "attention"} title={t("sayNeedsWork", { count: health.openRemediationCount, formattedCount: formatCount(health.openRemediationCount) })}
       state={health.openRemediationDueOn ? t("due") : undefined} date={health.openRemediationDueOn} onOpen={onOpenReviews} />);
   }
-  if (health?.sourceDisconnected) {
-    needs.push(<ProofRow key="source" tone="attention" title={t("sayDisconnected", { name: controlSourceName(health.sourceProvider) })}
+  if (health?.sourceDisconnected && !isSettled) {
+    needs.push(<ProofRow key="source" tone="attention" title={saySourceDisconnected(health)}
       href={controlSourceSetup(access, health.sourceProvider)} />);
   }
   const reviewDate = nextReviewDate(control);
-  if (control.reviewState === "overdue" && reviewDate) {
+  if (control.reviewState === "overdue" && reviewDate && !isSettled) {
     needs.push(<ProofRow key="review" tone="danger" isTimed title={t("reviewThisControl")}
       detail={<InlineFacts items={[formatReviewInterval(control.reviewIntervalMonths), t("wasDueDate", { date: formatDate(reviewDate) })]} />}
       state={formatLateness(reviewDate, new Date().toISOString()) ?? t("overdue")}
       action={onRecordReview && { label: t("record"), onClick: onRecordReview }} />);
   }
   return {
+    health,
+    tests,
     needs,
-    proof: tests.filter((test) => test.result === "passed").map(testRow),
+    proof,
+    testsWithoutResult: query.data?.testsWithoutResult ?? 0,
     status: query.data ? "ready" : query.isError ? "error" : "loading",
     retry: () => void query.refetch(),
   };

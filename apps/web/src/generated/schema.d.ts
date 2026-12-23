@@ -21654,10 +21654,18 @@ export interface components {
         ControlTests: {
             access: components["schemas"]["Member"];
             /**
-             * @description Failed tests first, then those with insufficient evidence, then the passing ones. The
-             *     control's health counts exactly these beside the checks linked to its current revision.
+             * @description The control's health read together with `tests`: it counts exactly these beside the checks
+             *     linked to the current revision, so the rest of its counts are the linked checks'.
              */
+            health: components["schemas"]["ControlHealth"];
+            /** @description Failed tests first, then those with insufficient evidence, then the passing ones. */
             tests: components["schemas"]["ControlTest"][];
+            /**
+             * Format: int64
+             * @description Tests named for the control that have no result to count today: never run, not applicable,
+             *     not needed by an active framework, or a pass that no longer counts.
+             */
+            testsWithoutResult: number;
         };
         ControlWriteInput: components["schemas"]["ControlDefinition"] & {
             memberId: string;
@@ -80301,7 +80309,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The control's own tests with today's result. A test with no result to count, and one already linked to the current revision as a check, is left out */
+            /** @description The control's own tests with today's result, and its health read with them. A test with no result to count is only numbered, and one already linked to the current revision as a check is left out */
             200: {
                 headers: {
                     [name: string]: unknown;

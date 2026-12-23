@@ -14,7 +14,8 @@ import { flushSync } from "react-dom";
 import type { WorkspaceAccess } from "../api";
 import { useStableRequestId } from "../audit-engagements/useStableRequestId";
 import { DocumentPinDrawer } from "../controls/DocumentPinDrawer";
-import type { ControlProof } from "../controls/useControlProof";
+import type { ControlTest } from "../controls/controlTestsTransport";
+import { checkReading, controlTestRow, type ControlProof } from "../controls/useControlProof";
 import type { EvidenceInterval } from "../controls/transport";
 import { invalidateControlData } from "../controls/useControlRegister";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
@@ -132,7 +133,7 @@ function offerText(changes: EvidenceItemLibraryChange[]) {
 
 /** What an item's row says: where it belongs on the page, its mark, and its state in words with the day it rests on. */
 function itemReading(item: EvidenceItem): {
-  group: "needs" | "proof" | "idle"; tone: GroupTone; state: string; date?: string | null; checks?: number; isTimed?: boolean;
+  group: "needs" | "suggested" | "proof" | "idle"; tone: GroupTone; state: string; date?: string | null; checks?: number; isTimed?: boolean;
 } {
   if (item.status === "not_applicable") return { group: "idle", tone: "idle", state: translate("notApplicableText") };
   const check = shownCheck(item);
@@ -154,12 +155,21 @@ function itemReading(item: EvidenceItem): {
     }
   }
   switch (item.state) {
-    case "missing": return { group: "needs", tone: item.need === "required" ? "attention" : "idle", state: translate("missing") };
+    // Only what the control requires is work to do; the rest is offered.
+    case "missing": return item.need === "required"
+      ? { group: "needs", tone: "attention", state: translate("missing") }
+      : { group: "suggested", tone: "idle", state: translate("missing") };
     case "stale": return { group: "needs", tone: "attention", state: translate("stale"), date: newestEvidenceOn(item) };
     case "due_soon": return { group: "proof", tone: "attention", isTimed: true, state: translate("dueSoon"), date: item.dueOn };
     case "current": return { group: "proof", tone: "good", state: translate("current"), date: newestEvidenceOn(item) };
     default: return { group: "needs", tone: "idle", state: translate("notAvailable") };
   }
+}
+
+/** Whether an item's row already says a test's result: the item names the test's rule and shows the same outcome. */
+function saysResultOf(item: EvidenceItem, test: ControlTest): boolean {
+  return item.status === "active" && item.rule?.split("@")[0] === test.ruleId
+    && itemReading(item).tone === checkReading(test.result).tone;
 }
 
 /** A required item with nothing behind it: the one that keeps the control from being evidenced, so it leads the list. */
@@ -184,7 +194,7 @@ function sameName(left: string, right: string): boolean {
  * cover it, its newest document, and the policy in force. The receipts themselves live under "Linked checks",
  * "Pinned documents" and the item's history.
  */
-function proofFacts(item: EvidenceItem, linkedPolicies: readonly PolicyControlLink[]) {
+function proofFacts(item: EvidenceItem, linkedPolicies: readonly PolicyControlLink[], failedChecks: number) {
   if (item.status === "not_applicable") {
     return [
       item.notApplicableReason
@@ -197,7 +207,9 @@ function proofFacts(item: EvidenceItem, linkedPolicies: readonly PolicyControlLi
   // Today's connector test result is named when no check is linked; a count says the rest.
   const testTitle = !item.latestCheck && item.testResult ? item.testResult.checkTitle : null;
   return [
-    item.checkCount > (testTitle ? 1 : 0) && translate("checkCount", { count: item.checkCount, value: formatCount(item.checkCount) }),
+    failedChecks > 0 && item.checkCount > 1
+      ? translate("failedChecks", { value: formatCount(failedChecks), second: formatCount(item.checkCount) })
+      : item.checkCount > (testTitle ? 1 : 0) && translate("checkCount", { count: item.checkCount, value: formatCount(item.checkCount) }),
     testTitle && <Text as="span" type="inherit" color="inherit" dir="auto">{testTitle}</Text>,
     // A document named like its item is said once: the row's title names it, the meta line gives its version.
     item.latestDocument && (
@@ -217,13 +229,15 @@ function proofFacts(item: EvidenceItem, linkedPolicies: readonly PolicyControlLi
   ];
 }
 
-function ItemRow({ item, controlInterval, busy, canChange, isRetired, linkedPolicies, onTask }: {
+function ItemRow({ item, controlInterval, busy, canChange, isRetired, isSettled, linkedPolicies, onTask }: {
   item: EvidenceItem;
   controlInterval?: EvidenceInterval | null;
   busy: boolean;
   canChange: boolean;
   /** The control is retired: nothing can be added, so the row shows no state that asks for action. */
   isRetired: boolean;
+  /** The control is retired or excluded: its rows ask for nothing. */
+  isSettled: boolean;
   linkedPolicies: readonly PolicyControlLink[];
   onTask: (task: Task) => void;
 }) {
@@ -241,8 +255,8 @@ function ItemRow({ item, controlInterval, busy, canChange, isRetired, linkedPoli
   ];
   const metaParts = [
     ...baseFacts,
-    (reading.checks ?? 0) > 1 && t("recordChecks", { value: formatCount(reading.checks!) }),
-    ...proofFacts(item, linkedPolicies),
+    reading.tone !== "danger" && (reading.checks ?? 0) > 1 && t("recordChecks", { value: formatCount(reading.checks!) }),
+    ...proofFacts(item, linkedPolicies, reading.tone === "danger" ? reading.checks ?? 0 : 0),
   ];
 
   const primaryTask: Task = canChange && applicable
@@ -275,15 +289,15 @@ function ItemRow({ item, controlInterval, busy, canChange, isRetired, linkedPoli
 
   return (
     <ProofRow
-      tone={isRetired ? "idle" : reading.tone}
-      isTimed={!isRetired && reading.isTimed}
+      tone={isSettled ? "idle" : reading.tone}
+      isTimed={!isSettled && reading.isTimed}
       title={item.name}
       detail={<InlineFacts items={metaParts} />}
       state={isRetired ? undefined : reading.state}
       date={isRetired ? undefined : reading.date}
       onOpen={busy ? undefined : () => onTask(primaryTask)}
       openHint={primaryHint}
-      action={canChange && applicable && item.state === "missing" && reading.group === "needs"
+      action={canChange && applicable && !isSettled && item.state === "missing" && (reading.group === "needs" || reading.group === "suggested")
         ? { label: t("add"), isDisabled: busy, onClick: () => onTask(primaryTask) }
         : undefined}
       menu={menuItems.length > 0 ? (
@@ -315,6 +329,7 @@ export default function ControlEvidenceItems({
   extraAddActions,
   onAccessError,
   onEvidenceChange,
+  onItemsChange,
 }: {
   access: WorkspaceAccess;
   controlId: string;
@@ -323,13 +338,15 @@ export default function ControlEvidenceItems({
   isRetired?: boolean;
   /** The control is excluded, so nothing on it waits for work: its records stand in one group. */
   isOutOfScope?: boolean;
-  /** The rows the control's tests and review add to the items' own. */
+  /** What the control's tests, checks and review add to the items' own rows. */
   others: ControlProof;
   hideAddMenu?: boolean;
   openAddItemSignal?: number;
   extraAddActions?: readonly { label: string; onClick: () => void }[];
   onAccessError: (failure: unknown) => boolean;
   onEvidenceChange?: (source: "document" | "check") => void;
+  /** Called after any other change of the items: what the control still misses can be different now. */
+  onItemsChange?: () => void;
 }) {
   const { t } = useTranslation("controls-frameworks");
   const queryClient = useQueryClient();
@@ -405,10 +422,9 @@ export default function ControlEvidenceItems({
           exact: revises !== "all",
         });
       }
-      if (evidenceSource) {
-        invalidateControlData(queryClient, access);
-        onEvidenceChange?.(evidenceSource);
-      }
+      invalidateControlData(queryClient, access);
+      if (evidenceSource) onEvidenceChange?.(evidenceSource);
+      else onItemsChange?.();
     },
   });
 
@@ -503,6 +519,7 @@ export default function ControlEvidenceItems({
     </>
   ) : undefined;
 
+  const isOneGroup = isRetired || isOutOfScope;
   const row = (item: EvidenceItem) => (
     <ItemRow
       key={`item:${item.id}`}
@@ -511,14 +528,20 @@ export default function ControlEvidenceItems({
       busy={busy}
       canChange={canChange}
       isRetired={isRetired}
+      isSettled={isOneGroup}
       linkedPolicies={item.id === primaryPolicyItemId ? inForcePolicies : []}
       onTask={open}
     />
   );
-  const isOneGroup = isRetired || isOutOfScope;
-  const itemRows = (group: "needs" | "proof" | "idle") => items.filter((item) => itemReading(item).group === group).map(row);
-  const needs = isOneGroup ? [] : [...others.needs, ...itemRows("needs")];
-  const proof = isOneGroup ? [...items.map(row), ...others.needs, ...others.proof] : [...itemRows("proof"), ...others.proof];
+  const itemRows = (group: "needs" | "suggested" | "proof" | "idle") => items.filter((item) => itemReading(item).group === group).map(row);
+  // One result is one row: the item that names the test speaks for it.
+  const tests = isOneGroup ? others.tests : others.tests.filter((test) => !items.some((item) => saysResultOf(item, test)));
+  const testRows = (isPassed: boolean) => tests.filter((test) => (test.result === "passed") === isPassed).map(controlTestRow);
+  const needs = isOneGroup ? [] : [...testRows(false), ...others.needs, ...itemRows("needs")];
+  const suggested = isOneGroup ? [] : itemRows("suggested");
+  const proof = isOneGroup
+    ? [...items.map(row), ...testRows(false), ...others.needs, ...testRows(true), ...others.proof]
+    : [...itemRows("proof"), ...testRows(true), ...others.proof];
   const idle = isOneGroup ? [] : itemRows("idle");
   // One page of a longer list cannot say how many there are.
   const isPaged = list.hasNext || list.pageNumber > 1;
@@ -541,11 +564,19 @@ export default function ControlEvidenceItems({
       {!isLoading && needs.length > 0 && (
         <DecisionGroup title={t("needsWork")} count={sized(needs)}>{needs}</DecisionGroup>
       )}
+      {!isLoading && suggested.length > 0 && (
+        <DecisionGroup title={t("suggestedEvidence")} count={sized(suggested)}>{suggested}</DecisionGroup>
+      )}
       {!isLoading && list.page && (
         <DecisionGroup title={isOneGroup ? t("evidence") : t("inPlace")} count={sized(proof)} preview={PROOF_PREVIEW} action={regionActions}
-          note={canChange && hasLibraryOffer && offered.data ? offerText(offered.data.changes) : undefined}
+          note={[
+            canChange && hasLibraryOffer && offered.data && offerText(offered.data.changes),
+            !isOneGroup && others.testsWithoutResult > 0
+              && t("testsWithoutResult", { count: others.testsWithoutResult, formattedCount: formatCount(others.testsWithoutResult) }),
+          ].filter(Boolean).join(" ") || undefined}
           empty={others.status === "error" ? t("couldNotLoadControlTests")
-            : [t("nothingInPlace"), items.length === 0 && canChange && t("addAnItemOrAttachADocumentCheck")].filter(Boolean).join(" ")}>
+            // The dated evidence behind the health can be a record of its own section further down.
+            : [t(others.health?.evidenceDate ? "evidenceListedBelow" : "nothingInPlace"), items.length === 0 && canChange && !isOneGroup && t("addAnItemOrAttachADocumentCheck")].filter(Boolean).join(" ")}>
           {proof}
         </DecisionGroup>
       )}
