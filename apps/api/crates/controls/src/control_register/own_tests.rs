@@ -45,8 +45,9 @@ pub struct ControlTests {
     access: Member,
     /// Failed tests first, then those with insufficient evidence, then the passing ones.
     tests: Vec<ControlTest>,
-    /// Tests named for the control that have no result to count today: never run, not applicable,
-    /// not needed by an active framework, or a pass that no longer counts.
+    /// Tests of the control that ran but have no result to count today: a pass that is too old, or
+    /// whose source is disconnected. A test that never ran, whose newest run was not applicable, or
+    /// that no active framework needs is not one of them.
     tests_without_result: i64,
     /// The control's health read together with `tests`: it counts exactly these beside the checks
     /// linked to the current revision, so the rest of its counts are the linked checks'.
@@ -105,8 +106,24 @@ pub async fn list(
                      FROM ({own}) own
                  ) own_tests
                  CROSS JOIN LATERAL (
-                     SELECT count(*) AS total FROM ({rules}) named
-                     WHERE named.rule_id NOT IN (SELECT counted.rule_id FROM ({results}) counted)
+                     SELECT count(*) AS total FROM (
+                         SELECT DISTINCT newest.provider, newest.rule_id FROM (
+                             SELECT DISTINCT ON (head.provider, head.rule_id, head.target_id)
+                                    head.provider, head.rule_id, head.check_id
+                             FROM live_connector_heads head
+                             WHERE head.workspace_id = $1 AND head.rule_id IN ({rules})
+                               AND head.target_id NOT LIKE 'prowler:%'
+                             ORDER BY head.provider, head.rule_id, head.target_id,
+                                      head.checked_at DESC, head.check_id DESC
+                         ) newest
+                         JOIN checks ON (checks.workspace_id, checks.id) = ($1, newest.check_id)
+                         WHERE checks.tombstoned_at IS NULL AND checks.status::text <> 'not_applicable'
+                         OFFSET 0
+                     ) ran
+                     WHERE test_rule_needed($1, ran.provider, ran.rule_id)
+                       AND (ran.provider, ran.rule_id) NOT IN (
+                           SELECT counted.provider, counted.rule_id FROM ({results}) counted
+                       )
                  ) without_result
                  WHERE current.id = $2"
             )),

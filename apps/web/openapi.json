@@ -122328,7 +122328,7 @@
           "testsWithoutResult": {
             "type": "integer",
             "format": "int64",
-            "description": "Tests named for the control that have no result to count today: never run, not applicable,\nnot needed by an active framework, or a pass that no longer counts."
+            "description": "Tests of the control that ran but have no result to count today: a pass that is too old, or\nwhose source is disconnected. A test that never ran, whose newest run was not applicable, or\nthat no active framework needs is not one of them."
           }
         }
       },

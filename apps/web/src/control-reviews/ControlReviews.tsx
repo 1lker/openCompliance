@@ -359,7 +359,8 @@ export default function ControlReviews({
     }
   }
 
-  const actions = schedule && effectiveCanChange && !reviewInHeader ? (
+  // An excluded control asks for no review.
+  const actions = schedule && effectiveCanChange && !reviewInHeader && control.applicability !== "excluded" ? (
     <Button ref={recordButton} label={t("recordReview")} variant="secondary" isDisabled={busy}
       onClick={() => open("review")} />
   ) : undefined;

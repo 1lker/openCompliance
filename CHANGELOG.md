@@ -7,6 +7,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- A control's page opens with a sentence that says where the control stands, then lists what needs work before what is
+  in place, with the control's own tests among them. Owner, review date and frameworks stay in view on the right. A
+  passing test whose source was disconnected is no longer counted there.
 - A GitHub or Slack connection saved with the wrong key can be removed from its page and set up again.
 - A connector reads again as soon as its credentials are changed, instead of showing the old refusal until the next
   scheduled run.

@@ -681,7 +681,9 @@ export default function ControlEvidenceRequests({
             </Rows>
           ) : records.page && (
             <Text as="p" color="secondary">
-              {control.retirement ? t("noEvidenceRequestsWereRecordedBeforeRetirement") : t("noEvidenceRequestsForThisControl")}
+              {control.retirement
+                ? t("noEvidenceRequestsWereRecordedBeforeRetirement")
+                : `${t("noEvidenceRequestsForThisControl")} ${t("requestEvidenceFromAnOperatorOrParticipantWith")}`}
             </Text>
           )}
           {!records.page && records.status === "loading" && <RegionSkeleton label={t("loadingEvidenceRequests")} rows={2} />}

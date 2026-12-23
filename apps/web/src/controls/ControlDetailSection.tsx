@@ -100,6 +100,10 @@ export function ControlFactsStrip({ control }: { control: Control }) {
       <MetadataListItem label={t("owner")}>
         <MemberPerson person={control.owner} operator={control.ownerActive} />
       </MetadataListItem>
+      {/* A retired control's sentence says only that; one that is excluded as well says it here. */}
+      {control.retirement && control.applicability === "excluded" && (
+        <MetadataListItem label={t("applicability")}>{applicabilityLabel(control)}</MetadataListItem>
+      )}
       {!control.retirement && (
         <MetadataListItem label={t("reviewDue")}>
           <FactLines lines={[
@@ -113,7 +117,7 @@ export function ControlFactsStrip({ control }: { control: Control }) {
       )}
       {saysEvidence && (
         <MetadataListItem label={t(health.state === "due_soon" ? "evidenceDue" : "latestEvidence")}>
-          {health.evidenceDate ? <DateText value={health.evidenceDate} /> : t("noEvidence")}
+          {health.evidenceDate ? <DateText value={health.evidenceDate} /> : t("noneForRevision")}
         </MetadataListItem>
       )}
       <MetadataListItem label={t("requirements")}>
@@ -127,22 +131,23 @@ export function ControlFactsStrip({ control }: { control: Control }) {
 }
 
 /** Whether a control's checks are drawn as a bar: each part of the total its health counts, failures first. */
-function checkSegments(health: ControlHealth): BarSegment[] {
+function checkSegments(health: ControlHealth, testsWithoutResult: number): BarSegment[] {
   return [
     { label: translate("failed"), count: health.failedChecks, variant: "error" as const },
     { label: translate("insufficientEvidence"), count: health.insufficientChecks, variant: "info" as const },
     { label: translate("checkNotReported"), count: health.notReportedChecks, variant: "neutral" as const },
     { label: translate("passed"), count: health.passedChecks, variant: "success" as const },
+    { label: translate("noCurrentResult"), count: testsWithoutResult, variant: "neutral" as const },
   ].filter((segment) => segment.count > 0);
 }
 
 /** Where the control stands, first on its page: the sentence and, when checks run, their results as one bar. */
-function ControlPanel({ control }: { control: Control }) {
+function ControlPanel({ control, testsWithoutResult }: { control: Control; testsWithoutResult: number }) {
   const { health } = control;
   const isCounted = health && !control.retirement && control.applicability !== "excluded" && totalChecks(health) > 0;
   return (
-    <OutcomePanel isSlim {...controlSentence(control)}>
-      {isCounted && <SegmentedBar isLead tone="solid" total={totalChecks(health)} segments={checkSegments(health)} />}
+    <OutcomePanel isSlim {...controlSentence(control, testsWithoutResult)}>
+      {isCounted && <SegmentedBar isLead tone="solid" total={totalChecks(health) + testsWithoutResult} segments={checkSegments(health, testsWithoutResult)} />}
     </OutcomePanel>
   );
 }
@@ -317,9 +322,9 @@ export default function ControlDetailSection({
     <>
       {tab === "evidence" && (
         <>
-          <ControlPanel control={{ ...control, health: proof.health }} />
+          <ControlPanel control={{ ...control, health: proof.health }} testsWithoutResult={proof.testsWithoutResult} />
           <OutcomeBody>
-          {control.applicability === "excluded" && !control.retirement && control.applicabilityRationale && (
+          {control.applicability === "excluded" && control.applicabilityRationale && (
             <OutcomeSection title={t("applicabilityRationale")}>
               <WrittenText>{control.applicabilityRationale}</WrittenText>
             </OutcomeSection>

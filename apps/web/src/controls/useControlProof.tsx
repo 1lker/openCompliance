@@ -53,9 +53,11 @@ export type ControlProof = {
   needs: ReactElement[];
   /** The passing checks linked to the control, counted in one row. */
   proof: ReactElement[];
-  /** How many of the control's tests have no result to count. */
+  /** How many of the control's tests ran but have no result to count now. */
   testsWithoutResult: number;
   status: "loading" | "ready" | "error";
+  /** The last read again failed, so what the page says can be older than the member's own change. */
+  isOutdated: boolean;
   retry: () => void;
 };
 
@@ -124,6 +126,7 @@ export function useControlProof({ access, control, isEnabled, onAccessError, onR
     proof,
     testsWithoutResult: query.data?.testsWithoutResult ?? 0,
     status: query.data ? "ready" : query.isError ? "error" : "loading",
+    isOutdated: query.isRefetchError,
     retry: () => void query.refetch(),
   };
 }

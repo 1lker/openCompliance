@@ -544,7 +544,7 @@ export default function ControlEvidenceItems({
     : [...itemRows("proof"), ...testRows(true), ...others.proof];
   const idle = isOneGroup ? [] : itemRows("idle");
   // One page of a longer list cannot say how many there are.
-  const isPaged = list.hasNext || list.pageNumber > 1;
+  const isPaged = !list.page || list.hasNext || list.pageNumber > 1;
   const sized = (rows: readonly unknown[]) => (isPaged ? undefined : rows.length);
   const isLoading = (list.status === "loading" && !list.page) || others.status === "loading";
 
@@ -561,19 +561,16 @@ export default function ControlEvidenceItems({
       {others.status === "error" && (
         <PageFailure kind="load" title={t("couldNotLoadControlTests")} onRetry={others.retry} />
       )}
+      {others.isOutdated && <PageFailure kind="refresh" title={t("couldNotRefreshControl")} onRetry={others.retry} />}
       {!isLoading && needs.length > 0 && (
         <DecisionGroup title={t("needsWork")} count={sized(needs)}>{needs}</DecisionGroup>
       )}
       {!isLoading && suggested.length > 0 && (
         <DecisionGroup title={t("suggestedEvidence")} count={sized(suggested)}>{suggested}</DecisionGroup>
       )}
-      {!isLoading && list.page && (
+      {!isLoading && (list.page || proof.length > 0) && (
         <DecisionGroup title={isOneGroup ? t("evidence") : t("inPlace")} count={sized(proof)} preview={PROOF_PREVIEW} action={regionActions}
-          note={[
-            canChange && hasLibraryOffer && offered.data && offerText(offered.data.changes),
-            !isOneGroup && others.testsWithoutResult > 0
-              && t("testsWithoutResult", { count: others.testsWithoutResult, formattedCount: formatCount(others.testsWithoutResult) }),
-          ].filter(Boolean).join(" ") || undefined}
+          note={(canChange && hasLibraryOffer && offered.data && offerText(offered.data.changes)) || undefined}
           empty={others.status === "error" ? t("couldNotLoadControlTests")
             // The dated evidence behind the health can be a record of its own section further down.
             : [t(others.health?.evidenceDate ? "evidenceListedBelow" : "nothingInPlace"), items.length === 0 && canChange && !isOneGroup && t("addAnItemOrAttachADocumentCheck")].filter(Boolean).join(" ")}>

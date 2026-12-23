@@ -23,16 +23,16 @@ export function saySourceDisconnected(health: ControlHealth): string {
 /**
  * Where a control stands, in the words its page opens with: what holds it back, worst first, each from the server's own
  * counts, and only when nothing does, that its checks passed or its evidence is current. A state the server did not
- * send reads as not known.
+ * send reads as not known, and "all" is never said while one of its tests has no result to count.
  */
-export function controlSentence(control: Control): { lead: string; rest?: string } {
+export function controlSentence(control: Control, testsWithoutResult: number): { lead: string; rest?: string } {
   if (control.retirement) return { lead: translate("sayRetired") };
   if (control.applicability === "excluded") return { lead: translate("sayExcluded") };
   const { health } = control;
   const review = reviewSentence(control);
   if (!health) return { lead: translate("sayUnknown"), rest: review ?? undefined };
   const total = totalChecks(health);
-  const ofTotal = (value: number) => ({ value: formatCount(value), total: formatCount(total) });
+  const ofTotal = (value: number) => ({ count: value, value: formatCount(value), total: formatCount(total) });
   const counted = (count: number) => ({ count, formattedCount: formatCount(count) });
   const isBoth = health.failedChecks > 0 && health.insufficientChecks > 0;
   const problems = [
@@ -42,19 +42,22 @@ export function controlSentence(control: Control): { lead: string; rest?: string
     !isBoth && health.failedChecks > 0 && translate("sayFailed", ofTotal(health.failedChecks)),
     !isBoth && health.insufficientChecks > 0 && translate("sayInsufficient", ofTotal(health.insufficientChecks)),
     health.notReportedChecks > 0 && translate("sayNotReported", ofTotal(health.notReportedChecks)),
+    testsWithoutResult > 0 && translate("testsWithoutResult", counted(testsWithoutResult)),
     health.openRemediationCount > 0 && translate("sayNeedsWork", counted(health.openRemediationCount)),
     health.sourceDisconnected && saySourceDisconnected(health),
     health.missingRequiredItems > 0 && translate("sayMissing", {
       ...counted(health.missingRequiredItems), total: formatCount(health.totalRequiredItems),
     }),
     health.state === "stale" && translate("sayStale"),
-    health.state === "never_provided" && translate("sayNoEvidence"),
+    // The server looks at the current revision alone, and a control's own tests are not evidence it asks a person for.
+    health.state === "never_provided" && translate(total > 0 ? "sayOnlyChecks" : "sayNoEvidence"),
   ].filter((problem): problem is string => Boolean(problem));
   if (problems.length === 0) {
     problems.push(health.state === "due_soon" ? translate("sayDueSoon")
       : health.state !== "current" ? translate("sayUnknown")
         : total > 0 ? translate("sayPassed", counted(total)) : translate("sayCurrent"));
   }
+  if (testsWithoutResult > 0 && health.state === "current" && total > 0) problems.push(translate("sayPassedSome", counted(total)));
   const [lead, ...rest] = problems;
   return { lead: lead!, rest: [...rest, review].filter(Boolean).join(" ") || undefined };
 }

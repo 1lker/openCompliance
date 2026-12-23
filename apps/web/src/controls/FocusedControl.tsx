@@ -569,7 +569,8 @@ export default function FocusedControl({
     ...(canChange && nextAction?.kind !== "edit"
       ? [{ label: t("editControl"), isDisabled: headerBusy, onClick: () => setEditing(control) }]
       : []),
-    ...(canChange && nextAction?.kind !== "review"
+    // An excluded control asks for no review.
+    ...(canChange && nextAction?.kind !== "review" && control.applicability !== "excluded"
       ? [{ label: t("recordReview"), isDisabled: headerBusy, onClick: openRecordReview }]
       : []),
     ...(canChange
