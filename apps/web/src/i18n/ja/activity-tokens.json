@@ -240,6 +240,8 @@
     "audit_vendor_comments_read": "ベンダーのコメントを表示",
     "audit_vendor_read": "ベンダーを表示",
     "audit_vendor_revisions_read": "ベンダーの履歴を表示",
+    "aws_account_added": "AWSアカウントを接続",
+    "aws_account_removed": "AWSアカウントを削除",
     "aws_schedule_configured": "AWSのスケジュールを更新",
     "azure_devops_collected": "Azure DevOpsのチェックを実行",
     "azure_devops_connected": "Azure DevOpsを接続",
