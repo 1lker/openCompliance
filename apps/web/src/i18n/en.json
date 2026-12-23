@@ -657,7 +657,6 @@
     "required": "Complete this field.",
     "invalid": "Enter valid text up to {{max}} characters.",
     "limit": "Select up to 30 records.",
-    "conflict": "This record changed. Reopen it to review the latest version.",
     "unavailable": "Check that the owner and linked records are still available.",
     "failed": "Could not save changes. Try again.",
     "load": "Could not load governance records",

@@ -667,7 +667,6 @@
     "required": "Preencha este campo.",
     "invalid": "Insira um texto válido de até {{max}} caracteres.",
     "limit": "Selecione até 30 registros.",
-    "conflict": "O registro mudou. Reabra-o para analisar a versão mais recente.",
     "unavailable": "Verifique se o responsável e os registros vinculados ainda estão disponíveis.",
     "failed": "Não foi possível salvar as alterações. Tente novamente.",
     "load": "Não foi possível carregar os registros de governança",

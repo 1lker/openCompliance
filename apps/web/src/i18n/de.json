@@ -657,7 +657,6 @@
     "required": "Füllen Sie dieses Feld aus.",
     "invalid": "Geben Sie einen gültigen Text mit höchstens {{max}} Zeichen ein.",
     "limit": "Wählen Sie bis zu 30 Datensätze aus.",
-    "conflict": "Dieser Datensatz hat sich geändert. Öffnen Sie ihn erneut, um die aktuelle Version zu prüfen.",
     "unavailable": "Prüfen Sie, ob die verantwortliche Person und die verknüpften Datensätze noch verfügbar sind.",
     "failed": "Änderungen konnten nicht gespeichert werden. Versuchen Sie es erneut.",
     "load": "Governance-Datensätze konnten nicht geladen werden",

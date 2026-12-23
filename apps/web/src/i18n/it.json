@@ -530,7 +530,6 @@
     "required": "Compilare questo campo.",
     "invalid": "Inserire un testo valido di massimo {{max}} caratteri.",
     "limit": "Selezionare al massimo 30 record.",
-    "conflict": "Il record è cambiato. Riaprirlo per esaminare la versione più recente.",
     "unavailable": "Verificare che il responsabile e i record collegati siano ancora disponibili.",
     "failed": "Impossibile salvare le modifiche. Riprovare.",
     "load": "Impossibile caricare i record di governance",

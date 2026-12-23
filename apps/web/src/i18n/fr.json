@@ -530,7 +530,6 @@
     "required": "Remplissez ce champ.",
     "invalid": "Saisissez un texte valide de {{max}} caractères maximum.",
     "limit": "Sélectionnez jusqu’à 30 fiches.",
-    "conflict": "Cette fiche a changé. Rouvrez-la pour consulter la dernière version.",
     "unavailable": "Vérifiez que le responsable et les fiches associées sont toujours disponibles.",
     "failed": "Impossible d’enregistrer les modifications. Réessayez.",
     "load": "Impossible de charger les fiches de gouvernance",

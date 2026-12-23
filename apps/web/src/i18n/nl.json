@@ -657,7 +657,6 @@
     "required": "Vul dit veld in.",
     "invalid": "Voer geldige tekst van maximaal {{max}} tekens in.",
     "limit": "Selecteer maximaal 30 records.",
-    "conflict": "Dit record is gewijzigd. Open het opnieuw om de nieuwste versie te beoordelen.",
     "unavailable": "Controleer of de eigenaar en de gekoppelde records nog beschikbaar zijn.",
     "failed": "Kan de wijzigingen niet opslaan. Probeer het opnieuw.",
     "load": "Kan governancerecords niet laden",
