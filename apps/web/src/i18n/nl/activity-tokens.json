@@ -801,6 +801,7 @@
   "result": "Resultaat",
   "retentionDue": "Einde bewaartermijn",
   "retentionPeriod": "Bewaartermijn",
+  "retentionDeleted": "{{value}} gewist",
   "retentionResult": "{{deleted}} gewist met behoud van een verwijderingsmarkering, {{held}} bewaard",
   "retry": "Opnieuw proberen",
   "retryLoading": "{{subject}} opnieuw laden",
