@@ -28,7 +28,7 @@ import { WorkspacePending } from "../WorkspaceFeedback";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { checkCrumbs } from "./CheckDetail";
 import { clearReturnFocus, pendingReturnFocus, rememberReturnFocus } from "./returnFocus";
-import { evidencePageSearch, openCheckSearch, SHARED_CHECK_ENGAGEMENT_PARAM } from "./route";
+import { evidencePageSearch, openCheckSearch, SHARED_CHECK_DIGEST_PARAM, SHARED_CHECK_ENGAGEMENT_PARAM } from "./route";
 import { SharedCheckRecord } from "./SharedCheckRecord";
 import { loadSharedChecks, type PinnedCheckSelection, type SharedCheckFollowUp, type SharedCheckItem } from "./sharedChecks";
 
@@ -53,10 +53,11 @@ function rowFollowUpFact(followUps: readonly SharedCheckFollowUp[]): string | nu
   return evidenceCount("waiting", waitingOp);
 }
 
-/** The Evidence URL of one shared check, in its engagement. */
+/** The Evidence URL of one shared check, at its revision in its engagement. */
 function sharedCheckSearch({ engagement, selection }: SharedCheckItem): string {
   const params = new URLSearchParams(openCheckSearch(evidencePageSearch(null), { id: selection.checkId }));
   params.set(SHARED_CHECK_ENGAGEMENT_PARAM, engagement.id);
+  params.set(SHARED_CHECK_DIGEST_PARAM, selection.evidenceRevisionDigest);
   return `?${params}`;
 }
 
@@ -90,6 +91,7 @@ export default function ReviewerSharedEvidence({
   access,
   requestedCheckId,
   requestedEngagementId,
+  requestedDigest,
   onNavigateSearch,
   onAccessChange,
 }: {
@@ -97,6 +99,8 @@ export default function ReviewerSharedEvidence({
   requestedCheckId?: string;
   /** The engagement whose copy of the check is meant; a link without it opens the first one. */
   requestedEngagementId?: string;
+  /** The revision that engagement holds; without it, or once it is replaced, the engagement's first copy opens. */
+  requestedDigest?: string;
   onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
@@ -130,12 +134,13 @@ export default function ReviewerSharedEvidence({
   const groups = useMemo(() => groupByEngagement(items), [items]);
   const ordered = useMemo(() => groups.flatMap((group) => group.items), [groups]);
 
-  /** The check the URL names, in the engagement it names: one check can be shared in two. */
+  /** The check the URL names, at the revision and in the engagement it names: a check can be shared more than once. */
   const activeItem = useMemo(() => {
     if (!requestedCheckId) return undefined;
     const matches = ordered.filter((item) => item.selection.checkId === requestedCheckId);
-    return matches.find((item) => item.engagement.id === requestedEngagementId) ?? matches[0];
-  }, [ordered, requestedCheckId, requestedEngagementId]);
+    const inEngagement = matches.filter((item) => item.engagement.id === requestedEngagementId);
+    return inEngagement.find((item) => item.selection.evidenceRevisionDigest === requestedDigest) ?? inEngagement[0] ?? matches[0];
+  }, [ordered, requestedCheckId, requestedEngagementId, requestedDigest]);
 
   const missingRequestedCheck = Boolean(requestedCheckId && sharedQuery.isSuccess && !activeItem);
   const canInspectActive = Boolean(activeItem && isReviewerInspectableSelection(activeItem.selection));

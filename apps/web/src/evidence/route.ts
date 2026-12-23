@@ -45,6 +45,8 @@ const RUNS_PARAM = "runs";
 const LATEST_RUNS = "latest";
 /** The engagement a shared check's page belongs to, beside `check` in an auditor's URL. */
 export const SHARED_CHECK_ENGAGEMENT_PARAM = "engagement";
+/** The shared revision, since an engagement can hold two of one check. `revision` names an exception's check instead. */
+export const SHARED_CHECK_DIGEST_PARAM = "digest";
 const FOLLOW_UP_ID = /^[1-9][0-9]*$/;
 
 export function parseEvidenceRoute(search: string): EvidenceRoute {
