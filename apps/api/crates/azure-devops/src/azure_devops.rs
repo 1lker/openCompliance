@@ -57,7 +57,7 @@ use crate::{
     config::{self, invalid_setting},
     connector_contract::{
         CheckResult, Coverage, CoverageReason, Observation, Outcome, Provider, Target, health,
-        schedule::{LEASE_SECONDS, POLL_INTERVAL},
+        schedule::{LEASE_SECONDS, POLL_INTERVAL, release_unrecorded},
         store::{self as contract_store, StoreError},
     },
     connector_inventory, hr_roster, secret_file,
@@ -2330,9 +2330,13 @@ pub(crate) async fn run_logged(
                 error = %err,
                 "azure devops check storage failed"
             );
-            if let Ok(mut conn) = pool.acquire().await {
-                let _ = store::release_lease(&mut conn, claim).await;
-            }
+            release_unrecorded(
+                pool,
+                Provider::AzureDevops,
+                &claim.workspace_id,
+                claim.claim_fence,
+            )
+            .await;
         }
         Err(RunError::Database(err)) => {
             error!(
@@ -2340,9 +2344,13 @@ pub(crate) async fn run_logged(
                 error = %err,
                 "azure devops database error during collection run"
             );
-            if let Ok(mut conn) = pool.acquire().await {
-                let _ = store::release_lease(&mut conn, claim).await;
-            }
+            release_unrecorded(
+                pool,
+                Provider::AzureDevops,
+                &claim.workspace_id,
+                claim.claim_fence,
+            )
+            .await;
         }
     }
 }

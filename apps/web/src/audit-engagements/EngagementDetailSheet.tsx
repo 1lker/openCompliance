@@ -1457,7 +1457,7 @@ export function EngagementDetailSheet({
                   member: {
                     memberId: invited.reviewer.memberId, displayName: name,
                     contactEmail: input.person.kind === "new" ? input.person.contactEmail ?? null : null, role: "reviewer",
-                    deactivatedAt: null, identityLinked: false, codeExpiresAt: invited.accessCode.expiresAt, lastSignedInAt: null,
+                    deactivatedAt: null, identityLinked: false, codeExpiresAt: invited.accessCode.expiresAt, invitationIssued: true, lastSignedInAt: null,
                     exampleRoster: false, standing: "needsAction",
                   },
                   code: invited.accessCode,

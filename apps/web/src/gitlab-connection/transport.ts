@@ -273,6 +273,8 @@ export function describeConnectError(error: unknown): string {
         return connectorText("providers.gitlab.thatGitLabURLResolvesToAForbiddenLocal");
       case "gitlab_token_scope_must_be_read_api_only":
         return connectorText("providers.gitlab.theServerGitLabTokenMustHaveOnlyThe");
+      case "connector_secret_required":
+        return connectorText("providers.gitlab.theNewAddressNeedsItsOwnToken");
       case "gitlab_token_file_unreadable":
         return connectorText("providers.gitlab.theServerCouldNotReadTheGitLabToken");
       case "gitlab_token_refused":

@@ -40,7 +40,7 @@ use crate::{
     connector_contract::{
         Provider,
         health::{self, HealthChange},
-        schedule::{LEASE_SECONDS, POLL_INTERVAL},
+        schedule::{LEASE_SECONDS, POLL_INTERVAL, release_unrecorded},
         store as contract_store,
     },
     connector_inventory, hr_roster,
@@ -813,8 +813,17 @@ fn classify_run_failure(inputs: &RunInputs) -> Option<RunFailure> {
     })
 }
 
-async fn release_claim(pool: &PgPool, claim: &LeaseClaim) {
-    if let Ok(mut conn) = pool.acquire().await
+/// Ends the claim's lease. A run that recorded nothing is due again soon.
+async fn release_claim<T>(pool: &PgPool, claim: &LeaseClaim, result: &Result<T, RunError>) {
+    if matches!(result, Err(RunError::Database | RunError::ServerBusy)) {
+        release_unrecorded(
+            pool,
+            Provider::Bitbucket,
+            &claim.workspace_id,
+            claim.claim_fence,
+        )
+        .await;
+    } else if let Ok(mut conn) = pool.acquire().await
         && store::release_lease(&mut conn, claim).await.is_err()
     {
         tracing::warn!("Could not release Bitbucket collection lease");
@@ -853,7 +862,7 @@ pub async fn run_for_workspace(
         claim
     };
     let result = execute_claimed_run(pool, seal, secure_deployment, &claim, trigger).await;
-    release_claim(pool, &claim).await;
+    release_claim(pool, &claim, &result).await;
     result
 }
 
@@ -1179,7 +1188,7 @@ pub async fn run_once(pool: &PgPool, config: &Config) -> Result<bool, RunError> 
         TriggerContext::Scheduled,
     )
     .await;
-    release_claim(pool, &claim).await;
+    release_claim(pool, &claim, &result).await;
     match result {
         Ok(_) | Err(RunError::NotConnected) => Ok(true),
         Err(error) => Err(error),

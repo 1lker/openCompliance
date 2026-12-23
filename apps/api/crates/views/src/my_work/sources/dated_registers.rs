@@ -70,7 +70,7 @@ fn dated(latest: &str, filter: &str) -> String {
     format!(
         "SELECT latest.id::text AS id,latest.parent_id,NULL::int AS revision,
                 NULL::text AS check_id,NULL::text AS evidence_revision_digest,latest.title AS title,
-                latest.detail,latest.due_on,NULL::date AS waiting_since,
+                latest.detail,latest.due_on,NULL::timestamptz AS waiting_since,
                 latest.owner_member_id AS owner_member_id,({active}) AS owner_active,
                 FALSE AS can_move_due_date
          FROM ({latest}) latest

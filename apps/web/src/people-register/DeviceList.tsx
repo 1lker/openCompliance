@@ -252,9 +252,11 @@ export default function DeviceList({
             {t("deviceList.noDevicesMatchTheFilters")}
           </EmptyState>
         ) : (
-          <EmptyState variant="first-use">
+          <EmptyState variant="first-use" hint={(
             <Trans ns="people" i18nKey="deviceList.connectDevices"
               components={{ connection: <TextLink href={workspaceHref("connectors")}>{null}</TextLink> }} />
+          )}>
+            {t("deviceList.emptyTitle")}
           </EmptyState>
         )
       ) : (

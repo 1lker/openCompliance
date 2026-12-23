@@ -114,7 +114,6 @@
     "finish": "Concluir configuração"
   },
   "saving": {
-    "title": "Configurando {{name}}",
     "failed": "Configuração interrompida",
     "failedDetail": "Os dados salvos foram mantidos. Tente novamente para concluir o restante.",
     "readOnly": "Este espaço de trabalho de exemplo é somente leitura. Nada foi salvo.",
