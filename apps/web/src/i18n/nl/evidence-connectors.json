@@ -2124,6 +2124,7 @@
       "noCurrentBesides_other": "{{value}} andere tests hebben geen actueel resultaat.",
       "noCurrentResult": "Geen actueel resultaat",
       "noneApplies": "Geen enkele test is van toepassing op de gelezen gegevens.",
+      "noneNeeded": "Uw frameworks hebben geen van deze tests nodig.",
       "noApplicableResults": "Geen enkele toepasselijke test heeft al een resultaat.",
       "noTests": "Deze connector heeft geen eigen tests.",
       "unavailable": "De testresultaten konden niet worden geladen.",

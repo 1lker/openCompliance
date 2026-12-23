@@ -159,6 +159,7 @@ function domainTestRows(
   return rows.map(({ id, domain, result }) => ({
     id,
     ruleId: result.ruleId,
+    targetId: domain,
     title: result.title,
     facts: hasManyDomains ? [domain] : [],
     result: result.outcome as CheckResult,

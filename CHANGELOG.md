@@ -7,8 +7,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
-- Every connector's page counts the same tests as the Tests screen, Home and the controls, so its totals can be lower
-  after the update. Tests that no active framework needs are listed in a group of their own.
+- A connector's page counts a result only where the Tests screen counts it, so its totals can be lower after the update.
+  Tests that no active framework needs are listed in a group of their own. The Google Workspace page still shows one of
+  its tests only; Tests shows them all.
 - When a member account of an AWS Organization lists no IAM Identity Center instance in any Region, the three Identity
   Center tests can now read "Not applicable" for it instead of insufficient evidence. That needs another connected
   account of the same organization that read the organization's instance in full in the same run. It follows AWS's
@@ -276,6 +277,15 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   audits, management reviews and corrective actions show as text instead of links, and checks it cannot add say why.
 - An audit engagement offers "Open GitHub connection" only to members who can open that page, and tells other program
   managers whom to ask.
+- No test result of a GitHub, GitLab, Bitbucket or Azure DevOps repository counts while the repository is out of scope,
+  a failure included, because no run can replace it. The check stays readable and says since when and by whose decision.
+  Back in scope, a GitHub pull request that did not pass counts again at once and everything else from the next run.
+  Until that run the test shows insufficient evidence, whatever the other repositories say. A check result attached
+  to a control by hand is a dated record and still counts there. A pass also stops counting for good once a connector
+  reads another account than before, where the connector's settings or the source name the account. After the update the
+  number of failed and passed tests can go down where a repository is out of scope. A remediation task whose source is
+  gone (repository out of scope, connector or AWS account disconnected) shows "Close by decision", which closes it with
+  a note. Upgrade applies migration `0611_connector_results_left_behind`.
 
 ## 0.2.0 (2026-12-23)
 

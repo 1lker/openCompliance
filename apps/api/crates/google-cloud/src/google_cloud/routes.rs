@@ -268,6 +268,7 @@ async fn read_connection(
     let counts = result_counts(
         "newest.workspace_id",
         "newest.provider",
+        "newest.target_id",
         "newest.result::text",
         "newest.checked_at",
     );

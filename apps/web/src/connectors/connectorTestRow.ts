@@ -8,6 +8,8 @@ export type ConnectorTestRow = {
   /** Domain results repeat the same rule for each domain. */
   id?: string;
   ruleId: string;
+  /** The one target this row is about, where a page lists a test once for each. */
+  targetId?: string;
   finding?: string;
   openRecords?: () => void;
   menu?: ReactNode;
