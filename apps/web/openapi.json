@@ -9117,6 +9117,16 @@
           "required": true
         },
         "responses": {
+          "200": {
+            "description": "The same request sent again within two minutes: the first is returned and nothing is recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditRequestDetail"
+                }
+              }
+            }
+          },
           "201": {
             "description": "Request recorded",
             "content": {
