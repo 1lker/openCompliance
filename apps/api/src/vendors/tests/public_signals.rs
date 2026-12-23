@@ -303,7 +303,7 @@ async fn the_schedule_tells_of_a_change_once() {
             "{again}"
         );
         a_first_read_is_not_a_comparison(&s).await;
-        a_contact_that_is_not_shown_is_not_a_lost_one(&s).await;
+        a_contact_that_was_never_shown_is_not_a_lost_one(&s).await;
         only_a_public_website_is_listed(&s).await;
         a_large_register_does_not_hold_up_another_workspace(&s, &vendor).await;
         a_restored_copy_contacts_nobody(&s, &vendor).await;
@@ -331,12 +331,14 @@ async fn a_first_read_is_not_a_comparison(s: &Signals) {
     }
 }
 
-/// Of two files that listed a contact, only the one it was taken out of lost it.
-async fn a_contact_that_is_not_shown_is_not_a_lost_one(s: &Signals) {
+/// A contact that is no longer shown is lost only when it was shown before: a file read before
+/// contacts with hidden characters were left out may not have changed.
+async fn a_contact_that_was_never_shown_is_not_a_lost_one(s: &Signals) {
     *s.reader.files.lock().unwrap() = Some(BTreeMap::new());
     let mut vendors = Vec::new();
     for (request, domain) in [
-        ("signals-hidden", "hidden.example"),
+        ("signals-unchanged", "unchanged.example"),
+        ("signals-edited", "edited.example"),
         ("signals-taken-out", "taken-out.example"),
     ] {
         let vendor = s.fx.create(request, "Contoso", "none", "none").await;
@@ -344,23 +346,37 @@ async fn a_contact_that_is_not_shown_is_not_a_lost_one(s: &Signals) {
         assert_eq!(status, StatusCode::OK, "{body}");
         vendors.push(vendor);
     }
-    *s.reader.files.lock().unwrap() = Some(BTreeMap::from([
-        ("hidden.example", HIDDEN_CONTACT),
-        ("taken-out.example", "The file lists no Contact field."),
-    ]));
-    s.scheduled(&vendors[0]).await;
+    // As a read before that rule left it, with a loss that waits to be confirmed.
     sqlx::query(
         "UPDATE vendor_signal_domains SET known_signals = jsonb_set(
-             known_signals, '{securityTxt,lostSince}', to_jsonb(now() - interval '1 day'))
-         WHERE known_signals->'securityTxt' ? 'lostSince'",
+             known_signals - 'hasShownContact', '{securityTxt,lostSince}',
+             to_jsonb(now() - interval '1 day'))
+         WHERE domain = 'unchanged.example'",
     )
     .execute(&s.fx.pool)
     .await
     .unwrap();
-    assert_eq!(s.scheduled(&vendors[0]).await.0, Vec::<Value>::new());
-    let (lost, _) = s.scheduled(&vendors[1]).await;
-    assert_eq!(lost.len(), 1, "{lost:?}");
-    assert_eq!(lost[0]["kind"], "security_txt_lost");
+    *s.reader.files.lock().unwrap() = Some(BTreeMap::from([
+        ("unchanged.example", HIDDEN_CONTACT),
+        ("edited.example", HIDDEN_CONTACT),
+        ("taken-out.example", "The file lists no Contact field."),
+    ]));
+    s.scheduled(&vendors[0]).await;
+    let waiting: Vec<String> = sqlx::query_scalar(
+        "UPDATE vendor_signal_domains SET known_signals = jsonb_set(
+             known_signals, '{securityTxt,lostSince}', to_jsonb(now() - interval '1 day'))
+         WHERE known_signals->'securityTxt' ? 'lostSince' RETURNING domain",
+    )
+    .fetch_all(&s.fx.pool)
+    .await
+    .unwrap();
+    assert!(!waiting.contains(&"unchanged.example".to_owned()));
+    for (vendor, is_lost) in vendors.iter().zip([false, true, true]) {
+        let (changes, _) = s.scheduled(vendor).await;
+        let kinds: Vec<_> = changes.iter().map(|change| &change["kind"]).collect();
+        let expected = json!("security_txt_lost");
+        assert_eq!(kinds, vec![&expected; usize::from(is_lost)], "{changes:?}");
+    }
     *s.reader.files.lock().unwrap() = None;
 }
 

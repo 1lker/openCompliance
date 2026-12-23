@@ -171,6 +171,9 @@ pub(super) struct Known {
     tls: Option<Held>,
     certificate_expires_at: Option<DateTime<Utc>>,
     security_txt: Option<Held>,
+    /// Whether a met security.txt was read since contacts with hidden characters are left out, so
+    /// that it had one that is shown. What was known before may rest on such a contact.
+    has_shown_contact: bool,
     /// When the catalogue listed each breach already known.
     breaches: Option<BTreeSet<DateTime<Utc>>>,
     /// The security page the website last linked.
@@ -412,9 +415,14 @@ fn compare(
 
     let file = &signals.security_txt;
     let expired_on = file.expires_at.filter(|expires| *expires <= at);
-    // A contact that is only not shown was not taken out of the file: nothing is lost, and nothing
-    // is known to be back.
-    let file_holds = if file.problem.as_deref() == Some(HIDDEN_CONTACT) {
+    known.has_shown_contact |= file.state == SignalState::Met;
+    // The file may have held only this contact all along: nothing is lost, and what an earlier read
+    // took for a loss is not confirmed.
+    let file_holds = if file.problem.as_deref() == Some(HIDDEN_CONTACT) && !known.has_shown_contact
+    {
+        if let Some(held) = &mut known.security_txt {
+            held.lost_since = None;
+        }
         None
     } else {
         holds(file.state)

@@ -404,6 +404,9 @@ async fn leave_website(
     vendor_id: i64,
     website: &str,
 ) -> Result<(), AppError> {
+    let mut tx = pool.begin().await.map_err(errors::database_unavailable)?;
+    // Holds the vendor first, so that the website compared is the one the lock was given for.
+    scope(&mut tx, workspace, vendor_id, true).await?;
     sqlx::query(
         "UPDATE vendors SET website_lookup_due_at = statement_timestamp() + make_interval(secs => $3)
          WHERE (workspace_id, id) = ($1, $2) AND website_lookup_due_at IS NOT NULL
@@ -414,10 +417,10 @@ async fn leave_website(
     .bind(vendor_id)
     .bind(LOOKUP_AGAIN_SECONDS)
     .bind(website)
-    .execute(pool)
+    .execute(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
-    Ok(())
+    tx.commit().await.map_err(errors::database_unavailable)
 }
 
 async fn list_website(
