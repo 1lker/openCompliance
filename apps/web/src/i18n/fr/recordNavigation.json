@@ -1,8 +1,6 @@
 {
   "vendor": "Changer de fournisseur",
   "engagement": "Changer de mission d’audit",
-  "vendors": "Fournisseurs",
-  "engagements": "Missions d’audit",
   "vendorSections": "Sections du fournisseur",
   "engagementSections": "Sections de la mission d’audit",
   "search": "Rechercher par nom",
