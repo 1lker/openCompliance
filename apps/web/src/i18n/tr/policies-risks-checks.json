@@ -364,6 +364,7 @@
     "remove": "Kaldır",
     "workspaceMember": "Çalışma alanı üyesi",
     "alreadyAssigned": "Zaten atanmış",
+    "chooseMember": "Bir çalışma alanı üyesi seçin.",
     "approverHint": "Listelenen herkesin bu revizyonu onaylaması gerekir.",
     "signatoryHint": "Herkesin onaylanan revizyonu yayımlanmadan önce imzalaması gerekir.",
     "openFullRecord": "Tam kaydı aç",

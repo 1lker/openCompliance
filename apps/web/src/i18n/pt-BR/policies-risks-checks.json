@@ -364,6 +364,7 @@
     "remove": "Remover",
     "workspaceMember": "Membro do espaço de trabalho",
     "alreadyAssigned": "Já atribuído",
+    "chooseMember": "Escolha um membro do espaço de trabalho.",
     "approverHint": "Todas as pessoas listadas devem aprovar esta revisão.",
     "signatoryHint": "Cada pessoa deve assinar a revisão aprovada antes da publicação.",
     "openFullRecord": "Abrir registro completo",

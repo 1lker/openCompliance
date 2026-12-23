@@ -364,6 +364,7 @@
     "remove": "Loskoppelen",
     "workspaceMember": "Lid van werkruimte",
     "alreadyAssigned": "Al toegewezen",
+    "chooseMember": "Kies een lid van de werkruimte.",
     "approverHint": "Iedereen op de lijst moet deze versie goedkeuren.",
     "signatoryHint": "Elke persoon moet de goedgekeurde versie vóór publicatie ondertekenen.",
     "openFullRecord": "Volledig record openen",

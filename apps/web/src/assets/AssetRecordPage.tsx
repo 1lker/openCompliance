@@ -68,6 +68,7 @@ import {
   scopedOnGitHub,
 } from "./transport";
 import { TextLink } from "../ui/layout/TextLink";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 type Task = "scope" | "classification" | "description" | "review" | "retire";
 
@@ -324,7 +325,7 @@ function TaskDialog({ task, asset: current, access, onClose, onSaved, onStale, o
   }
 
   function submit() {
-    if (problem || !dirty) return;
+    if (!dirty) return;
     setSavedChanges([]);
     const change = task === "scope" ? { scopeEntryId }
       : task === "classification" ? { classification: tags }
@@ -341,6 +342,8 @@ function TaskDialog({ task, asset: current, access, onClose, onSaved, onStale, o
     });
   }
 
+  const { showMissing, missingStatus } = useMissingInput(problem ? [task, problem] : null);
+
   return withRegisterLocale(
     <FormDialog
       cancelLabel={t("cancel")}
@@ -351,8 +354,7 @@ function TaskDialog({ task, asset: current, access, onClose, onSaved, onStale, o
       submitLabel={t("save")}
       isSubmitting={write.busy}
       isDirty={dirty}
-      isSubmitDisabled={Boolean(problem) || !dirty}
-      disabledReason={problem ?? (dirty ? undefined : t("makeAChangeToSave"))}
+      onMissing={showMissing} disabledReason={dirty ? undefined : t("makeAChangeToSave")}
       error={write.error || undefined}
     >
       {savedChanges.length > 0 && <SavedChangesNotice changes={savedChanges} />}
@@ -362,10 +364,10 @@ function TaskDialog({ task, asset: current, access, onClose, onSaved, onStale, o
       )}
       {task === "classification" && <ClassificationField value={tags} onChange={(next) => edit({ tags: next })} isDisabled={write.busy} />}
       {task === "description" && (
-        <TextArea label={t("description")} isOptional rows={4} value={description} onChange={(next) => edit({ description: next })} isDisabled={write.busy} />
+        <TextArea label={t("description")} status={missingStatus("description")} isOptional rows={4} value={description} onChange={(next) => edit({ description: next })} isDisabled={write.busy} />
       )}
       {task === "review" && (
-        <DateField label={t("nextReview")} value={toDateValue(reviewDueOn ?? "")}
+        <DateField label={t("nextReview")} status={missingStatus("review")} value={toDateValue(reviewDueOn ?? "")}
           onChange={(value) => edit({ reviewDueOn: value ?? null })} isDisabled={write.busy} isRequired />
       )}
     </FormDialog>

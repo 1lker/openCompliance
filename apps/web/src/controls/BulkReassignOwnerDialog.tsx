@@ -20,6 +20,7 @@ import {
   type BulkControlOwnerOutcome,
 } from "./transport";
 import { CONTROL_OWNER } from "../shared/ownerEligibility";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 type OwnerField = "owner";
 
@@ -182,6 +183,7 @@ export function OwnerBatchDialog<Outcome>({
 
   const ownerPicked = isValidMemberId(ownerMemberId);
 
+  const { showMissing, missingStatus } = useMissingInput(ownerPicked ? null : ["owner", t("chooseANewOwner")], isOpen);
   return (
     <FormDialog
       isOpen={isOpen}
@@ -190,8 +192,8 @@ export function OwnerBatchDialog<Outcome>({
       onSubmit={() => void submit()}
       submitLabel={t("reassignSelected", { count, value: count === 1 ? noun.one : formatCount(count), second: noun.many })}
       isSubmitting={busy}
-      isSubmitDisabled={count === 0 || !ownerPicked}
-      disabledReason={count > 0 && !ownerPicked ? t("chooseANewOwner") : undefined}
+      isSubmitDisabled={count === 0}
+      onMissing={showMissing}
       error={error || undefined}
       formRef={formRef}
       returnFocusFallbackRef={returnFocusFallbackRef}
@@ -211,7 +213,7 @@ export function OwnerBatchDialog<Outcome>({
         onAuthFailure={(failure) => onAccessChange(failure?.status === 404 ? undefined : failure)}
         isRequired
         isDisabled={busy}
-        status={fieldStatus(problem, "owner")}
+        status={missingStatus("owner") ?? (fieldStatus(problem, "owner"))}
       />
     </FormDialog>
   );

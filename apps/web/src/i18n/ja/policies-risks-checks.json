@@ -364,6 +364,7 @@
     "remove": "外す",
     "workspaceMember": "ワークスペースメンバー",
     "alreadyAssigned": "割り当て済み",
+    "chooseMember": "ワークスペースのメンバーを選択してください。",
     "approverHint": "この版には一覧の全員の承認が必要です。",
     "signatoryHint": "公開前に各署名者が承認済みの版に署名する必要があります。",
     "openFullRecord": "記録全体を開く",

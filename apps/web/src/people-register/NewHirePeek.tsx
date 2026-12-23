@@ -143,7 +143,8 @@ export default function NewHirePeek({
     rememberNewHires(queryClient, access, { record: saved });
   }
 
-  const { showMissing, missingStatus } = useMissingInput(opened?.kind !== "confirm" ? null
+  const { showMissing, missingStatus } = useMissingInput(opened?.kind === "dismiss" ? (reason.trim() ? null : ["reason", t("newHires.reasonNeeded")])
+    : opened?.kind !== "confirm" ? null
     : !completedOn ? ["day", t("leaverPeek.enterTheCompletionDate")]
       : opened.step.evidenceRequired && !reference.trim() ? ["reference", t("leaverPeek.referenceRequired")]
         : reference.trim().length > REFERENCE_MAX ? ["reference", t("leaverPeek.keepTheReferenceTo300Characters")]
@@ -265,7 +266,8 @@ export default function NewHirePeek({
           actionLabel={t("newHires.notANewHire")}
           actionVariant="primary"
           isSubmitting={dismiss.isPending}
-          isSubmitDisabled={!reason.trim()}
+          onMissing={showMissing}
+          reasonError={missingStatus("reason")?.message}
           error={error || undefined}
           onClose={close}
           onSubmit={() => record && dismiss.mutate(record.id)}

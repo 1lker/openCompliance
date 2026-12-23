@@ -41,6 +41,7 @@ import {
   type ControlListFormat, type ControlListProblem, type MappingUpdate, type OfferedEntry, type StarterLibrary,
 } from "./transport";
 import { CONTROL_OWNER } from "../shared/ownerEligibility";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 type Mode = "starter" | "import";
 
@@ -467,8 +468,19 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
 
   const busy = activate.isPending || create.isPending || addMappings.isPending || runImport.isPending;
 
+  const noOwner = owner ? null : ["owner", t("chooseAnOwner")] as const;
+  const noControl = selectedIds.length === 0 && offered.length > 0 ? ["controls", t("selectAtLeastOneControl")] as const : null;
+  const { showMissing, missingStatus } = useMissingInput<"file" | "owner" | "mappings" | "frameworks" | "controls">(
+    mode === "import" ? (file ? noOwner : ["file", t("chooseAFileToImport")])
+      : reviewingMappings ? (updateIds.length === 0 ? ["mappings", t("selectAtLeastOneControl")] : null)
+        : step === "frameworks" ? (packs.length === 0 ? ["frameworks", t("chooseAtLeastOneFramework")] : null)
+          : step === "controls" ? noControl
+            : step === "owner" ? noOwner : null,
+    `${isOpen}:${reviewingMappings}:${step}`,
+  );
+
   const ownerPicker = (
-    <PersonPicker access={access} role="operator" {...CONTROL_OWNER} label={t("owner")} value={owner}
+    <PersonPicker access={access} role="operator" {...CONTROL_OWNER} label={t("owner")} value={owner} status={missingStatus("owner")}
       labelTooltip={t("ownsEveryCreatedControl")}
       knownPeople={ownerRead.data ? [ownerRead.data] : undefined}
       onChange={(value) => { setOwner(value); changed(); }} onAuthFailure={onAccessChange} isRequired isDisabled={busy} />
@@ -502,7 +514,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
           tooltip={!busy && updateIds.length === 0 ? t("noControlsAreSelected") : undefined}
           onClick={() => setUpdateIds([])} />
       </InlineRow>
-      <CheckboxList label={t("controlsAlreadyInThisWorkspace")} isLabelHidden value={updateIds} isDisabled={busy}
+      <CheckboxList label={t("controlsAlreadyInThisWorkspace")} status={missingStatus("mappings")} isLabelHidden value={updateIds} isDisabled={busy}
         onChange={setUpdateIds}>
         {mappingUpdates.map((update: MappingUpdate) => (
           <CheckboxListItem key={update.controlId} value={update.controlId} label={update.title}
@@ -534,7 +546,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
         />
       )}
       {step === "frameworks" && (
-        <CheckboxList label={t("frameworks")} isLabelHidden value={packs} isDisabled={busy}
+        <CheckboxList label={t("frameworks")} status={missingStatus("frameworks")} isLabelHidden value={packs} isDisabled={busy}
           description={t("controlsAreMappedToTheRequirementsOfThe")}
           onChange={(value) => { setPacks(value); setEntryIds(undefined); changed(); }}>
           {library.packs.map((pack) => (
@@ -582,7 +594,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
                   {t("alreadyAdopted", { count: adoptedCount, value: formatCount(adoptedCount) })}
                 </Text>
               )}
-              <CheckboxList label={t("starterControls")} isLabelHidden value={selectedIds} isDisabled={busy}
+              <CheckboxList label={t("starterControls")} status={missingStatus("controls")} isLabelHidden value={selectedIds} isDisabled={busy}
                 onChange={(value) => { setEntryIds(value); changed(); }}>
                 {offered.map((entry) => (
                   <CheckboxListItem key={entry.id} value={entry.id} label={entry.title}
@@ -627,12 +639,6 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
   const emptyCanChooseMore = emptyControls && entryId === undefined && hasUnchosenFrameworks;
   const emptyCloseOnly = emptyControls && !emptyCanChooseMore;
 
-  const missing = mode === "import"
-    ? (!file ? t("chooseAFileToImport") : !owner ? t("chooseAnOwner") : "")
-    : reviewingMappings ? (updateIds.length === 0 ? t("selectAtLeastOneControl") : "")
-    : step === "frameworks" ? (packs.length === 0 ? t("chooseAtLeastOneFramework") : "")
-      : step === "controls" ? (offered.length === 0 ? "" : selectedIds.length === 0 ? t("selectAtLeastOneControl") : "")
-        : step === "owner" ? (selectedIds.length === 0 ? t("selectAtLeastOneControl") : !owner ? t("chooseAnOwner") : "") : "";
   const choseOtherFrameworks = packs.length !== initialPacks.length || packs.some((key) => !initialPacks.includes(key));
   const choseOtherControls = entryIds !== undefined
     && (initialEntryIds === undefined || entryIds.length !== initialEntryIds.length || entryIds.some((id) => !initialEntryIds.includes(id)));
@@ -668,8 +674,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
         stepKey={stepKey}
         cancelLabel={reviewing || emptyControls ? t("close") : t("cancel")}
         isDirty={isDirty} onClose={() => close()} onSubmit={action?.run} submitLabel={action?.label} isSubmitting={busy}
-        isSubmitDisabled={missing !== "" || !ready}
-        disabledReason={ready && missing ? missing : undefined} error={error || undefined}
+        isSubmitDisabled={!ready} onMissing={showMissing} error={error || undefined}
         onBack={mode === "starter" && (reviewingMappings || (backTo && !emptyControls))
           ? () => { if (reviewingMappings) setReviewingMappings(false); else if (backTo) goTo(backTo); }
           : undefined}>
@@ -677,6 +682,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
           <ControlListImport
             format={format}
             file={file}
+            fileStatus={missingStatus("file")}
             problems={problems}
             isBusy={busy}
             ownerPicker={ownerPicker}

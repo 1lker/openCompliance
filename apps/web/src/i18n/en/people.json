@@ -328,6 +328,7 @@
     "ownChecklist": "You cannot remove your own checklist. Ask someone else.",
     "dismissReason": "Reason",
     "dismissReasonExample": "Joined years ago, added by mistake",
+    "reasonNeeded": "Enter a reason.",
     "trackOffHint": "The step closes where it is still open. Those checklists show that you removed it."
   },
   "managerDialog": {
@@ -1218,6 +1219,7 @@
     "worksHereHint": "For example, someone on leave. We ask again if the account changes.",
     "notAPerson": "Not a person of this company",
     "notAPersonHint": "A shared mailbox, a service account or a guest. It is left out of the list.",
+    "chooseAnswer": "Choose an answer.",
     "lastDay": "Last day",
     "lastDayEach": "Each person's last day is the one already recorded, or the day their account was suspended or deleted.",
     "reviewAccounts": "Review accounts",

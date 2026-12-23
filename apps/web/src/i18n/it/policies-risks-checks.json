@@ -364,6 +364,7 @@
     "remove": "Rimuovi",
     "workspaceMember": "Membro dell’area di lavoro",
     "alreadyAssigned": "Già assegnato",
+    "chooseMember": "Scegliere un membro dell’area di lavoro.",
     "approverHint": "Tutte le persone elencate devono approvare la revisione.",
     "signatoryHint": "Ogni persona deve firmare la revisione approvata prima della pubblicazione.",
     "openFullRecord": "Apri record completo",

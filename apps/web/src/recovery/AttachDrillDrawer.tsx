@@ -18,6 +18,7 @@ import {
   isRecoveryScopeFailure,
   type RestoreDrill,
 } from "./transport";
+import { MissingNote, useMissingInput } from "../ui/forms/useMissingInput";
 
 /** Each submission attaches the restore drill to one chosen control. */
 const ATTACH_CONTROL_LIMIT = 1;
@@ -163,7 +164,6 @@ export function AttachDrillDrawer({
     }]
     : [];
 
-  const missing = !selectedControl ? t("recovery.picker.choose") : "";
   const emptyText = (controls?.length ?? 0) > 0 && attachableControls.length === 0
     ? t("recovery.picker.noOwn")
     : t("recovery.picker.empty");
@@ -211,6 +211,7 @@ export function AttachDrillDrawer({
     }
   }
 
+  const { showMissing, missingStatus } = useMissingInput(selectedControl ? null : ["control", t("recovery.picker.choose")], isOpen);
   return (
     <FormDrawer
       cancelLabel={t("cancel")}
@@ -223,7 +224,7 @@ export function AttachDrillDrawer({
       submitLabel={t("recovery.attach")}
       isSubmitting={busy}
       isSubmitDisabled={(loading || retrying) && !selectedControl}
-      disabledReason={missing || undefined}
+      onMissing={showMissing}
       isDirty={Boolean(controlId)}
       error={error ? t(error) : undefined}
     >
@@ -256,6 +257,7 @@ export function AttachDrillDrawer({
         emptyText={emptyText}
         noMatchText={t("recovery.picker.noMatch")}
       />
+      <MissingNote status={missingStatus("control")} />
       <FormDrawerFooterContent>
         <SelectionTray items={trayItems} count={selectedKeys.size} limit={ATTACH_CONTROL_LIMIT} isDisabled={busy} />
       </FormDrawerFooterContent>

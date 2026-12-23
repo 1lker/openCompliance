@@ -335,6 +335,7 @@
     "ownChecklist": "Non è possibile rimuovere la propria lista. Chiedere a qualcun altro.",
     "dismissReason": "Motivo",
     "dismissReasonExample": "In azienda da anni, aggiunto per errore",
+    "reasonNeeded": "Inserire un motivo.",
     "trackOffHint": "Il passaggio viene chiuso dove è ancora aperto. Quelle liste mostrano chi lo ha rimosso."
   },
   "managerDialog": {
@@ -1244,6 +1245,7 @@
     "worksHereHint": "Ad esempio, qualcuno in congedo. Lo chiediamo di nuovo se l'account cambia.",
     "notAPerson": "Non è una persona di questa azienda",
     "notAPersonHint": "Una casella condivisa, un account di servizio o un ospite. Resta fuori dall'elenco.",
+    "chooseAnswer": "Scegliere una risposta.",
     "lastDay": "Ultimo giorno",
     "lastDayEach": "L'ultimo giorno di ogni persona è quello già registrato, o quello in cui il suo account è stato sospeso o eliminato.",
     "reviewAccounts": "Controlla gli account",

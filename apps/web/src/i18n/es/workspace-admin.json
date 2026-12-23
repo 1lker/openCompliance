@@ -53,6 +53,8 @@
     "modelHelp": "Escríbalo tal como lo indica su proveedor.",
     "keyKept": "Hay una clave guardada. Deje este campo vacío para conservarla.",
     "exampleUrl": "https://model.example/v1",
+    "modelNeeded": "Introduzca el nombre del modelo.",
+    "addressNeeded": "Introduzca la URL base.",
     "model": "Nombre del modelo",
     "key": "Clave de API",
     "changeEndpoint": "Al cambiar el punto de conexión se quita la clave guardada.",

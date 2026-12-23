@@ -53,6 +53,8 @@
     "modelHelp": "Schreiben Sie ihn so, wie Ihr Anbieter ihn angibt.",
     "keyKept": "Ein Schlüssel ist gespeichert. Lassen Sie das Feld leer, um ihn zu behalten.",
     "exampleUrl": "https://model.example/v1",
+    "modelNeeded": "Geben Sie den Modellnamen ein.",
+    "addressNeeded": "Geben Sie die Basis-URL ein.",
     "model": "Modellname",
     "key": "API-Schlüssel",
     "changeEndpoint": "Bei Änderung des Endpunkts wird der gespeicherte Schlüssel entfernt.",

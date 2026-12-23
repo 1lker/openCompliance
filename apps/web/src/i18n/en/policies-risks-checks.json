@@ -364,6 +364,7 @@
     "remove": "Remove",
     "workspaceMember": "Workspace member",
     "alreadyAssigned": "Already assigned",
+    "chooseMember": "Choose a workspace member.",
     "approverHint": "Everyone listed must approve this revision.",
     "signatoryHint": "Each person must sign the approved revision before publication.",
     "openFullRecord": "Open full record",

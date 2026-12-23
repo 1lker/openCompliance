@@ -53,6 +53,8 @@
     "modelHelp": "Escreva como seu provedor o apresenta.",
     "keyKept": "Há uma chave salva. Deixe em branco para mantê-la.",
     "exampleUrl": "https://model.example/v1",
+    "modelNeeded": "Informe o nome do modelo.",
+    "addressNeeded": "Informe a URL base.",
     "model": "Nome do modelo",
     "key": "Chave de API",
     "changeEndpoint": "Alterar o endpoint remove a chave salva.",

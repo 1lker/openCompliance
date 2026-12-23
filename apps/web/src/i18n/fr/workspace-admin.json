@@ -53,6 +53,8 @@
     "modelHelp": "Saisissez-le tel que votre fournisseur l’indique.",
     "keyKept": "Une clé est enregistrée. Laissez ce champ vide pour la conserver.",
     "exampleUrl": "https://model.example/v1",
+    "modelNeeded": "Saisissez le nom du modèle.",
+    "addressNeeded": "Saisissez l’URL de base.",
     "model": "Nom du modèle",
     "key": "Clé API",
     "changeEndpoint": "La modification du point de terminaison retire la clé enregistrée.",

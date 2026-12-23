@@ -53,6 +53,8 @@
     "modelHelp": "プロバイダーの表記どおりに入力してください。",
     "keyKept": "キーは保存済みです。そのまま使う場合は空欄のままにしてください。",
     "exampleUrl": "https://model.example/v1",
+    "modelNeeded": "モデル名を入力してください。",
+    "addressNeeded": "ベースURLを入力してください。",
     "model": "モデル名",
     "key": "APIキー",
     "changeEndpoint": "エンドポイントを変更すると保存済みキーが削除されます。",

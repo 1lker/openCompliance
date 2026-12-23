@@ -53,6 +53,8 @@
     "modelHelp": "Spell it as your provider lists it.",
     "keyKept": "A key is saved. Leave this empty to keep it.",
     "exampleUrl": "https://model.example/v1",
+    "modelNeeded": "Enter the model name.",
+    "addressNeeded": "Enter the base URL.",
     "model": "Model name",
     "key": "API key",
     "changeEndpoint": "Changing the endpoint removes the saved key.",

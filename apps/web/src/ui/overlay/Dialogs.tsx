@@ -508,6 +508,8 @@ export type ReasonDialogProps = {
   cancelLabel?: string;
   isSubmitting?: boolean;
   isSubmitDisabled?: boolean;
+  /** Set while the reason is missing: see `FormDialog`. Say what is missing through `reasonError`. */
+  onMissing?: () => void;
   error?: string;
   /** Optional dirty-state override; when omitted, `FormDialog` detects typed changes automatically. */
   isDirty?: boolean;
@@ -538,6 +540,7 @@ export function ReasonDialog({
   cancelLabel = i18n.t("shell-home:dialog.cancel"),
   isSubmitting = false,
   isSubmitDisabled = false,
+  onMissing,
   error,
   isDirty,
   returnFocusFallbackRef,
@@ -556,6 +559,7 @@ export function ReasonDialog({
       cancelLabel={cancelLabel}
       isSubmitting={isSubmitting}
       isSubmitDisabled={isSubmitDisabled}
+      onMissing={onMissing}
       error={error}
       isDirty={isDirty}
       returnFocusFallbackRef={returnFocusFallbackRef}

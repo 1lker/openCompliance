@@ -1,6 +1,6 @@
 import { FieldStatus } from "@astryxdesign/core/FieldStatus";
 import type { InputStatus } from "@astryxdesign/core/Field";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 /** The first thing a form still needs: the field it belongs to and the sentence that says what to do. */
 export type MissingInput<Field extends string> = readonly [field: Field, message: string];
@@ -34,5 +34,13 @@ export function useMissingInput<Field extends string>(missing: MissingInput<Fiel
 
 /** The message under a picker or a group of fields that takes no `status` of its own. */
 export function MissingNote({ status }: { status: MissingStatus | undefined }) {
-  return status ? <FieldStatus type="error" variant="detached" message={status.message} /> : null;
+  const note = useRef<HTMLDivElement>(null);
+  const message = status?.message;
+  useEffect(() => {
+    if (!message) return;
+    // After the overlay moved focus to the picker, whose top may be a long list away from this line.
+    const frame = requestAnimationFrame(() => note.current?.scrollIntoView({ block: "nearest" }));
+    return () => cancelAnimationFrame(frame);
+  }, [message]);
+  return message ? <FieldStatus ref={note} type="error" variant="detached" message={message} /> : null;
 }

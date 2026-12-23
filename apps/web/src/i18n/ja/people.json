@@ -328,6 +328,7 @@
     "ownChecklist": "自分のチェックリストは外せません。別の人に依頼してください。",
     "dismissReason": "理由",
     "dismissReasonExample": "数年前に入社、誤って追加",
+    "reasonNeeded": "理由を入力してください。",
     "trackOffHint": "未完了の項目は終了します。該当するチェックリストには、あなたが外したことが表示されます。"
   },
   "managerDialog": {
@@ -1218,6 +1219,7 @@
     "worksHereHint": "休職中の人などです。アカウントが変わったらもう一度確認します。",
     "notAPerson": "この会社の人ではない",
     "notAPersonHint": "共有メールボックス、サービスアカウント、ゲストなどです。一覧には含めません。",
+    "chooseAnswer": "回答を選択してください。",
     "lastDay": "最終日",
     "lastDayEach": "それぞれの最終日は、すでに記録されている日、またはアカウントが停止または削除された日になります。",
     "reviewAccounts": "アカウントを確認",

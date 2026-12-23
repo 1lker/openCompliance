@@ -223,7 +223,6 @@ export default function ObjectiveDrawer({
       isSubmitting={busy}
       isDirty={isDirty}
       error={revisionConflict ? undefined : error || undefined}
-      disabledReason={submitted && missingReason ? missingReason : undefined}
     >
       {revisionConflict && (
         <Notice

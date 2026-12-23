@@ -72,25 +72,15 @@ export function EditFindingDrawer({ access, finding, onClose, onSaved, onStale, 
 
   const normalizedTitle = title.trim();
   const normalizedScope = scope.trim();
-  const titleError = locked ? undefined : findingTitleError(normalizedTitle);
-  const scopeError = locked ? undefined : findingScopeError(normalizedScope);
+  const titleError = locked ? undefined : normalizedTitle === "" ? t("enterATitle") : findingTitleError(normalizedTitle);
+  const scopeError = locked ? undefined : normalizedScope === "" ? t("enterTheScope") : findingScopeError(normalizedScope);
   const changes: Omit<UpdateFinding, "workspaceId" | "memberId" | "requestId"> = {
     ...(!locked && normalizedTitle !== finding.title ? { title: normalizedTitle } : {}),
     ...(!locked && normalizedScope !== finding.scope ? { scope: normalizedScope } : {}),
     ...(testerId !== finding.testerMemberId ? { testerMemberId: testerId } : {}),
     ...(ownerId !== finding.remediationOwnerMemberId ? { remediationOwnerMemberId: ownerId } : {}),
   };
-  const missing = !locked && normalizedTitle === ""
-    ? t("enterATitle")
-    : !locked && normalizedScope === ""
-      ? t("enterTheScope")
-      : testerId === ""
-        ? t("chooseATester")
-        : ownerId === ""
-          ? t("chooseARemediationOwner")
-          : Object.keys(changes).length === 0
-            ? t("changeAFieldToSave")
-            : undefined;
+  const unchanged = Object.keys(changes).length === 0;
   const isDirty = title !== finding.title || scope !== finding.scope
     || testerId !== finding.testerMemberId || ownerId !== finding.remediationOwnerMemberId;
 
@@ -114,9 +104,9 @@ export function EditFindingDrawer({ access, finding, onClose, onSaved, onStale, 
   const failure = save.error && !isAuthError(save.error) ? failureText(save.error) : undefined;
 
   function submit() {
-    if (save.isPending || missing) return;
+    if (save.isPending || unchanged) return;
     setSubmitted(true);
-    if (titleError || scopeError) return;
+    if (titleError || scopeError || !testerId || !ownerId) return;
     const base = { workspaceId: access.workspaceId, memberId: access.memberId, ...changes };
     save.mutate({ ...base, requestId: resolveRequestId(requestRef, JSON.stringify({ id: finding.id, ...base })) });
   }
@@ -131,7 +121,7 @@ export function EditFindingDrawer({ access, finding, onClose, onSaved, onStale, 
       submitLabel={t("saveFinding")}
       isSubmitting={busy}
       isDirty={isDirty}
-      disabledReason={missing}
+      disabledReason={unchanged ? t("changeAFieldToSave") : undefined}
       error={failure}
     >
       <FormSection title={t("basics")}>
@@ -159,7 +149,7 @@ export function EditFindingDrawer({ access, finding, onClose, onSaved, onStale, 
           <PersonPicker
             access={access}
             role="tester"
-            label={t("tester")}
+            label={t("tester")} status={submitted && !testerId ? { type: "error", message: t("chooseATester") } : undefined}
             value={testerId}
             onChange={setTesterId}
             onAuthFailure={(error) => onAccessChange(error?.status === 404 ? undefined : error)}
@@ -169,7 +159,7 @@ export function EditFindingDrawer({ access, finding, onClose, onSaved, onStale, 
           <PersonPicker
             access={access}
             role="operator"
-            label={t("remediationOwner")}
+            label={t("remediationOwner")} status={submitted && !ownerId ? { type: "error", message: t("chooseARemediationOwner") } : undefined}
             value={ownerId}
             onChange={setOwnerId}
             onAuthFailure={(error) => onAccessChange(error?.status === 404 ? undefined : error)}

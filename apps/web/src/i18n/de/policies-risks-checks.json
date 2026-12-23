@@ -364,6 +364,7 @@
     "remove": "Entfernen",
     "workspaceMember": "Mitglied des Arbeitsbereichs",
     "alreadyAssigned": "Bereits zugewiesen",
+    "chooseMember": "Wählen Sie ein Mitglied des Arbeitsbereichs aus.",
     "approverHint": "Alle aufgeführten Personen müssen diese Version genehmigen.",
     "signatoryHint": "Jede Person muss die genehmigte Version vor der Veröffentlichung unterschreiben.",
     "openFullRecord": "Vollständigen Datensatz öffnen",
