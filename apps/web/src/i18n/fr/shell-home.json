@@ -9,7 +9,9 @@
   "refusedSave": {
     "expired": "Votre session a pris fin",
     "denied": "Vous n’avez pas l’autorisation d’enregistrer ceci",
-    "signIn": "Copiez ce dont vous avez besoin, ou connectez-vous dans un autre onglet et enregistrez de nouveau.",
+    "kept": "Votre saisie est toujours là. Reconnectez-vous avec le même compte dans le nouvel onglet, puis revenez ici.",
+    "signIn": "Se connecter",
+    "discardBody": "Votre session a pris fin et votre saisie sera perdue.",
     "checkRole": "Copiez ce dont vous avez besoin avant de fermer, ou demandez à un administrateur de vérifier votre rôle.",
     "back": "Le retour est indisponible tant que cet enregistrement est refusé. {{submit}} réessaie, et {{cancel}} ferme le panneau.",
     "saving": "Enregistrement"
