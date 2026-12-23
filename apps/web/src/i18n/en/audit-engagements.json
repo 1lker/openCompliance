@@ -663,6 +663,7 @@
   "theOwnerCouldNotBeSavedTryAgain": "The owner could not be saved. Try again.",
   "assignRequest": "Assign request",
   "save": "Save",
+  "theAuditTeamDoesNotSeeThisDate": "The audit team doesn't see this date.",
   "theOwnerPreparesTheAnswerTheAuditTeamSees": "The owner prepares the answer. The audit team sees neither the owner nor this date.",
   "internalDueDate": "Internal due date",
   "writeWhatTheAnswerIs": "Write what the answer is.",

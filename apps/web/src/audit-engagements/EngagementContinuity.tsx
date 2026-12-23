@@ -14,6 +14,7 @@ import { Region } from "../ui/Region";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { CoverageText, type Coverage } from "../ui/status/CoverageText";
+import { lacksViewCapability } from "../workspace-session/capabilities";
 import type { CheckContinuity, ContinuityInterval, EngagementContinuity as Continuity } from "./continuityTransport";
 import type { PeriodState } from "./types";
 import { useEngagementContinuity } from "./useEngagementContinuity";
@@ -145,7 +146,7 @@ export default function EngagementContinuity({
           />
         )}
         {load.status === "ready" && (load.continuity.checks.length === 0
-          ? <NoRepository continuity={load.continuity} periodState={periodState} canConnect={access.role === "operator"} />
+          ? <NoRepository continuity={load.continuity} periodState={periodState} canConnect={!lacksViewCapability(access, "github")} />
           : (
             <DividerRows aria-label={auditT("githubRepositories")}>
               {load.continuity.checks.map((check, index) => (

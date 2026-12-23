@@ -656,6 +656,7 @@
   "theOwnerCouldNotBeSavedTryAgain": "Kan eigenaar niet opslaan. Probeer het opnieuw.",
   "assignRequest": "Verzoek toewijzen",
   "save": "Opslaan",
+  "theAuditTeamDoesNotSeeThisDate": "Het auditteam ziet deze datum niet.",
   "theOwnerPreparesTheAnswerTheAuditTeamSees": "De eigenaar bereidt het antwoord voor. Het auditteam ziet de eigenaar en deze datum niet.",
   "internalDueDate": "Interne uiterste datum",
   "writeWhatTheAnswerIs": "Schrijf het antwoord.",

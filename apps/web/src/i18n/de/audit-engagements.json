@@ -656,6 +656,7 @@
   "theOwnerCouldNotBeSavedTryAgain": "Die verantwortliche Person konnte nicht gespeichert werden. Versuchen Sie es erneut.",
   "assignRequest": "Anfrage zuweisen",
   "save": "Speichern",
+  "theAuditTeamDoesNotSeeThisDate": "Das Auditteam sieht dieses Datum nicht.",
   "theOwnerPreparesTheAnswerTheAuditTeamSees": "Die verantwortliche Person bereitet die Antwort vor. Das Auditteam sieht weder die Person noch dieses Datum.",
   "internalDueDate": "Internes Fälligkeitsdatum",
   "writeWhatTheAnswerIs": "Geben Sie die Antwort ein.",

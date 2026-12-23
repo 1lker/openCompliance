@@ -656,6 +656,7 @@
   "theOwnerCouldNotBeSavedTryAgain": "Impossible d’enregistrer le responsable. Réessayez.",
   "assignRequest": "Attribuer la demande",
   "save": "Enregistrer",
+  "theAuditTeamDoesNotSeeThisDate": "L’équipe d’audit ne voit pas cette date.",
   "theOwnerPreparesTheAnswerTheAuditTeamSees": "Le responsable prépare la réponse. L’équipe d’audit ne voit ni son nom ni cette date.",
   "internalDueDate": "Date d’échéance interne",
   "writeWhatTheAnswerIs": "Rédigez la réponse.",

@@ -663,6 +663,7 @@
   "theOwnerCouldNotBeSavedTryAgain": "Sorumlu kaydedilemedi. Tekrar deneyin.",
   "assignRequest": "Talebi ata",
   "save": "Kaydet",
+  "theAuditTeamDoesNotSeeThisDate": "Denetim ekibi bu tarihi görmez.",
   "theOwnerPreparesTheAnswerTheAuditTeamSees": "Yanıtı sorumlu hazırlar. Denetim ekibi sorumluyu ve bu tarihi görmez.",
   "internalDueDate": "Dahili son tarih",
   "writeWhatTheAnswerIs": "Yanıtı yazın.",
