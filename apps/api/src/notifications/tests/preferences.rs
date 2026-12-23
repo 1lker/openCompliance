@@ -297,6 +297,59 @@ async fn a_new_member_gets_role_defaults_and_digest_choices_wait_for_the_digest(
                 "Your approval is asked for retried"
             ]
         );
+
+        // A digest that is sent late counts Pat's due work, and leaves out what Pat may no longer open.
+        sqlx::query(
+            "INSERT INTO notification_deliveries
+                 (workspace_id, event, channel, recipient_member_id, dedupe_key, message, status)
+             VALUES ($1, 'work_digest', 'email', 'pat', 'late-digest', $2, 'pending')",
+        )
+        .bind(&workspace)
+        .bind(json!({
+            "event": "work_digest",
+            "lines": [{"title": "Payroll restore test", "dueOn": "2026-01-05", "overdue": true, "leaver": false}],
+            "more": 0,
+            "updates": [
+                {"text": "Your approval is asked for Heartbleed", "linkPath": "/vulnerabilities/7", "category": "approvals"},
+                {"text": "You were assigned a mystery", "linkPath": "/my-work"},
+            ],
+        }))
+        .execute(&pool)
+        .await
+        .unwrap();
+        deliver(&pool, &config, &workspace).await;
+        let messages = received_by(&received, "pat@northwind.example");
+        let late = messages.last().unwrap();
+        assert!(late.contains("1 item assigned to you due soon or overdue"), "{late}");
+        assert!(late.contains("1 update since your last digest"), "{late}");
+        for left_out in ["Payroll", "Heartbleed", "mystery"] {
+            assert!(!late.contains(left_out), "{late}");
+        }
+
+        // An inbox item keeps its place but not the title once Pat may not open the record.
+        for (key, link) in [("ended", "/vulnerabilities/7"), ("open", "/my-work")] {
+            sqlx::query(
+                "INSERT INTO in_app_notifications
+                     (workspace_id, recipient_member_id, category, event_kind, dedupe_key, title,
+                      target_kind, target_id, target_title, link_path)
+                 VALUES ($1, 'pat', 'approvals', 'approval_requested', $2, $2,
+                         'vulnerability', '7', $2, $3)",
+            )
+            .bind(&workspace)
+            .bind(key)
+            .bind(link)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+        let pat_cookie = sign_in(&pool, &app, &workspace, "pat", Role::Participant).await;
+        let (status, body) = call(&app, "/api/me/inbox", Some(&pat_cookie), None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let items = body["items"].as_array().unwrap();
+        let shown = |title: &str| items.iter().find(|item| item["title"] == title);
+        assert!(shown("ended").is_none(), "{body}");
+        assert_eq!(shown("").unwrap()["accessEnded"], true, "{body}");
+        assert_eq!(shown("open").unwrap()["accessEnded"], false, "{body}");
     })
     .await;
 }
