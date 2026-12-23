@@ -524,6 +524,7 @@
     "dueSoon": "Próxima a vencer",
     "overdue": "Vencida",
     "stale": "Desactualizada",
+    "notAccepted": "Aún no aceptada",
     "neverProvided": "Nunca aportada",
     "notAvailable": "No disponible",
     "dueLower": "vence el",

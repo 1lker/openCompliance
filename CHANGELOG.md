@@ -414,6 +414,13 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   text their language lacks still shows in English.
 - Vulnerabilities, incidents and corrective actions show their severity as the same level chip as risks: bars for low,
   medium and high, and a filled square for critical. Incidents keep their columns when a severity has a long name.
+- A linked check that passed stops counting for its control once a later result of the same test on the same target
+  failed: the failure counts in its place on the control, in framework readiness and in the reports, until a later run
+  replaces it. After the update a control or a readiness figure can go down for that reason, and Trends shows it from
+  the day of the failure. Signed statements, closed audit periods and requests already closed stay as they were.
+- An evidence request reads **Not accepted yet** instead of **Never provided** when evidence was sent but no reviewer
+  accepted it, and the list can be filtered by it. Scripts that read `GET /api/workspace/evidence-requests` get the new
+  state `not_accepted` and its count `notAccepted`.
 
 ## 0.2.0 (2026-12-23)
 

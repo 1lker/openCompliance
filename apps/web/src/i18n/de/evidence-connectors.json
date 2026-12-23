@@ -514,6 +514,7 @@
     "dueSoon": "Bald fällig",
     "overdue": "Überfällig",
     "stale": "Veraltet",
+    "notAccepted": "Noch nicht angenommen",
     "neverProvided": "Nie bereitgestellt",
     "notAvailable": "Nicht verfügbar",
     "dueLower": "fällig am",

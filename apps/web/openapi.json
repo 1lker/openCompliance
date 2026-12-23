@@ -103178,7 +103178,7 @@
           {
             "name": "state",
             "in": "query",
-            "description": "Comma-separated states: collected, due_soon, overdue, stale, never_provided",
+            "description": "Comma-separated states: collected, due_soon, overdue, stale, not_accepted, never_provided",
             "required": false,
             "schema": {
               "type": "string"
@@ -193204,6 +193204,7 @@
           "dueSoon",
           "overdue",
           "stale",
+          "notAccepted",
           "neverProvided",
           "total"
         ],
@@ -193220,6 +193221,10 @@
             "type": "integer",
             "format": "int64"
           },
+          "notAccepted": {
+            "type": "integer",
+            "format": "int64"
+          },
           "overdue": {
             "type": "integer",
             "format": "int64"
@@ -193231,7 +193236,7 @@
           "total": {
             "type": "integer",
             "format": "int64",
-            "description": "Every request the counts cover; the five states add up to it."
+            "description": "Every request the counts cover; the six states add up to it."
           }
         }
       },
@@ -193686,12 +193691,13 @@
       },
       "RegisterState": {
         "type": "string",
-        "description": "Where a request stands, by the evidence-freshness rule of its control (the rule readiness\nuses). A request still waiting for a submission past its due date is overdue. Otherwise it is\nstale while its control's evidence is stale. Otherwise it is collected when a reviewer accepted\nits latest submission as control evidence, or passing evidence covers the period it asks for\nbefore anyone answered it, and that evidence is fresh. Any other request, whether it still\nwaits, waits for review or was rejected, is due soon while its control is due soon and never\nprovided otherwise.",
+        "description": "Where a request stands, by the evidence-freshness rule of its control (the rule readiness\nuses). A request still waiting for a submission past its due date is overdue. Otherwise it is\nstale while its control's evidence is stale. Otherwise it is collected when a reviewer accepted\nits latest submission as control evidence, or passing evidence covers the period it asks for\nbefore anyone answered it, and that evidence is fresh. Any other request, whether it still\nwaits, waits for review or was rejected, is due soon while its control is due soon. Otherwise it\nis not accepted while evidence was submitted for it that no reviewer accepted, and never\nprovided when none was.",
         "enum": [
           "collected",
           "due_soon",
           "overdue",
           "stale",
+          "not_accepted",
           "never_provided"
         ]
       },

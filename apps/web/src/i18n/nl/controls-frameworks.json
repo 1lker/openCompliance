@@ -87,6 +87,7 @@
   "noChecksAvailableToLink": "Geen controles beschikbaar om te koppelen.",
   "noChecksMatch": "Geen overeenkomende controles",
   "searchChecks": "Controles zoeken",
+  "linkedResultPassed": "Gekoppeld resultaat: geslaagd, <date/>",
   "newerResult": "Nieuwer resultaat, <date/>",
   "waitingForReview": "Wacht op beoordeling",
   "loadOlderChecks": "Oudere controles laden",

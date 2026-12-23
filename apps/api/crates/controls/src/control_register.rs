@@ -101,6 +101,7 @@ fn control_fields(due_soon: &str) -> String {
 /// check, mapped active frameworks and live section counts for `c` and `snapshot`. Older revisions
 /// skip current-state evaluation and return null/empty.
 fn control_derived_joins() -> String {
+    let counted = evidence_links::counted_link_join("link", None);
     let freshness = evidence_schedule::freshness_join(
         "c.workspace_id",
         "c.id",
@@ -151,10 +152,11 @@ fn control_derived_joins() -> String {
              SELECT jsonb_build_object(
                  'checkId', link.check_id,
                  'checkTitle', link.check_title,
-                 'result', link.result,
-                 'checkedAt', link.checked_at
+                 'result', counted.result,
+                 'checkedAt', counted.checked_at
              ) AS latest_check
              FROM control_evidence_links link
+             {counted}
              WHERE rev_head.is_current
                AND (link.workspace_id, link.control_id, link.control_revision)
                    = (c.workspace_id, c.id, snapshot.revision)
@@ -169,7 +171,7 @@ fn control_derived_joins() -> String {
                        = (link.workspace_id, link.check_id, link.evidence_revision_digest)
                      AND r_t.tombstoned_at IS NOT NULL
                )
-             ORDER BY link.checked_at DESC, link.id DESC
+             ORDER BY counted.checked_at DESC, link.id DESC
              LIMIT 1
          ) current_latest_check ON TRUE
          CROSS JOIN LATERAL (

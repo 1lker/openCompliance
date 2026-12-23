@@ -41567,12 +41567,14 @@ export interface components {
             /** Format: int64 */
             neverProvided: number;
             /** Format: int64 */
+            notAccepted: number;
+            /** Format: int64 */
             overdue: number;
             /** Format: int64 */
             stale: number;
             /**
              * Format: int64
-             * @description Every request the counts cover; the five states add up to it.
+             * @description Every request the counts cover; the six states add up to it.
              */
             total: number;
         };
@@ -41716,11 +41718,12 @@ export interface components {
          *     stale while its control's evidence is stale. Otherwise it is collected when a reviewer accepted
          *     its latest submission as control evidence, or passing evidence covers the period it asks for
          *     before anyone answered it, and that evidence is fresh. Any other request, whether it still
-         *     waits, waits for review or was rejected, is due soon while its control is due soon and never
-         *     provided otherwise.
+         *     waits, waits for review or was rejected, is due soon while its control is due soon. Otherwise it
+         *     is not accepted while evidence was submitted for it that no reviewer accepted, and never
+         *     provided when none was.
          * @enum {string}
          */
-        RegisterState: "collected" | "due_soon" | "overdue" | "stale" | "never_provided";
+        RegisterState: "collected" | "due_soon" | "overdue" | "stale" | "not_accepted" | "never_provided";
         /** @description A registered client (RFC 7591). */
         RegisteredClient: {
             client_id: string;
@@ -133579,7 +133582,7 @@ export interface operations {
             query?: {
                 /** @description Text the request prompt, control title, or mapped requirement contains, ignoring case; at most 160 characters */
                 q?: string;
-                /** @description Comma-separated states: collected, due_soon, overdue, stale, never_provided */
+                /** @description Comma-separated states: collected, due_soon, overdue, stale, not_accepted, never_provided */
                 state?: string;
                 /** @description Comma-separated member IDs; none for requests whose assignee may no longer be asked */
                 owner?: string;

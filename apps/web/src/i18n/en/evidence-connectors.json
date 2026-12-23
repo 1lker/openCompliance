@@ -514,6 +514,7 @@
     "dueSoon": "Due soon",
     "overdue": "Overdue",
     "stale": "Stale",
+    "notAccepted": "Not accepted yet",
     "neverProvided": "Never provided",
     "notAvailable": "Not available",
     "dueLower": "due",
