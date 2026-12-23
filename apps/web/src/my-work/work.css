@@ -299,6 +299,14 @@
       grid-area: menu;
     }
   }
+
+  /* A list inside a card, or beside an open panel, cannot hold a date column either: the date joins the kind's line. */
+  @container work-list (width < 34rem) {
+    .work-list .oc-list-row-head {
+      grid-template-columns: auto minmax(0, 1fr) var(--work-owner) var(--size-element-md);
+      grid-template-areas: "title title owner menu" "kind date owner menu";
+    }
+  }
 }
 
 @media (width < 40rem) {

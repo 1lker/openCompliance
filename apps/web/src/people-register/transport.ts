@@ -154,12 +154,17 @@ function isMyTraining(value: unknown): value is MyTraining {
     && isNullable(value.completedOn, isControlDate);
 }
 
-/** Sends a request as the signed-in member, in any role, and checks the answer names the same session. */
-export async function send(path: string, access: WorkspaceAccess, init: RequestInit = {}): Promise<Record<string, unknown>> {
+async function answer(path: string, init: RequestInit) {
   const response = await fetch(path, { ...init, cache: "no-store" });
   const payload: unknown = await response.json().catch(() => undefined);
   if (!response.ok) throw new ApiError(response.status, errorCodeFromPayload(payload), payload);
-  if (response.status === 204) return {};
+  return { status: response.status, payload };
+}
+
+/** Sends a request as the signed-in member, in any role, and checks the answer names the same session. */
+export async function send(path: string, access: WorkspaceAccess, init: RequestInit = {}): Promise<Record<string, unknown>> {
+  const { status, payload } = await answer(path, init);
+  if (status === 204) return {};
   if (!isRecord(payload) || !isRecord(payload.access)
     || !sameMemberScope(payload.access as Pick<WorkspaceAccess, "workspaceId" | "memberId" | "role">, access)) {
     throw new ControlScopeError();
@@ -316,7 +321,8 @@ export async function listMyTrainings(access: WorkspaceAccess, signal: AbortSign
 }
 
 export async function completeMyTraining(access: WorkspaceAccess, id: string, signal: AbortSignal): Promise<MyTraining> {
-  const payload = await send(`/api/trainings/${encodeURIComponent(id)}/complete`, access, body(access, "POST", {}, signal));
+  // The answer is the training alone and names no session; the server refuses a body that names another member.
+  const { payload } = await answer(`/api/trainings/${encodeURIComponent(id)}/complete`, body(access, "POST", {}, signal));
   if (!isMyTraining(payload)) throw new Error("Invalid training");
   return payload;
 }
