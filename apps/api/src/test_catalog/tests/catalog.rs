@@ -381,6 +381,7 @@ async fn unknown_rule_is_listed_and_other_workspaces_participants_and_anonymous_
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
+    crate::test_tickets::tests::tickets_leave_once_as_approved_and_never_change_a_result().await;
 }
 
 #[test]

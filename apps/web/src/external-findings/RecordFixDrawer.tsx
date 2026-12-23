@@ -3,6 +3,7 @@ import { FileInput } from "@astryxdesign/core/FileInput";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useRef, useState } from "react";
+import { useFileTitle } from "../controls/fileTitle";
 import { allowedTypesText } from "../evidence-documents/DocumentUploadDrawer";
 import {
   acceptedFiles,
@@ -40,6 +41,7 @@ export function RecordFixDrawer({
   const { t } = useTranslation("audit-review");
   const [file, setFile] = useState<File | null>(null);
   const [title, setTitle] = useState("");
+  const titleForFile = useFileTitle();
   const [classification, setClassification] = useState<Classification>("internal");
   const [submitted, setSubmitted] = useState(false);
   const [wasOpen, setWasOpen] = useState(isOpen);
@@ -95,9 +97,7 @@ export function RecordFixDrawer({
             const chosen = Array.isArray(next) ? next[0] ?? null : next;
             setFile(chosen);
             requestIdRef.current = undefined;
-            if (chosen && !title.trim()) {
-              setTitle(chosen.name.replace(/\.[^.]+$/, ""));
-            }
+            setTitle(titleForFile(title, chosen));
           }}
         />
         <TextInput

@@ -82,14 +82,42 @@ pub enum WorkKind {
     AdHocTask,
     /// A leaver whose access removal or offboarding task is past its deadline.
     OffboardingOverdue,
+    /// Open steps of a new hire's checklist the member owns, or overdue ones nobody owns.
+    NewHireStep,
     /// An access review with accounts to finish, or that waits for its sign-off.
     AccessReview,
     /// Something an auditor asked for, waiting for its owner, its sender or the auditor.
     AuditRequest,
+    /// Evidence submitted for a request, waiting for its review.
+    EvidenceReview,
+    /// A change waiting for an approver.
+    ChangeApproval,
+    /// A proposed acceptance or false positive of a vulnerability, waiting for a second person.
+    VulnerabilityDecision,
+    /// An unfinished action of a risk's treatment plan.
+    RiskTreatmentItem,
+    /// The periodic review of a policy in force.
+    PolicyReview,
+    /// An approved policy nobody published yet.
+    PolicyPublication,
+    /// A policy whose review asked for changes.
+    PolicyChanges,
+    /// A document that waits for the member's signature.
+    DocumentSignature,
+    /// The next review of an AI system.
+    AiSystemReview,
+    /// The next review of a legal or contractual obligation.
+    ObligationReview,
+    /// The next review of a data protection impact assessment.
+    DpiaReview,
+    /// The next review of a transfer assessment.
+    TransferAssessmentReview,
+    /// An open action a management review decided.
+    ManagementReviewAction,
 }
 
 impl WorkKind {
-    const ALL: [Self; 41] = [
+    const ALL: [Self; 55] = [
         Self::ControlReview,
         Self::EvidenceRequest,
         Self::RemediationTask,
@@ -129,8 +157,22 @@ impl WorkKind {
         Self::Mention,
         Self::AdHocTask,
         Self::OffboardingOverdue,
+        Self::NewHireStep,
         Self::AccessReview,
         Self::AuditRequest,
+        Self::EvidenceReview,
+        Self::ChangeApproval,
+        Self::VulnerabilityDecision,
+        Self::RiskTreatmentItem,
+        Self::PolicyReview,
+        Self::PolicyPublication,
+        Self::PolicyChanges,
+        Self::DocumentSignature,
+        Self::AiSystemReview,
+        Self::ObligationReview,
+        Self::DpiaReview,
+        Self::TransferAssessmentReview,
+        Self::ManagementReviewAction,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -174,8 +216,22 @@ impl WorkKind {
             Self::Mention => "mention",
             Self::AdHocTask => "ad_hoc_task",
             Self::OffboardingOverdue => "offboarding_overdue",
+            Self::NewHireStep => "new_hire_step",
             Self::AccessReview => "access_review",
             Self::AuditRequest => "audit_request",
+            Self::EvidenceReview => "evidence_review",
+            Self::ChangeApproval => "change_approval",
+            Self::VulnerabilityDecision => "vulnerability_decision",
+            Self::RiskTreatmentItem => "risk_treatment_item",
+            Self::PolicyReview => "policy_review",
+            Self::PolicyPublication => "policy_publication",
+            Self::PolicyChanges => "policy_changes",
+            Self::DocumentSignature => "document_signature",
+            Self::AiSystemReview => "ai_system_review",
+            Self::ObligationReview => "obligation_review",
+            Self::DpiaReview => "dpia_review",
+            Self::TransferAssessmentReview => "transfer_assessment_review",
+            Self::ManagementReviewAction => "management_review_action",
         }
     }
 
@@ -242,6 +298,8 @@ pub(crate) enum WorkAction {
     CompleteTask,
     /// Open the leaver's offboarding record and confirm what was removed.
     OpenOffboarding,
+    /// Open the new hire's checklist and confirm what is done.
+    OpenNewHire,
     /// Decide the accounts of an access review and record what was removed or changed.
     ReviewAccess,
     /// Sign a finished access review off.
@@ -252,6 +310,17 @@ pub(crate) enum WorkAction {
     SendAuditAnswer,
     /// Accept or return the organization's answer to an audit request.
     DecideAuditAnswer,
+    ReviewEvidence,
+    ApproveChange,
+    DecideVulnerabilityAcceptance,
+    ConfirmFalsePositive,
+    OpenRiskTreatment,
+    RecordPolicyReview,
+    RevisePolicy,
+    SignDocument,
+    ReviewGovernanceRecord,
+    ReviewPrivacyAssessment,
+    CompleteManagementReviewAction,
 }
 
 impl WorkAction {
@@ -293,11 +362,23 @@ impl WorkAction {
             Self::CompleteTraining => "complete_training",
             Self::CompleteTask => "complete_task",
             Self::OpenOffboarding => "open_offboarding",
+            Self::OpenNewHire => "open_new_hire",
             Self::ReviewAccess => "review_access",
             Self::SignOffAccessReview => "sign_off_access_review",
             Self::AnswerAuditRequest => "answer_audit_request",
             Self::SendAuditAnswer => "send_audit_answer",
             Self::DecideAuditAnswer => "decide_audit_answer",
+            Self::ReviewEvidence => "review_evidence",
+            Self::ApproveChange => "approve_change",
+            Self::DecideVulnerabilityAcceptance => "decide_vulnerability_acceptance",
+            Self::ConfirmFalsePositive => "confirm_false_positive",
+            Self::OpenRiskTreatment => "open_risk_treatment",
+            Self::RecordPolicyReview => "record_policy_review",
+            Self::RevisePolicy => "revise_policy",
+            Self::SignDocument => "sign_document",
+            Self::ReviewGovernanceRecord => "review_governance_record",
+            Self::ReviewPrivacyAssessment => "review_privacy_assessment",
+            Self::CompleteManagementReviewAction => "complete_management_review_action",
         }
     }
 }
@@ -828,7 +909,7 @@ pub(crate) fn queue_sql_for(
                 } else {
                     "NULL::timestamptz"
                 },
-                state_override = if matches!(source.kind, WorkKind::ChangeRecord | WorkKind::SecurityIncident) {
+                state_override = if matches!(source.kind, WorkKind::ChangeRecord | WorkKind::ChangeApproval | WorkKind::SecurityIncident) {
                     "item.state_override"
                 } else {
                     "NULL::text"
@@ -953,6 +1034,8 @@ pub struct DueItem {
     pub overdue: bool,
     /// Whether the title is a leaver's name.
     pub leaver: bool,
+    /// Whether the title is a new hire's name.
+    pub new_hire: bool,
 }
 
 /// The first page of a member's overdue and due soon work, and how many items did not fit.
@@ -981,6 +1064,7 @@ impl DueWork {
                     due_on: item.due_on?,
                     overdue,
                     leaver: item.kind == WorkKind::OffboardingOverdue,
+                    new_hire: item.kind == WorkKind::NewHireStep,
                 })
             }));
         }

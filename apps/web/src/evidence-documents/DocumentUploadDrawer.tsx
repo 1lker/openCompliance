@@ -11,6 +11,7 @@ import { isControlDate } from "../controls/transport";
 import { useQueryClient } from "@tanstack/react-query";
 import { linkEvidenceItemDocument, type RequiredDocument } from "../evidence-items/transport";
 import { DateField } from "../ui/DateField";
+import { useFileTitle } from "../controls/fileTitle";
 import { withRequestTimeout } from "../shared/timeouts";
 import { invalidateAfterDocumentPin, pinFailureMessage, useDocumentPinAction } from "../controls/useDocumentPinAction";
 import { ApiError } from "../shared/apiError";
@@ -66,11 +67,6 @@ export function allowedTypesText(limits: DocumentLimits): string {
   return limits.contentTypes.map((type) => typeNames[type] ?? type).join(", ");
 }
 
-function titleFromFile(name: string): string {
-  const dot = name.lastIndexOf(".");
-  return dot > 0 ? name.slice(0, dot) : name;
-}
-
 export function DocumentUploadDrawer({ access, limits, target, onClose, onUploaded, onStorageUnavailable, onAccessChange }: {
   access: WorkspaceAccess;
   /** Known once the document list has loaded; the server checks size and type either way. */
@@ -88,6 +84,7 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
   // The file field drops a type it does not accept and reports no file, so the drawer remembers that one was tried.
   const [typeRefused, setTypeRefused] = useState(false);
   const [title, setTitle] = useState("");
+  const titleForFile = useFileTitle();
   const [classification, setClassification] = useState<Classification>("internal");
   const [ownerMemberId, setOwnerMemberId] = useState(access.memberId);
   const [selectedControlIds, setSelectedControlIds] = useState<string[]>([]);
@@ -281,8 +278,8 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
         onChange={(next) => {
           const chosen = Array.isArray(next) ? next[0] ?? null : next;
           setTypeRefused(chosen === null && file === null);
+          if (target?.kind === "new") setTitle(titleForFile(title, chosen));
           setFile(chosen);
-          if (chosen && target?.kind === "new" && !title.trim()) setTitle(titleFromFile(chosen.name));
         }}
         accept={limits ? acceptedFiles(limits) : undefined}
         labelTooltip={limits ? t("evidence.upTo", { value: allowedTypesText(limits), second: formatBytes(limits.maxBytes) }) : undefined}

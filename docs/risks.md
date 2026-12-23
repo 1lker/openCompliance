@@ -6,7 +6,7 @@ Choose **Add risk** in **Risks**. Describe what could happen, where and with wha
 
 ## Choose a treatment
 
-Assess likelihood and impact before accounting for safeguards. To reduce the risk, link the relevant [control](controls.md), such as independent code review. Record the remaining exposure after the treatment and set a date to revisit the decision.
+Assess likelihood and impact before accounting for safeguards. To reduce the risk, link the relevant [control](controls.md), such as independent code review. Record the remaining exposure after the treatment. If you accept the risk instead, give the reason and the date to review that decision; the other treatments have no such date.
 
 ## Revisit the decision
 

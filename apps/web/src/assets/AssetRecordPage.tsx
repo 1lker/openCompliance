@@ -40,6 +40,7 @@ import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
+import { AssetOutcome } from "./AssetOutcome";
 import { ClassificationField, ScopeEntryField, useAssetWrite } from "./AssetFields";
 import { assetKindText, AssetStateText } from "./AssetsPage";
 import { useAssetCacheSync, useAssetDetail } from "./queries";
@@ -405,7 +406,7 @@ function AssetRecordPage({ access, assetId, search, onNavigateSearch, onAccessCh
       );
     }
     return withRegisterLocale(
-      <PageSkeleton kind="record" label={t("loadingAsset")} breadcrumbs={crumbs} />
+      <PageSkeleton kind="record" label={t("loadingAsset")} breadcrumbs={crumbs} hasOutcome hasTabs />
     );
   }
 
@@ -512,12 +513,19 @@ function AssetRecordPage({ access, assetId, search, onNavigateSearch, onAccessCh
       tabs={tabs}
       tabPanel={{ id: panelId(route.tab), labelledBy: tabId(route.tab) }}
       facts={facts}
+      plainFacts
+      leadFacts={[t("owner"), t("scopeEntry")]}
       notice={notice}
       isBusy={detail.isFetching}
       overlays={overlay}
     >
       {route.tab === "history"
-        ? <History asset={asset} history={detail.data?.history ?? []} />
+        ? (
+          <>
+            <AssetOutcome asset={asset} history={detail.data?.history ?? []} />
+            <History asset={asset} history={detail.data?.history ?? []} />
+          </>
+        )
         : <Details access={access} asset={asset} history={detail.data?.history ?? []} />}
     </Page>
   );

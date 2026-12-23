@@ -39,14 +39,15 @@ use super::{
     Config,
     essential_eight_constants::GUARDDUTY_LIST_MAX_RESULTS,
     source::{
-        AccountSummary, AgentBrowserDetails, AgentBrowserSummary, AgentCodeInterpreterDetails,
-        AgentCodeInterpreterSummary, AgentGatewayDetails, AgentGatewaySummary, AgentRuntimeDetails,
-        AgentRuntimeSummary, Analyzer, AnalyzerKind, AnalyzerStatus, AtRest, Authorization,
-        BackupJob, BackupPlan, BackupSelection, BackupVaultDetails, BlockPublicAccess, CallError,
-        ClassicLoadBalancer, CloudWatchCompositeAlarm, CloudWatchMetricAlarm, CodeBuildBatch,
-        ConfigRecorder, ConfigState, ConsolePasswords, CredentialReport, CredentialRow, DaxCluster,
-        DbInstance, DbResource, DmsReplicationInstance, Domain, DomainDetails, Ec2Instance,
-        ElbTarget, ElbV2LoadBalancer, ElbV2TargetGroup, EmrBlockPublicAccess, EmrClusterDetails,
+        AccountOrganization, AccountSummary, AgentBrowserDetails, AgentBrowserSummary,
+        AgentCodeInterpreterDetails, AgentCodeInterpreterSummary, AgentGatewayDetails,
+        AgentGatewaySummary, AgentRuntimeDetails, AgentRuntimeSummary, Analyzer, AnalyzerKind,
+        AnalyzerStatus, AtRest, Authorization, BackupJob, BackupPlan, BackupSelection,
+        BackupVaultDetails, BlockPublicAccess, CallError, ClassicLoadBalancer,
+        CloudWatchCompositeAlarm, CloudWatchMetricAlarm, CodeBuildBatch, ConfigRecorder,
+        ConfigState, ConsolePasswords, CredentialReport, CredentialRow, DaxCluster, DbInstance,
+        DbResource, DmsReplicationInstance, Domain, DomainDetails, Ec2Instance, ElbTarget,
+        ElbV2LoadBalancer, ElbV2TargetGroup, EmrBlockPublicAccess, EmrClusterDetails,
         EmrClusterSummary, EmrInstance, EmrInstanceCollection, FileSystem, FunctionUrl,
         GuardDutyCoverageResource, GuardDutyDetector, GuardDutyFinding, IdentityCenterAssignment,
         IdentityCenterCustomerManagedPolicyRef, IdentityCenterGroup, IdentityCenterGroupMembership,
@@ -54,12 +55,12 @@ use super::{
         IdentityCenterPermissionSet, IdentityCenterUser, InlinePolicy, InspectorAccountStatus,
         InspectorConfiguration, InspectorCoveredResource, InspectorFinding, LaunchConfiguration,
         LogEventsPage, LogGroup, LogMetricFilter, LogSubscriptionFilter, ManagedInstance,
-        ManagedPolicy, ManagementEvents, MskCluster, NetworkInterface, OrganizationStatus, Page,
-        PasswordPolicy, PolicyRead, PolicyResource, Principal, ProtectedResource,
-        PublicAccessBlock, RecorderLastStatus, RecoveryPoint, RedshiftCluster, RegionalService,
-        ReplicationGroup, RestoreJob, S3Bucket, S3BucketAclRead, S3BucketPolicyRead,
-        S3BucketPolicyStatusRead, S3BucketPublicAccessBlockRead, S3BucketVersioningRead,
-        S3ObjectLockRead, SageMakerNotebookDetails, SecurityAlternateContact, SecurityGroupRule,
+        ManagedPolicy, ManagementEvents, MskCluster, NetworkInterface, Page, PasswordPolicy,
+        PolicyRead, PolicyResource, Principal, ProtectedResource, PublicAccessBlock,
+        RecorderLastStatus, RecoveryPoint, RedshiftCluster, RegionalService, ReplicationGroup,
+        RestoreJob, S3Bucket, S3BucketAclRead, S3BucketPolicyRead, S3BucketPolicyStatusRead,
+        S3BucketPublicAccessBlockRead, S3BucketVersioningRead, S3ObjectLockRead,
+        SageMakerNotebookDetails, SecurityAlternateContact, SecurityGroupRule,
         SecurityHubControlStatus, SecurityHubRuntimeFinding, SecurityHubThreatFinding, Snapshots,
         Source, SsmAssociation, SsmComplianceItem, StandardStatus, Trail, TrailStatus,
         UserCredentials, Volume, Workgroup,
@@ -2576,7 +2577,7 @@ impl Source for Session {
         .await
     }
 
-    async fn organization_status(&self) -> Result<OrganizationStatus, CallError> {
+    async fn organization_status(&self) -> Result<AccountOrganization, CallError> {
         identity_center::organization_status(self).await
     }
 
@@ -2614,6 +2615,12 @@ impl Source for Session {
         identity_center::sso_instances(self, region, token).await
     }
 
+    async fn sso_instances_all_regions(
+        &self,
+        region: &str,
+    ) -> Result<Vec<IdentityCenterInstance>, CallError> {
+        identity_center::sso_instances_all_regions(self, region).await
+    }
     async fn sso_describe_instance(
         &self,
         region: &str,

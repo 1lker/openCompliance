@@ -18,6 +18,7 @@ import {
   isManagementReviewEventKind,
   isNonconformityEventKind,
   isProcessingEventKind,
+  newHireLink,
   recordCommentLink,
   recordCommentNoun,
   recordLinkFor,
@@ -66,6 +67,17 @@ const labels = new Map<string, () => string>([
   ...vendorReadEventLabels,
   ...recordCommentEventLabels,
   ["access_issued", () => translate("events.access_issued")],
+  ["finding_template_created", () => translate("events.finding_template_created")],
+  ["finding_template_updated", () => translate("events.finding_template_updated")],
+  ["finding_template_deleted", () => translate("events.finding_template_deleted")],
+  ["notification_email_updated", () => translate("events.notification_email_updated")],
+  ["notification_email_removed", () => translate("events.notification_email_removed")],
+  ["notification_destination_created", () => translate("events.notification_destination_created")],
+  ["notification_destination_updated", () => translate("events.notification_destination_updated")],
+  ["notification_destination_removed", () => translate("events.notification_destination_removed")],
+  ["notification_destination_secret_rotated", () => translate("events.notification_destination_secret_rotated")],
+  ["notification_settings_updated", () => translate("events.notification_settings_updated")],
+  ["notification_delivery_retried", () => translate("events.notification_delivery_retried")],
   ["access_revoked", () => translate("events.access_revoked")],
   ["service_request_refused", () => translate("events.service_request_refused")],
   ["service_grant_added", () => translate("events.service_grant_added")],
@@ -110,6 +122,7 @@ const labels = new Map<string, () => string>([
   ["api_token_result_pushed", () => translate("events.api_token_result_pushed")],
   ["api_token_change_recorded", () => translate("events.api_token_change_recorded")],
   ["test_setting_changed", () => translate("events.test_setting_changed")],
+  ["test_ticket_requested", () => translate("events.test_ticket_requested")],
   ["custom_rule_created", () => translate("events.custom_rule_created")],
   ["custom_rule_revised", () => translate("events.custom_rule_revised")],
   ["custom_rule_retired", () => translate("events.custom_rule_retired")],
@@ -141,6 +154,9 @@ const labels = new Map<string, () => string>([
   ["recovery_code_used", () => translate("events.recovery_code_used")],
   ["passkey_added", () => translate("events.passkey_added")],
   ["passkey_removed", () => translate("events.passkey_removed")],
+  ["new_hire_dismissed", () => translate("events.new_hire_dismissed")],
+  ["new_hire_step_confirmed", () => translate("events.new_hire_step_confirmed")],
+  ["new_hire_step_withdrawn", () => translate("events.new_hire_step_withdrawn")],
   ["people_source_changed", () => translate("events.people_source_changed")],
   ["people_source_decided", () => translate("events.people_source_decided")],
   ["email_settings_saved", () => translate("events.email_settings_saved")],
@@ -971,12 +987,19 @@ export function namedTargets(event: ActivityEvent): NamedTarget[] {
       link: recordLinkFor("custom_rule", event.customRuleId, event),
     });
   }
+  // A setting change names its test beside the setting and its values.
+  if (event.testTitle !== null && event.testSettingBefore === null) {
+    named.push({ label: translate("test"), value: event.testTitle, link: recordLinkFor("test", event.testRuleId, event) });
+  }
   if (event.iso27001SoaTitle !== null) named.push({ label: translate("iso27001SoA"), value: event.iso27001SoaTitle });
   if (event.riskSnapshotTitle !== null) named.push({ label: translate("riskSnapshot"), value: event.riskSnapshotTitle });
   if (event.riskTreatmentItemTitle !== null) {
     named.push({ label: translate("treatmentPlanItem"), value: event.riskTreatmentItemTitle });
   }
   if (event.ismsObjectiveTitle !== null) named.push({ label: translate("ismsObjective"), value: event.ismsObjectiveTitle });
+  if (event.newHireName !== null) {
+    named.push({ label: translate("newHire"), value: event.newHireName, link: newHireLink(event) });
+  }
   if (event.apiTokenName !== null) {
     named.push({
       label: translate("apiToken"),
@@ -1183,6 +1206,7 @@ export function idTargets(event: ActivityEvent): IdTarget[] {
     || event.riskSnapshotTitle !== null
     || event.riskTreatmentItemTitle !== null
     || event.ismsObjectiveTitle !== null
+    || event.newHireName !== null
     || event.responsibility !== null;
   return targets.flatMap(([label, field, isPrimaryRecord]): IdTarget[] => {
     const value = event[field];

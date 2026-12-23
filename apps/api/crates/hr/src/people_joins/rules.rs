@@ -697,6 +697,14 @@ fn person_is_exempt(person: &Person, exempt_tokens: &[String]) -> bool {
     false
 }
 
+/// Whether the background check test exempts `person`, or `None` when their HR sources disagree on
+/// a field the exemption reads, which leaves the test undecided too.
+pub fn exempt_from_screening(person: &Person, exempt_tokens: &[String]) -> Option<bool> {
+    person_exemption_field_conflict(person, exempt_tokens)
+        .is_none()
+        .then(|| person_is_exempt(person, exempt_tokens))
+}
+
 fn exemption_read_fields(exempt_tokens: &[String]) -> Vec<FieldConflictKind> {
     let mut reads_title = false;
     let mut reads_department = false;

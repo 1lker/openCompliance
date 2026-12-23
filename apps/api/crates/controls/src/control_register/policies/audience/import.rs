@@ -315,9 +315,10 @@ async fn insert(
 ) -> Result<(), AppError> {
     sqlx::query(
         "INSERT INTO policy_directory_people
-             (workspace_id, display_name, email, department, active, joined_on)
+             (workspace_id, display_name, email, department, active, joined_on, joined_on_known)
          VALUES ($1, $2, $3, $4, true,
-                 COALESCE($5::date, (statement_timestamp() AT TIME ZONE 'UTC')::date))",
+                 COALESCE($5::date, (statement_timestamp() AT TIME ZONE 'UTC')::date),
+                 $5::date IS NOT NULL)",
     )
     .bind(workspace)
     .bind(&draft.name)

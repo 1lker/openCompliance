@@ -22,6 +22,7 @@ use utoipa::ToSchema;
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
+    control_register::policies::pdf::require_printable,
     errors::{self, conflict, forbidden, invalid, not_found},
     evidence_documents,
     limits::{BODY_LIMIT_16K, BODY_LIMIT_64K, EMAIL_MAX, TEXT_MAX, TITLE_MAX},
@@ -1054,6 +1055,7 @@ fn json_rejection(rejection: JsonRejection) -> AppError {
         (status = 404, description = "Workspace unavailable in this scope", body = ApiError),
         (status = 409, description = "Another workspace already uses this custom domain", body = ApiError),
         (status = 413, description = "The settings update is larger than its limit", body = ApiError),
+        (status = 422, description = "The PDF record of accepted terms could not show some characters of the new terms", body = crate::control_register::policies::pdf::MissingCharacters),
         (status = 500, description = "Trust Center settings could not be stored", body = ApiError)
     )
 )]
@@ -1158,7 +1160,7 @@ pub async fn update_settings(
     };
     let auto_approve_domains = match input.auto_approve_domains {
         None => existing.auto_approve_domains,
-        Some(raw) => extras::domains(raw)?,
+        Some(raw) => extras::approved_domains(raw, &existing.auto_approve_domains)?,
     };
     let hidden_sections = match input.hidden_sections {
         None => existing.hidden_sections,
@@ -1191,6 +1193,10 @@ pub async fn update_settings(
             ErrorCode::InvalidRequest,
         )?),
     };
+    if let Some(body) = nda_text.as_ref().filter(|_| nda_text != existing.nda_text) {
+        // The record a visitor accepts the terms with prints them.
+        require_printable(body)?;
+    }
     let nda_version = if nda_text == existing.nda_text {
         existing.nda_version
     } else if let Some(body) = &nda_text {
