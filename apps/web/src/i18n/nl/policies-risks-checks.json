@@ -127,7 +127,8 @@
       "notAssessed": "Het risiconiveau is niet beoordeeld.",
       "noOversight": "Er zijn geen maatregelen voor menselijk toezicht vastgelegd.",
       "steps": "Beoordelingen van dit record",
-      "nextReviewShared": "In deze revisie staat de volgende beoordeling gepland voor {{date}}."
+      "nextReviewShared": "In deze revisie staat de volgende beoordeling gepland voor {{date}}.",
+      "reviewToday": "De beoordeling moet vandaag klaar zijn."
     }
   },
   "aiDraft": {

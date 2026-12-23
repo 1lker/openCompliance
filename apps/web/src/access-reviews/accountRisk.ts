@@ -9,8 +9,8 @@ const UNUSED_AFTER_DAYS = 90;
 const MS_PER_DAY = 86_400_000;
 
 /**
- * AWS reports only when a user last signed in to the console with a password. A user who works with access keys every
- * day has none, so an old or missing date there says nothing about use and is never a flag.
+ * AWS reports only when a user last signed in to the console with a password. A user may still work with access keys
+ * every day, so an old date is worth a look but is worded as what it is, and a missing one is never a flag.
  */
 const CONSOLE_SIGN_IN_ONLY = "aws";
 
@@ -40,13 +40,13 @@ export function lastActivityLabel(account: AccessReviewAccount): string {
 /** What the review's own data says about an account, as of the day its list was taken. */
 export function accountRisk(account: AccessReviewAccount, { asOf, source }: Pick<AccessReview, "asOf" | "source">): AccountRisk {
   const isConsoleOnly = account.provider === CONSOLE_SIGN_IN_ONLY;
-  const idleDays = account.lastActivity && !isConsoleOnly
+  const idleDays = account.lastActivity
     ? Math.floor((Date.parse(asOf) - Date.parse(account.lastActivity)) / MS_PER_DAY)
     : null;
   const isIdle = idleDays !== null && idleDays > UNUSED_AFTER_DAYS;
   const flags = [
     account.mfa === false && translate("noMfa"),
-    isIdle && translate("unusedDays", { count: idleDays, formattedCount: formatCount(idleDays) }),
+    isIdle && translate(isConsoleOnly ? "unusedConsoleDays" : "unusedDays", { count: idleDays, formattedCount: formatCount(idleDays) }),
   ].filter((flag): flag is string => Boolean(flag));
   const reach = roleReach(account, source);
   // Only a connected system is asked for these; a pasted list or the workspace's own members never had them.
@@ -83,11 +83,17 @@ export function systemGaps(accounts: readonly AccessReviewAccount[], review: Pic
 
 const GAP_NOTES: Readonly<Record<Unknown, string>> = { mfa: "gapMfa", activity: "gapActivity", role: "gapRole", reach: "gapReach" };
 
-/** The gaps of the systems a group's accounts come from, a sentence for each fact ("GitHub did not report ..."). */
-export function gapNote(accounts: readonly AccessReviewAccount[], gaps: SystemGaps): string | undefined {
+/**
+ * The gaps of the systems a group's accounts come from, a sentence for each fact ("GitHub did not report ...").
+ * No system reports how far a role reaches: a known name says it for some roles, and the systems of the others are named here.
+ */
+export function gapNote(accounts: readonly AccessReviewAccount[], gaps: SystemGaps, review: Pick<AccessReview, "asOf" | "source">): string | undefined {
+  const unknownReach = new Set(accounts
+    .filter((account) => accountRisk(account, review).missing.some(({ key }) => key === "reach"))
+    .map(({ provider }) => provider));
   const systems = [...new Set(accounts.flatMap(({ provider }) => provider ?? []))];
   const notes = (Object.keys(GAP_NOTES) as Unknown[]).flatMap((key) => {
-    const silent = systems.filter((system) => gaps.get(system)?.has(key));
+    const silent = systems.filter((system) => (key === "reach" ? unknownReach.has(system) : gaps.get(system)?.has(key)));
     return silent.length > 0 ? [translate(GAP_NOTES[key], { count: silent.length, systems: listText(silent.map(systemName)) })] : [];
   });
   return notes.join(" ") || undefined;
