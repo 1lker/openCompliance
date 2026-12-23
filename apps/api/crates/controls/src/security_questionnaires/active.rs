@@ -202,6 +202,8 @@ fn formulas_stay_inside(name: &str, xml: &str) -> Option<()> {
                 open.push(String::new());
                 is_outer = false;
             }
+            // Whose text would be part of the formula in one program and not in another.
+            Event::Start(_) | Event::Empty(_) if !open.is_empty() => return None,
             Event::End(element) if FORMULAS.contains(&element.local_name().as_ref()) => {
                 let formula = open.pop()?;
                 if is_outer && !formula.trim().is_empty() {

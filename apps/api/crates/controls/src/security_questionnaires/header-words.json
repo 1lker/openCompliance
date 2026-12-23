@@ -82,7 +82,7 @@
   },
   "theirs": {
     "de": ["prüfung", "vorherige", "vorheriger", "bisherige", "letzte", "prüfer", "auditor", "intern", "interne", "erwartete", "muster", "beispiel", "kunde", "kunden"],
-    "en": ["review", "previous", "prior", "last", "old", "auditor", "auditors", "assessor", "reviewer", "reviewers", "internal", "analyst", "evaluator", "expected", "ideal", "model", "sample", "example", "suggested", "customer", "client", "buyer"],
+    "en": ["review", "previous", "prior", "last", "old", "auditor", "auditors", "assessor", "reviewer", "reviewers", "internal", "analyst", "evaluator", "expected", "desired", "preferred", "target", "acceptable", "ideal", "model", "sample", "example", "suggested", "customer", "client", "buyer"],
     "es": ["revisión", "anterior", "previa", "última", "auditor", "revisor", "interno", "internos", "interna", "internas", "analista", "esperada", "ejemplo", "sugerida", "cliente"],
     "fr": ["revue", "précédente", "antérieure", "dernière", "auditeur", "évaluateur", "réviseur", "interne", "internes", "analyste", "attendue", "exemple", "suggérée", "client"],
     "id": ["sebelumnya", "terakhir", "auditor", "peninjau", "internal", "analis", "diharapkan", "contoh", "pelanggan"],

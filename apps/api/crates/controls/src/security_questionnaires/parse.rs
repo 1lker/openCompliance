@@ -493,6 +493,20 @@ fn layout(rows: &[(u32, Row)]) -> Layout {
                 .map(|cell| cell.trim().chars().count())
                 .sum()
         };
+        // A title such as "Security questions" stands right above the header.
+        let is_title = row.len() == 1
+            && rows[index + 1..]
+                .iter()
+                .find(|(_, row)| !row.is_empty())
+                .is_some_and(|(_, next)| {
+                    next.len() > 1
+                        && next
+                            .values()
+                            .any(|cell| words.question.contains(&fold(without_brackets(cell))))
+                });
+        if is_title {
+            continue;
+        }
         let Some(question) = row
             .iter()
             .filter(|(_, cell)| header_names(cell, &words.question, row.len() == 1))
@@ -559,7 +573,7 @@ fn columns_of(
     // Over a second header row, "Response" may stand for two columns, "Previous" and "Current".
     let second = below
         .first()
-        .filter(|(_, row)| !row.contains_key(&question));
+        .filter(|(_, row)| row.get(&question).is_none_or(|cell| is_short(cell)));
     let is_split = |column: u32| {
         second.is_some_and(|(_, second)| {
             second.contains_key(&column)
@@ -807,12 +821,16 @@ fn doubt(
         let is_plain = named == [answer] && is_one_of(&words.answer) && !is_theirs(&row[&answer]);
         return if is_plain { Doubt::Row } else { Doubt::Below };
     }
-    // A header with no word for an answer: "Requirement, Guidance".
+    // A header with no word for an answer: "Requirement, Guidance", or a row of several names such
+    // as "Requirement, Expected evidence, Comments". "Vendor name, Acme" is an answer.
+    let is_all_names =
+        row.len() > 2 && all_short && !row.values().any(|cell| cell.chars().any(char::is_numeric));
     let is_other = !is_same(answer)
         && row.get(&question).is_some_and(|cell| is_short(cell))
-        && [&words.section, &words.comment, &words.other, &words.theirs]
-            .iter()
-            .any(|names| is_one_of(names));
+        && (row.contains_key(&answer) && is_all_names && !is_kind(answer)
+            || [&words.section, &words.comment, &words.other, &words.theirs]
+                .iter()
+                .any(|names| is_one_of(names)));
     if is_other {
         Doubt::Below
     } else if is_same(answer) {
@@ -1146,6 +1164,17 @@ mod tests {
         assert_eq!(
             places("Question,Response,\n,Previous,Current\nA?,,\n"),
             [(0, 0, None)]
+        );
+        assert_eq!(
+            places(
+                "Question,Response,Comments\nA?,,\nRequirement,Evidence required,Comments\nLogs,,\n"
+            ),
+            [(2, 0, Some(1)), (0, 0, None), (0, 0, None)]
+        );
+        // A title above the header is no header.
+        assert_eq!(
+            places("Security questions\nNo.,Question,Answer\n1,A?,\n"),
+            [(3, 1, Some(2))]
         );
         assert_eq!(
             places("Question,Response due,Not applicable\nA?,,\n\u{feff},,\n"),
