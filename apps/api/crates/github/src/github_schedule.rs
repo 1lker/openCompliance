@@ -494,11 +494,16 @@ async fn run_settings_tests(
     // cannot be read is recorded as insufficient evidence and never stops the schedule. Their
     // write holds the current policy lock and the job's claim, as every other write of the run.
     let (settings, roster) = {
-        let mut database = state.pool.acquire().await?;
+        let mut database = state.pool.begin().await?;
+        // The last repository may have used up its lease, and an expired one waits an hour.
+        if !schedules::renew_lease(&mut database, job).await? {
+            return Ok(false);
+        }
         let settings =
             github_tests::run::RunSettings::resolve(&mut database, &job.workspace).await?;
         let roster =
             crate::hr_roster::latest_for_checks(&mut database, &job.workspace, Utc::now()).await?;
+        database.commit().await?;
         (settings, roster)
     };
     let results =
