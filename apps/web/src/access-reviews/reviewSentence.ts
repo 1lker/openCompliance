@@ -27,7 +27,7 @@ export function otherDecisionText({ accounts }: AccessReviewDetail): string {
   const again = accounts.filter((account) => account.decideAgain);
   const people = listText([...new Map(again.flatMap(({ decidedBy }) => (decidedBy ? [[decidedBy.id, personFact(decidedBy)] as const] : []))).values()]);
   // One of the accounts is enough when one person decided every account.
-  if (again.length === 0 || again.some((account) => account.isMember || account.decision !== "keep")) return translate("soleDecider");
+  if (again.length === 0 || again.some((account) => account.isMember || account.serviceAccount || account.decision === "revoke")) return translate("soleDecider");
   return again.length > NAMED_ACCOUNTS ? counted("decideAgainMany", again.length, { people })
     : translate("decideAgain", { people, accounts: listText(again.map((account) => account.displayName ?? account.account)) });
 }
