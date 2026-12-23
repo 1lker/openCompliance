@@ -272,7 +272,7 @@ function sharedTitles(rows: readonly QueueRow[]): ReadonlySet<string> {
 function homeRowEnd(item: QueueRow, asOf: string, showOwner: boolean): { status?: ReactNode; date?: ReactNode } {
   // A check's or a connection's date is its latest run or health event, so it reads as when it was checked.
   if (item.kind === "failed_check" || item.kind === "insufficient_evidence" || item.kind === "connector_attention") {
-    // The value is a calendar day, so the row counts days ("Today", "2 d ago") and keeps the date as the element's title.
+    // The row counts whole days ("Today", "2 d ago") and keeps the date as the element's title.
     return item.waitingSince ? { status: <UrgencyText><DaysAgo value={item.waitingSince} asOf={asOf} /></UrgencyText> } : {};
   }
   // A state that names a person (no owner) keeps the date its group sorts by, as My work shows it.

@@ -103,22 +103,32 @@ function withSectionAndPeek(rawSearch: string, section?: string, peekControlId?:
   return `?${next}`;
 }
 
-/** Concise blocker hint beside `Not met` on a requirement tree row. */
-function treeNotMetDetail(requirement: Requirement): string {
-  const controls = requirement.controls;
-  const countLabel = translate("controlCount", { count: controls.length, value: formatInlineCount(controls.length) });
+type NotMetReason = "evidenceNotDefined" | "checkFailing" | "missingDocs" | "noCurrentEvidence" | "policyNotInForce";
+
+/**
+ * What keeps a requirement with applicable controls from being met. The server holds it back for its controls' evidence
+ * and checks, or for a policy that is not in force: with every control in order, it waits for a policy.
+ */
+function notMetReason({ controls }: Requirement): NotMetReason | null {
   const applicable = controls.filter((control) => control.applicability !== "excluded");
-  if (applicable.length === 0) return countLabel;
-  if (applicable.some((control) => control.evidence?.evidenceNotDefined)) return translate("evidenceNotDefined");
+  if (applicable.length === 0) return null;
+  if (applicable.some((control) => control.evidence?.evidenceNotDefined)) return "evidenceNotDefined";
   if (applicable.some((control) => {
     const checks = control.evidence?.checks;
     return checks && (checks.failed > 0 || checks.insufficientEvidence > 0 || checks.notReported > 0);
-  })) return translate("checkFailing");
-  if (applicable.some((control) => (control.evidence?.documentsNotCollected ?? 0) > 0)) return translate("missingDocs");
+  })) return "checkFailing";
+  if (applicable.some((control) => (control.evidence?.documentsNotCollected ?? 0) > 0)) return "missingDocs";
   if (applicable.some((control) => control.evidence?.freshness.state === "never_provided" || control.evidence?.freshness.state === "stale")) {
-    return translate("noCurrentEvidence");
+    return "noCurrentEvidence";
   }
-  return countLabel;
+  return applicable.every((control) => control.evidence) ? "policyNotInForce" : null;
+}
+
+/** Concise blocker hint beside `Not met` on a requirement tree row. */
+function treeNotMetDetail(requirement: Requirement): string {
+  const reason = notMetReason(requirement);
+  const count = requirement.controls.length;
+  return reason ? translate(reason) : translate("controlCount", { count, value: formatInlineCount(count) });
 }
 
 /** True when a non-section requirement matches the active state, metadata facet, and search filters. */
@@ -852,7 +862,13 @@ export default function GapView({ access, pack, requirement, missing, period, se
         isOpen={Boolean(requirementBody) && !(canOpenControls && !narrow && peekedControlId)}
         title={selected ? `${selected.identifier} ${selected.title}` : t("selectedRequirement")}
         titleContent={selected && <Text as="span" type="inherit"><RequirementCode>{selected.identifier}</RequirementCode> · {selected.title}</Text>}
-        status={selected?.readiness && <ReadinessText state={selected.readiness} />}
+        status={selected?.readiness && (
+          <ReadinessText
+            state={selected.readiness}
+            // The panel's controls all read as in order then, so the state names the policy.
+            detail={selected.readiness === "not_met" && notMetReason(selected) === "policyNotInForce" ? t("policyNotInForce") : undefined}
+          />
+        )}
         focusKey={selectedId}
         onClose={() => open(null)}
       >

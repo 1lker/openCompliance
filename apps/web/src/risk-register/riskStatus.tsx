@@ -4,7 +4,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { TightStack } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { StatusMark } from "../ui/status/StatusMark";
-import { impactScores, likelihoodScores, riskLevels, riskScoresOf, treatmentStrategies, type Risk } from "./transport";
+import { impactScores, likelihoodScores, riskScoresOf, treatmentStrategies, type Risk } from "./transport";
 
 /**
  * Formats one likelihood × impact assessment for record facts, naming each side and its score so "Likely (4) ×
@@ -20,21 +20,6 @@ export function formatRatingPair(risk: Partial<Risk>, assessment: "inherent" | "
     : translate("risks.noLikelihood");
   const right = impact
     ? translate("risks.scored", { label: impactScores[impact], score: formatInlineCount(impact) })
-    : translate("risks.noImpact");
-  return translate("risks.ratingPair", { likelihood: left, impact: right });
-}
-
-/** A frozen snapshot's rating, which records the low, medium or high levels only. */
-export function formatLevelPair(
-  likelihood: Risk["likelihood"] | undefined,
-  impact: Risk["impact"] | undefined,
-): string | null {
-  if (!likelihood && !impact) return null;
-  const left = likelihood
-    ? translate("risks.levelLikelihood", { level: riskLevels[likelihood] })
-    : translate("risks.noLikelihood");
-  const right = impact
-    ? translate("risks.levelImpact", { level: riskLevels[impact] })
     : translate("risks.noImpact");
   return translate("risks.ratingPair", { likelihood: left, impact: right });
 }

@@ -40,7 +40,7 @@ fn query(extra: &str) -> String {
                 NULL::text AS check_id, NULL::text AS evidence_revision_digest,
                 c.title AS title, NULL::text AS detail,
                 (c.emergency_approval_due_at AT TIME ZONE 'UTC')::date AS due_on,
-                NULL::date AS waiting_since,
+                NULL::timestamptz AS waiting_since,
                 c.requester_member_id AS owner_member_id,
                 ({active}) AS owner_active,
                 FALSE AS can_move_due_date,
@@ -90,7 +90,7 @@ fn approvals_where(filter: &str) -> String {
                 c.title AS title, NULL::text AS detail,
                 (c.emergency_approval_due_at AT TIME ZONE 'UTC')::date AS due_on,
                 CASE WHEN c.emergency_approval_due_at IS NULL
-                     THEN (COALESCE(c.implemented_at, c.submitted_at, c.created_at) AT TIME ZONE 'UTC')::date END AS waiting_since,
+                     THEN COALESCE(c.implemented_at, c.submitted_at, c.created_at) END AS waiting_since,
                 NULL::text AS owner_member_id, NULL::boolean AS owner_active,
                 FALSE AS can_move_due_date,
                 CASE WHEN statement_timestamp() > c.emergency_approval_due_at THEN 'overdue'
