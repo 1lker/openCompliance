@@ -13,8 +13,8 @@ TARGET = Path("website/assets/images")
 FULL_WIDTHS = (1440, 2880)
 # name: (left, top, right, bottom) in CSS pixels of the 1440x900 screenshot
 CROPS = {
-    "controls": (268, 70, 1420, 720),
-    "frameworks": (268, 70, 1420, 787),
+    "controls": (258, 58, 1434, 721),
+    "frameworks": (258, 58, 1434, 790),
 }
 # Every crop is saved 940 CSS pixels wide (and at twice that), whatever width its box has.
 DETAIL_WIDTH = 940

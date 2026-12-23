@@ -160,7 +160,7 @@ export default {
       <h2 id="product-title">See what needs you next</h2>
       <p>For whoever runs the program: the next audit, failed tests and overdue work on one screen.</p>
     </div>
-    <div class="product-shot">${homeScreen("The Open Compliance home screen: the next audit, failed tests and audit requests, then what needs attention and each active framework's progress")}</div>
+    <div class="product-shot">${homeScreen("The Open Compliance home screen: what is late and needs attention, the stages of the next audit, test results and each active framework's progress")}</div>
   </div>
 </section>
 
