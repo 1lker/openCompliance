@@ -399,7 +399,9 @@ export function ChangeReviewIntervalDialog({
     formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
   }, [focusInvalidCount]);
 
-  const busy = intervalMutation.isPending;
+  // A refused save reads the record again: the form stays busy, so nothing typed meanwhile is lost.
+  const [saving, setSaving] = useState(false);
+  const busy = intervalMutation.isPending || saving;
 
   function validateDays(value: number | undefined, isRejected: boolean): string | undefined {
     if (
@@ -437,6 +439,7 @@ export function ChangeReviewIntervalDialog({
     const controller = new AbortController();
     submitController.current = controller;
 
+    setSaving(true);
     try {
       const requestId = requestTracker.current.id;
       const saved = await saveOverRead({
@@ -474,6 +477,8 @@ export function ChangeReviewIntervalDialog({
       setServerError(
         processingActivityErrorKey(failure, "processing.intervalFailed"),
       );
+    } finally {
+      setSaving(false);
     }
   }
 

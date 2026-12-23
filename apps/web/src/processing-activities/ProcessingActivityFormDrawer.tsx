@@ -404,7 +404,9 @@ function ProcessingActivityFormDrawer({
     [activity, t],
   );
 
-  const busy = createMutation.isPending || reviseMutation.isPending;
+  // A refused save reads the record again: the form stays busy, so nothing typed meanwhile is lost.
+  const [saving, setSaving] = useState(false);
+  const busy = createMutation.isPending || reviseMutation.isPending || saving;
   const dirty = isDraftDirty(draft, opened, intervalRejected, dateRejected);
 
   function clearError(field: FormField) {
@@ -524,6 +526,7 @@ function ProcessingActivityFormDrawer({
     const controller = new AbortController();
     submitController.current = controller;
 
+    setSaving(true);
     try {
       let saved: ProcessingActivity;
       if (activity) {
@@ -577,6 +580,8 @@ function ProcessingActivityFormDrawer({
       setServerError(
         processingActivityErrorKey(failure, "processing.saveFailed"),
       );
+    } finally {
+      setSaving(false);
     }
   }
 
