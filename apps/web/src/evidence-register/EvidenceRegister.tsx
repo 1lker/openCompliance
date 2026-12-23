@@ -369,7 +369,8 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
     setSkipped([]);
     setDialog(null);
   }
-  const requestId = useRef<{ key: string; id: string } | null>(null);
+  // The last call's request ID, and whether its answer got lost: an exact retry, also from a dialog opened again, reuses both.
+  const requestId = useRef<{ key: string; id: string; unconfirmed?: boolean } | null>(null);
   // The run's progress as its calls answer, for the failure message of the call that stops it.
   const runProgress = useRef<MatchingRun | null>(null);
   // Whether a call of the open dialog lost its answer, so its change may have been saved.
@@ -430,6 +431,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
       const send = (target: BulkTarget) => {
         const key = JSON.stringify([target, input]);
         if (requestId.current?.key !== key) requestId.current = { key, id: createRequestId() };
+        if (requestId.current.unconfirmed) unconfirmed.current = true;
         return "assigneeMemberId" in input
           ? reassignRequests(access, target, input.assigneeMemberId, input.reason, requestId.current.id, withRequestTimeout(signal))
           : changeDueDates(access, target, input.dueOn, input.reason, requestId.current.id, withRequestTimeout(signal));
@@ -481,6 +483,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
       // Stopped because the person left the screen or its query: the dialog is gone, so nothing is said.
       const stopped = signal.aborted;
       unconfirmed.current = isOutcomeStillUnknown(err, unconfirmed.current);
+      if (requestId.current) requestId.current.unconfirmed = unconfirmed.current;
       if (stopped) setRun(null);
       else setError(failureMessage(err, unconfirmed.current, input, reached));
       // What a run changed before it stopped is real, and a call whose answer never arrived may have changed more: the

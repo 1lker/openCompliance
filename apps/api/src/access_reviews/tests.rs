@@ -3,7 +3,7 @@ use std::{
     path::Path,
     sync::{
         Arc,
-        atomic::{AtomicUsize, Ordering::SeqCst},
+        atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst},
     },
     time::Duration,
 };
@@ -1786,20 +1786,28 @@ async fn failed_sources_never_create_partial_reviews_and_csv_cannot_bypass_self_
     assert_eq!(status, StatusCode::FAILED_DEPENDENCY, "{failure}");
     assert_eq!(failure["failedSources"], json!(["aws", "okta"]));
 
-    // A source that finds no free database connection is not named as unreadable. The pool counts
-    // the connections it lends, so the second start gets all of them up to the read of the source.
+    // A source is not named as unreadable when our own database fails while it is read: the
+    // connection is lost, or none is free. The pool counts the connections it lends, so the later
+    // starts get good ones up to the read of the source.
     let lent = Arc::new(AtomicUsize::new(0));
     let allowed = Arc::new(AtomicUsize::new(usize::MAX));
+    let full = Arc::new(AtomicBool::new(false));
     let pool = sqlx::postgres::PgPoolOptions::new()
         .max_connections(1)
         .acquire_timeout(Duration::from_secs(1))
         .before_acquire({
-            let (lent, allowed) = (lent.clone(), allowed.clone());
-            move |_, _| {
-                let full = lent.fetch_add(1, SeqCst) >= allowed.load(SeqCst);
+            let (lent, allowed, full) = (lent.clone(), allowed.clone(), full.clone());
+            move |connection, _| {
+                let fails = lent.fetch_add(1, SeqCst) == allowed.load(SeqCst);
+                let full = full.load(SeqCst);
                 Box::pin(async move {
-                    if full {
+                    if fails && full {
                         std::future::pending::<()>().await;
+                    } else if fails {
+                        sqlx::query("SELECT pg_terminate_backend(pg_backend_pid())")
+                            .execute(connection)
+                            .await
+                            .unwrap_err();
                     }
                     Ok(true)
                 })
@@ -1811,18 +1819,36 @@ async fn failed_sources_never_create_partial_reviews_and_csv_cannot_bypass_self_
         .await
         .unwrap();
     let busy = Fixture {
-        app: router(&pool),
+        app: router(&pool).layer(axum::Extension(crate::vercel::Config::fixture(
+            &fixture.workspace,
+            "team_a",
+            ORIGIN.parse().unwrap(),
+            "unused".into(),
+        ))),
         ..fixture.clone()
     };
-    let okta = json!({ "source": "connected", "providers": ["okta"] });
-    let (status, failure) = busy.start("sources", okta.clone()).await;
-    assert_eq!(status, StatusCode::FAILED_DEPENDENCY, "{failure}");
-    // The last two were lent to the read of Okta and to the transaction after it.
-    allowed.store(lent.swap(0, SeqCst) - 2, SeqCst);
-    let (status, failure) = busy.start("sources", okta).await;
-    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{failure}");
-    assert_eq!(failure, json!({ "error": "server_busy" }));
-    assert_eq!(lent.load(SeqCst), allowed.load(SeqCst) + 1);
+    let vercel = json!({ "source": "connected", "providers": ["vercel"] });
+    for (no_free_connection, expected, code) in [
+        (
+            false,
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "access_unavailable",
+        ),
+        (true, StatusCode::SERVICE_UNAVAILABLE, "server_busy"),
+    ] {
+        // An undisturbed start, which also leaves the pool one open connection to lend.
+        allowed.store(usize::MAX, SeqCst);
+        lent.store(0, SeqCst);
+        let (status, failure) = busy.start("sources", vercel.clone()).await;
+        assert_eq!(status, StatusCode::FAILED_DEPENDENCY, "{failure}");
+        // The last three were lent to the two reads of Vercel and to the transaction after them.
+        allowed.store(lent.swap(0, SeqCst) - 3, SeqCst);
+        full.store(no_free_connection, SeqCst);
+        let (status, failure) = busy.start("sources", vercel.clone()).await;
+        assert_eq!(status, expected, "{failure}");
+        assert_eq!(failure, json!({ "error": code }));
+        assert_eq!(lent.load(SeqCst), allowed.load(SeqCst) + 1);
+    }
 
     // The failed requests did not consume their ID or create an empty review.
     let (status, detail) = fixture

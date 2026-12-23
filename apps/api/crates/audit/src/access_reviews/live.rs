@@ -41,6 +41,45 @@ impl FromRequestParts<AppState> for Connections {
     }
 }
 
+/// The SQLSTATE classes that say the database failed and not the data it holds: connection
+/// exceptions, transaction rollbacks, insufficient resources and operator intervention (a statement
+/// timeout or a shutdown).
+const DATABASE_FAILURES: [&str; 4] = ["08", "40", "53", "57"];
+
+/// Whether an error is a failure of the database itself. Any other error comes from what is stored
+/// for one source, which must not keep the other sources from being reviewed.
+fn database_failed(error: &sqlx::Error) -> bool {
+    match error {
+        sqlx::Error::PoolTimedOut
+        | sqlx::Error::PoolClosed
+        | sqlx::Error::WorkerCrashed
+        | sqlx::Error::Io(_)
+        | sqlx::Error::Tls(_)
+        | sqlx::Error::Protocol(_) => true,
+        sqlx::Error::Database(database) => database
+            .code()
+            .and_then(|code| {
+                code.get(..2)
+                    .map(|class| DATABASE_FAILURES.contains(&class))
+            })
+            .unwrap_or(false),
+        _ => false,
+    }
+}
+
+/// What the log may say about a database error: its SQLSTATE, or that a stored value could not be
+/// used. Never its text, which can hold SQL or stored values.
+fn error_kind(error: &sqlx::Error) -> String {
+    match error {
+        sqlx::Error::Database(database) => database
+            .code()
+            .map_or_else(|| "database".to_owned(), |code| format!("SQLSTATE {code}")),
+        sqlx::Error::ColumnDecode { .. } | sqlx::Error::Decode(_) => "decoding".to_owned(),
+        sqlx::Error::RowNotFound => "row not found".to_owned(),
+        _ => "other".to_owned(),
+    }
+}
+
 impl Connections {
     /// The connections of a server whose connector configurations are in `extensions`.
     pub fn of(registry: accounts::Registry, extensions: &Extensions) -> Self {
@@ -231,8 +270,8 @@ impl Connections {
     }
 
     /// Reads every source at once: the snapshots, and the keys of the sources that could not be
-    /// read. With no free database connection the whole read ends in `503 server_busy`: that says
-    /// nothing about a source, so none is named for it.
+    /// read. When our own database fails ([`database_failed`]) the whole read ends in an error: that
+    /// says nothing about a source, so none is named for it.
     pub(super) async fn fetch(
         &self,
         state: &AppState,
@@ -244,8 +283,8 @@ impl Connections {
                 return Ok(None);
             };
             match tokio::time::timeout(SOURCE_WAIT, self.read(state, workspace, source)).await {
-                Ok(Err(error)) if !errors::no_free_connection(&error) => {
-                    tracing::error!(source = %key, "An access review source could not be read from the database");
+                Ok(Err(error)) if !database_failed(&error) => {
+                    tracing::error!(source = %key, kind = error_kind(&error), "An access review source could not be read from the database");
                     Ok(None)
                 }
                 Ok(read) => read,
