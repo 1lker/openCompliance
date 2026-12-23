@@ -991,7 +991,7 @@ async fn the_upgrade_keeps_every_operator_able_to_call_every_route_with_their_se
             .fetch_all(&pool)
             .await
             .unwrap();
-    assert_eq!(open_pages, [workspace.clone()]);
+    assert_eq!(open_pages, std::slice::from_ref(&workspace));
 
     let mut access_policy = AccessPolicy::new(ORIGIN, false, false).unwrap();
     access_policy.approval_example = true;
