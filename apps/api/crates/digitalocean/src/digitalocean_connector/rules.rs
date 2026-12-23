@@ -123,6 +123,17 @@ pub enum SourceError {
 }
 
 impl SourceError {
+    /// The error to report when two reads ended early: a read that failed wins over an answer that
+    /// only left a fact out.
+    pub(crate) fn real_failure_first(first: Option<Self>, second: Option<Self>) -> Option<Self> {
+        [first, second]
+            .into_iter()
+            .flatten()
+            .find(|error| *error != Self::NotStated)
+            .or(first)
+            .or(second)
+    }
+
     pub(crate) fn coverage_reason(self) -> CoverageReason {
         match self {
             Self::Authentication | Self::PermissionDenied => CoverageReason::MissingPermission,
@@ -1484,7 +1495,9 @@ impl Inputs {
                 reason: None,
             };
         }
-        let errors = self.primary_errors();
+        // An answer that only leaves a fact out is no fault of the connection.
+        let mut errors = self.primary_errors();
+        errors.retain(|error| *error != SourceError::NotStated);
         if errors.is_empty() {
             return HealthChange {
                 state: HealthState::Verified,

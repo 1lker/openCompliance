@@ -499,6 +499,38 @@ impl DigitaloceanClient {
         }
     }
 
+    /// Reads the findings of the latest scan, all of them or those of one severity. A finding in a
+    /// filtered answer that does not repeat its severity has the one asked for.
+    async fn cspm_findings(
+        &self,
+        severity: Option<&'static str>,
+        key_fn: impl Fn(&RawCspmFinding) -> String,
+        token: &AccessToken,
+        deadline: Instant,
+    ) -> (Vec<RawCspmFinding>, Option<SourceError>) {
+        let query: Vec<(&str, &str)> = severity
+            .map(|value| ("severity", value))
+            .into_iter()
+            .collect();
+        let (mut findings, error) = self
+            .paged_links_or_increment_segments::<CspmLatestFindingsPage>(
+                &["v2", "security", "scans", "latest"],
+                &query,
+                key_fn,
+                token,
+                deadline,
+            )
+            .await;
+        if let Some(severity) = severity {
+            for finding in &mut findings {
+                if finding.severity.trim().is_empty() {
+                    severity.clone_into(&mut finding.severity);
+                }
+            }
+        }
+        (findings, error)
+    }
+
     /// Page-based pagination for DigitalOcean endpoints that accept `page` and `per_page` but
     /// omit `links` and `meta` (such as `/v2/security/scans/latest` and
     /// `/v2/security/scans/{scan_id}/findings/{finding_uuid}/affected_resources`).
@@ -1709,26 +1741,36 @@ impl DigitaloceanClient {
                         )
                     };
                     let (crit, cerr) = self
-                        .paged_links_or_increment_segments::<CspmLatestFindingsPage>(
-                            &["v2", "security", "scans", "latest"],
-                            &[("severity", "CRITICAL")],
-                            finding_key,
-                            token,
-                            deadline,
-                        )
+                        .cspm_findings(Some("CRITICAL"), finding_key, token, deadline)
                         .await;
                     let (high, herr) = self
-                        .paged_links_or_increment_segments::<CspmLatestFindingsPage>(
-                            &["v2", "security", "scans", "latest"],
-                            &[("severity", "HIGH")],
-                            finding_key,
-                            token,
-                            deadline,
-                        )
+                        .cspm_findings(Some("HIGH"), finding_key, token, deadline)
                         .await;
-                    inputs.cspm_findings_error = cerr.or(herr);
+                    let mut findings = crit;
+                    findings.extend(high);
+                    let mut findings_error = SourceError::real_failure_first(cerr, herr);
+                    // The filtered answer may leave the list out when nothing matches, so the scan's
+                    // whole list decides: stated, it shows every critical or high finding there is.
+                    if findings_error == Some(SourceError::NotStated) {
+                        let (all, error) =
+                            self.cspm_findings(None, finding_key, token, deadline).await;
+                        findings_error = error;
+                        for finding in all {
+                            match finding.severity.trim().to_ascii_uppercase().as_str() {
+                                "CRITICAL" | "HIGH" => findings.push(finding),
+                                "" => {
+                                    findings_error = SourceError::real_failure_first(
+                                        findings_error,
+                                        Some(SourceError::NotStated),
+                                    );
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
+                    inputs.cspm_findings_error = findings_error;
                     let mut seen_findings: BTreeSet<String> = BTreeSet::new();
-                    for finding in crit.into_iter().chain(high) {
+                    for finding in findings {
                         let key = finding.rule_uuid.trim().to_owned();
                         if !key.is_empty() && !seen_findings.insert(key.clone()) {
                             continue;
@@ -1753,11 +1795,8 @@ impl DigitaloceanClient {
                         } else {
                             (Vec::new(), None)
                         };
-                        if let Some(rerr) = rerr
-                            && inputs.cspm_findings_error.is_none()
-                        {
-                            inputs.cspm_findings_error = Some(rerr);
-                        }
+                        inputs.cspm_findings_error =
+                            SourceError::real_failure_first(inputs.cspm_findings_error, rerr);
                         inputs.cspm_critical_high_findings.push(CspmFinding {
                             uuid: key.clone(),
                             rule_uuid: key,
