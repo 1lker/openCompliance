@@ -662,7 +662,8 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
                     "INSERT INTO review_evidence_receipts
                          (workspace_id, check_id, evidence_revision_digest, evidence)
                      SELECT $1, id, 'sha256:' || repeat('a', 64), '{}' FROM checks
-                     WHERE workspace_id = $1 AND id IN ('run-a', 'run-b')",
+                     WHERE workspace_id = $1 AND id IN ('run-a', 'run-b')
+                     ON CONFLICT DO NOTHING",
                     "INSERT INTO control_evidence_links
                          (workspace_id, control_id, control_revision, check_id,
                           evidence_revision_digest, check_title, result, checked_at,
@@ -682,15 +683,11 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
                 let controls = get(&app, "/api/controls", Some(&operator)).await.1;
                 let health = &controls["controls"][0]["health"];
                 assert_eq!(health["state"], "check_insufficient", "{health}");
-                for table in ["control_evidence_links", "review_evidence_receipts"] {
-                    sqlx::query(sqlx::AssertSqlSafe(format!(
-                        "DELETE FROM {table} WHERE workspace_id = $1"
-                    )))
+                sqlx::query("DELETE FROM control_evidence_links WHERE workspace_id = $1")
                     .bind(&workspace)
                     .execute(&pool)
                     .await
                     .unwrap();
-                }
                 sqlx::query(
                     "WITH added AS (
                          DELETE FROM live_connector_heads
