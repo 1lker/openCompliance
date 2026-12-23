@@ -1,4 +1,4 @@
-import { connectorText } from "../connectors/connectorText";
+import { targetCountsText } from "../connectors/targetResults";
 import { isCheckStatus } from "../api";
 import { type CheckResult } from "../ui/status/CheckResultBadge";
 import { BITBUCKET_RULES, type BitbucketRunSummary, type BitbucketTestResult } from "./transport";
@@ -57,12 +57,7 @@ function buildRows(latestRun: BitbucketRunSummary | null): TestRow[] {
 function targetSummary(checks: BitbucketTestResult[]): string | null {
   if (checks.length === 0) return null;
   if (checks.length === 1) return checks[0]!.targetName;
-  const failed = checks.filter((item) => item.outcome === "failed").length;
-  const insufficient = checks.filter((item) => item.outcome === "insufficient_evidence").length;
-  const parts = [connectorText("providers.common.targets", { v0: checks.length })];
-  if (failed > 0) parts.push(connectorText("providers.common.failed2", { v0: failed }));
-  if (insufficient > 0) parts.push(connectorText("providers.common.insufficient", { v0: insufficient }));
-  return parts.join(" · ");
+  return targetCountsText(checks.map((check) => toCheckResult(check.outcome)));
 }
 
 /** All nine Bitbucket Cloud tests with their outcomes from the most recent run, the worst target of each. */
@@ -70,6 +65,7 @@ export function bitbucketTestRows(latestRun: BitbucketRunSummary | null): Connec
   return buildRows(latestRun).map(({ ruleId, title, outcome, checks, checkedAt }) => ({
     ruleId, title, result: outcome, checkedAt,
     checkId: checks.length === 1 ? checks[0]!.checkId : null,
+    checks: checks.map((check) => ({ checkId: check.checkId, result: toCheckResult(check.outcome) })),
     summary: targetSummary(checks),
   }));
 }

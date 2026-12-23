@@ -4,11 +4,12 @@ import { sessionScopeKey } from "../shared/access";
 import { readCatalog } from "../test-catalog/transport";
 import { loadKandjiConnection } from "./transport";
 import { REVALIDATE_INTERVAL_MS } from "../shared/queryTiming";
+import { testCatalogKey } from "../test-catalog/queries";
 
 /** Query keys of the Kandji (Iru) connection, all scoped to the signed-in session. */
 export const kandjiConnectionKeys = {
   connection: (access: WorkspaceAccess) => ["kandji-connection", ...sessionScopeKey(access)] as const,
-  tests: (access: WorkspaceAccess) => ["kandji-tests", ...sessionScopeKey(access)] as const,
+  tests: testCatalogKey,
 };
 
 /** The Kandji (Iru) connection, read again while a run holds the lease so its result appears when it ends. */

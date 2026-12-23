@@ -5,6 +5,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { readCatalog, type TestCatalogEntry } from "../test-catalog/transport";
 import type { ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import { loadInventory, type Connector, type ConnectorHealth, type ConnectorProvider } from "./transport";
+import { testCatalogKey } from "../test-catalog/queries";
 
 /**
  * The example workspace holds no connector credentials, so its server answers every connector as connected to a
@@ -13,7 +14,7 @@ import { loadInventory, type Connector, type ConnectorHealth, type ConnectorProv
  */
 export const exampleConnectorKeys = {
   inventory: (access: WorkspaceAccess) => ["example-connector-inventory", ...sessionScopeKey(access)] as const,
-  tests: (access: WorkspaceAccess) => ["example-connector-tests", ...sessionScopeKey(access)] as const,
+  tests: testCatalogKey,
 };
 
 export function exampleInventoryQuery(access: WorkspaceAccess, enabled: boolean) {

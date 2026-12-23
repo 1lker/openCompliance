@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { enteredSettingsText, reasonText, testHref } from "../test-catalog/display";
+import { translate } from "../i18n/securityOperations";
 import { gapSteps } from "../test-catalog/gapSteps";
 import { formatCount, formatDate } from "../ui/format";
 import { DecisionGroup } from "../ui/layout/DecisionRows";
@@ -12,7 +13,8 @@ import { SegmentedBar, type BarSegment } from "../ui/SegmentedBar";
 import { CHECK_RESULT_FORMS, type CheckResult } from "../ui/status/CheckResultBadge";
 import { COVERAGE_FORMS, coverageBesideResult } from "../ui/status/CoverageText";
 import type { ConnectorTestRow } from "./connectorTestRow";
-import { connectorText } from "./connectorText";
+import { asSentence, connectorText } from "./connectorText";
+import { CountedRows, useCountedRow } from "./countedRows";
 import { findingText, useRowFindings } from "./rowFindings";
 
 /** How many tests of a group show before the rest is one press away. What failed always shows in full. */
@@ -54,14 +56,26 @@ export type ConnectorPageResults = {
   };
   /** What a run that did read left out. */
   gap?: string | null;
+  /** The page's rows come from the test catalogue, which already says what counts. */
+  isCounted?: boolean;
 };
-
-/** Two sentences on one line need the first to end. */
-const asSentence = (text: string) => (/[.!?\u3002]$/.test(text) ? text : connectorText("connectors.say.sentence", { text }));
 
 /** Tests without a result have never run, unless the result of one no longer counts. */
 const notRunLabel = (rows: readonly ConnectorTestRow[]) => (rows.some((row) => row.isLapsed)
   ? connectorText("connectors.say.noCurrentResult") : CHECK_RESULT_FORMS.not_run.label);
+
+const resultOf = (row: ConnectorTestRow): CheckResult => row.result ?? "not_run";
+const byUrgency = (a: ConnectorTestRow, b: ConnectorTestRow) => GROUPS.indexOf(resultOf(a)) - GROUPS.indexOf(resultOf(b));
+
+/** Each test's most urgent row: a page that lists a test once for each domain still counts it once. */
+function testsOf(rows: readonly ConnectorTestRow[]): Map<string, ConnectorTestRow> {
+  const tests = new Map<string, ConnectorTestRow>();
+  for (const row of rows) {
+    const known = tests.get(row.ruleId);
+    if (!known || byUrgency(row, known) < 0) tests.set(row.ruleId, row);
+  }
+  return tests;
+}
 
 const isReady = (row: ConnectorTestRow) => (row.status ?? "ready") === "ready" && row.result !== null;
 
@@ -75,12 +89,12 @@ function counts(rows: readonly ConnectorTestRow[]) {
 }
 
 /** What the last read found, or why there is nothing newer, then when the next one comes. */
-function sentence(reads: ConnectorReads, rows: readonly ConnectorTestRow[]): { lead: string; rest?: string } {
+function sentence(reads: ConnectorReads, rows: readonly ConnectorTestRow[], listed: readonly ConnectorTestRow[]): { lead: string; rest?: string } {
   const say = (key: string, values: Record<string, unknown> = {}) => connectorText(`connectors.say.${key}`, values);
   const { failed, insufficient, passed, notRun, applicable } = counts(rows);
   const total = formatCount(applicable);
   const ofTotal = (count: number) => ({ count, value: formatCount(count), total });
-  const newest = rows.map((row) => row.checkedAt).filter((date) => date !== null).sort().at(-1);
+  const newest = listed.map((row) => row.checkedAt).filter((date) => date !== null).sort().at(-1);
   const next = reads.running ? say("running")
     : reads.disconnected ? null
       : reads.nextRunAt === undefined ? null
@@ -119,14 +133,15 @@ function sentence(reads: ConnectorReads, rows: readonly ConnectorTestRow[]): { l
   const isPartlyRead = rows.some((row) => row.result === "not_run" && row.checkedAt !== null);
   if (!results && without && isPartlyRead) return { lead: without, rest: join(next) };
   if (!results) {
-    const lead = rows.length === 0 ? "noTests" : applicable === 0 ? "noneApplies" : applicable < rows.length ? "noApplicableResults" : "noResults";
+    const lead = rows.length === 0 ? (listed.length > 0 ? "noneNeeded" : "noTests") : applicable === 0 ? "noneApplies" : applicable < rows.length ? "noApplicableResults" : "noResults";
     return { lead: say(lead), rest: join(next) };
   }
   return reads.gap ? { lead: asSentence(reads.gap), rest: join(results, waiting, next) } : { lead: results, rest: join(waiting, next) };
 }
 
 /** The first thing on a connector's page: what its tests say, the bar that shows it, and when it reads again. */
-export function ConnectorOutcome({ reads, rows }: { reads: ConnectorReads; rows: readonly ConnectorTestRow[] }) {
+export function ConnectorOutcome({ reads, rows: listed }: { reads: ConnectorReads; rows: readonly ConnectorTestRow[] }) {
+  const rows = [...testsOf(listed.filter((row) => !row.isUncounted)).values()];
   const { failed, insufficient, passed, notRun, applicable } = counts(rows);
   const segment = (result: CheckResult, count: number, variant: BarSegment["variant"]) => ({ label: CHECK_RESULT_FORMS[result].label, count, variant });
   const segments = [
@@ -138,7 +153,7 @@ export function ConnectorOutcome({ reads, rows }: { reads: ConnectorReads; rows:
   // Tests that never ran are no share of anything: the bar waits for the first result.
   const hasBar = rows.every(isReady) && applicable > notRun;
   return (
-    <OutcomePanel isSlim {...sentence(reads, rows)}>
+    <OutcomePanel isSlim {...sentence(reads, rows, listed)}>
       {hasBar && <SegmentedBar isLead tone="solid" total={applicable} segments={segments} />}
     </OutcomePanel>
   );
@@ -187,7 +202,8 @@ function useTestRow({ rows, reasonOf, settingsNamed, withTime }: TestRowsProps) 
     return (
       <ProofRow
         key={item.id ?? item.ruleId}
-        tone={TONES[item.result ?? "not_run"]}
+        // A result that counts nowhere is said in words and asks for nothing.
+        tone={item.isUncounted ? "idle" : TONES[item.result ?? "not_run"]}
         title={item.title}
         href={item.openRecords ? undefined : testHref(item.ruleId)}
         onOpen={item.openRecords}
@@ -200,7 +216,7 @@ function useTestRow({ rows, reasonOf, settingsNamed, withTime }: TestRowsProps) 
         )}
         state={item.status === "unavailable" ? t("providers.common.notAvailable")
           : isResultNamed && item.result ? [item.result === "not_run" ? notRunLabel([item]) : CHECK_RESULT_FORMS[item.result].label, partial].filter(Boolean).join(" · ") : partial}
-        date={isReady(item) ? item.checkedAt : null}
+        date={item.checkedAt}
         withTime={withTime}
         dateLink={item.checkId ? { href: evidenceHref(item.checkId), label: item.checkLabel ?? t("providers.common.openCheck") } : undefined}
       />
@@ -215,48 +231,73 @@ function useTestRow({ rows, reasonOf, settingsNamed, withTime }: TestRowsProps) 
  */
 export function ConnectorTestGroups({ action, ...props }: TestRowsProps & { action?: ReactNode }) {
   const { t } = useTranslation("evidence-connectors");
+  const { t: steps } = useTranslation("security-operations");
   const { rows } = props;
   const { row, gap } = useTestRow(props);
   if (rows.length === 0) return null;
   if (!rows.every(isReady)) {
-    return <DecisionGroup title={t("providers.common.tests")} count={rows.length} action={action}>{rows.map((item) => row(item, false))}</DecisionGroup>;
+    const known = [...rows].sort((a, b) => Number(isReady(b)) - Number(isReady(a)) || byUrgency(a, b));
+    return (
+      <DecisionGroup title={t("providers.common.tests")} count={testsOf(rows).size} action={action}>
+        {known.map((item) => row(item, false, isReady(item)))}
+      </DecisionGroup>
+    );
   }
-  const groups = GROUPS.map((result) => ({ result, items: rows.filter((item) => item.result === result) })).filter(({ items }) => items.length > 0);
-  return groups.map(({ result, items }, index) => {
+  const followed = rows.filter((item) => !item.isUncounted);
+  const uncounted = rows.filter((item) => item.isUncounted).sort(byUrgency);
+  const urgentUncounted = uncounted.filter((item) => item.result === "failed" || item.result === "insufficient_evidence").length;
+  const tests = testsOf(followed);
+  // A test stands in one group, by its most urgent row; a row of it with another result says so itself.
+  const groups = GROUPS
+    .map((result) => ({ result, items: followed.filter((item) => resultOf(tests.get(item.ruleId)!) === result).sort(byUrgency) }))
+    .filter(({ items }) => items.length > 0);
+  const counted = groups.map(({ result, items }, index) => {
     const reason = gap(items[0]!);
     const isGapShared = reason !== "" && items.length > 1 && items.every((item) => gap(item) === reason);
     return (
-      <DecisionGroup key={result} title={result === "not_run" ? notRunLabel(rows) : CHECK_RESULT_FORMS[result].label} count={items.length} preview={PREVIEWS[result]}
+      <DecisionGroup key={result} title={result === "not_run" ? notRunLabel(followed) : CHECK_RESULT_FORMS[result].label} count={testsOf(items).size} preview={PREVIEWS[result]}
         note={isGapShared ? reason : undefined} action={index === 0 ? action : undefined}>
-        {items.map((item) => row(item, isGapShared))}
+        {items.map((item) => row(item, isGapShared, item.result !== result))}
       </DecisionGroup>
     );
   });
+  return (
+    <>
+      {counted}
+      {uncounted.length > 0 && (
+        <DecisionGroup title={steps("tests.notNeeded")} count={testsOf(uncounted).size} preview={Math.max(PREVIEWS.passed!, urgentUncounted)} action={groups.length === 0 ? action : undefined}>
+          {uncounted.map((item) => row(item, false, true))}
+        </DecisionGroup>
+      )}
+    </>
+  );
 }
 
 /** The tests of one target of several (a project, a repository), the ones that need someone first, each with its result. */
 export function ConnectorTestList({ label, ...props }: TestRowsProps & { label: string }) {
+  const judge = useCountedRow();
   const { row } = useTestRow(props);
-  const order = (item: ConnectorTestRow) => GROUPS.indexOf(item.result ?? "not_run");
-  return <ProofList label={label}>{[...props.rows].sort((a, b) => order(a) - order(b)).map((item) => row(item, false, true))}</ProofList>;
+  return <ProofList label={label}>{props.rows.map(judge).sort(byUrgency).map((item) =>
+    row(item.isUncounted ? { ...item, facts: [...(item.facts ?? []), translate("tests.notCounted")] } : item, false, true))}</ProofList>;
 }
 
 /** A connection page's body: what its tests say, the tests by result, then what else the page shows. */
-export function ConnectorResults({ name, rows, reasonOf, settingsNamed, withTime, connection, gap, children }: ConnectorPageResults & {
+export function ConnectorResults({ name, rows, reasonOf, settingsNamed, withTime, connection, gap, isCounted, children }: ConnectorPageResults & {
   name: string;
   children?: ReactNode;
 }) {
   const { disconnected, running, nextRunAt, latestRun } = connection;
-  return (
+  const body = (shown: readonly ConnectorTestRow[]) => (
     <>
       <ConnectorOutcome
-        rows={rows}
+        rows={shown}
         reads={{ name, disconnected, running, gap, lastRunFailed: Boolean(latestRun?.failure), isAnyAttempt: latestRun?.isAnyAttempt, nextRunAt }}
       />
       <OutcomeBody>
-        <ConnectorTestGroups rows={rows} reasonOf={reasonOf} settingsNamed={settingsNamed} withTime={withTime} />
+        <ConnectorTestGroups rows={shown} reasonOf={reasonOf} settingsNamed={settingsNamed} withTime={withTime} />
         {children}
       </OutcomeBody>
     </>
   );
+  return isCounted ? body(rows) : <CountedRows rows={rows} disconnected={disconnected}>{body}</CountedRows>;
 }
