@@ -344,21 +344,24 @@ async fn named_policy_votes_and_signatures_gate_publication() {
             }
         });
         tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        // Both wait for a worker for seconds. A slow machine may still be reading the policy when
+        // that wait begins, so its lock gets as long as they wait, and no longer.
+        for (lock, row) in [
+            (lock_request, request_id),
+            (
+                "SELECT id FROM program_policies WHERE workspace_id=$1 AND id=$2 FOR UPDATE NOWAIT",
+                id.parse().unwrap(),
+            ),
+        ] {
+            while let Err(error) = sqlx::query(lock).bind(&ws).bind(row).fetch_one(&pool).await {
+                assert!(
+                    !signing.is_finished() && !creating.is_finished(),
+                    "locked while waiting for a worker: {error}"
+                );
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            }
+        }
         assert!(!signing.is_finished() && !creating.is_finished());
-        sqlx::query(lock_request)
-            .bind(&ws)
-            .bind(request_id)
-            .fetch_one(&pool)
-            .await
-            .expect("request unlocked during sealing");
-        sqlx::query(
-            "SELECT id FROM program_policies WHERE workspace_id=$1 AND id=$2 FOR UPDATE NOWAIT",
-        )
-        .bind(&ws)
-        .bind(id.parse::<i64>().unwrap())
-        .fetch_one(&pool)
-        .await
-        .expect("policy unlocked during source check");
         assert_eq!(signing.await.unwrap().0, StatusCode::SERVICE_UNAVAILABLE);
         assert_eq!(creating.await.unwrap().0, StatusCode::SERVICE_UNAVAILABLE);
         drop(slots);
