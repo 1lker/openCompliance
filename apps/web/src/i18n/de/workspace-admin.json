@@ -1865,6 +1865,7 @@
     "accessReviewLeft_other": "Noch {{value}} Konten",
     "accessReviewReady": "Bereit zum Abzeichnen",
     "accessReviewNoSigner": "Weiterer Programmmanager zum Abzeichnen nötig",
+    "vendorRelationshipToEnd": "Zusammenarbeit zu beenden",
     "accessReviewSoleDecider": "Jemand anderes muss über ein Konto entscheiden",
     "overdueAcknowledgements": "{{value}} überfällig",
     "auditRequestsUnassigned_one": "{{value}} Anfrage zuzuweisen",
@@ -2268,7 +2269,7 @@
         "asset_one": "{{value}} Asset",
         "asset_other": "{{value}} Assets"
       },
-      "otherWork": "Außerdem verantwortet: {{list}}. Diese werden hier nicht übergeben. Wählen Sie die neue verantwortliche Person im jeweiligen Datensatz aus."
+      "otherWork": "Außerdem verantwortet: {{list}}. Wählen Sie die neue verantwortliche Person im jeweiligen Datensatz aus."
     },
     "moreActions": "Weitere Aktionen für {{name}}",
     "self": "{{name}} (Sie)",

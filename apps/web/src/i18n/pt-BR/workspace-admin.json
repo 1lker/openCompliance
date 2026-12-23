@@ -1903,6 +1903,7 @@
     "accessReviewLeft_many": "{{value}} contas restantes",
     "accessReviewReady": "Pronta para assinar",
     "accessReviewNoSigner": "Falta outro gestor para assinar",
+    "vendorRelationshipToEnd": "Relacionamento a encerrar",
     "accessReviewSoleDecider": "Outra pessoa precisa decidir sobre uma conta",
     "overdueAcknowledgements": "{{value}} em atraso",
     "auditRequestsUnassigned_one": "{{value}} solicitação a atribuir",
@@ -2332,7 +2333,7 @@
         "asset_many": "{{value}} ativos",
         "asset_other": "{{value}} ativos"
       },
-      "otherWork": "Também sob sua responsabilidade: {{list}}. Esses itens não são transferidos aqui. Escolha um novo responsável em cada registro."
+      "otherWork": "Também sob sua responsabilidade: {{list}}. Escolha um novo responsável em cada registro."
     },
     "moreActions": "Mais ações para {{name}}",
     "self": "{{name}} (você)",

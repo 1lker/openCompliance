@@ -1865,6 +1865,7 @@
     "accessReviewLeft_other": "Nog {{value}} accounts",
     "accessReviewReady": "Klaar om af te tekenen",
     "accessReviewNoSigner": "Andere manager nodig om af te tekenen",
+    "vendorRelationshipToEnd": "Relatie te beëindigen",
     "accessReviewSoleDecider": "Iemand anders moet over een account beslissen",
     "overdueAcknowledgements": "{{value}} te laat",
     "auditRequestsUnassigned_one": "{{value}} verzoek toe te wijzen",
@@ -2268,7 +2269,7 @@
         "asset_one": "{{value}} bedrijfsmiddel",
         "asset_other": "{{value}} bedrijfsmiddelen"
       },
-      "otherWork": "Ook op naam van dit lid: {{list}}. Deze worden hier niet overgedragen. Kies in elk record een nieuwe eigenaar."
+      "otherWork": "Ook op naam van dit lid: {{list}}. Kies in elk record een nieuwe eigenaar."
     },
     "moreActions": "Meer acties voor {{name}}",
     "self": "{{name}} (jij)",

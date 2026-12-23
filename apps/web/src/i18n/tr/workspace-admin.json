@@ -1865,6 +1865,7 @@
     "accessReviewLeft_other": "{{value}} hesap kaldı",
     "accessReviewReady": "Onaya hazır",
     "accessReviewNoSigner": "Onay için başka bir yönetici gerekiyor",
+    "vendorRelationshipToEnd": "İlişki sonlandırılacak",
     "accessReviewSoleDecider": "Bir hesaba başka birinin karar vermesi gerekiyor",
     "overdueAcknowledgements": "{{value}} gecikmiş teyit",
     "auditRequestsUnassigned_one": "{{value}} istek atanmayı bekliyor",
@@ -2268,7 +2269,7 @@
         "asset_one": "{{value}} varlık",
         "asset_other": "{{value}} varlık"
       },
-      "otherWork": "Üzerinde kalan diğer kayıtlar: {{list}}. Bunlar burada devredilmez. Yeni sorumluyu her kaydın kendi sayfasında seçin."
+      "otherWork": "Şunlar da üzerinde: {{list}}. Yeni sorumluyu her kaydın kendi sayfasında seçin."
     },
     "moreActions": "{{name}} için diğer işlemler",
     "self": "{{name}} (Siz)",

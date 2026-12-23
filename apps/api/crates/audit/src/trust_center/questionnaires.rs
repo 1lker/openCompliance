@@ -18,7 +18,7 @@ pub struct SubmitQuestionnaire {
     name: String,
     email: String,
     file_name: String,
-    /// Base64 of a CSV or XLSX file or a PDF with form fields, up to 1 MiB before encoding.
+    /// Base64 of a CSV, XLSX or DOCX file or a PDF with form fields, up to 1 MiB before encoding.
     file: String,
 }
 

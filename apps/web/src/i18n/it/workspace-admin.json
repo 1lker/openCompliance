@@ -1903,6 +1903,7 @@
     "accessReviewLeft_many": "{{value}} account rimasti",
     "accessReviewReady": "Pronto per la convalida",
     "accessReviewNoSigner": "Serve un altro responsabile per la convalida",
+    "vendorRelationshipToEnd": "Rapporto da terminare",
     "accessReviewSoleDecider": "Un’altra persona deve decidere su un account",
     "overdueAcknowledgements": "{{value}} in ritardo",
     "auditRequestsUnassigned_one": "{{value}} richiesta da assegnare",
@@ -2332,7 +2333,7 @@
         "asset_many": "{{value}} asset",
         "asset_other": "{{value}} asset"
       },
-      "otherWork": "Sono inoltre a suo carico: {{list}}. Non vengono trasferiti qui. Scegliere un nuovo responsabile in ogni record."
+      "otherWork": "Sono inoltre a suo carico: {{list}}. Scegliere un nuovo responsabile in ogni record."
     },
     "moreActions": "Altre azioni per {{name}}",
     "self": "{{name}} (Lei)",

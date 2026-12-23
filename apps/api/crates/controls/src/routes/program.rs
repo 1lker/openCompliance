@@ -418,11 +418,23 @@ pub(super) fn routes() -> ApiRoutes {
         )
         .route(
             "/program/risks/{id}/treatment-items/{item_id}",
-            route_guard::put(
+            route_guard::get(
+                Members(ANY_INTERNAL_MEMBER),
+                control_register::program_risks::treatment_items::read,
+            )
+            .put(
                 Members(MANAGE_PROGRAM),
                 control_register::program_risks::treatment_items::update,
             )
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/program/risks/{id}/treatment-items/{item_id}/complete",
+            route_guard::post(
+                Members(ANY_INTERNAL_MEMBER),
+                control_register::program_risks::treatment_items::complete,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
             "/program/risks/{id}/treatment-items/{item_id}/cancel",
