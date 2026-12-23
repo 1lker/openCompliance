@@ -59,7 +59,9 @@ export function GapGuidance({ entry, showScope = false }: { entry: TestCatalogEn
   }
   const provider = providerDisplay[entry.provider].label;
   const permissions = actions.has(steps.missing_permission) ? entry.permissions : [];
-  const scope = entry.resourceScope.trim() || entry.current.checks.trim();
+  // Nothing was assessed in part where no run has read the target yet.
+  const isPartlyRead = entry.scopes.some((item) => item.result === "insufficient_evidence" && !isUnreadTarget(item));
+  const scope = isPartlyRead ? entry.resourceScope.trim() || entry.current.checks.trim() : "";
   return (
     <TightStack>
       {showScope && scope && <WrittenText>{t("tests.gapRead", { provider, scope })}</WrittenText>}
