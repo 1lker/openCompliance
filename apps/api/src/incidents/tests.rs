@@ -675,25 +675,32 @@ async fn breach_72h_deadline_late_delay_reason_and_close_refusal() {
     assert_eq!(st, StatusCode::BAD_REQUEST, "{err}");
     assert_eq!(err["error"], "aware_at_required");
 
-    let (st, err) = send_json(
-        &f.app,
-        Method::PUT,
-        &format!("{INCIDENTS}/{order_id}/breach"),
-        Some(&f.operator),
-        Some(json!({
-            "workspaceId": f.workspace,
-            "memberId": "priya",
-            "requestId": "br-before-aware",
-            "processingRole": "controller",
-            "awareAt": "2026-06-01T12:00:00Z",
-            "authorityNotificationDecision": "notify",
-            "authorityDecisionReasoning": "Notified",
-            "authorityNotifiedAt": "2026-06-01T11:59:59Z"
-        })),
-    )
-    .await;
-    assert_eq!(st, StatusCode::BAD_REQUEST, "{err}");
-    assert_eq!(err["error"], "invalid_timestamp_order");
+    // Nor may it be dated after now: nobody has been told yet.
+    for (request, notified) in [
+        ("br-before-aware", "2026-06-01T11:59:59Z"),
+        ("br-to-come", "2999-01-01T00:00:00Z"),
+    ] {
+        let (st, err) = send_json(
+            &f.app,
+            Method::PUT,
+            &format!("{INCIDENTS}/{order_id}/breach"),
+            Some(&f.operator),
+            Some(json!({
+                "workspaceId": f.workspace,
+                "memberId": "priya",
+                "requestId": request,
+                "processingRole": "controller",
+                "awareAt": "2026-06-01T12:00:00Z",
+                "authorityNotificationDecision": "notify",
+                "authorityDecisionReasoning": "Notified",
+                "authorityNotifiedAt": notified,
+                "delayReason": "Late"
+            })),
+        )
+        .await;
+        assert_eq!(st, StatusCode::BAD_REQUEST, "{err}");
+        assert_eq!(err["error"], "invalid_timestamp_order");
+    }
 }
 
 #[tokio::test]

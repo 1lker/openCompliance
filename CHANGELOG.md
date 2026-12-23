@@ -10,6 +10,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Two people editing the same policy draft no longer overwrite each other without notice: the second save is
   refused, says that the policy changed and keeps the typed text. An entry of the Statement of Applicability closes
   after it is saved, and the name and description of a program scope entry can be changed again.
+- Changing the server address of a connector asks for its token or key again: the saved one is kept only for the
+  address it was entered for.
+- A file attached to an answer in an open audit is no longer deleted when its retention period ends.
+- Offboarding no longer counts an account as removed when a later run finds it active again.
+- The answer to a data subject request and a breach notice can no longer be dated in the future.
 - Backups work again on a server where retention or an erasure has deleted an uploaded file: the backup script no
   longer expects the deleted file. It now also checks that training materials, redacted copies and signed files are
   in the backup.

@@ -1,10 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import type { Overview, WorkspaceAccess } from "../api";
+import type { WorkspaceAccess } from "../api";
 import { i18n } from "../i18n";
 import { workspaceHref } from "../routes/paths";
 import { sessionScopeKey } from "../shared/access";
 import { withRequestTimeout } from "../shared/timeouts";
-import { COUNTED_RESULTS, countResults, type CountedResult } from "../test-catalog/display";
+import { COUNTED_RESULTS, countResults, oldestCountedRun, type CountedResult } from "../test-catalog/display";
 import { readCatalog } from "../test-catalog/transport";
 import { RelativeTime } from "../ui/DateText";
 import { formatCount } from "../ui/format";
@@ -26,17 +26,18 @@ const TEST_SWATCHES: Record<CountedResult, HomeSwatch> = {
 /**
  * The tests, counted as the Tests page counts them (each test once, by the worst result of its latest runs, leaving out
  * the tests no active framework needs and those whose source is not connected), so both pages give the same numbers:
- * the failed ones as the figure, one bar of the results and a line for each other result, linked to its tests. Before
- * any test has a result, the step that runs them. Until the catalog is read, or when it cannot be, the card is left out.
+ * the failed ones as the figure, one bar of the results and a line for each other result, linked to its tests, and
+ * the age of the oldest counted result, so a source that stopped reporting does not read as fresh. Before any test has
+ * a result, the step that runs them. Until the catalog is read, or when it cannot be, the card is left out.
  */
-export default function HomeTests({ access, overview }: { access: WorkspaceAccess; overview: Overview | undefined }) {
+export default function HomeTests({ access }: { access: WorkspaceAccess }) {
   const catalog = useQuery({
     queryKey: ["home-test-counts", ...sessionScopeKey(access)],
     queryFn: ({ signal }) => readCatalog(access, withRequestTimeout(signal)),
-    select: (data) => countResults(data.entries),
+    select: (data) => ({ counts: countResults(data.entries), oldestRun: oldestCountedRun(data.entries) }),
   });
-  const counts = catalog.data;
-  if (!counts) return null;
+  if (!catalog.data) return null;
+  const { counts, oldestRun } = catalog.data;
   const results = COUNTED_RESULTS.map((result) => ({ key: result, count: counts[result], swatch: TEST_SWATCHES[result] }));
   const total = results.reduce((sum, part) => sum + part.count, 0);
   const hasRun = counts.failed + counts.insufficient_evidence + counts.passed > 0;
@@ -66,9 +67,7 @@ export default function HomeTests({ access, overview }: { access: WorkspaceAcces
               href: workspaceHref("tests", { status: part.key }),
             }))}
           />
-          {overview?.latestCheckedAt && (
-            <HomeNote>{t("home.checked")} <RelativeTime value={overview.latestCheckedAt} isCompact /></HomeNote>
-          )}
+          {oldestRun && <HomeNote>{t("home.oldestResult")} <RelativeTime value={oldestRun} isCompact /></HomeNote>}
         </>
       ) : <EmptyState variant="first-use" placement="region">{t("home.noTestHasRunYet")}</EmptyState>}
     </HomeCard>
