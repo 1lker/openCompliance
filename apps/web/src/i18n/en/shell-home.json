@@ -803,6 +803,7 @@
     "auditCompleted": "Audit completed"
   },
   "inbox": {
+    "accessEnded": "You no longer have access to this record",
     "selectNotification": "Select a notification to read it here.",
     "unavailable": "This notification is no longer available.",
     "resizePane": "Resize notification pane",

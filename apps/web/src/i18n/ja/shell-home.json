@@ -803,6 +803,7 @@
     "auditCompleted": "監査完了"
   },
   "inbox": {
+    "accessEnded": "このレコードへのアクセス権がなくなりました",
     "selectNotification": "通知を選択すると、ここに表示されます。",
     "unavailable": "この通知は利用できなくなりました。",
     "resizePane": "通知パネルのサイズを変更",

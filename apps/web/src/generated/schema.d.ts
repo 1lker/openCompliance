@@ -29709,6 +29709,8 @@ export interface components {
         };
         /** @description One event in the inbox. */
         InboxItem: {
+            /** @description The member may no longer open the record: the title is empty and the link is the inbox itself. */
+            accessEnded: boolean;
             category: string;
             /** Format: date-time */
             createdAt: string;

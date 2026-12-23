@@ -824,6 +824,7 @@
     "auditCompleted": "Audit terminé"
   },
   "inbox": {
+    "accessEnded": "Vous n’avez plus accès à cet enregistrement",
     "selectNotification": "Sélectionnez une notification pour la lire ici.",
     "unavailable": "Cette notification n’est plus disponible.",
     "resizePane": "Redimensionner le volet des notifications",

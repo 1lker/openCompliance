@@ -803,6 +803,7 @@
     "auditCompleted": "Prüfung abgeschlossen"
   },
   "inbox": {
+    "accessEnded": "Sie haben keinen Zugriff mehr auf diesen Eintrag",
     "selectNotification": "Wählen Sie eine Benachrichtigung, um sie hier zu lesen.",
     "unavailable": "Diese Benachrichtigung ist nicht mehr verfügbar.",
     "resizePane": "Größe des Benachrichtigungsbereichs ändern",

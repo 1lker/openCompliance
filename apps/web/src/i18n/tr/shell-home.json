@@ -803,6 +803,7 @@
     "auditCompleted": "Denetim tamamlandı"
   },
   "inbox": {
+    "accessEnded": "Bu kayda artık erişimin yok",
     "selectNotification": "Burada okumak için bir bildirim seçin.",
     "unavailable": "Bu bildirim artık mevcut değil.",
     "resizePane": "Bildirim bölmesinin boyutunu değiştir",

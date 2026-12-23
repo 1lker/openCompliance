@@ -150323,9 +150323,14 @@
           "event",
           "title",
           "linkPath",
-          "createdAt"
+          "createdAt",
+          "accessEnded"
         ],
         "properties": {
+          "accessEnded": {
+            "type": "boolean",
+            "description": "The member may no longer open the record: the title is empty and the link is the inbox itself."
+          },
           "category": {
             "type": "string"
           },

@@ -824,6 +824,7 @@
     "auditCompleted": "Audit completato"
   },
   "inbox": {
+    "accessEnded": "Non hai più accesso a questo record",
     "selectNotification": "Selezionare una notifica per leggerla qui.",
     "unavailable": "Questa notifica non è più disponibile.",
     "resizePane": "Ridimensiona il riquadro delle notifiche",

@@ -47,7 +47,8 @@ export function runCheckName(item: InboxItem): string {
   return headlineSubject("check_failed", item.title) ?? headlineSubject("check_undecided", item.title) ?? inboxTitle(item);
 }
 
-export function inboxTitle({ event, title, linkPath }: InboxItem): string {
+export function inboxTitle({ event, title, linkPath, accessEnded }: InboxItem): string {
+  if (accessEnded) return t("inbox.accessEnded");
   if (event === "assignment" && linkPath.startsWith("/audits/questionnaires?questionnaire=")) {
     return t("inbox.trustQuestionnaire");
   }

@@ -47,7 +47,7 @@ function groupRuns(items: InboxItem[]): InboxEntry[] {
   const entries: InboxEntry[] = [];
   const runs = new Map<string, InboxEntry>();
   for (const item of items) {
-    const run = item.event === RUN_EVENT ? `run:${item.createdAt.slice(0, 16)}:${isUndecided(item)}` : undefined;
+    const run = item.event === RUN_EVENT && !item.accessEnded ? `run:${item.createdAt.slice(0, 16)}:${isUndecided(item)}` : undefined;
     const known = run === undefined ? undefined : runs.get(run);
     if (known) {
       known.items.push(item);
@@ -289,7 +289,7 @@ export default function InboxView({ access, search: routeSearch, onNavigateSearc
           <DateText value={isRun ? selectedEntry.newest.createdAt : selected.createdAt} withTime />
         </InlineFacts>
       )}
-      action={(
+      action={selected.accessEnded ? undefined : (
         <Button
           variant="primary"
           label={isRun ? t(isUndecided(selectedEntry.newest) ? "inbox.viewChecks" : "inbox.viewFailedChecks") : t("inbox.openRecord")}

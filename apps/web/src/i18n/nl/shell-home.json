@@ -803,6 +803,7 @@
     "auditCompleted": "Audit afgerond"
   },
   "inbox": {
+    "accessEnded": "Je hebt geen toegang meer tot dit record",
     "selectNotification": "Kies een melding om die hier te lezen.",
     "unavailable": "Deze melding is niet meer beschikbaar.",
     "resizePane": "Grootte van het meldingenpaneel wijzigen",

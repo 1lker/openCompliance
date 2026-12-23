@@ -1,4 +1,4 @@
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
 use hmac::{Hmac, KeyInit, Mac};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -124,7 +124,15 @@ fn without_leaver(text: &str) -> &str {
 pub struct UpdateLine {
     pub(crate) text: String,
     pub(crate) link_path: String,
+    /// Its kind of event, to check again whether the member may open it. Not known for a line stored
+    /// before this was kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) category: Option<NotificationCategory>,
 }
+
+/// Hours a digest may name the member's due work after it was put together. One sent later, after
+/// retries, only counts it: the work may have gone to someone else since.
+const DUE_WORK_NAMED_HOURS: i64 = 1;
 
 fn is_zero(value: &i64) -> bool {
     *value == 0
@@ -143,6 +151,9 @@ pub enum Message {
         updates: Vec<UpdateLine>,
         #[serde(default, skip_serializing_if = "is_zero")]
         more_updates: i64,
+        /// When it was put together. Not known for a digest stored before this was kept.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        prepared_at: Option<DateTime<Utc>>,
     },
     /// An event from the notification outbox, sent as it happens: one message per event, or one
     /// for a batch of events raised together (a collection run's failed checks).
@@ -227,7 +238,29 @@ impl Message {
             more: work.more,
             updates,
             more_updates,
+            prepared_at: Some(Utc::now()),
         })
+    }
+
+    /// Counts the due work of a digest that is sent long after it was put together, without naming it.
+    pub(crate) fn count_old_due_work(&mut self, now: DateTime<Utc>) {
+        if let Self::WorkDigest {
+            lines,
+            more,
+            prepared_at,
+            ..
+        } = self
+            && prepared_at.is_none_or(|at| now - at > TimeDelta::hours(DUE_WORK_NAMED_HOURS))
+        {
+            *more += lines.len() as i64;
+            lines.clear();
+        }
+    }
+
+    /// Whether this is a digest with nothing in it.
+    pub(crate) fn is_empty_digest(&self) -> bool {
+        matches!(self, Self::WorkDigest { lines, more: 0, updates, more_updates: 0, .. }
+            if lines.is_empty() && updates.is_empty())
     }
 
     /// Leaves out the names of leavers, for a channel that people other than the recipient read.
@@ -340,6 +373,7 @@ impl Message {
                 more,
                 updates,
                 more_updates,
+                ..
             } => {
                 let count = lines.len() as i64 + more;
                 let update_count = updates.len() as i64 + more_updates;
@@ -385,6 +419,7 @@ impl Message {
                 more,
                 updates,
                 more_updates,
+                ..
             } => {
                 let count = lines.len() as i64 + more;
                 let update_count = updates.len() as i64 + more_updates;
@@ -473,6 +508,7 @@ impl Message {
                 more,
                 updates,
                 more_updates,
+                ..
             } => {
                 if !lines.is_empty() {
                     body.push_str("Work assigned to you that is due soon or overdue:\n\n");
@@ -487,9 +523,11 @@ impl Message {
                     if *more > 0 {
                         body.push_str(&format!("- and {more} more\n"));
                     }
+                } else if *more > 0 {
+                    body.push_str(&format!("{} assigned to you due soon or overdue.\n", plural(*more, "item")));
                 }
                 if !updates.is_empty() {
-                    if !lines.is_empty() {
+                    if !body.is_empty() {
                         body.push('\n');
                     }
                     body.push_str("Updates since your last digest:\n\n");
@@ -502,6 +540,8 @@ impl Message {
                     if *more_updates > 0 {
                         body.push_str(&format!("- and {more_updates} more\n"));
                     }
+                } else if *more_updates > 0 {
+                    body.push_str(&format!("{} since your last digest.\n", plural(*more_updates, "update")));
                 }
             }
             Self::CollectionIncomplete { runs, raised_at } => body.push_str(&format!(
@@ -600,6 +640,7 @@ impl Message {
                 more,
                 updates,
                 more_updates,
+                ..
             } => {
                 payload["items"] = lines
                     .iter()
