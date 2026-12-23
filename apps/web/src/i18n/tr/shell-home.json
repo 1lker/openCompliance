@@ -772,8 +772,8 @@
     "auditRequestReturned": "Denetim yanıtı geri gönderildi",
     "auditRequestMessage": "Denetim isteği mesajı",
     "auditCompleted": "Denetim tamamlandı",
-    "trustCenterProofExpiring": "Trust Center dayanağının süresi doluyor",
-    "trustCenterProofExpired": "Trust Center dayanağının süresi doldu",
+    "trustCenterProofExpiring": "Güven Merkezi dayanağının süresi doluyor",
+    "trustCenterProofExpired": "Güven Merkezi dayanağının süresi doldu",
     "commentReply": "Yoruma yanıt",
     "requestedTaskFinished": "İstenen görev tamamlandı"
   },
@@ -1965,8 +1965,8 @@
     "audit_request_returned": "Denetçi yanıtı geri gönderdi: {{title}}",
     "audit_request_message": "Denetim isteğinde yeni mesaj var: {{title}}",
     "audit_completed": "Denetçi denetimi tamamladı: {{title}}",
-    "trust_center_proof_expiring": "{{title}} için geçerlilik sonu {{date}}. O günden sonra Trust Center’ınız çerçevenin yalnızca adını gösterir, “Uyum beyan edildi” yazmaz.",
-    "trust_center_proof_expired": "{{title}} için geçerlilik sonu {{date}} idi. Trust Center’ınız artık çerçevenin yalnızca adını gösteriyor, “Uyum beyan edildi” yazmıyor.",
+    "trust_center_proof_expiring": "{{title}} için geçerlilik sonu {{date}}. O günden sonra Güven Merkezi’niz çerçevenin yalnızca adını gösterir, “Uyum beyan edildi” yazmaz.",
+    "trust_center_proof_expired": "{{title}} için geçerlilik sonu {{date}} idi. Güven Merkezi’niz artık çerçevenin yalnızca adını gösteriyor, “Uyum beyan edildi” yazmıyor.",
     "requested_task_finished": "İstediğiniz görev tamamlandı: {{title}}"
   },
   "mention": {
