@@ -27,7 +27,11 @@ function RequestDetails({ request }: { request: TrustCenterAccessRequest }) {
   return (
     <>
       <Text color="secondary">{t("requests.titles", { titles })}</Text>
-      {unstamped && <Text color="secondary">{t("requests.unstamped", { titles: unstamped })}</Text>}
+      {unstamped && (
+        <Text color="secondary">
+          {request.documents.length === 1 ? t("requests.unstampedOne") : t("requests.unstamped", { titles: unstamped })}
+        </Text>
+      )}
       {onlyWithdrawn(request) && <Text>{t("requests.withdrawn")}</Text>}
       {request.purpose && <WrittenText color="secondary">{request.purpose}</WrittenText>}
       {(request.status === "approved" || request.status === "expired" || request.status === "revoked") && (

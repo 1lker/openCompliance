@@ -29,6 +29,7 @@
   "requests": {
     "titles": "Angefordert: {{titles}}",
     "unstamped": "Downloads nennen die anfragende Person nicht, weil die PDF-Datei verschlüsselt ist: {{titles}}",
+    "unstampedOne": "Downloads nennen die anfragende Person nicht, weil die PDF-Datei verschlüsselt ist.",
     "automatic": "Bei Eingang automatisch genehmigt für <value/>",
     "exempt": "Vereinbarung für <value/> übersprungen",
     "accepted": "Vereinbarung akzeptiert",

@@ -107869,6 +107869,13 @@
             ],
             "description": "What visitors read about the frameworks a withdrawn Trust Center document proved: still compliant (`keep`),\n`in_progress`, or the name only (`unset`). Absent when it proved none."
           },
+          "trustCenterUnstamped": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "True when the member accepted that an encrypted PDF shared on request is downloaded as uploaded, without the\nline that names its requester. Absent otherwise."
+          },
           "typedName": {
             "type": [
               "string",

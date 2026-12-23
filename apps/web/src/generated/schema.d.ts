@@ -16916,6 +16916,11 @@ export interface components {
              *     `in_progress`, or the name only (`unset`). Absent when it proved none.
              */
             trustCenterUnprovenStatus?: string | null;
+            /**
+             * @description True when the member accepted that an encrypted PDF shared on request is downloaded as uploaded, without the
+             *     line that names its requester. Absent otherwise.
+             */
+            trustCenterUnstamped?: boolean | null;
             /** @description A self-declared name, never a verified workspace member. */
             typedName?: string | null;
             /** @description Name of the vendor an audit reviewer's vendor read is about. */

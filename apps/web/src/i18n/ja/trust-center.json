@@ -29,6 +29,7 @@
   "requests": {
     "titles": "申請した文書：{{titles}}",
     "unstamped": "PDF が暗号化されているため、ダウンロードに申請者名が入りません：{{titles}}",
+    "unstampedOne": "PDF が暗号化されているため、ダウンロードに申請者名が入りません。",
     "automatic": "<value/>の申請を自動承認",
     "exempt": "<value/>の同意を免除",
     "accepted": "契約に同意済み",

@@ -29,6 +29,7 @@
   "requests": {
     "titles": "Talep edilen belgeler: {{titles}}",
     "unstamped": "PDF şifreli olduğu için indirilen kopyalarda talep eden kişinin adı yer almaz: {{titles}}",
+    "unstampedOne": "PDF şifreli olduğu için indirilen kopyalarda talep eden kişinin adı yer almaz.",
     "automatic": "<value/> alan adı için otomatik olarak onaylandı",
     "exempt": "<value/> için sözleşme istenmedi",
     "accepted": "Sözleşme kabul edildi",
