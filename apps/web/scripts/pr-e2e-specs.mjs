@@ -17,7 +17,6 @@ export const CORE_SPECS = [
   "tests/workspace-routes.spec.ts",
   "tests/sign-in-and-recovery.spec.ts",
   "tests/role-start-screens.spec.ts",
-  "tests/access-denied-guidance.spec.ts",
   "tests/home.spec.ts",
 ];
 

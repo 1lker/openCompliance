@@ -38,7 +38,7 @@ import {
 import ReassignEvidenceRequestDialog from "../controls/ReassignEvidenceRequestDialog";
 import { submissionFailure } from "../controls/RequestSubmissionDrawer";
 import { ControlScopeError } from "../controls/transport";
-import { isOutcomeUnknown } from "../data/queryClient";
+import { isOutcomeStillUnknown, isOutcomeUnknown } from "../data/queryClient";
 import { EvidenceSections } from "../evidence-documents/EvidenceSections";
 import { hrefForViewSearch } from "../routes/paths";
 import { ApiError, apiErrorCode, isAuthError } from "../shared/apiError";
@@ -188,29 +188,34 @@ function retryable(failure: unknown) {
   return isOutcomeUnknown(failure) || (failure instanceof ApiError && failure.status >= 500);
 }
 
-function failureMessage(failure: unknown, input: BulkInput, run: MatchingRun | null) {
+/** The change a dialog asks for, whatever the order of its rows, the count or the step a run of it has reached. */
+function changeKey(input: BulkInput, requests: readonly RegisterRequest[], matching?: RegisterFilters) {
+  return JSON.stringify([input, matching ?? requests.map(requestKey).sort()]);
+}
+
+function failureMessage(failure: unknown, unconfirmed: boolean, input: BulkInput, run: MatchingRun | null) {
   const left = run && run.skipped.length > 0 ? evidenceText("evidence.andLeftAsTheyWere", { value: formatNumber(run.skipped.length) }) : "";
   const done = run && run.expected < run.total
     ? evidenceText("assigneeMemberId" in input ? "evidence.updatedAssignee" : "evidence.updatedDue", {
       count: run.updated.length, amount: formatNumber(run.updated.length), requests: requestCount(run.total), left,
     })
     : null;
-  if (isOutcomeUnknown(failure)) {
-    return done
-      ? evidenceText("evidence.theAnswerToTheLastStepDid", { done })
-      : evidenceText("evidence.theAnswerDidNotArriveSoThe");
-  }
   const code = apiErrorCode(failure);
-  if (code === "evidence_requests_changed") {
-    return done
-      ? evidenceText("evidence.beforeTheMatchingRequestsChangedTryAgain", { done })
-      : evidenceText("evidence.theMatchingRequestsChangedSinceTheList");
-  }
   // A refusal that sending the same call again cannot clear keeps how far the run got, and offers no Continue.
   const reason = retryable(failure) ? null
     : code === "invalid_due_date" ? evidenceText("evidence.chooseTodayOrALaterUTCDate")
       : failure instanceof ApiError && failure.status === 422 ? evidenceText("evidence.thatMemberMayNotBeAskedFor")
         : null;
+  if (unconfirmed && !reason) {
+    return done
+      ? evidenceText("evidence.theAnswerToTheLastStepDid", { done })
+      : evidenceText("evidence.theAnswerDidNotArriveSoThe");
+  }
+  if (code === "evidence_requests_changed") {
+    return done
+      ? evidenceText("evidence.beforeTheMatchingRequestsChangedTryAgain", { done })
+      : evidenceText("evidence.theMatchingRequestsChangedSinceTheList");
+  }
   if (!done) return reason ?? evidenceText("evidence.theChangeCouldNotBeSavedNothing");
   if (retryable(failure)) return evidenceText("evidence.beforeThisStoppedContinueToActOn", { done });
   return evidenceText("evidence.beforeThisStopped", { done, second: reason ?? evidenceText("evidence.tryMatching") });
@@ -372,6 +377,15 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
   const requestId = useRef<{ key: string; id: string } | null>(null);
   // The run's progress as its calls answer, for the failure message of the call that stops it.
   const runProgress = useRef<MatchingRun | null>(null);
+  // The calls that lost their answer, by request ID: the change of each may have been saved, until that call or its whole
+  // change succeeds, or that call is refused. They outlive the dialog, so the same change tried from a dialog opened
+  // again is still unconfirmed.
+  const lostCalls = useRef(new Map<string, { change: string; thisDialog: boolean }>());
+  const isUnconfirmed = (change: string) =>
+    [...lostCalls.current.values()].some((lost) => lost.thisDialog || lost.change === change);
+  const leaveLostCalls = () => {
+    for (const lost of lostCalls.current.values()) lost.thisDialog = false;
+  };
   const inflight = useRef<AbortController | null>(null);
   const rowSubmitInflight = useRef<AbortController | null>(null);
   const rowSubmissionKeys = useRef<SubmissionIds | undefined>(undefined);
@@ -424,16 +438,32 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
     mutationFn: async ({ input, requests, filters: matching, from, signal }: {
       input: BulkInput; requests: RegisterRequest[]; filters?: RegisterFilters; from: MatchingRun | null; signal: AbortSignal;
     }): Promise<BulkResult> => {
+      const change = changeKey(input, requests, matching);
+      const settleChange = () => {
+        for (const [id, lost] of lostCalls.current) if (lost.change === change) lostCalls.current.delete(id);
+      };
       // Each call has its own time limit and request ID; an exact retry of a call that failed reuses its ID.
-      const send = (target: BulkTarget) => {
+      const send = async (target: BulkTarget) => {
         const key = JSON.stringify([target, input]);
         if (requestId.current?.key !== key) requestId.current = { key, id: createRequestId() };
-        return "assigneeMemberId" in input
-          ? reassignRequests(access, target, input.assigneeMemberId, input.reason, requestId.current.id, withRequestTimeout(signal))
-          : changeDueDates(access, target, input.dueOn, input.reason, requestId.current.id, withRequestTimeout(signal));
+        const { id } = requestId.current;
+        try {
+          const outcome = await ("assigneeMemberId" in input
+            ? reassignRequests(access, target, input.assigneeMemberId, input.reason, id, withRequestTimeout(signal))
+            : changeDueDates(access, target, input.dueOn, input.reason, id, withRequestTimeout(signal)));
+          lostCalls.current.delete(id);
+          return outcome;
+        } catch (failure) {
+          if (isOutcomeUnknown(failure)) lostCalls.current.set(id, { change, thisDialog: true });
+          else if (!isAuthError(failure) && !isOutcomeStillUnknown(failure, true)) lostCalls.current.delete(id);
+          throw failure;
+        }
       };
       if (!matching || !from) {
-        return send({ requests: requests.map((row): RequestKey => ({ controlId: row.controlId, id: row.id })) });
+        const named = requests.map((row): RequestKey => ({ controlId: row.controlId, id: row.id }));
+        const outcome = await send({ requests: named });
+        settleChange();
+        return outcome;
       }
       let reached = from;
       while (reached.expected > 0) {
@@ -449,6 +479,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
         runProgress.current = reached;
         setRun(reached);
       }
+      settleChange();
       return reached;
     },
     onSuccess: (outcome, { input, requests }) => {
@@ -472,16 +503,17 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
         void queryClient.invalidateQueries({ queryKey: evidenceRequestKeys.detail(access, target.controlId, target.id) });
       }
     },
-    onError: (err, { input, requests, from, signal }) => {
+    onError: (err, { input, requests, filters: matching, from, signal }) => {
       if (isAuthError(err)) return;
       const reached = from ? runProgress.current : null;
       // Stopped because the person left the screen or its query: the dialog is gone, so nothing is said.
       const stopped = signal.aborted;
+      const unconfirmed = isUnconfirmed(changeKey(input, requests, matching));
       if (stopped) setRun(null);
-      else setError(failureMessage(err, input, reached));
+      else setError(failureMessage(err, unconfirmed, input, reached));
       // What a run changed before it stopped is real, and a call whose answer never arrived may have changed more: the
       // register and those requests are read again.
-      const unknown = stopped || isOutcomeUnknown(err);
+      const unknown = stopped || unconfirmed;
       for (const target of reached ? reached.updated : unknown ? requests : []) {
         void queryClient.invalidateQueries({ queryKey: evidenceRequestKeys.detail(access, target.controlId, target.id) });
       }
@@ -522,6 +554,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
 
   function openForRequests(kind: "reassign" | "due", requests: RegisterRequest[]) {
     if (requests.length === 0) return;
+    leaveLostCalls();
     setError("");
     setRun(null);
     setDialog({ kind, requests });
@@ -533,6 +566,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
       openForRequests(kind, chosen);
       return;
     }
+    leaveLostCalls();
     setError("");
     setRun(null);
     setDialog({ kind, requests: [], matching: { filters, count: awaitingMatching } });
