@@ -250,10 +250,14 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   names its address. See [AI drafting](docs/ai-drafting.md#read-new-evidence).
 - Vendors' public signals are now read on a schedule, every day by default. A new breach notice, an expired website
   certificate, lost email protection, or a `security.txt` or security page that disappeared shows under **What
-  changed** on the vendor, in its owner's My work and, collected into one message a day, in their inbox. The first read after the
-  update announces nothing. A vendor without a listed domain gets the one of its website. **Before you update:** the
-  server now contacts vendors' domains and the breach catalogue on its own; set
-  `OPEN_COMPLIANCE_VENDOR_SIGNAL_READS=off` to prevent that, or `weekly` to read less often.
+  changed** on the vendor, in its owner's My work and, collected into one message a day except for a new breach notice,
+  in their inbox. The first read after the update announces nothing. A vendor without a listed domain gets the one of
+  its website. **Before you update:** the server now contacts vendors' domains and the breach catalogue on its own;
+  set `OPEN_COMPLIANCE_VENDOR_SIGNAL_READS=off` to prevent that, or `weekly` to read less often.
+- A vendor's **What changed** names what the last read left out: a security page that could not be read, and a
+  `security.txt` that was not compared because its contact is not shown. A program manager who also owns vendors
+  gets the changes told at the same time as one message instead of two. A new breach notice is sent at once, also to
+  someone who already got a message that day.
 - When a decision in an access review can't be saved because the review changed in the meantime, its dialog stays open
   with the reason that was typed and says what happened. A decision for several accounts drops those that can no longer
   be decided, and the rest can be saved again. The list keys (J, K, X, Enter and Escape) now work on the accounts of a
