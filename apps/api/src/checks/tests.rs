@@ -827,7 +827,11 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
         .await
         .unwrap();
         sqlx::query(
-            "DELETE FROM live_connector_heads
+            "WITH left_behind AS (
+                 DELETE FROM connector_repositories_left
+                 WHERE workspace_id = $1 AND provider = 'google_workspace'
+             )
+             DELETE FROM live_connector_heads
              WHERE workspace_id = $1 AND rule_id = 'custom.locked-screens'",
         )
         .bind(&workspace)
