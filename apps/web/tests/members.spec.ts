@@ -12,7 +12,7 @@ const operator = { workspaceId: "members-fixture", memberId: "owner", role: "ope
 const owner: Row = {
   memberId: "owner", displayName: "Olivia Operator", contactEmail: "olivia@example.test", role: "operator",
   presets: ["administrator", "compliance_manager"],
-  deactivatedAt: null, identityLinked: false, codeExpiresAt: null, lastSignedInAt: "2026-12-02T09:15:00Z",
+  deactivatedAt: null, identityLinked: false, codeExpiresAt: null, invitationIssued: true, lastSignedInAt: "2026-12-02T09:15:00Z",
   exampleRoster: false, secondFactor: null,
 };
 const tester: Row = {
@@ -56,7 +56,7 @@ async function mockDirectory(
     const memberId = new URL(route.request().url()).pathname.split("/")[3] ?? "";
     const groups = owned[memberId] ?? [];
     const role = new URL(route.request().url()).searchParams.get("role");
-    return route.fulfill({ json: { access: operator, memberId, groups: groups.map((group) => ({
+    return route.fulfill({ json: { access: operator, memberId, otherWork: [], groups: groups.map((group) => ({
       ...group, memberMayOwn: role === null || (role === "participant" && group.kind === "evidence_request"),
     })) } });
   });

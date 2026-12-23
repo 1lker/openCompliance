@@ -2,7 +2,7 @@ import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
-import { formatCount, formatDate, formatDateTime, formatTime, hasTimeOfDay, isCalendarDate, parseInstant, utcTooltip } from "./format";
+import { formatCount, formatDate, formatDateTime, formatTime, hasTimeOfDay, isCalendarDate, parseInstant, utcTooltip, viewerDay } from "./format";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import "./ui.css";
 
@@ -145,9 +145,10 @@ export function RelativeTime({ value, now = Date.now(), isCompact = false, shows
 }
 
 /**
- * How long ago a calendar day was, for a row read by recency whose date has no time of day (a check's latest run on
- * Home): `Today`, `2 d ago`, then the date from seven days on. Days are counted against `asOf`, the server's day, so
- * the phrase never claims hours the value does not hold. The date is the element's title and what a screen reader hears.
+ * How many days ago something was, for a row read by recency (a check's latest run on Home): `Today`, `2 d ago`, then
+ * the date from seven days on. An instant counts in the viewer's days and a calendar day against the UTC day of
+ * `asOf`, the server's clock, so the phrase agrees with the date behind it. The date is the element's title and what a
+ * screen reader hears.
  */
 export function DaysAgo({ value, asOf }: { value: string; asOf: string }) {
   const { t } = useTranslation("shell-home");
@@ -155,7 +156,8 @@ export function DaysAgo({ value, asOf }: { value: string; asOf: string }) {
   const today = parseInstant(asOf);
   if (!day) return <>{t("setup.notAvailable")}</>;
   const date = formatDate(value);
-  const days = today ? Math.floor(today.getTime() / 86_400_000) - Math.floor(day.getTime() / 86_400_000) : null;
+  const dayNumber = (moment: string) => Math.floor(Date.parse(hasTimeOfDay(value) ? viewerDay(moment) : moment) / 86_400_000);
+  const days = today ? dayNumber(asOf) - dayNumber(value) : null;
   if (days === null || days < 0 || days >= 7) return <time dateTime={value} className="oc-date-part">{date}</time>;
   return (
     <time dateTime={value} title={date} className="oc-relative-time">

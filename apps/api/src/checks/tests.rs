@@ -11,7 +11,7 @@ use tower::ServiceExt;
 
 use open_compliance_connectors::{
     checks::note_configured_targets,
-    connector_contract::Provider,
+    connector_contract::{Provider, google, store},
     connector_inventory::store::set_connected,
     saved_settings::{Scope, switch},
 };
@@ -590,7 +590,7 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
             );
             if winner == "run-b" && host == "gitlab" {
                 // Until a run reads it again, a pass elsewhere does not speak for the repository.
-                for (statement, held) in [
+                for (statement, waits_for) in [
                     (
                         "WITH records AS (
                              UPDATE connector_check_records SET target_id = '43'
@@ -605,7 +605,7 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
                          WHERE workspace_id = $1 AND check_id = 'run-b'
                          ON CONFLICT (workspace_id, provider, rule_id, target_id, scope)
                          DO UPDATE SET check_id = excluded.check_id",
-                        true,
+                        Some("42"),
                     ),
                     (
                         "WITH read AS (
@@ -614,7 +614,26 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
                          )
                          UPDATE live_connector_heads SET checked_at = now()
                          WHERE workspace_id = $1 AND check_id = 'run-a'",
-                        false,
+                        None,
+                    ),
+                    // The same for a selected one that no run has read yet. The catalogue asks by
+                    // the rule's own connector, so the results are a GitLab test's from here.
+                    (
+                        "WITH records AS (
+                             UPDATE connector_check_records SET rule_id = 'gitlab-merged-mr-approved'
+                             WHERE workspace_id = $1 AND check_id IN ('run-a', 'run-b')
+                         ), heads AS (
+                             UPDATE live_connector_heads SET rule_id = 'gitlab-merged-mr-approved'
+                             WHERE workspace_id = $1 AND check_id IN ('run-a', 'run-b')
+                         ), control AS (
+                             UPDATE program_controls
+                             SET automated_rule = 'gitlab-merged-mr-approved@1'
+                             WHERE workspace_id = $1 AND title = 'Tested control'
+                         )
+                         INSERT INTO gitlab_projects (workspace_id, project_id,
+                             path_with_namespace, decision, decided_by_member_id, decided_at)
+                         VALUES ($1, 44, 'fixture/never-read', 'selected', 'operator', now())",
+                        Some("44"),
                     ),
                 ] {
                     sqlx::query(statement)
@@ -624,22 +643,67 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
                         .unwrap();
                     let controls = get(&app, "/api/controls", Some(&operator)).await.1;
                     let health = &controls["controls"][0]["health"];
-                    assert_eq!(health["passedChecks"] == 0, held, "{health}");
+                    assert_eq!(health["passedChecks"] == 0, waits_for.is_some(), "{health}");
                     let tests = get(&app, "/api/test-catalog", Some(&operator)).await.1;
                     let unread = tests["entries"]
                         .as_array()
                         .unwrap()
                         .iter()
                         .flat_map(|rule| rule["scopes"].as_array().unwrap())
-                        .any(|scope| {
-                            scope["targetId"] == "42" && scope["result"] == "insufficient_evidence"
-                        });
-                    assert_eq!(unread, held);
+                        .find(|scope| scope["result"] == "insufficient_evidence")
+                        .map(|scope| scope["targetId"].as_str().unwrap());
+                    assert_eq!(unread, waits_for);
+                    // A reviewer is not told the name of a repository without a shared result.
+                    let shared = get(&app, "/api/test-catalog", Some(&ungranted)).await.1;
+                    assert!(!shared.to_string().contains("never-read"), "{shared}");
                 }
+                // Attached to the control, the passed checks don't hide what its test lacks.
+                for statement in [
+                    "INSERT INTO review_evidence_receipts
+                         (workspace_id, check_id, evidence_revision_digest, evidence)
+                     SELECT $1, id, 'sha256:' || repeat('a', 64), '{}' FROM checks
+                     WHERE workspace_id = $1 AND id IN ('run-a', 'run-b')
+                     ON CONFLICT DO NOTHING",
+                    "INSERT INTO control_evidence_links
+                         (workspace_id, control_id, control_revision, check_id,
+                          evidence_revision_digest, check_title, result, checked_at,
+                          linked_by_member_id)
+                     SELECT $1, control.id, 1, checks.id, 'sha256:' || repeat('a', 64), checks.title,
+                            checks.status, checks.checked_at, 'operator'
+                     FROM checks JOIN program_controls control USING (workspace_id)
+                     WHERE workspace_id = $1 AND checks.id IN ('run-a', 'run-b')
+                       AND control.title = 'Tested control'",
+                ] {
+                    sqlx::query(statement)
+                        .bind(&workspace)
+                        .execute(&pool)
+                        .await
+                        .unwrap();
+                }
+                let controls = get(&app, "/api/controls", Some(&operator)).await.1;
+                let health = &controls["controls"][0]["health"];
+                assert_eq!(health["state"], "check_insufficient", "{health}");
+                sqlx::query("DELETE FROM control_evidence_links WHERE workspace_id = $1")
+                    .bind(&workspace)
+                    .execute(&pool)
+                    .await
+                    .unwrap();
                 sqlx::query(
                     "WITH added AS (
                          DELETE FROM live_connector_heads
                          WHERE workspace_id = $1 AND check_id = 'run-a'
+                     ), records AS (
+                         UPDATE connector_check_records
+                         SET rule_id = 'aws-s3-account-public-access-block'
+                         WHERE workspace_id = $1 AND check_id IN ('run-a', 'run-b')
+                     ), heads AS (
+                         UPDATE live_connector_heads
+                         SET rule_id = 'aws-s3-account-public-access-block'
+                         WHERE workspace_id = $1 AND check_id = 'run-b'
+                     ), control AS (
+                         UPDATE program_controls
+                         SET automated_rule = 'aws-s3-account-public-access-block@1'
+                         WHERE workspace_id = $1 AND title = 'Tested control'
                      )
                      UPDATE checks SET status = 'failed', checked_at = tied.checked_at
                      FROM checks tied
@@ -677,8 +741,14 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
         .unwrap();
         assert_eq!(kept, 3, "who decided it, and when, stays");
 
-        // The same for a subscription or project the connector no longer reads, which nobody decided.
-        for provider in [Provider::Azure, Provider::GoogleCloud] {
+        // The same for a subscription, project or email domain that is no longer read, which nobody
+        // decided.
+        for provider in [
+            Provider::Azure,
+            Provider::GoogleCloud,
+            Provider::EmailDomain,
+            Provider::AzureDevops,
+        ] {
             read_from(&pool, &workspace, provider.as_str(), "cloud-42").await;
             sqlx::query(
                 "INSERT INTO remediation_tasks
@@ -697,11 +767,37 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
             for (reads, left, insufficient) in
                 [("cloud-42", 0, 0), ("cloud-43", 1, 0), ("cloud-42", 1, 1)]
             {
-                assert!(
-                    note_configured_targets(&pool, &workspace, provider, &[reads.to_owned()])
-                        .await
-                        .unwrap()
-                );
+                let listed = match provider {
+                    Provider::EmailDomain if reads == "cloud-42" => {
+                        "INSERT INTO email_domains
+                             (workspace_id, name, sends_mail, selectors, added_by_member_id)
+                         VALUES ($1, 'cloud-42', false, '{}', 'operator')
+                         ON CONFLICT DO NOTHING"
+                    }
+                    Provider::EmailDomain => "DELETE FROM email_domains WHERE workspace_id = $1",
+                    Provider::AzureDevops if reads == "cloud-42" => {
+                        "INSERT INTO azure_devops_projects (workspace_id, project_id, name)
+                         VALUES ($1, 'cloud-42', 'Payments')
+                         ON CONFLICT DO NOTHING"
+                    }
+                    Provider::AzureDevops => {
+                        "DELETE FROM azure_devops_projects WHERE workspace_id = $1"
+                    }
+                    _ => {
+                        let reads = [reads.to_owned()];
+                        assert!(
+                            note_configured_targets(&pool, &workspace, provider, &reads)
+                                .await
+                                .unwrap()
+                        );
+                        "SELECT $1"
+                    }
+                };
+                sqlx::query(listed)
+                    .bind(&workspace)
+                    .execute(&pool)
+                    .await
+                    .unwrap();
                 let now = counted_everywhere(&app, &operator, &ungranted).await;
                 for ((reader, count), (_, counted)) in before.iter().zip(&now) {
                     // Read again, its test waits for the next run and says so.
@@ -736,6 +832,76 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
                 .await
                 .unwrap();
         }
+
+        // A result on another account ends the former one's, and only then: a custom test's stay, and
+        // a run that began before the change and ends after it does not bring the former one back.
+        let (former, current) = ("C03north42", "C03north43");
+        read_from(&pool, &workspace, "google_workspace", former).await;
+        sqlx::query(
+            "INSERT INTO live_connector_heads
+                 (workspace_id, provider, rule_id, target_id, scope, check_id, checked_at)
+             VALUES ($1, 'google_workspace', 'custom.locked-screens', 'asset-inventory', '', $2,
+                     now() - interval '1 hour')",
+        )
+        .bind(&workspace)
+        .bind(winner)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let before_change = chrono::Utc::now();
+        for (account, late, gone) in [
+            (former, false, vec![]),
+            (current, false, vec![former]),
+            (former, true, vec![former]),
+            (former, false, vec![current]),
+        ] {
+            let started_at = if late {
+                before_change
+            } else {
+                chrono::Utc::now()
+            };
+            let scope = open_compliance_google_workspace::Scope::new(
+                account.to_owned(),
+                vec!["201".to_owned()],
+            )
+            .unwrap();
+            let result = google::result(&scope, started_at, chrono::Utc::now(), &[], None);
+            let mut tx = pool.begin().await.unwrap();
+            store::record(&mut tx, &workspace, &result).await.unwrap();
+            tx.commit().await.unwrap();
+            let left: Vec<String> = sqlx::query_scalar(
+                "SELECT repository_id FROM connector_repositories_left
+                 WHERE workspace_id = $1 AND provider = 'google_workspace'
+                   AND returned_at IS NULL",
+            )
+            .bind(&workspace)
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+            assert_eq!(left, gone, "{account} late: {late}");
+        }
+        sqlx::query(
+            "DELETE FROM checks WHERE workspace_id = $1 AND id IN (
+                 SELECT check_id FROM connector_check_records
+                 WHERE workspace_id = $1 AND target_id = ANY($2) AND check_id NOT LIKE 'run-_')",
+        )
+        .bind(&workspace)
+        .bind([former, current])
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "WITH left_behind AS (
+                 DELETE FROM connector_repositories_left
+                 WHERE workspace_id = $1 AND provider = 'google_workspace'
+             )
+             DELETE FROM live_connector_heads
+             WHERE workspace_id = $1 AND rule_id = 'custom.locked-screens'",
+        )
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
         read_from(&pool, &workspace, "aws", "target").await;
 
         // Connecting or turning on again does not bring old passes back: it may be another account.

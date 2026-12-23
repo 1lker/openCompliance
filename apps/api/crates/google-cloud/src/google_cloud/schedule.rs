@@ -18,7 +18,7 @@ use crate::{
     checks,
     connector_contract::{
         Provider,
-        schedule::{LEASE_SECONDS, POLL_INTERVAL},
+        schedule::{LEASE_SECONDS, POLL_INTERVAL, UNRECORDED_RETRY_HOURS},
     },
     connector_inventory,
 };
@@ -169,6 +169,26 @@ async fn close(pool: &PgPool, config: &Config, run: Option<i64>) -> Result<u64, 
     Ok(closed)
 }
 
+/// Closes a run that could not be recorded, and makes the next read due within
+/// [`UNRECORDED_RETRY_HOURS`]: the claim had moved it a whole interval ahead.
+async fn close_unrecorded(pool: &PgPool, config: &Config, run: i64) -> Result<(), sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    lock(&mut tx, &config.workspace).await?;
+    if close_runs(&mut tx, &config.workspace, Some(run)).await? > 0 {
+        sqlx::query(
+            "UPDATE google_cloud_schedules
+             SET next_due_at =
+                 LEAST(next_due_at, statement_timestamp() + make_interval(hours => $2))
+             WHERE workspace_id = $1 AND enabled",
+        )
+        .bind(&config.workspace)
+        .bind(UNRECORDED_RETRY_HOURS)
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await
+}
+
 /// The close itself, in a transaction that holds the workspace lock.
 async fn close_runs(
     connection: &mut PgConnection,
@@ -255,7 +275,7 @@ pub async fn execute_logged(pool: &PgPool, config: &Config, client: &reqwest::Cl
         }
         Err(RunError::Database(error)) => {
             tracing::error!(%error, "Google Cloud run could not be recorded");
-            if close(pool, config, Some(id)).await.is_err() {
+            if close_unrecorded(pool, config, id).await.is_err() {
                 tracing::warn!("Google Cloud run could not be closed as incomplete");
             }
         }

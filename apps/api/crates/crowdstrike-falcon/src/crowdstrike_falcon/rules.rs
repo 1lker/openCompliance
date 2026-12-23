@@ -56,7 +56,7 @@ pub const COLLECTOR_VERSION: &str = "crowdstrike-falcon-collector@1";
 
 /// Maximum forward clock skew tolerated between a CrowdStrike timestamp and `observed_at`
 /// before treating the timestamp as corrupt/undecided (`InsufficientEvidence`).
-pub const MAX_CLOCK_SKEW: Duration = Duration::minutes(2);
+pub const MAX_CLOCK_SKEW: Duration = device_roster::MAX_CLOCK_SKEW;
 
 /// Research parameter names reported in `missing_parameters` and observations.
 pub(crate) const MAX_DAYS_PARAMETER: &str = "maxDaysSinceLastSeen";
@@ -77,13 +77,13 @@ pub const RULE: RuleIdentity = RuleIdentity {
 pub const CATALOG: CatalogRule = CatalogRule {
     rule: RULE,
     resource_scope: "The managed computers of the workspace's recorded device roster matched against the hosts of one CrowdStrike Falcon tenant.",
-    how_to_fix: "Install the CrowdStrike Falcon sensor on the listed computers, for example through device management, and confirm each host appears in the Falcon console. When evidence is insufficient, grant the API client the Hosts: READ scope, connect a device connector with a complete device listing, configure this test's settings, and run the check again.",
+    how_to_fix: "Install the CrowdStrike Falcon sensor on the listed computers, for example through device management, and confirm each host appears in the Falcon console. Where a device's last contact is dated in the future, check the clock of the server that runs Open Compliance first, then the device's own clock, and let the device report again. When evidence is insufficient, grant the API client the Hosts: READ scope, connect a device connector with a complete device listing, configure this test's settings, and run the check again.",
     versions: &[RuleVersion {
         version: RULE_VERSION,
         checks: "Lists every host in the CrowdStrike Falcon tenant (GET /devices/combined/devices/v1) and joins them against the managed computers in the workspace's latest device roster by serial number, falling back to exact hostname, checking each matched host's last_seen timestamp against the operator's window.",
         passes_when: "Both the Falcon host listing and the device roster were read in full, at least one computer is in scope, the missing-serial limit and last-seen window are satisfied, and every in-scope managed computer (excluding operator-approved serial numbers) matches a Falcon host whose last_seen is within the operator's window.",
         fails_when: "Both the Falcon host listing and the device roster were read in full, settings allow deciding, and an in-scope managed computer has no matching Falcon host or only a host whose last_seen is older than the operator's window.",
-        insufficient_when: "The Falcon API client lacks Hosts: READ, a host listing page fails, loops, truncates or exceeds the 429 retry budget, no device connector has recorded a complete device roster, required operator settings are unset or invalid, more computers than allowed lack a serial number, a computer cannot be matched unambiguously or has an unknown platform or missing last_seen, or no computer is in scope.",
+        insufficient_when: "The Falcon API client lacks Hosts: READ, a host listing page fails, loops, truncates or exceeds the 429 retry budget, no device connector has recorded a complete device roster, required operator settings are unset or invalid, more computers than allowed lack a serial number, a computer cannot be matched unambiguously or has an unknown platform, a missing last_seen, or a last_seen in the future, or no computer is in scope.",
         ..RuleVersion::BASE
     }],
 };
@@ -952,7 +952,7 @@ pub enum Standing {
     Unmatched,
     /// Multiple Falcon hosts matched, or multiple computers collided on the same Falcon host.
     Ambiguous,
-    /// Matched a Falcon host whose `last_seen` timestamp is missing or unparseable.
+    /// Matched a Falcon host whose `last_seen` timestamp is missing, unparseable or in the future.
     LastSeenUnknown,
     /// In-scope managed computer has neither serial number nor hostname.
     NoMatchKey,
@@ -1358,7 +1358,10 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
         match resolved {
             MatchCandidate::Matched(host, matched_by) => {
                 matched_host_ids.insert(host.device_id.as_str());
-                let (standing, reason) = match host.last_seen {
+                let future_last_seen = host
+                    .last_seen
+                    .is_some_and(|seen| device_roster::is_future_contact(seen, inputs.observed_at));
+                let (standing, reason) = match host.last_seen.filter(|_| !future_last_seen) {
                     Some(last_seen) => {
                         if has_serial {
                             judged.matched_with_serial =
@@ -1409,6 +1412,9 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
                         };
                         let reason = if window.is_none() {
                             "Matched a Falcon host with no usable last_seen; maxDaysSinceLastSeen is also unset."
+                                .to_owned()
+                        } else if future_last_seen {
+                            "Matched a Falcon host whose last_seen timestamp is in the future, so it does not say when the sensor last reported."
                                 .to_owned()
                         } else {
                             "Matched a Falcon host whose last_seen timestamp is missing or unreadable."

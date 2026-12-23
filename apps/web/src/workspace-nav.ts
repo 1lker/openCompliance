@@ -3,7 +3,7 @@ import { translate } from "./i18n/controlsFrameworks";
 import type { IconName } from "@astryxdesign/core/Icon";
 import type { ComponentType, SVGProps } from "react";
 import type { WorkspaceAccess } from "./api";
-import { resolveActiveSectionId, visibleAuditsSections } from "./audits/sections";
+import { isAuditsView, resolveActiveSectionId, visibleAuditsSections } from "./audits/sections";
 import { providerDisplay, providerOfScreen } from "./connectors/providerDisplay";
 import { HIPAA_PACK_NAME, hipaaPackHref, registerHref } from "./hipaa-risk-assessment/route";
 import { IncidentsIcon } from "./incidents/IncidentsIcon";
@@ -531,6 +531,40 @@ export type ResolvedNavGroup = {
   isHeaderHidden: boolean;
   items: ResolvedNavItem[];
 };
+
+/** Pages that belong to one framework, reached from its page: a workspace that does not use it has nothing there. */
+const FRAMEWORK_RECORD_VIEWS: ReadonlySet<ViewKey> = new Set(["iso27001-isms", "hipaa-risk-assessment"]);
+
+export type InnerPage = { id: string; label: string; href: string; area: ResolvedNavItem; isCurrent: boolean };
+
+/**
+ * The pages the member may open inside an area their sidebar shows, each with that area's item. Audits lists its tabs,
+ * Settings lists its own sections, and a connector's screen opens from Connectors. A page the area's own item already
+ * opens is left out.
+ */
+export function innerPages(
+  access: WorkspaceAccess,
+  groups: readonly ResolvedNavGroup[],
+  view: View | undefined,
+  search: string,
+): InnerPage[] {
+  const areas = new Map(groups.flatMap((group) => group.items.map((item) => [item.key, item] as const)));
+  const audits = areas.get("audits");
+  const currentTab = view && isAuditsView(view) ? resolveActiveSectionId(view, search, access) : undefined;
+  const auditTabs = audits
+    ? visibleAuditsSections(access)
+      .filter((section) => section.href !== audits.href)
+      .map(({ id, label, href }) => ({ id: `audits:${id}`, label, href, area: audits, isCurrent: id === currentTab }))
+    : [];
+  const pages = roleViewKeys[access.role].flatMap((key) => {
+    const area = areas.get(ACTIVE_RAIL_KEY_BY_VIEW[key]);
+    return area && area.key !== key && views[key].href !== area.href && !isAuditsView(key) && !FRAMEWORK_RECORD_VIEWS.has(key) && !Object.hasOwn(viewIcons, key)
+      && !providerOfScreen(workspaceHref(key)) && !isRoleRestricted(access, key)
+      ? [{ id: key, label: viewLabel(key, access), href: views[key].href, area, isCurrent: key === view }]
+      : [];
+  });
+  return [...auditTabs, ...pages];
+}
 
 export type ResolveWorkflowNavOptions = {
   search?: string;

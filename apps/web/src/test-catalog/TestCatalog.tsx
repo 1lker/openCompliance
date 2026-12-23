@@ -80,6 +80,7 @@ import {
   testEntryDisabled,
   testEntryLapsed,
   testEntryNotNeeded,
+  isUnreadTarget,
   testEntryResult,
   testEntryWaitsForSource,
   resultReason,
@@ -207,7 +208,7 @@ function UnknownRules({ rules }: { rules: UnknownTestRule[] }) {
       {rule.scopes.map((scope) => (
         <TightStack key={scope.targetId}>
           <ScopeResult scope={scope} showTarget ruleKnown={false} />
-          <Text type="supporting" color="secondary"><DateText value={scope.checkedAt} withTime /></Text>
+          {!isUnreadTarget(scope) && <Text type="supporting" color="secondary"><DateText value={scope.checkedAt} withTime /></Text>}
         </TightStack>
       ))}
     </TightStack>

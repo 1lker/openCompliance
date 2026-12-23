@@ -111,7 +111,6 @@
     "finish": "Kurulumu bitir"
   },
   "saving": {
-    "title": "{{name}} kuruluyor",
     "failed": "Kurulum bitmeden durdu",
     "failedDetail": "Kaydedilenler duruyor. Kalanı bitirmek için tekrar deneyin.",
     "readOnly": "Bu örnek çalışma alanı salt okunur olduğu için hiçbir şey kaydedilmedi.",

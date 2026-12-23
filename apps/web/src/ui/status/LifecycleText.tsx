@@ -124,6 +124,7 @@ export const LIFECYCLES = {
   member: {
     get invited() { return progress(adminText("lifecycle.member.invited")); },
     get invitation_expired() { return attention(adminText("lifecycle.member.invitation_expired")); },
+    get not_signed_in() { return plain(adminText("members.notSignedIn")); },
     get active() { return on(adminText("lifecycle.member.active")); },
     get ended() { return plain(adminText("lifecycle.member.ended")); },
   },
@@ -207,6 +208,7 @@ export const LIFECYCLES = {
   },
   evidence_request: {
     get submitted() { return done(translate("submitted")); },
+    get awaiting_review() { return progress(translate("waitingForReview")); },
     get covered() { return done(translate("coveredByOtherEvidence")); },
     get returned() { return progress(translate("returnedForChangesText")); },
     get rejected() { return plain(translate("rejected")); },

@@ -25,14 +25,18 @@ const RESULT_ON = {
  * The first thing on a check's page: what it found or why it could not decide, in one sentence, then what it looked at
  * and where a gap is fixed. A finding too long for the sentence stands whole under it.
  */
-export function CheckOutcome({ check, access }: { check: Check; access?: WorkspaceAccess }) {
+export function CheckOutcome({ check, access, opensWithSummary = false }: {
+  check: Check;
+  access?: WorkspaceAccess;
+  /** An undecided check opens with its own summary, where that says what could not be read, not with the general reason. */
+  opensWithSummary?: boolean;
+}) {
   const { t } = useTranslation("evidence-connectors");
   const date = formatDate(check.checkedAt);
   const reasons = check.status === "insufficient_evidence" ? check.source?.coverageReasons ?? [] : [];
   const gap = reasons.length > 0
     ? reasonText(reasons, check.source?.unsetSettings, check.source?.overlappingSettings) : undefined;
   const found = leadFinding(check);
-  const reason = found ?? gap;
   const counted = findingSentence(check);
   const more = counted && counted.remaining > 0
     ? asSentence(t("evidence.finding.more", { amount: formatCount(counted.remaining) })) : undefined;
@@ -43,13 +47,19 @@ export function CheckOutcome({ check, access }: { check: Check; access?: Workspa
   // The parts that did not pass, unless the sentence names each of them.
   const unnamed = !observed && finding?.observations.some((label) => !found?.includes(label)) ? finding.observations : [];
   const { text: summary, hadRule } = summaryBesideRule(check);
+  const undecided = opensWithSummary && !found && check.status === "insufficient_evidence" ? openingFinding(check) : undefined;
+  const said = undecided?.from === "summary" ? summary : undefined;
+  // "The source was unavailable" would contradict a summary of what was read in part.
+  const isGapSaid = check.source?.coverage === "partial" && reasons.every((item) => item === "source_unavailable");
+  const reason = found ?? (said || gap);
+  const gapBelow = found || (said && !isGapSaid) ? gap : undefined;
   const hidesSummary = !summary || summary === reason || summary === check.title;
   // Unless the check passed, a summary that is not the finding says what should be true, so a label tells the two apart.
   const isFinding = !check.finding && finding?.from === "summary" && summary === finding.text;
   const besideRule = hadRule && !isImportedCheck(check);
   const isLabelled = check.status !== "passed" && !besideRule && !isFinding;
   const showsSummary = !hidesSummary && !isLabelled;
-  const hasFindings = Boolean(check.outOfScope || wholeFinding || observed || (found && gap) || unnamed.length > 0 || showsSummary);
+  const hasFindings = Boolean(check.outOfScope || wholeFinding || observed || gapBelow || unnamed.length > 0 || showsSummary);
 
   const setup = check.source ? providerDisplay[check.source.provider].setup : null;
   const view = setup?.href ? viewForPath(setup.href) : undefined;
@@ -72,10 +82,10 @@ export function CheckOutcome({ check, access }: { check: Check; access?: Workspa
           <ContentStack>
             {hasFindings && (
               <TightStack>
-                {check.outOfScope && <Text as="p"><OutOfScopeResult since={check.outOfScope.since} source={check.source} /></Text>}
+                {check.outOfScope && <Text as="p"><OutOfScopeResult check={check} since={check.outOfScope.since} /></Text>}
                 {wholeFinding && <Text as="p">{wholeFinding}</Text>}
                 {observed && <WrittenText as="p">{observed}</WrittenText>}
-                {found && gap && <Text as="p">{asSentence(gap)}</Text>}
+                {gapBelow && <Text as="p">{asSentence(gapBelow)}</Text>}
                 {unnamed.length > 0 && <Text as="p">{t("evidence.observationsDidNotPass", {
                   count: unnamed.length,
                   observations: new Intl.ListFormat(i18n.language, { type: "conjunction" }).format(unnamed),
