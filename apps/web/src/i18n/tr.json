@@ -769,7 +769,7 @@
     "retry": "Tekrar dene",
     "connect": "Bağla",
     "manage": "Yönet",
-    "connectNamed": "{{name}} bağla",
+    "connectNamed": "{{name}} bağlantısını kur",
     "manageNamed": "{{name}} ayarlarını yönet",
     "actions": "{{name}} işlemleri",
     "remove": "Kaldır",
