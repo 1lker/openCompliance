@@ -18,7 +18,10 @@ function waitingProposals(vulnerability: Vulnerability): string[] {
   ].filter((sentence) => sentence !== null);
 }
 
-/** Says that the source raised the severity after the standing decision was made on the lower one. */
+/**
+ * Says that the source was seen rating it higher after the standing decision. `sourceSeverityAt` is when the register
+ * noticed the source's current severity, not when the source changed it, so the sentence claims no more than that.
+ */
 function raisedSince(vulnerability: Vulnerability, decidedAt: string | undefined): string[] {
   const { severity, sourceSeverity, sourceSeverityAt } = vulnerability;
   // The list runs from the most severe down.

@@ -760,7 +760,7 @@
     "status": "ステータス",
     "severity": "重大度",
     "sourceNowSays": "ソースの現在の評価: {{severity}}",
-    "sourceRaisedSinceDecision": "この判断の後に、ソースが深刻度を {{severity}} に引き上げました。",
+    "sourceRaisedSinceDecision": "この判断の後、ソースが記録上の重大度より高い {{severity}} と評価していることが確認されました。",
     "source": "取得元",
     "timeliness": "期限の遵守状況",
     "found": "検出日",

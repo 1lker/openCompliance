@@ -137,7 +137,7 @@ export function VulnerabilitySeverityText({
   vulnerability,
   showScale = false,
 }: {
-  vulnerability: Pick<Vulnerability, "severity" | "sourceSeverity" | "severityScale" | "cvssScore">;
+  vulnerability: Pick<Vulnerability, "severity" | "sourceSeverity" | "severityScale" | "cvssScore" | "status">;
   showScale?: boolean;
 }) {
   const { t } = useTranslation("security-operations");
@@ -149,7 +149,8 @@ export function VulnerabilitySeverityText({
   return (
     <TightStack>
       <Text>{severityLabels[vulnerability.severity]}</Text>
-      {vulnerability.sourceSeverity && (
+      {/* Scans stop updating a fixed finding, so what the source said then is no longer "now". */}
+      {vulnerability.sourceSeverity && vulnerability.status !== "fixed" && (
         <Text type="supporting" color="primary">
           {t("vulnerabilities.sourceNowSays", { severity: severityLabels[vulnerability.sourceSeverity] })}
         </Text>

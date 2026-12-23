@@ -760,7 +760,7 @@
     "status": "Durum",
     "severity": "Önem derecesi",
     "sourceNowSays": "Kaynak artık {{severity}} diyor",
-    "sourceRaisedSinceDecision": "Kaynak bu karardan sonra önem derecesini {{severity}} seviyesine yükseltti.",
+    "sourceRaisedSinceDecision": "Bu karardan sonra kaynağın bunu kayıtlı seviyenin üstünde, {{severity}} olarak derecelendirdiği görüldü.",
     "source": "Kaynak",
     "timeliness": "Süreye uyum",
     "found": "Tespit tarihi",

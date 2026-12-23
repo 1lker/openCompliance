@@ -772,7 +772,7 @@
     "status": "Estado",
     "severity": "Gravedad",
     "sourceNowSays": "La fuente ahora indica {{severity}}",
-    "sourceRaisedSinceDecision": "La fuente elevó la gravedad a {{severity}} después de esta decisión.",
+    "sourceRaisedSinceDecision": "Desde esta decisión, se ha visto que la fuente lo califica como {{severity}}, por encima de la gravedad registrada.",
     "source": "Fuente",
     "timeliness": "Plazos",
     "found": "Detectada",
