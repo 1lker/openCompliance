@@ -99,7 +99,6 @@ open-compliance-gitlab.workspace = true
 
 [dev-dependencies]
 open-compliance-parsers = { workspace = true, features = ["test-support"] }
-tempfile.workspace = true
 open-compliance-core = { workspace = true, features = ["test-support"] }
 open-compliance-entra = { workspace = true, features = ["test-support"] }
 open-compliance-migrations.workspace = true

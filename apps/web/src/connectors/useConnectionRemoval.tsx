@@ -66,7 +66,7 @@ export function useConnectionRemoval(access: WorkspaceAccess, provider: Connecto
           cancelLabel={t("cancel")}
           onClose={() => setConfirmation(null)}
           title={t("connections.confirmRemove", { label })}
-          description={t("connections.removeHint")}
+          description={t(provider === "aws" ? "connections.removeAwsHint" : "connections.removeHint")}
           actionLabel={t("connections.remove")}
           actionVariant="destructive"
           isBusy={remove.isPending}

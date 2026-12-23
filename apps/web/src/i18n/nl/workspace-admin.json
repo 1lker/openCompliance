@@ -1147,6 +1147,7 @@
     "remove": "Verbinding verwijderen",
     "confirmRemove": "Verbinding met {{label}} verwijderen?",
     "removeHint": "De opgeslagen sleutels en accountgegevens worden van deze server verwijderd en de tests draaien niet meer. Eerdere runs, controles en ontvangstbewijzen blijven leesbaar en exporteerbaar. Maak opnieuw verbinding om de tests weer uit te voeren.",
+    "removeAwsHint": "De opgeslagen sleutels en accountgegevens worden van deze server verwijderd en de tests draaien niet meer. Eerdere runs, controles en ontvangstbewijzen blijven leesbaar en exporteerbaar. Maak opnieuw verbinding om de tests weer uit te voeren. Ook toegevoegde accounts worden verwijderd. Voeg ze na het opnieuw verbinden toe om ze weer te lezen.",
     "removed": "Verbinding met {{label}} verwijderd.",
     "removeFailed": "Verbinding met {{label}} kon niet worden verwijderd. Probeer het opnieuw.",
     "removeServerSet": "{{label}} is ingesteld in de serveromgeving en kan hier niet worden verwijderd.",

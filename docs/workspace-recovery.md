@@ -75,6 +75,34 @@ Add `-f compose.evidence-store.yaml` after your other Compose files when buildin
 
 Pass the same overlay to the backup helper. The snapshot contains `database.dump`, `evidence.tar`, and one manifest that binds their digests. Keep the three files together. The helper takes the database snapshot first, then archives the immutable artifacts and checks that every database reference is present.
 
+### A backup stops after a file was deleted
+
+On 0.1.5 and older, a backup of a server that keeps evidence on its own volume stops with "Private evidence
+archive is missing a database-referenced object" once retention or an erasure has deleted an uploaded file.
+`opencompliance update` takes a backup first, so the update stops too, and so does the nightly backup. The script of 0.2.0 leaves deleted files
+out. Fetch only that script, then update.
+
+On a cloud install:
+
+```sh
+sudo git -C /opt/opencompliance/src fetch --depth 1 origin tag v0.2.0
+sudo git -C /opt/opencompliance/src checkout FETCH_HEAD -- scripts/workspace-recovery.sh
+sudo opencompliance update 0.2.0
+```
+
+The update then reports the fetched script as "edited by hand" and puts it back as released. That is expected.
+
+With Docker Compose and `compose.evidence-store.yaml`, run this in your copy of the repository, take the backup
+as usual and then update:
+
+```sh
+git fetch --depth 1 origin tag v0.2.0
+git checkout FETCH_HEAD -- scripts/workspace-recovery.sh
+```
+
+The new script reports the same error for a file that is missing although nothing deleted it. That is a real
+problem: restore the file before you rely on a backup.
+
 ## Restore without duplicate collection
 
 Every restored or cloned database starts with **collection paused** (`mode = unconfirmed`), recording the source backup timestamp (`restoredFromBackupAt`) and digest (`sourceBackupDigest`). While paused:

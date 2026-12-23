@@ -955,19 +955,26 @@ async fn record(
     .bind(&connected_ids)
     .execute(&mut *connection)
     .await?;
+    let mut accounts = collected.accounts;
+    // An account removed, or removed and added again, while the run read it records nothing and
+    // says nothing about the others.
+    accounts.retain(|account| {
+        connected.iter().any(|current| {
+            current.account_id == account.config.account_id && current.added_at == account.added_at
+        })
+    });
+    collect::identity_center::settle_members(
+        accounts
+            .iter_mut()
+            .map(|account| &mut account.reading.evaluations),
+    );
     let mut runs = Vec::new();
     let mut read_ids = Vec::new();
     let mut health = Vec::new();
-    for account in collected.accounts {
-        // An account removed, or removed and added again, while the run read it records nothing.
-        let still_connected = connected.iter().any(|current| {
-            current.account_id == account.config.account_id && current.added_at == account.added_at
-        });
-        if still_connected {
-            read_ids.push(account.config.account_id.clone());
-            health.push(account.reading.health);
-            runs.push(record_account(connection, account, started_at).await?);
-        }
+    for account in accounts {
+        read_ids.push(account.config.account_id.clone());
+        health.push(account.reading.health);
+        runs.push(record_account(connection, account, started_at).await?);
     }
     // An account added while the run read the others is a gap in the connection's health and in
     // what this collection listed.
@@ -1141,16 +1148,18 @@ async fn record_account(
     })
 }
 
-/// How long after an account was added the schedule keeps trying its first read without waiting
-/// for the next due time. After that the account shows as not read until the next run.
+/// How long after an account was added or removed the schedule keeps trying to read the accounts
+/// without waiting for the next due time. After that an added account shows as not read until the
+/// next run.
 const FIRST_READ_HOURS: i32 = 1;
 
 /// Takes the claim and a fresh lease; `$1` is the lease in seconds.
 const TAKE: &str = "claim_fence = aws_check_schedules.claim_fence + 1,
      lease_until = statement_timestamp() + make_interval(secs => $1)";
 
-/// Claims the workspace's schedule when a run is due, or an account just added was never read, and
-/// no run holds the lease: it moves the next due time one interval on and takes the lease, so
+/// Claims the workspace's schedule when a run is due, an account just added was never read, or
+/// nothing was read since an account was removed (a result of the others may have rested on it),
+/// and no run holds the lease: it moves the next due time one interval on and takes the lease, so
 /// another server does not run it too.
 pub(crate) async fn claim_due(
     pool: &PgPool,
@@ -1173,7 +1182,14 @@ pub(crate) async fn claim_due(
                  AND NOT EXISTS (
                      SELECT 1 FROM aws_runs run
                      WHERE run.workspace_id = $2 AND run.account_id = account.account_id
-                       AND run.started_at >= account.added_at)))
+                       AND run.started_at >= account.added_at))
+             OR EXISTS (
+               SELECT 1 FROM aws_accounts account
+               WHERE account.workspace_id = $2
+                 AND account.removed_at > statement_timestamp() - make_interval(hours => $3)
+                 AND NOT EXISTS (
+                     SELECT 1 FROM aws_runs run
+                     WHERE run.workspace_id = $2 AND run.started_at >= account.removed_at)))
            AND (lease_until IS NULL OR lease_until <= statement_timestamp())
          RETURNING claim_fence"
     )))

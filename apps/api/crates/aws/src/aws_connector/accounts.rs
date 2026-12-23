@@ -8,6 +8,7 @@ use chrono::{DateTime, Utc};
 use sqlx::{FromRow, PgConnection, PgPool};
 
 use super::{Config, Role};
+use crate::{access, asset_inventory, connector_contract::Provider};
 
 /// The most accounts a workspace adds beside the connection's own. One run reads every account at
 /// the same time within one lease, so the number stays small.
@@ -144,6 +145,89 @@ pub(crate) async fn added(
     .bind(&config.account_id)
     .fetch_all(connection)
     .await
+}
+
+/// Stops reading one account added beside the connection's own, on every screen: its last results
+/// stop counting, its resources read as not seen, and an open task on it can be closed without
+/// proof. What it recorded stays. False when no such account is connected.
+pub(crate) async fn stop_reading(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member_id: &str,
+    account_id: &str,
+) -> Result<bool, sqlx::Error> {
+    let removed = sqlx::query(
+        "UPDATE aws_accounts SET removed_at = statement_timestamp(), removed_by_member_id = $3,
+             external_id = NULL
+         WHERE workspace_id = $1 AND account_id = $2 AND removed_at IS NULL",
+    )
+    .bind(workspace)
+    .bind(account_id)
+    .bind(member_id)
+    .execute(&mut *connection)
+    .await?
+    .rows_affected()
+        > 0;
+    if !removed {
+        return Ok(false);
+    }
+    sqlx::query(
+        "INSERT INTO removed_connector_check_records (workspace_id, check_id, provider, removed_at)
+         SELECT DISTINCT task.workspace_id, task.failure_check_id, 'aws', statement_timestamp()
+         FROM remediation_tasks task
+         JOIN connector_check_records record
+           ON (record.workspace_id, record.check_id) = (task.workspace_id, task.failure_check_id)
+         WHERE task.workspace_id = $1 AND task.source_kind = 'connector_check'
+           AND record.provider = 'aws' AND record.target_id = $2
+         ON CONFLICT (workspace_id, check_id) DO NOTHING",
+    )
+    .bind(workspace)
+    .bind(account_id)
+    .execute(&mut *connection)
+    .await?;
+    sqlx::query(
+        "DELETE FROM live_connector_heads
+         WHERE workspace_id = $1 AND provider = 'aws' AND target_id = $2",
+    )
+    .bind(workspace)
+    .bind(account_id)
+    .execute(&mut *connection)
+    .await?;
+    asset_inventory::stop_reading_account(connection, workspace, Provider::Aws, account_id).await?;
+    access::event(
+        connection,
+        workspace,
+        member_id,
+        "aws_account_removed",
+        None,
+    )
+    .await?;
+    Ok(true)
+}
+
+/// Stops reading every added account, because AWS itself was removed from the workspace. Without
+/// this they would be read again, unasked, the day someone sets AWS up once more.
+pub async fn stop_reading_all(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member_id: &str,
+) -> Result<(), sqlx::Error> {
+    // The schedule row first, as a run does while it stores.
+    sqlx::query("SELECT 1 FROM aws_check_schedules WHERE workspace_id = $1 FOR UPDATE")
+        .bind(workspace)
+        .execute(&mut *connection)
+        .await?;
+    let connected: Vec<String> = sqlx::query_scalar(
+        "SELECT account_id FROM aws_accounts
+         WHERE workspace_id = $1 AND removed_at IS NULL ORDER BY account_id",
+    )
+    .bind(workspace)
+    .fetch_all(&mut *connection)
+    .await?;
+    for account_id in connected {
+        stop_reading(connection, workspace, member_id, &account_id).await?;
+    }
+    Ok(())
 }
 
 /// Ends the removal of an account the workspace reads again: a task on one of its results needs
