@@ -40,7 +40,7 @@ export function isControlTab(value: string | null | undefined): value is Control
 }
 
 /** Query parameters belonging to the controls register, preserved by the record page's Controls breadcrumb. */
-const REGISTER_BACK_PARAMS = ["q", "owner", "review", "applicability", "evidence", "freshness", "framework", "sort", "page"] as const;
+const REGISTER_BACK_PARAMS = ["q", "owner", "review", "applicability", "retired", "evidence", "freshness", "health", "framework", "sort", "page"] as const;
 
 /** Extracts only valid controls-register query params from a raw search string for the `from` breadcrumb param. */
 export function sanitizeControlsFrom(raw: string | null | undefined): string | undefined {

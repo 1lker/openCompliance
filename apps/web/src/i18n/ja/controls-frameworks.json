@@ -836,6 +836,7 @@
   "enterADocumentReferenceOrLocationOfUp": "文書の参照先または保存場所を{{value}}文字以内で入力してください。",
   "enter64HexadecimalCharactersOptionallyPrefixedWithSha256": "16進数で64文字入力してください。先頭にsha256:を付けることもできます。",
   "thatOwner": "指定した責任者",
+  "getEvidenceRequests": "証拠の依頼",
   "changeOwner": "責任者の変更",
   "thatStatus": "指定したステータス",
   "changeStatus": "ステータスの変更",
@@ -1677,6 +1678,7 @@
   "testSettingNotSet": "テスト設定なし",
   "overlappingTestSettings": "テスト設定の重複",
   "noPeopleRoster": "人事システムの従業員名簿なし",
+  "notStated": "取得元の回答だけでは判定できませんでした",
   "selfReported": "自己申告",
   "subject": "対象",
   "selfReportedThroughTheAPIToken": "APIトークン経由の自己申告",
@@ -1965,6 +1967,14 @@
   "evidenceListedBelow": "満たされた証拠項目も合格したテストもありません。この管理策に記録された証拠は下に表示されています。",
   "testsWithoutResult_one": "現在の結果がないテストが{{formattedCount}}件あります。",
   "testsWithoutResult_other": "現在の結果がないテストが{{formattedCount}}件あります。",
+  "insufficientOfTotal": "証拠不足 {{total}}件中{{value}}件",
+  "passedChecks_one": "チェック{{formattedCount}}件が合格",
+  "passedChecks_other": "チェック{{formattedCount}}件が合格",
+  "requiredMissing": "必須{{total}}件中{{value}}件が未整備",
+  "showOnly": "1つの状態だけを表示",
+  "retiredControls": "廃止した管理策",
+  "retiredNotShown": "表示しない",
+  "retiredShown": "表示する",
   "sayOnlyChecks": "チェック以外に、この改訂版の最新の証拠はありません。",
   "noneForRevision": "この改訂版にはなし",
   "noCurrentResult": "最新の結果なし",
@@ -1975,5 +1985,6 @@
   "sayInsufficient_other": "チェック{{total}}件中{{value}}件は証拠が不十分です。",
   "sayNotReported_one": "チェック{{total}}件中{{value}}件は未報告です。",
   "sayNotReported_other": "チェック{{total}}件中{{value}}件は未報告です。",
-  "requestEvidenceFromAnOperatorOrParticipantWith": "期限を指定して運用担当者または参加者に証拠の提出を依頼してください。"
+  "requestEvidenceFromAnOperatorOrParticipantWith": "期限を指定して運用担当者または参加者に証拠の提出を依頼してください。",
+  "sayTestsUnread": "この管理策のテストを読み取れませんでした。"
 }

@@ -23,7 +23,7 @@ import {
   isRecord,
   isTimestamp,
 } from "../shared/decoders";
-import { SELECTION_LIST_MAX } from "../shared/limits";
+import { ENGAGEMENT_RECORDS_MAX } from "../shared/limits";
 import { decodeSavedWindowSample } from "./githubWindowTransport";
 import { fetchJson, parseErrorResponse } from "./http";
 import { decodeSelectedRisks } from "./riskTransport";
@@ -65,6 +65,7 @@ import {
   type AuditEngagementPolicyRosterResponse,
   type AuditManualEvidence,
   type AuditFeedbackEvent,
+  type RecordFeedback,
   type AuditFeedbackPage,
   type AuditFeedbackThread,
   type AuditReportEvidence,
@@ -541,7 +542,7 @@ export async function getAuditEngagement(
     || !payload.selections.every(isPinnedSelection)
     || (payload.manualEvidenceSelections !== undefined
       && (!Array.isArray(payload.manualEvidenceSelections)
-        || payload.selections.length + payload.manualEvidenceSelections.length > SELECTION_LIST_MAX
+        || payload.selections.length + payload.manualEvidenceSelections.length > ENGAGEMENT_RECORDS_MAX
         || !payload.manualEvidenceSelections.every(isPinnedManualEvidence)))
     || (payload.reviewers !== undefined
       && (!Array.isArray(payload.reviewers) || !payload.reviewers.every(isEngagementReviewer)))) {
@@ -590,12 +591,13 @@ export async function getAuditEngagement(
     throw new ControlScopeError();
   }
   const reviewSummary = payload.reviewSummary === undefined ? undefined : decodeReviewSummary(payload.reviewSummary);
+  const recordFeedback = payload.recordFeedback === undefined ? undefined : decodeRecordFeedback(payload.recordFeedback);
   const selectedProwler = payload.prowlerEvidence;
   if (selectedProwler !== undefined && !Array.isArray(selectedProwler)) throw new ControlScopeError();
   if (payload.selections.length + (payload.manualEvidenceSelections?.length ?? 0) + (selectedProwler?.length ?? 0)
     + Number(payload.applicabilityStatement != null) + Number(Boolean(githubWindowSample))
     + Number(iso27001Soa !== undefined) + riskSnapshots.length
-    + (documentVersions?.length ?? 0) + (controls?.length ?? 0) > SELECTION_LIST_MAX) throw new ControlScopeError();
+    + (documentVersions?.length ?? 0) + (controls?.length ?? 0) > ENGAGEMENT_RECORDS_MAX) throw new ControlScopeError();
   const seenProwler = new Set<string>();
   const prowlerEvidence = selectedProwler?.map((item: unknown) => {
     if (!isRecord(item) || !isProgramRecordId(item.controlId)) throw new ControlScopeError();
@@ -631,6 +633,7 @@ export async function getAuditEngagement(
     ...(hasFeedback ? { hasFeedback: true } : {}),
     ...(feedbackCount !== undefined ? { feedbackCount } : {}),
     ...(reviewSummary && { reviewSummary }),
+    ...(recordFeedback && { recordFeedback }),
   };
 }
 
@@ -749,6 +752,25 @@ export async function readAuditExternalReport(
   };
 }
 
+function decodeFollowUpStates(value: unknown): Record<string, FollowUpTurnState> {
+  if (!isRecord(value)) throw new Error("Invalid audit engagement feedback page");
+  const decoded: Record<string, FollowUpTurnState> = {};
+  for (const [id, state] of Object.entries(value)) {
+    if (!isNonEmptyString(id) || !isFollowUpTurnState(state)) {
+      throw new Error("Invalid audit engagement feedback page");
+    }
+    decoded[id] = state;
+  }
+  return decoded;
+}
+
+function decodeRecordFeedback(value: unknown): RecordFeedback {
+  if (!isRecord(value) || !Array.isArray(value.entries) || !value.entries.every(isAuditFeedbackEvent)) {
+    throw new ControlScopeError();
+  }
+  return { entries: value.entries, followUpStates: decodeFollowUpStates(value.followUpStates) };
+}
+
 export async function listAuditEngagementFeedback(
   engagementId: string,
   before?: string,
@@ -766,17 +788,7 @@ export async function listAuditEngagementFeedback(
   }
   let followUpStates: Record<string, FollowUpTurnState> | undefined;
   if (payload.followUpStates !== undefined) {
-    if (!isRecord(payload.followUpStates)) {
-      throw new Error("Invalid audit engagement feedback page");
-    }
-    const decoded: Record<string, FollowUpTurnState> = {};
-    for (const [id, state] of Object.entries(payload.followUpStates)) {
-      if (!isNonEmptyString(id) || !isFollowUpTurnState(state)) {
-        throw new Error("Invalid audit engagement feedback page");
-      }
-      decoded[id] = state;
-    }
-    followUpStates = decoded;
+    followUpStates = decodeFollowUpStates(payload.followUpStates);
   }
   return {
     access: payload.access,

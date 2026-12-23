@@ -458,41 +458,41 @@ export async function recordRemediationFix(
   return decodeRemediationTask(fixed, taskId);
 }
 
-/** Verifies the recorded fix on a task, closing it. */
+/** Verifies the fix that was read on a task, closing it; refused when the fix was replaced since. */
 export async function verifyRemediationFix(
   access: WorkspaceAccess,
-  taskId: string,
+  task: Pick<RemediationTaskRecord, "id" | "fixedAt">,
   signal?: AbortSignal,
 ): Promise<RemediationTaskRecord> {
-  const payload = await parseJson(await fetch(taskPath(taskId, "verify"), {
+  const payload = await parseJson(await fetch(taskPath(task.id, "verify"), {
     method: "POST",
     cache: "no-store",
     credentials: "same-origin",
     mode: "same-origin",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId }),
+    body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, expectedFixedAt: task.fixedAt }),
     signal,
   }));
-  return decodeRemediationTask(payload, taskId);
+  return decodeRemediationTask(payload, task.id);
 }
 
 /** Sends a recorded fix back to the assignee as open with a required reason; history is preserved. */
 export async function sendBackRemediationFix(
   access: WorkspaceAccess,
-  taskId: string,
+  task: Pick<RemediationTaskRecord, "id" | "fixedAt">,
   reason: string,
   signal?: AbortSignal,
 ): Promise<RemediationTaskRecord> {
-  const payload = await parseJson(await fetch(taskPath(taskId, "send-back"), {
+  const payload = await parseJson(await fetch(taskPath(task.id, "send-back"), {
     method: "POST",
     cache: "no-store",
     credentials: "same-origin",
     mode: "same-origin",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, reason }),
+    body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, expectedFixedAt: task.fixedAt, reason }),
     signal,
   }));
-  return decodeRemediationTask(payload, taskId);
+  return decodeRemediationTask(payload, task.id);
 }
 
 /** Closes a task that supports decision closure with the operator's written note. */

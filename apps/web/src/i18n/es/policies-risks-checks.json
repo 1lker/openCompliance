@@ -111,7 +111,24 @@
     "classification": "Riesgo y supervisión",
     "denied": "No tiene acceso a estos registros.",
     "revision": "Revisión {{number}}",
-    "shared": "Revisión compartida"
+    "shared": "Revisión compartida",
+    "opening": {
+      "noStatusObligation": "El estado de esta obligación no está registrado.",
+      "noStatusSystem": "El estado de este sistema de IA no está registrado.",
+      "noReason": "No se ha registrado por qué esta obligación no es aplicable.",
+      "retiredObligation": "No hay ninguna revisión pendiente, porque esta obligación está retirada.",
+      "retiredSystem": "No hay ninguna revisión pendiente, porque este sistema de IA está retirado.",
+      "reviewLateObligation": "La revisión de esta obligación está fuera de plazo.",
+      "reviewLateSystem": "La revisión de este sistema de IA está fuera de plazo.",
+      "wasDue": "El plazo terminó el {{date}}.",
+      "nextReview": "La próxima revisión es el {{date}}.",
+      "noReview": "No hay ninguna revisión programada.",
+      "noControl": "No hay ningún control vinculado a esta obligación.",
+      "notAssessed": "El nivel de riesgo está sin evaluar.",
+      "noOversight": "No hay medidas de supervisión humana registradas.",
+      "steps": "Revisiones de este registro",
+      "nextReviewShared": "En esta revisión del registro, la próxima revisión está fijada para el {{date}}."
+    }
   },
   "aiDraft": {
     "action": "Redactar con IA",

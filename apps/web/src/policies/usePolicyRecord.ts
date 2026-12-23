@@ -288,12 +288,17 @@ export function usePolicyRecord(
           setErrorKey("policies.changedWhileEditing");
           return;
         }
+        if (write.kind === "review") {
+          // The typed reason stays in the open form for the same purpose; closing it reads the newer version.
+          outdatedForm.current = true;
+          setErrorKey("shell-home:savedChanges.decideAgain");
+          return;
+        }
         setAction(undefined);
         setState({
           kind: "stale",
           id: current.policyId,
-          // A reviewed draft can change in place, which keeps its revision number; every other write meets a newer one.
-          minimum: current.revision + Number(code === "revision_changed" && write.kind !== "review"),
+          minimum: current.revision + Number(code === "revision_changed"),
           publication,
         });
       } else if (code === "independent_approver_required") {

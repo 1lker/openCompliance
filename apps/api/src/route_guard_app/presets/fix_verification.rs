@@ -148,6 +148,38 @@ async fn only_the_assignee_records_a_fix_and_another_member_verifies_it() {
         .collect();
     assert_eq!(statuses, [(caras.as_str(), "fixed")], "{listed}");
     assert!(queued_in(&app, &cara, &caras).await.is_empty());
+    // The assignee replaces the fix after the verifier read it: a decision on the earlier fix, or on
+    // none by name, is refused.
+    let replacement = stored_document(&pool, &workspace, "cara-replacement", "cara").await;
+    let (status, replaced) =
+        record_fix(&app, &workspace, &caras, ("cara", &cara), replacement).await;
+    assert_eq!(status, StatusCode::OK, "{replaced}");
+    for action in ["verify", "send-back"] {
+        for (read, status, error) in [
+            (
+                Value::Null,
+                StatusCode::BAD_REQUEST,
+                "expected_fixed_at_required",
+            ),
+            (
+                fixed["fixedAt"].clone(),
+                StatusCode::CONFLICT,
+                "revision_changed",
+            ),
+        ] {
+            let mut input =
+                json!({"workspaceId": workspace, "memberId": "mona", "expectedFixedAt": read});
+            if action == "send-back" {
+                input["reason"] = json!("Read the earlier fix.");
+            }
+            let path = format!("/api/remediations/{caras}/{action}");
+            assert_eq!(
+                call(&app, Method::POST, &path, &mona, Some(input)).await,
+                (status, json!({ "error": error })),
+                "{action}"
+            );
+        }
+    }
     let (status, verified) = verify_fix(&app, &workspace, &caras, ("mona", &mona)).await;
     assert_eq!(status, StatusCode::OK, "{verified}");
     assert_eq!(verified["selfVerified"], false, "{verified}");

@@ -574,23 +574,45 @@ async fn assess(
     Ok(answer(record, evaluated))
 }
 
-/// Judge every selected record of a create request and list those that cannot be included.
+/// A check revision `refusals` pinned: its row is locked and its receipt stored.
+pub(super) struct PinnedCheck {
+    pub(super) check_id: String,
+    pub(super) digest: String,
+    pub(super) effective_on: NaiveDate,
+}
+
+/// Judge every selected record of a create request and list those that cannot be included. Answers
+/// the checks it pinned, for `attach_checks`.
 pub(super) async fn refusals(
     state: &AppState,
     tx: &mut Transaction<'_, Postgres>,
     member: &Member,
     records: Vec<PeriodRecord>,
     window: EvidenceWindow,
-) -> Result<(), AppError> {
+) -> Result<Vec<PinnedCheck>, AppError> {
+    let mut pinned = Vec::new();
     let mut refused = Vec::new();
     for record in records {
         let assessed = assess(state, tx, member, record, window).await?;
         if assessed.status != PeriodStatus::InPeriod {
             refused.push(assessed);
+        } else if let (
+            PeriodRecord::Check {
+                check_id,
+                evidence_revision_digest: Some(digest),
+            },
+            Some(effective_on),
+        ) = (assessed.record, assessed.governing_date)
+        {
+            pinned.push(PinnedCheck {
+                check_id,
+                digest,
+                effective_on,
+            });
         }
     }
     if refused.is_empty() {
-        Ok(())
+        Ok(pinned)
     } else {
         let refusal = CreateConflict {
             error: ErrorCode::SelectionUnavailable,
