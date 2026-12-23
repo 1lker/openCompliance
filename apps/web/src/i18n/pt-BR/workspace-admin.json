@@ -19,7 +19,7 @@
     "loadingDraft": "Carregando configurações de rascunhos",
     "unavailable": "Indisponível",
     "connected": "Modelo conectado",
-    "testPaused": "Esta instalação é uma cópia restaurada, por isso nada é enviado ao provedor de IA.",
+    "testPaused": "Esta instalação está pausada. Nada é enviado ao provedor de IA até que ela seja confirmada.",
     "testFailed": "Falha na conexão. Confira o endpoint, o modelo e a chave salvos.",
     "removedKey": "Chave removida",
     "on": "Ativado",

@@ -257,6 +257,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - When the server has no free database connection, starting an access review says to try again. It could name a system
   such as Okta as unreadable, although nothing was wrong with it. Policy decisions, policy imports, acknowledgements and
   changes to evidence requests that the busy server refused now say that nothing was saved.
+- While an installation is paused, as after a restore, AI drafts of policies, answers and questionnaires and the AI
+  connection test are refused, and the app says why. Before, a restored copy still sent their text to the AI provider.
 
 ## 0.2.0 (2026-12-23)
 
