@@ -652,6 +652,7 @@ export default function ChangeRecordPage({
         isOpen={activeAction === "approve"}
         access={access}
         record={record}
+        onStale={invalidateListAndRecord}
         onClose={() => setActiveAction(null)}
         onSaved={handleSaved}
         onAccessChange={onAccessChange}
@@ -660,6 +661,7 @@ export default function ChangeRecordPage({
         isOpen={activeAction === "reject"}
         access={access}
         record={record}
+        onStale={invalidateListAndRecord}
         onClose={() => setActiveAction(null)}
         onSaved={handleSaved}
         onAccessChange={onAccessChange}

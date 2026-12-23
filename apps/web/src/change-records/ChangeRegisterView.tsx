@@ -520,6 +520,7 @@ export default function ChangeRegisterView({
         isOpen={activeAction?.kind === "approve"}
         access={access}
         record={activeAction?.kind === "approve" ? activeAction.record : null}
+        onStale={invalidateListAndRecord}
         onClose={() => setActiveAction(null)}
         onSaved={handleRecordSaved}
         onAccessChange={onAccessChange}
@@ -528,6 +529,7 @@ export default function ChangeRegisterView({
         isOpen={activeAction?.kind === "reject"}
         access={access}
         record={activeAction?.kind === "reject" ? activeAction.record : null}
+        onStale={invalidateListAndRecord}
         onClose={() => setActiveAction(null)}
         onSaved={handleRecordSaved}
         onAccessChange={onAccessChange}

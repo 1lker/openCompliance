@@ -4,7 +4,9 @@ import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { sameMemberScope } from "../shared/access";
 import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
+import { REVALIDATE_INTERVAL_MS } from "../shared/queryTiming";
 import { withRequestTimeout } from "../shared/timeouts";
+import { listRequests } from "./requestsTransport";
 import { isReviewerInspectableSelection, selectionKey, selectionMatches } from "./helpers";
 import {
   getAuditEngagement,
@@ -191,6 +193,37 @@ export function useEngagementDetail({
 
     return () => controller.abort();
   }, [access, detailRefreshNonce, engagementId, localRefresh]);
+
+  // An operator can end an auditor's access while the engagement is open in their browser, and the session itself goes
+  // on when they are on another audit. The open screen asks again, and closes once the server no longer shows the
+  // engagement. An answer that still shows it changes nothing on screen, so a half-written comment stays as it is.
+  const isShown = detail?.engagement.id === engagementId;
+  useEffect(() => {
+    if (access.role !== "reviewer" || !isShown) return;
+    const controller = new AbortController();
+    let asking = false;
+    const recheck = () => {
+      if (asking || document.visibilityState === "hidden") return;
+      asking = true;
+      // Reading the engagement itself records a view each time; the request list has the same access rule and records none.
+      void listRequests(engagementId, withRequestTimeout(controller.signal)).then(
+        () => undefined,
+        (failure: unknown) => {
+          if (controller.signal.aborted) return;
+          if (isAuthError(failure) || isNotFoundError(failure)) setLocalRefresh((v) => v + 1);
+        },
+      ).finally(() => { asking = false; });
+    };
+    const interval = window.setInterval(recheck, REVALIDATE_INTERVAL_MS);
+    window.addEventListener("focus", recheck);
+    document.addEventListener("visibilitychange", recheck);
+    return () => {
+      controller.abort();
+      window.clearInterval(interval);
+      window.removeEventListener("focus", recheck);
+      document.removeEventListener("visibilitychange", recheck);
+    };
+  }, [access.role, engagementId, isShown]);
 
   const activeSelection = useMemo(() => {
     if (!detail || requestedItem === "invalid") return undefined;

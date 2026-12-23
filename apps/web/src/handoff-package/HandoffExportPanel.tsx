@@ -259,7 +259,7 @@ export function HandoffExportPanel({
                   />
                 ))}
               </Rows>
-            ) : omittedTotal > 0 || blockingCount > 0 ? (
+            ) : omittedTotal > 0 || blockingCount > 0 || preview.notIncluded.length > 0 ? (
               <Text color="secondary">{t("noActiveRecordsWillBeIncluded")}</Text>
             ) : (
               <Text color="secondary">{t("noRecordsSelected")}</Text>
@@ -297,6 +297,24 @@ export function HandoffExportPanel({
           </>
         )}
       </PeekBlock>
+      {preview && preview.notIncluded.length > 0 && (
+        <PeekBlock title={t("selectedNotInPackage")}>
+          <Text color="secondary">{t("selectedNotInPackageHelp")}</Text>
+          <Rows kind="log" aria-label={t("selectedNotInPackage")}>
+            {preview.notIncluded.map(({ kind, count }) => (
+              <ListItem
+                key={kind}
+                label={t(`notInPackage.${kind}`)}
+                endContent={(
+                  <Text type="supporting" color="secondary" hasTabularNumbers>
+                    {formatCount(count)}
+                  </Text>
+                )}
+              />
+            ))}
+          </Rows>
+        </PeekBlock>
+      )}
       {restricted.length > 0 && (
         <PeekBlock title={t("restrictedExport")}>
           <Text>{restricted.map(restrictedExportClassLabel).join(", ")}</Text>

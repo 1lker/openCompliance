@@ -37,7 +37,7 @@ export type AcceptanceHost = {
   remember: (risk: Risk) => void;
   forget: (riskId: string) => void;
   invalidateLists: () => void;
-  reloadRisk: (reference: Risk, signal: AbortSignal, minimum?: number) => Promise<void>;
+  reloadRisk: (reference: Risk, signal: AbortSignal, minimum?: number) => Promise<Risk>;
 };
 
 /** What a conflict says happened, and the revision a reload must reach. */
@@ -85,6 +85,12 @@ export function useRiskAcceptance(access: WorkspaceAccess, risk: Risk, host: Acc
     }) => withdrawRiskAcceptance(access, current, acceptanceId, requestId, signal),
     onSuccess: syncSaved,
   });
+  /**
+   * The risk as it stood when the open form or confirmation was opened, or last reloaded there. The register reads the
+   * risk again meanwhile, and a decision must be recorded on the version the person read, never on a later one.
+   */
+  const [openedRisk, setOpenedRisk] = useState<Risk>();
+  const read = openedRisk ?? risk;
   const [drawer, setDrawer] = useState<"propose" | "decide">();
   const [busy, setBusy] = useState(false);
   const [errorKey, setErrorKey] = useState("");
@@ -164,7 +170,7 @@ export function useRiskAcceptance(access: WorkspaceAccess, risk: Risk, host: Acc
       requests.current.delete(key);
       setConflict({
         message: t("risks.notOwner"),
-        minimum: risk.revision,
+        minimum: read.revision,
       });
       return;
     }
@@ -181,7 +187,7 @@ export function useRiskAcceptance(access: WorkspaceAccess, risk: Risk, host: Acc
       requests.current.delete(key);
       setErrorKey("risks.submissionConflict");
     } else if (conflictCode) {
-      setConflict({ message: conflictCode.message, minimum: risk.revision + (conflictCode.next ? 1 : 0) });
+      setConflict({ message: conflictCode.message, minimum: read.revision + (conflictCode.next ? 1 : 0) });
     } else if (status === 400 && code === "invalid_review_date") {
       setServerProblem({ field: "reviewOn", message: t("risks.invalidReviewDate") });
     } else if (status === 400 && code === "invalid_reason") {
@@ -193,17 +199,17 @@ export function useRiskAcceptance(access: WorkspaceAccess, risk: Risk, host: Acc
 
   async function save(next: Write) {
     if (!open || conflict) return;
-    if (next.kind === "decide" && acceptance?.id !== next.acceptanceId) return;
+    if (next.kind === "decide" && read.acceptance?.id !== next.acceptanceId) return;
     const signal = host.mutationSignal();
     if (!signal || signal.aborted || pending.current) return;
     pending.current = true;
     setBusy(true);
     reset();
-    const key = JSON.stringify([risk.id, risk.revision, next]);
+    const key = JSON.stringify([read.id, read.revision, next]);
     const requestId = requests.current.get(key) ?? createRequestId();
     requests.current.set(key, requestId);
     try {
-      await write.mutateAsync({ current: risk, write: next, requestId, signal: withRequestTimeout(signal) });
+      await write.mutateAsync({ current: read, write: next, requestId, signal: withRequestTimeout(signal) });
       if (signal.aborted) return;
       requests.current.delete(key);
       setRefused(undefined);
@@ -229,12 +235,15 @@ export function useRiskAcceptance(access: WorkspaceAccess, risk: Risk, host: Acc
     setBusy(true);
     setErrorKey("");
     try {
-      await host.reloadRisk(risk, withRequestTimeout(signal), conflict.minimum);
-      if (!signal.aborted) setConflict(undefined);
+      const latest = await host.reloadRisk(read, withRequestTimeout(signal), conflict.minimum);
+      if (!signal.aborted) {
+        setOpenedRisk(latest);
+        setConflict(undefined);
+      }
     } catch (failure) {
       if (signal.aborted) return;
       if (failure instanceof ApiError && failure.status === 404) {
-        host.forget(risk.id);
+        host.forget(read.id);
         setConflict(undefined);
         setErrorKey("");
         setDrawer(undefined);
@@ -256,11 +265,11 @@ export function useRiskAcceptance(access: WorkspaceAccess, risk: Risk, host: Acc
     ownerPending.current = true;
     setOwnerBusy(true);
     setOwnerErrorKey("");
-    const key = JSON.stringify([risk.id, risk.revision, "owner-accept"]);
+    const key = JSON.stringify([read.id, read.revision, "owner-accept"]);
     const requestId = requests.current.get(key) ?? createRequestId();
     requests.current.set(key, requestId);
     try {
-      await ownerWrite.mutateAsync({ current: risk, requestId, signal: withRequestTimeout(signal) });
+      await ownerWrite.mutateAsync({ current: read, requestId, signal: withRequestTimeout(signal) });
       if (signal.aborted) return;
       requests.current.delete(key);
       setOwnerConfirmOpen(false);
@@ -271,7 +280,7 @@ export function useRiskAcceptance(access: WorkspaceAccess, risk: Risk, host: Acc
         requests.current.delete(key);
         setOwnerConflict({
           message: t("risks.notOwner"),
-          minimum: risk.revision,
+          minimum: read.revision,
         });
       } else if (!host.withdrawScope(failure)) {
         const code = failure instanceof ApiError ? failure.code : undefined;
@@ -281,7 +290,7 @@ export function useRiskAcceptance(access: WorkspaceAccess, risk: Risk, host: Acc
           requests.current.delete(key);
           setOwnerErrorKey("risks.submissionConflict");
         } else if (conflictCode) {
-          setOwnerConflict({ message: conflictCode.message, minimum: risk.revision + (conflictCode.next ? 1 : 0) });
+          setOwnerConflict({ message: conflictCode.message, minimum: read.revision + (conflictCode.next ? 1 : 0) });
         } else {
           setOwnerErrorKey("risks.residualFailed");
         }
@@ -302,12 +311,15 @@ export function useRiskAcceptance(access: WorkspaceAccess, risk: Risk, host: Acc
     setOwnerBusy(true);
     setOwnerErrorKey("");
     try {
-      await host.reloadRisk(risk, withRequestTimeout(signal), ownerConflict.minimum);
-      if (!signal.aborted) setOwnerConflict(undefined);
+      const latest = await host.reloadRisk(read, withRequestTimeout(signal), ownerConflict.minimum);
+      if (!signal.aborted) {
+        setOpenedRisk(latest);
+        setOwnerConflict(undefined);
+      }
     } catch (failure) {
       if (signal.aborted) return;
       if (failure instanceof ApiError && failure.status === 404) {
-        host.forget(risk.id);
+        host.forget(read.id);
         setOwnerConflict(undefined);
         setOwnerErrorKey("");
         setOwnerConfirmOpen(false);
@@ -323,18 +335,18 @@ export function useRiskAcceptance(access: WorkspaceAccess, risk: Risk, host: Acc
   }
 
   async function withdraw() {
-    if (!canWithdraw || !acceptance || withdrawConflict) return;
+    if (!canWithdraw || !read.acceptance || withdrawConflict) return;
     const signal = host.mutationSignal();
     if (!signal || signal.aborted || withdrawPending.current) return;
     withdrawPending.current = true;
     setWithdrawBusy(true);
     setWithdrawErrorKey("");
-    const key = JSON.stringify([risk.id, risk.revision, "withdraw", acceptance.id]);
+    const key = JSON.stringify([read.id, read.revision, "withdraw", read.acceptance.id]);
     const requestId = requests.current.get(key) ?? createRequestId();
     requests.current.set(key, requestId);
     try {
       await withdrawWrite.mutateAsync({
-        current: risk, acceptanceId: acceptance.id, requestId, signal: withRequestTimeout(signal),
+        current: read, acceptanceId: read.acceptance.id, requestId, signal: withRequestTimeout(signal),
       });
       if (signal.aborted) return;
       requests.current.delete(key);
@@ -346,7 +358,7 @@ export function useRiskAcceptance(access: WorkspaceAccess, risk: Risk, host: Acc
         requests.current.delete(key);
         setWithdrawConflict({
           message: t("risks.notProposer"),
-          minimum: risk.revision,
+          minimum: read.revision,
         });
       } else if (!host.withdrawScope(failure)) {
         const code = failure instanceof ApiError ? failure.code : undefined;
@@ -356,7 +368,7 @@ export function useRiskAcceptance(access: WorkspaceAccess, risk: Risk, host: Acc
           requests.current.delete(key);
           setWithdrawErrorKey("risks.submissionConflict");
         } else if (conflictCode) {
-          setWithdrawConflict({ message: conflictCode.message, minimum: risk.revision + (conflictCode.next ? 1 : 0) });
+          setWithdrawConflict({ message: conflictCode.message, minimum: read.revision + (conflictCode.next ? 1 : 0) });
         } else {
           setWithdrawErrorKey("risks.withdrawalFailed");
         }
@@ -377,12 +389,15 @@ export function useRiskAcceptance(access: WorkspaceAccess, risk: Risk, host: Acc
     setWithdrawBusy(true);
     setWithdrawErrorKey("");
     try {
-      await host.reloadRisk(risk, withRequestTimeout(signal), withdrawConflict.minimum);
-      if (!signal.aborted) setWithdrawConflict(undefined);
+      const latest = await host.reloadRisk(read, withRequestTimeout(signal), withdrawConflict.minimum);
+      if (!signal.aborted) {
+        setOpenedRisk(latest);
+        setWithdrawConflict(undefined);
+      }
     } catch (failure) {
       if (signal.aborted) return;
       if (failure instanceof ApiError && failure.status === 404) {
-        host.forget(risk.id);
+        host.forget(read.id);
         setWithdrawConflict(undefined);
         setWithdrawErrorKey("");
         setWithdrawConfirmOpen(false);
@@ -409,12 +424,13 @@ export function useRiskAcceptance(access: WorkspaceAccess, risk: Risk, host: Acc
         input: includeOwnerSignOff && canAcceptResidual ? { ...input, includeOwnerSignOff: true } : input,
       }),
     decide: (input: AcceptanceDecision) => {
-      if (acceptance) void save({ kind: "decide", acceptanceId: acceptance.id, input });
+      if (read.acceptance) void save({ kind: "decide", acceptanceId: read.acceptance.id, input });
     },
     reload: () => void reload(),
     openDrawer: (kind: "propose" | "decide") => {
       reset();
       setRefused(undefined);
+      setOpenedRisk(risk);
       setDrawer(kind);
     },
     closeDrawer: () => {
@@ -426,6 +442,7 @@ export function useRiskAcceptance(access: WorkspaceAccess, risk: Risk, host: Acc
     openOwnerConfirm: () => {
       setOwnerErrorKey("");
       setOwnerConflict(undefined);
+      setOpenedRisk(risk);
       setOwnerConfirmOpen(true);
     },
     closeOwnerConfirm: () => {
@@ -439,6 +456,7 @@ export function useRiskAcceptance(access: WorkspaceAccess, risk: Risk, host: Acc
     openWithdrawConfirm: () => {
       setWithdrawErrorKey("");
       setWithdrawConflict(undefined);
+      setOpenedRisk(risk);
       setWithdrawConfirmOpen(true);
     },
     closeWithdrawConfirm: () => {

@@ -33,7 +33,7 @@ import {
 import { useControlSectionLevel, useControlSubsectionLevel } from "../controls/outline";
 
 const FAILURES: Record<string, string> = {
-  get revision_changed() { return translate("theControlChangedSinceYouOpenedItReload"); },
+  get revision_changed() { return translate("shell-home:savedChanges.decideAgain"); },
   get control_excluded() { return translate("theControlIsAlreadyExcluded"); },
   get invalid_remediation_owner() { return translate("chooseAnOperatorOfThisWorkspaceToOwn"); },
   get request_id_reused() { return translate("thisReviewWasAlreadySentWithOtherDetails"); },
@@ -136,6 +136,7 @@ export default function ControlReviews({
   onReloadControl,
   onControlChange,
   onRefreshEvidence,
+  onRefreshControl,
 }: {
   access: WorkspaceAccess; control: Control;
   /** Whether the member may change this control: only then do they record reviews or set the interval. */
@@ -159,6 +160,8 @@ export default function ControlReviews({
   onControlChange: (change: ControlSchedule | Control) => void;
   /** Quietly reloads derived control health after a review or remediation update. */
   onRefreshEvidence?: () => void;
+  /** Quietly reads the control again after a review of an older revision was refused, so the next one shows the newer. */
+  onRefreshControl?: () => void;
 }) {
   const { t } = useTranslation("controls-frameworks");
   const sectionLevel = useControlSectionLevel();
@@ -177,6 +180,8 @@ export default function ControlReviews({
     if (loadFailure && isScopeFailure(loadFailure) && !isAuthError(loadFailure)) onAccessError(loadFailure);
   }, [loadFailure, onAccessError]);
   const [task, setTask] = useState<"review" | "change" | "interval" | null>(null);
+  /** The control's revision when the review form was opened: the page reads the control again meanwhile. */
+  const openedRevision = useRef(control.revision);
   const [choice, setChoice] = useState<ReviewChoice | null>(null);
   const [error, setError] = useState("");
   const request = useRef<{ key: string; id: string } | null>(null);
@@ -233,9 +238,10 @@ export default function ControlReviews({
       closeFocusCleanup.current = null;
       request.current = null;
       setError("");
+      openedRevision.current = control.revision;
       setTask("review");
     }
-  }, [pendingReviewOpen, onReviewOpenHandled, schedule, effectiveCanChange]);
+  }, [pendingReviewOpen, onReviewOpenHandled, schedule, effectiveCanChange, control.revision]);
 
   useEffect(() => {
     if (pendingIntervalOpen && schedule && effectiveCanChange) {
@@ -253,6 +259,7 @@ export default function ControlReviews({
     closeFocusCleanup.current = null;
     request.current = null;
     setError("");
+    openedRevision.current = control.revision;
     setTask(next);
   }
 
@@ -280,7 +287,7 @@ export default function ControlReviews({
     try {
       const signal = withRequestTimeout();
       const saved = await record.mutateAsync({
-        review: { ...review, requestId: requestIdOf(review), expectedRevision: control.revision }, signal,
+        review: { ...review, requestId: requestIdOf(review), expectedRevision: openedRevision.current }, signal,
       });
       if (review.outcome === "not_applicable") {
         // The review saved the control's next revision, which the page shows as it does a changed review's.
@@ -296,7 +303,10 @@ export default function ControlReviews({
     } catch (failure) {
       if (isAccessFailure(failure)) {
         if (reloading || !isAuthError(failure)) onAccessError(failure);
-      } else setError(failureMessage(failure));
+      } else {
+        setError(failureMessage(failure));
+        if (failure instanceof ApiError && failure.code === "revision_changed") onRefreshControl?.();
+      }
     }
   }
 

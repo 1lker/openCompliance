@@ -20,7 +20,15 @@ import {
 
 export type PolicyBatchKind = PolicyBatchDecision["kind"];
 /** The selected revisions in review that the member wrote or edited, by policy ID, as the policy record tells them. */
-export type OwnRevisions = ReadonlyMap<string, "wrote" | "edited">;
+type OwnRevisions = ReadonlyMap<string, "wrote" | "edited">;
+/** The selected revisions in review as they were read when the dialog opened. */
+export type ReadRevisions = {
+  own: OwnRevisions;
+  /** How many times each draft had been saved again, by policy ID: the approval is refused when it changed since. */
+  draftEdits: ReadonlyMap<string, number>;
+};
+/** A publication asks nothing about the revisions, so it reads none. */
+export const NO_REVISIONS_READ: ReadRevisions = { own: new Map(), draftEdits: new Map() };
 export type PolicyBatchTarget = Pick<Policy, "id" | "title" | "currentState" | "currentRevision" | "latestPublishedRevision">;
 /** Why a selected policy was left as it was. */
 export type PolicyBatchSkipReason =
@@ -75,27 +83,29 @@ export function inBatchScope(kind: PolicyBatchKind, policy: PolicyBatchTarget): 
 }
 
 /**
- * Reads who wrote and edited the revision in review of each selected policy, so the approval asks the same
- * confirmation the policy record asks before a member approves their own revision. A policy that is gone is left
- * to the approval, which reports it.
+ * Reads the revision in review of each selected policy: who wrote and edited it, so the approval asks the same
+ * confirmation the policy record asks before a member approves their own revision, and which saved version of the
+ * draft the approval is for. A policy that is gone is left to the approval, which reports it.
  */
-export async function readOwnRevisions(
+export async function readRevisionsInReview(
   access: WorkspaceAccess,
   targets: readonly PolicyBatchTarget[],
   signal: AbortSignal,
-): Promise<OwnRevisions> {
+): Promise<ReadRevisions> {
   const own = new Map<string, "wrote" | "edited">();
+  const draftEdits = new Map<string, number>();
   await Promise.all(targets.filter((target) => inBatchScope("approve", target)).map(async (target) => {
     try {
       const { currentRevision } = await readPolicy(access, target.id, signal);
       if (currentRevision.revision !== target.currentRevision) return;
+      draftEdits.set(target.id, currentRevision.draftEdits);
       if (currentRevision.createdByMemberId === access.memberId) own.set(target.id, "wrote");
       else if (currentRevision.editedByMemberIds?.includes(access.memberId)) own.set(target.id, "edited");
     } catch (failure: unknown) {
       if (!(failure instanceof ApiError && failure.status === 404)) throw failure;
     }
   }));
-  return own;
+  return { own, draftEdits };
 }
 
 /** The record's own-revision confirmation, said of the selected revisions the member wrote or edited. */
@@ -128,7 +138,7 @@ export default function PolicyBatchDecisionDialog({
   kind,
   access,
   targets,
-  own,
+  read,
   onClose,
   onDone,
   onAccessChange,
@@ -137,14 +147,15 @@ export default function PolicyBatchDecisionDialog({
   kind: PolicyBatchKind;
   access: WorkspaceAccess;
   targets: readonly PolicyBatchTarget[];
-  /** For an approval, the selected revisions the member wrote or edited. */
-  own: OwnRevisions;
+  /** For an approval, the selected revisions as they were read when the dialog opened. */
+  read: ReadRevisions;
   onClose: () => void;
   onDone: (outcome: PolicyBatchOutcome) => void;
   onAccessChange: (error?: ApiError) => void;
   returnFocusFallbackRef?: RefObject<HTMLElement | null>;
 }) {
   const { t } = useTranslation("policies-risks-checks");
+  const { own, draftEdits } = read;
   const [reason, setReason] = useState("");
   const [reasonError, setReasonError] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -241,7 +252,10 @@ export default function PolicyBatchDecisionDialog({
         }
         const { serverEffective } = validatePolicyDecisionDates(localTodayIso(), undefined);
         if (!serverEffective) return;
-        void run((target) => ({ kind: "approve", reason: given, effectiveFrom: serverEffective, singleOperator: own.has(target.id) }));
+        void run((target) => ({
+          kind: "approve", reason: given, effectiveFrom: serverEffective, singleOperator: own.has(target.id),
+          expectedDraftEdits: draftEdits.get(target.id),
+        }));
       }}
     />
   );

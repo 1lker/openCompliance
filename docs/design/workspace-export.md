@@ -89,7 +89,7 @@ A user may have put confidential data inside them.
 ### V1 table inventory
 
 The [field inventory](../../apps/api/crates/audit/src/workspace_export/v1.rs)
-groups columns by treatment at migration 0588. The table below groups
+groups columns by treatment at migration 0590. The table below groups
 tables with the same rule. Installation-level tables stay on the target.
 Every export rule excludes rows belonging to any other workspace.
 Follow both cookie joins to reach `cookie_sites.workspace_id`.
@@ -131,7 +131,7 @@ Center decisions as history without reinstating access or publication.
 | Export · id | `workspaces` |
 | Export · cookie_sites via site_key | `cookie_notices` |
 | Export · cookie_notices via site_key and version | `cookie_decisions`, `cookie_observations` |
-| Export · workspace_id | `access_events`, `access_review_accounts`, `access_review_schedules`, `access_reviews`, `ad_hoc_tasks`, `ai_drafting_settings`, `anthropic_check_schedules`, `anthropic_runs`, `applicability_statement_entries` |
+| Export · workspace_id | `access_events`, `access_review_accounts`, `access_review_evidence`, `access_review_schedules`, `access_reviews`, `ad_hoc_tasks`, `ai_drafting_settings`, `anthropic_check_schedules`, `anthropic_runs`, `applicability_statement_entries` |
 | Export · workspace_id | `applicability_statement_receipt_links`, `asset_events`, `asset_syncs`, `assets`, `audit_engagement_access_changes`, `audit_engagement_applicability_statements`, `audit_engagement_assessments`, `audit_engagement_assurance_changes` |
 | Export · workspace_id | `audit_engagement_changes`, `audit_engagement_checks`, `audit_engagement_controls`, `audit_engagement_data_subject_requests`, `audit_engagement_document_versions`, `audit_engagement_feedback`, `audit_engagement_github_population`, `audit_engagement_github_samples` |
 | Export · workspace_id | `audit_engagement_github_windows`, `audit_engagement_governance`, `audit_engagement_incidents`, `audit_engagement_internal_audits`, `audit_engagement_iso27001_soa`, `audit_engagement_management_reviews`, `audit_engagement_manual_evidence`, `audit_engagement_nonconformities` |

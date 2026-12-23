@@ -375,7 +375,7 @@ pub fn current_control_definitions() -> String {
 /// SQL: one row per control in the workspace (`$1`), including retired controls, with its current
 /// revision number and definition. Used for per-control ownership/reviewer lookups where retired
 /// records stay readable.
-pub(crate) fn current_control_definitions_including_retired() -> String {
+pub fn current_control_definitions_including_retired() -> String {
     format!(
         "SELECT c.id,COALESCE(latest.revision,1) AS revision,
                 COALESCE(latest.definition,{ORIGINAL_DEFINITION}) AS definition
