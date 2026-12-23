@@ -21875,9 +21875,10 @@ export interface components {
             tests: components["schemas"]["ControlTest"][];
             /**
              * Format: int64
-             * @description Tests of the control that ran but have no result to count today: a pass that is too old, or
-             *     whose source is disconnected. A test that never ran, whose newest run was not applicable, or
-             *     that no active framework needs is not one of them.
+             * @description Tests of the control that have no result to count today: a pass that is too old or whose
+             *     source is disconnected, and a test of a connected source that has not run. A test whose newest
+             *     run was not applicable, that no active framework needs, or whose source was never connected is
+             *     not one of them.
              */
             testsWithoutResult: number;
         };

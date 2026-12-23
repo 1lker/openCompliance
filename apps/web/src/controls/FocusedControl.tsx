@@ -291,10 +291,12 @@ export default function FocusedControl({
       if (signal.aborted) return;
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
         handleAccessError(failure);
+        return;
       }
-      // Other transient failures stay quiet so a section change never clears the open control.
+      // The change is saved and the open control stays, but what it says can be older than the change.
+      toast.failed(t("couldNotRefreshControl"));
     }
-  }, [access, controlId, handleAccessError, queryClient, readCurrent]);
+  }, [access, controlId, handleAccessError, queryClient, readCurrent, t, toast]);
 
   async function reloadSelectedControl(signal: AbortSignal) {
     if (!control) return undefined;

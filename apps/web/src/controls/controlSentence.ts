@@ -23,7 +23,8 @@ export function saySourceDisconnected(health: ControlHealth): string {
 /**
  * Where a control stands, in the words its page opens with: what holds it back, worst first, each from the server's own
  * counts, and only when nothing does, that its checks passed or its evidence is current. A state the server did not
- * send reads as not known, and "all" is never said while one of its tests has no result to count.
+ * send reads as not known. It says how many checks passed and never "all": a test whose source was never connected has
+ * no place in these counts.
  */
 export function controlSentence(control: Control, testsWithoutResult: number): { lead: string; rest?: string } {
   if (control.retirement) return { lead: translate("sayRetired") };
@@ -52,12 +53,12 @@ export function controlSentence(control: Control, testsWithoutResult: number): {
     // The server looks at the current revision alone, and a control's own tests are not evidence it asks a person for.
     health.state === "never_provided" && translate(total > 0 ? "sayOnlyChecks" : "sayNoEvidence"),
   ].filter((problem): problem is string => Boolean(problem));
-  if (problems.length === 0) {
-    problems.push(health.state === "due_soon" ? translate("sayDueSoon")
-      : health.state !== "current" ? translate("sayUnknown")
-        : total > 0 ? translate("sayPassed", counted(total)) : translate("sayCurrent"));
+  // What is in order stands alone when nothing holds the control back, and after a test without a result.
+  if (problems.length === 0 || (testsWithoutResult > 0 && problems.length === 1)) {
+    if (health.state === "due_soon") problems.push(translate("sayDueSoon"));
+    else if (health.state === "current") problems.push(total > 0 ? translate("sayPassed", counted(total)) : translate("sayCurrent"));
+    else if (problems.length === 0) problems.push(translate("sayUnknown"));
   }
-  if (testsWithoutResult > 0 && health.state === "current" && total > 0) problems.push(translate("sayPassedSome", counted(total)));
   const [lead, ...rest] = problems;
   return { lead: lead!, rest: [...rest, review].filter(Boolean).join(" ") || undefined };
 }
