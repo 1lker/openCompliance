@@ -1,4 +1,5 @@
 import { testEntryLapsed, testEntryResult } from "../test-catalog/display";
+import { testTitle } from "../i18n/testTitles";
 import type { TestCatalogEntry } from "../test-catalog/transport";
 import type { ConnectorTestRow } from "./connectorTestRow";
 import { connectorText } from "./connectorText";
@@ -28,7 +29,7 @@ export function catalogueRow(entry: TestCatalogEntry, providerName: string): Con
   const isOneOfSeveral = counted.filter((item) => item === "failed" || item === "insufficient_evidence").length > 1;
   return {
     ruleId: entry.ruleId,
-    title: titleWithoutProvider(entry.title, providerName),
+    title: titleWithoutProvider(testTitle(entry.title), providerName),
     result,
     isLapsed: testEntryLapsed(entry) || (result === "not_run" && entry.scopes.length > 0),
     // Also while the source is not connected, so that connecting it moves no test to another group.

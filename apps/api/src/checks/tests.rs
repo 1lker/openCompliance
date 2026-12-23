@@ -366,6 +366,59 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
         assert!(recent_ids(&empty).is_empty());
     }
 
+    // A search in the reader's language finds a built-in test by its title there, in their own
+    // workspace only: typed with either Turkish i, a straight apostrophe or part of the number.
+    sqlx::query(
+        "UPDATE checks SET title = shown.title
+         FROM (VALUES ('fourth', 'Change approval #712'), ('third', 'MFA for IAM administrators'),
+                      ('fifth', 'Jira Cloud access request approvals')) AS shown(id, title)
+         WHERE checks.workspace_id = $1 AND checks.id = shown.id",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    for (cookie, language, search, found) in [
+        (
+            &operator,
+            "tr",
+            "DE\u{11e}\u{130}\u{15e}\u{130}KL\u{130}K ONAYI",
+            1,
+        ),
+        (&operator, "tr", "iam y\u{f6}netici", 1),
+        (&operator, "tr", "onay\u{131} #71", 1),
+        (&operator, "tr", "onay\u{131} #713", 0),
+        (&operator, "tr", "change approval", 1),
+        (&operator, "fr", "demandes d'acc\u{e8}s jira", 1),
+        (&operator, "de", "onay\u{131}", 0),
+        (&operator, "en", "onay\u{131}", 0),
+        (&foreign, "tr", "onay\u{131}", 0),
+    ] {
+        let typed = search
+            .bytes()
+            .map(|byte| format!("%{byte:02X}"))
+            .collect::<String>();
+        for (path, rows) in [
+            ("/api/check-summaries?search", "checks"),
+            ("/api/audit-engagements/evidence-candidates?search", "items"),
+            (
+                "/api/workspace/activity/records?recordType=check&search",
+                "records",
+            ),
+        ] {
+            let uri = format!("{path}={typed}&language={language}");
+            let (status, page) = get(&app, &uri, Some(cookie)).await;
+            assert_eq!(status, StatusCode::OK, "{page}");
+            assert_eq!(
+                page[rows].as_array().unwrap().len(),
+                found,
+                "{path} {language} {search}"
+            );
+        }
+        let uri = format!("/api/my-work?q={typed}&language={language}");
+        assert_eq!(get(&app, &uri, Some(cookie)).await.0, StatusCode::OK);
+    }
+
     sqlx::query("DELETE FROM review_grants WHERE workspace_id = $1 AND member_id = 'auditor' AND check_id = 'recent-b'")
         .bind(&workspace).execute(&pool).await.unwrap();
     let narrowed = matches_checks(&app, Some(&reviewer)).await;
