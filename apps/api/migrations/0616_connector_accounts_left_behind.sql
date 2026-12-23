@@ -28,22 +28,21 @@ BEGIN
 END
 $$;
 
--- The accounts a run that began at `read_from` read, for a connector that learns of a change only by
--- its runs. When another account was read since, the run began before the change and ends after it, so
--- it ends nothing. Both times are the server's.
-CREATE FUNCTION note_connector_accounts(
-    workspace text, provider_name text, accounts text[], read_from timestamptz
+-- The same at the end of a run that began at `read_from` and read all of `targets`. When another one
+-- was read since, the settings changed under the run, so it ends nothing.
+CREATE FUNCTION note_connector_run_targets(
+    workspace text, provider_name text, targets text[], read_from timestamptz
 ) RETURNS void LANGUAGE plpgsql AS $$
 BEGIN
     IF EXISTS (
         SELECT 1 FROM live_connector_heads head
         WHERE (head.workspace_id, head.provider) = (workspace, provider_name)
-          AND NOT head.target_id = ANY(accounts) AND head.target_id NOT LIKE 'prowler:%'
+          AND NOT head.target_id = ANY(targets) AND head.target_id NOT LIKE 'prowler:%'
           AND head.rule_id NOT LIKE 'custom.%' AND head.checked_at > read_from
     ) THEN
-        PERFORM connector_targets_back(workspace, provider_name, accounts, read_from);
+        PERFORM connector_targets_back(workspace, provider_name, targets, read_from);
     ELSE
-        PERFORM note_connector_targets(workspace, provider_name, accounts, read_from);
+        PERFORM note_connector_targets(workspace, provider_name, targets, read_from);
     END IF;
 END
 $$;

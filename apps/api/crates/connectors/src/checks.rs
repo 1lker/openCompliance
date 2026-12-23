@@ -826,19 +826,19 @@ pub async fn note_targets_read(
         .map(|_| ())
 }
 
-/// [`note_targets`] for a connector whose runs tell which accounts it reads: a run that began at
-/// `read_from`, before the connector was moved to another account, ends nothing.
-pub async fn note_accounts(
+/// [`note_targets`] at the end of a run that began at `read_from` and read all of `targets`. When
+/// something else was read since, the settings changed under the run, and it ends nothing.
+pub async fn note_run_targets(
     connection: &mut PgConnection,
     workspace: &str,
     provider: Provider,
-    accounts: &[String],
+    targets: &[String],
     read_from: DateTime<Utc>,
 ) -> Result<(), sqlx::Error> {
-    sqlx::query("SELECT note_connector_accounts($1, $2, $3, $4)")
+    sqlx::query("SELECT note_connector_run_targets($1, $2, $3, $4)")
         .bind(workspace)
         .bind(provider.as_str())
-        .bind(accounts)
+        .bind(targets)
         .bind(read_from)
         .execute(connection)
         .await

@@ -404,7 +404,7 @@ async fn finish(
     .fetch_one(&mut *tx)
     .await?;
     if !summary.disconnected {
-        checks::note_targets(
+        checks::note_run_targets(
             &mut *tx,
             &config.workspace,
             Provider::Azure,

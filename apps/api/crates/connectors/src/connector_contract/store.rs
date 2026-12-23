@@ -17,7 +17,7 @@ use super::{
 };
 use crate::{
     access::DEMO_WORKSPACE,
-    checks::{TASK_OPEN, follows_check, note_accounts},
+    checks::{TASK_OPEN, follows_check, note_run_targets},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -110,7 +110,7 @@ pub async fn record_with_batch_key(
         insert(&mut write, workspace, &check_id, collection, &document).await?;
         let provider = collection.rule.provider;
         if provider.reads_one_account() && collection.target.id != provider.as_str() {
-            note_accounts(
+            note_run_targets(
                 &mut write,
                 workspace,
                 provider,

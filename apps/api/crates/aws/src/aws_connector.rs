@@ -1019,7 +1019,7 @@ async fn record(
                 .map(|account| account.account_id),
         )
         .collect();
-    open_compliance_connectors::checks::note_accounts(
+    open_compliance_connectors::checks::note_run_targets(
         connection,
         &config.workspace,
         Provider::Aws,

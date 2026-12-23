@@ -439,7 +439,7 @@ pub async fn finish(
         Scope::Organization(_) => summary.listed.as_ref(),
     };
     if let Some(listed) = every {
-        checks::note_targets(
+        checks::note_run_targets(
             &mut tx,
             &config.workspace,
             Provider::GoogleCloud,
