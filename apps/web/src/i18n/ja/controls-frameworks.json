@@ -1422,7 +1422,6 @@
   "saveInterval": "間隔を保存",
   "reviewEvery": "レビューの間隔",
   "leaveEmptyToSetEachReviewDateManually": "毎回レビュー日を手動で設定する場合は空欄にしてください。",
-  "theControlChangedSinceYouOpenedItReload": "開いた後に管理策が変更されました。再読み込みして現行版をレビューしてください。",
   "theControlIsAlreadyExcluded": "この管理策はすでに除外されています。",
   "chooseAnOperatorOfThisWorkspaceToOwn": "このワークスペースの運用担当者を修正責任者に選択してください。",
   "thisReviewWasAlreadySentWithOtherDetails": "このレビューは別の内容で送信済みです。パネルを閉じて記録し直してください。",

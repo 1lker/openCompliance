@@ -1422,7 +1422,6 @@
   "saveInterval": "Aralığı kaydet",
   "reviewEvery": "İnceleme sıklığı",
   "leaveEmptyToSetEachReviewDateManually": "Her inceleme tarihini elle ayarlamak için boş bırakın.",
-  "theControlChangedSinceYouOpenedItReload": "Açtığınızdan beri kontrol değişti. Yeniden yükleyip güncel revizyonu inceleyin.",
   "theControlIsAlreadyExcluded": "Kontrol zaten hariç tutulmuş.",
   "chooseAnOperatorOfThisWorkspaceToOwn": "Düzeltme sorumlusu olarak bu çalışma alanından bir operatör seçin.",
   "thisReviewWasAlreadySentWithOtherDetails": "Bu inceleme farklı bilgilerle zaten gönderildi. Paneli kapatıp yeniden kaydedin.",

@@ -7,6 +7,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- A decision is recorded only on the version that was read. If a policy, a change, an access review, an exercise or
+  another record changed after the approver opened it, the approval is refused and the newer version is shown.
+  Scripts that decide through `/api` must send the version they read, or get a 400 that names the missing field:
+  `expectedUpdatedAt` to approve or reject a change and to approve an exercise, `expectedLatestDecisionAt` to sign
+  off an access review, and `expectedDraftEdits` to review a policy whose draft was saved again before it was
+  submitted.
 - One workspace can read several AWS accounts, each through its own read-only role. A test passes only when every
   connected account was read and passed, an account that could not be read is named, and each check says which
   account it came from. Custom tests and access reviews cover every account. A workspace with one account keeps

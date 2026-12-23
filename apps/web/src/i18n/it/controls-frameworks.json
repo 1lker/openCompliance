@@ -1427,7 +1427,6 @@
   "saveInterval": "Salva intervallo",
   "reviewEvery": "Riesame ogni",
   "leaveEmptyToSetEachReviewDateManually": "Lasciare vuoto per impostare manualmente ogni data di riesame.",
-  "theControlChangedSinceYouOpenedItReload": "Il controllo è cambiato dopo l’apertura. Ricaricarlo e riesaminare la revisione attuale.",
   "theControlIsAlreadyExcluded": "Controllo già escluso.",
   "chooseAnOperatorOfThisWorkspaceToOwn": "Scegliere come responsabile della correzione un operatore di questa area di lavoro.",
   "thisReviewWasAlreadySentWithOtherDetails": "Il riesame è già stato inviato con altri dati. Chiudere il pannello e registrarlo di nuovo.",

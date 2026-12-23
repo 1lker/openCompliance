@@ -877,9 +877,6 @@ pub async fn approve(
     let change_id = parse_path_change_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
     let request_id = validate_request_id(&input.request_id)?;
-    let expected_updated_at = input
-        .expected_updated_at
-        .ok_or_else(|| invalid_code(ErrorCode::ExpectedUpdatedAtRequired))?;
     let note = optional_bounded_text(input.note.as_deref(), TEXT_MAX)?;
     let digest = sha256_digest("approve", &(change_id, &note))?;
 
@@ -894,6 +891,10 @@ pub async fn approve(
     )
     .await?
     {
+        // A repeat of a recorded decision is answered above, also when it names no version.
+        let expected_updated_at = input
+            .expected_updated_at
+            .ok_or_else(|| invalid_code(ErrorCode::ExpectedUpdatedAtRequired))?;
         if expected_updated_at != locked.updated_at {
             return Err(conflict(ErrorCode::RevisionChanged));
         }
@@ -985,9 +986,6 @@ pub async fn reject(
     let change_id = parse_path_change_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
     let request_id = validate_request_id(&input.request_id)?;
-    let expected_updated_at = input
-        .expected_updated_at
-        .ok_or_else(|| invalid_code(ErrorCode::ExpectedUpdatedAtRequired))?;
     let reason =
         text(&input.reason, TEXT_MAX).map_err(|_| invalid_code(ErrorCode::ReasonRequired))?;
     let digest = sha256_digest("reject", &(change_id, &reason))?;
@@ -1003,6 +1001,10 @@ pub async fn reject(
     )
     .await?
     {
+        // A repeat of a recorded decision is answered above, also when it names no version.
+        let expected_updated_at = input
+            .expected_updated_at
+            .ok_or_else(|| invalid_code(ErrorCode::ExpectedUpdatedAtRequired))?;
         if expected_updated_at != locked.updated_at {
             return Err(conflict(ErrorCode::RevisionChanged));
         }

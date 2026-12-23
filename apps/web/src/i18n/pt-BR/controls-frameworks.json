@@ -1433,7 +1433,6 @@
   "saveInterval": "Salvar intervalo",
   "reviewEvery": "Analisar a cada",
   "leaveEmptyToSetEachReviewDateManually": "Deixe em branco para definir manualmente a data de cada análise.",
-  "theControlChangedSinceYouOpenedItReload": "O controle mudou desde que você o abriu. Recarregue-o e analise a revisão atual.",
   "theControlIsAlreadyExcluded": "O controle já está excluído.",
   "chooseAnOperatorOfThisWorkspaceToOwn": "Escolha um operador deste espaço de trabalho como responsável pela correção.",
   "thisReviewWasAlreadySentWithOtherDetails": "Esta análise já foi enviada com outros detalhes. Feche o painel e registre-a novamente.",

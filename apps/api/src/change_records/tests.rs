@@ -1696,6 +1696,15 @@ async fn put_refuses_in_place_edits_once_approved_implemented_closed_or_rejected
     )
     .await;
     assert_eq!(rej_c.status, StatusCode::OK, "{}", rej_c.text);
+    let repeated = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/{id_c}/reject"),
+        Auth::Session(&bob),
+        Some(json!({ "requestId": "edit-guard-rej-c", "reason": "Insufficient rollback plan" })),
+    )
+    .await;
+    assert_eq!(repeated.status, StatusCode::OK, "{}", repeated.text);
     let edit_rejected = send(
         &app,
         Method::PUT,
@@ -2193,6 +2202,19 @@ async fn put_refuses_edits_while_awaiting_approval_for_requester_and_other_opera
         approved.body["change"]["title"],
         "Rotate IdP SAML signing certificate"
     );
+    // A repeat of the recorded decision gets its saved answer, also from a client that names no version.
+    let repeated = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/{change_id}/approve"),
+        Auth::Session(&bob),
+        Some(json!({
+            "requestId": "awaiting-edit-op-approve",
+            "note": "Verified certificate rollover plan.",
+        })),
+    )
+    .await;
+    assert_eq!(repeated.status, StatusCode::OK, "{}", repeated.text);
     assert_eq!(approved.body["change"]["changeType"], "normal");
 
     // 2. Participant requester and operator are likewise refused on a submitted Participant change.

@@ -33,7 +33,7 @@ import {
 import { useControlSectionLevel, useControlSubsectionLevel } from "../controls/outline";
 
 const FAILURES: Record<string, string> = {
-  get revision_changed() { return translate("theControlChangedSinceYouOpenedItReload"); },
+  get revision_changed() { return translate("shell-home:savedChanges.decideAgain"); },
   get control_excluded() { return translate("theControlIsAlreadyExcluded"); },
   get invalid_remediation_owner() { return translate("chooseAnOperatorOfThisWorkspaceToOwn"); },
   get request_id_reused() { return translate("thisReviewWasAlreadySentWithOtherDetails"); },
@@ -136,6 +136,7 @@ export default function ControlReviews({
   onReloadControl,
   onControlChange,
   onRefreshEvidence,
+  onRefreshControl,
 }: {
   access: WorkspaceAccess; control: Control;
   /** Whether the member may change this control: only then do they record reviews or set the interval. */
@@ -159,6 +160,8 @@ export default function ControlReviews({
   onControlChange: (change: ControlSchedule | Control) => void;
   /** Quietly reloads derived control health after a review or remediation update. */
   onRefreshEvidence?: () => void;
+  /** Quietly reads the control again after a review of an older revision was refused, so the next one shows the newer. */
+  onRefreshControl?: () => void;
 }) {
   const { t } = useTranslation("controls-frameworks");
   const sectionLevel = useControlSectionLevel();
@@ -300,7 +303,10 @@ export default function ControlReviews({
     } catch (failure) {
       if (isAccessFailure(failure)) {
         if (reloading || !isAuthError(failure)) onAccessError(failure);
-      } else setError(failureMessage(failure));
+      } else {
+        setError(failureMessage(failure));
+        if (failure instanceof ApiError && failure.code === "revision_changed") onRefreshControl?.();
+      }
     }
   }
 

@@ -1427,7 +1427,6 @@
   "saveInterval": "Enregistrer l’intervalle",
   "reviewEvery": "Examiner tous les",
   "leaveEmptyToSetEachReviewDateManually": "Laissez ce champ vide pour fixer manuellement chaque date d’examen.",
-  "theControlChangedSinceYouOpenedItReload": "La mesure a changé depuis son ouverture. Rechargez-la et examinez la révision actuelle.",
   "theControlIsAlreadyExcluded": "La mesure est déjà exclue.",
   "chooseAnOperatorOfThisWorkspaceToOwn": "Choisissez un opérateur de cet espace de travail comme responsable de la correction.",
   "thisReviewWasAlreadySentWithOtherDetails": "Cet examen a déjà été envoyé avec d’autres informations. Fermez le panneau et enregistrez-le à nouveau.",

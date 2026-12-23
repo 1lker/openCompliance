@@ -1550,11 +1550,47 @@ async fn single_fact_updates_immutable_exercise_flag_and_reopen_flow() {
         Some(&f.operator),
         write(
             "sf-ex-close",
-            json!({ "rootCause": "Planned drill.", "correctiveActions": "None needed." }),
+            json!({
+                "rootCause": "Planned drill.", "correctiveActions": "Write the restore steps down.",
+                "followUpItems": [{
+                    "title": "Restore steps", "ownerMemberId": "sam", "dueOn": "2027-01-15"
+                }]
+            }),
         ),
     )
     .await;
     assert_eq!(st, StatusCode::OK, "{closed}");
+    // What is added under the exercise after it was read is a change the approver has not seen.
+    let (st, entry) = send_json(
+        &f.app,
+        Method::POST,
+        &format!("{exercise_path}/timeline"),
+        Some(&f.operator),
+        write(
+            "sf-ex-entry",
+            json!({
+                "entryKind": "note", "summary": "Restore was partial",
+                "body": "Two tables were missing."
+            }),
+        ),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{entry}");
+    let (_, noted) = send_json(&f.app, Method::GET, &exercise_path, Some(&f.operator), None).await;
+    let follow_up = noted["incident"]["followUpItems"][0]["id"]
+        .as_str()
+        .unwrap();
+    let (st, done) = send_json(
+        &f.app,
+        Method::POST,
+        &format!("{exercise_path}/follow-ups/{follow_up}/complete"),
+        Some(&f.operator),
+        write("sf-ex-follow-up", json!({ "note": "Written." })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{done}");
+    let (_, current) =
+        send_json(&f.app, Method::GET, &exercise_path, Some(&f.operator), None).await;
     for (request, read, expected, code) in [
         (
             "sf-ex-none",
@@ -1569,11 +1605,25 @@ async fn single_fact_updates_immutable_exercise_flag_and_reopen_flow() {
             Some("revision_changed"),
         ),
         (
-            "sf-ex-read",
+            "sf-ex-before-entry",
             closed["incident"]["updatedAt"].clone(),
+            StatusCode::CONFLICT,
+            Some("revision_changed"),
+        ),
+        (
+            "sf-ex-before-follow-up",
+            noted["incident"]["updatedAt"].clone(),
+            StatusCode::CONFLICT,
+            Some("revision_changed"),
+        ),
+        (
+            "sf-ex-read",
+            current["incident"]["updatedAt"].clone(),
             StatusCode::OK,
             None,
         ),
+        // A repeat of the recorded approval gets its saved answer, also from a client that names no version.
+        ("sf-ex-read", Value::Null, StatusCode::OK, None),
     ] {
         let (st, body) = send_json(
             &f.app,

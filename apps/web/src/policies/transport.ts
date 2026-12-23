@@ -585,7 +585,7 @@ export const policiesInForcePdfPath = `${policiesPath}/in-force/pdf`;
 
 /** What a batch does to the current revision of each selected policy: approve it, or put it in force today. */
 export type PolicyBatchDecision =
-  | { kind: "approve"; reason: string; effectiveFrom: string; singleOperator: boolean }
+  | { kind: "approve"; reason: string; effectiveFrom: string; singleOperator: boolean; expectedDraftEdits?: number }
   | { kind: "publish" };
 
 /**
@@ -610,6 +610,7 @@ export async function decidePolicyRevision(
       effectiveFrom: decision.effectiveFrom,
       nextReviewOn: null,
       singleOperator: decision.singleOperator,
+      expectedDraftEdits: decision.expectedDraftEdits,
     }
     : actor;
   const { payload, status } = await requestControlResponse(path, access, {

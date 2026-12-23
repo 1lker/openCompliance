@@ -66,6 +66,27 @@ async fn incident_member(
     Ok((tx, member, reader))
 }
 
+/// Records that the incident changed when a record under it did, so whoever decides on it reads that change first.
+async fn touch_incident(
+    tx: &mut Transaction<'static, Postgres>,
+    member: &Member,
+    incident_id: i64,
+    now: DateTime<Utc>,
+) -> Result<(), AppError> {
+    sqlx::query(
+        "UPDATE incidents SET updated_by_member_id = $3, updated_at = $4
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&member.workspace_id)
+    .bind(incident_id)
+    .bind(&member.member_id)
+    .bind(now)
+    .execute(&mut **tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    Ok(())
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ListIncidentsQuery {
@@ -1352,7 +1373,7 @@ pub async fn append_timeline(
 
     // Ensure incident exists in this workspace before checking replay / inserting.
     sqlx::query_scalar::<_, bool>(
-        "SELECT true FROM incidents WHERE workspace_id = $1 AND id = $2 FOR SHARE",
+        "SELECT true FROM incidents WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
     )
     .bind(&member.workspace_id)
     .bind(incident_id)
@@ -1441,6 +1462,8 @@ pub async fn append_timeline(
     .fetch_one(&mut *tx)
     .await
     .map_err(errors::database_input)?;
+
+    touch_incident(&mut tx, &member, incident_id, now).await?;
 
     record_incident_event(
         &mut tx,
@@ -2244,6 +2267,13 @@ pub async fn complete_follow_up(
         }));
     }
 
+    // The incident is locked before its follow-up, in the order closing and approving take them.
+    sqlx::query("SELECT 1 FROM incidents WHERE workspace_id = $1 AND id = $2 FOR UPDATE")
+        .bind(&member.workspace_id)
+        .bind(incident_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
     let current_status = sqlx::query_scalar::<_, super::types::IncidentFollowUpStatus>(
         "SELECT status FROM incident_follow_ups
          WHERE workspace_id = $1 AND incident_id = $2 AND id = $3 FOR UPDATE",
@@ -2277,6 +2307,8 @@ pub async fn complete_follow_up(
     .execute(&mut *tx)
     .await
     .map_err(errors::database_input)?;
+
+    touch_incident(&mut tx, &member, incident_id, now).await?;
 
     let mut follow_up = load_follow_up(&mut tx, &member.workspace_id, incident_id, fu_id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;

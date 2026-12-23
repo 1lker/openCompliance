@@ -1422,7 +1422,6 @@
   "saveInterval": "Intervall speichern",
   "reviewEvery": "Überprüfung alle",
   "leaveEmptyToSetEachReviewDateManually": "Lassen Sie das Feld leer, um jeden Überprüfungstermin manuell festzulegen.",
-  "theControlChangedSinceYouOpenedItReload": "Die Maßnahme wurde seit dem Öffnen geändert. Laden Sie sie neu und überprüfen Sie die aktuelle Version.",
   "theControlIsAlreadyExcluded": "Die Maßnahme ist bereits ausgeschlossen.",
   "chooseAnOperatorOfThisWorkspaceToOwn": "Wählen Sie einen Operator dieses Arbeitsbereichs als verantwortliche Person für die Behebung aus.",
   "thisReviewWasAlreadySentWithOtherDetails": "Diese Überprüfung wurde bereits mit anderen Angaben gesendet. Schließen Sie den Bereich und erfassen Sie die Überprüfung erneut.",

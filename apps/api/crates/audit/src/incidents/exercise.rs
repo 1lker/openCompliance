@@ -192,7 +192,7 @@ pub struct ApproveExercise {
     pub note: Option<String>,
     /// The incident's `updatedAt` as the approver read it; an approval of a record that changed since is refused.
     #[schema(required = true, value_type = DateTime<Utc>)]
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expected_updated_at: Option<DateTime<Utc>>,
 }
 
@@ -766,10 +766,8 @@ pub async fn approve_exercise(
         &input.request_id,
     )?;
     input.note = optional_text(input.note.as_deref(), TEXT_MAX)?;
-    let expected_updated_at = input
-        .expected_updated_at
-        .ok_or_else(|| invalid_code(ErrorCode::ExpectedUpdatedAtRequired))?;
-
+    // The version is no part of the decision, so a repeat of a recorded approval is answered whether it names one or not.
+    let expected_updated_at = input.expected_updated_at.take();
     let digest = request_digest("approve_incident_exercise", &input)?;
     let now = db_now(&mut tx).await?;
     if record_idempotency(
@@ -788,6 +786,8 @@ pub async fn approve_exercise(
         return Ok(Json(response));
     }
 
+    let expected_updated_at =
+        expected_updated_at.ok_or_else(|| invalid_code(ErrorCode::ExpectedUpdatedAtRequired))?;
     let (is_exercise, current_state, owner_member_id, updated_at) =
         sqlx::query_as::<_, (bool, IncidentState, String, DateTime<Utc>)>(
             "SELECT is_exercise, state, owner_member_id, updated_at FROM incidents

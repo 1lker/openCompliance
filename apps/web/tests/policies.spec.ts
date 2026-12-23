@@ -139,6 +139,7 @@ async function open(page: Page, title: string = draft.title) {
 test("approving another author's revision skips self-approval confirmation and Decision switch clears rejected dates", async ({ page }) => {
   const peerDraft: Revision = {
     ...draft,
+    draftEdits: 2,
     createdByMemberId: "priya-shah",
     createdBy: person("priya-shah", "Priya Shah"),
   };
@@ -187,7 +188,17 @@ test("approving another author's revision skips self-approval confirmation and D
   await submit.press("Enter");
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
   await expect.poll(() => reviews.length).toBe(1);
-  expect(reviews[0]).toMatchObject({ expectedDraftEdits: 0, decision: "approved", singleOperator: false, effectiveFrom: "2027-01-04", nextReviewOn: null });
+  expect(reviews[0]).toMatchObject({ expectedDraftEdits: 2, decision: "approved", singleOperator: false, effectiveFrom: "2027-01-04", nextReviewOn: null });
+
+  // Approving from the list names the same version of the draft.
+  await page.goto("/?view=policies");
+  await policyList(page).getByRole("checkbox", { name: new RegExp(peerDraft.title) }).check();
+  await page.getByRole("button", { name: "Approve", exact: true }).click();
+  const batch = page.getByRole("dialog", { name: /^Approve/ }).or(page.getByRole("alertdialog", { name: /^Approve/ }));
+  await batch.getByRole("textbox").fill("Reviewed independently.");
+  await batch.getByRole("button", { name: "Approve 1 policy", exact: true }).click();
+  await expect.poll(() => reviews.length).toBe(2);
+  expect(reviews[1]).toMatchObject({ expectedDraftEdits: 2, decision: "approved", singleOperator: false });
 });
 
 test("a new policy drawer explains disabled Save draft, restores focus on cancel, and confirms save with one toast", async ({ page }) => {
