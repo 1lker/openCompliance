@@ -21,6 +21,8 @@ export type ConnectorTestRow = {
   facts?: readonly (string | null)[];
   status?: "ready" | "loading" | "unavailable";
   result: CheckResult | null;
+  /** The page has more tests than its rows show yet, so their number says nothing. */
+  isPartOfList?: boolean;
   /** The test ran, but its result is too old or from an earlier connection, so it stands without one (`not_run`). */
   isLapsed?: boolean;
   /** The workspace does not follow the test, because no active framework needs it: its result counts nowhere. */

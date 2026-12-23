@@ -617,9 +617,13 @@ fn layout(rows: &[(u32, Row)], beside: bool) -> Layout {
         !answers.is_empty() && row.values().any(|cell| is_plain_question(cell))
     };
     let first_sure = rows.iter().position(|(_, row)| surely(row));
+    let upper = Upper::above(rows, first_sure.unwrap_or(0));
     for (index, (number, row)) in rows.iter().enumerate() {
         // Before anything that reads the rows below, so that a long sheet is read once.
-        if first_sure.is_some_and(|sure| index < sure) && !heads_questions(row) {
+        if first_sure.is_some_and(|sure| index < sure)
+            && !heads_questions(row)
+            && !upper.has_questions(index, row)
+        {
             continue;
         }
         // Of several question columns ("Question ID", "Question"), the one with the most text.
@@ -706,6 +710,48 @@ fn is_plain_question(cell: &str) -> bool {
 fn heads_questions(row: &Row) -> bool {
     let (questions, answers, _) = named_columns(row);
     !questions.is_empty() && !answers.is_empty()
+}
+
+/// The last rows above the first sure header that have text, and that ask something, in each column.
+struct Upper {
+    filled: HashMap<u32, usize>,
+    asked: HashMap<u32, usize>,
+}
+
+impl Upper {
+    /// Reads the rows above the one at `end`.
+    fn above(rows: &[(u32, Row)], end: usize) -> Self {
+        let mut upper = Self {
+            filled: HashMap::new(),
+            asked: HashMap::new(),
+        };
+        for (index, (_, row)) in rows[..end].iter().enumerate() {
+            for (column, cell) in row {
+                upper.filled.insert(*column, index);
+                if asks(cell) {
+                    upper.asked.insert(*column, index);
+                }
+            }
+        }
+        upper
+    }
+
+    /// Whether the row at `index` names no answer but heads questions all the same, such as
+    /// "Question, Yes/No": they must not be left out. "Question, Compliant" may head statements.
+    /// A longer name, or one that stands alone, may be a title, so something has to be asked below.
+    fn has_questions(&self, index: usize, row: &Row) -> bool {
+        let below = |rows: &HashMap<u32, usize>, column: &u32| {
+            rows.get(column).is_some_and(|last| *last > index)
+        };
+        // "Questions, 8" counts them.
+        !row.values().any(|cell| is_figure(cell))
+            && named_columns(row).0.iter().any(|column| {
+                below(&self.asked, column)
+                    || row.len() > 1
+                        && is_plain_question(&row[column])
+                        && below(&self.filled, column)
+            })
+    }
 }
 
 /// The names that stand over several columns above a header, such as "Supplier" and "Bank".
@@ -889,6 +935,23 @@ fn repeats(row: &Row, title: Option<&str>, question: u32) -> bool {
     row.get(&question)
         .map(|cell| fold(cell))
         .is_some_and(|cell| Some(cell.as_str()) == title || WORDS.question.contains(&cell))
+}
+
+/// The column a lower header moves the questions to: it has the plain word there beside an answer,
+/// and no question of its own in the column in use.
+fn moved_question(row: &Row, question: u32) -> Option<u32> {
+    let (questions, answers, _) = named_columns(row);
+    let in_use = row.get(&question);
+    if answers.is_empty()
+        || questions.contains(&question)
+        || in_use.is_some_and(|cell| asks(cell) || !is_short(cell))
+    {
+        return None;
+    }
+    let mut plain = questions
+        .into_iter()
+        .filter(|column| is_plain_question(&row[column]));
+    plain.next().filter(|_| plain.next().is_none())
 }
 
 /// The first of `rows` that is a header again: it repeats the question header of `header`, or
@@ -1289,7 +1352,7 @@ impl<'a> AnswerCells<'a> {
         // A title stands alone and has a look of its own above questions that look alike.
         let is_title = row.keys().all(|column| *column <= self.question)
             && !row.contains_key(&self.answer)
-            && is_short(asked)
+            && (is_short(asked) || self.is_like_header(rows[index].0) && !is_sentence(asked))
             && self
                 .question_look(rows[index].0)
                 .zip(next.and_then(|(next, _)| self.question_look(*next)))
@@ -1366,7 +1429,14 @@ impl<'a> AnswerCells<'a> {
             if names.len() < 2 {
                 return false;
             }
-            if self.is_like_header(*number) {
+            // A word such as "ID" where the questions have their numbers, beside names only.
+            let is_number_named = row.len() > 2
+                && self
+                    .numbers
+                    .and_then(|column| row.get(&column))
+                    .is_some_and(|cell| !cell.contains(char::is_numeric))
+                && row.values().all(|cell| is_short(cell) && !is_number(cell));
+            if self.is_like_header(*number) || is_number_named {
                 return true;
             }
             if is_question || self.above[index - self.first].sure == 0 {
@@ -1754,9 +1824,10 @@ fn questions(
     suggested: Layout,
     about: About<'_>,
 ) -> Result<Vec<ParsedQuestion>, ParseFailure> {
-    let Some(question_column) = layout.question_column else {
+    let Some(mut question_column) = layout.question_column else {
         return Ok(Vec::new());
     };
+    let question_by_hand = layout.question_column != suggested.question_column;
     let first = layout.header_row.map_or(0, |header| {
         rows.partition_point(|(number, _)| *number <= header)
     });
@@ -1858,6 +1929,13 @@ fn questions(
         let Some((number, again)) = rows.get(end) else {
             return Ok(found);
         };
+        // A lower table may have its questions in another column. They are read there, unless a
+        // person chose the column.
+        let moved = moved_question(again, question_column).filter(|_| !question_by_hand);
+        if let Some(column) = moved {
+            question_column = column;
+            columns.question_column = moved;
+        }
         let title = header
             .and_then(|row| row.get(&question_column))
             .map(|cell| fold(cell));
@@ -1876,7 +1954,7 @@ fn questions(
             });
         }
         // A header lower in the sheet names its own columns. The ones a person chose stay while
-        // the header repeats them, and below a title. The questions stay in their column: where
+        // the header repeats them, and below a title. Where the questions stay in their column and
         // the header has them in another one, no answer is written.
         let same = |column: Option<u32>| {
             header.is_none_or(|before| {
@@ -2046,7 +2124,7 @@ mod tests {
         );
         assert_eq!(
             places("Security questions\nQuestion,Answer\nA?,\nRef,Question,Answer\n1,B?,\n"),
-            [(3, 0, Some(1)), (0, 0, None), (0, 0, None)]
+            [(3, 0, Some(1)), (5, 1, Some(2))]
         );
         assert_eq!(
             places("Type,Question,Answer\nQuestion,Describe the response,\nQuestion,B?,\n"),
@@ -2181,6 +2259,11 @@ mod tests {
         assert_eq!(answered(groups), [false]);
         let kinds = "Question type,Answer\nYes/No,Pick one\n\nNo.,Question,Answer\n1,A?,\n";
         assert_eq!(places(kinds), [(4, 1, Some(2))]);
+        // Questions above the first header with a column for the answer are read too.
+        let upper = "No.,Question,Yes/No\n1,A?,\n2,Logs kept,\nMore questions\nNo.,Question,Answer\n3,B?,\n";
+        assert_eq!(answered(upper), [false, false, true]);
+        let fewer = "No.,Question,Type,Answer\n1,A?,Text,\n2,B?,Text,\n3,C?,Text,\nID,Control name,Status\n4,Logs kept,,\n";
+        assert_eq!(answered(fewer), [true, true, true, false, false]);
         // The same in a workbook, where the header and the title rows are bold.
         use crate::framework_packs::publisher::fixtures::zip;
         let formatted = |csv: &str, bold: &[usize]| -> Vec<bool> {

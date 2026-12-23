@@ -72,7 +72,7 @@ export function CheckOutcome({ check, access }: { check: Check; access?: Workspa
           <ContentStack>
             {hasFindings && (
               <TightStack>
-                {check.outOfScope && <Text as="p"><OutOfScopeResult since={check.outOfScope.since} /></Text>}
+                {check.outOfScope && <Text as="p"><OutOfScopeResult since={check.outOfScope.since} source={check.source} /></Text>}
                 {wholeFinding && <Text as="p">{wholeFinding}</Text>}
                 {observed && <WrittenText as="p">{observed}</WrittenText>}
                 {found && gap && <Text as="p">{asSentence(gap)}</Text>}

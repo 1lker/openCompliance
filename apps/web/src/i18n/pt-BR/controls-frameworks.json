@@ -147,6 +147,8 @@
   "outOfScopeSince": "Desde <date/>",
   "outOfScopeResult": "Este resultado não conta mais. O repositório está fora do escopo desde <date/>.",
   "outOfScopeNoFix": "Este repositório está fora do escopo, então esta falha não precisa de correção.",
+  "sourceLeftNoFix": "Esta fonte não é mais lida, então esta falha não precisa de correção.",
+  "sourceLeftResult": "Este resultado não conta desde <date/>, porque a fonte não é mais lida.",
   "outOfScopeBy": "Decidido por",
   "connection": "Conexão",
   "pastChecksStayReadableNewChecksNeedA": "Você ainda pode consultar as verificações anteriores. Novas verificações exigem uma conexão.",
