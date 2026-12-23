@@ -2462,6 +2462,7 @@
     "choiceHint": "Die Kundendatei hat für diese Frage eine Auswahlliste. Ihre Auswahl wird dort eingetragen, sobald die Antwort genehmigt ist.",
     "chooseChoice": "Option wählen",
     "choiceRequired": "Wählen Sie vor der Genehmigung eine Option.",
+    "replacesText": "Die genehmigte Antwort ersetzt diesen Text in Zelle {{cell}}",
     "choiceOnly": "Die Datei nimmt nur die Auswahl auf",
     "choiceOnlyHint": "Für Ihren Text gibt es keine Kommentarzelle. Der Text bleibt hier und in der CSV-Datei.",
     "goesInto": "Kommt in {{sheet}}, Zelle {{cell}}",

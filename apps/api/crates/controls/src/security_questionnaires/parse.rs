@@ -203,8 +203,15 @@ fn header_names(cell: &str, words: &[String], alone: bool) -> bool {
     })
 }
 
-/// A header without the hint in brackets after it: "Answer (Yes/No/N/A)" is "Answer".
+/// A header without the hint in brackets at its end: "Answer (Yes/No/N/A)" is "Answer", and
+/// "Question (1): Do you test backups?" stays what it is.
 fn without_brackets(cell: &str) -> &str {
+    if !cell
+        .trim_end_matches(|character: char| character.is_whitespace() || character == ':')
+        .ends_with([')', '）', ']'])
+    {
+        return cell;
+    }
     let name = cell.split(['(', '（', '[']).next().unwrap_or_default();
     if name.trim().is_empty() { cell } else { name }
 }
@@ -740,6 +747,10 @@ fn questions(
     let mut found = Vec::new();
     let mut section = None;
     let mut columns = layout;
+    // Which columns in use were chosen by hand.
+    let mut answer_by_hand = layout.answer_column != suggested.answer_column;
+    let mut comment_by_hand = layout.comment_column != suggested.comment_column;
+    let mut section_by_hand = layout.section_column != suggested.section_column;
     let mut from = first;
     loop {
         let none = Row::new();
@@ -812,30 +823,21 @@ fn questions(
         } else {
             (None, None, None)
         };
-        let keeps = |chosen: Option<u32>, suggested: Option<u32>, used: Option<u32>| {
-            chosen != suggested && same(Some(question_column)) && same(used)
-        };
-        let used = columns;
-        if !keeps(
-            layout.answer_column,
-            suggested.answer_column,
-            used.answer_column,
-        ) {
+        let repeated = same(Some(question_column));
+        answer_by_hand &= repeated && same(columns.answer_column);
+        comment_by_hand &= repeated && same(columns.comment_column);
+        section_by_hand &= repeated && same(columns.section_column);
+        if !answer_by_hand {
             columns.answer_column = answer;
         }
-        if !keeps(
-            layout.comment_column,
-            suggested.comment_column,
-            used.comment_column,
-        ) {
+        if !comment_by_hand {
             columns.comment_column = comment;
         }
-        let by_hand = keeps(
-            layout.section_column,
-            suggested.section_column,
-            used.section_column,
-        );
-        let section_column = if by_hand { used.section_column } else { named };
+        let section_column = if section_by_hand {
+            columns.section_column
+        } else {
+            named
+        };
         // A column chosen by hand may be one found for something else.
         if section_column.is_some() && columns.answer_column == section_column {
             columns.answer_column = None;
@@ -934,6 +936,10 @@ mod tests {
         assert_eq!(
             places("Type,Question,Answer\nQuestion,Describe the response,\nQuestion,B?,\n"),
             [(2, 1, Some(2)), (3, 1, Some(2))]
+        );
+        assert_eq!(
+            places("Question,Answer\nQuestion (1): Is it encrypted?,\n"),
+            [(2, 0, Some(1))]
         );
         assert_eq!(
             places("Question,Response due,Not applicable\nA?,,\n\u{feff},,\n"),

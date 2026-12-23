@@ -2515,6 +2515,7 @@
     "choiceHint": "Il file del cliente ha un elenco a discesa per questa domanda. La scelta viene inserita lì quando la risposta è approvata.",
     "chooseChoice": "Scegliere un’opzione",
     "choiceRequired": "Scegliere un’opzione prima di approvare.",
+    "replacesText": "La risposta approvata sostituisce questo testo nella cella {{cell}}",
     "choiceOnly": "Il file accetta solo la scelta",
     "choiceOnlyHint": "Non ha una cella di commento per il testo. Il testo resta qui e nel CSV.",
     "goesInto": "Va in {{sheet}}, cella {{cell}}",

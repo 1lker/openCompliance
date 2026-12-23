@@ -265,6 +265,9 @@ export default function AnswerQuestionDrawer({
         {choices.length > 0 && answerPlace && !answerPlace.commentCell && typed !== "" && typed !== choice && (
           <Notice status="info" title={t("questionnaires.choiceOnly")} description={t("questionnaires.choiceOnlyHint")} />
         )}
+        {answerPlace?.replaces && (
+          <Notice status="warning" title={t("questionnaires.replacesText", { cell: answerPlace.cell })} description={answerPlace.replaces} />
+        )}
         {overtaken && question.answer && typed !== question.answer.trim() && (
           <Notice status="info" title={t("questionnaires.savedMeanwhile")} description={question.answer} />
         )}

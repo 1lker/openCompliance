@@ -2515,6 +2515,7 @@
     "choiceHint": "O arquivo do cliente tem uma lista suspensa para esta pergunta. Sua opção é inserida nela quando a resposta é aprovada.",
     "chooseChoice": "Escolha uma opção",
     "choiceRequired": "Escolha uma opção antes de aprovar.",
+    "replacesText": "A resposta aprovada substitui este texto na célula {{cell}}",
     "choiceOnly": "O arquivo aceita somente a opção",
     "choiceOnlyHint": "Ele não tem uma célula de comentário para o seu texto. O texto fica aqui e no CSV.",
     "goesInto": "Vai para {{sheet}}, célula {{cell}}",

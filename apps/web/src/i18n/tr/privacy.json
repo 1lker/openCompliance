@@ -2462,6 +2462,7 @@
     "choiceHint": "Müşterinin dosyasında bu soru için açılır liste var. Yanıt onaylanınca seçiminiz oraya yazılır.",
     "chooseChoice": "Bir seçenek belirleyin",
     "choiceRequired": "Onaylamadan önce bir seçenek belirleyin.",
+    "replacesText": "Onaylanan yanıt, {{cell}} hücresindeki bu metnin yerine geçer",
     "choiceOnly": "Dosya yalnızca seçimi alıyor",
     "choiceOnlyHint": "Metniniz için yorum hücresi yok. Metin burada ve CSV'de kalır.",
     "goesInto": "Yazılacağı yer: {{sheet}}, {{cell}} hücresi",

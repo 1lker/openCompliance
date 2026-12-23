@@ -17092,6 +17092,8 @@ export interface components {
             commentCell: string | null;
             /** @enum {string} */
             kind: "cell";
+            /** @description The start of the text the cell already has, which the answer replaces. */
+            replaces: string | null;
             sheet: string;
         };
         /** @description Saves one answer: new text, a library entry's text, or no answer. */

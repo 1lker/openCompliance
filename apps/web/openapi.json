@@ -108087,6 +108087,7 @@
               "sheet",
               "cell",
               "commentCell",
+              "replaces",
               "kind"
             ],
             "properties": {
@@ -108105,6 +108106,13 @@
                 "enum": [
                   "cell"
                 ]
+              },
+              "replaces": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The start of the text the cell already has, which the answer replaces."
               },
               "sheet": {
                 "type": "string"

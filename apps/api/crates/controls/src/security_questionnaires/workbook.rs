@@ -42,6 +42,8 @@ const LIST_LENGTH_MAX: usize = 1024;
 /// Most merged areas, validations and array formulas looked at in one sheet. A sheet with more is
 /// not filled in.
 const RANGES_MAX: usize = 5_000;
+/// The most characters shown of the text an answer replaces.
+const REPLACED_TEXT_MAX: usize = 300;
 /// The longest number written as a number; Excel keeps 15 digits.
 const NUMBER_LENGTH_MAX: usize = 15;
 
@@ -62,6 +64,9 @@ pub enum AnswerPlace {
         #[serde(rename = "commentCell")]
         #[schema(required = true)]
         comment_cell: Option<String>,
+        /// The start of the text the cell already has, which the answer replaces.
+        #[schema(required = true)]
+        replaces: Option<String>,
     },
 }
 
@@ -527,10 +532,13 @@ pub fn locate(bytes: Vec<u8>, visitor: bool, questions: &[ParsedQuestion]) -> Ve
         let Some(rules) = Rules::read(&xml) else {
             continue;
         };
+        let Some(texts) = lists.book.cells(sheet) else {
+            continue;
+        };
         let question_rows: HashSet<u32> = spots.iter().map(|(_, spot)| spot.row).collect();
         let mut found = Vec::new();
         for (index, spot) in spots {
-            let Some(asks) = ask(&mut lists, &rules, sheet, spot, &question_rows) else {
+            let Some(asks) = ask(&mut lists, &rules, &texts, sheet, spot, &question_rows) else {
                 continue;
             };
             kept += asks.choices.iter().map(String::len).sum::<usize>();
@@ -577,6 +585,7 @@ fn can_fill_sheet<'a>(xml: &str, places: impl Iterator<Item = &'a AnswerPlace>) 
 fn ask(
     lists: &mut Lists<'_>,
     rules: &Rules,
+    texts: &Cells,
     sheet: &str,
     spot: &Spot,
     question_rows: &HashSet<u32>,
@@ -609,11 +618,14 @@ fn ask(
             _ => {}
         }
     }
+    let text = |(row, column): (u32, u32)| texts.get(&row)?.get(&column);
     let comment = spot
         .comment_column
         .and_then(|column| rules.shown_at(spot, column, question_rows))
         .filter(|at| {
+            // A comment never replaces the customer's text; an answer says what it replaces.
             *at != (row, column)
+                && text(*at).is_none()
                 && !rules.has_formula(at.0, at.1)
                 && !rules.validations.iter().any(|validation| {
                     matches!(
@@ -627,6 +639,8 @@ fn ask(
             sheet: sheet.to_owned(),
             cell: cell_name(row, column),
             comment_cell: comment.map(|(row, column)| cell_name(row, column)),
+            replaces: text((row, column))
+                .map(|text| text.trim().chars().take(REPLACED_TEXT_MAX).collect()),
         }),
         choices,
     })
@@ -712,6 +726,7 @@ pub fn fill(bytes: Vec<u8>, answers: Vec<Filling>) -> Option<Vec<u8>> {
             sheet,
             cell,
             comment_cell,
+            ..
         } = filling.place;
         let changes = sheets.entry(sheet).or_default();
         let mut put = |cell: &str, content| {
@@ -1136,6 +1151,7 @@ pub(super) mod tests {
             sheet: "Review".into(),
             cell: cell.into(),
             comment_cell: comment.map(str::to_owned),
+            replaces: (cell == "C3").then(|| "Fill in".to_owned()),
         };
         let found: Vec<_> = asked.iter().map(|asked| asked.place.clone()).collect();
         // A formula, a cell shared by two questions, a dropdown nobody can read and a cell joined to

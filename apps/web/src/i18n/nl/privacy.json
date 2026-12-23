@@ -2462,6 +2462,7 @@
     "choiceHint": "Het klantbestand heeft een keuzelijst voor deze vraag. Je keuze komt daarin zodra het antwoord is goedgekeurd.",
     "chooseChoice": "Kies een optie",
     "choiceRequired": "Kies een optie voordat je goedkeurt.",
+    "replacesText": "Het goedgekeurde antwoord vervangt deze tekst in cel {{cell}}",
     "choiceOnly": "Het bestand accepteert alleen de keuze",
     "choiceOnlyHint": "Er is geen opmerkingencel voor je tekst. De tekst blijft hier en in het CSV-bestand.",
     "goesInto": "Komt in {{sheet}}, cel {{cell}}",

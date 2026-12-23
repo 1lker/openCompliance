@@ -2462,6 +2462,7 @@
     "choiceHint": "The customer's file has a dropdown for this question. Your choice goes into it when the answer is approved.",
     "chooseChoice": "Choose an option",
     "choiceRequired": "Choose an option before approving.",
+    "replacesText": "The approved answer replaces this text in cell {{cell}}",
     "choiceOnly": "The file takes only the choice",
     "choiceOnlyHint": "It has no comment cell for your text. The text stays here and in the CSV.",
     "goesInto": "Goes into {{sheet}}, cell {{cell}}",

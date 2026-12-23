@@ -2515,6 +2515,7 @@
     "choiceHint": "Le fichier du client propose une liste déroulante pour cette question. Votre choix y est inscrit une fois la réponse approuvée.",
     "chooseChoice": "Choisir une option",
     "choiceRequired": "Choisissez une option avant d’approuver.",
+    "replacesText": "La réponse approuvée remplace ce texte dans la cellule {{cell}}",
     "choiceOnly": "Le fichier n’accepte que le choix",
     "choiceOnlyHint": "Il n’a pas de cellule de commentaire pour votre texte. Le texte reste ici et dans le CSV.",
     "goesInto": "Va dans {{sheet}}, cellule {{cell}}",

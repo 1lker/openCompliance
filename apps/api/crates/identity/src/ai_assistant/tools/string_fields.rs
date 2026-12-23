@@ -131,7 +131,7 @@ const NON_PERSONAL: &[&str] = &[
     "referenceCode", "references", "refusalLegalBasis", "refusalReason", "region", "rejectedAt",
     "rejectionReason", "releaseReason", "releasedAt", "remediationId", "remediationOwnerMemberId",
     "remediationTaskId", "removalRecordedAt", "removalReference", "removedAt", "removedOn",
-    "renewalDueOn", "renewalOn", "renewsExceptionId", "reopenReason", "repeat", "replyToId",
+    "renewalDueOn", "renewalOn", "renewsExceptionId", "reopenReason", "repeat", "replaces", "replyToId",
     "reportFileId", "reportId", "reportedAt", "reportedCoverage", "reportedOutcome",
     "reportedVerdict", "reporterMemberId", "repository", "repositoryId", "requestId",
     "requestTypes", "requestedAt", "requestedByMemberId", "requestedByRole", "requesterMemberId",

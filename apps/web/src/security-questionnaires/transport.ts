@@ -69,7 +69,8 @@ function isCustomerText(value: unknown): value is string {
 
 function isAnswerPlace(value: unknown): value is SecurityQuestion["answerPlace"] {
   return value === null || (isRecord(value) && value.kind === "cell" && isCustomerText(value.sheet)
-    && isNonBlankString(value.cell) && isOptionalText(value.commentCell));
+    && isNonBlankString(value.cell) && isOptionalText(value.commentCell)
+    && (value.replaces === null || isCustomerText(value.replaces)));
 }
 
 function isQuestion(value: unknown): value is SecurityQuestion {

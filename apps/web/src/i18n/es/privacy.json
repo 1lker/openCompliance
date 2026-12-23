@@ -2515,6 +2515,7 @@
     "choiceHint": "El archivo del cliente tiene una lista desplegable para esta pregunta. Su opción se escribe allí cuando se aprueba la respuesta.",
     "chooseChoice": "Elija una opción",
     "choiceRequired": "Elija una opción antes de aprobar.",
+    "replacesText": "La respuesta aprobada sustituye este texto en la celda {{cell}}",
     "choiceOnly": "El archivo solo admite la opción",
     "choiceOnlyHint": "No tiene una celda de comentarios para su texto. El texto queda aquí y en el CSV.",
     "goesInto": "Va en {{sheet}}, celda {{cell}}",
