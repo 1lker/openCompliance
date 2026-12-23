@@ -105,6 +105,7 @@ export function googleTestRows(latest: NarrowedGoogleRecordedRun | null): Connec
     result: (latest?.receipt.check.outcome ?? "not_run") as CheckResult,
     checkedAt: latest?.recordedAt ?? null,
     checkId: latest?.checkId ?? null,
+    coverageReasons: latest && !isSelectedListRun(latest) ? latest.receipt.coverageReasons : undefined,
   }];
 }
 
