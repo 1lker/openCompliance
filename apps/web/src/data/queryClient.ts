@@ -22,6 +22,16 @@ export function isOutcomeUnknown(error: unknown): boolean {
 }
 
 /**
+ * Whether a write may have been saved after one more failed try with the same request ID. Once an answer got lost, a
+ * server that was too busy for the next try says nothing about the first; only a refusal (4xx, but not "too many
+ * requests") settles it.
+ */
+export function isOutcomeStillUnknown(error: unknown, before: boolean): boolean {
+  if (isOutcomeUnknown(error)) return true;
+  return before && error instanceof ApiError && (error.status >= 500 || error.status === 429);
+}
+
+/**
  * The workspace's one QueryClient. A read that failed on the way (a network error, or 502, 503 or 504) is read
  * once more, after the library's default delay; any other failure, a 4xx or a 500, shows the screen's failure
  * banner at once, and its Retry reads again (DESIGN.md 4.5). Writes are never repeated on their own.

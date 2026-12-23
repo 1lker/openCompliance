@@ -41,6 +41,43 @@ impl FromRequestParts<AppState> for Connections {
     }
 }
 
+/// The SQLSTATE classes of an error in the stored data: data exceptions and integrity constraint
+/// violations.
+const DATA_ERRORS: [&str; 2] = ["22", "23"];
+
+/// Whether an error comes from what is stored for one source, which must not keep the other sources
+/// from being reviewed. Every other error is our own database's and says nothing about a source.
+fn source_data_failed(error: &sqlx::Error) -> bool {
+    match error {
+        sqlx::Error::ColumnDecode { .. } | sqlx::Error::Decode(_) => true,
+        sqlx::Error::Database(database) => database.code().is_some_and(|code| {
+            code.get(..2)
+                .is_some_and(|class| DATA_ERRORS.contains(&class))
+        }),
+        _ => false,
+    }
+}
+
+/// What the log may say about a database error: its SQLSTATE or its kind. Never its text, which can
+/// hold SQL or stored values.
+fn error_kind(error: &sqlx::Error) -> String {
+    match error {
+        sqlx::Error::Database(database) => {
+            return database
+                .code()
+                .map_or_else(|| "database".to_owned(), |code| format!("SQLSTATE {code}"));
+        }
+        sqlx::Error::ColumnDecode { .. } | sqlx::Error::Decode(_) => "decoding",
+        sqlx::Error::PoolTimedOut => "no free connection",
+        sqlx::Error::PoolClosed => "pool closed",
+        sqlx::Error::Io(_) => "connection lost",
+        sqlx::Error::Tls(_) => "TLS",
+        sqlx::Error::Protocol(_) => "protocol",
+        _ => "other",
+    }
+    .to_owned()
+}
+
 impl Connections {
     /// The connections of a server whose connector configurations are in `extensions`.
     pub fn of(registry: accounts::Registry, extensions: &Extensions) -> Self {
@@ -153,8 +190,8 @@ impl Connections {
         .await
     }
 
-    /// The source's accounts now: `None` when the source could not be read, an error when our own
-    /// database could not, which says nothing about the source.
+    /// The source's accounts now: `None` when the source could not be read, an error when the
+    /// database could not ([`source_data_failed`] tells whether the source's stored data is why).
     async fn read(
         &self,
         state: &AppState,
@@ -231,8 +268,9 @@ impl Connections {
     }
 
     /// Reads every source at once: the snapshots, and the keys of the sources that could not be
-    /// read. An error is our own database's (`503 server_busy` on a full pool), so no source is
-    /// named as unreadable for it.
+    /// read. When our own database fails the whole read ends in an error, which names no source
+    /// ([`source_data_failed`]). A source not read within [`SOURCE_WAIT`] counts as unreadable, whatever
+    /// it waited for.
     pub(super) async fn fetch(
         &self,
         state: &AppState,
@@ -243,12 +281,24 @@ impl Connections {
             let Some(source) = accounts::provider(key) else {
                 return Ok(None);
             };
-            tokio::time::timeout(SOURCE_WAIT, self.read(state, workspace, source))
-                .await
-                .unwrap_or(Ok(None))
+            let read = tokio::time::timeout(SOURCE_WAIT, self.read(state, workspace, source));
+            match read.await {
+                Ok(Err(error)) if source_data_failed(&error) => {
+                    tracing::error!(source = %key, kind = error_kind(&error), "An access review source could not be read from the database");
+                    Ok(None)
+                }
+                Ok(read) => read,
+                Err(_) => {
+                    tracing::warn!(source = %key, "An access review source was not read in time");
+                    Ok(None)
+                }
+            }
         }))
         .await
-        .map_err(errors::database_unavailable)?;
+        .map_err(|error| {
+            tracing::error!(kind = error_kind(&error), "The database failed while access review sources were read");
+            errors::database_unavailable(error)
+        })?;
         let mut snapshots = Vec::new();
         let mut failed = Vec::new();
         for (key, result) in keys.iter().zip(results) {
