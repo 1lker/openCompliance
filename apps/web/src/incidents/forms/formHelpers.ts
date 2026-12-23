@@ -1,11 +1,14 @@
 import { translate } from "../../i18n/incidents-actions-registers";
 import { useEffect, useRef, useState, type RefObject } from "react";
+import type { WorkspaceAccess } from "../../api";
 import { ApiError } from "../../shared/apiError";
 import { codePointLength, isValidText, trimProgramText } from "../../shared/decoders";
 import { SELECTION_LIST_MAX, TEXT_MAX, TITLE_MAX } from "../../shared/limits";
 import { createRequestId } from "../../shared/requestId";
+import { RecordChangedError, saveOverRead } from "../../shared/savedChanges";
 import { DEFAULT_SEVERITY_TIERS, severityLabel } from "../display";
-import type { CsfFunction, IncidentSettings, IncidentState, SeverityTierSetting, TimelineEntryKind } from "../types";
+import { loadIncidentDetail } from "../transport";
+import type { CsfFunction, IncidentDetail, IncidentDetailResponse, IncidentSettings, IncidentState, SeverityTierSetting, TimelineEntryKind } from "../types";
 
 
 /** Maps an active incident status to its default response phase so the two pickers stay aligned. */
@@ -131,6 +134,22 @@ export function incidentErrorMessage(failure: unknown, fallback = translate("the
   return fallback;
 }
 
+/** Saves an incident form over the incident it was opened on; see `saveOverRead`. */
+export function saveOverIncident(
+  access: WorkspaceAccess,
+  opened: IncidentDetail,
+  save: (read: IncidentDetail) => Promise<IncidentDetailResponse>,
+  changesForm: (saved: IncidentDetail) => boolean,
+  signal: AbortSignal,
+): Promise<IncidentDetailResponse> {
+  return saveOverRead({
+    opened,
+    save,
+    reload: async () => (await loadIncidentDetail(access, opened.id, signal)).incident,
+    changesForm,
+  });
+}
+
 /**
  * Coordinates one incident write mutation: keeps a stable idempotency `requestId` across retries
  * of identical input, rotates it when input changes after an attempt or on `409 request_id_conflict`,
@@ -182,6 +201,7 @@ export function useIncidentWrite(onAccessChange: (error?: ApiError) => void) {
       if (failure instanceof ApiError && failure.status === 409 && failure.code === "request_id_conflict") {
         rotateRequestId();
       }
+      if (failure instanceof RecordChangedError) rotateRequestId();
       if (onRefused?.(failure)) return;
       setError(incidentErrorMessage(failure, fallback));
     } finally {

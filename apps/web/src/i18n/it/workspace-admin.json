@@ -2491,6 +2491,8 @@
     "from": "Nell’ambito dal",
     "fromHint": "Scelga il primo giorno di inclusione nell’ambito (UTC).",
     "chooseFirstDay": "Scegliere il primo giorno nell’ambito.",
+    "tooLong": "Usare al massimo {{limit}} caratteri.",
+    "shorten": "Accorciare il testo segnalato in rosso.",
     "enterBoth": "Inserire un nome e una descrizione.",
     "saveRevision": "Salva revisione",
     "saveEntry": "Salva voce dell’ambito",

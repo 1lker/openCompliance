@@ -5,6 +5,8 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { useState } from "react";
+import { codePointLength, trimProgramText } from "../shared/decoders";
+import { SCOPE_DESCRIPTION_MAX, SCOPE_NAME_MAX } from "../shared/limits";
 import { DateField } from "../ui/DateField";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { isScopeDay, normalizeScopeDefinition, scopeKinds, type ScopeDefinition, type ScopeRegisterEntry } from "./transport";
@@ -46,6 +48,8 @@ export function ScopeEntryFields({
   const example = kind && kind in scopeKinds
     ? { name: t(`scope.nameExample.${kind}`), description: t(`scope.descriptionExample.${kind}`) }
     : undefined;
+  const nameTooLong = codePointLength(trimProgramText(name)) > SCOPE_NAME_MAX;
+  const descriptionTooLong = codePointLength(trimProgramText(description)) > SCOPE_DESCRIPTION_MAX;
   return (
     <>
       {!editing && (
@@ -55,11 +59,13 @@ export function ScopeEntryFields({
       )}
       <TextInput label={t("scope.name")} value={name} onChange={onNameChange} isRequired isDisabled={busy} data-autofocus
         placeholder={example?.name}
-        status={submitted && !inputValid && name.trim() === "" ? { type: "error", message: t("scope.enterName") } : undefined} />
+        status={nameTooLong ? { type: "error", message: t("scope.tooLong", { limit: formatInlineCount(SCOPE_NAME_MAX) }) }
+          : submitted && !inputValid && name.trim() === "" ? { type: "error", message: t("scope.enterName") } : undefined} />
       <TextArea label={t("scope.description")} labelTooltip={editing ? t("scope.earlierRevisionsStay") : undefined}
         value={description} onChange={onDescriptionChange} isRequired isDisabled={busy}
         placeholder={example?.description}
-        status={submitted && !inputValid && description.trim() === "" ? { type: "error", message: t("scope.enterDescription") } : undefined} />
+        status={descriptionTooLong ? { type: "error", message: t("scope.tooLong", { limit: formatInlineCount(SCOPE_DESCRIPTION_MAX) }) }
+          : submitted && !inputValid && description.trim() === "" ? { type: "error", message: t("scope.enterDescription") } : undefined} />
       {!editing && onInScopeFromChange && (
         <DateField label={t("scope.from")} isRequired isDisabled={busy}
           value={(inScopeFrom || undefined) as DateInputProps["value"]} onChange={(value) => onInScopeFromChange(value ?? "")}
@@ -98,7 +104,8 @@ export default function ScopeEntryForm({ editing, busy, error, save, close }: {
     if (!busy && input && dayValid) save(input, editing ? undefined : inScopeFrom);
   }
 
-  const missing = !kind ? t("scope.chooseType") : !input ? t("scope.enterBoth")
+  const isComplete = trimProgramText(name) !== "" && trimProgramText(description) !== "";
+  const missing = !kind ? t("scope.chooseType") : !isComplete ? t("scope.enterBoth") : !input ? t("scope.shorten")
     : !dayValid ? t("scope.chooseFirstDay") : "";
   const isDirty = kind !== editing?.kind || name !== (editing?.name ?? "") || description !== (editing?.description ?? "")
     || (editing === undefined && inScopeFrom !== today);

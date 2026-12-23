@@ -2491,6 +2491,8 @@
     "from": "Dans le périmètre depuis le",
     "fromHint": "Choisissez le premier jour d’inclusion dans le périmètre (UTC).",
     "chooseFirstDay": "Choisissez le premier jour dans le périmètre.",
+    "tooLong": "Utilisez {{limit}} caractères au maximum.",
+    "shorten": "Raccourcissez le texte signalé en rouge.",
     "enterBoth": "Saisissez un nom et une description.",
     "saveRevision": "Enregistrer la révision",
     "saveEntry": "Enregistrer l’entrée du périmètre",
