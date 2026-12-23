@@ -74,6 +74,7 @@ const workActions: readonly WorkAction[] = [
   "assign_remediation",
   "review_audit",
   "record_vendor_review",
+  "review_vendor_signals",
   "renew_vendor_agreement",
   "review_policy",
   "assign_owner",
@@ -147,6 +148,7 @@ export const allWorkKinds: readonly WorkKind[] = [
   "engagement",
   "vendor_review",
   "vendor_certificate",
+  "vendor_signal_change",
   "vendor_agreement_renewal",
   "failed_check",
   "insufficient_evidence",
@@ -670,6 +672,8 @@ export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
       return hrefForViewSearch(buildEngagementsSearch({ engagementId: item.id }));
     case "vendor_agreement_renewal":
       return item.parentId ? vendorHref(item.parentId, null, "agreements") : workspaceHref("vendors");
+    case "vendor_signal_change":
+      return vendorHref(item.id, null, "signals");
     case "vendor_review":
     case "vendor_certificate":
       return vendorHref(item.id);

@@ -765,7 +765,7 @@ pub async fn record(
                 &change.digest,
             )
             .await?;
-            public_signals::store_reads(&mut tx, &member.workspace_id, id, &fresh).await?;
+            public_signals::store_for_review(&mut tx, &member.workspace_id, id, &fresh).await?;
             let review_id = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
                     "INSERT INTO vendor_reviews (workspace_id,vendor_id,vendor_revision,reviewed_on,
                          reviewer_member_id,report_document_id,report_version,questionnaire_document_id,

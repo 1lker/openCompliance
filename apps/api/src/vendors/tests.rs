@@ -66,6 +66,11 @@ fn past_approval_day() -> NaiveDate {
 
 async fn fixture(due_soon_days: Option<u16>) -> Fixture {
     let pool = crate::test_support::connect_and_migrate_env(DATABASE).await;
+    fixture_on(pool, due_soon_days).await
+}
+
+/// The fixture on a migrated database of the caller's.
+async fn fixture_on(pool: PgPool, due_soon_days: Option<u16>) -> Fixture {
     let workspace = access::random_token().unwrap();
     let app = router(&pool);
     let app = match due_soon_days {

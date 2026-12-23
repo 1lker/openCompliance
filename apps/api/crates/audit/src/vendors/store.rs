@@ -4,7 +4,7 @@ use sqlx::{PgConnection, Postgres, Transaction};
 
 use super::{
     DRAFT_COLUMNS, Draft, VendorChange, VendorResponse, VendorRevisionBinding, at_revision,
-    due_soon_days, today,
+    due_soon_days, signal_schedule::follow_website, today,
 };
 use crate::{
     AppError, ErrorCode,
@@ -107,6 +107,13 @@ pub(super) async fn insert_revision(
 ) -> Result<(), AppError> {
     let contact_ids =
         revision_contacts(connection, &member.workspace_id, id, change, draft).await?;
+    follow_website(
+        connection,
+        &member.workspace_id,
+        id,
+        draft.website.as_deref(),
+    )
+    .await?;
     let previous_owner: Option<String> = sqlx::query_scalar(
         "SELECT owner_member_id FROM vendor_current WHERE workspace_id = $1 AND vendor_id = $2",
     )

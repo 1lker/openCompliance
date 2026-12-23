@@ -46,6 +46,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   document is evidence for and until when, and which uses do not count today: waiting for review, replaced, recorded on
   an earlier revision, a deleted file, or a retired item or control. Scripts can read the same with
   `GET /api/documents/{id}/uses`.
+- Linear change approvals no longer read insufficient evidence because of an issue that is not implemented yet, or was
+  implemented before the audit period, and was approved and assigned in the same step.
 - Home, My work, Controls and Frameworks load much faster in a workspace with many test results.
 - An audit request asks before it is withdrawn, and an auditor can no longer ask for something by a date that has
   passed, alone or in an imported list.
@@ -122,8 +124,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - A person without an account who has several policies to acknowledge gets one mail that lists them, each with its own
   link, instead of one mail per policy.
 - An ISO 27001 register is approved as independent only by someone who wrote none of what the approval covers: every
-  edit since the last approval counts, not only the latest one, and so does retiring a record. A single-operator approval
-  stays possible.
+  edit since the last independent approval counts, not only the latest one, and so does retiring a record. A
+  single-operator approval stays possible, and what its approver wrote still counts as theirs afterwards.
 - A monthly task due at the end of the month returns to its day after a shorter month, the offboarding list and its
   export hold every leaver instead of the first 2,000, and a retired policy no longer waits under Needs attention.
 - An auditor who opens a vulnerability or a data subject request sees what was selected for them: the history no
@@ -233,16 +235,22 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   each of them. In the app, service accounts, members with a custom role, and accounts with a warning, with high access
   or with a role whose name reads like it are still decided on their own. For scripts:
   `POST /api/access-reviews/{id}/decisions/several`, which does not check for such accounts.
-- When a decision in an access review can't be saved because the review changed in the meantime, its dialog stays open
-  with the reason that was typed and says what happened. A decision for several accounts drops those that can no longer
-  be decided, and the rest can be saved again. The list keys (J, K, X, Enter and Escape) now work on the accounts of a
-  review.
 - Home and Frameworks load faster in a workspace whose controls share tests with many results.
 - An AI model can read new evidence before a person does and leave a note for the reviewer: whether the file seems to
   be about what was asked, its date and period, and what seems to be missing, each with its place in the file. It is off
   until an administrator turns it on in Settings, uses the workspace's own AI model, decides nothing, and never sends
   restricted documents. A model on your own network works once the server's `OPEN_COMPLIANCE_AI_PRIVATE_ENDPOINTS`
   names its address. See [AI drafting](docs/ai-drafting.md#read-new-evidence).
+- Vendors' public signals are now read on a schedule, every day by default. A new breach notice, an expired website
+  certificate, lost email protection, or a `security.txt` or security page that disappeared shows under **What
+  changed** on the vendor, in its owner's My work and, collected into one message a day, in their inbox. The first read after the
+  update announces nothing. A vendor without a listed domain gets the one of its website. **Before you update:** the
+  server now contacts vendors' domains and the breach catalogue on its own; set
+  `OPEN_COMPLIANCE_VENDOR_SIGNAL_READS=off` to prevent that, or `weekly` to read less often.
+- When a decision in an access review can't be saved because the review changed in the meantime, its dialog stays open
+  with the reason that was typed and says what happened. A decision for several accounts drops those that can no longer
+  be decided, and the rest can be saved again. The list keys (J, K, X, Enter and Escape) now work on the accounts of a
+  review.
 
 ## 0.2.0 (2026-12-23)
 

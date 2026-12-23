@@ -4,18 +4,23 @@ use std::sync::{
 };
 
 use futures_util::future::BoxFuture;
+use open_compliance_core::scratch_database::ScratchDatabase;
 use open_compliance_email_domain::public_signals::{
     DomainSignals, EmailCheck, EmailSignal, PublicSignalReader, SecurityTxtSignal, SignalState,
-    TlsSignal,
+    TlsSignal, breaches::BreachNotice,
 };
 
-use super::*;
+use super::{signal_schedule::SignalSchedule, *};
 
 /// Answers every domain from recorded signals and counts the domains it was asked to read.
 #[derive(Default)]
 struct Recorded {
     reads: AtomicUsize,
     domains: Mutex<Vec<String>>,
+    /// What the next reads find of TLS and the breach catalogue, when a test says so.
+    found: Mutex<Option<(SignalState, Option<Vec<BreachNotice>>)>>,
+    /// The outcomes of the SPF and DMARC tests the next reads find, when a test says so.
+    email: Mutex<Option<[&'static str; 2]>>,
 }
 
 fn signals(domain: &str) -> DomainSignals {
@@ -64,10 +69,45 @@ fn signals(domain: &str) -> DomainSignals {
 }
 
 impl PublicSignalReader for Recorded {
+    fn is_public<'a>(&'a self, domain: &'a str) -> BoxFuture<'a, bool> {
+        Box::pin(std::future::ready(!domain.starts_with("internal.")))
+    }
+
     fn read<'a>(&'a self, domain: &'a str) -> BoxFuture<'a, DomainSignals> {
         self.reads.fetch_add(1, Ordering::SeqCst);
         self.domains.lock().unwrap().push(domain.to_owned());
-        Box::pin(async move { signals(domain) })
+        let mut answer = signals(domain);
+        if let Some((tls, breaches)) = self.found.lock().unwrap().clone() {
+            answer.tls.state = tls;
+            answer.tls.problem =
+                (tls == SignalState::NotMet).then(|| "The certificate has expired.".to_owned());
+            answer.breaches_read_at = breaches.is_some().then_some(answer.read_at);
+            answer.breaches = breaches;
+        }
+        if let Some(outcomes) = *self.email.lock().unwrap() {
+            answer.email.checks = ["SPF", "DMARC"]
+                .into_iter()
+                .zip(outcomes)
+                .map(|(title, outcome)| EmailCheck {
+                    title: title.to_owned(),
+                    outcome: outcome.to_owned(),
+                    // Published by the vendor: PostgreSQL refuses a NUL in a stored read.
+                    summary: format!("redirect=\0{}", "x".repeat(5000)),
+                })
+                .collect();
+        }
+        Box::pin(async move { answer })
+    }
+}
+
+fn notice(title: &str, listed_at: &str) -> BreachNotice {
+    BreachNotice {
+        title: title.to_owned(),
+        breach_date: NaiveDate::from_ymd_opt(2026, 1, 2).unwrap(),
+        listed_at: listed_at.parse().unwrap(),
+        accounts: 1200,
+        data_classes: Vec::new(),
+        verified: true,
     }
 }
 
@@ -78,7 +118,10 @@ struct Signals {
 }
 
 async fn signals_fixture() -> Signals {
-    let fx = fixture(None).await;
+    signals_on(fixture(None).await)
+}
+
+fn signals_on(fx: Fixture) -> Signals {
     let reader = Arc::new(Recorded::default());
     let shared: Arc<dyn PublicSignalReader> = reader.clone();
     let app = fx.app.clone().layer(Extension(shared));
@@ -112,6 +155,220 @@ impl Signals {
         )
         .await
     }
+
+    async fn mark_seen(&self, vendor: &Value, ids: &[&str]) -> (StatusCode, Value) {
+        call(
+            &self.app,
+            &self.path(vendor, "/changes/seen"),
+            Some(&self.fx.operator),
+            Some(json!({"workspaceId":self.fx.workspace,"memberId":"priya","ids":ids})),
+        )
+        .await
+    }
+
+    /// Makes every domain due and runs the schedule once; returns the vendor's changes and how
+    /// many messages were raised about them so far.
+    async fn scheduled(&self, vendor: &Value) -> (Vec<Value>, i64) {
+        sqlx::query("UPDATE vendor_signal_domains SET next_read_at = statement_timestamp()")
+            .execute(&self.fx.pool)
+            .await
+            .unwrap();
+        let reader: Arc<dyn PublicSignalReader> = self.reader.clone();
+        signal_schedule::run_once(&self.fx.pool, &reader, SignalSchedule::Daily)
+            .await
+            .unwrap();
+        let (status, body) = call(
+            &self.app,
+            &self.path(vendor, ""),
+            Some(&self.fx.operator),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let messages = sqlx::query_scalar(
+            "SELECT count(*) FROM notification_events WHERE event_kind = 'vendor_signal_changed'",
+        )
+        .fetch_one(&self.fx.pool)
+        .await
+        .unwrap();
+        (body["changes"].as_array().unwrap().clone(), messages)
+    }
+}
+
+/// The schedule tells of what a read finds new, once: never of what the first read found, nor of a
+/// read that failed. It runs over every workspace, so it needs a database of its own.
+async fn the_schedule_tells_of_a_change_once() {
+    let url = std::env::var(DATABASE).unwrap();
+    let source = ScratchDatabase::migrated(&url, &open_compliance_migrations::MIGRATOR);
+    ScratchDatabase::run(source, "oc_vendor_signals", |pool| async move {
+        let s = signals_on(fixture_on(pool, None).await);
+        let old = notice("Old breach", "2026-02-01T00:00:00Z");
+        let new = notice("New breach", "2026-03-01T00:00:00Z");
+        let find = |tls, breaches| *s.reader.found.lock().unwrap() = Some((tls, breaches));
+        let email = |outcomes| *s.reader.email.lock().unwrap() = Some(outcomes);
+        find(SignalState::Met, Some(vec![old.clone()]));
+        email(["passed", "failed"]);
+        let vendor =
+            s.fx.create("signals-scheduled", "Relecloud", "none", "none")
+                .await;
+        let (status, body) = s.add(&vendor, "relecloud.example").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(s.scheduled(&vendor).await, (Vec::new(), 0));
+
+        find(SignalState::Unknown, None);
+        assert_eq!(s.scheduled(&vendor).await, (Vec::new(), 0));
+
+        find(SignalState::NotMet, Some(vec![old, new]));
+        let (changes, messages) = s.scheduled(&vendor).await;
+        assert_eq!((changes.len(), messages), (2, 1), "{changes:?}");
+        assert!(changes.iter().all(|change| change["title"] != "Old breach"));
+        assert_eq!(s.scheduled(&vendor).await, (changes.clone(), 1));
+
+        let ids: Vec<&str> = changes.iter().map(|c| c["id"].as_str().unwrap()).collect();
+        let (status, seen) = s.mark_seen(&vendor, &ids).await;
+        assert_eq!(status, StatusCode::OK, "{seen}");
+        assert!(
+            seen["changes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|change| change["open"] == false && change["seenBy"]["id"] == "priya"),
+            "{seen}"
+        );
+
+        // A domain that always failed DMARC still loses SPF, once a later read confirms it.
+        email(["failed", "failed"]);
+        assert_eq!(s.scheduled(&vendor).await.0.len(), 2);
+        sqlx::query(
+            "UPDATE vendor_signal_domains SET known_signals = jsonb_set(
+                 known_signals, '{email,SPF,lostSince}', to_jsonb(now() - interval '1 day'))",
+        )
+        .execute(&s.fx.pool)
+        .await
+        .unwrap();
+        let (changes, messages) = s.scheduled(&vendor).await;
+        assert_eq!(changes.len(), 3, "{changes:?}");
+        assert_eq!((&changes[0]["kind"], messages), (&json!("email_lost"), 1));
+
+        // Listed again after it was removed, the domain starts without its old changes.
+        let path = s.path(&vendor, "/domains/relecloud.example");
+        let removed = Request::delete(path)
+            .header(header::ORIGIN, ORIGIN)
+            .header(header::COOKIE, &s.fx.operator)
+            .body(Body::empty())
+            .unwrap();
+        let removed = s.app.clone().oneshot(removed).await.unwrap();
+        assert_eq!(removed.status(), StatusCode::OK);
+        let (status, again) = s.add(&vendor, "relecloud.example").await;
+        assert_eq!(status, StatusCode::OK, "{again}");
+        assert!(
+            again["changes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|change| change["open"] == false),
+            "{again}"
+        );
+        a_first_read_is_not_a_comparison(&s).await;
+        only_a_public_website_is_listed(&s).await;
+        a_large_register_does_not_hold_up_another_workspace(&s, &vendor).await;
+
+        // A restored copy contacts nobody until someone confirms it.
+        sqlx::query(
+            "INSERT INTO installation_identity (id, mode, restored_from_backup_at)
+             VALUES (true, 'unconfirmed', now())",
+        )
+        .execute(&s.fx.pool)
+        .await
+        .unwrap();
+        let reads = s.reader.reads.load(Ordering::SeqCst);
+        s.scheduled(&vendor).await;
+        assert_eq!(s.reader.reads.load(Ordering::SeqCst), reads);
+    })
+    .await;
+}
+
+/// The vendor is not said to be unchanged for a time in which a signal had no earlier read.
+async fn a_first_read_is_not_a_comparison(s: &Signals) {
+    let vendor =
+        s.fx.create("signals-compared", "Proseware", "none", "none")
+            .await;
+    let find = |breaches| *s.reader.found.lock().unwrap() = Some((SignalState::Met, breaches));
+    find(None);
+    let (_, first) = s.add(&vendor, "proseware.example").await;
+    assert_eq!(first["domains"][0]["comparedSince"], Value::Null, "{first}");
+    let listed = Some(vec![notice("Old breach", "2026-02-01T00:00:00Z")]);
+    // The catalogue answers for the first time on the second of these reads.
+    for (breaches, is_compared) in [(None, true), (listed.clone(), false), (listed, true)] {
+        find(breaches);
+        assert_eq!(s.scheduled(&vendor).await.0, Vec::<Value>::new());
+        let (_, body) = call(&s.app, &s.path(&vendor, ""), Some(&s.fx.operator), None).await;
+        let since = &body["domains"][0]["comparedSince"];
+        assert_eq!(since.is_string(), is_compared, "{body}");
+    }
+}
+
+/// The name of a host inside somebody's network never leaves it, and a corrected website takes
+/// the place of the one the server listed.
+async fn only_a_public_website_is_listed(s: &Signals) {
+    let mut vendor =
+        s.fx.create("signals-website", "Fabrikam", "none", "none")
+            .await;
+    for (request, website, listed) in [
+        (
+            "website-internal",
+            "https://internal.fabrikam.example/",
+            None,
+        ),
+        ("website-old", "https://old.example/", Some("old.example")),
+        (
+            "website-new",
+            "https://www.new.example/",
+            Some("new.example"),
+        ),
+    ] {
+        let mut fields = s.fx.vendor_body(request, "Fabrikam", "none", "none");
+        fields["website"] = json!(website);
+        vendor = s.fx.changed(&vendor, "revisions", request, fields).await;
+        s.scheduled(&vendor).await;
+        let (_, body) = call(&s.app, &s.path(&vendor, ""), Some(&s.fx.operator), None).await;
+        let domains = body["domains"].as_array().unwrap();
+        assert_eq!(domains.len(), usize::from(listed.is_some()), "{body}");
+        assert_eq!(domains.first().and_then(|d| d["domain"].as_str()), listed);
+    }
+}
+
+async fn a_large_register_does_not_hold_up_another_workspace(s: &Signals, vendor: &Value) {
+    let other = signals_on(fixture_on(s.fx.pool.clone(), None).await);
+    let small = other
+        .fx
+        .create("signals-small", "Litware", "none", "none")
+        .await;
+    let (status, body) = other.add(&small, "litware.example").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    sqlx::query(
+        "INSERT INTO vendor_signal_domains (workspace_id, vendor_id, domain, added_by_member_id, next_read_at)
+         SELECT $1, $2, 'large' || n || '.example', 'priya', now() - interval '1 day'
+         FROM generate_series(1, 50) n",
+    )
+    .bind(&s.fx.workspace)
+    .bind(vendor["id"].as_str().unwrap().parse::<i64>().unwrap())
+    .execute(&s.fx.pool)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE vendor_signal_domains SET next_read_at = now() WHERE workspace_id = $1")
+        .bind(&other.fx.workspace)
+        .execute(&s.fx.pool)
+        .await
+        .unwrap();
+    s.reader.domains.lock().unwrap().clear();
+    let reader: Arc<dyn PublicSignalReader> = s.reader.clone();
+    signal_schedule::run_once(&s.fx.pool, &reader, SignalSchedule::Daily)
+        .await
+        .unwrap();
+    let read = s.reader.domains.lock().unwrap();
+    assert_eq!(read.len(), 20);
+    assert!(read.iter().any(|domain| domain == "litware.example"));
 }
 
 #[tokio::test]
@@ -134,6 +391,9 @@ async fn another_workspaces_vendor_reads_like_no_vendor_and_an_ended_vendor_is_n
         None,
     )
     .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(body, missing_body);
+    let (status, body) = other.mark_seen(&vendor, &["1"]).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(body, missing_body);
     let (status, _) = other.add(&vendor, "fabrikam.example").await;
@@ -162,12 +422,18 @@ async fn another_workspaces_vendor_reads_like_no_vendor_and_an_ended_vendor_is_n
     assert_eq!(status, StatusCode::CONFLICT);
     assert_eq!(refused["error"], "vendor_ended");
     assert_eq!(s.reader.reads.load(Ordering::SeqCst), 0);
+
+    the_schedule_tells_of_a_change_once().await;
 }
 
 /// Never answers: a vendor host that drops the connection.
 struct Silent;
 
 impl PublicSignalReader for Silent {
+    fn is_public<'a>(&'a self, _: &'a str) -> BoxFuture<'a, bool> {
+        Box::pin(std::future::ready(false))
+    }
+
     fn read<'a>(&'a self, _domain: &'a str) -> BoxFuture<'a, DomainSignals> {
         Box::pin(futures_util::future::pending())
     }
