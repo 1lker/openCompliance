@@ -569,6 +569,8 @@ impl<'n> Document<'n> {
                         && !above.ends_with(['.', '?', '!', '。', '？', '！'])
                         && above.chars().count() <= TABLE_NAME_MAX
                         && table_number(above).is_none()
+                        // One that closed nothing is about the document.
+                        && (closing.is_closed() || !is_closing_line(above))
                         && names.insert(above.to_owned());
                     let name = if is_name {
                         above.to_owned()
@@ -653,7 +655,7 @@ impl Closing {
         if let Some(level) = level {
             self.heading = level;
             if self.is_fresh {
-                self.level = Some(level);
+                self.level = self.level.map(|closed| closed.min(level));
             } else if self.level.is_some_and(|closed| level <= closed) {
                 self.level = None;
             }

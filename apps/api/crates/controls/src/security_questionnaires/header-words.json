@@ -130,7 +130,7 @@
   },
   "titles": {
     "de": ["interner gebrauch", "interne verwendung"],
-    "en": ["internal use", "office use", "customer use", "filled in by the customer", "filled in by customer", "filled out by the customer", "completion by the customer", "not to be filled", "do not write below"]
+    "en": ["internal use", "office use", "customer use", "filled in by the customer", "filled in by customer", "filled out by the customer", "completion by the customer", "not to be filled", "not to be filled in by the supplier", "not to be filled in by the vendor", "supplier: please leave blank", "vendor: please leave blank", "do not write below"]
   },
   "closed": {
     "de": ["nur für den internen gebrauch", "nur für internen gebrauch", "nur für interne zwecke", "nur intern", "nicht ausfüllen", "vom auftraggeber auszufüllen", "vom kunden auszufüllen", "wird vom auftraggeber ausgefüllt"],
