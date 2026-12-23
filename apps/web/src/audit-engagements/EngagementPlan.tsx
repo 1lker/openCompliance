@@ -85,22 +85,38 @@ function phaseNote(phase: EngagementPhase, released: boolean): string | undefine
   }
 }
 
-function PhaseRange({ phase }: { phase: Pick<EngagementPhase, "startsOn" | "endsOn"> }) {
-  if (phase.startsOn === phase.endsOn) return <DateText value={phase.startsOn} />;
-  return <><DateText value={phase.startsOn} />{" – "}<DateText value={phase.endsOn} /></>;
+type PlannedEngagement = Pick<AuditEngagement, "assuranceType" | "releasedAt" | "completedAt" | "revokedAt">;
+
+/** The phase's dates. One that had not begun when the engagement closed has its dates as a plan only, and says so. */
+function PhaseRange({ phase, engagement }: { phase: Pick<EngagementPhase, "startsOn" | "endsOn">; engagement: PlannedEngagement }) {
+  const closedAt = engagement.completedAt ?? engagement.revokedAt;
+  const range = phase.startsOn === phase.endsOn
+    ? <DateText value={phase.startsOn} />
+    : <><DateText value={phase.startsOn} />{" – "}<DateText value={phase.endsOn} /></>;
+  return closedAt && phase.startsOn > new Date(closedAt).toISOString().slice(0, 10) ? <>{translate("plan.planned")} {range}</> : range;
 }
 
-export function planPhases(plan: EngagementPhases, assurance: Assurance, released: boolean): PlanPhase[] {
+/**
+ * Where a phase stands. Closing the engagement ends its report and leaves no follow-up open, which is all the closed
+ * plan knows of them: no report is recorded here, so neither reads `Done`.
+ */
+function PhaseStanding({ plan, phase }: { plan: EngagementPhases; phase: EngagementPhase }) {
+  const doneLabel = plan.open ? undefined
+    : phase.kind === "report" ? translate("plan.engagementClosed")
+      : phase.kind === "follow_ups" ? translate("plan.noneOpen") : undefined;
+  return <PhaseStatusText state={phase.status} days={phaseDays(phase, plan.today)} isRunning={plan.open} doneLabel={doneLabel} />;
+}
+
+export function planPhases(plan: EngagementPhases, engagement: PlannedEngagement): PlanPhase[] {
   return plan.phases.map((phase) => {
-    const days = phaseDays(phase, plan.today);
     const length = daysBetween(phase.startsOn, phase.endsOn) + 1;
     return {
       key: phase.kind,
-      name: phaseName(phase.kind, assurance),
-      dates: <PhaseRange phase={phase} />,
+      name: phaseName(phase.kind, engagement.assuranceType),
+      dates: <PhaseRange phase={phase} engagement={engagement} />,
       status: phase.status,
-      statusText: <PhaseStatusText state={phase.status} days={days} isRunning={plan.open} />,
-      note: plan.open ? phaseNote(phase, released) : undefined,
+      statusText: <PhaseStanding plan={plan} phase={phase} />,
+      note: plan.open ? phaseNote(phase, Boolean(engagement.releasedAt)) : undefined,
       elapsed: phase.status === "in_progress" ? (daysBetween(phase.startsOn, plan.today) + 1) / length : undefined,
     };
   });
@@ -134,17 +150,25 @@ function EditDatesDrawer({ access, engagement, plan, isOpen, onClose, onSaved, o
   }
   const isDirty = dates.some((phase, index) =>
     phase.startsOn !== plan.phases[index]?.startsOn || phase.endsOn !== plan.phases[index]?.endsOn);
-  // The first thing wrong with each phase: its own range first, then its place after the phase before it.
-  const problems = dates.map((phase, index) => {
-    if (!phase.startsOn || !phase.endsOn) return auditT("plan.enterBothDates");
-    if (phase.endsOn < phase.startsOn) return auditT("plan.endBeforeStart");
-    const before = dates[index - 1];
-    if (before?.startsOn && phase.startsOn < before.startsOn) {
-      return auditT("plan.startsBeforePrevious", { phase: phaseName(before.kind, engagement.assuranceType) });
+  // The first thing wrong with each phase, on the date it is about: its own range first, then its place after the phases
+  // before it. Planning and the observation period start in either order, as the server allows.
+  const problems = dates.map((phase, index): { field: "startsOn" | "endsOn"; message: string } | undefined => {
+    if (!phase.startsOn || !phase.endsOn) {
+      return { field: phase.startsOn ? "endsOn" : "startsOn", message: auditT("plan.enterBothDates") };
     }
-    return undefined;
+    if (phase.endsOn < phase.startsOn) return { field: "endsOn", message: auditT("plan.endBeforeStart") };
+    const before = dates.slice(0, index).find((earlier) => phase.startsOn < earlier.startsOn
+      && !(earlier.kind === "planning" && phase.kind === "observation"));
+    return before && {
+      field: "startsOn",
+      message: auditT("plan.startsBeforePrevious", { phase: phaseName(before.kind, engagement.assuranceType) }),
+    };
   });
-  const firstProblem = problems.find(Boolean);
+  const firstProblem = problems.find(Boolean)?.message;
+  const statusOf = (index: number, field: "startsOn" | "endsOn") => {
+    const problem = problems[index];
+    return submitted && problem?.field === field ? { type: "error" as const, message: problem.message } : undefined;
+  };
 
   function change(index: number, field: "startsOn" | "endsOn", value: string) {
     setDates((current) => current.map((phase, at) => (at === index ? { ...phase, [field]: value } : phase)));
@@ -187,7 +211,6 @@ function EditDatesDrawer({ access, engagement, plan, isOpen, onClose, onSaved, o
       submitLabel={auditT("plan.saveDates")}
       isSubmitting={busy}
       isDirty={isDirty}
-      disabledReason={submitted ? firstProblem : undefined}
       error={error || undefined}
     >
       {dates.map((phase, index) => (
@@ -199,6 +222,7 @@ function EditDatesDrawer({ access, engagement, plan, isOpen, onClose, onSaved, o
               onChange={(value) => change(index, "startsOn", value ?? "")}
               isDisabled={busy}
               isRequired
+              status={statusOf(index, "startsOn")}
             />
             <DateField
               label={auditT("plan.lastDay")}
@@ -206,7 +230,7 @@ function EditDatesDrawer({ access, engagement, plan, isOpen, onClose, onSaved, o
               onChange={(value) => change(index, "endsOn", value ?? "")}
               isDisabled={busy}
               isRequired
-              status={submitted && problems[index] ? { type: "error", message: problems[index] } : undefined}
+              status={statusOf(index, "endsOn")}
             />
           </FieldPair>
         </FormSection>
@@ -242,7 +266,7 @@ const STEP_STATES = { done: "done", in_progress: "now", late: "late", upcoming: 
  */
 export function planOutcomeSteps(
   plan: EngagementPhases,
-  engagement: Pick<AuditEngagement, "assuranceType" | "releasedAt">,
+  engagement: PlannedEngagement,
   targetOf: (kind: PhaseKind) => OutcomeStep["target"],
 ): OutcomeStep[] {
   return plan.phases.map((phase) => {
@@ -253,8 +277,8 @@ export function planOutcomeSteps(
       state: STEP_STATES[phase.status],
       note: (
         <TightStack>
-          <Text type="supporting" color="secondary"><PhaseRange phase={phase} /></Text>
-          <PhaseStatusText state={phase.status} days={phaseDays(phase, plan.today)} isRunning={plan.open} />
+          <Text type="supporting" color="secondary"><PhaseRange phase={phase} engagement={engagement} /></Text>
+          <PhaseStanding plan={plan} phase={phase} />
           {waits && <Text type="supporting" color="secondary">{waits}</Text>}
         </TightStack>
       ),
@@ -314,7 +338,7 @@ export default function EngagementPlan({ access, engagement, onAuthFailure }: {
       {plan.data && (
         <PhasePlan
           label={auditT("plan.title")}
-          phases={planPhases(plan.data, engagement.assuranceType, Boolean(engagement.releasedAt))}
+          phases={planPhases(plan.data, engagement)}
         />
       )}
     </Region>

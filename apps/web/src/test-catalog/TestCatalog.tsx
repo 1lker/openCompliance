@@ -718,6 +718,7 @@ function CatalogList({
               <RegisterTable
                 kind="records"
                 factHeaders={groupHeaders(section, listed, inResultGroup)}
+                factNames={headersFor(listed, inResultGroup)}
                 aria-label={sectionLabel(section)}
                 data={listed}
                 idKey="ruleId"

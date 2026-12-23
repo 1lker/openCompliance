@@ -770,6 +770,7 @@
     "groupItems": "Éléments de {{group}}"
   },
   "assignment": {
+    "noEligibleMatch": "Aucune personne ayant l’autorisation requise ne correspond à ce nom",
     "noOwner": "Pas de responsable",
     "updated": "Mise à jour de {{label}} effectuée.",
     "changed": "La fiche a changé depuis son ouverture.",

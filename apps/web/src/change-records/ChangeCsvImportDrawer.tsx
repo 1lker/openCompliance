@@ -11,6 +11,7 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "../shared/apiError";
+import { saveBlob } from "../shared/download";
 import { CONTROL_IMPORT_MAX_BYTES } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
@@ -94,14 +95,7 @@ function downloadTemplateCsv() {
     "",
   ].join("\n");
   const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = "change-records-template.csv";
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  saveBlob(blob, "change-records-template.csv");
 }
 
 type ActiveChangeCsvImportDrawerProps = Omit<ChangeCsvImportDrawerProps, "isOpen">;

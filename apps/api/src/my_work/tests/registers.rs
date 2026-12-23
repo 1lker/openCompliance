@@ -933,6 +933,42 @@ async fn security_incidents_breach_clock_and_follow_ups_appear_for_owner_without
             "INC-2026-008 · Marcus closing action".into(),
         )]
     );
+
+    // An incident whose owner can no longer open it asks the managers instead, a running clock once.
+    seed_incident(
+        &pool,
+        &ws,
+        "marcus-lee",
+        "INC-2026-009",
+        "Laptop left on a train",
+        "Internal details",
+        "security",
+        false,
+        "open",
+        "inc-stuck",
+    )
+    .await;
+    let (_, before) = call(&app, MY_WORK, Some(&priya), None).await;
+    assert_eq!(all_of_kind(&before, "security_incident").len(), 3);
+    sqlx::query(
+        "UPDATE workspace_members SET presets = ARRAY['contributor']::member_preset[]
+         WHERE workspace_id = $1 AND member_id = 'marcus-lee'",
+    )
+    .bind(&ws)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (_, after) = call(&app, MY_WORK, Some(&priya), None).await;
+    let shown = all_of_kind(&after, "security_incident");
+    assert_eq!(shown.len(), 5, "{after}");
+    for (bucket, title) in [
+        ("overdue", "INC-2026-007 · Marcus breach"),
+        ("waiting", "INC-2026-009 · Laptop left on a train"),
+    ] {
+        assert!(shown.contains(&(bucket.into(), title.into())), "{after}");
+    }
+    let (_, contributor) = call(&app, MY_WORK, Some(&marcus), None).await;
+    assert_eq!(all_of_kind(&contributor, "security_incident"), vec![]);
 }
 
 #[tokio::test]

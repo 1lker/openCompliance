@@ -288,13 +288,12 @@ fn register_sources_ask_only_members_whose_target_routes_admit_them() {
             .iter()
             .filter(|source| source.kind.as_str() == kind.as_str())
             .collect();
-        assert_eq!(
-            matching.len(),
-            1,
-            "{} has exactly one registered source",
+        assert!(
+            matching.windows(2).all(|pair| pair[0].asks == pair[1].asks),
+            "every registered source of {} asks the same members",
             kind.as_str()
         );
-        matching[0]
+        *matching.first().expect("the kind has a registered source")
     };
 
     for (kind, method, path) in [

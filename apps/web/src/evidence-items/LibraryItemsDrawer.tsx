@@ -8,6 +8,7 @@ import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
   cadenceText, ITEM_NEED_LABELS, ITEM_TYPE_LABELS, type EvidenceItemLibraryChange,
 } from "./transport";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 /**
  * The starter library's evidence items a control does not hold yet, and items a newer library
@@ -37,6 +38,7 @@ export function LibraryItemsDrawer({ isOpen, changes, busy, error, onApply, onCl
   const hasUpdates = changes.some((change) => change.change === "changed");
   const chosen = changes.map((change) => change.libraryItemId).filter((id) => !skipped.includes(id));
   const isDirty = chosen.length < changes.length;
+  const { showMissing, missingStatus } = useMissingInput(hasOffers && chosen.length === 0 ? ["items", t("evidence.chooseAtLeastOneItem")] : null, isOpen);
   return (
     <FormDrawer
       title={t("evidence.starterLibraryItems")}
@@ -51,7 +53,7 @@ export function LibraryItemsDrawer({ isOpen, changes, busy, error, onApply, onCl
       isSubmitting={busy}
       isDirty={isDirty}
       error={error}
-      disabledReason={hasOffers && chosen.length === 0 ? t("evidence.chooseAtLeastOneItem") : undefined}
+      onMissing={showMissing}
     >
       {hasOffers ? (
         <FormSection title={t("evidence.evidenceItems")} description={t("evidence.chooseTheItemsThisControlShouldList")}>
@@ -60,7 +62,7 @@ export function LibraryItemsDrawer({ isOpen, changes, busy, error, onApply, onCl
             {t("evidence.updatedInTheLibraryApplyingItRecords")}
           </Text>
         )}
-        <CheckboxList label={t("evidence.evidenceItems")} isLabelHidden value={chosen} isDisabled={busy}
+        <CheckboxList label={t("evidence.evidenceItems")} status={missingStatus("items")} isLabelHidden value={chosen} isDisabled={busy}
           onChange={(next) => setSkipped(changes.map((change) => change.libraryItemId).filter((id) => !next.includes(id)))}>
           {changes.map((change) => (
             <CheckboxListItem key={change.libraryItemId} value={change.libraryItemId} align="first-line"

@@ -9876,7 +9876,7 @@
             }
           },
           "403": {
-            "description": "Actor binding refused, or the preparer sending without saying they are the only operator; or the route does not admit the member's role",
+            "description": "Actor binding refused, or the preparer sending without saying they are the only operator, or while another member may send it; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -15579,7 +15579,7 @@
             }
           },
           "201": {
-            "description": "Comment added; each mentioned member is asked in My work and notified, and the author's open mentions on the record are done",
+            "description": "Comment added; each mentioned member is asked in My work and notified, the others who wrote in the thread are told of a reply, and the author's open mentions on the record are done",
             "content": {
               "application/json": {
                 "schema": {
@@ -83964,7 +83964,7 @@
             }
           },
           "400": {
-            "description": "Invalid fields or sheets, a file that is neither an Excel workbook nor CSV (questionnaire_file_unreadable), a file with no question column or questions (questionnaire_has_no_questions), or a question or section that is too long (questionnaire_text_too_long)",
+            "description": "Invalid fields or sheets, a file that is not an Excel workbook, a PDF or CSV (questionnaire_file_unreadable), a PDF without form fields that say what they ask (questionnaire_pdf_has_no_fields), a file with no question column or questions (questionnaire_has_no_questions), or a question or section that is too long (questionnaire_text_too_long)",
             "content": {
               "application/json": {
                 "schema": {
@@ -84055,7 +84055,7 @@
         },
         "responses": {
           "200": {
-            "description": "Every sheet of the file, where its questions were found and how many there are; nothing is stored",
+            "description": "Every sheet of the file or the form of a PDF, where its questions were found and how many there are; nothing is stored",
             "content": {
               "application/json": {
                 "schema": {
@@ -84065,7 +84065,7 @@
             }
           },
           "400": {
-            "description": "Invalid fields, or a file that is neither an Excel workbook nor CSV (questionnaire_file_unreadable)",
+            "description": "Invalid fields, or a file that is not an Excel workbook, a PDF or CSV (questionnaire_file_unreadable), or a PDF without form fields that say what they ask (questionnaire_pdf_has_no_fields)",
             "content": {
               "application/json": {
                 "schema": {
@@ -84229,9 +84229,9 @@
         ],
         "responses": {
           "200": {
-            "description": "The customer's own Excel file with every approved answer in its cell; the cell of an answer that is not approved is left as the customer sent it",
+            "description": "The customer's own Excel file or PDF form with every approved answer in its place; the place of an answer that is not approved is left as the customer sent it",
             "content": {
-              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+              "application/octet-stream": {
                 "schema": {
                   "type": "array",
                   "items": {
@@ -84539,7 +84539,7 @@
             }
           },
           "400": {
-            "description": "Invalid answer or choice, or approving no answer or a question with choices without one",
+            "description": "Invalid answer or choice, or approving no answer, one longer than the customer's file takes, or a question with choices without one",
             "content": {
               "application/json": {
                 "schema": {
@@ -102698,6 +102698,15 @@
             }
           },
           {
+            "name": "id",
+            "in": "query",
+            "description": "One event by its ID. Read/\"viewed\" events are then included unless `reads` says otherwise.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "actor",
             "in": "query",
             "description": "Comma-separated actor member IDs (matches the actor who performed the event).",
@@ -105233,7 +105242,7 @@
         "operationId": "readSetupChecklist",
         "responses": {
           "200": {
-            "description": "Each stage of a first audit with its steps, every step counted from the workspace's records: done out of total, for the workspace or for each active framework, and whether it is done, to do or not available yet",
+            "description": "Each stage of a first audit with its steps, every step counted from the workspace's records: done out of total, for the workspace or for each active framework, and whether it is done, to do or asks nothing of the workspace (not available)",
             "content": {
               "application/json": {
                 "schema": {
@@ -107372,6 +107381,17 @@
               "null"
             ]
           },
+          "controlReviewOutcome": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ControlReviewOutcome",
+                "description": "What a `control_reviewed` event's review found."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "controlRevision": {
             "type": [
               "integer",
@@ -107385,6 +107405,13 @@
               "null"
             ],
             "description": "Title of the control the event is about, in the revision the event names."
+          },
+          "customRoleName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The custom role an event created, deleted, assigned or removed, by the name it had then."
           },
           "customRuleId": {
             "type": [
@@ -107636,6 +107663,17 @@
             "type": "string",
             "description": "Recorded member. For access issuance and revocation this is the affected member."
           },
+          "nameChange": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ActivityNameChange",
+                "description": "A member's or the workspace's name before and after `member_name_changed` or\n`workspace_name_changed`. Absent when it was not kept, or once the member was erased."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "newHireName": {
             "type": [
               "string",
@@ -107709,6 +107747,15 @@
             ],
             "description": "Title of the policy the event is about, in the revision the event names (or the latest\nrevision when the event targets the policy without a specific revision)."
           },
+          "presets": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/Preset"
+            }
+          },
           "previousDueOn": {
             "type": [
               "string",
@@ -107742,6 +107789,16 @@
               "null"
             ],
             "description": "Member whose session an example role switch ended."
+          },
+          "previousPresets": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/Preset"
+            },
+            "description": "What the member could do beside the role, before and after a membership change."
           },
           "previousRole": {
             "oneOf": [
@@ -107934,6 +107991,13 @@
               "null"
             ]
           },
+          "taskTitle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The title now of the task `syncRecord` names."
+          },
           "testRuleId": {
             "type": [
               "string",
@@ -108048,6 +108112,25 @@
           "singleOperator": {
             "type": "boolean",
             "description": "The proposer or owner approved it without an independent approver."
+          }
+        }
+      },
+      "ActivityNameChange": {
+        "type": "object",
+        "description": "A name before and after it was changed. AI assistants never receive either.",
+        "required": [
+          "previousName",
+          "currentName"
+        ],
+        "properties": {
+          "currentName": {
+            "type": "string"
+          },
+          "previousName": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -109226,6 +109309,51 @@
               },
               "sheet": {
                 "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A form field of a PDF. It takes the text, or the choice when it offers any.",
+            "required": [
+              "name",
+              "page",
+              "maxLength",
+              "replaces",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "field"
+                ]
+              },
+              "maxLength": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32",
+                "description": "The most characters it takes.",
+                "minimum": 0
+              },
+              "name": {
+                "type": "string",
+                "description": "The field's full name in the form."
+              },
+              "page": {
+                "type": "integer",
+                "format": "int32",
+                "description": "The page it is on, from 1.",
+                "minimum": 0
+              },
+              "replaces": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The start of the text or the choice the field already has, which the answer replaces."
               }
             }
           }
@@ -113837,6 +113965,13 @@
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "anotherSender": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Operators only: whether another member may send an answer the reader prepared, so the\nreader may not send it themselves."
           },
           "answers": {
             "type": "array",
@@ -129500,7 +129635,7 @@
           },
           "file": {
             "type": "string",
-            "description": "The file as the customer sent it, base64-encoded: an Excel workbook (.xlsx) or CSV text."
+            "description": "The file as the customer sent it, base64-encoded: an Excel workbook (.xlsx), a PDF\nwith form fields or CSV text."
           },
           "fileName": {
             "type": [
@@ -129527,7 +129662,7 @@
             "items": {
               "$ref": "#/components/schemas/QuestionnaireSheetChoice"
             },
-            "description": "The sheets to read and where their questions are, as a preview found them or the person\nchanged them. Absent reads every sheet with a question header (or, when none has one,\nevery plain list of questions)."
+            "description": "The sheets to read and where their questions are, as a preview found them or the person\nchanged them. Absent reads every sheet with a question header (or, when none has one,\nevery plain list of questions). A PDF has none."
           },
           "title": {
             "type": "string"
@@ -141369,6 +141504,13 @@
           "signedIn": {
             "type": "boolean",
             "description": "Whether the reviewer has signed in at least once. In OIDC mode the invitation completes then."
+          },
+          "signsInWithProvider": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the reviewer signs in through the identity provider, and so cannot get a sign-in link. Only in the\nengagement that an operator reads."
           }
         }
       },
@@ -142866,6 +143008,7 @@
           "questionnaire_file_unreadable",
           "questionnaire_has_no_questions",
           "questionnaire_not_ready",
+          "questionnaire_pdf_has_no_fields",
           "questionnaire_text_too_long",
           "rate_limited",
           "rationale_required",
@@ -186420,7 +186563,7 @@
         "properties": {
           "file": {
             "type": "string",
-            "description": "The file, base64-encoded: an Excel workbook (.xlsx) or CSV text."
+            "description": "The file, base64-encoded: an Excel workbook (.xlsx), a PDF with form fields or CSV text."
           },
           "memberId": {
             "type": "string"
@@ -191109,6 +191252,31 @@
           "no_answer_cells",
           "no_storage"
         ]
+      },
+      "QuestionnaireFormPreview": {
+        "type": "object",
+        "description": "What the form fields of a PDF ask.",
+        "required": [
+          "questionCount",
+          "withoutField",
+          "unnamedFields"
+        ],
+        "properties": {
+          "questionCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "unnamedFields": {
+            "type": "integer",
+            "description": "Fields that do not say what they ask, so they are not read as questions.",
+            "minimum": 0
+          },
+          "withoutField": {
+            "type": "integer",
+            "description": "How many of them have no field an answer can go into, when the file can be given back.",
+            "minimum": 0
+          }
+        }
       },
       "QuestionnaireSheetChoice": {
         "type": "object",
@@ -203775,7 +203943,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/AnswerPlace",
-                "description": "Where the answer goes in the customer's file. Null when the file has no cell for it."
+                "description": "Where the answer goes in the customer's file. Null when the file has no place for it."
               },
               {
                 "type": "null"
@@ -204062,10 +204230,11 @@
       },
       "SecurityQuestionnairePreview": {
         "type": "object",
-        "description": "The sheets of a questionnaire file.",
+        "description": "The sheets of a questionnaire file, or its form.",
         "required": [
           "access",
           "sheets",
+          "form",
           "fileProblem"
         ],
         "properties": {
@@ -204083,11 +204252,23 @@
               }
             ]
           },
+          "form": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/QuestionnaireFormPreview",
+                "description": "The form of a PDF; null for any other file."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "sheets": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/QuestionnaireSheetPreview"
-            }
+            },
+            "description": "Empty for a PDF."
           }
         }
       },
@@ -205449,7 +205630,7 @@
           },
           "singleOperator": {
             "type": "boolean",
-            "description": "The preparer sends it themselves and says they are the only operator."
+            "description": "The preparer sends it themselves, as the only member who may answer audit requests."
           },
           "workspaceId": {
             "type": "string"
@@ -211524,7 +211705,7 @@
           },
           "file": {
             "type": "string",
-            "description": "Base64 of a CSV or XLSX file, up to 1 MiB before encoding."
+            "description": "Base64 of a CSV or XLSX file or a PDF with form fields, up to 1 MiB before encoding."
           },
           "fileName": {
             "type": "string"

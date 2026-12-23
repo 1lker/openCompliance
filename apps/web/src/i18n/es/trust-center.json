@@ -193,6 +193,11 @@
     "in_progress": "En curso"
   },
   "document": {
+    "column": {
+      "access": "Acceso",
+      "published": "Publicado",
+      "downloads": "Descargas"
+    },
     "edit": "Editar documento publicado",
     "subtitle": "{{title}} · Versión {{version}}",
     "title": "Título público",
@@ -266,11 +271,9 @@
     "reload": "Vuelva a cargar los documentos de evidencia para seleccionar uno.",
     "upload": "Suba un documento de evidencia antes de publicar en el Centro de confianza.",
     "searchAgain": "Vuelva a buscar en Documentos de evidencia para seleccionar uno.",
-    "choose": "Seleccione un documento de evidencia antes de publicar.",
     "waitVersions": "Espere a que se carguen las versiones del documento.",
     "reloadVersions": "Vuelva a cargar las versiones del documento antes de publicar.",
     "noVersions": "Este documento no tiene versiones subidas que se puedan publicar.",
-    "selectVersion": "Seleccione una versión antes de publicar.",
     "select": "Seleccione un documento de evidencia.",
     "versionRequired": "Elija una versión.",
     "action": "Publicar documento",
