@@ -613,7 +613,10 @@ function mentionHref(parentId: string | null): string {
       return recordCommentsHref(kind, rest, null);
     case "evidence_request": {
       const [controlId, requestId] = rest.split(":");
-      return controlId && requestId ? recordCommentsHref(kind, requestId, controlId) : views["my-work"].href;
+      // The request's peek shows its comments, also to a member without the Controls page.
+      return controlId && requestId
+        ? workspaceHref("my-work", { peek: `evidence_request:${requestId}:${controlId}` })
+        : views["my-work"].href;
     }
     default:
       return views["my-work"].href;
