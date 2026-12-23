@@ -508,7 +508,8 @@
     "withdrawn": "Les documents partagés avec vous ont été retirés. Demandez un nouveau lien à l’organisation.",
     "after": "Après acceptation",
     "error": "Impossible d’enregistrer votre acceptation. Réessayez.",
-    "pageTitle": "{{title}} : documents partagés"
+    "pageTitle": "{{title}} : documents partagés",
+    "nameCharacters": "L’attestation PDF ne peut pas afficher ces caractères de votre nom : {{characters}}. Écrivez votre nom en lettres latines."
   },
   "fullName": "Nom complet",
   "downloadTitle": "Télécharger {{title}}",
