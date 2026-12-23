@@ -356,6 +356,7 @@ export default function NonconformityRecord({
       summary={isPinned
         ? t("ncPinnedRevision", { id: nc.id, revision: formatCount(nc.revision) })
         : t("ncRevision", { id: nc.id, revision: formatCount(nc.revision) })}
+      isSummaryQuiet
       headingRef={headingRef}
       primaryAction={(
         <>
@@ -406,7 +407,7 @@ export default function NonconformityRecord({
           <NonconformityOutcome
             nc={nc}
             reviews={detail.effectivenessReviews}
-            isPinned={isPinned}
+            isPinned={isPinned || !(canManageProgram || canUpdateNonconformity)}
             onRecordCause={canEdit ? () => onEdit(detail) : undefined}
             onCompleteAction={canEdit ? () => onEdit(detail, "action_completed") : undefined}
             onReview={canReviewEffectiveness ? () => onReviewEffectiveness(detail) : undefined}
