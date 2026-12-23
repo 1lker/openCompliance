@@ -30,6 +30,7 @@ import {
   type BitbucketRetrospectiveApprovalRequest,
 } from "./transport";
 import type { EmergencySettingsState } from "./useBitbucketConnection";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 const daysRuleText = () => connectorText("providers.common.aWholeNumberOfDaysFrom0To", { v0: MAX_WHOLE_NUMBER });
 
@@ -109,24 +110,17 @@ function EmergencySettingDialog({
   );
 
   let nextValue: ParameterValue | null = null;
-  let disabledReason: string | undefined;
 
   if (setting.kind === "label") {
     const trimmed = labelText.trim();
-    if (trimmed.length === 0) {
-      disabledReason = t("providers.bitbucket.enterAnEmergencyTitleMarker");
-    } else {
-      nextValue = { kind: "label", label: trimmed };
-    }
+    if (trimmed.length > 0) nextValue = { kind: "label", label: trimmed };
   } else if (setting.kind === "days") {
     const days = parseWholeNumber(daysText);
-    if (days === null) {
-      disabledReason = daysRuleText();
-    } else {
-      nextValue = { kind: "days", days };
-    }
+    if (days !== null) nextValue = { kind: "days", days };
   }
 
+  const { showMissing, missingStatus } = useMissingInput(nextValue ? null
+    : setting.kind === "label" ? ["label", t("providers.bitbucket.enterAnEmergencyTitleMarker")] : ["days", daysRuleText()]);
   return (
     <FormDialog
       isOpen
@@ -136,13 +130,12 @@ function EmergencySettingDialog({
       onSubmit={() => { if (nextValue && !busy) onSave(nextValue); }}
       submitLabel={t("providers.common.saveSetting")}
       isSubmitting={busy}
-      isSubmitDisabled={nextValue === null}
-      disabledReason={disabledReason}
+      onMissing={showMissing}
       error={error || undefined}
     >
       {setting.kind === "label" && (
         <TextInput
-          label={setting.label}
+          label={setting.label} status={missingStatus("label")}
           type="text"
           labelTooltip={setting.nameHint || t("providers.bitbucket.pullRequestTitleMarkerThatIdentifiesAnEmergency")}
           value={labelText}
@@ -152,7 +145,7 @@ function EmergencySettingDialog({
       )}
       {setting.kind === "days" && (
         <TextInput
-          label={t("providers.common.days")}
+          label={t("providers.common.days")} status={missingStatus("days")}
           type="text"
           inputMode="numeric"
           labelTooltip={daysRuleText()}
@@ -521,7 +514,6 @@ export function RetrospectiveApprovalDrawer({
       submitLabel={t("providers.common.recordApproval")}
       isSubmitting={busy}
       isDirty={dirty}
-      disabledReason={disabledReason}
       error={error || undefined}
       onSubmit={handleSubmit}
       onClose={onClose}

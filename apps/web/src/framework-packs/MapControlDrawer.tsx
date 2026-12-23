@@ -19,6 +19,7 @@ import {
   type TrayItem,
 } from "../ui/pickers/RecordPicker";
 import { mapControl, type PackKey, type Requirement } from "./transport";
+import { MissingNote, useMissingInput } from "../ui/forms/useMissingInput";
 
 export type MapStart = { requirement: string | null; controlId: string | null };
 
@@ -158,21 +159,7 @@ export default function MapControlDrawer({ access, pack, requirements, start, is
       : undefined,
     onRemove: () => removeKey(control.id),
   }));
-  const missing = !requirementId
-    ? t("chooseARequirement")
-    : selectedIds.length === 0
-      ? !incomplete && controls && controls.length > 0 && availableControls.length === 0
-        ? t("allControlsAreAlreadyMappedToThisRequirement")
-        : t("chooseAtLeastOneControl")
-      : hasUnloadedSelection
-        ? loading || retrying
-          ? ""
-          : loadError
-            ? t("couldNotLoadTheSelectedControlRetryOr")
-            : t("theSelectedControlIsNotAvailableChooseAnother")
-        : hasAlreadyMappedSelection
-          ? t("removeControlsThatAreAlreadyMappedToThis")
-          : "";
+  const nothingToMap = !incomplete && controls !== undefined && controls.length > 0 && availableControls.length === 0;
 
   async function submit() {
     const signal = lifetime.current?.signal;
@@ -208,6 +195,11 @@ export default function MapControlDrawer({ access, pack, requirements, start, is
   const selectionChanged = selectedIds.length !== startIds.length || selectedIds.some((id, idx) => id !== startIds[idx]);
   const submitLabel = loadedSelected.length > 1 ? t("map1Controls", { value: formatCount(loadedSelected.length) }) : t("mapControl");
 
+  const { showMissing, missingStatus } = useMissingInput(!requirementId ? ["requirement", t("chooseARequirement")]
+    : selectedIds.length === 0 ? ["controls", t("chooseAtLeastOneControl")]
+      : hasUnloadedSelection
+        ? (loading || retrying ? null : ["controls", loadError ? t("couldNotLoadTheSelectedControlRetryOr") : t("theSelectedControlIsNotAvailableChooseAnother")])
+        : hasAlreadyMappedSelection ? ["controls", t("removeControlsThatAreAlreadyMappedToThis")] : null, isOpen);
   return (
     <FormDrawer
       isOpen={isOpen}
@@ -218,12 +210,12 @@ export default function MapControlDrawer({ access, pack, requirements, start, is
       submitLabel={submitLabel}
       isSubmitting={busy}
       isSubmitDisabled={(loading || retrying) && hasUnloadedSelection}
-      disabledReason={missing || undefined}
+      onMissing={showMissing} disabledReason={requirementId && selectedIds.length === 0 && nothingToMap ? t("allControlsAreAlreadyMappedToThisRequirement") : undefined}
       isDirty={requirementId !== (start.requirement ?? undefined) || selectionChanged}
       error={error || undefined}
     >
       <Selector
-        label={t("requirement")}
+        label={t("requirement")} status={missingStatus("requirement")}
         options={requirementOptions}
         value={requirementId}
         onChange={(value) => setRequirementId(value ?? undefined)}
@@ -257,6 +249,7 @@ export default function MapControlDrawer({ access, pack, requirements, start, is
             : t("noControlsYetCreateAControlInControls")}
           noMatchText={t("noControlsMatchThisSearch")}
         />
+        <MissingNote status={missingStatus("controls")} />
       </PeekBlock>
       <FormDrawerFooterContent>
         <SelectionTray items={trayItems} count={loadedSelected.length} isDisabled={busy} />

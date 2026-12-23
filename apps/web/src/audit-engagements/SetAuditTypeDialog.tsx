@@ -80,7 +80,6 @@ export default function SetAuditTypeDialog({ access, engagement, onSaved, onCanc
       : codePointLength(trimmed) > TEXT_MAX
         ? auditT("useUpToLimitCharacters", { limit: formatCount(TEXT_MAX) })
         : "";
-  const disabledReason = typeError || reasonError || undefined;
 
   async function submit() {
     setSubmitted(true);
@@ -113,7 +112,6 @@ export default function SetAuditTypeDialog({ access, engagement, onSaved, onCanc
       onSubmit={() => void submit()}
       submitLabel={auditT("setAuditType")}
       isSubmitting={busy}
-      disabledReason={disabledReason}
       error={error || undefined}
     >
       <Selector
