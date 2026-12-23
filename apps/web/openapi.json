@@ -224837,6 +224837,14 @@
             ],
             "format": "date",
             "description": "UTC date the member was asked, for work that waits on them without a deadline; null otherwise."
+          },
+          "waitingSinceAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The instant behind `waiting_since`, so a reader sees the day it was in their own time zone; left out with it."
           }
         }
       },

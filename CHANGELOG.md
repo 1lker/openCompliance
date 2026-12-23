@@ -330,6 +330,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   the system they cover, and open tasks.
 - To move the GitLab connection to another GitLab address after disconnecting, give that address its own token: remove
   the connection and set GitLab up again. When the server's environment names the token file, write the file again.
+- Dates no longer move by a day around midnight. A policy's **Effective from** is a UTC date, says so, and is saved
+  exactly as shown. My work and Home show since when something waits, or when a check ran, in the reader's own time
+  zone, like every other screen, and the failed checks file from My work carries the time of
+  each check. A policy downloaded as Markdown names people and writes dates as its PDF does.
 
 ## 0.2.0 (2026-12-23)
 
