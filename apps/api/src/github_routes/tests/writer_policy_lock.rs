@@ -1699,6 +1699,19 @@ fn writers() -> [Writer; 280] {
             event: None,
         },
         Writer {
+            name: "record a risk review",
+            method: Method::POST,
+            path: "/api/program/risks/1/reviews",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member,
+                    "requestId": "review-1", "expectedRevision": 1,
+                    "kind": "reviewed", "nextReviewOn": null,
+                })
+            },
+            event: Some("risk_reviewed"),
+        },
+        Writer {
             name: "withdraw a pending risk acceptance proposal",
             method: Method::POST,
             path: "/api/program/risks/1/acceptances/1/withdraw",

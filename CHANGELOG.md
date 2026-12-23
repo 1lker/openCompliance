@@ -7,6 +7,14 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- Every risk can have a date for its next review, not only an accepted one. A review that is due shows on the risk, in
+  the register and, from 30 days before, in the My work of the risk's owner. **Mark reviewed** records who looked at
+  the risk, when and what they noted, without a new revision, so an approved acceptance stays in force. While a risk
+  is accepted, the review date of its acceptance counts. A new or reassessed risk is offered a review in a year; risks
+  you already have keep no date until you set one. Upgrade applies migration `0648_program_risk_reviews`.
+- The frozen risk register (**ISO 27001**, **Risks**) downloads as a report to read or print, as PDF or Word, beside
+  the JSON file. It lists the risks by rating before and after treatment, those past their review date, unfinished
+  treatment work, and each risk in detail, in English.
 - When a member account of an AWS Organization lists no IAM Identity Center instance in any Region, the three Identity
   Center tests can now read "Not applicable" for it instead of insufficient evidence. That needs another connected
   account of the same organization that read the organization's instance in full in the same run. It follows AWS's

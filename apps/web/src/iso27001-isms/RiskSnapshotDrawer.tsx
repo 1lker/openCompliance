@@ -31,6 +31,7 @@ import { RegisterLifecycle } from "../i18n/RegisterLifecycle";
 import { WrittenText } from "../ui/WrittenText";
 import { riskStrategyLabel } from "./labels";
 import { riskAssessmentSnapshotDetailQuery } from "./queries";
+import type { RiskSnapshotFormat } from "./transport";
 import { PeekNotFound } from "../ui/states";
 
 export default function RiskSnapshotDrawer({
@@ -45,7 +46,7 @@ export default function RiskSnapshotDrawer({
   snapshotId: string;
   exporting: boolean;
   returnFocusFallbackRef?: RefObject<HTMLElement | null>;
-  onExport: (id: string) => void;
+  onExport: (id: string, format: RiskSnapshotFormat) => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation("incidents-actions-registers");
@@ -63,12 +64,13 @@ export default function RiskSnapshotDrawer({
       title={snapshot?.title ?? t("riskAssessmentSnapshot")}
       subtitle={snapshot ? t("frozenOnImmutableRecord", { value: formatDate(snapshot.capturedOn) }) : undefined}
       footer={snapshot ? (
-        <Button
-          label={t("exportJSON")}
-          variant="secondary"
-          isLoading={exporting}
-          onClick={() => onExport(snapshot.id)}
-        />
+        <>
+          <Button label={t("exportJSON")} variant="secondary" isDisabled={exporting} onClick={() => onExport(snapshot.id, "json")} />
+          <Button label={t("downloadFormat", { name: t("docx") })} variant="secondary" isDisabled={exporting}
+            onClick={() => onExport(snapshot.id, "docx")} />
+          <Button label={t("downloadFormat", { name: t("pdf") })} variant="secondary" isLoading={exporting}
+            onClick={() => onExport(snapshot.id, "pdf")} />
+        </>
       ) : undefined}
     >
       {detailQuery.isLoading && !snapshot ? (
@@ -169,6 +171,11 @@ export default function RiskSnapshotDrawer({
                       {risk.treatment && (
                         <MetadataListItem label={t("treatmentRationale")}>
                           <WrittenText>{risk.treatment.rationale}</WrittenText>
+                        </MetadataListItem>
+                      )}
+                      {risk.nextReviewOn && !risk.acceptance && (
+                        <MetadataListItem label={t("nextReview")}>
+                          <DateText value={risk.nextReviewOn} />
                         </MetadataListItem>
                       )}
                       {risk.annexACodes.length > 0 && (

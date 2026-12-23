@@ -1,6 +1,7 @@
 import { i18n } from "../i18n";
 import { formatInlineCount, formatInlineDate, translate } from "../i18n/policiesRisksChecks";
 import { cellLevel } from "./RiskMatrix";
+import { isReviewedByAcceptance, riskReviewTiming } from "./RiskReviewDate";
 import { isSelfApprovedAcceptance } from "./riskStatus";
 import { riskLevels, riskScoresOf, type Risk, type RiskLevel } from "./transport";
 
@@ -75,6 +76,12 @@ function waiting(risk: Risk): string[] {
   }
   const acceptance = acceptanceSentence(risk);
   if (acceptance) sentences.push(acceptance);
+  // An acceptance past its review date already says so above.
+  const timing = isReviewedByAcceptance(risk) ? "none" : riskReviewTiming(risk);
+  if (timing === "due_today") sentences.push(translate("risks.opening.reviewToday"));
+  if (timing === "overdue") {
+    sentences.push(translate("risks.opening.reviewOverdue", { date: formatInlineDate(risk.review?.dueOn ?? "") }));
+  }
   const unfinished = items ? items.open + items.inProgress : 0;
   if (items && unfinished > 0 && items.overdue === 0) {
     sentences.push(translate("risks.opening.itemsOpen", {

@@ -38,6 +38,7 @@ import {
   treatmentStrategies,
   type Risk,
   type RiskLifecycleEvent,
+  type RiskReviewRecord,
 } from "./transport";
 
 interface RiskFieldRow {
@@ -169,7 +170,13 @@ function FullRevisionFacts({ risk }: { risk: Risk }) {
  * field-level Was/Now diffs against the preceding revision, structured acceptance facts
  * (including "No independent approver" when self-approved), and collapsed full revision snapshot.
  */
-function RevisionEntry({ risk, previous, handoverReason }: { risk: Risk; previous?: Risk; handoverReason?: string }) {
+function RevisionEntry({ risk, previous, handoverReason, review }: {
+  risk: Risk;
+  previous?: Risk;
+  handoverReason?: string;
+  /** The review date saved together with this revision. */
+  review?: RiskReviewRecord;
+}) {
   const { t } = useTranslation("policies-risks-checks");
   const actor = handoverReason !== undefined
     ? t("risks.handedOver", { person: personInSentence(risk.revisedBy ?? risk.revisedByMemberId) })
@@ -200,7 +207,8 @@ function RevisionEntry({ risk, previous, handoverReason }: { risk: Risk; previou
           detail={!risk.acceptance && ownerAccepted ? t("risks.ownerApproval") : undefined}
         />
       ) : undefined}
-      meta={[risk.revision === 1 && t("risks.created"), actor, <DateText key="at" value={timestamp} withTime />]}
+      meta={[risk.revision === 1 && t("risks.created"), actor, <DateText key="at" value={timestamp} withTime />,
+        review?.nextReviewOn && <NextReview key="review" date={review.nextReviewOn} />]}
       changes={risk.revision > 1 && previous ? changes : undefined}
       noChanges={risk.revision > 1 && previous ? t("risks.noChanges") : undefined}
       full={<FullRevisionFacts risk={risk} />}
@@ -274,9 +282,33 @@ function LifecycleEntry({ event }: { event: RiskLifecycleEvent }) {
   );
 }
 
+function NextReview({ date }: { date: string }) {
+  const { t } = useTranslation("policies-risks-checks");
+  return <>{t("risks.nextReview")} <DateText value={date} /></>;
+}
+
+/** A review recorded on its own, or a change of only the next review's day. */
+function ReviewEntry({ review }: { review: RiskReviewRecord }) {
+  const { t } = useTranslation("policies-risks-checks");
+  const person = personInSentence(review.recordedBy ?? review.recordedByMemberId);
+  return (
+    <TimelineEntry
+      title={review.kind === "reviewed" ? t("risks.reviewedEvent") : t("risks.reviewDateEvent")}
+      meta={[
+        review.kind === "reviewed" ? t("risks.reviewedByPerson", { person }) : t("risks.reviewDateBy", { person }),
+        <DateText key="at" value={review.recordedAt} withTime />,
+        review.nextReviewOn ? <NextReview key="next" date={review.nextReviewOn} /> : t("risks.noReviewDate"),
+      ]}
+    >
+      {review.note && <WrittenText as="p">{review.note}</WrittenText>}
+    </TimelineEntry>
+  );
+}
+
 type TimelineItem =
   | { key: string; kind: "revision"; timestamp: string; revision: number; rank: 0; risk: Risk }
-  | { key: string; kind: "lifecycle"; timestamp: string; revision: number; rank: 1; event: RiskLifecycleEvent };
+  | { key: string; kind: "lifecycle"; timestamp: string; revision: number; rank: 1; event: RiskLifecycleEvent }
+  | { key: string; kind: "review"; timestamp: string; revision: number; rank: 1; review: RiskReviewRecord };
 
 export default function RiskHistory({ current, access, onAccessError }: {
   current: Risk;
@@ -320,7 +352,7 @@ export default function RiskHistory({ current, access, onAccessError }: {
       ? "loading"
       : query.isError ? "error" : data ? "ready" : "loading";
 
-  const { revisions, revisionByNumber, handoverReasons, timeline } = useMemo(() => {
+  const { revisions, revisionByNumber, handoverReasons, revisionReviews, timeline } = useMemo(() => {
     const handoverReasons = new Map<number, string>();
     for (const page of data?.pages ?? []) {
       for (const handover of page.handovers) handoverReasons.set(handover.revision, handover.reason);
@@ -344,6 +376,10 @@ export default function RiskHistory({ current, access, onAccessError }: {
       ? allEvents
       : allEvents.filter((event) => event.riskRevision >= oldestLoaded);
 
+    const reviews = [...new Map((data?.pages ?? []).flatMap((page) => page.reviews.map((review) => [review.id, review] as const))).values()]
+      .filter((review) => cursor === null || review.riskRevision >= oldestLoaded);
+    const revisionReviews = new Map(reviews.filter((review) => review.withRevision).map((review) => [review.riskRevision, review]));
+
     const combined: TimelineItem[] = [
       ...orderedRevisions.map((risk): TimelineItem => ({
         key: `rev:${risk.revision}`,
@@ -361,6 +397,14 @@ export default function RiskHistory({ current, access, onAccessError }: {
         rank: 1,
         event,
       })),
+      ...reviews.filter((review) => !review.withRevision).map((review): TimelineItem => ({
+        key: `review:${review.id}`,
+        kind: "review",
+        timestamp: review.recordedAt,
+        revision: review.riskRevision,
+        rank: 1,
+        review,
+      })),
     ];
 
     combined.sort((left, right) => {
@@ -370,7 +414,7 @@ export default function RiskHistory({ current, access, onAccessError }: {
       return right.key.localeCompare(left.key);
     });
 
-    return { revisions: orderedRevisions, revisionByNumber: seenRevs, handoverReasons, timeline: combined };
+    return { revisions: orderedRevisions, revisionByNumber: seenRevs, handoverReasons, revisionReviews, timeline: combined };
   }, [cursor, data]);
 
   function load() {
@@ -389,7 +433,10 @@ export default function RiskHistory({ current, access, onAccessError }: {
                 risk={entry.risk}
                 previous={revisionByNumber.get(entry.risk.revision - 1)}
                 handoverReason={handoverReasons.get(entry.risk.revision)}
+                review={revisionReviews.get(entry.risk.revision)}
               />
+            ) : entry.kind === "review" ? (
+              <ReviewEntry key={entry.key} review={entry.review} />
             ) : (
               <LifecycleEntry key={entry.key} event={entry.event} />
             )
