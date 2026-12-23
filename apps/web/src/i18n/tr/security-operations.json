@@ -1276,7 +1276,11 @@
       "steps": "Bu güvenlik açığının adımları",
       "stepNotFixed": "Henüz giderilmedi",
       "stepAccepted": "Risk kabul edildi",
-      "stepAcceptanceEnds": "Kabulün bitişi"
+      "stepAcceptanceEnds": "Kabulün bitişi",
+      "byScan": "Tam bir tarama artık bildirmediği için bu güvenlik açığı kapatıldı.",
+      "closedOnTime": "Son tarihinden önce kapatıldı.",
+      "closedLate": "Son tarihinden sonra kapatıldı.",
+      "stepFixDue": "Giderme son tarihi"
     }
   },
   "changes": {

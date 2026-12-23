@@ -1303,7 +1303,11 @@
       "steps": "Pasos de esta vulnerabilidad",
       "stepNotFixed": "Aún sin corregir",
       "stepAccepted": "Riesgo aceptado",
-      "stepAcceptanceEnds": "Fin de la aceptación"
+      "stepAcceptanceEnds": "Fin de la aceptación",
+      "byScan": "Esta vulnerabilidad se cerró porque un análisis completo dejó de notificarla.",
+      "closedOnTime": "Se cerró dentro del plazo.",
+      "closedLate": "Se cerró después de su plazo.",
+      "stepFixDue": "Plazo de corrección"
     }
   },
   "changes": {

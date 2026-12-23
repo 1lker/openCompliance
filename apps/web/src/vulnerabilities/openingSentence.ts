@@ -17,15 +17,23 @@ function waitingProposals(vulnerability: Vulnerability): string[] {
   ].filter((sentence) => sentence !== null);
 }
 
-export function vulnerabilityOpening(vulnerability: Vulnerability): VulnerabilityOpening {
+/** `isDecider`: the reader opened the page to decide the waiting acceptance proposal, so that comes first. */
+export function vulnerabilityOpening(vulnerability: Vulnerability, isDecider = false): VulnerabilityOpening {
   const due = { date: dateLabel(vulnerability.dueDate) };
   switch (vulnerability.status) {
     case "fixed":
+      // The scan closed it: nobody recorded a fix, and the person on record only imported the file.
+      if (vulnerability.closureScanBatchId) {
+        return {
+          strong: say("byScan"),
+          calm: vulnerability.closedTimeliness === "late" ? [say("closedLate"), say("wasDue", due)]
+            : vulnerability.closedTimeliness === "on_time" ? [say("closedOnTime")] : [],
+        };
+      }
       if (vulnerability.closedTimeliness === "late") return { strong: say("fixedLate"), calm: [say("wasDue", due)] };
       return {
         strong: say(vulnerability.closedTimeliness === "on_time" ? "fixedOnTime" : "fixed"),
-        // A late fix stays on the record after the vulnerability was reopened and fixed again.
-        calm: vulnerability.everClosedLate ? [say("earlierLate")] : [],
+        calm: [],
       };
     case "accepted": {
       const expiresOn = vulnerability.acceptance?.expiresOn;
@@ -38,10 +46,13 @@ export function vulnerabilityOpening(vulnerability: Vulnerability): Vulnerabilit
       return { strong: say("falsePositive"), calm: [] };
     default: {
       const isLate = vulnerability.timeliness === "open_past_due";
-      return {
-        strong: say(isLate ? "openLate" : vulnerability.status === "in_progress" ? "inProgress" : "open"),
-        calm: [say(isLate ? "wasDue" : "due", due), ...waitingProposals(vulnerability)],
-      };
+      const state = say(isLate ? "openLate" : vulnerability.status === "in_progress" ? "inProgress" : "open");
+      const deadline = say(isLate ? "wasDue" : "due", due);
+      if (isDecider) return { strong: say("acceptanceWaits"), calm: [state, deadline] };
+      const waiting = waitingProposals(vulnerability);
+      // A late fix stays on the record after the vulnerability was reopened.
+      const earlier = waiting.length === 0 && vulnerability.everClosedLate ? [say("earlierLate")] : [];
+      return { strong: state, calm: [deadline, ...waiting, ...earlier] };
     }
   }
 }

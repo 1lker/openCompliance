@@ -1276,7 +1276,11 @@
       "steps": "この脆弱性の経過",
       "stepNotFixed": "未修正",
       "stepAccepted": "リスク受容",
-      "stepAcceptanceEnds": "受容の終了"
+      "stepAcceptanceEnds": "受容の終了",
+      "byScan": "完全スキャンで報告されなくなったため、この脆弱性は終了しました。",
+      "closedOnTime": "期限内に終了しました。",
+      "closedLate": "期限後に終了しました。",
+      "stepFixDue": "修正期限"
     }
   },
   "changes": {

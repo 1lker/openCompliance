@@ -1276,7 +1276,11 @@
       "steps": "Steps of this vulnerability",
       "stepNotFixed": "Not fixed yet",
       "stepAccepted": "Risk accepted",
-      "stepAcceptanceEnds": "Acceptance ends"
+      "stepAcceptanceEnds": "Acceptance ends",
+      "byScan": "This vulnerability was closed because a complete scan no longer reported it.",
+      "closedOnTime": "It was closed within its deadline.",
+      "closedLate": "It was closed after its deadline.",
+      "stepFixDue": "Fix due"
     }
   },
   "changes": {

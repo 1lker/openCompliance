@@ -1276,7 +1276,11 @@
       "steps": "Schritte dieser Schwachstelle",
       "stepNotFixed": "Noch nicht behoben",
       "stepAccepted": "Risiko akzeptiert",
-      "stepAcceptanceEnds": "Akzeptanz endet"
+      "stepAcceptanceEnds": "Akzeptanz endet",
+      "byScan": "Diese Schwachstelle wurde geschlossen, weil ein vollständiger Scan sie nicht mehr gemeldet hat.",
+      "closedOnTime": "Sie wurde innerhalb der Frist geschlossen.",
+      "closedLate": "Sie wurde nach Ablauf der Frist geschlossen.",
+      "stepFixDue": "Behebung fällig"
     }
   },
   "changes": {
