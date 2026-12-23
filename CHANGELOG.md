@@ -283,6 +283,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   number of failed and passed tests can go down where a repository is out of scope. A remediation task whose source is
   gone (repository out of scope, connector or AWS account disconnected) shows "Close by decision", which closes it with
   a note. Upgrade applies migration `0611_connector_results_left_behind`.
+- A published Trust Center document can have a last valid day. Program managers are told 30 days before the proof of a
+  framework shown as "Compliant" ends, and once after it. After that day the public page lists the framework by name
+  only, until a later day is set or the day is removed; publishing a newer version keeps the old day unless a new one
+  is entered. Withdrawing a document past its day covers every part of the framework and can no longer leave
+  "Compliant" behind. Documents published before have no such day and stay as they are. API clients set it as
+  `validUntil`. Activity also records what a member chose for the public page when they withdrew such a proof.
 - The same goes for an Azure subscription or Google Cloud project that the connector no longer reads, because it was
   taken out of the settings or a complete run of the Google Cloud organization no longer lists it. Before, its last
   failure stayed on Tests, Home and the controls for good, while the connector's own page had dropped it. The change

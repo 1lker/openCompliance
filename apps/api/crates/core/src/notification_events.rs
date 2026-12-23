@@ -121,10 +121,14 @@ pub enum NotificationEventKind {
     AuditRequestMessage,
     /// The lead auditor completed the engagement.
     AuditCompleted,
+    /// The document that proves a framework on the public Trust Center soon reaches its last valid day.
+    TrustCenterProofExpiring,
+    /// It passed that day, so the framework no longer reads as compliant there.
+    TrustCenterProofExpired,
 }
 
 impl NotificationEventKind {
-    pub const ALL: [Self; 25] = [
+    pub const ALL: [Self; 27] = [
         Self::WorkDigest,
         Self::CollectionIncomplete,
         Self::ConnectorAttention,
@@ -150,6 +154,8 @@ impl NotificationEventKind {
         Self::AuditRequestReturned,
         Self::AuditRequestMessage,
         Self::AuditCompleted,
+        Self::TrustCenterProofExpiring,
+        Self::TrustCenterProofExpired,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -179,6 +185,8 @@ impl NotificationEventKind {
             Self::AuditRequestReturned => "audit_request_returned",
             Self::AuditRequestMessage => "audit_request_message",
             Self::AuditCompleted => "audit_completed",
+            Self::TrustCenterProofExpiring => "trust_center_proof_expiring",
+            Self::TrustCenterProofExpired => "trust_center_proof_expired",
         }
     }
 
@@ -209,6 +217,8 @@ impl NotificationEventKind {
             "audit_request_returned" => Some(Self::AuditRequestReturned),
             "audit_request_message" => Some(Self::AuditRequestMessage),
             "audit_completed" => Some(Self::AuditCompleted),
+            "trust_center_proof_expiring" => Some(Self::TrustCenterProofExpiring),
+            "trust_center_proof_expired" => Some(Self::TrustCenterProofExpired),
             _ => None,
         }
     }
@@ -226,6 +236,8 @@ impl NotificationEventKind {
             | Self::NewHireOverdue
             | Self::AccessReviewOverdue
             | Self::AccessReviewNotStarted
+            | Self::TrustCenterProofExpiring
+            | Self::TrustCenterProofExpired
             | Self::VendorSignalChanged => NotificationCategory::DueReminders,
             Self::PolicyApprovalRequested | Self::ApprovalRequested | Self::ApprovalDecided => {
                 NotificationCategory::Approvals
