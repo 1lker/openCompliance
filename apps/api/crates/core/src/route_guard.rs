@@ -545,6 +545,21 @@ async fn enforce(
     request: Request,
     next: Next,
 ) -> Response {
+    crate::connection_wait::budgeted(guarded(
+        requirement,
+        require_active_collection,
+        request,
+        next,
+    ))
+    .await
+}
+
+async fn guarded(
+    requirement: Requirement,
+    require_active_collection: bool,
+    request: Request,
+    next: Next,
+) -> Response {
     if refused_as_read_only(&request) {
         return refused_response(example_read_only_error());
     }
@@ -579,7 +594,7 @@ async fn enforce(
                             ?error,
                             "Could not read installation collection pause state"
                         );
-                        return refused_response(AppError::internal(ErrorCode::AccessUnavailable));
+                        return refused_response(crate::errors::database_unavailable(error));
                     }
                 }
             }

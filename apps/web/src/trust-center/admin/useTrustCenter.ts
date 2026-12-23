@@ -23,6 +23,7 @@ import type {
   TrustCenterDocument,
   TrustCenterOverview,
   TrustCenterSettings,
+  UnprovenStatus,
   UpdatePublishedDocumentInput,
   UpdateSettingsInput,
 } from "../types";
@@ -131,6 +132,10 @@ function publishFailureMessage(error: unknown): TrustCenterFailure {
 function withdrawFailureMessage(error: unknown): TrustCenterFailure {
   if (error instanceof ApiError && error.status === 404) {
     return { message: translate("failure.removed"), changed: true };
+  }
+  // A colleague named the document as a framework's proof meanwhile: opened again, the dialog asks about it.
+  if (error instanceof ApiError && error.code === "framework_status_undecided") {
+    return { message: translate("failure.proofNamed"), changed: true };
   }
   return { message: translate("failure.withdraw") };
 }
@@ -298,9 +303,9 @@ export function useTrustCenter(access: WorkspaceAccess) {
   });
 
   const withdrawMutation = useMutation({
-    mutationFn: (id: string) => {
+    mutationFn: ({ id, frameworkStatus }: { id: string; frameworkStatus?: UnprovenStatus }) => {
       const controller = new AbortController();
-      return withdrawTrustCenterDocument(access, id, controller.signal);
+      return withdrawTrustCenterDocument(access, id, frameworkStatus, controller.signal);
     },
     onSuccess: (document) => {
       queryClient.setQueryData<TrustCenterOverview>(overviewKey, (current) =>
@@ -368,9 +373,12 @@ export function useTrustCenter(access: WorkspaceAccess) {
     [rejectScope, updateDocumentMutation],
   );
 
-  const withdraw = useCallback(async (id: string): Promise<TrustCenterDocument | TrustCenterFailure> => {
+  const withdraw = useCallback(async (
+    id: string,
+    frameworkStatus?: UnprovenStatus,
+  ): Promise<TrustCenterDocument | TrustCenterFailure> => {
     try {
-      return await withdrawMutation.mutateAsync(id);
+      return await withdrawMutation.mutateAsync({ id, frameworkStatus });
     } catch (error) {
       if (rejectScope(error)) return { message: "" };
       const failure = withdrawFailureMessage(error);

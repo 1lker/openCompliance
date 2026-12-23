@@ -10,6 +10,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, type WorkspaceAccess } from "../api";
+import { isServerBusyError } from "../shared/apiError";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import { missingCharactersRefusal } from "../pdf-characters/missingCharacters";
 import { REGISTER_PAGE_SIZE, TITLE_MAX } from "../shared/limits";
@@ -60,7 +61,7 @@ function RequestDrawer({ access, policy, onAuthFailure, close, refresh }: Props 
     <FormDrawer title={t("seals.request")} cancelLabel={t("policies.cancel")} submitLabel={t("seals.send")}
       isDirty={Boolean(title || file || signers.some(Boolean))} onClose={close} onSubmit={() => create.mutate()}
       isSubmitting={create.isPending} disabledReason={tooBig ? t("seals.size") : missing ? t("seals.missing") : incomplete ? t("seals.pick") : undefined}
-      error={create.isError ? missingCharactersRefusal(create.error) ?? t(create.error instanceof ApiError && create.error.status === 503 ? "seals.unavailable" : policy ? "seals.createFailed" : "seals.uploadFailed") : undefined}>
+      error={create.isError ? missingCharactersRefusal(create.error) ?? t(create.error instanceof ApiError && create.error.status === 503 && !isServerBusyError(create.error) ? "seals.unavailable" : policy ? "seals.createFailed" : "seals.uploadFailed") : undefined}>
       <FormSection title={t("document")}>
         {policy ? <TightStack>
           <Text weight="semibold">{policy.title}</Text>

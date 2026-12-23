@@ -17,6 +17,9 @@ export type SettingsTestsState =
 export interface SettingsTests {
   state: SettingsTestsState;
   running: boolean;
+  /** When the results shown were read, while a later read failed. */
+  staleSince: number | null;
+  reloading: boolean;
   reload: () => void;
   run: () => Promise<void>;
 }
@@ -91,5 +94,12 @@ export function useSettingsTests(
     }
   }
 
-  return { state, running: runMutation.isPending, reload: () => void query.refetch(), run };
+  return {
+    state,
+    running: runMutation.isPending,
+    staleSince: query.data && query.isError ? query.dataUpdatedAt : null,
+    reloading: query.isFetching,
+    reload: () => void query.refetch(),
+    run,
+  };
 }

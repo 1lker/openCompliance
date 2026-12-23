@@ -386,4 +386,4 @@ Set `OPEN_COMPLIANCE_SIGNUP_CONFIRMATION_EMAILS_PER_HOUR` to a positive whole nu
 
 Each API process also limits policy reads to 60 per minute per source. In 15 minutes a source can submit eight applications and try 20 confirmations. Each source has separate limits of 20 requests and 20 confirmations per domain. IPv4 uses the address and IPv6 uses the /64 network. Each receiving inbox has three verification emails per 15 minutes across sources on that process. For this limit only, the server ignores `+tags`, and treats dotted Gmail addresses and their googlemail.com aliases as the same inbox. Delivery and duplicate review use the confirmed address including its tag.
 
-A 429 response includes `Retry-After`. Configure trusted proxy addresses and enforce additional limits at the edge on public deployments.
+A 429 response includes `Retry-After`. So does `503 server_busy`, which any route answers when the server has no free database connection. Send the request again after that time. Configure trusted proxy addresses and enforce additional limits at the edge on public deployments.

@@ -754,6 +754,8 @@ pub fn aws_account_unread(workspace: &str, provider: &str, rule: &str) -> String
 /// workspace does not follow (`test_rule_needed`: its active frameworks do not
 /// need it) has no current result, and neither has a result that no longer counts
 /// ([`result_counts`]).
+/// `test_rule_needed` is asked once for each rule and not for each result: `OFFSET 0` keeps
+/// PostgreSQL from moving it below the `DISTINCT`.
 /// The rule is the same for every reader, so an auditor never reads a higher figure than the
 /// operator.
 fn latest_runs() -> String {
@@ -773,7 +775,11 @@ fn latest_runs() -> String {
              ORDER BY provider, rule_id, target_id, checked_at DESC, check_id DESC
          ) head
          JOIN checks run ON (run.workspace_id, run.id) = ($1, head.check_id)
-         WHERE test_rule_needed($1, head.provider, head.rule_id)
+         WHERE (head.provider, head.rule_id) IN (
+                   SELECT listed.provider, listed.rule_id
+                   FROM (SELECT DISTINCT provider, rule_id FROM live_connector_heads
+                         WHERE workspace_id = $1 OFFSET 0) listed
+                   WHERE test_rule_needed($1, listed.provider, listed.rule_id))
            AND {counts}
      )"
     )
