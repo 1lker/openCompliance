@@ -7,6 +7,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- Members are told when a training is assigned to them, by a change to its audience or because they joined a group that
+  has it, when somebody replies in a comment thread they wrote in, and when the owner of a task they asked for finishes
+  it. Each follows the member's own choice for **Assigned work**. My work also lists open incidents whose owner left or
+  cannot open them for the members who manage the program. Upgrade applies migration `0642_member_notices`.
 - When a member account of an AWS Organization lists no IAM Identity Center instance in any Region, the three Identity
   Center tests can now read "Not applicable" for it instead of insufficient evidence. That needs another connected
   account of the same organization that read the organization's instance in full in the same run. It follows AWS's

@@ -602,7 +602,7 @@
     "setUpEmailOrAWebhook": "Configurare prima l’email o un webhook sul server.",
     "testQueueFailure": "Impossibile mettere in coda il messaggio di prova. Riprovare.",
     "assignedToMe": "Assegnati a me",
-    "assignedHelp": "Richieste di evidenze, attività e politiche assegnate a Lei e commenti che La menzionano.",
+    "assignedHelp": "Richieste di evidenze, attività, formazioni e politiche assegnate a Lei, commenti che La menzionano, risposte ai Suoi commenti e attività completate che ha richiesto.",
     "approvals": "Approvazioni",
     "approvalsHelp": "Quando viene richiesta la Sua approvazione e quando viene registrata una decisione.",
     "remindersAboutWorkDueOrOverdue": "Promemoria sul lavoro in scadenza o in ritardo, ad esempio una politica da prendere in visione.",
@@ -788,7 +788,9 @@
     "auditRequestMessage": "Messaggio su una richiesta di audit",
     "auditCompleted": "Audit completato",
     "trustCenterProofExpiring": "Documento a supporto del Trust Center in scadenza",
-    "trustCenterProofExpired": "Documento a supporto del Trust Center scaduto"
+    "trustCenterProofExpired": "Documento a supporto del Trust Center scaduto",
+    "commentReply": "Risposta a un commento",
+    "requestedTaskFinished": "Attività richiesta completata"
   },
   "inbox": {
     "accessEnded": "Non hai più accesso a questo record",
@@ -827,13 +829,18 @@
     "providerFailed_one": "{{value}} verifiche non superate in {{provider}}",
     "providerFailed_many": "{{value}} verifiche non superate in {{provider}}",
     "providerFailed_other": "{{value}} verifiche non superate in {{provider}}",
-    "digest": "{{value}} elementi in scadenza o in ritardo nell’area di lavoro.",
+    "digest_one": "{{value}} elemento in scadenza o in ritardo nell’area di lavoro.",
+    "digest_many": "{{value}} elementi in scadenza o in ritardo nell’area di lavoro.",
+    "digest_other": "{{value}} elementi in scadenza o in ritardo nell’area di lavoro.",
     "assigned": "Le sono stati assegnati {{value}} elementi",
     "vendorSignals": "Segnali pubblici cambiati per {{value}} fornitori",
     "approvals": "Approvazione richiesta per {{value}} elementi",
     "updates_one": "{{value}} elementi in scadenza o in ritardo e {{updates}} aggiornamento nell’area di lavoro.",
     "updates_many": "{{value}} elementi in scadenza o in ritardo e {{updates}} aggiornamenti nell’area di lavoro.",
-    "updates_other": "{{value}} elementi in scadenza o in ritardo e {{updates}} aggiornamenti nell’area di lavoro."
+    "updates_other": "{{value}} elementi in scadenza o in ritardo e {{updates}} aggiornamenti nell’area di lavoro.",
+    "oneItemAndUpdates_one": "{{value}} elemento in scadenza o in ritardo e {{updates}} aggiornamento nell’area di lavoro.",
+    "oneItemAndUpdates_many": "{{value}} elemento in scadenza o in ritardo e {{updates}} aggiornamenti nell’area di lavoro.",
+    "oneItemAndUpdates_other": "{{value}} elemento in scadenza o in ritardo e {{updates}} aggiornamenti nell’area di lavoro."
   },
   "states": {
     "showingDataFrom": "Dati del",
@@ -1975,7 +1982,8 @@
     "audit_request_message": "C’è un nuovo messaggio sulla richiesta di audit {{title}}",
     "audit_completed": "L’auditor ha completato l’audit {{title}}",
     "trust_center_proof_expiring": "{{title}} è valido fino al {{date}}. Dopo, il suo Trust Center mostra solo il nome del framework, senza «Conforme».",
-    "trust_center_proof_expired": "{{title}} era valido fino al {{date}}. Il suo Trust Center ora mostra solo il nome del framework, senza «Conforme»."
+    "trust_center_proof_expired": "{{title}} era valido fino al {{date}}. Il suo Trust Center ora mostra solo il nome del framework, senza «Conforme».",
+    "requested_task_finished": "L’attività che ha richiesto è completata: {{title}}"
   },
   "mention": {
     "control": "{{author}} L’ha menzionata in un commento sul controllo {{title}}.",
@@ -1985,6 +1993,15 @@
     "vendor": "{{author}} L’ha menzionata in un commento sul fornitore {{title}}.",
     "test": "{{author}} L’ha menzionata in un commento sul test {{title}}.",
     "record": "{{author}} L’ha menzionata in un commento sul record {{title}}."
+  },
+  "reply": {
+    "control": "{{author}} ha risposto nella Sua discussione sul controllo {{title}}.",
+    "evidence_request_for": "{{author}} ha risposto nella Sua discussione sulla richiesta di evidenze per {{title}}.",
+    "policy": "{{author}} ha risposto nella Sua discussione sulla politica {{title}}.",
+    "risk": "{{author}} ha risposto nella Sua discussione sul rischio {{title}}.",
+    "vendor": "{{author}} ha risposto nella Sua discussione sul fornitore {{title}}.",
+    "test": "{{author}} ha risposto nella Sua discussione sul test {{title}}.",
+    "record": "{{author}} ha risposto nella Sua discussione sul record {{title}}."
   },
   "destinations": {
     "searchDestinations": "Cerca destinazioni",
@@ -2026,7 +2043,7 @@
     "signedWebhook": "Webhook firmato",
     "endpoint": "URL dell’endpoint",
     "webhookHelp": "Un endpoint HTTPS di propria gestione. Ogni richiesta viene firmata con un segreto fornito dopo l’aggiunta.",
-    "assignmentsHelp": "Richieste di evidenze, attività e politiche assegnate a una persona.",
+    "assignmentsHelp": "Richieste di evidenze, attività, formazioni e politiche assegnate a una persona.",
     "approvalsHelp": "Richiesta di approvazione e relativa decisione.",
     "dueHelp": "Lavoro in scadenza o in ritardo.",
     "accessHelp": "Quando viene concesso l’accesso a un audit.",

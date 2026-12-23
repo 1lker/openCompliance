@@ -548,6 +548,18 @@ async fn a_group_training_reaches_only_its_group_and_follows_the_audience_when_i
     let (_, lee) = fixture.get("/api/trainings/mine", &fixture.lee).await;
     assert_eq!(lee["trainings"], json!([]));
 
+    // Each was told once, when the training became theirs, and the save that changed nobody told nobody.
+    let told: Vec<String> = sqlx::query_scalar(
+        "SELECT recipient_scope->'ids'->>0 FROM notification_events
+         WHERE workspace_id = $1 AND event_kind = 'assignment' AND target_kind = 'training'
+         ORDER BY id",
+    )
+    .bind(&fixture.workspace)
+    .fetch_all(&fixture.pool)
+    .await
+    .unwrap();
+    assert_eq!(told, ["lee", "sam"]);
+
     // Archived, it asks nobody any more.
     let (status, _) = fixture
         .post(
