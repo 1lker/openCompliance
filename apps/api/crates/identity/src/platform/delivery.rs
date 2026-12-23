@@ -136,6 +136,13 @@ async fn retry(state: &AppState, workspace: &str) -> Result<Option<Delivery>, Ap
 }
 
 pub async fn deliver_due(state: &AppState, mailer: &Mailer) {
+    // A restored copy still holds the invitations of the installation it was copied from.
+    if !matches!(
+        open_compliance_core::installation_identity::is_paused(&state.pool).await,
+        Ok(false)
+    ) {
+        return;
+    }
     if sqlx::query(
         "DELETE FROM platform_invitation_deliveries WHERE expires_at<=statement_timestamp()",
     )

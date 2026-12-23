@@ -135,6 +135,27 @@ pub(super) async fn exercise(pool: &PgPool) {
         (left.0, right.0),
         (S::ACCEPTED, S::BAD_REQUEST) | (S::BAD_REQUEST, S::ACCEPTED)
     ));
+    // A restored copy leaves the requests alone until someone confirms it.
+    sqlx::query(
+        "INSERT INTO installation_identity (id, mode, restored_from_backup_at)
+         VALUES (true, 'unconfirmed', now())",
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    process_pending(&deployment, &mailer).await;
+    let waiting: bool = sqlx::query_scalar(
+        "SELECT confirmed_at IS NULL FROM company_signup_requests WHERE email=$1",
+    )
+    .bind(&email)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    assert!(waiting);
+    sqlx::query("DELETE FROM installation_identity")
+        .execute(pool)
+        .await
+        .unwrap();
     process_pending(&deployment, &mailer).await;
     assert_eq!(members(pool, &email).await, 0);
     let queued:bool=sqlx::query_scalar("SELECT confirmed_at IS NOT NULL AND confirmation_digest IS NULL FROM company_signup_requests WHERE email=$1")

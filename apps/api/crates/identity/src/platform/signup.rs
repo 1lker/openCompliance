@@ -363,6 +363,10 @@ async fn sweep(state: &AppState, mailer: Option<&Mailer>) -> Result<(), AppError
         .map_err(db)?;
     if state.access.signup_enabled()
         && let Some(mailer) = mailer
+        // A restored copy still holds the requests made to the installation it was copied from.
+        && !open_compliance_core::installation_identity::is_paused(&state.pool)
+            .await
+            .map_err(db)?
     {
         for _ in 0..WORK_BATCH {
             if !process(state, mailer).await? {
