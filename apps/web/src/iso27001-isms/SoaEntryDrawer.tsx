@@ -11,6 +11,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
 import { controlHref } from "../controls/links";
+import { lacksViewCapability } from "../workspace-session/capabilities";
 import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
 import { codePointLength, trimProgramText } from "../shared/decoders";
 import { LINKED_ITEMS_MAX, SHORT_REASON_MAX } from "../shared/limits";
@@ -85,6 +86,7 @@ export default function SoaEntryDrawer({
   const { t } = useTranslation("incidents-actions-registers");
   const [openedDraft] = useState(() => version.status === "draft");
   const isEditable = openedDraft && canManage;
+  const opensControls = !lacksViewCapability(access, "controls");
 
   if (!isEditable) {
     return (
@@ -124,11 +126,11 @@ export default function SoaEntryDrawer({
               {entry.linkedControls.map((ctrl) => (
                 <ItemLines
                   key={ctrl.controlId}
-                  lead={(
+                  lead={opensControls ? (
                     <TextLink href={controlHref(ctrl.controlId, ctrl.controlRevision)}>
                       {ctrl.controlTitle}
                     </TextLink>
-                  )}
+                  ) : ctrl.controlTitle}
                   supporting={t("linkedControlRevision", { controlRevision: formatCount(ctrl.controlRevision) })}
                 />
               ))}

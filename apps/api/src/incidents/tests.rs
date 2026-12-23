@@ -1526,23 +1526,45 @@ async fn single_fact_updates_immutable_exercise_flag_and_reopen_flow() {
         "{INCIDENTS}/{}",
         exercise["incident"]["id"].as_str().unwrap()
     );
-    let (st, body) = send_json(
-        &f.app,
-        Method::PUT,
-        &format!("{exercise_path}/exercise"),
-        Some(&f.operator),
-        write(
-            "sf-ex-results",
-            json!({
-                "exerciseType": "technical_restore", "scenario": "Database lost",
-                "participants": ["Sam Patel"], "startedAt": "2026-12-01T10:00:00Z",
-                "rtoTargetMinutes": 60, "rtoMeasuredMinutes": 40,
-                "rpoTargetMinutes": 60, "rpoMeasuredMinutes": 10
-            }),
+    for (request, read, expected, code) in [
+        (
+            "sf-ex-results-none",
+            Value::Null,
+            StatusCode::BAD_REQUEST,
+            Some("expected_updated_at_required"),
         ),
-    )
-    .await;
-    assert_eq!(st, StatusCode::OK, "{body}");
+        (
+            "sf-ex-results-older",
+            json!("2026-12-01T10:00:00Z"),
+            StatusCode::CONFLICT,
+            Some("revision_changed"),
+        ),
+        (
+            "sf-ex-results",
+            exercise["incident"]["updatedAt"].clone(),
+            StatusCode::OK,
+            None,
+        ),
+    ] {
+        let (st, body) = send_json(
+            &f.app,
+            Method::PUT,
+            &format!("{exercise_path}/exercise"),
+            Some(&f.operator),
+            write(
+                request,
+                json!({
+                    "exerciseType": "technical_restore", "scenario": "Database lost",
+                    "participants": ["Sam Patel"], "startedAt": "2026-12-01T10:00:00Z",
+                    "rtoTargetMinutes": 60, "rtoMeasuredMinutes": 40,
+                    "rpoTargetMinutes": 60, "rpoMeasuredMinutes": 10,
+                    "expectedUpdatedAt": read
+                }),
+            ),
+        )
+        .await;
+        assert_eq!((st, body["error"].as_str()), (expected, code), "{body}");
+    }
     let (st, closed) = send_json(
         &f.app,
         Method::POST,

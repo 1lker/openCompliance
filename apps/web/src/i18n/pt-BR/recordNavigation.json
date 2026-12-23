@@ -1,8 +1,6 @@
 {
   "vendor": "Trocar fornecedor",
   "engagement": "Trocar trabalho de auditoria",
-  "vendors": "Fornecedores",
-  "engagements": "Trabalhos de auditoria",
   "vendorSections": "Seções do fornecedor",
   "engagementSections": "Seções do trabalho de auditoria",
   "search": "Buscar por nome",

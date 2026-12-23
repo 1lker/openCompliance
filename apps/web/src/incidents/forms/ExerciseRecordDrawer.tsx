@@ -1,10 +1,13 @@
 import { NumberInput } from "@astryxdesign/core/NumberInput";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextArea } from "@astryxdesign/core/TextArea";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiError, WorkspaceAccess } from "../../api";
 import { formatCount } from "../../i18n/incidents-actions-registers";
+import {
+  hasSavedChanges, mergeSavedChanges, RecordChangedError, type SavedChange, type SavedField,
+} from "../../shared/savedChanges";
 import {
   DateTimeField,
   emptyDateTimeDraft,
@@ -16,8 +19,9 @@ import {
 import { fieldStatus, type FieldProblem } from "../../ui/feedback";
 import { FormRow } from "../../ui/layout";
 import { FormSection } from "../../ui/forms/FormSection";
+import { SavedChangesNotice } from "../../ui/forms/SavedChangesNotice";
 import { FormDrawer } from "../../ui/overlay/FormDrawer";
-import { EXERCISE_TYPE_LABELS } from "../exercise";
+import { EXERCISE_TYPE_LABELS, formatMinutes } from "../exercise";
 import { useIncidentCacheSync } from "../queries";
 import { saveIncidentExercise } from "../transport";
 import { EXERCISE_TYPES, type ExerciseType, type IncidentDetail, type RecoveryResult } from "../types";
@@ -28,9 +32,11 @@ import {
   MAX_LINKED_SELECTIONS,
   MAX_TEXT_CHARS,
   MAX_TITLE_CHARS,
+  saveOverIncident,
   trimText,
   useIncidentWrite,
 } from "./formHelpers";
+import { dateValue } from "./savedValues";
 
 /** The longest restore verification output the server keeps, in characters. */
 const MAX_OUTPUT_CHARS = 20_000;
@@ -53,6 +59,11 @@ type Draft = {
   restoredSummary: string;
   restoreVerificationOutput: string;
 };
+
+const RECORD_FIELDS = [
+  "exerciseType", "scenario", "participants", "startedAt", "endedAt", "rto", "rpo", "restoredSummary",
+  "restoreVerificationOutput",
+] as const satisfies readonly (keyof Draft)[];
 
 function resultDraft(result: RecoveryResult | undefined): ResultDraft {
   return {
@@ -96,7 +107,7 @@ function sameResult(left: ResultDraft, right: ResultDraft): boolean {
  * targets from the continuity plan with what the exercise measured, and the restore proof. Saving it adds an entry to
  * the timeline, so the figures of every save stay on record.
  */
-export function ExerciseRecordDrawer({ access, isOpen, incident, onClose, onSaved, onAccessChange }: {
+export function ExerciseRecordDrawer({ access, isOpen, incident: current, onClose, onSaved, onAccessChange }: {
   access: WorkspaceAccess;
   isOpen: boolean;
   incident: IncidentDetail;
@@ -105,7 +116,10 @@ export function ExerciseRecordDrawer({ access, isOpen, incident, onClose, onSave
   onAccessChange: (error?: ApiError) => void;
 }) {
   const { t } = useTranslation("incidents-actions-registers");
-  const opened = useMemo(() => initialDraft(incident), [incident]);
+  // The incident as the form opened it, not as a background refresh has it: a save must not write over a change unseen.
+  const [incident, setIncident] = useState(current);
+  const [opened, setOpened] = useState<Draft>(() => initialDraft(incident));
+  const [savedChanges, setSavedChanges] = useState<SavedChange[]>([]);
   const [draft, setDraft] = useState<Draft>(opened);
   const [problem, setProblem] = useState<FieldProblem<ExerciseField> | null>(null);
   const [dateProblem, setDateProblem] = useState<{
@@ -172,8 +186,37 @@ export function ExerciseRecordDrawer({ access, isOpen, incident, onClose, onSave
       : { field: "participants", message: t("keepEachParticipantUnderCharacters", { limit: formatCount(MAX_TITLE_CHARS) }) };
   }
 
+  /** Brings the form up to date after a refused save: what the person entered stays, and the changes are named. */
+  function showSavedChanges(saved: IncidentDetail) {
+    const text = (value: string) => value || t("notSet");
+    const result = ({ target, measured, reason }: ResultDraft) => [
+      ...(target === undefined ? [] : [`${t("targetLabel")}: ${formatMinutes(target)}`]),
+      ...(measured === undefined ? [] : [`${t("measured")}: ${formatMinutes(measured)}`]),
+      ...(reason ? [`${t("reasonNotMeasured")}: ${reason}`] : []),
+    ].join(" · ") || t("notSet");
+    const fields: SavedField<Draft>[] = [
+      { key: "exerciseType", label: t("exerciseTypeLabel"), show: (values) => EXERCISE_TYPE_LABELS[values.exerciseType] },
+      { key: "scenario", label: t("scenario"), show: (values) => text(values.scenario) },
+      { key: "participants", label: t("participants"), show: (values) => text(participantNames(values.participants).join(", ")) },
+      { key: "startedAt", label: t("exerciseStart"), show: (values) => dateValue(values.startedAt) },
+      { key: "endedAt", label: t("exerciseEnd"), show: (values) => dateValue(values.endedAt) },
+      { key: "rto", label: t("recoveryTimeRto"), show: (values) => result(values.rto) },
+      { key: "rpo", label: t("recoveryPointRpo"), show: (values) => result(values.rpo) },
+      { key: "restoredSummary", label: t("whatWasRestored"), show: (values) => text(values.restoredSummary) },
+      { key: "restoreVerificationOutput", label: t("restoreVerificationOutput"), show: (values) => text(values.restoreVerificationOutput) },
+    ];
+    const next = initialDraft(saved);
+    const merged = mergeSavedChanges(opened, next, draft, fields);
+    syncSavedIncident(saved);
+    setIncident(saved);
+    setOpened(next);
+    setDraft(merged.draft);
+    setSavedChanges(merged.changes);
+  }
+
   function submit() {
     if (write.busy) return;
+    setSavedChanges([]);
     const started = parseUtcDateTime(draft.startedAt, t("exerciseStart"), true);
     const ended = parseUtcDateTime(draft.endedAt, t("exerciseEnd"), false);
     let nextDateProblem: typeof dateProblem = null;
@@ -198,9 +241,9 @@ export function ExerciseRecordDrawer({ access, isOpen, incident, onClose, onSave
     }
 
     void write.run(
-      (requestId, signal) => saveIncidentExercise(
+      (requestId, signal) => saveOverIncident(access, incident, (read) => saveIncidentExercise(
         access,
-        incident.id,
+        read,
         requestId,
         {
           exerciseType: draft.exerciseType,
@@ -218,12 +261,17 @@ export function ExerciseRecordDrawer({ access, isOpen, incident, onClose, onSave
           restoreVerificationOutput: draft.restoreVerificationOutput.trim() || null,
         },
         signal,
-      ),
+      ), (saved) => hasSavedChanges(opened, initialDraft(saved), RECORD_FIELDS), signal),
       (response) => {
         syncSavedIncident(response.incident);
         onSaved(response.incident, isNew ? t("exerciseRecordAdded") : t("exerciseRecordSaved"));
       },
       t("theExerciseRecordCouldNotBeSaved"),
+      (failure) => {
+        if (!(failure instanceof RecordChangedError)) return false;
+        showSavedChanges(failure.saved);
+        return true;
+      },
     );
   }
 
@@ -288,6 +336,7 @@ export function ExerciseRecordDrawer({ access, isOpen, incident, onClose, onSave
       error={write.error || undefined}
       formRef={formRef}
     >
+      {savedChanges.length > 0 && <SavedChangesNotice changes={savedChanges} lastChange={{ by: incident.updatedBy }} />}
       <FormSection title={t("exercise")}>
         <Selector
           label={t("exerciseTypeLabel")}

@@ -390,7 +390,7 @@ function WorkspaceApp({
         <NotificationsAction controller={notifications} />
       ) : evidenceDocuments && access?.role === "operator" && reachesSection(access, "evidenceDocuments") && !roleRestricted && !hideProtectedContent ? (
         <UploadDocumentAction />
-      ) : access?.role === "operator" && view === "frameworks" && !roleRestricted && !verifyingNavigation && !hideProtectedContent
+      ) : access?.role === "operator" && view === "frameworks" && reachesSection(access, "frameworkCounts") && !roleRestricted && !verifyingNavigation && !hideProtectedContent
         ? frameworkHeaderAction(search, {
           onImportPack: () => setPackImportRequested(true),
           onAddStarter: () => setStarterRequested(true),
