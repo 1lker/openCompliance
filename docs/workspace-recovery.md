@@ -130,13 +130,14 @@ cd open-compliance-recovered
 scripts/setup.sh --new
 echo 'OPEN_COMPLIANCE_PORT=3001' >> .env
 install -m 0444 /secure/encryption-secret secrets/encryption-secret
+docker compose pull app
 docker compose up -d --wait db
 scripts/workspace-recovery.sh restore /secure/backups/open-compliance/2026-12-07
 ```
 
 `--new` lets the script make one more server on a machine that already has one, and the port keeps the two apart. The restore reads the Compose files from `.env`, so it finds the evidence volume. Go on with [Verify an isolated restore](#verify-an-isolated-restore), then start the app with `docker compose up -d --wait`.
 
-For any other install, name every Compose file the original server used, also `compose.evidence-store.yaml` when the backup has an `evidence.tar`:
+For any other install, name every Compose file the original server used, also `compose.evidence-store.yaml` when the backup has an `evidence.tar`. Restoring that file, and [Verify an isolated restore](#verify-an-isolated-restore), run the app's image and never download it. Get it first with `docker compose pull app`, or `docker compose build app` for a server built from source, with the same `-p` and `-f`:
 
 ```sh
 # Bundled Compose PostgreSQL (set OPEN_COMPLIANCE_POSTGRES_PASSWORD in .env or the environment)
@@ -162,6 +163,8 @@ Restore the original server encryption secret before opening traffic. For file d
 
 ## Undo an update
 
+These steps are not for a [cloud install](../deploy/cloud/README.md): its updates write `.env` again, and the newer version would come back. There, [restore the backup](../deploy/cloud/README.md#restore-a-backup) the update took into a new install of the version you had.
+
 Migrations only go forward. Before an update applies new migrations, the app copies its database on the same PostgreSQL server, as `<database>_before_<migration>`: with the bundled database that is `portable_before_576`, for a database that had applied migration 576. The log says when it copies and which copy it keeps.
 
 - **One copy at a time.** The app drops its earlier copy before it makes a new one, so the server holds the database and one copy. Each copy's comment names the database it came from and, until the update finishes, the migration the update was going to (`\l+` in `psql`). The app only ever reuses or drops databases whose comment names its own.
@@ -174,24 +177,31 @@ Migrations only go forward. Before an update applies new migrations, the app cop
 - **Your own PostgreSQL:** the role needs `CREATEDB` and the rights of the database's owner, which managed services (Amazon RDS, Cloud SQL, Azure) usually give their administrator role. A role without them gets no copy: the app logs a warning and updates, so take a snapshot first. A copy does not carry database-level `GRANT`s or `ALTER DATABASE … SET` settings.
 - Set `OPEN_COMPLIANCE_COPY_BEFORE_MIGRATIONS=off` to turn the copy off. Any other value than `on` or `off` stops the start.
 
-To go back to the version you had, stop automatic updates first, so the newer version is not started again, then stop the app, swap the databases, name the previous version in `.env` and start it. With the bundled database:
+To go back to the version you had, stop automatic updates first, so the newer version is not started again, then stop the app, swap the databases, name the previous version in `.env` and start it.
+
+Before you paste the commands below, which are for the bundled database:
+
+- Put in the number of the copy your server has, which the log and `docker compose exec -T db psql -U portable -l` name, and the release you had.
+- `.env` needs an `OPEN_COMPLIANCE_VERSION` line. If yours has none, add it, naming the version you had. Without it the commands print no version, leave the app running and swap nothing.
+- If `.env` has no `COMPOSE_FILE` line, add `-f` for each file the server uses, such as `docker compose -f compose.yaml -f compose.image.yaml stop app`.
 
 ```sh
-docker compose stop watchtower app
-# without automatic updates: docker compose stop app
-docker compose exec -T db psql -U portable -d postgres -v ON_ERROR_STOP=1 --single-transaction \
-  -c 'ALTER DATABASE portable RENAME TO portable_after_update' \
-  -c 'ALTER DATABASE portable_before_576 RENAME TO portable' \
-  -c 'COMMENT ON DATABASE portable IS NULL' \
-  -c 'GRANT CONNECT, TEMPORARY ON DATABASE portable TO PUBLIC' &&
+# Only with automatic updates:
+docker compose stop watchtower
+
+grep '^OPEN_COMPLIANCE_VERSION=' .env &&
+  docker compose stop app &&
+  docker compose exec -T db psql -U portable -d postgres -v ON_ERROR_STOP=1 --single-transaction \
+    -c 'ALTER DATABASE portable RENAME TO portable_after_update' \
+    -c 'ALTER DATABASE portable_before_576 RENAME TO portable' \
+    -c 'COMMENT ON DATABASE portable IS NULL' \
+    -c 'GRANT CONNECT, TEMPORARY ON DATABASE portable TO PUBLIC' &&
   sed -i.bak 's/^OPEN_COMPLIANCE_VERSION=.*/OPEN_COMPLIANCE_VERSION=0.1.5/' .env &&
   rm .env.bak &&
   docker compose up -d app
 ```
 
 The databases are swapped together or not at all. If the swap fails, `.env` stays as it is and the app stays stopped: correct what the error names, then run the block again.
-
-Use the number of the copy your server has, which the log and `docker compose exec -T db psql -U portable -l` name, and the release you had. These commands read the Compose files and the version from `.env`. If yours has no `OPEN_COMPLIANCE_VERSION` line, add it by hand. If it has no `COMPOSE_FILE` line, add `-f` for each file the server uses, such as `docker compose -f compose.yaml -f compose.image.yaml stop app`.
 
 Keep that version in `.env` until the problem is fixed: a later `docker compose up` starts the version `.env` names. On your own PostgreSQL server, apply database-level grants and settings again to the renamed database. Records written after the update are only in `portable_after_update`. Drop it with `DROP DATABASE portable_after_update` once you no longer need it, and before you undo another update: while it is there, the swap fails with "already exists".
 

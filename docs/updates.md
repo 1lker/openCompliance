@@ -58,7 +58,13 @@ If step 3 fails or takes long, read what the app says:
 docker compose logs app
 ```
 
-- **No error yet:** it is still working. Wait, also when the command has given up: the app goes on by itself, and `docker compose ps` shows it as healthy when it is done.
+- **No error, and no `Listening` line at the end:** it is still working. Wait, also when the command has given up: the app goes on by itself. Ctrl+C is safe once `docker compose ps` lists the app as `Up`, and only ends the waiting. Earlier it can leave the app stopped: run `docker compose up -d --wait` again.
+- **`Listening`:** the update is done, and `docker compose ps` shows the app as healthy within seconds. If it does not, waiting longer will not help. Ask what is missing ([Health checks](operations.md#health-checks-liveness-and-readiness)), with your own port if you changed it:
+
+  ```sh
+  curl -s http://127.0.0.1:3000/api/health/ready
+  ```
+
 - **"Migration … failed":** the message gives the reason. Fix it and run `docker compose up -d --wait` again, or go back to the version you had: [Undo an update](workspace-recovery.md#undo-an-update).
 - **"Could not copy the database":** nothing was changed. The message says what to fix.
 
