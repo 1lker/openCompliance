@@ -142,6 +142,23 @@ function requireAccess(payload: unknown, access: WorkspaceAccess): Record<string
   return payload;
 }
 
+/** A response without today's lateness, at any depth. */
+function withoutLateness(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withoutLateness);
+  if (!isRecord(value)) return value;
+  return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, key === "overdue" ? false : withoutLateness(entry)]));
+}
+
+/**
+ * Reads a record or a list of them. The server counts lateness from today also for a shared revision, which a later one may
+ * have settled, so such a revision is read without it: whoever is not an operator only ever gets shared revisions.
+ */
+async function readRecords(path: string, access: WorkspaceAccess, signal?: AbortSignal, pinned?: PinnedGovernanceRead) {
+  const payload = requireAccess(await requestJson(path, { method: "GET", signal }), access);
+  const isShared = access.role !== "operator" || pinned?.revision !== undefined || Boolean(pinned?.engagementId);
+  return isShared ? withoutLateness(payload) as Record<string, unknown> : payload;
+}
+
 function decodeConflictControls(raw: unknown): IndependenceConflictControl[] {
   if (!Array.isArray(raw)) return [];
   const items: IndependenceConflictControl[] = [];
@@ -728,7 +745,7 @@ export async function listInternalAudits(
   if (params.before) query.set("before", params.before);
   if (params.status) query.set("status", params.status);
   const path = query.size ? `${AUDITS_PATH}?${query}` : AUDITS_PATH;
-  const payload = requireAccess(await requestJson(path, { method: "GET", signal }), access);
+  const payload = await readRecords(path, access, signal);
   if (!Array.isArray(payload.audits)) throw new GovernanceScopeError("Invalid internal audits list");
   const audits = payload.audits.map(decodeInternalAudit);
   return {
@@ -777,10 +794,7 @@ export async function readInternalAudit(
   pinned?: PinnedGovernanceRead,
 ): Promise<InternalAuditDetail> {
   const path = appendPinnedParams(`${AUDITS_PATH}/${encodeURIComponent(id)}`, pinned);
-  const payload = requireAccess(
-    await requestJson(path, { method: "GET", signal }),
-    access,
-  );
+  const payload = await readRecords(path, access, signal, pinned);
   return decodeAuditDetailResponse(payload, access);
 }
 
@@ -797,10 +811,7 @@ export async function listInternalAuditRevisions(
   if (pinned?.engagementId) query.set("engagementId", pinned.engagementId);
   const base = `${AUDITS_PATH}/${encodeURIComponent(id)}/revisions`;
   const path = query.size ? `${base}?${query}` : base;
-  const payload = requireAccess(
-    await requestJson(path, { method: "GET", signal }),
-    access,
-  );
+  const payload = await readRecords(path, access, signal, pinned);
   if (!Array.isArray(payload.revisions)) throw new GovernanceScopeError("Invalid internal audit revisions");
   return {
     access,
@@ -883,7 +894,7 @@ export async function listManagementReviews(
   if (params.before) query.set("before", params.before);
   if (params.status) query.set("status", params.status);
   const path = query.size ? `${REVIEWS_PATH}?${query}` : REVIEWS_PATH;
-  const payload = requireAccess(await requestJson(path, { method: "GET", signal }), access);
+  const payload = await readRecords(path, access, signal);
   if (!Array.isArray(payload.reviews)) throw new GovernanceScopeError("Invalid management reviews list");
   const reviews = payload.reviews.map(decodeManagementReview);
   return {
@@ -939,10 +950,7 @@ export async function readManagementReview(
   pinned?: PinnedGovernanceRead,
 ): Promise<ManagementReviewDetail> {
   const path = appendPinnedParams(`${REVIEWS_PATH}/${encodeURIComponent(id)}`, pinned);
-  const payload = requireAccess(
-    await requestJson(path, { method: "GET", signal }),
-    access,
-  );
+  const payload = await readRecords(path, access, signal, pinned);
   return decodeReviewDetailResponse(payload, access);
 }
 
@@ -959,10 +967,7 @@ export async function listManagementReviewRevisions(
   if (pinned?.engagementId) query.set("engagementId", pinned.engagementId);
   const base = `${REVIEWS_PATH}/${encodeURIComponent(id)}/revisions`;
   const path = query.size ? `${base}?${query}` : base;
-  const payload = requireAccess(
-    await requestJson(path, { method: "GET", signal }),
-    access,
-  );
+  const payload = await readRecords(path, access, signal, pinned);
   if (!Array.isArray(payload.revisions)) throw new GovernanceScopeError("Invalid management review revisions");
   return {
     access,
@@ -1087,7 +1092,7 @@ export async function listNonconformities(
   if (params.sourceKind) query.set("sourceKind", params.sourceKind);
   if (params.auditEngagementId) query.set("auditEngagementId", params.auditEngagementId);
   const path = query.size ? `${NONCONFORMITIES_PATH}?${query}` : NONCONFORMITIES_PATH;
-  const payload = requireAccess(await requestJson(path, { method: "GET", signal }), access);
+  const payload = await readRecords(path, access, signal);
   if (!Array.isArray(payload.nonconformities)) throw new GovernanceScopeError("Invalid nonconformities list");
   const nonconformities = payload.nonconformities.map(decodeNonconformity);
   return {
@@ -1173,10 +1178,7 @@ export async function readNonconformity(
   pinned?: PinnedGovernanceRead,
 ): Promise<NonconformityDetail> {
   const path = appendPinnedParams(`${NONCONFORMITIES_PATH}/${encodeURIComponent(id)}`, pinned);
-  const payload = requireAccess(
-    await requestJson(path, { method: "GET", signal }),
-    access,
-  );
+  const payload = await readRecords(path, access, signal, pinned);
   return decodeNonconformityDetail(payload, access);
 }
 
@@ -1193,10 +1195,7 @@ export async function listNonconformityRevisions(
   if (pinned?.engagementId) query.set("engagementId", pinned.engagementId);
   const base = `${NONCONFORMITIES_PATH}/${encodeURIComponent(id)}/revisions`;
   const path = query.size ? `${base}?${query}` : base;
-  const payload = requireAccess(
-    await requestJson(path, { method: "GET", signal }),
-    access,
-  );
+  const payload = await readRecords(path, access, signal, pinned);
   if (!Array.isArray(payload.revisions)) throw new GovernanceScopeError("Invalid nonconformity revisions");
   return {
     access,
