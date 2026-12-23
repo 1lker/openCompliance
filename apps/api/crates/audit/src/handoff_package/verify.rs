@@ -357,7 +357,12 @@ pub(super) fn verify_with_pins(
                 None => format!(
                     "{} to {}",
                     manifest.engagement.period_from.format("%-d %b %Y"),
-                    (manifest.engagement.period_until - chrono::Days::new(1)).format("%-d %b %Y")
+                    manifest
+                        .engagement
+                        .period_until
+                        .pred_opt()
+                        .unwrap_or(manifest.engagement.period_until)
+                        .format("%-d %b %Y")
                 ),
             },
             manifest.engagement.state_at_export,
