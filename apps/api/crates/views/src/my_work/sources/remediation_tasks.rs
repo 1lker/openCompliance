@@ -1,7 +1,7 @@
-use super::super::{Source, WorkAction, WorkKind};
+use super::super::{PROVEN_TASK, Source, WorkAction, WorkKind};
 use crate::{
     control_register::member_admitted,
-    needs_attention::open_remediations,
+    needs_attention::open_remediations_unless,
     remediation_tasks::{
         REMEDIATION_OWNERS,
         store::{another_verifier, fixed_on_time},
@@ -66,7 +66,7 @@ fn verifications_where(filter: &str) -> String {
                 FALSE AS can_move_due_date
          FROM ({open_remediations}) task
          WHERE {filter}",
-        open_remediations = open_remediations("$10", "$11"),
+        open_remediations = open_remediations_unless(PROVEN_TASK, "$10", "$11"),
     )
 }
 
@@ -97,7 +97,7 @@ pub(super) fn open(filter: &str) -> String {
                 FALSE AS can_move_due_date
          FROM ({open_remediations}) task
          WHERE {filter}",
-        open_remediations = open_remediations("$10", "$11"),
+        open_remediations = open_remediations_unless(PROVEN_TASK, "$10", "$11"),
         owned = member_admitted(REMEDIATION_OWNERS),
     )
 }

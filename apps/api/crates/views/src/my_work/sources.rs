@@ -4,7 +4,7 @@ use crate::route_guard::{ANY_INTERNAL_MEMBER, MANAGE_PROGRAM};
 mod access_reviews;
 mod ad_hoc_tasks;
 mod audit_requests;
-mod check_results;
+pub(super) mod check_results;
 mod connector_attention;
 mod control_reviews;
 mod dated_registers;

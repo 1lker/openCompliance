@@ -30,7 +30,9 @@ use crate::{
     },
     test_title_search,
 };
-use sources::{SOURCES, exception_decisions, review_follow_ups, setup};
+use sources::{
+    SOURCES, check_results::UNPROVEN_CHECKS, exception_decisions, review_follow_ups, setup,
+};
 
 pub mod bulk;
 pub mod sources;
@@ -903,6 +905,11 @@ fn sources_for<'a>(
     })
 }
 
+/// SQL: whether a later run proved the fix of the remediation task aliased `task`. Every source of
+/// [`queue_sql_for`] that lists or hides tasks reads it from the queue's `proven_tasks`, so the runs
+/// after a task's failure are looked through once.
+const PROVEN_TASK: &str = "(task.id IN (SELECT id FROM proven_tasks))";
+
 /// SQL for the queue of one member in `WorkScope::Mine`: every source that asks them, grouped by
 /// time state.
 pub fn queue_sql(member: &Member, rows: Rows) -> String {
@@ -968,7 +975,13 @@ pub(crate) fn queue_sql_for(
         )
     };
     format!(
-        "WITH items AS ({items}), classified AS (
+        "WITH proven_tasks AS MATERIALIZED (
+             SELECT id FROM remediation_tasks
+             WHERE workspace_id=$1 AND source_kind='connector_check' AND verified_at IS NULL
+               AND connector_check_fixed_by($1,failure_check_id) IS NOT NULL
+         ), unproven_checks AS MATERIALIZED (
+             {UNPROVEN_CHECKS}
+         ), items AS ({items}), classified AS (
              SELECT items.*,
                     COALESCE(due_on,{WAITING_SINCE_DAY},'infinity'::date) AS sort_on,
                     CASE WHEN state_override IS NOT NULL THEN state_override
