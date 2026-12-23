@@ -385,6 +385,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   Results of an old GitHub, GitLab, Bitbucket or Azure DevOps account and its repositories stay as before. After the
   update the number of failed tests can go down, a control held back only by such a failure can read differently, and an
   open task on one offers "Close by decision". Upgrade applies migration `0618_connector_accounts_left_behind`.
+- The owner of an incident follow-up or of a treatment plan action now has it in My work and can complete it there,
+  whatever their presets. They read only that action, not the incident or the risk register. The owner of a treatment
+  plan action also gets a notice, and completing a follow-up is recorded on the incident's timeline.
 
 ## 0.2.0 (2026-12-23)
 

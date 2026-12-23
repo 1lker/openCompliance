@@ -2,9 +2,9 @@ use open_compliance_audit::incidents::constants::GDPR_AUTHORITY_DEADLINE_HOURS;
 
 use super::{
     super::{Source, WorkAction, WorkKind},
-    current_owner, owned_or_stuck, program_member,
+    current_owner, owned_or_left, program_member,
 };
-use crate::route_guard::MANAGE_PROGRAM;
+use crate::route_guard::{ANY_INTERNAL_MEMBER, MANAGE_PROGRAM};
 
 /// Real personal data breaches (`is_exercise = false`, kind `personal_data_breach` or `both`)
 /// owned by the member, or by nobody who may still own one, whose GDPR Art. 33(1) 72-hour supervisory authority notification clock is
@@ -34,7 +34,7 @@ pub(super) const BREACHES: Source = Source {
 pub(super) const FOLLOW_UPS: Source = Source {
     kind: WorkKind::IncidentFollowUp,
     action: WorkAction::OpenIncidentFollowUp,
-    asks: MANAGE_PROGRAM,
+    asks: ANY_INTERNAL_MEMBER,
     grouped: false,
     items: follow_ups,
     everyone_items: Some(everyone_follow_ups),
@@ -115,7 +115,10 @@ fn follow_ups_where(extra: &str) -> String {
 }
 
 fn follow_ups() -> String {
-    follow_ups_where(&owned_or_stuck("f.owner_member_id"))
+    follow_ups_where(&format!(
+        "\n           AND {}",
+        owned_or_left("f.owner_member_id")
+    ))
 }
 
 fn everyone_follow_ups() -> String {

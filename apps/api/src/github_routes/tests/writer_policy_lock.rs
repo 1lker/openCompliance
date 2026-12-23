@@ -72,7 +72,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 280] {
+fn writers() -> [Writer; 281] {
     [
         Writer {
             name: "remove the ticket connection",
@@ -2196,6 +2196,19 @@ fn writers() -> [Writer; 280] {
                     "ownerMemberId": member,
                     "dueOn": "2027-01-15",
                     "status": "in_progress",
+                })
+            },
+            event: Some("risk_treatment_item_updated"),
+        },
+        Writer {
+            name: "complete a risk treatment plan item",
+            method: Method::POST,
+            path: "/api/program/risks/1/treatment-items/1/complete",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "expectedRevision": 1,
                 })
             },
             event: Some("risk_treatment_item_updated"),
