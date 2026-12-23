@@ -113,6 +113,7 @@ export const views = {
   "internal-audits": { get label() { return t("nav.internalAudits"); }, href: workspaceHref("internal-audits") },
   "access-reviews": { get label() { return t("nav.accessReviews"); }, href: workspaceHref("access-reviews") },
   questionnaires: { get label() { return t("nav.securityQuestionnaires"); }, href: workspaceHref("questionnaires") },
+  "soc2-documents": { get label() { return t("nav.soc2Documents"); }, href: workspaceHref("soc2-documents") },
   controls: { get label() { return translate("controls"); }, href: workspaceHref("controls") },
   "program-scope": { get label() { return t("nav.programScope"); }, href: workspaceHref("program-scope") },
   responsibilities: { get label() { return t("nav.responsibilities"); }, href: workspaceHref("responsibilities") },
@@ -241,6 +242,7 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "internal-audits",
     "access-reviews",
     "questionnaires",
+    "soc2-documents",
     "controls",
     "program-scope",
     "responsibilities",
@@ -489,6 +491,7 @@ const ACTIVE_RAIL_KEY_BY_VIEW: Record<View, RailNavKey> = {
   "internal-audits": "audits",
   "access-reviews": "access-reviews",
   questionnaires: "audits",
+  "soc2-documents": "audits",
   findings: "audits",
   "trust-center": "trust-center",
   settings: "settings",
@@ -768,6 +771,12 @@ export function areaBreadcrumbsForView(
     return [
       { label: t("nav.audits"), href: views.audits.href },
       { label: t("nav.securityQuestionnaires"), href: workspaceHref("questionnaires") },
+    ];
+  }
+  if (view === "soc2-documents") {
+    return [
+      { label: t("nav.audits"), href: views.audits.href },
+      { label: t("nav.soc2Documents"), href: workspaceHref("soc2-documents") },
     ];
   }
   if (view === "trust-center") {

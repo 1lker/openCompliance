@@ -2680,6 +2680,7 @@
       "open_engagement": "Offener Auditauftrag",
       "open_remediation": "Offene Aufgabe zur Behebung",
       "trust_center_publication": "Veröffentlichung im Trust Center",
+      "soc2_signed_copy": "Unterzeichnetes SOC-2-Dokument",
       "legal_hold": "Aufbewahrungssperre",
       "active_member": "Aktives Mitglied des Arbeitsbereichs"
     },
@@ -2944,6 +2945,7 @@
       "linked": "Mit aktuellen Nachweisen einer Maßnahme verknüpft",
       "selected": "In einem offenen Auditauftrag ausgewählt",
       "published": "Im aktiven Trust Center veröffentlicht",
+      "signedCopy": "Unterzeichnetes Exemplar eines SOC-2-Dokuments",
       "remediation": "Von einer offenen Aufgabe zur Behebung referenziert",
       "member": "Mitglied gehört derzeit zum Arbeitsbereich",
       "reviewer": "Zugewiesener Prüfer eines offenen Auditauftrags",
