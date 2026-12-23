@@ -296,6 +296,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - A connector's page counts a result only where the Tests screen counts it, so its totals can be lower after the update.
   Tests that no active framework needs are listed in a group of their own. The Google Workspace page still shows one of
   its tests only; Tests shows them all. Email domains now counts its tests, not one row for each domain.
+- A test reads "Insufficient evidence" while a selected repository or project of GitHub, GitLab, Bitbucket or Azure
+  DevOps was never read, instead of "Passed" on the strength of the others. An AWS account already worked that way.
+  Tests names the repository and says that the next run reads it. After the update, passed tests, control figures and
+  framework progress can drop until that run. Azure subscriptions and Google Cloud projects are not covered yet.
 - No result counts any more for an Azure subscription or Google Cloud project that the connector no longer reads, as for
   a repository out of scope: it was taken out of the settings, or a complete run of the Google Cloud organization no
   longer lists it. Before, its last failure stayed on Tests, Home and the controls for good, while the connector's own

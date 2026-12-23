@@ -4,7 +4,7 @@ import { TightStack } from "../ui/layout";
 import { PeekBand } from "../ui/overlay/ResultCard";
 import { WrittenText } from "../ui/WrittenText";
 import { gapSteps as steps } from "./gapSteps";
-import { heldBackByUnsharedAccounts } from "./display";
+import { heldBackByUnsharedAccounts, isUnreadTarget } from "./display";
 import type { TestCatalogEntry } from "./transport";
 
 function scheduledStep(reason: string | null) {
@@ -50,6 +50,10 @@ export function GapGuidance({ entry, showScope = false }: { entry: TestCatalogEn
     if (scope.result !== "insufficient_evidence") continue;
     const scheduled = scheduledStep(scope.runReason);
     if (scheduled) actions.add(scheduled);
+    if (isUnreadTarget(scope)) {
+      actions.add("tests.gapNextRun");
+      continue;
+    }
     for (const reason of scope.coverageReasons) actions.add(steps[reason]);
   }
   const provider = providerDisplay[entry.provider].label;

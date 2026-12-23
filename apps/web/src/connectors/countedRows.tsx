@@ -4,6 +4,8 @@ import { createContext, useContext, useLayoutEffect, useRef, type ReactNode } fr
 import { useTranslation } from "react-i18next";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { withRequestTimeout } from "../shared/timeouts";
+import { translate } from "../i18n/securityOperations";
+import { isUnreadTarget } from "../test-catalog/display";
 import { testCatalogKey } from "../test-catalog/queries";
 import { readCatalog, type TestCatalogEntry } from "../test-catalog/transport";
 import { PageFailure } from "../ui/layout";
@@ -81,6 +83,8 @@ function countedRow(row: ConnectorTestRow, entry: TestCatalogEntry | undefined):
   if (result === row.result && result === own && !summed?.isChanged) return judged;
   const deciding = counted.filter((scope) => scope.result === result);
   if (deciding.length === 0) return { ...judged, result };
+  // A target no run has read yet has no day of its own, and the next run settles it.
+  const readOnes = deciding.filter((scope) => !isUnreadTarget(scope));
   return {
     ...judged,
     finding: undefined,
@@ -90,11 +94,14 @@ function countedRow(row: ConnectorTestRow, entry: TestCatalogEntry | undefined):
     result,
     // A list of one target says whose results they are.
     facts: row.targetId !== undefined && row.facts === undefined ? []
-      : [deciding.length === 1 ? deciding[0]!.targetName : targetCountsText(counted.map((scope) => scope.result))],
-    coverageReasons: [...new Set(deciding.flatMap((scope) => scope.coverageReasons))],
+      : [
+        deciding.length === 1 ? deciding[0]!.targetName : targetCountsText(counted.map((scope) => scope.result)),
+        readOnes.length === 0 ? translate("tests.notReadYet") : null,
+      ],
+    coverageReasons: [...new Set(readOnes.flatMap((scope) => scope.coverageReasons))],
     unsetSettings: [...new Set(deciding.flatMap((scope) => scope.unsetSettings ?? []))],
     overlappingSettings: [...new Set(deciding.flatMap((scope) => scope.overlappingSettings ?? []))],
-    checkedAt: deciding.map((scope) => scope.checkedAt).sort().at(-1) ?? null,
+    checkedAt: readOnes.map((scope) => scope.checkedAt).sort().at(-1) ?? null,
     checkId: deciding.length === 1 ? deciding[0]!.checkId : null,
   };
 }

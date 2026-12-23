@@ -735,6 +735,27 @@ pub fn repository_unread(
     )
 }
 
+/// The connectors whose tests read each target a member chose, one by one.
+pub const CHOSEN_TARGET_PROVIDERS: [Provider; 4] = [
+    Provider::Github,
+    Provider::Gitlab,
+    Provider::Bitbucket,
+    Provider::AzureDevops,
+];
+
+/// SQL condition: a repository is selected that `rule` never read, while it read another one. The
+/// rule's result on the others does not speak for it.
+pub fn target_never_read(workspace: &str, provider: &str, rule: &str) -> String {
+    let providers = CHOSEN_TARGET_PROVIDERS
+        .map(|provider| format!("'{}'", provider.as_str()))
+        .join(",");
+    // Of the many other connectors no result asks the function.
+    format!(
+        "({provider} IN ({providers})
+          AND EXISTS (SELECT 1 FROM connector_targets_never_read({workspace}, {provider}, {rule})))"
+    )
+}
+
 /// SQL condition: an AWS account is connected that no run of `rule` has read since it was added.
 /// The rule's result on the other accounts does not speak for it.
 pub fn aws_account_unread(workspace: &str, provider: &str, rule: &str) -> String {

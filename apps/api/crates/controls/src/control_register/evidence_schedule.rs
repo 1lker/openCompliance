@@ -433,7 +433,7 @@ pub(crate) fn control_test_rules(workspace: &str, control: &str, on: OnDay<'_>) 
 /// the Tests page reads a test: its worst result across the latest run on each of its targets
 /// (`live_connector_heads`, imported Prowler findings left out, and a pass that no longer counts,
 /// `result_counts`, left out as no result; a pass while a connected AWS account was never read, or a
-/// repository not since it is back in scope, counts as insufficient evidence, and so does that repository's own old
+/// repository not since it was selected or is back in scope, counts as insufficient evidence, and so does that repository's own old
 /// result; a failing or insufficient run holds the control back until a later run on its target replaces it), with that run's `check_id`, `title` and `checked_at`, the
 /// time of its newest run as `latest_at`, and the test's `rule_id` and `provider`. A removed check, a run
 /// that was not applicable and a test the workspace does not count (`test_rule_needed`, read once per test) are left out. These are
@@ -487,6 +487,8 @@ fn test_results(workspace: &str, rules: &str) -> String {
     let unread = crate::checks::aws_account_unread(workspace, "listed.provider", "listed.rule_id");
     let repository_unread =
         crate::checks::repository_unread(workspace, "listed.provider", "listed.rule_id", None);
+    let never_read =
+        crate::checks::target_never_read(workspace, "listed.provider", "listed.rule_id");
     let target_unread = crate::checks::repository_unread(
         workspace,
         "counted.provider",
@@ -500,7 +502,7 @@ fn test_results(workspace: &str, rules: &str) -> String {
          FROM (
              -- Asked once per test, not once for each of its results.
              SELECT listed.provider,listed.rule_id,
-                    listed.rule_id NOT LIKE 'custom.%' AND ({unread} OR {repository_unread}) AS source_unread
+                    listed.rule_id NOT LIKE 'custom.%' AND ({unread} OR {repository_unread} OR {never_read}) AS source_unread
              FROM (
                  SELECT source.provider,named.rule_id FROM ({rules}) named
                  CROSS JOIN LATERAL (

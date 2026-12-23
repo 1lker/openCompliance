@@ -599,7 +599,7 @@ fn version_known(rules: &[CatalogRule], rule_id: &str, version: &str) -> bool {
 }
 
 impl ScopeState {
-    /// Whether the scope only says that no run has read it yet ([`add_unread_accounts`]).
+    /// Whether the scope only says that no run has read it yet ([`unread_scope`]).
     pub(crate) fn never_read(&self) -> bool {
         self.check_id.is_none() && self.coverage == CoverageState::Unknown
     }
@@ -893,6 +893,34 @@ async fn workspace_results(
     latest_results(connection, workspace, sources.github_installation, rule_id).await
 }
 
+/// A target without a result, which holds its test back.
+fn unread_scope(
+    catalog_rule: &CatalogRule,
+    target_id: String,
+    target_name: String,
+    since: DateTime<Utc>,
+    coverage_reasons: Vec<CoverageReason>,
+) -> ScopeState {
+    ScopeState {
+        target_id,
+        target_name,
+        result: CheckStatus::InsufficientEvidence,
+        rule_version: catalog_rule.rule.version.to_owned(),
+        version_known: true,
+        check_id: None,
+        checked_at: since,
+        coverage: CoverageState::Unknown,
+        coverage_reasons,
+        unset_settings: Vec::new(),
+        overlapping_settings: Vec::new(),
+        entered_settings: Vec::new(),
+        run_reason: None,
+        last_complete_run_at: None,
+        lapsed: false,
+        unread_since: None,
+    }
+}
+
 /// Lists each connected AWS account the test has not read yet as insufficient evidence, once
 /// another account has a result that counts, so the test does not pass on the accounts read so far.
 fn add_unread_accounts(
@@ -913,24 +941,13 @@ fn add_unread_accounts(
         {
             continue;
         }
-        scopes.push(ScopeState {
-            target_id: account.account_id.clone(),
-            target_name: account.target_name.clone(),
-            result: CheckStatus::InsufficientEvidence,
-            rule_version: catalog_rule.rule.version.to_owned(),
-            version_known: true,
-            check_id: None,
-            checked_at: added_at,
-            coverage: CoverageState::Unknown,
-            coverage_reasons: vec![CoverageReason::SourceUnavailable],
-            unset_settings: Vec::new(),
-            overlapping_settings: Vec::new(),
-            entered_settings: Vec::new(),
-            run_reason: None,
-            last_complete_run_at: None,
-            lapsed: false,
-            unread_since: None,
-        });
+        scopes.push(unread_scope(
+            catalog_rule,
+            account.account_id.clone(),
+            account.target_name.clone(),
+            added_at,
+            vec![CoverageReason::SourceUnavailable],
+        ));
     }
 }
 
@@ -951,6 +968,90 @@ fn hold_back_unread(scopes: &mut [ScopeState]) {
         scope.entered_settings.clear();
         scope.run_reason = None;
         scope.lapsed = false;
+    }
+}
+
+/// A selected repository that a test never read, while it read another one.
+#[derive(FromRow)]
+struct NeverRead {
+    rule_id: String,
+    target_id: String,
+    target_name: String,
+    since: DateTime<Utc>,
+}
+
+/// The selected repositories each of the `rules` never read, by the rule. Every screen and total asks
+/// the same question ([`checks::target_never_read`]).
+async fn never_read(
+    connection: &mut PgConnection,
+    workspace: &str,
+    rules: impl Iterator<Item = &CatalogRule>,
+) -> Result<BTreeMap<String, Vec<NeverRead>>, sqlx::Error> {
+    let (providers, ids): (Vec<&str>, Vec<&str>) = rules
+        .filter(|rule| checks::CHOSEN_TARGET_PROVIDERS.contains(&rule.provider()))
+        .map(|rule| (rule.provider().as_str(), rule.rule.id))
+        .unzip();
+    if ids.is_empty() {
+        return Ok(BTreeMap::new());
+    }
+    let rows: Vec<NeverRead> = sqlx::query_as(
+        "SELECT asked.rule_id, missing.target_id, missing.target_name, missing.since
+         FROM unnest($2::text[], $3::text[]) AS asked(provider, rule_id)
+         CROSS JOIN LATERAL connector_targets_never_read($1, asked.provider, asked.rule_id) missing
+         ORDER BY asked.rule_id, missing.target_id",
+    )
+    .bind(workspace)
+    .bind(providers)
+    .bind(ids)
+    .fetch_all(connection)
+    .await?;
+    let mut by_rule: BTreeMap<String, Vec<NeverRead>> = BTreeMap::new();
+    for row in rows {
+        by_rule.entry(row.rule_id.clone()).or_default().push(row);
+    }
+    Ok(by_rule)
+}
+
+/// What a reviewer sees in place of the selected repositories no run has read.
+const UNSHARED_RESOURCES: &str = "Resources not shared with you";
+/// The target ID of that row; the web app translates the row's name by it.
+const UNSHARED_RESOURCES_ID: &str = "not-shared-resources";
+
+/// Lists each selected repository the test never read as insufficient evidence, once another one has
+/// a result that counts. A reviewer reads one row that names none of them.
+fn add_never_read(
+    scopes: &mut Vec<ScopeState>,
+    missing: &[NeverRead],
+    viewer: Viewer<'_>,
+    catalog_rule: &CatalogRule,
+) {
+    let newest = scopes.iter().map(|scope| scope.checked_at).max();
+    let Some(newest) = newest.filter(|_| scopes.iter().any(|scope| !scope.lapsed)) else {
+        return;
+    };
+    let missing: Vec<ScopeState> = missing
+        .iter()
+        .map(|target| {
+            unread_scope(
+                catalog_rule,
+                target.target_id.clone(),
+                target.target_name.clone(),
+                target.since,
+                vec![CoverageReason::SourceUnavailable],
+            )
+        })
+        .collect();
+    if viewer.reviewer.is_none() {
+        scopes.extend(missing);
+    } else if let Some(first) = missing.into_iter().next() {
+        scopes.push(ScopeState {
+            target_id: UNSHARED_RESOURCES_ID.to_owned(),
+            target_name: UNSHARED_RESOURCES.to_owned(),
+            coverage_reasons: Vec::new(),
+            // Not when the repository was selected, which is not theirs to know.
+            checked_at: newest,
+            ..first
+        });
     }
 }
 
@@ -988,24 +1089,13 @@ fn add_unshared_accounts(
                 .any(|shared| shared.target_id == scope.target_id)
     });
     if held_back {
-        scopes.push(ScopeState {
-            target_id: UNSHARED_ACCOUNTS_ID.to_owned(),
-            target_name: UNSHARED_ACCOUNTS.to_owned(),
-            result: CheckStatus::InsufficientEvidence,
-            rule_version: catalog_rule.rule.version.to_owned(),
-            version_known: true,
-            check_id: None,
+        scopes.push(unread_scope(
+            catalog_rule,
+            UNSHARED_ACCOUNTS_ID.to_owned(),
+            UNSHARED_ACCOUNTS.to_owned(),
             checked_at,
-            coverage: CoverageState::Unknown,
-            coverage_reasons: Vec::new(),
-            unset_settings: Vec::new(),
-            overlapping_settings: Vec::new(),
-            entered_settings: Vec::new(),
-            run_reason: None,
-            last_complete_run_at: None,
-            lapsed: false,
-            unread_since: None,
-        });
+            Vec::new(),
+        ));
     }
 }
 
@@ -1201,6 +1291,7 @@ pub(crate) async fn results<'r>(
                 .push(row.scope(rules));
         }
     }
+    let missing = never_read(connection, viewer.workspace, rules.iter()).await?;
     let mut entries = Vec::with_capacity(rules.len());
     for catalog_rule in rules {
         let rows = by_rule.remove(catalog_rule.rule.id).unwrap_or_default();
@@ -1219,6 +1310,9 @@ pub(crate) async fn results<'r>(
             scopes
         };
         hold_back_unread(&mut scopes);
+        if let Some(missing) = missing.get(catalog_rule.rule.id) {
+            add_never_read(&mut scopes, missing, viewer, catalog_rule);
+        }
         if viewer.reviewer.is_some()
             && scopes.is_empty()
             && !selected.contains(catalog_rule.rule.id)
@@ -1492,6 +1586,10 @@ pub async fn rule(
         scopes
     };
     hold_back_unread(&mut scopes);
+    let missing = never_read(connection, viewer.workspace, std::iter::once(catalog_rule)).await?;
+    if let Some(missing) = missing.get(rule_id) {
+        add_never_read(&mut scopes, missing, viewer, catalog_rule);
+    }
     if viewer.reviewer.is_some()
         && scopes.is_empty()
         && !any_visible(connection, viewer, rule_id).await?

@@ -17,7 +17,7 @@ import type { CheckResult } from "../ui/status/CheckResultBadge";
 import { ResultCard } from "../ui/overlay/ResultCard";
 import { reachesSection } from "../workspace-session/capabilities";
 import { PEEK_FINDING_ITEMS } from "./constants";
-import { enteredSettingsText, firstSentence, lapsedText, reasonText, rosterAction, scopeReason, testEntryResult } from "./display";
+import { enteredSettingsText, firstSentence, isUnreadTarget, lapsedText, reasonText, rosterAction, scopeReason, testEntryResult } from "./display";
 import { answeredGaps } from "./gapSteps";
 import { testRecordHref } from "./route";
 import { runFromPeek } from "./runFromPeek";
@@ -162,7 +162,7 @@ export function ResultPeek({ access, result, entry, check, lastComplete, setting
       <ResultCard
         result={result}
         word={lapsed ? t("tests.noCurrentResult") : undefined}
-        ran={result === "not_run" ? undefined : check?.checkedAt ?? primary?.checkedAt}
+        ran={result === "not_run" ? undefined : check?.checkedAt ?? (primary && !isUnreadTarget(primary) ? primary.checkedAt : undefined)}
         lastComplete={lastComplete}
         sentence={completeSentence(sentence, i18n.language)}
         items={items}

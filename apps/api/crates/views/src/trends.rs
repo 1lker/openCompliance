@@ -504,6 +504,7 @@ fn history(
     unreported: &Unreported,
     accounts: &[AwsAccount],
     repositories: &[ReturnedRepository],
+    chosen: &[ChosenTarget],
 ) -> TestHistory {
     // Per test: the latest result on each target in each step, with the time before the period
     // first.
@@ -563,7 +564,10 @@ fn history(
                         .max_by_key(|result| severity(*result));
                     // A repository that was not read again says so itself, also with no other result.
                     let is_doubted = (worst == Some(CheckStatus::Passed)
-                        && accounts.iter().any(|account| account.unread(&read, *end)))
+                        && (accounts.iter().any(|account| account.unread(&read, *end))
+                            || provider.is_some_and(|provider| {
+                                misses_target(chosen, provider.as_str(), &read, *end)
+                            })))
                         || (matches!(worst, None | Some(CheckStatus::Passed))
                             && provider.is_some_and(|provider| {
                                 repositories
@@ -682,6 +686,32 @@ impl ReturnedRepository {
     }
 }
 
+/// A repository the workspace listed, and since when it is selected. A test that passes on the
+/// others does not speak for a selected one while no run has read it (`checks::target_never_read`).
+#[derive(FromRow)]
+struct ChosenTarget {
+    provider: String,
+    target_id: String,
+    since: Option<DateTime<Utc>>,
+}
+
+/// Whether a target chosen by `end` is in none of a test's latest `runs`, while another one is.
+fn misses_target(
+    chosen: &[ChosenTarget],
+    provider: &str,
+    runs: &[&RunRow],
+    end: DateTime<Utc>,
+) -> bool {
+    let read: HashSet<&str> = runs
+        .iter()
+        .filter_map(|run| run.target_id.split('#').next())
+        .collect();
+    let is_read = |target: &ChosenTarget| read.contains(target.target_id.as_str());
+    let mut own = chosen.iter().filter(|target| target.provider == provider);
+    own.clone().any(is_read)
+        && own.any(|target| target.since.is_some_and(|since| since < end) && !is_read(target))
+}
+
 /// The latest run on every target, by the test's provider and rule.
 type LatestRuns<'a> = BTreeMap<(&'a str, &'a str), BTreeMap<&'a str, &'a RunRow>>;
 
@@ -689,8 +719,8 @@ type LatestRuns<'a> = BTreeMap<(&'a str, &'a str), BTreeMap<&'a str, &'a RunRow>
 /// (`evidence_schedule::control_test_results`): the worst across the latest run on every target,
 /// leaving out the passes that no longer counted then and a run that was not applicable.
 /// A pull request's pass reads as insufficient evidence while a repository's window was `unread`,
-/// a pass on AWS while one of the `accounts` was not read, and any pass while one of the
-/// `repositories` was not read again, for the pull requests by the `scheduled` runs. That
+/// a pass on AWS while one of the `accounts` was not read, any pass while one of the `chosen`
+/// repositories was never read, and any pass while one of the `repositories` was not read again, for the pull requests by the `scheduled` runs. That
 /// repository's own old result reads the same.
 #[allow(clippy::too_many_arguments)]
 fn recorded_tests(
@@ -700,6 +730,7 @@ fn recorded_tests(
     unread: bool,
     accounts: &[AwsAccount],
     repositories: &[ReturnedRepository],
+    chosen: &[ChosenTarget],
     scheduled: &BTreeMap<&str, &RunRow>,
     end: DateTime<Utc>,
 ) -> Vec<RecordedTest> {
@@ -732,7 +763,16 @@ fn recorded_tests(
                         }
                 })
                 .collect();
+            // The schedule reads a repository for the pull requests, not each of them.
+            let is_missing = !is_custom
+                && if *rule == PULL_REQUESTS {
+                    let runs: Vec<&RunRow> = scheduled.values().copied().collect();
+                    misses_target(chosen, provider, &runs, end)
+                } else {
+                    misses_target(chosen, provider, &read, end)
+                };
             let is_doubted = (unread && *rule == PULL_REQUESTS)
+                || is_missing
                 || (!is_custom && accounts.iter().any(|account| account.unread(&read, end)))
                 || !returned.is_empty();
             let standing: Vec<&RunRow> = read
@@ -1251,6 +1291,21 @@ async fn compute(
     .fetch_all(&mut **tx)
     .await
     .map_err(database_unavailable)?;
+    let chosen: Vec<ChosenTarget> = sqlx::query_as(
+        "SELECT asked.provider, known.target_id, chosen.since
+         FROM unnest($2::text[]) AS asked(provider)
+         CROSS JOIN LATERAL connector_known_targets($1, asked.provider) known
+         LEFT JOIN LATERAL connector_chosen_targets($1, asked.provider) chosen USING (target_id)",
+    )
+    .bind(workspace)
+    .bind(
+        crate::checks::CHOSEN_TARGET_PROVIDERS
+            .map(Provider::as_str)
+            .to_vec(),
+    )
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(database_unavailable)?;
     let tests = history(
         &rows,
         &ends,
@@ -1259,6 +1314,7 @@ async fn compute(
         &unreported,
         &accounts,
         &repositories,
+        &chosen,
     );
     let missing: Vec<MissingResult> = deleted
         .iter()
@@ -1339,6 +1395,7 @@ async fn compute(
                     unread.get(index).copied().unwrap_or_default(),
                     &accounts,
                     &repositories,
+                    &chosen,
                     &scheduled,
                     *end,
                 ),
