@@ -1187,6 +1187,7 @@ async fn update_published_document_preserves_publisher_and_post_idempotency_acro
             "memberId": "omar",
             "version": 2,
             "access": "on_request",
+            "validUntil": "2099-12-31",
             "expectedUpdatedAt": pub_a["document"]["publishedAt"],
             "confirmNonPublicDisclosure": true
         })),
@@ -1194,6 +1195,7 @@ async fn update_published_document_preserves_publisher_and_post_idempotency_acro
     .await;
     assert_eq!(status, StatusCode::OK, "{bumped_a}");
     assert_eq!(bumped_a["document"]["documentVersion"], 2);
+    assert_eq!(bumped_a["document"]["validUntil"], "2099-12-31");
     assert_eq!(bumped_a["document"]["publishedBy"]["id"], "priya");
     assert_eq!(bumped_a["document"]["updatedBy"]["id"], "omar");
     assert!(bumped_a["document"]["updatedAt"].is_string(), "{bumped_a}");
@@ -1335,7 +1337,7 @@ async fn update_published_document_preserves_publisher_and_post_idempotency_acro
     assert_eq!(doc_a_event["documentVersion"], 2);
     assert_eq!(
         doc_a_event["trustCenterDocumentUpdate"],
-        json!({ "changedFields": ["version", "access"], "previousDocumentVersion": 1 })
+        json!({ "changedFields": ["version", "access", "valid_until"], "previousDocumentVersion": 1 })
     );
     assert_eq!(
         doc_a_event["disclosureAcknowledgement"],
@@ -1484,9 +1486,118 @@ async fn update_published_document_preserves_publisher_and_post_idempotency_acro
     assert_eq!(status, StatusCode::CONFLICT, "{refused}");
     assert_eq!(refused["error"], "framework_status_undecided");
     assert_eq!(shown().await, (false, Some("compliant".into())));
+
+    // A proof past its last valid day takes "Compliant" off the public page and gives it back once
+    // renewed. Program management is told once for each day, also when the sweep runs again.
+    sqlx::query(
+        "INSERT INTO trust_center_settings
+             (workspace_id, title, updated_by_member_id, frameworks_enabled, public_visible)
+         VALUES ($1, 'Northwind', 'priya', true, true)
+         ON CONFLICT (workspace_id) DO UPDATE SET frameworks_enabled = true, public_visible = true",
+    )
+    .bind(&fx.workspace)
+    .execute(&fx.pool)
+    .await
+    .unwrap();
+    let today = chrono::Utc::now().date_naive();
+    let mut told = Vec::new();
+    for (days, expired, status, kind) in [
+        (-1, true, Value::Null, "trust_center_proof_expired"),
+        (0, false, json!("compliant"), "trust_center_proof_expiring"),
+    ] {
+        let (answer, updated) = call_json(
+            &fx.app,
+            Method::PUT,
+            &format!("/api/trust-center/documents/{pub_c_id}"),
+            Some(&fx.operator),
+            Some(json!({
+                "workspaceId": fx.workspace, "memberId": "priya",
+                "validUntil": today + chrono::Duration::days(days)
+            })),
+        )
+        .await;
+        assert_eq!(answer, StatusCode::OK, "{updated}");
+        assert_eq!(updated["document"]["expired"], expired, "{updated}");
+        let path = format!("/api/public/trust-center/{}", fx.workspace);
+        let (_, page) = call_json(&fx.app, Method::GET, &path, None, None).await;
+        assert_eq!(page["frameworks"][0]["name"], "Proven framework", "{page}");
+        assert_eq!(page["frameworks"][0]["status"], status, "{page}");
+        assert_eq!(page["frameworks"][0]["certificate"].is_null(), expired);
+        told.push(kind.to_owned());
+        // A proof past its day can't leave "Compliant" behind when it is withdrawn, and nobody is told
+        // about a word that is on no page.
+        if expired {
+            let (answer, refused) = withdraw(Some("keep")).await;
+            assert_eq!(answer, StatusCode::CONFLICT, "{refused}");
+        }
+        for listed in [false, true, true] {
+            sqlx::query(
+                "UPDATE trust_center_settings SET frameworks_enabled = $2 WHERE workspace_id = $1",
+            )
+            .bind(&fx.workspace)
+            .bind(listed)
+            .execute(&fx.pool)
+            .await
+            .unwrap();
+            super::proof_expiry::sweep(&fx.pool, Some(&fx.workspace))
+                .await
+                .unwrap();
+            let events: Vec<String> = sqlx::query_scalar(
+                "SELECT event_kind FROM notification_events
+                 WHERE workspace_id = $1 AND event_kind LIKE 'trust_center_proof_%' ORDER BY id",
+            )
+            .bind(&fx.workspace)
+            .fetch_all(&fx.pool)
+            .await
+            .unwrap();
+            assert_eq!(events, told[..told.len() - usize::from(!listed)]);
+        }
+    }
+    // Past its day, the answer covers every part of a shipped framework, also a part without a document.
+    sqlx::query(
+        "WITH part (framework, status, proof) AS (
+             VALUES ('aicpa-soc2-security', 'compliant', $2),
+                 ('aicpa-soc2-availability', 'compliant', NULL),
+                 ('aicpa-soc2-privacy', 'in_progress', NULL)
+         ), pack AS (
+             INSERT INTO framework_packs (workspace_id, origin, framework, edition, name, source_note,
+                 licence_note, content_digest, recorded_by_member_id, request_id)
+             SELECT $1, 'shipped', framework, '1', framework, 'Northwind', 'Internal use',
+                 repeat('c', 64), 'priya', framework FROM part RETURNING id, framework
+         ), active AS (
+             INSERT INTO framework_pack_activations
+                 (workspace_id, pack_id, active, recorded_by_member_id, request_id)
+             SELECT $1, id, true, 'priya', framework FROM pack
+         ), ended AS (
+             UPDATE trust_center_documents SET valid_until = current_date - 3
+             WHERE workspace_id = $1 AND id = $2
+         )
+         INSERT INTO trust_center_frameworks
+             (workspace_id, pack_id, status, certificate_publication_id)
+         SELECT $1, pack.id, part.status, part.proof FROM pack JOIN part USING (framework)",
+    )
+    .bind(&fx.workspace)
+    .bind(&pub_c_id)
+    .execute(&fx.pool)
+    .await
+    .unwrap();
     let (status, withdrawn) = withdraw(Some("unset")).await;
     assert_eq!(status, StatusCode::OK, "{withdrawn}");
     assert_eq!(shown().await, (true, None));
+    let left: (i64, i64) = sqlx::query_as(
+        "SELECT count(*), count(status) FROM trust_center_frameworks WHERE workspace_id = $1",
+    )
+    .bind(&fx.workspace)
+    .fetch_one(&fx.pool)
+    .await
+    .unwrap();
+    assert_eq!(left, (2, 0));
+    let path = "/api/workspace/activity?kind=trust_center_document_withdrawn";
+    let (_, activity) = call_json(&fx.app, Method::GET, path, Some(&fx.operator), None).await;
+    assert_eq!(
+        activity["events"][0]["trustCenterUnprovenStatus"], "unset",
+        "{activity}"
+    );
 
     // A deactivated framework asks nothing, and doesn't come back as compliant without its proof.
     for statement in [
@@ -1495,7 +1606,7 @@ async fn update_published_document_preserves_publisher_and_post_idempotency_acro
         "UPDATE trust_center_frameworks SET status = 'compliant' WHERE workspace_id = $1",
         "INSERT INTO framework_pack_activations
              (workspace_id, pack_id, active, recorded_by_member_id, request_id)
-         SELECT $1, id, false, 'priya', 'dormant' FROM framework_packs WHERE workspace_id = $1",
+         SELECT $1, id, false, 'priya', 'dormant-' || id FROM framework_packs WHERE workspace_id = $1",
     ] {
         sqlx::query(statement)
             .bind(&fx.workspace)

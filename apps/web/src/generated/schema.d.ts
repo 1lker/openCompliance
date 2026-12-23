@@ -16843,6 +16843,11 @@ export interface components {
             /** @description The test's title, from the catalog. */
             testTitle?: string | null;
             trustCenterDocumentUpdate?: components["schemas"]["ActivityTrustCenterDocumentUpdate"] | null;
+            /**
+             * @description What visitors read about the frameworks a withdrawn Trust Center document proved: still compliant (`keep`),
+             *     `in_progress`, or the name only (`unset`). Absent when it proved none.
+             */
+            trustCenterUnprovenStatus?: string | null;
             /** @description A self-declared name, never a verified workspace member. */
             typedName?: string | null;
             /** @description Name of the vendor an audit reviewer's vendor read is about. */
@@ -16940,7 +16945,10 @@ export interface components {
             windowSeconds: number;
         };
         ActivityTrustCenterDocumentUpdate: {
-            /** @description Which fields changed in the in-place update (`title`, `summary`, `version`, or `access`). */
+            /**
+             * @description Which fields changed in the in-place update (`title`, `summary`, `version`, `access` or
+             *     `valid_until`).
+             */
             changedFields: components["schemas"]["TrustCenterDocumentChangedField"][];
             /**
              * Format: int32
@@ -40346,6 +40354,11 @@ export interface components {
             publicTitle?: string | null;
             requestId: string;
             /**
+             * Format: date
+             * @description The last day the document is valid, such as the end of a certificate; omitted for no end.
+             */
+            validUntil?: string | null;
+            /**
              * Format: int32
              * @description Specific evidence document version to publish; defaults to the document's latest version.
              */
@@ -48718,6 +48731,8 @@ export interface components {
              * @description Downloads recorded since publication, anonymous and through access requests.
              */
             downloadCount: number;
+            /** @description `validUntil` has passed, in UTC. */
+            expired: boolean;
             fileName: string;
             id: string;
             publicSummary: string | null;
@@ -48731,6 +48746,12 @@ export interface components {
             /** Format: date-time */
             updatedAt?: string | null;
             updatedBy?: components["schemas"]["PersonRef"] | null;
+            /**
+             * Format: date
+             * @description The last day the document is valid; null when it has no end. After it, a framework that
+             *     names the document as its proof is listed by name only on the public page.
+             */
+            validUntil: string | null;
             /** Format: date-time */
             withdrawnAt: string | null;
             withdrawnBy: components["schemas"]["PersonRef"] | null;
@@ -48741,7 +48762,7 @@ export interface components {
          */
         TrustCenterDocumentAccess: "public" | "on_request";
         /** @enum {string} */
-        TrustCenterDocumentChangedField: "title" | "summary" | "version" | "access";
+        TrustCenterDocumentChangedField: "title" | "summary" | "version" | "access" | "valid_until";
         /** @description Response after publishing or withdrawing a Trust Center document. */
         TrustCenterDocumentResponse: {
             access: components["schemas"]["Member"];
@@ -49333,6 +49354,11 @@ export interface components {
             publicSummary?: string | null;
             /** @description Public display title, up to 160 characters; omitted preserves the current title. */
             publicTitle?: string | null;
+            /**
+             * Format: date
+             * @description The last day the document is valid; null clears it, omitted preserves it.
+             */
+            validUntil?: string | null;
             /**
              * Format: int32
              * @description Evidence document version of the same document to publish in place; omitted preserves the current version.
@@ -123581,7 +123607,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description A framework shown as compliant names this document as its proof, and frameworkStatus does not say what it reads from now on (framework_status_undecided) */
+            /** @description A framework shown as compliant names this document as its proof, and frameworkStatus does not say what it reads from now on, or keeps it for a document past its last valid day (framework_status_undecided) */
             409: {
                 headers: {
                     [name: string]: unknown;
