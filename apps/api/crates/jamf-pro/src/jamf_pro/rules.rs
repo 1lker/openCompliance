@@ -471,7 +471,7 @@ pub enum FileVaultStanding {
     UndecidedState,
     /// In scope, recent inventory report, boot partition FileVault state missing or unrecognized.
     StateUnknown,
-    /// In scope, inventory report missing or older than the operator's window.
+    /// In scope, inventory report missing, older than the operator's window or in the future.
     InventoryStale,
     /// Jamf Pro did not report whether the computer is managed.
     ManagementUnknown,
@@ -558,7 +558,7 @@ pub enum AntimalwareStanding {
     Missing,
     /// In scope, recent inventory report, `APPLICATIONS` section absent from the computer record.
     ApplicationsUnknown,
-    /// In scope, inventory report missing or older than the operator's window.
+    /// In scope, inventory report missing, older than the operator's window or in the future.
     InventoryStale,
     /// Jamf Pro did not report whether the computer is managed.
     ManagementUnknown,
@@ -1012,7 +1012,7 @@ pub fn assess_filevault(inputs: &Inputs) -> FileVaultAssessment {
         (
             Outcome::InsufficientEvidence,
             format!(
-                "{undecided} of {in_scope} managed Macs in scope are undecided (stale inventory or in-progress/unknown FileVault state)."
+                "{undecided} of {in_scope} managed Macs in scope are undecided (stale or future inventory date, or in-progress/unknown FileVault state)."
             ),
         )
     } else {
@@ -1116,7 +1116,7 @@ pub fn assess_antimalware(inputs: &Inputs) -> AntimalwareAssessment {
         (
             Outcome::InsufficientEvidence,
             format!(
-                "{undecided} of {in_scope} managed Macs in scope are undecided (stale inventory or missing application data)."
+                "{undecided} of {in_scope} managed Macs in scope are undecided (stale or future inventory date, or missing application data)."
             ),
         )
     } else {

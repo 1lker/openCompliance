@@ -3887,7 +3887,7 @@ pub(crate) fn assess_disk_encryption(inputs: &Inputs) -> DiskEncryptionAssessmen
         (
             Outcome::InsufficientEvidence,
             format!(
-                "{undecided} of {in_scope} managed computers in scope are undecided (stale contact, missing serial, unrecognized OS, or incomplete telemetry)."
+                "{undecided} of {in_scope} managed computers in scope are undecided (stale or future contact, missing serial, unrecognized OS, or incomplete telemetry)."
             ),
         )
     } else {

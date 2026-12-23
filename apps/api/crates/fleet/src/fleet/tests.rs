@@ -162,11 +162,11 @@ fn stale_failures_are_undecided_and_partial_listings_never_pass() {
             .unwrap();
         assert_eq!(replayed.outcome, expected.contract());
     }
-    // Nor does it hide a second record of the same computer that was seen in time.
-    let mut twin = host(2, "darwin", Some(0), Some(false));
+    // A second record of the same computer does not turn that into a pass.
+    let mut twin = host(2, "darwin", Some(0), Some(true));
     twin.hardware_serial = ahead.hosts[0].hardware_serial.clone();
     ahead.hosts.push(twin);
-    assert_eq!(assess(&ahead).outcome, Outcome::Failed);
+    assert_eq!(assess(&ahead).outcome, Outcome::InsufficientEvidence);
 
     // A listing that stopped early never passes, even when every host read is encrypted.
     let mut partial = inputs(vec![host(1, "darwin", Some(0), Some(true))], Some(7));

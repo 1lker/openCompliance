@@ -952,7 +952,7 @@ pub fn assess_filevault(inputs: &Inputs) -> FileVaultAssessment {
         (
             Outcome::InsufficientEvidence,
             format!(
-                "{undecided} of {in_scope} managed Macs in scope are undecided (stale check-in, missing serial, or unknown state)."
+                "{undecided} of {in_scope} managed Macs in scope are undecided (stale or future check-in, missing serial, or unknown state)."
             ),
         )
     } else {

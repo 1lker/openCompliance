@@ -641,7 +641,7 @@ pub fn assess(inputs: &Inputs) -> ProtectionAssessment {
         (
             Outcome::InsufficientEvidence,
             format!(
-                "{undecided} of {in_scope} agents in scope are undecided (not active within the window, or no recognized state)."
+                "{undecided} of {in_scope} agents in scope are undecided (not active within the window, a last-active time in the future, or no recognized state)."
             ),
         )
     } else {
