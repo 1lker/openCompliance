@@ -432,9 +432,13 @@ pub async fn finish(
     .fetch_optional(&mut *tx)
     .await?
     .ok_or(RunError::Closed)?;
-    // Only a walk that listed every project of the organization says which are gone. Any other says
-    // which it read, so a project that had left is back.
-    if let Some(listed) = &summary.listed {
+    // Only the settings, or a walk that listed every project of the organization, say which are gone.
+    // Any other walk says which it read, so a project that had left is back.
+    let every = match &config.scope {
+        Scope::Projects(ids) => Some(ids),
+        Scope::Organization(_) => summary.listed.as_ref(),
+    };
+    if let Some(listed) = every {
         checks::note_targets(
             &mut tx,
             &config.workspace,

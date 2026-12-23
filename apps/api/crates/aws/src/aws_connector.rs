@@ -1010,6 +1010,23 @@ async fn record(
         combined_health(&health),
     )
     .await?;
+    // Every account the connection reads now. One it read under earlier settings is read no more.
+    let reads: Vec<String> = std::iter::once(config.account_id.clone())
+        .chain(
+            accounts::added(connection, config)
+                .await?
+                .into_iter()
+                .map(|account| account.account_id),
+        )
+        .collect();
+    open_compliance_connectors::checks::note_accounts(
+        connection,
+        &config.workspace,
+        Provider::Aws,
+        &reads,
+        started_at,
+    )
+    .await?;
     let mut own_run = None;
     for run in runs {
         let id = sqlx::query_scalar::<_, i64>(

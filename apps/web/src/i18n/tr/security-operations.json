@@ -571,7 +571,6 @@
     "disconnectedSince": "<date/> tarihinden beri",
     "noCurrentResult": "Güncel sonuç yok",
     "resultNoLongerCounts": "{{provider}} bağlı olmadığı için son sonuç artık sayılmıyor.",
-    "resultLapsed": "Son sonuç çok eski ya da {{provider}} yeniden bağlanmadan önce alındı; bu yüzden artık sayılmıyor.",
     "repositoryResultLapsed": "Son sonuç çok eski, deposu kapsamdan çıkarıldı ya da {{provider}} yeniden bağlanmadan önce alındı; bu yüzden artık sayılmıyor.",
     "sourceResultLapsed": "Son sonuç çok eski, kaynağı artık okunmuyor ya da {{provider}} yeniden bağlanmadan önce alındı; bu yüzden artık sayılmıyor.",
     "sharedEvidence": "Paylaşılan kanıt",

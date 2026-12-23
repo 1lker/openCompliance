@@ -397,7 +397,8 @@ pub(crate) struct ScopeState {
     pub(crate) last_complete_run_at: Option<DateTime<Utc>>,
     /// Present and true when the result no longer counts: it passed and is too old or its source was
     /// disconnected, turned off or set up again since, or, whatever it says, its repository was taken
-    /// out of scope or its subscription or project is no longer read. It counts under no result.
+    /// out of scope or its subscription, project, email domain or account is no
+    /// longer read. It counts under no result.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     lapsed: bool,
     /// Since when the scope's repository is back in scope without a run ([`hold_back_unread`]).

@@ -571,7 +571,6 @@
     "disconnectedSince": "Dal <date/>",
     "noCurrentResult": "Nessun risultato attuale",
     "resultNoLongerCounts": "{{provider}} non è connesso, quindi l’ultimo risultato non conta più.",
-    "resultLapsed": "L’ultimo risultato è troppo vecchio o precede la nuova configurazione di {{provider}}, quindi non conta più.",
     "repositoryResultLapsed": "L’ultimo risultato è troppo vecchio, il suo repository è stato messo fuori ambito o precede la nuova configurazione di {{provider}}, quindi non conta più.",
     "sourceResultLapsed": "L’ultimo risultato è troppo vecchio, la sua fonte non viene più letta o precede la nuova configurazione di {{provider}}, quindi non conta più.",
     "sharedEvidence": "Evidenze condivise",

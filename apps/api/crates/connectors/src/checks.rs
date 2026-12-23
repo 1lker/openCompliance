@@ -787,7 +787,7 @@ fn latest_runs() -> String {
     )
 }
 
-/// Records which subscriptions or projects a cloud connector reads, from `read_from` on. The results
+/// Records which subscriptions, projects or accounts a connector reads, from `read_from` on. The results
 /// of one it no longer reads count no more ([`left_behind`]); one that is back counts from its next
 /// run.
 pub async fn note_targets(
@@ -820,6 +820,25 @@ pub async fn note_targets_read(
         .bind(workspace)
         .bind(provider.as_str())
         .bind(targets)
+        .bind(read_from)
+        .execute(connection)
+        .await
+        .map(|_| ())
+}
+
+/// [`note_targets`] for a connector whose runs tell which accounts it reads: a run that began at
+/// `read_from`, before the connector was moved to another account, ends nothing.
+pub async fn note_accounts(
+    connection: &mut PgConnection,
+    workspace: &str,
+    provider: Provider,
+    accounts: &[String],
+    read_from: DateTime<Utc>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("SELECT note_connector_accounts($1, $2, $3, $4)")
+        .bind(workspace)
+        .bind(provider.as_str())
+        .bind(accounts)
         .bind(read_from)
         .execute(connection)
         .await
@@ -859,9 +878,9 @@ pub const PASS_COUNTS_DAYS: i32 = 8;
 /// of them expressions. The one rule every screen, total and export reads: a failure and insufficient
 /// evidence count until a later run replaces them; a pass counts for [`PASS_COUNTS_DAYS`] and only
 /// while no member has disconnected its source, turned it off, removed its settings or switched it to
-/// another account since. No result counts while its repository is out of scope, or its subscription or
-/// project is no longer read. Back in scope the
-/// repository counts from its next run, and a GitHub pull request that did not pass at once.
+/// another account since. No result counts while its repository is out of scope, or its subscription,
+/// project, email domain or account is no longer read. Back in scope the repository counts from its
+/// next run, and a GitHub pull request that did not pass at once.
 pub fn result_counts(
     workspace: &str,
     provider: &str,

@@ -302,6 +302,14 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   page had dropped it. The change counts from the server's start with the new settings, or from that complete run. A
   subscription or project that is read again counts from that run. After the update the number of failed tests can go
   down. Upgrade applies migration `0614_cloud_targets_left_behind`.
+- No result counts any more for an email domain a member removed, for a project of an Azure DevOps organization the
+  connection left, and for the account a connector read before it was set to another one (Okta, Entra ID, Google
+  Workspace, AWS, Slack, Jira and the other connectors that read one account). Before, the last failures of the old one
+  stayed on Tests, Home and the controls for good. The old account's results stop counting when the first run on the new
+  one is stored, and one that could not be read ends nothing: its last failure stays. A custom test keeps its result.
+  Results of an old GitHub, GitLab, Bitbucket or Azure DevOps account's repositories stay as before. After the update the
+  number of failed tests can go down, a control held back only by such a failure can read differently, and an open task on
+  one offers "Close by decision". Upgrade applies migration `0615_connector_accounts_left_behind`.
 
 ## 0.2.0 (2026-12-23)
 
