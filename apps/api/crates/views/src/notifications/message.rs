@@ -90,9 +90,21 @@ pub struct DigestLine {
     title: String,
     due_on: NaiveDate,
     overdue: bool,
-    /// Whether the title is a leaver's name.
-    #[serde(skip)]
-    leaver: bool,
+    /// Whether the title is a leaver's name. Not known for a line stored before this was kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    leaver: Option<bool>,
+}
+
+impl DigestLine {
+    /// The title on a channel that people other than the recipient read.
+    fn shared_title(&self) -> &str {
+        match (self.leaver, self.overdue) {
+            (Some(false), _) => &self.title,
+            (Some(true), _) => OFFBOARDING_OVERDUE,
+            (None, true) => "Overdue item",
+            (None, false) => "Item due soon",
+        }
+    }
 }
 
 /// How a message about an overdue leaver starts; the leaver's name follows.
@@ -209,7 +221,7 @@ impl Message {
                     title: item.title,
                     due_on: item.due_on,
                     overdue: item.overdue,
-                    leaver: item.leaver,
+                    leaver: Some(item.leaver),
                 })
                 .collect(),
             more: work.more,
@@ -224,8 +236,8 @@ impl Message {
         match &mut message {
             Self::Update { headline, .. } => *headline = without_leaver(headline).to_owned(),
             Self::WorkDigest { lines, updates, .. } => {
-                for line in lines.iter_mut().filter(|line| line.leaver) {
-                    line.title = OFFBOARDING_OVERDUE.to_owned();
+                for line in lines {
+                    line.title = line.shared_title().to_owned();
                 }
                 for update in updates {
                     update.text = without_leaver(&update.text).to_owned();
@@ -584,7 +596,16 @@ impl Message {
                 updates,
                 more_updates,
             } => {
-                payload["items"] = json!(lines);
+                payload["items"] = lines
+                    .iter()
+                    .map(|line| {
+                        json!({
+                            "title": line.title,
+                            "dueOn": line.due_on,
+                            "overdue": line.overdue,
+                        })
+                    })
+                    .collect();
                 payload["more"] = json!(more);
                 if !updates.is_empty() {
                     payload["updates"] = json!(

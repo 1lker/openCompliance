@@ -9,7 +9,7 @@ use sqlx::PgConnection;
 use super::{
     queries::{
         awaits_decision, by_revision, current_eligible, newest_of_subject, not_independent,
-        require_current, require_renewable, respond, risk_available,
+        owns_control, require_current, require_renewable, respond, risk_available,
     },
     types::{
         CheckException, DecideException, EXCEPTION_SELECT, ExceptionDecisionKind,
@@ -293,13 +293,27 @@ pub async fn propose(
         .await?
         .ok_or_else(not_found)?;
     let (title, link) = check_notice(&mut tx, &member, &id, &digest).await?;
+    // An owner of a control behind the check is not independent, so `decide` refuses them.
+    let mut involved: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT member.member_id FROM workspace_members member
+         WHERE member.workspace_id=$1 AND {}",
+        owns_control("member.member_id", "$2", "$3::bigint")
+    )))
+    .bind(&member.workspace_id)
+    .bind(&id)
+    .bind(control_pin.map(|(control_id, _)| control_id))
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(database_error)?;
+    involved.extend([member.member_id.clone(), saved.owner_member_id.clone()]);
+    let involved: Vec<&str> = involved.iter().map(String::as_str).collect();
     notices::approval_asked(
         &mut tx,
         exception_change(&member, &saved.id, &title, &link),
         NotificationEventKind::ApprovalRequested,
         &saved.id,
         Approvers::All(APPROVE),
-        &[&member.member_id, &saved.owner_member_id],
+        &involved,
     )
     .await
     .map_err(database_error)?;

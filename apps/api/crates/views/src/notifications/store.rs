@@ -8,6 +8,7 @@ use super::{
     config::DEFAULT_WEEKLY_DIGEST_DAY,
     destinations::{EVENT_DELIVERY_RETRIED, EVENT_SETTINGS_UPDATED},
     message::{Message, UpdateLine},
+    still_open::still_open,
     transport::{AttemptOutcome, Failure},
 };
 use crate::{
@@ -104,33 +105,47 @@ pub(crate) async fn add_digest_item(
     Ok(inserted.is_some())
 }
 
+/// An update that waited for a member's digest.
+#[derive(FromRow)]
+pub(crate) struct DigestItem {
+    pub(crate) category: String,
+    title: String,
+    pub(crate) link_path: String,
+}
+
 /// Takes every update waiting for a member's digest, oldest first: up to `limit` lines and the
-/// count of the rest. All of them are marked as digested, the ones only counted included.
+/// count of the rest. All of them are marked as digested, the ones only counted included. An
+/// update on something the member may no longer open is left out.
 pub(crate) async fn take_digest_items(
     connection: &mut PgConnection,
-    workspace: &str,
-    member: &str,
+    member: &Member,
     limit: usize,
 ) -> Result<(Vec<UpdateLine>, i64), sqlx::Error> {
-    let rows: Vec<(String, String)> = sqlx::query_as(
+    let rows: Vec<DigestItem> = sqlx::query_as(
         "WITH taken AS (
              UPDATE notification_digest_items
              SET digested_at = statement_timestamp()
              WHERE workspace_id = $1 AND member_id = $2 AND digested_at IS NULL
-             RETURNING id, title, link_path)
-         SELECT title, link_path FROM taken ORDER BY id",
+             RETURNING id, category, title, link_path)
+         SELECT category, title, link_path FROM taken ORDER BY id",
     )
-    .bind(workspace)
-    .bind(member)
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
     .fetch_all(&mut *connection)
     .await?;
-    let more = rows.len().saturating_sub(limit) as i64;
-    let lines = rows
+    let mut open = Vec::with_capacity(rows.len());
+    for row in rows {
+        if still_open(connection, member, &row).await? {
+            open.push(row);
+        }
+    }
+    let more = open.len().saturating_sub(limit) as i64;
+    let lines = open
         .into_iter()
         .take(limit)
-        .map(|(text, link_path)| UpdateLine {
-            text,
-            link_path: super::message::notification_path(&link_path).to_owned(),
+        .map(|item| UpdateLine {
+            text: item.title,
+            link_path: super::message::notification_path(&item.link_path).to_owned(),
         })
         .collect();
     Ok((lines, more))

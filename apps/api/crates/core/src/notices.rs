@@ -49,7 +49,7 @@ impl Change<'_> {
 }
 
 /// The record got `owner` as its owner. Everything one transaction assigns to a member reaches them
-/// as one notice, and so does everything the schedule opens for them on one day.
+/// as one notice, and so does what the schedule opens for them on one day before that notice is sent.
 pub async fn assigned(
     connection: &mut PgConnection,
     change: Change<'_>,
@@ -98,20 +98,24 @@ pub async fn approval_asked(
     if change.workspace == DEMO_WORKSPACE {
         return Ok(());
     }
-    let mut approvers = match approvers {
-        Approvers::Named(named) => named,
-        Approvers::All(admits) => {
-            sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-                "SELECT member.member_id FROM workspace_members member
-                 WHERE member.workspace_id = $1 AND member.member_id <> ALL($2) AND {}",
-                admits.member_sql("member")
-            )))
-            .bind(change.workspace)
-            .bind(involved)
-            .fetch_all(&mut *connection)
-            .await?
-        }
+    let (named, admitted) = match approvers {
+        Approvers::Named(named) => (Some(named), "TRUE".to_owned()),
+        Approvers::All(admits) => (None, admits.member_sql("member")),
     };
+    // A deactivated member cannot decide, so they do not count as someone who could.
+    let mut approvers: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT member.member_id FROM workspace_members member
+         LEFT JOIN workspace_member_profiles profile
+           ON (profile.workspace_id,profile.member_id)=(member.workspace_id,member.member_id)
+         WHERE member.workspace_id = $1 AND CASE WHEN $3::text[] IS NULL
+                    THEN member.member_id <> ALL($2) ELSE member.member_id = ANY($3) END
+           AND profile.deactivated_at IS NULL AND {admitted}"
+    )))
+    .bind(change.workspace)
+    .bind(involved)
+    .bind(named)
+    .fetch_all(&mut *connection)
+    .await?;
     if approvers
         .iter()
         .all(|approver| change.actor == Some(approver.as_str()))

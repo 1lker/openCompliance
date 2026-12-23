@@ -441,13 +441,8 @@ async fn prepare_page(
         let github_installation =
             github_inventory::current_installation(state, &member.workspace_id);
         let work = my_work::due_work(&mut tx, &member, due_soon_days, github_installation).await?;
-        let (updates, more_updates) = store::take_digest_items(
-            &mut tx,
-            &member.workspace_id,
-            &member.member_id,
-            DIGEST_UPDATES_LISTED,
-        )
-        .await?;
+        let (updates, more_updates) =
+            store::take_digest_items(&mut tx, &member, DIGEST_UPDATES_LISTED).await?;
         if let Some(message) = Message::digest(work, updates, more_updates) {
             let key = format!("work_digest:{day}");
             let _ = queue_for(
@@ -634,7 +629,12 @@ async fn attempt(
     claimed: &Claimed,
     test_hooks: Option<&DestinationTestHooks>,
 ) -> AttemptOutcome {
-    let message = &claimed.message.0;
+    // A message stored before names were kept off shared channels still carries them.
+    let message = &if claimed.channel == EMAIL {
+        claimed.message.0.clone()
+    } else {
+        claimed.message.0.shared()
+    };
     // A member deactivated after the message was queued receives nothing, on any channel.
     let contact = match claimed.recipient_member_id.as_deref() {
         Some(member) => {

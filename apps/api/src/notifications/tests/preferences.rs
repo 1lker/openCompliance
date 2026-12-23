@@ -152,6 +152,25 @@ async fn a_new_member_gets_role_defaults_and_digest_choices_wait_for_the_digest(
         assert_eq!(choice_of(&body, "assignments").unwrap()["choice"], "digest");
         assert_eq!(choice_of(&body, "assignments").unwrap()["source"], "workspace");
 
+        // What Pat could open when it was written, but not any more, is left out of the digest.
+        for (link, title) in [
+            ("/vulnerabilities/7", "Your approval is asked for Log4j"),
+            ("/my-work?peek=evidence_request%3A7%3A7", "You were assigned Backup proof"),
+            ("/my-work", "You were assigned 2 items"),
+        ] {
+            sqlx::query(
+                "INSERT INTO notification_digest_items
+                     (workspace_id, member_id, category, dedupe_key, title, link_path)
+                 VALUES ($1, 'pat', 'assignments', $2, $2, $3)",
+            )
+            .bind(&workspace)
+            .bind(title)
+            .bind(link)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+
         // A failed check waits for Priya's digest, which lists it once.
         emit_check_failed(&pool, &workspace, "chk-backup", "Backups are encrypted").await;
         let state = app_state(&pool, None);
@@ -162,7 +181,8 @@ async fn a_new_member_gets_role_defaults_and_digest_choices_wait_for_the_digest(
         assert_eq!(messages.len(), 1, "{messages:?}");
         assert!(messages[0].contains("Updates since your last digest"));
         assert!(messages[0].contains("A check failed: Backups are encrypted"));
-        let rows = log(&pool, &workspace).await;
+        let mut rows = log(&pool, &workspace).await;
+        rows.retain(|row| row.0.as_deref() == Some("priya"));
         assert_eq!(
             rows,
             vec![(
@@ -176,7 +196,12 @@ async fn a_new_member_gets_role_defaults_and_digest_choices_wait_for_the_digest(
         );
         // The reviewer and the participant are not told about failed checks at all.
         assert!(received_by(&received, "rhea@auditor.example").is_empty());
-        assert!(received_by(&received, "pat@northwind.example").is_empty());
+        let messages = received_by(&received, "pat@northwind.example");
+        assert_eq!(messages.len(), 1, "{messages:?}");
+        assert!(messages[0].contains("You were assigned 2 items"));
+        for left_out in ["A check failed", "Log4j", "Backup proof"] {
+            assert!(!messages[0].contains(left_out), "{messages:?}");
+        }
     })
     .await;
 }

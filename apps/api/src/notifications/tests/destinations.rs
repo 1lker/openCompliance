@@ -956,6 +956,43 @@ async fn slack_teams_webhook_test_delivery_signature_rotation_and_redirect_refus
     assert_eq!(detail["delivery"]["status"], "failed");
     assert_eq!(detail["delivery"]["failure"], "rejected");
     assert_eq!(detail["delivery"]["httpStatus"], 302);
+
+    // A message stored before names were kept off shared channels goes out without them.
+    let (receiver_url, captured) = destination_receiver(status_code, None).await;
+    sqlx::query(
+        "INSERT INTO notification_deliveries
+             (workspace_id, event, channel, destination_id, destination_name_snapshot,
+              dedupe_key, message, status)
+         VALUES ($1, 'work_digest', 'webhook', $2, 'Signed Webhook', $3, $4, 'pending')",
+    )
+    .bind(&workspace)
+    .bind(hook_id_num)
+    .bind(unique("stored-names"))
+    .bind(json!({
+        "event": "work_digest",
+        "lines": [{ "title": "Lee Leaver", "dueOn": "2026-12-01", "overdue": true }],
+        "more": 0,
+        "updates": [{ "text": "Offboarding is overdue for Lee Leaver: GitHub", "linkPath": "/people" }],
+    }))
+    .execute(&pool)
+    .await
+    .unwrap();
+    worker::deliver_due_with_hooks(
+        &pool,
+        &cfg,
+        Some(&seal),
+        Some(&workspace),
+        Some(&public_dns_hooks(Some(receiver_url))),
+    )
+    .await
+    .unwrap();
+    wait_for_captured(&captured, 1).await;
+    let stored: Value = serde_json::from_slice(&captured.lock().unwrap()[0].body).unwrap();
+    assert_eq!(
+        stored["items"],
+        json!([{ "title": "Overdue item", "dueOn": "2026-12-01", "overdue": true }])
+    );
+    assert_eq!(stored["updates"][0]["text"], "Offboarding is overdue");
 }
 
 #[tokio::test]
