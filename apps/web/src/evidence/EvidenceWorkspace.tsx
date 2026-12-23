@@ -188,7 +188,7 @@ export default function EvidenceWorkspace({
     }
     if (!check && !openingId && (detailFailed || missingCheckId)) {
       return (
-        <Page type="record" title={t("evidence.check")} breadcrumbs={crumbs}>
+        <Page type="record" keepsHeaderEmbedded title={t("evidence.check")} breadcrumbs={crumbs}>
           {detailFailed ? (
             <ContentStack as="section" aria-label={t("evidence.couldNotLoadCheck")} tabIndex={-1} containerRef={failedDetailRef}>
               <PageFailure

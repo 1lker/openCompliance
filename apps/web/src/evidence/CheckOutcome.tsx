@@ -14,7 +14,7 @@ import { ResultActions } from "../ui/overlay/ResultCard";
 import { WrittenText } from "../ui/WrittenText";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import { OutOfScopeResult } from "./CheckSourceFacts";
-import { failingFinding, restatesTest } from "./checkFinding";
+import { isImportedCheck, openingFinding, summaryBesideRule } from "./checkFinding";
 import { findingSentence, leadFinding } from "./FailingFinding";
 
 const RESULT_ON = {
@@ -38,12 +38,18 @@ export function CheckOutcome({ check, access }: { check: Check; access?: Workspa
     ? asSentence(t("evidence.finding.more", { amount: formatCount(counted.remaining) })) : undefined;
   const wholeFinding = found ? undefined : counted && [asSentence(counted.sentence), more].filter(Boolean).join(" ");
 
-  const finding = check.status === "failed" ? failingFinding(check) : undefined;
+  const finding = check.status === "failed" ? openingFinding(check) : undefined;
+  const isImported = isImportedCheck(check);
+  const observed = isImported ? finding?.text : undefined;
   // The parts that did not pass, unless the sentence names each of them.
-  const unnamed = finding?.observations.some((label) => !found?.includes(label)) ? finding.observations : [];
-  // The rule stands whole in its own section, and a failed check's summary that only restates its test would read as a pass.
-  const description = check.description?.replace(check.rule ?? "", "").trim();
-  const hidesDescription = !description || reason === description || (check.status === "failed" && restatesTest(check) && !check.finding);
+  const unnamed = !observed && finding?.observations.some((label) => !found?.includes(label)) ? finding.observations : [];
+  const { text: summary, hadRule } = summaryBesideRule(check);
+  const hidesSummary = !summary || summary === reason || summary === check.title;
+  // Under a failure, a summary that is not the finding says what should be true, so its label tells the two apart.
+  const isFinding = !check.finding && summary === finding?.text;
+  const isLabelled = !hadRule && !isFinding && (isImported || check.status === "failed");
+  const showsSummary = !hidesSummary && !isLabelled;
+  const hasFindings = Boolean(check.outOfScope || wholeFinding || observed || (found && gap) || unnamed.length > 0 || showsSummary);
 
   const setup = check.source ? providerDisplay[check.source.provider].setup : null;
   const view = setup?.href ? viewForPath(setup.href) : undefined;
@@ -61,19 +67,30 @@ export function CheckOutcome({ check, access }: { check: Check; access?: Workspa
         t(`evidence.say.${check.status === "failed" ? "failedDate" : "undecidedDate"}`, { date }),
       ].join(" ")}
     >
-      {(wholeFinding || (found && gap) || unnamed.length > 0 || !hidesDescription || check.outOfScope || roster || fix) && (
+      {(hasFindings || !hidesSummary || roster || fix) && (
         <OutcomeDetails>
           <ContentStack>
-            <TightStack>
-              {check.outOfScope && <Text as="p"><OutOfScopeResult since={check.outOfScope.since} /></Text>}
-              {wholeFinding && <Text as="p">{wholeFinding}</Text>}
-              {found && gap && <Text as="p">{asSentence(gap)}</Text>}
-              {unnamed.length > 0 && <Text as="p">{t("evidence.observationsDidNotPass", {
-                count: unnamed.length,
-                observations: new Intl.ListFormat(i18n.language, { type: "conjunction" }).format(unnamed),
-              })}</Text>}
-              {!hidesDescription && <WrittenText as="p" color={check.status === "failed" && !found && !wholeFinding ? undefined : "secondary"}>{description!}</WrittenText>}
-            </TightStack>
+            {hasFindings && (
+              <TightStack>
+                {check.outOfScope && <Text as="p"><OutOfScopeResult since={check.outOfScope.since} /></Text>}
+                {wholeFinding && <Text as="p">{wholeFinding}</Text>}
+                {observed && <WrittenText as="p">{observed}</WrittenText>}
+                {found && gap && <Text as="p">{asSentence(gap)}</Text>}
+                {unnamed.length > 0 && <Text as="p">{t("evidence.observationsDidNotPass", {
+                  count: unnamed.length,
+                  observations: new Intl.ListFormat(i18n.language, { type: "conjunction" }).format(unnamed),
+                })}</Text>}
+                {showsSummary && (
+                  <WrittenText as="p" color={isFinding ? undefined : "secondary"}>{summary}</WrittenText>
+                )}
+              </TightStack>
+            )}
+            {!hidesSummary && isLabelled && (
+              <TightStack>
+                <Text type="supporting" color="secondary">{t("evidence.peekDescription")}</Text>
+                <WrittenText as="p" color="secondary">{summary}</WrittenText>
+              </TightStack>
+            )}
             {(roster || fix) && (
               <ResultActions>
                 {roster && <Button variant="primary" {...roster} />}

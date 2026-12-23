@@ -10,7 +10,7 @@ import { TextLink } from "../ui/layout/TextLink";
 import { meets, viewRequirements } from "../workspace-session/capabilities";
 import { TightStack } from "../ui/layout";
 import { WrittenText } from "../ui/WrittenText";
-import { checkDetailQuery, failingFinding } from "./checkFinding";
+import { checkDetailQuery, failingFinding, isImportedCheck, openingFinding } from "./checkFinding";
 import { STALE_TIME } from "../shared/queryTiming";
 
 /** Whether this member may read a check's own record, so a screen may read and link it beside a test. */
@@ -55,8 +55,9 @@ const LEAD_LENGTH = 180;
 
 /** What a failed check found, when it is short enough to open a page with. */
 export function leadFinding(check: Check): string | undefined {
+  // An imported observation is a record of the scan or script, not a sentence to open a page with.
   const text = check.finding ? findingSentence(check)?.sentence
-    : check.status === "failed" ? failingFinding(check)?.text : undefined;
+    : check.status === "failed" && !isImportedCheck(check) ? openingFinding(check)?.text : undefined;
   return text && text.length <= LEAD_LENGTH && !text.includes("\n") ? text : undefined;
 }
 

@@ -3,6 +3,7 @@ import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Text } from "@astryxdesign/core/Text";
 import { Children, cloneElement, Fragment, isValidElement, type MouseEvent, type ReactNode } from "react";
 import "../ui.css";
+import { isPlainLinkClick } from "../plainLinkClick";
 import { usePageHostContext, type BreadcrumbSegment } from "./PageHostContext";
 
 export type WayfindingBreadcrumbsProps = {
@@ -131,7 +132,7 @@ export function WayfindingBreadcrumbs(props: WayfindingBreadcrumbsProps): ReactN
 export type TrailParent = {
   label: string;
   href: string;
-  /** The ancestor crumb's own click handler, so both ways to the parent leave the page alike. */
+  /** The ancestor crumb's own click handler, so both ways to the parent leave the page alike. A modified click opens a tab. */
   onNavigateBack?: (event: MouseEvent) => void;
 };
 
@@ -205,7 +206,14 @@ function buildTrail(
     let parent: TrailParent | undefined;
     for (const item of ancestors) {
       if (isValidElement<BreadcrumbItemElementProps>(item) && typeof item.props.href === "string" && item.props.href) {
-        parent = { label: extractPlainText(item), href: item.props.href, onNavigateBack: item.props.onClick };
+        const { href, onClick } = item.props;
+        parent = {
+          label: extractPlainText(item),
+          href,
+          onNavigateBack: onClick && ((event) => {
+            if (isPlainLinkClick(event)) onClick(event);
+          }),
+        };
       }
     }
 
