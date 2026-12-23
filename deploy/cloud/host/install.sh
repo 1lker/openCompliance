@@ -579,6 +579,8 @@ image_signer() {
 # package server, the registry or Sigstore yet. A wrong signer is refused at the last try like at the first.
 VERIFY_ATTEMPTS=4
 VERIFY_RETRY_SECONDS=15
+# What the check reads: the GitHub CLI's package, the registry, and the keys that signatures are checked against.
+VERIFY_HOSTS="cli.github.com ghcr.io pkg-containers.githubusercontent.com tuf-repo.github.com tuf-repo-cdn.sigstore.dev"
 
 # Prints the digest of the registry's image for a version, once GitHub's build provenance shows that
 # OC_VERIFY_REPOSITORY's image workflow built it for the tag or branch the version stands for. Fails
@@ -602,8 +604,19 @@ verify_image() {
         fi
         [ "$attempt" = "$VERIFY_ATTEMPTS" ] || { log "could not verify the image (attempt $attempt)"; sleep "$VERIFY_RETRY_SECONDS"; }
     done
-    while IFS= read -r line; do [ -z "$line" ] || log "  $line"; done < <(tail -n 20 "$errors")
+    if grep -q 'verifying with issuer' "$errors"; then
+        log "the image is signed, but not by $OC_VERIFY_REPOSITORY's image workflow for version $version: do not run it"
+    else
+        while IFS= read -r line; do [ -z "$line" ] || log "  $line"; done < <(tail -n 20 "$errors")
+        log "the check needs these addresses: $VERIFY_HOSTS"
+    fi
     rm -f "$errors"
+    # The command exists once an install has finished, so without it this is a first install.
+    if [ -e /usr/local/bin/opencompliance ]; then
+        log "the server keeps the version it runs; to try again: sudo opencompliance update"
+    else
+        log "the install stopped here; to go on once this is fixed: sudo $SRC/deploy/cloud/host/install.sh"
+    fi
     fail "could not show that $OC_IMAGE:$version was built by $OC_VERIFY_REPOSITORY's image workflow for that version; the new image was not started"
 }
 

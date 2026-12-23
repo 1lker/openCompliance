@@ -42,6 +42,14 @@ administrator exists. A version without setup links (before #701) writes a singl
 the `owner` member instead, valid for 15 minutes; after that, open a shell on the server and run
 `sudo opencompliance setup-link` for a new one.
 
+If the app does not come up, the server's console says where the install stopped. The most common cause is an
+address the server cannot reach: the [image check](#updates) names the ones it needs. Open a shell on the server
+and start the install again; it goes on from where it was:
+
+```sh
+sudo /opt/opencompliance/src/deploy/cloud/host/install.sh
+```
+
 ## Google Cloud
 
 Click **Open in Cloud Shell** above, or in any shell with `gcloud` and Terraform:
@@ -208,7 +216,8 @@ reads its install values only once, on its first start.
   downloads it: `gh attestation verify` must show that this repository's Image workflow built it for that
   version, `0.2.0` from the tag `v0.2.0`, `latest` from a release tag, `main` from the main branch. An
   update that fails the check leaves the running server as it is. The check installs the GitHub CLI from
-  cli.github.com on first use and needs to reach that host, the registry and Sigstore (`*.sigstore.dev`).
+  cli.github.com on first use and needs to reach that host, `ghcr.io`, `pkg-containers.githubusercontent.com`,
+  `tuf-repo.github.com` and `tuf-repo-cdn.sigstore.dev`.
 - An older server keeps the setting it has, so it checks nothing unless you turned it on. Add
   `OC_VERIFY_IMAGE='true'` to `/etc/opencompliance/deploy.env` to check every update, the automatic ones
   too, or run `sudo opencompliance update --verify` for one. For images you build yourself,
