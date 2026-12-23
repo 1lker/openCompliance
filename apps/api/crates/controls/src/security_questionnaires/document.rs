@@ -663,16 +663,18 @@ impl Closing {
             }
         }
         self.is_fresh &= level.is_none();
-        // "Classification: internal use only" at the top is about the document.
+        // "Classification: internal use only" at the top is about the document, and "Part B:
+        // internal use only" about what stands below it.
+        let name = text.split_once([':', '：']).map(|(name, _)| name);
+        let is_part = name.is_some_and(names_part);
         let is_label = self.is_first
             && level.is_none()
-            && text
-                .split_once([':', '：'])
-                .is_some_and(|(name, _)| !closes(name, true));
+            && !is_part
+            && name.is_some_and(|name| !closes(name, true));
         if self.level.is_none() && !is_label && closes(text, level.is_some()) {
             self.level = Some(level.unwrap_or(self.heading));
             // A line before the first question may be about the whole document.
-            self.is_fresh = level.is_none() && !self.is_first;
+            self.is_fresh = level.is_none() && (!self.is_first || is_part);
         }
         self.is_first &= !asks(text);
     }
@@ -684,8 +686,12 @@ impl<'n> Table<'n> {
         cells.iter().find(|cell| cell.column == column)
     }
 
+    /// Whether it has a question, or a header over some: "Encryption at rest" is one too.
     fn asks(&self, xml: &str) -> bool {
-        self.rows.iter().flatten().any(|cell| asks(&cell.text(xml)))
+        self.rows.iter().flatten().any(|cell| {
+            let text = cell.text(xml);
+            asks(&text) || heads_question(&text)
+        })
     }
 
     /// The title in the last row with text, when it leaves what follows the table to the customer.
@@ -695,7 +701,7 @@ impl<'n> Table<'n> {
             .iter()
             .rev()
             .find(|cells| cells.iter().any(|cell| !cell.text(xml).is_empty()))?;
-        title_of(xml, last).filter(|title| closes(title, true))
+        title_of(xml, last, false).filter(|title| closes(title, true))
     }
 
     fn read(xml: &str, name: String, block: &Block<'n>, is_closed: bool) -> Self {
@@ -706,6 +712,13 @@ impl<'n> Table<'n> {
         let mut spans: HashMap<u32, u32> = HashMap::new();
         // The columns whose last cell closes the rows it stands beside.
         let mut sides: HashSet<u32> = HashSet::new();
+        let mut with_text = (1..)
+            .zip(&rows)
+            .filter(|(_, cells)| cells.iter().any(|cell| !cell.text(xml).is_empty()))
+            .map(|(number, _)| number);
+        // The first row with text may name the columns of the ones below it.
+        let first = with_text.next();
+        let header = first.filter(|_| with_text.next().is_some());
         for (number, cells) in (1..).zip(&mut rows) {
             if let [cell] = cells.as_slice() {
                 if is_wide && closed_from.is_none() && closes(&cell.text(xml), true) {
@@ -725,7 +738,8 @@ impl<'n> Table<'n> {
                 }
             }
             if closed_from.is_none()
-                && title_of(xml, cells).is_some_and(|title| closes(&title, true))
+                && title_of(xml, cells, header == Some(number))
+                    .is_some_and(|title| closes(&title, true))
             {
                 closed_from = Some(number);
             }
@@ -773,9 +787,16 @@ fn is_card(xml: &str, rows: &[Vec<Cell<'_>>]) -> bool {
 /// The fewest letters of a title; "B" or "2.1" only numbers it.
 const TITLE_LETTERS_MIN: usize = 3;
 
-/// The text of a row that has nothing but a title in it, and its number. An empty cell before it
-/// makes it the name of a column.
-fn title_of(xml: &str, cells: &[Cell<'_>]) -> Option<String> {
+/// Whether the words before a colon number a part of the document: "Section 2" or "Part B".
+fn names_part(name: &str) -> bool {
+    name.split_whitespace().last().is_some_and(|word| {
+        word.chars().count() == 1 || word.chars().any(|character| character.is_numeric())
+    })
+}
+
+/// The text of a row that has nothing but a title in it, and its number. In a row that may be a
+/// header, an empty cell before it makes it the name of a column.
+fn title_of(xml: &str, cells: &[Cell<'_>], is_header: bool) -> Option<String> {
     let mut title = None;
     for cell in cells {
         let text = cell.text(xml);
@@ -784,7 +805,7 @@ fn title_of(xml: &str, cells: &[Cell<'_>]) -> Option<String> {
             if title.replace(text).is_some() {
                 return None;
             }
-        } else if title.is_none() && text.is_empty() {
+        } else if is_header && title.is_none() && text.is_empty() {
             return None;
         }
     }
