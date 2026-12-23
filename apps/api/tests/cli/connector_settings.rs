@@ -1159,6 +1159,14 @@ async fn workspaces_connect_render_with_their_own_keys(pool: &sqlx::PgPool) {
     assert_eq!(connected.1["error"], "connector_scope_changed");
     assert!(of("north").await == json!([null, null]) && of("south").await == other);
     assert_eq!(north.connect().await, missing);
+    // The removal is kept, so no pass read with the removed keys counts any more.
+    let removed: Vec<String> = sqlx::query_scalar(
+        "SELECT DISTINCT workspace_id FROM connector_settings_removals WHERE provider = 'render'",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    assert_eq!(removed, ["north"]);
 
     // A connection left without a saved key, as after a change from a server of one workspace, is
     // used by nobody until its administrator saves one that opens the same account.

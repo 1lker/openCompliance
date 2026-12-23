@@ -33,7 +33,7 @@ use utoipa::{
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    checks::{CheckStatus, ResultCoverage, TASK_OPEN},
+    checks::{CheckStatus, ResultCoverage, TASK_OPEN, source_disconnected_at},
     control_register::{PAGE_SIZE, TEXT_MAX, TITLE_MAX},
     custom_tests::conditions::Conditions,
     errors::{conflict, database_input, database_unavailable, invalid_code, not_found},
@@ -120,13 +120,6 @@ pub fn reported_at(latest: &str, cadence_hours: &str, at: &str) -> String {
     )
 }
 
-/// SQL: whether a member had disconnected `provider` of workspace `workspace` by `at` (all
-/// expressions). A pass of a test on connected data does not outlive its source: nothing can
-/// confirm it any more. False without a provider, as for a rule a script reports.
-pub fn source_disconnected_at(workspace: &str, provider: &str, at: &str) -> String {
-    format!("COALESCE(connector_disconnected_at({workspace}, {provider}) <= {at}, FALSE)")
-}
-
 /// SQL: whether the check `check` of workspace `workspace` (column expressions) is a custom rule's
 /// result and that rule is not reported at `at` ([`reported_at`]) or the source the result was
 /// judged on is disconnected ([`source_disconnected_at`]), judged from the results
@@ -165,6 +158,7 @@ pub fn check_not_reported(
         "pushed.workspace_id",
         "(SELECT record.provider FROM connector_check_records record
           WHERE (record.workspace_id, record.check_id) = (pushed.workspace_id, pushed.check_id))",
+        "latest_result.at",
         at,
     );
     format!(

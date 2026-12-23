@@ -161,7 +161,7 @@ function sectionRows({ section, rows }: { section: CatalogSection; rows: TestCat
 
 function resultSection(entry: TestCatalogEntry, reviewer: boolean): CatalogSection {
   if (testEntryNotNeeded(entry, reviewer)) return NOT_NEEDED;
-  return testEntryResult(entry, reviewer) ?? "disabled";
+  return testEntryResult(entry) ?? "disabled";
 }
 
 function sectionLabel(section: CatalogSection): string {
@@ -524,7 +524,7 @@ function CatalogList({
       ...(!reviewer && rows.some((entry) => entry.state === "disabled") ? [{ key: "source", label: t("tests.source") }] : []),
       ...(shown("owner") && rows.some((entry) => entry.owner) ? [{ key: "owner", label: t("common.owner") }] : []),
       ...(shown("supports") ? [{ key: "supports", label: t("tests.requirements") }] : []),
-      ...(rows.some((entry) => undecidedReason(entry, reviewer) !== undefined) ? [{ key: "cadence", label: t("tests.reason") }] : []),
+      ...(rows.some((entry) => undecidedReason(entry) !== undefined) ? [{ key: "cadence", label: t("tests.reason") }] : []),
       ...(shown("run") ? [{ key: "run", label: t("tests.lastCompleteRun") }] : []),
       ...(inResultGroup ? [] : [{ key: "status", label: t("tests.result") }]),
     ];
@@ -540,7 +540,7 @@ function CatalogList({
     const columnsFor = (inResultGroup: boolean, rows: readonly TestCatalogEntry[]): TableColumn<TestCatalogEntry>[] => {
       const hasDisabledRows = !reviewer && rows.some((entry) => entry.state === "disabled");
       const hasOwners = shown("owner") && rows.some((entry) => entry.owner);
-      const hasReasons = rows.some((entry) => undecidedReason(entry, reviewer) !== undefined);
+      const hasReasons = rows.some((entry) => undecidedReason(entry) !== undefined);
       return [{
       key: "title",
       header: t("tests.test"),
@@ -548,7 +548,7 @@ function CatalogList({
       renderCell: (entry) => {
         const isCurrent = peekRuleId === entry.ruleId;
         const disabled = entry.state === "disabled" && !reviewer;
-        const reason = undecidedReason(entry, reviewer);
+        const reason = undecidedReason(entry);
         const source = disabled ? disabledReason(entry) : undefined;
         const supports = shown("supports") ? supportsFact(entry, activeFrameworks, filters.allFrameworks, filters.framework) : undefined;
         const owner = shown("owner") ? ownerText(entry) : undefined;
@@ -693,7 +693,9 @@ function CatalogList({
       return (
         <RowSections>
           {sections.map(({ section, rows }) => {
-            const inResultGroup = section !== NOT_NEEDED && !(reviewer && section === "disabled");
+            // A reviewer's test without a result of its own says so on its row.
+            const inResultGroup = section !== NOT_NEEDED
+              && !(reviewer && section === "disabled" && rows.some((entry) => entry.scopes.length === 0));
             const listed = sectionRows({ section, rows });
             return (
             <RowSection

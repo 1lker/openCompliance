@@ -612,17 +612,62 @@ async fn read_scoped(
 /// Evidence count the latest live result across those scopes. Retention
 /// maintains these pointers independently of the webhook watermark. A test the
 /// workspace does not follow (`test_rule_needed`: its active frameworks do not
-/// need it) has no current result.
-fn latest_runs() -> &'static str {
-    "latest_run AS MATERIALIZED (
+/// need it) has no current result, and neither has a pass that no longer counts ([`pass_lapsed`]).
+/// The rule is the same for every reader, so an auditor never reads a higher figure than the
+/// operator.
+fn latest_runs() -> String {
+    let lapsed = pass_lapsed(
+        "$1",
+        "head.provider",
+        "run.checked_at",
+        "statement_timestamp()",
+    );
+    format!(
+        "latest_run AS MATERIALIZED (
          SELECT head.check_id FROM (
              SELECT DISTINCT ON (provider, rule_id, target_id) provider, rule_id, check_id
              FROM live_connector_heads
              WHERE workspace_id = $1
              ORDER BY provider, rule_id, target_id, checked_at DESC, check_id DESC
          ) head
+         JOIN checks run ON (run.workspace_id, run.id) = ($1, head.check_id)
          WHERE test_rule_needed($1, head.provider, head.rule_id)
+           AND NOT (run.status = 'passed' AND {lapsed})
      )"
+    )
+}
+
+/// Days a connector's pass keeps counting. Every enabled connector schedule runs at least every
+/// 168 hours, so an older pass means the connector stopped running or the target is never read
+/// again.
+pub const PASS_COUNTS_DAYS: i32 = 8;
+
+/// SQL: whether a connector's pass read at `checked_at` no longer counts at `at` (all
+/// expressions): it is older than [`PASS_COUNTS_DAYS`] or its source is gone
+/// ([`source_disconnected_at`]).
+pub fn pass_lapsed(workspace: &str, provider: &str, checked_at: &str, at: &str) -> String {
+    let disconnected = source_disconnected_at(workspace, provider, checked_at, at);
+    format!("({checked_at} < {at} - make_interval(days => {PASS_COUNTS_DAYS}) OR {disconnected})")
+}
+
+/// SQL: whether, by `at`, a member had disconnected `provider` of workspace `workspace`, or had
+/// removed its saved settings since the result read at `checked_at` (all expressions). A pass
+/// does not outlive the connection it was read from: nothing can confirm it any more. False
+/// without a provider, as for a rule a script reports.
+pub fn source_disconnected_at(
+    workspace: &str,
+    provider: &str,
+    checked_at: &str,
+    at: &str,
+) -> String {
+    format!(
+        "(COALESCE(connector_disconnected_at({workspace}, {provider}) <= {at}, FALSE)
+          OR EXISTS (
+              SELECT 1 FROM connector_settings_removals removal
+              WHERE removal.workspace_id = {workspace} AND removal.provider = {provider}
+                AND removal.removed_at >= {checked_at} AND removal.removed_at <= {at}
+          ))"
+    )
 }
 
 /// SQL condition: the check is the current result of what it checked. A connector check is one
@@ -630,7 +675,7 @@ fn latest_runs() -> &'static str {
 /// is current, the way the Tests screen reads a test's result; a later run replaces it whether
 /// or not the caller may read that run. A check with no connector record (self-reported
 /// evidence, including every custom report) and an imported Prowler finding
-/// are always current. Expects `checks`, its left-joined `record` and the
+/// are always current; a pass that no longer counts is not. Expects `checks`, its left-joined `record` and the
 /// [`latest_runs`] expression in the query's `WITH`.
 fn current_check() -> &'static str {
     "(record.check_id IS NULL OR record.target_id LIKE 'prowler:%'

@@ -12449,7 +12449,7 @@
           {
             "name": "current",
             "in": "query",
-            "description": "true keeps only current checks, which the overview totals count: the latest run of each rule on each target and every self-reported check. Absent or false keeps earlier runs too.",
+            "description": "true keeps only current checks, which the overview totals count: the latest run of each rule on each target, without a pass that is over 8 days old or whose source is disconnected, and every self-reported check. Absent or false keeps earlier runs too.",
             "required": false,
             "schema": {
               "type": "boolean"
@@ -59236,7 +59236,7 @@
         "operationId": "getWorkspaceOverview",
         "responses": {
           "200": {
-            "description": "Totals for the authorized current checks (the latest run of each rule on each target and every self-reported check), up to five recent check summaries, and the nearest open audit engagement milestone",
+            "description": "Totals for the authorized current checks (the latest run of each rule on each target, without a pass that is over 8 days old or whose source is disconnected, and every self-reported check), up to five recent check summaries, and the nearest open audit engagement milestone",
             "content": {
               "application/json": {
                 "schema": {
@@ -90353,7 +90353,7 @@
         "operationId": "getWorkspaceStatus",
         "responses": {
           "200": {
-            "description": "How many of the token's workspace's current checks (the latest run of each rule on each target and every self-reported check) have each result, and when the latest was checked. Recorded in Activity under the token's name",
+            "description": "How many of the token's workspace's current checks (the latest run of each rule on each target, without a pass that is over 8 days old or whose source is disconnected, and every self-reported check) have each result, and when the latest was checked. Recorded in Activity under the token's name",
             "content": {
               "application/json": {
                 "schema": {
@@ -125840,7 +125840,7 @@
               "null"
             ],
             "format": "date-time",
-            "description": "Since when the source of a test on connected data is disconnected, so that its results are\nfrom before then; null while it is connected; operators only."
+            "description": "Since when the source of a test on connected data is disconnected, so that its results are\nfrom before then; null while it is connected."
           }
         }
       },
@@ -170584,7 +170584,7 @@
       },
       "PageDesign": {
         "type": "string",
-        "description": "How the public page is laid out. Every design shows the same sections; only where the links to\nthem stand and how the sections are framed differ.",
+        "description": "How the public page is laid out. Every design shows the same sections in the same\norder; only the layout and the look differ.",
         "enum": [
           "classic",
           "sidebar",
@@ -205822,7 +205822,7 @@
               "null"
             ],
             "format": "date-time",
-            "description": "Since when the rule's source is disconnected, so that its runs are from before then; absent\nwhile it is connected or when it never was, and for a reviewer."
+            "description": "Since when the rule's source is disconnected, so that its runs are from before then; absent\nwhile it is connected or when it never was."
           },
           "starterControls": {
             "type": "array",

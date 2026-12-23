@@ -36,10 +36,9 @@ use utoipa::ToSchema;
 use crate::{
     ApiError, AppError, AppState,
     access::{self, Member},
-    checks::CheckStatus,
+    checks::{CheckStatus, PASS_COUNTS_DAYS, pass_lapsed},
     config::DueSoonWindow,
     connector_contract::Provider,
-    control_register::evidence_schedule::OWN_TEST_RESULT_DAYS,
     errors::{database_unavailable, invalid},
     framework_packs::{
         Origin,
@@ -455,17 +454,17 @@ fn count(
     counts
 }
 
+/// The latest run on every target, by the test's provider and rule.
+type LatestRuns<'a> = BTreeMap<(&'a str, &'a str), BTreeMap<&'a str, &'a RunRow>>;
+
 /// What each connector test said at the end of a step, by the rule a control's own tests follow
 /// (`evidence_schedule::control_test_results`): the worst across the latest run on every target,
-/// leaving out a pass older than [`OWN_TEST_RESULT_DAYS`], a pass whose source was disconnected
-/// by then and a run that was not applicable.
+/// leaving out the passes that no longer counted then (`lapsed`) and a run that was not applicable.
 fn recorded_tests(
-    latest: &BTreeMap<(&str, &str), BTreeMap<&str, &RunRow>>,
-    end: DateTime<Utc>,
+    latest: &LatestRuns<'_>,
     followed: &HashSet<(String, String)>,
-    disconnected: &HashMap<String, DateTime<Utc>>,
+    lapsed: &HashSet<String>,
 ) -> Vec<RecordedTest> {
-    let oldest_pass = end - chrono::Duration::days(i64::from(OWN_TEST_RESULT_DAYS));
     latest
         .iter()
         .filter(|((provider, rule), _)| {
@@ -478,8 +477,7 @@ fn recorded_tests(
                 .filter(|run| match run.result {
                     CheckStatus::NotApplicable => false,
                     CheckStatus::Passed => {
-                        let is_cut_off = disconnected.get(*provider).is_some_and(|at| *at <= end);
-                        run.checked_at >= oldest_pass && !is_cut_off
+                        run.check_id.as_ref().is_none_or(|id| !lapsed.contains(id))
                     }
                     CheckStatus::Failed | CheckStatus::InsufficientEvidence => true,
                 })
@@ -553,30 +551,43 @@ async fn followed_tests(
     Ok(followed.into_iter().collect())
 }
 
-/// When a member disconnected each of the tests' sources that is disconnected now. A source
-/// connected again leaves no trace of when it was not.
-async fn disconnected_sources(
+/// Adds to `lapsed` the check of every pass in `latest` that no longer counts at `end`, by the rule
+/// today's results follow (`checks::pass_lapsed`). A pass that has lapsed never counts again, so
+/// each step asks about the others only.
+async fn add_lapsed_passes(
     connection: &mut PgConnection,
     workspace: &str,
-    rows: &[RunRow],
-) -> Result<HashMap<String, DateTime<Utc>>, sqlx::Error> {
-    let providers: Vec<String> = rows
-        .iter()
-        .filter_map(|row| row.provider.clone())
-        .collect::<HashSet<_>>()
-        .into_iter()
-        .collect();
-    let sources: Vec<(String, DateTime<Utc>)> = sqlx::query_as(
-        "SELECT source.provider, source.at FROM (
-             SELECT listed.provider, connector_disconnected_at($1, listed.provider) AS at
-             FROM unnest($2::text[]) AS listed(provider)
-         ) source WHERE source.at IS NOT NULL",
-    )
+    latest: &LatestRuns<'_>,
+    end: DateTime<Utc>,
+    lapsed: &mut HashSet<String>,
+) -> Result<(), sqlx::Error> {
+    let (mut providers, mut ids, mut checked) = (Vec::new(), Vec::new(), Vec::new());
+    for ((provider, _), targets) in latest {
+        for run in targets.values() {
+            if let (CheckStatus::Passed, Some(id)) = (run.result, &run.check_id)
+                && !lapsed.contains(id)
+            {
+                providers.push(*provider);
+                ids.push(id.as_str());
+                checked.push(run.checked_at);
+            }
+        }
+    }
+    let gone: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT pass.check_id
+         FROM unnest($2::text[], $3::text[], $4::timestamptz[]) AS pass(provider, check_id, checked_at)
+         WHERE {}",
+        pass_lapsed("$1", "pass.provider", "pass.checked_at", "$5::timestamptz")
+    )))
     .bind(workspace)
     .bind(&providers)
+    .bind(&ids)
+    .bind(&checked)
+    .bind(end)
     .fetch_all(connection)
     .await?;
-    Ok(sources.into_iter().collect())
+    lapsed.extend(gone);
+    Ok(())
 }
 
 async fn active_packs(
@@ -634,7 +645,7 @@ impl DeletedResult {
 }
 
 /// The connector results deleted since that could count in the period: until a later run on the
-/// target replaced them or they were deleted, and a pass no longer than [`OWN_TEST_RESULT_DAYS`].
+/// target replaced them or they were deleted, and a pass no longer than [`PASS_COUNTS_DAYS`].
 async fn deleted_results(
     connection: &mut PgConnection,
     workspace: &str,
@@ -656,7 +667,7 @@ async fn deleted_results(
     .bind(workspace)
     .bind(from)
     .bind(end)
-    .bind(OWN_TEST_RESULT_DAYS)
+    .bind(PASS_COUNTS_DAYS)
     .fetch_all(connection)
     .await
 }
@@ -754,9 +765,6 @@ async fn compute(
     let followed = followed_tests(&mut *tx, workspace, &rows)
         .await
         .map_err(database_unavailable)?;
-    let disconnected = disconnected_sources(&mut *tx, workspace, &rows)
-        .await
-        .map_err(database_unavailable)?;
     let retired: HashMap<String, DateTime<Utc>> = sqlx::query_as::<_, (String, DateTime<Utc>)>(
         "SELECT id, retired_at FROM custom_rules WHERE workspace_id = $1 AND retired_at IS NOT NULL",
     )
@@ -794,7 +802,8 @@ async fn compute(
 
     // Walk the steps once, carrying the latest run on every target forward.
     let mut requirements: HashMap<i64, Vec<Option<RequirementCount>>> = HashMap::new();
-    let mut latest: BTreeMap<(&str, &str), BTreeMap<&str, &RunRow>> = BTreeMap::new();
+    let mut latest = LatestRuns::new();
+    let mut lapsed: HashSet<String> = HashSet::new();
     let connector_runs: Vec<&RunRow> = rows
         .iter()
         .filter(|row| matches!(row.kind.as_str(), CONNECTOR_RUN | CUSTOM_RUN))
@@ -840,7 +849,12 @@ async fn compute(
             HashMap::new()
         } else {
             let recorded = match on {
-                Some(_) => recorded_tests(&latest, *end, &followed, &disconnected),
+                Some(_) => {
+                    add_lapsed_passes(&mut *tx, workspace, &latest, *end, &mut lapsed)
+                        .await
+                        .map_err(database_unavailable)?;
+                    recorded_tests(&latest, &followed, &lapsed)
+                }
                 None => Vec::new(),
             };
             figures_on(&mut *tx, member, &judged, window, on, &recorded).await?
