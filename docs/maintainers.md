@@ -38,7 +38,7 @@ Set these under **Settings** once the repository is public:
 
 ## Make a release
 
-1. Pick the version from the commits since the last release (`v0.y.z` while the API may still change). Rename `## Unreleased` in [CHANGELOG.md](../CHANGELOG.md) to the version and date, check that its upgrade notes list every new migration (`git diff --name-only <last tag> -- apps/api/migrations`) and any setting an operator must change. In the same pull request, pin the README quick start to the new version (`--branch vX.Y.Z` and `OPEN_COMPLIANCE_VERSION=X.Y.Z`) and update the connector count in `website/lib/facts.mjs`; the website check fails when the README pins another release. Merge that first.
+1. Pick the version from the commits since the last release (`v0.y.z` while the API may still change). A release with new features raises the middle number, one with only fixes the last; what a user sees decides, not how much was merged. Rename `## Unreleased` in [CHANGELOG.md](../CHANGELOG.md) to the version and date, check that its upgrade notes list every new migration (`git diff --name-only <last tag> -- apps/api/migrations`) and any setting an operator must change. In the same pull request, pin the README quick start and [docs/install.md](install.md) to the new version (`--branch vX.Y.Z`) and update the connector count in `website/lib/facts.mjs`; the website check fails when the README pins another release. Merge that first.
 2. Right after that merge, create an annotated tag on a commit of `main` and push it: the website already installs the new version, so the tag and its image must follow at once. Only repository admins can create `v*` tags. Sign it (`git tag -s`) if you have a signing key on your GitHub account.
 
    ```sh
@@ -52,11 +52,21 @@ Set these under **Settings** once the repository is public:
 
 ### Weekly cadence
 
-A patch release (`v0.y.z`) goes out about once a week, so each one stays small. Every Monday at 06:00 UTC the [Release draft workflow](../.github/workflows/release-draft.yml) reads what merged to `main` since the last release tag and posts the draft notes, with the new migrations, as a comment on the issue `Release vX.Y.Z`. It opens that issue when there is none, rewrites its own comment each week until the release is tagged, and posts nothing in a week without changes. It never tags and never publishes: a maintainer reads the draft, then follows the four steps above.
+A release goes out about once a week, so each one stays small. Every Monday at 06:00 UTC the [Release draft workflow](../.github/workflows/release-draft.yml) reads what merged to `main` since the last release tag and posts the draft notes, with the new migrations, as a comment on the issue `Release vX.Y.Z`. It opens that issue when there is none, rewrites its own comment each week until the release is tagged, and posts nothing in a week without changes. It never tags and never publishes: a maintainer reads the draft, then follows the four steps above. The draft suggests the next patch number; raise the middle number by hand when it lists new features.
 
 - Read the same draft at any time with `scripts/release-draft.sh` (after `git fetch origin main --tags`), or start the workflow by hand from the Actions tab.
 - A security fix does not wait for Monday. Merge it, add its line to the changelog and tag the next patch version the same day.
 - A pull request that is not merged when the release is cut waits for the next week's release.
+
+## Release stages
+
+The stage is decided by what is true, not by a date.
+
+| Stage | When | What it means |
+| --- | --- | --- |
+| Alpha (now) | Screens and features still change quickly | Usable, but expect changes between releases. Keep backups |
+| Beta | The design has settled, teams use it with real data, upgrades pass without losing data, and the Google Workspace, Okta and AWS connectors have been tried against real accounts | Changes that break an install are rare and called out |
+| 1.0 | A month of beta without a serious fault, an outside security review, and a real audit completed with it | Stable |
 
 ## Verify a release
 
