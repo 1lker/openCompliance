@@ -6390,5 +6390,31 @@
     "findProjectHint": "Questo account raggiunge più progetti di quelli elencati sotto.",
     "find": "Cerca progetti",
     "noneFound": "Nessun progetto corrisponde. Controlla il nome o la chiave."
+  },
+  "serverText": {
+    "slackAdminsTwoFactor_one": "Autenticazione a due fattori per {{total}} responsabile o amministratore attivo in Slack {{team}}.",
+    "slackAdminsTwoFactor_other": "Autenticazione a due fattori per {{total}} responsabili e amministratori attivi in Slack {{team}}.",
+    "slackMembersTwoFactor_one": "Autenticazione a due fattori per {{total}} membro attivo in Slack {{team}}.",
+    "slackMembersTwoFactor_other": "Autenticazione a due fattori per {{total}} membri attivi in Slack {{team}}.",
+    "slackAdminsNoLimit_one": "{{total}} responsabile o amministratore attivo in Slack {{team}} (nessun limite impostato).",
+    "slackAdminsNoLimit_other": "{{total}} responsabili e amministratori attivi in Slack {{team}} (nessun limite impostato).",
+    "slackAdminsLimit_one": "{{total}} responsabile o amministratore attivo in Slack {{team}} (limite: {{limit}}).",
+    "slackAdminsLimit_other": "{{total}} responsabili e amministratori attivi in Slack {{team}} (limite: {{limit}}).",
+    "slackMembersUnread": "Impossibile leggere l’elenco dei membri di Slack {{team}}, quindi nessuno è stato conteggiato.",
+    "slackLeavers_one": "Account Slack di {{total}} persona che ha lasciato l’organizzazione, dall’elenco persone di {{source}}, in Slack {{team}}.",
+    "slackLeavers_other": "Account Slack di {{total}} persone che hanno lasciato l’organizzazione, dall’elenco persone di {{source}}, in Slack {{team}}.",
+    "slackLeaversScope": "Impossibile valutare gli account di chi ha lasciato l’organizzazione in Slack {{team}}: serve {{scope}} per abbinare i membri tramite email.",
+    "slackLeaversNoRoster": "Impossibile valutare gli account di chi ha lasciato l’organizzazione in Slack {{team}}: nessun elenco persone è stato letto per intero.",
+    "slackLeaversNotJudged": "Impossibile valutare gli account di chi ha lasciato l’organizzazione in Slack {{team}}.",
+    "refusedInDemo": "{{name}} non è disponibile in uno spazio di lavoro dimostrativo",
+    "refusedWithoutSignIn": "Configurare l’accesso OIDC condiviso prima di attivare {{name}}",
+    "refusedBothSet": "{{first}} e {{second}} sono entrambi impostati; impostarne solo uno",
+    "refusedWorkspace": "{{setting}} deve indicare lo spazio di lavoro privato a cui appartiene la connessione",
+    "refusedFileUnfit": "{{setting}} deve indicare un file leggibile, non vuoto e non troppo grande",
+    "refusedFile": "{{setting}} deve indicare un file sul server",
+    "refusedUnread": "Impossibile leggere {{setting}}",
+    "refusedCredential": "{{setting}} non contiene credenziali valide",
+    "refusedMissing": "{{setting}} manca o non è valido",
+    "refusedValue": "{{setting}} non è valido ({{detail}})"
   }
 }

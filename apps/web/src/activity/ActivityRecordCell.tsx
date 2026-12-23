@@ -1,5 +1,6 @@
 import { formatCount } from "../ui/format";
 import { translate } from "../i18n/activity-tokens";
+import { testTitle } from "../i18n/testTitles";
 import { Trans, useTranslation } from "react-i18next";
 import { Text } from "@astryxdesign/core/Text";
 import { createContext, Fragment, useContext, type ReactNode } from "react";
@@ -325,7 +326,7 @@ function ActivityText({ label, value, supporting = false }: { label: string; val
 function settingParts(event: ActivityEvent): string[] | null {
   if (event.testSettingBefore === null || event.testSettingAfter === null) return null;
   return [
-    event.testTitle,
+    event.testTitle === null ? null : testTitle(event.testTitle),
     event.testSettingLabel,
     translate("settingChange", { before: settingStateText(event.testSettingBefore), after: settingStateText(event.testSettingAfter) }),
   ].filter((part): part is string => part !== null);
@@ -341,7 +342,7 @@ function SettingChange({ event, omitLinkHref }: { event: ActivityEvent; omitLink
     <InlineFacts
       tone="body"
       items={parts.map((part, index) => (
-        index === 0 && showTestLink && part === event.testTitle
+        index === 0 && showTestLink && event.testTitle !== null
           ? <TextLink key={index} href={testLink.href}><bdi>{part}</bdi></TextLink>
           : <bdi key={index}>{part}</bdi>
       ))}
@@ -705,7 +706,7 @@ export function ActivityRecordDetails({
       for (const [index, part] of setting.entries()) {
         primaryFacts.push({
           key: `setting-${index}`,
-          content: index === 0 && showTestLink && part === event.testTitle
+          content: index === 0 && showTestLink && event.testTitle !== null
             ? <TextLink href={testLink.href}><bdi>{part}</bdi></TextLink>
             : <bdi>{part}</bdi>,
         });

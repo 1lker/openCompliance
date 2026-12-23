@@ -110,6 +110,7 @@ import {
   type IncidentSettings,
   type IncidentTimelineEntry,
 } from "./types";
+import { timelineText } from "./timelineText";
 import { PageUnavailable } from "../routes/ViewUnavailable";
 import { RecordNotFound } from "../ui/states";
 
@@ -123,7 +124,7 @@ function TimelineEntryRow({ entry }: { entry: IncidentTimelineEntry }) {
   const { t } = useTranslation("incidents-actions-registers");
   return (
     <TimelineEntry
-      title={entry.summary}
+      title={timelineText(entry.summary)}
       meta={[
         <Person key="author" person={entry.author} inline />,
         <DateText key="at" value={entry.occurredAt} withTime />,
@@ -134,7 +135,7 @@ function TimelineEntryRow({ entry }: { entry: IncidentTimelineEntry }) {
       {entry.redacted ? (
         <Text color="secondary">{t("redactedForAuditReview")}</Text>
       ) : entry.body ? (
-        <WrittenText as="p">{entry.body}</WrittenText>
+        <WrittenText as="p">{timelineText(entry.body)}</WrittenText>
       ) : null}
     </TimelineEntry>
   );

@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { useCallback, useEffect, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
+import { testTitle } from "../i18n/testTitles";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { EmptyState, InlineFacts, PageFailure, RecordPages, Region } from "../ui/layout";
@@ -135,7 +136,7 @@ export default function ControlEvidence({
             <ProofRow
               key={link.id}
               {...checkReading(link.result)}
-              title={link.checkTitle}
+              title={testTitle(link.checkTitle)}
               detail={(
                 <InlineFacts
                   items={[

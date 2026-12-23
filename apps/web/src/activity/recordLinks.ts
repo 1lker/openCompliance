@@ -1,4 +1,5 @@
 import { translate } from "../i18n/activity-tokens";
+import { testTitle } from "../i18n/testTitles";
 import { recordCommentsHref } from "../comments/links";
 import type { RecordKind } from "./transport";
 import { policyRecordHref } from "../policies/policyRoute";
@@ -298,7 +299,7 @@ export function primaryRecordFilterTarget(
     return {
       recordType: "check",
       recordId: event.checkId,
-      label: event.checkTitle ?? translate("recordId", { record: translate("check"), id: event.checkId }),
+      label: event.checkTitle ? testTitle(event.checkTitle) : translate("recordId", { record: translate("check"), id: event.checkId }),
     };
   }
   if (event.externalFindingId !== null) {
@@ -389,7 +390,7 @@ export function primaryRecordFilterTarget(
     return {
       recordType: "test",
       recordId: event.testRuleId,
-      label: event.testTitle ?? event.testRuleId,
+      label: event.testTitle ? testTitle(event.testTitle) : event.testRuleId,
     };
   }
   if (event.apiTokenName !== null) {

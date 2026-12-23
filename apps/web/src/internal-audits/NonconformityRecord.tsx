@@ -1,4 +1,5 @@
 import { withRegisterLocale } from "../i18n/RegisterLocale";
+import { testTitle } from "../i18n/testTitles";
 import { formatCount, translate } from "../i18n/incidents-actions-registers";
 import { Trans, useTranslation } from "react-i18next";
 import { TabCount } from "../ui/layout/TabCount";
@@ -508,7 +509,7 @@ export default function NonconformityRecord({
                   {detail.checkSource && (
                     <MetadataListItem label={t("failedCheck")}>
                       <Link href={evidenceHref(detail.checkSource.checkId)}>
-                        {detail.checkSource.title ?? detail.checkSource.checkId}
+                        {detail.checkSource.title ? testTitle(detail.checkSource.title) : detail.checkSource.checkId}
                       </Link>
                     </MetadataListItem>
                   )}

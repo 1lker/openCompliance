@@ -1163,7 +1163,11 @@ pub async fn export(
 
 fn render_csv(questions: &[SecurityQuestion]) -> Result<Vec<u8>, AppError> {
     let fail = |_| AppError::internal(ErrorCode::AccessUnavailable);
-    let mut writer = csv::Writer::from_writer(Vec::new());
+    let mut writer = csv::Writer::from_writer(
+        open_compliance_core::attachment::CSV_BOM
+            .as_bytes()
+            .to_vec(),
+    );
     writer
         .write_record(["Section", "Question", "Answer"])
         .map_err(fail)?;
@@ -1225,7 +1229,7 @@ mod tests {
         let text = String::from_utf8(bytes).unwrap();
         assert_eq!(
             text,
-            "Section,Question,Answer\n\
+            "\u{feff}Section,Question,Answer\n\
              Access,'=Do you enforce MFA?,\"Yes, for every account.\"\n\
              Access,'=Do you enforce MFA?,\n\
              Access,'=Do you enforce MFA?,\n"

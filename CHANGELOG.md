@@ -7,6 +7,15 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- Test titles are shown in your language on every screen, not only on some connector pages: Tests, Evidence, Exceptions,
+  Controls, Activity and the connector pages. So are the entries the server adds to an incident's timeline, also the
+  ones already recorded, what each Slack test covered, and why a connector's settings were refused. Records you write
+  and exports keep their wording.
+- CSV files open in Excel on Windows with names such as Şule or Çağrı intact. This covers audit populations, vendor and
+  security questionnaires, the activity log, access review and policy acknowledgement evidence, processing activities,
+  HIPAA risk assessments, new hires, offboarding and the import templates. Exports already stored stay as they were.
+- In a vendor questionnaire, **None currently held** clears the other certifications, and picking a certification clears
+  it. An older answer that held both reads as unanswered.
 - When a member account of an AWS Organization lists no IAM Identity Center instance in any Region, the three Identity
   Center tests can now read "Not applicable" for it instead of insufficient evidence. That needs another connected
   account of the same organization that read the organization's instance in full in the same run. It follows AWS's

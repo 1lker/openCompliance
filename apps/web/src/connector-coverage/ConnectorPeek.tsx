@@ -1,5 +1,6 @@
 import { Trans, useTranslation } from "react-i18next";
 import { connectorCount, connectorText } from "../connectors/connectorText";
+import { testTitle } from "../i18n/testTitles";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -125,7 +126,7 @@ function Test({ connector, test, hasFrameworks, reasonShownAbove, controlsShownA
     && test.unreadScopes.length > 0;
   return (
     <ItemLines
-      lead={<Link href={testHref(test.ruleId)}>{titleWithoutProvider(test.title, providerDisplay[connector.provider].label)}</Link>}
+      lead={<Link href={testHref(test.ruleId)}>{titleWithoutProvider(testTitle(test.title), providerDisplay[connector.provider].label)}</Link>}
       supporting={showUnreadScopes ? (
         <TightStack>
           {!reasonShownAbove && (

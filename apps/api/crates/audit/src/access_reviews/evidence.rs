@@ -184,7 +184,11 @@ fn render(review: &AccessReview, accounts: &[AccessReviewAccount]) -> Result<Vec
     let unavailable = || AppError::internal(ErrorCode::ExportUnavailable);
     let mut writer = csv::WriterBuilder::new()
         .terminator(csv::Terminator::CRLF)
-        .from_writer(Vec::new());
+        .from_writer(
+            open_compliance_core::attachment::CSV_BOM
+                .as_bytes()
+                .to_vec(),
+        );
     writer
         .write_record([
             "system",

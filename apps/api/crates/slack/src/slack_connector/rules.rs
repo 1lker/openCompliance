@@ -231,6 +231,8 @@ impl Reading<'_> {
 
     /// What a result says about the members it counted; a run that read no member list counted
     /// nobody, which is not a workspace without members.
+    /// The web app says these sentences in the reader's language by matching them
+    /// (`apps/web/src/connectors/serverText.ts`): change both together.
     fn counted(&self, counted: String) -> String {
         if self.listing.error.is_some() && self.listing.members.is_empty() {
             format!(

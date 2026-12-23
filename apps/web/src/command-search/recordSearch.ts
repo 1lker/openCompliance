@@ -1,4 +1,5 @@
 import { i18n } from "../i18n";
+import { testTitle } from "../i18n/testTitles";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { loadCheckPage, type WorkspaceAccess } from "../api";
@@ -105,7 +106,7 @@ const kinds: readonly Kind[] = [
       if (!page.access || !sameMemberScope(access, page.access)) return [];
       return page.checks.slice(0, PER_KIND).map((check) => ({
         id: `record:evidence:${check.id}`,
-        label: check.title,
+        label: testTitle(check.title),
         get group() { return t("nav.evidence"); },
         icon: viewIcons.evidence,
         hint: check.repository,

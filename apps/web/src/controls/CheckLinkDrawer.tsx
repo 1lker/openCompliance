@@ -5,6 +5,7 @@ import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { checkSubjectText, SelfReportedSubject } from "../evidence/CheckSourceFacts";
+import { testTitle } from "../i18n/testTitles";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { Actions, ContentStack, Facts, InlineFacts, InlineRow, MachineText, Rows } from "../ui/layout";
@@ -100,7 +101,7 @@ export function CheckLinkDrawer({
                 return (
                   <ListItem
                     key={check.id}
-                    label={check.title}
+                    label={testTitle(check.title)}
                     onClick={alreadyLinked ? undefined : () => onSelectCheck(check.id)}
                     isDisabled={isWorking || alreadyLinked}
                     description={(

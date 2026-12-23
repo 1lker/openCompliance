@@ -10,7 +10,8 @@ use open_compliance_audit::evidence_retention::SYSTEM_RETENTION_ACTOR;
 use open_compliance_connectors::admin_roster::timed_decision_label;
 use open_compliance_controls::people_register::details::{PersonDetail, PersonDetails};
 use open_compliance_core::{
-    AppError, ErrorCode, canonical_json::sha256_prefixed, errors::unprocessable,
+    AppError, ErrorCode, attachment::CSV_BOM, canonical_json::sha256_prefixed,
+    errors::unprocessable,
 };
 use serde::Serialize;
 
@@ -235,7 +236,9 @@ impl<'a> ActivityExportEncoder<'a> {
         let writer = match format {
             ActivityExportFormat::Csv => {
                 let mut writer = CappedWriter::new(limit);
-                if write_csv_row(&mut writer, CSV_HEADER).is_err() {
+                if writer.write_all(CSV_BOM.as_bytes()).is_err()
+                    || write_csv_row(&mut writer, CSV_HEADER).is_err()
+                {
                     return Err(writer_error(&writer));
                 }
                 writer
