@@ -41,7 +41,7 @@ fn open(count: &str, filter: &str) -> String {
                      WHEN work.count>0 THEN work.count::text || ' accounts left'
                      WHEN {lacks_signer} THEN 'Needs another manager to sign off'
                      ELSE 'Ready to sign off' END AS detail,
-                review.due_on AS due_on,NULL::date AS waiting_since,
+                review.due_on AS due_on,NULL::timestamptz AS waiting_since,
                 CASE WHEN work.count>0 THEN {owner} END AS owner_member_id,
                 CASE WHEN work.count>0 THEN {active} END AS owner_active,
                 FALSE AS can_move_due_date

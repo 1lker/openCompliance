@@ -13,12 +13,25 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::{PgConnection, types::Json};
 use utoipa::ToSchema;
 
 use crate::connector_contract::Provider;
+
+/// How far a device's reported time may lie after the time a run read it before it is too far
+/// ahead to say when the device last reported.
+pub const MAX_CLOCK_SKEW: Duration = Duration::minutes(2);
+
+/// Why a device whose last contact lies in the future stays undecided.
+pub const FUTURE_CONTACT_REASON: &str = "Undecided: the last contact reported for this device is dated in the future, so it does not say when the device last reported.";
+
+/// Whether a device's last contact is dated after `observed_at` by more than [`MAX_CLOCK_SKEW`].
+/// Such a date is unknown, never recent.
+pub fn is_future_contact(last_contact: DateTime<Utc>, observed_at: DateTime<Utc>) -> bool {
+    last_contact.signed_duration_since(observed_at) > MAX_CLOCK_SKEW
+}
 
 /// The operating system platform of a managed device, mapped into one common vocabulary.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, ToSchema)]

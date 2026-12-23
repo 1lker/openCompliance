@@ -111,7 +111,6 @@
     "finish": "Finish setup"
   },
   "saving": {
-    "title": "Setting up {{name}}",
     "failed": "Setup stopped before it finished",
     "failedDetail": "What was saved stays saved. Try again to finish the rest.",
     "readOnly": "This example workspace is read-only, so nothing was saved.",

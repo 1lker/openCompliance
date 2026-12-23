@@ -26,7 +26,7 @@ impl Archive {
         })
     }
 
-    pub(super) fn restrict(&mut self, limit: u64) {
+    pub(crate) fn restrict(&mut self, limit: u64) {
         self.limit = self.limit.min(limit);
     }
 
@@ -43,8 +43,8 @@ impl Archive {
             .collect()
     }
 
-    /// The entry's text, or `None` when it is missing, too large or not UTF-8.
-    pub(crate) fn text(&mut self, name: &str) -> Option<String> {
+    /// The entry's bytes, or `None` when it is missing or too large.
+    pub(crate) fn bytes(&mut self, name: &str) -> Option<Vec<u8>> {
         let entry = self.inner.by_name(name).ok()?;
         let allowed = ENTRY_BYTES_MAX.min(self.limit.saturating_sub(self.read));
         if entry.size() > allowed {
@@ -57,7 +57,21 @@ impl Archive {
             return None;
         }
         self.read += bytes.len() as u64;
-        let text = String::from_utf8(bytes).ok()?;
+        Some(bytes)
+    }
+
+    /// The text of an entry that has the whole limit to itself, so that reading it leaves the
+    /// others as much as they had.
+    pub(crate) fn text_apart(&mut self, name: &str) -> Option<String> {
+        let read = std::mem::take(&mut self.read);
+        let text = self.text(name);
+        self.read = read;
+        text
+    }
+
+    /// The entry's text, or `None` when it is missing, too large or not UTF-8.
+    pub(crate) fn text(&mut self, name: &str) -> Option<String> {
+        let text = String::from_utf8(self.bytes(name)?).ok()?;
         Some(
             text.strip_prefix('\u{feff}')
                 .map(str::to_owned)

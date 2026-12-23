@@ -30,7 +30,7 @@ import { validateEvidenceMetadata, type ManualEvidence } from "./manualEvidenceT
 import { isControlDate } from "./transport";
 import { reachesSection } from "../workspace-session/capabilities";
 import { Notice } from "../ui/states";
-import { uploadFailureMessages } from "../evidence-documents/DocumentUploadDrawer";
+import { uploadFailureMessages } from "../evidence-documents/uploadText";
 
 type Method = "file" | "reference" | "existing";
 

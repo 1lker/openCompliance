@@ -8,7 +8,6 @@ import { isClosedRole } from "../members/transport";
 import { isPersonOf, peopleOf, personOf, type OptionalPeople } from "../people/personRecord";
 import {
   decodeRosterCounts,
-  isPolicyRecipientState,
   normalizePolicyDraft,
   parseContentDispositionFilename,
   type DownloadedExport,
@@ -17,6 +16,7 @@ import {
   type PolicyRosterCounts,
   type PolicyRosterSourceKind,
 } from "../policies/transport";
+import { isPolicyRecipientState } from "../policies/recipientState";
 import { isProgramRecordId, listProgramRecords } from "../program-scope/transport";
 import { ALLOW_MISSING_CHARACTERS } from "../pdf-characters/missingCharacters";
 import { sameMemberScope } from "../shared/access";
@@ -35,7 +35,6 @@ import {
 import { TITLE_MAX } from "../shared/limits";
 
 type Schemas = components["schemas"];
-type Assign = paths["/api/program/policies/{id}/revisions/{revision}/acknowledgements"]["post"]["requestBody"]["content"]["application/json"];
 type Acknowledge = paths["/api/policy-acknowledgements/{id}/acknowledge"]["post"]["requestBody"]["content"]["application/json"];
 type AcknowledgeAll = paths["/api/policy-acknowledgements/acknowledge-all"]["post"]["requestBody"]["content"]["application/json"];
 export type AcknowledgementSkipReason = Schemas["AcknowledgementSkipReason"];
@@ -276,32 +275,6 @@ export function listPolicyAssignments(
     before,
     signal,
   );
-}
-
-export async function assignAcknowledgement(
-  access: WorkspaceAccess,
-  revision: PolicyRevision,
-  recipientMemberId: string,
-  requestId: string,
-  signal: AbortSignal,
-) {
-  const body: Assign = { workspaceId: access.workspaceId, memberId: access.memberId, requestId, recipientMemberId };
-  const { payload, status } = await requestControlResponse(assignPath(revision), access, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-    signal,
-  });
-  const assignment = decodeAssignment(payload.assignment);
-  if (
-    (status !== 200 && status !== 201) ||
-    !assignmentMatchesRevision(assignment, revision) ||
-    assignment.recipientMemberId !== recipientMemberId ||
-    (status === 201 && (!assignment.active || assignment.acknowledgedAt !== null))
-  ) {
-    throw new ControlScopeError();
-  }
-  return assignment;
 }
 
 async function assignedPolicyRequest(

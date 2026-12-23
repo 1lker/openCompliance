@@ -33,7 +33,7 @@ pub fn restart() {
 }
 
 /// [`PgPool::acquire`] within what is left of the request's budget.
-pub(crate) async fn acquire(pool: &PgPool) -> Result<PoolConnection<Postgres>, sqlx::Error> {
+pub async fn acquire(pool: &PgPool) -> Result<PoolConnection<Postgres>, sqlx::Error> {
     within_budget(Box::pin(pool.acquire())).await
 }
 

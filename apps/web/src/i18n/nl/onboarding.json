@@ -111,7 +111,6 @@
     "finish": "Instellen afronden"
   },
   "saving": {
-    "title": "{{name}} instellen",
     "failed": "Instellen voortijdig gestopt",
     "failedDetail": "Opgeslagen gegevens blijven bewaard. Probeer het opnieuw om de rest af te ronden.",
     "readOnly": "Deze voorbeeldwerkruimte is alleen-lezen. Er is niets opgeslagen.",

@@ -425,9 +425,12 @@ export default function MembersView({
 
   function changed(member: MemberRow, change: RoleChange, fromPeek = false, handed = "") {
     const name = memberInSentence(member);
+    // The server ends a custom role with the role or permissions it was given beside.
+    const removed = member.customRoleName ? t("members.customRoleRemoved", { role: member.customRoleName }) : "";
+    const effects = `${removed}${handed}`;
     toast.done(change.presets.length > 0
-      ? t("members.newPermissionsToast", { name, presets: presetLabels(change.presets), handed })
-      : t(`members.roleChanged.${change.role}`, { name, handed }));
+      ? t("members.newPermissionsToast", { name, presets: presetLabels(change.presets), handed: effects })
+      : t(`members.roleChanged.${change.role}`, { name, handed: effects }));
     closeTask(fromPeek ? { kind: "peek" } : { kind: "menu", memberId: member.memberId });
     if (member.memberId === access.memberId) onAccessChange();
   }

@@ -149,7 +149,7 @@ test("approving another author's revision skips self-approval confirmation and D
   const drawer = page.getByRole("dialog", { name: "Review revision" });
   const approve = drawer.getByRole("radio", { name: /^Approve/ });
   const requestChanges = drawer.getByRole("radio", { name: /^Request changes/ });
-  const effectiveFrom = drawer.getByLabel("Effective from", { exact: true });
+  const effectiveFrom = drawer.getByLabel("Effective from (UTC)", { exact: true });
   const nextReview = drawer.getByRole("combobox", { name: "Next review" });
   const submit = drawer.getByRole("button", { name: "Record review", exact: true });
   const status = drawer.getByRole("status").filter({ hasText: /\S/ });
