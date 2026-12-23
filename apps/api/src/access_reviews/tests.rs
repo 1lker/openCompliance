@@ -2238,11 +2238,7 @@ async fn failed_sources_never_create_partial_reviews_and_csv_cannot_bypass_self_
     };
     let vercel = json!({ "source": "connected", "providers": ["vercel"] });
     for (no_free_connection, expected, code) in [
-        (
-            false,
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "access_unavailable",
-        ),
+        (false, StatusCode::GATEWAY_TIMEOUT, "access_unavailable"),
         (true, StatusCode::SERVICE_UNAVAILABLE, "server_busy"),
     ] {
         // Only a connection the pool already holds is counted, and a failed start leaves it none.

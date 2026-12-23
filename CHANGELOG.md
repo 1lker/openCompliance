@@ -434,6 +434,13 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   was deleted. Policies that waited for the person keep the due date they had. Activity shows when somebody left a
   leaver's app membership open on purpose (migration 0621). Somebody added again under a new member ID with the same
   email address no longer signs an access review off as if they had not taken part.
+- When the answer to a change of several records is lost, the dialog says "Not confirmed. Try again." instead of
+  "Nothing was changed", because the change may have been saved. Trying again finishes it without saving it twice, and
+  closing the dialog reads the list again. This covers new owners, vulnerability statuses, evidence requests and the
+  changes in My work. When the server loses its database connection while it saves such a change, it answers `504`
+  instead of `500`, so the app no longer takes that for a change that was refused.
+- One connected system whose stored data cannot be read no longer hides the other systems when an access review starts:
+  it is listed as "Not working".
 
 ## 0.2.0 (2026-12-23)
 

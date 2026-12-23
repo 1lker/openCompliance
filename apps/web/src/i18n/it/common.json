@@ -6,6 +6,9 @@
     "formerMember": "Ex membro",
     "inProgress": "In corso"
   },
+  "change": {
+    "notConfirmed": "Operazione non confermata. Riprovare."
+  },
   "person": {
     "noOwner": "Nessun responsabile",
     "left": "Ha lasciato l’area di lavoro",
