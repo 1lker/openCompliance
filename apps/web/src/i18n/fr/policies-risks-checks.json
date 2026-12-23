@@ -553,7 +553,7 @@
     "theSavedRevisionCouldNotBeConfirmed": "Impossible de confirmer la révision enregistrée",
     "requestConflict": "Cette demande entre en conflit avec une opération enregistrée. Vérifiez les détails avant de réessayer.",
     "couldNotSaveTheDraftTryAgain": "Impossible d’enregistrer le brouillon. Réessayez.",
-    "changedWhileEditing": "Cette politique a changé depuis que vous l’avez ouverte. Copiez votre texte, fermez ce formulaire et rouvrez le texte de la politique.",
+    "draftMovedOn": "Ce brouillon a été transmis après que vous l’avez ouvert et ne peut plus être modifié. Rien n’a encore été enregistré. Enregistrez à nouveau pour conserver votre texte dans une nouvelle révision en brouillon.",
     "theCurrentPolicyRevisionCouldNotBeConfirmed": "La révision actuelle de la politique n’a pas pu être confirmée.",
     "authorApproval": "Vous avez rédigé cette révision. Demandez à un autre opérateur de l’approuver ou enregistrez une approbation par un opérateur unique.",
     "thisPolicyHasReachedItsRevisionLimit": "Cette politique a atteint sa limite de révision.",

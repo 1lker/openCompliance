@@ -553,7 +553,7 @@
     "theSavedRevisionCouldNotBeConfirmed": "Impossibile confermare la revisione salvata",
     "requestConflict": "La richiesta è in conflitto con un’operazione salvata. Esaminare i dettagli prima di riprovare.",
     "couldNotSaveTheDraftTryAgain": "Impossibile salvare la bozza. Riprovare.",
-    "changedWhileEditing": "Questa policy è cambiata da quando è stata aperta. Copiare il testo, chiudere questo modulo e riaprire il testo della policy.",
+    "draftMovedOn": "Questa bozza è stata inoltrata dopo l’apertura e non può più essere modificata. Non è stato ancora salvato nulla. Salvare di nuovo per conservare il testo come nuova revisione in bozza.",
     "theCurrentPolicyRevisionCouldNotBeConfirmed": "Impossibile confermare la revisione attuale della politica",
     "authorApproval": "Questa revisione è stata scritta dall’utente corrente. Chiedere l’approvazione a un altro operatore o registrare un’approvazione con un solo operatore.",
     "thisPolicyHasReachedItsRevisionLimit": "La politica ha raggiunto il limite di revisioni.",

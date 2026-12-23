@@ -553,7 +553,7 @@
     "theSavedRevisionCouldNotBeConfirmed": "The saved revision could not be confirmed",
     "requestConflict": "This request conflicts with a saved operation. Review the details before retrying.",
     "couldNotSaveTheDraftTryAgain": "Could not save the draft. Try again.",
-    "changedWhileEditing": "This policy changed after you opened it. Copy your text, close this form and open the policy text again.",
+    "draftMovedOn": "This draft was sent on after you opened it, so it can no longer be changed. Nothing was saved yet. Save again to keep your text as a new draft revision.",
     "theCurrentPolicyRevisionCouldNotBeConfirmed": "The current policy revision could not be confirmed",
     "authorApproval": "You wrote this revision. Ask another operator to approve it, or record a single-operator approval.",
     "thisPolicyHasReachedItsRevisionLimit": "This policy has reached its revision limit.",

@@ -553,7 +553,7 @@
     "theSavedRevisionCouldNotBeConfirmed": "Kan opgeslagen versie niet bevestigen",
     "requestConflict": "Dit verzoek is in strijd met een opgeslagen bewerking. Controleer de gegevens voordat je het opnieuw probeert.",
     "couldNotSaveTheDraftTryAgain": "Kan concept niet opslaan. Probeer het opnieuw.",
-    "changedWhileEditing": "Dit beleid is gewijzigd nadat je het had geopend. Kopieer je tekst, sluit dit formulier en open de beleidstekst opnieuw.",
+    "draftMovedOn": "Dit concept is doorgestuurd nadat je het had geopend en kan niet meer worden gewijzigd. Er is nog niets opgeslagen. Sla opnieuw op om je tekst als nieuwe conceptrevisie te bewaren.",
     "theCurrentPolicyRevisionCouldNotBeConfirmed": "Kan huidige beleidsversie niet bevestigen",
     "authorApproval": "Je hebt deze versie geschreven. Vraag een andere operator om goedkeuring of leg goedkeuring door één operator vast.",
     "thisPolicyHasReachedItsRevisionLimit": "Dit beleidsdocument heeft de versielimiet bereikt.",

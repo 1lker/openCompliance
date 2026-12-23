@@ -23,7 +23,7 @@ export function rereadFailure(onRefused: (failure: ApiError) => void) {
  */
 export function useNewerRecord<T extends object>({ record, valuesOf, draft, fields, apply, isBusy, hasError, resend }: {
   /** The record the form edits; without one the form creates a record and nothing is merged. */
-  record: { revision: number } | undefined;
+  record: { revision: number | string } | undefined;
   /** The form's values as `record` has them. */
   valuesOf: () => T;
   draft: T;

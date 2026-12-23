@@ -553,7 +553,7 @@
     "theSavedRevisionCouldNotBeConfirmed": "Gespeicherte Version konnte nicht bestätigt werden",
     "requestConflict": "Diese Anfrage steht im Konflikt mit einem gespeicherten Vorgang. Prüfen Sie die Details, bevor Sie es erneut versuchen.",
     "couldNotSaveTheDraftTryAgain": "Entwurf konnte nicht gespeichert werden. Versuchen Sie es erneut.",
-    "changedWhileEditing": "Diese Richtlinie wurde geändert, nachdem Sie sie geöffnet haben. Kopieren Sie Ihren Text, schließen Sie dieses Formular und öffnen Sie den Richtlinientext erneut.",
+    "draftMovedOn": "Dieser Entwurf wurde weitergegeben, nachdem Sie ihn geöffnet haben, und kann nicht mehr geändert werden. Es wurde noch nichts gespeichert. Speichern Sie erneut, um Ihren Text als neue Entwurfsfassung zu behalten.",
     "theCurrentPolicyRevisionCouldNotBeConfirmed": "Aktuelle Richtlinienversion konnte nicht bestätigt werden",
     "authorApproval": "Sie haben diese Version verfasst. Bitten Sie einen anderen Operator um Genehmigung oder dokumentieren Sie eine Genehmigung durch einen einzelnen Operator.",
     "thisPolicyHasReachedItsRevisionLimit": "Diese Richtlinie hat die maximale Versionszahl erreicht.",

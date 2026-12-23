@@ -553,7 +553,7 @@
     "theSavedRevisionCouldNotBeConfirmed": "A revisão salva não pôde ser confirmada",
     "requestConflict": "Esta solicitação entra em conflito com uma operação salva. Confira os detalhes antes de tentar novamente.",
     "couldNotSaveTheDraftTryAgain": "Não foi possível salvar o rascunho. Tente novamente.",
-    "changedWhileEditing": "Esta política mudou depois que você a abriu. Copie seu texto, feche este formulário e abra o texto da política novamente.",
+    "draftMovedOn": "Este rascunho foi enviado depois que você o abriu e não pode mais ser alterado. Nada foi salvo ainda. Salve novamente para manter seu texto como uma nova revisão em rascunho.",
     "theCurrentPolicyRevisionCouldNotBeConfirmed": "A atual revisão da política não pôde ser confirmada",
     "authorApproval": "Você escreveu esta revisão. Peça a outro operador que a aprove ou registre uma aprovação por um único operador.",
     "thisPolicyHasReachedItsRevisionLimit": "Esta política atingiu o limite de revisões.",

@@ -553,7 +553,7 @@
     "theSavedRevisionCouldNotBeConfirmed": "No se pudo confirmar la revisión guardada",
     "requestConflict": "Esta solicitud entra en conflicto con una operación guardada. Revise los detalles antes de volver a intentarlo.",
     "couldNotSaveTheDraftTryAgain": "No se pudo guardar el borrador. Inténtelo de nuevo.",
-    "changedWhileEditing": "Esta política ha cambiado desde que la abrió. Copie su texto, cierre este formulario y vuelva a abrir el texto de la política.",
+    "draftMovedOn": "Este borrador se envió después de que lo abriera y ya no se puede cambiar. Todavía no se ha guardado nada. Guarde de nuevo para conservar su texto como una nueva revisión en borrador.",
     "theCurrentPolicyRevisionCouldNotBeConfirmed": "No se pudo confirmar la revisión actual de la política",
     "authorApproval": "Usted redactó esta revisión. Pida a otro operador que la apruebe o registre una aprobación por un único operador.",
     "thisPolicyHasReachedItsRevisionLimit": "Esta política ha alcanzado el límite de revisiones.",

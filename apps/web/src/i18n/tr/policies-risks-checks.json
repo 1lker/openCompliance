@@ -553,7 +553,7 @@
     "theSavedRevisionCouldNotBeConfirmed": "Kaydedilen revizyon doğrulanamadı",
     "requestConflict": "Bu istek kayıtlı bir işlemle çakışıyor. Tekrar denemeden önce ayrıntıları inceleyin.",
     "couldNotSaveTheDraftTryAgain": "Taslak kaydedilemedi. Tekrar deneyin.",
-    "changedWhileEditing": "Bu politika siz açtıktan sonra değişti. Metninizi kopyalayın, bu formu kapatın ve politika metnini yeniden açın.",
+    "draftMovedOn": "Bu taslak siz açtıktan sonra ilerletildi, artık değiştirilemez. Henüz hiçbir şey kaydedilmedi. Metninizi yeni bir taslak revizyon olarak saklamak için yeniden kaydedin.",
     "theCurrentPolicyRevisionCouldNotBeConfirmed": "Güncel politika revizyonu doğrulanamadı",
     "authorApproval": "Bu revizyonu siz yazdınız. Başka bir operatörden onay isteyin veya tek operatör onayı kaydedin.",
     "thisPolicyHasReachedItsRevisionLimit": "Bu politika revizyon sınırına ulaştı.",
