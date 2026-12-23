@@ -21,7 +21,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { LateFact } from "../ui/layout/RowFacts";
 import { ActionLink } from "../ui/layout/ActionLink";
-import { meets } from "../workspace-session/capabilities";
+import { lacksViewCapability, MANAGE_ACCESS_REVIEWS_REQUIRES, meets } from "../workspace-session/capabilities";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
 import { ContentStack, Facts, InlineFacts, Page, PageFailure, RegisterTable, RowSummary, ViewTabs } from "../ui/layout";
@@ -31,6 +31,7 @@ import { Person, personFact } from "../ui/Person";
 import { RecordNotFound } from "../ui/states";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { ReviewStatus } from "./AccessReviewList";
+import { AddEvidenceDrawer } from "./AddEvidenceDrawer";
 import { DecideAccountDialog, RecordCompletionDialog } from "./AccountDialogs";
 import { accountLabel, memberRole } from "./accountText";
 import { FinishedReview, FinishedReviewFacts } from "./FinishedReview";
@@ -44,7 +45,7 @@ import { exportAccessReview, signOffAccessReview, type AccessReviewAccount, type
 import { saveBlob } from "../shared/download";
 
 type AccountTab = "to_decide" | "revoked" | "changed" | "kept";
-type Opened = { kind: "decide" | "completion"; account: AccessReviewAccount } | { kind: "sign_off"; read: AccessReviewDetail } | null;
+type Opened = { kind: "decide" | "completion"; account: AccessReviewAccount } | { kind: "sign_off"; read: AccessReviewDetail } | { kind: "evidence" } | null;
 
 function inTab(account: AccessReviewAccount, tab: AccountTab): boolean {
   if (tab === "to_decide") return account.state === "to_decide";
@@ -184,6 +185,9 @@ export default function AccessReviewRecord({
   const { review, accounts } = detail;
   const open = review.status === "in_review";
   const ready = review.decidedCount === review.accountCount && review.openRemovalCount === 0 && review.openChangeCount === 0;
+  // The drawer lists the controls, so it is only for a member who reads them.
+  const mayAddEvidence = meets(access, MANAGE_ACCESS_REVIEWS_REQUIRES) && !lacksViewCapability(access, "controls");
+  const canAddEvidence = !open && mayAddEvidence;
   // The confirmation names, and signs, the decisions as they stood when it was opened.
   const unlinked = (opened?.kind === "sign_off" ? opened.read.accounts : accounts).filter((row) => row.provider && !row.isMember && row.decision === "keep");
   const exportNotice = t("exportNotice");
@@ -238,7 +242,8 @@ export default function AccessReviewRecord({
     void signOffAccessReview(access, reviewId, unlinked.map((row) => row.id), opened.read.latestDecisionAt, withRequestTimeout()).then(
       (next) => {
         rememberAccessReview(queryClient, access, next);
-        setOpened(null);
+        // The signed result is offered as evidence at once; closing the drawer leaves the action in the facts.
+        setOpened(mayAddEvidence ? { kind: "evidence" } : null);
         toast.done(t("signedToast"));
       },
       (error: unknown) => {
@@ -338,7 +343,7 @@ export default function AccessReviewRecord({
         <PageFailure kind="refresh" title={t("refreshFailed")} onRetry={() => void query.refetch()} />
       ) : undefined}
       plainFacts={!open}
-      facts={!open ? <FinishedReviewFacts detail={detail} /> : (
+      facts={!open ? <FinishedReviewFacts detail={detail} onAddEvidence={canAddEvidence ? () => setOpened({ kind: "evidence" }) : undefined} /> : (
         <Facts placement="page">
           <MetadataListItem label={t("reviewer")}><Person person={review.reviewer} inline /></MetadataListItem>
           {review.systemReviewers.map(({ provider, reviewer }) => (
@@ -401,6 +406,14 @@ export default function AccessReviewRecord({
               />
             )}
           </OverlayPresence>
+          <AddEvidenceDrawer
+            access={access}
+            detail={detail}
+            isOpen={opened?.kind === "evidence"}
+            onClose={() => setOpened(null)}
+            onSaved={saved}
+            onAuthFailure={onAccessChange}
+          />
           <ConfirmDialog
             cancelLabel={t("cancel")}
             isOpen={opened?.kind === "sign_off"}

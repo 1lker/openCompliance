@@ -213,6 +213,14 @@ export function utcTooltip(value: string, withTime = true): string | null {
   return `${dayText(date, UTC)}, ${clockText(date, UTC)}`;
 }
 
+/** How many whole UTC days a governing date lies behind `asOf`; 0 when it is not behind or either date can't be read. */
+export function daysLate(dueValue: string, asOfValue: string): number {
+  const due = parseInstant(dueValue);
+  const asOf = parseInstant(asOfValue);
+  if (!due || !asOf) return 0;
+  return Math.max(0, Math.floor(asOf.getTime() / MS_PER_DAY) - Math.floor(due.getTime() / MS_PER_DAY));
+}
+
 /**
  * How many whole UTC days a governing date lies behind `asOf`: "1 day late",
  * "5 days late". Null when the date is not behind. The caller passes the
@@ -220,10 +228,7 @@ export function utcTooltip(value: string, withTime = true): string | null {
  * call, this only words the distance. Always shown beside the date itself.
  */
 export function formatLateness(dueValue: string, asOfValue: string): string | null {
-  const due = parseInstant(dueValue);
-  const asOf = parseInstant(asOfValue);
-  if (!due || !asOf) return null;
-  const days = Math.floor(asOf.getTime() / MS_PER_DAY) - Math.floor(due.getTime() / MS_PER_DAY);
+  const days = daysLate(dueValue, asOfValue);
   if (days < 1) return null;
   return t("time.late", { count: days, value: formatCount(days) });
 }

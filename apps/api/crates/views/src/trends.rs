@@ -387,10 +387,11 @@ fn history(
     ends: &[DateTime<Utc>],
     counted: impl Fn(&RunRow) -> bool,
     retired: &HashMap<String, DateTime<Utc>>,
+    accounts: &[AwsAccount],
 ) -> TestHistory {
     // Per test: the latest result on each target in each step, with the time before the period
     // first.
-    let mut runs: BTreeMap<TestKey, Vec<Vec<(Target<'_>, CheckStatus)>>> = BTreeMap::new();
+    let mut runs: BTreeMap<TestKey, Vec<Vec<(Target<'_>, &RunRow)>>> = BTreeMap::new();
     for row in rows.iter().filter(|row| counted(row)) {
         let (Some(key), Ok(step)) = (key(row), usize::try_from(row.step)) else {
             continue;
@@ -399,25 +400,40 @@ fn history(
             .entry(key)
             .or_insert_with(|| vec![Vec::new(); ends.len() + 1]);
         if let Some(step) = steps.get_mut(step) {
-            step.push(((row.kind.as_str(), row.target_id.as_str()), row.result));
+            step.push(((row.kind.as_str(), row.target_id.as_str()), row));
         }
     }
     runs.into_iter()
         .map(|((provider, rule), steps)| {
             let retired_at = retired.get(&rule).filter(|_| provider.is_none());
             let mut steps = steps.into_iter();
-            let mut standing: HashMap<Target<'_>, CheckStatus> =
+            let accounts = if provider == Some(Provider::Aws) {
+                accounts
+            } else {
+                &[]
+            };
+            let mut standing: HashMap<Target<'_>, &RunRow> =
                 steps.next().unwrap_or_default().into_iter().collect();
             let results = steps
                 .zip(ends)
                 .map(|(ran, end)| {
                     let has_run = !ran.is_empty();
                     standing.extend(ran);
-                    let worst = standing
+                    let read: Vec<&RunRow> = standing
                         .values()
                         .copied()
+                        .filter(|run| !accounts.iter().any(|account| account.left(run, *end)))
+                        .collect();
+                    let mut worst = read
+                        .iter()
+                        .map(|run| run.result)
                         .max_by_key(|result| severity(*result))
                         .filter(|result| *result != CheckStatus::NotApplicable)?;
+                    if worst == CheckStatus::Passed
+                        && accounts.iter().any(|account| account.unread(&read, *end))
+                    {
+                        worst = CheckStatus::InsufficientEvidence;
+                    }
                     if has_run {
                         Some(StepResult::Ran(worst))
                     } else {
@@ -465,18 +481,47 @@ fn count(
 /// The GitHub change approval test, whose results are read per pull request.
 const PULL_REQUESTS: &str = crate::connector_contract::github::RULE.id;
 
+/// An AWS account connected beside the first one. A test that passes on the others does not speak
+/// for it (`checks::aws_account_unread`), and once a member stops reading it, its results no
+/// longer say anything about the workspace (`checks::left_by_aws_account`).
+#[derive(FromRow)]
+struct AwsAccount {
+    account_id: String,
+    added_at: DateTime<Utc>,
+    removed_at: Option<DateTime<Utc>>,
+}
+
+impl AwsAccount {
+    /// Whether `run` read this account and no longer counted at `end`.
+    fn left(&self, run: &RunRow, end: DateTime<Utc>) -> bool {
+        run.target_id == self.account_id
+            && (self.removed_at.is_some_and(|at| at < end)
+                || (self.added_at < end && run.checked_at < self.added_at))
+    }
+
+    /// Whether it was connected at `end` and none of a test's latest runs had read it by then.
+    fn unread(&self, runs: &[&RunRow], end: DateTime<Utc>) -> bool {
+        self.added_at < end
+            && self.removed_at.is_none_or(|at| at >= end)
+            && !runs.iter().any(|run| run.target_id == self.account_id)
+    }
+}
+
 /// The latest run on every target, by the test's provider and rule.
 type LatestRuns<'a> = BTreeMap<(&'a str, &'a str), BTreeMap<&'a str, &'a RunRow>>;
 
 /// What each connector test said at the end of a step, by the rule a control's own tests follow
 /// (`evidence_schedule::control_test_results`): the worst across the latest run on every target,
 /// leaving out the passes that no longer counted then (`lapsed`) and a run that was not applicable.
-/// A pull request's pass reads as insufficient evidence while a repository's window was `unread`.
+/// A pull request's pass reads as insufficient evidence while a repository's window was `unread`,
+/// and a pass on AWS while one of the `accounts` was not read.
 fn recorded_tests(
     latest: &LatestRuns<'_>,
     followed: &HashSet<(String, String)>,
     lapsed: &HashSet<String>,
     unread: bool,
+    accounts: &[AwsAccount],
+    end: DateTime<Utc>,
 ) -> Vec<RecordedTest> {
     latest
         .iter()
@@ -484,9 +529,21 @@ fn recorded_tests(
             followed.contains(&((*provider).to_owned(), (*rule).to_owned()))
         })
         .filter_map(|((provider, rule), targets)| {
-            let standing: Vec<&RunRow> = targets
+            let accounts = if *provider == Provider::Aws.as_str() {
+                accounts
+            } else {
+                &[]
+            };
+            let read: Vec<&RunRow> = targets
                 .values()
                 .copied()
+                .filter(|run| !accounts.iter().any(|account| account.left(run, end)))
+                .collect();
+            let is_doubted = (unread && *rule == PULL_REQUESTS)
+                || (!read.iter().any(|run| run.kind == CUSTOM_RUN)
+                    && accounts.iter().any(|account| account.unread(&read, end)));
+            let standing: Vec<&RunRow> = read
+                .into_iter()
                 .filter(|run| match run.result {
                     CheckStatus::NotApplicable => false,
                     CheckStatus::Passed => {
@@ -496,7 +553,7 @@ fn recorded_tests(
                 })
                 .collect();
             let judged = |run: &RunRow| {
-                if unread && *rule == PULL_REQUESTS && run.result == CheckStatus::Passed {
+                if is_doubted && run.result == CheckStatus::Passed {
                     CheckStatus::InsufficientEvidence
                 } else {
                     run.result
@@ -823,7 +880,14 @@ async fn compute(
             .is_some_and(|provider| followed.contains(&(provider.clone(), row.rule_id.clone()))),
         _ => true,
     };
-    let tests = history(&rows, &ends, counted, &retired);
+    let accounts: Vec<AwsAccount> = sqlx::query_as(
+        "SELECT account_id, added_at, removed_at FROM aws_accounts WHERE workspace_id = $1",
+    )
+    .bind(workspace)
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(database_unavailable)?;
+    let tests = history(&rows, &ends, counted, &retired, &accounts);
     let packs = active_packs(&mut *tx, workspace)
         .await
         .map_err(database_unavailable)?;
@@ -899,6 +963,8 @@ async fn compute(
                         &followed,
                         &lapsed,
                         unread.get(index).copied().unwrap_or_default(),
+                        &accounts,
+                        *end,
                     )
                 }
                 None => Vec::new(),

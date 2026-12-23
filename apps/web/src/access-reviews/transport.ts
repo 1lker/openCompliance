@@ -15,6 +15,8 @@ export type AccessReviewAccountState = components["schemas"]["AccessReviewAccoun
 export type PastedAccount = components["schemas"]["PastedAccount"];
 export type AccessReviewSchedule = components["schemas"]["AccessReviewSchedule"];
 export type EvidenceInterval = components["schemas"]["EvidenceInterval"];
+type AccessReviewEvidence = components["schemas"]["AccessReviewEvidence"];
+type AccessReviewControl = components["schemas"]["AccessReviewControl"];
 type StartBody = components["schemas"]["StartAccessReview"];
 type DecisionBody = components["schemas"]["RecordAccessDecision"];
 type RemovalBody = components["schemas"]["RecordAccessRemoval"];
@@ -30,6 +32,9 @@ export type AccessReviewDetail = {
   canDecide: boolean;
   canSignOff: boolean;
   lacksSigner: boolean;
+  /** Where program management added the signed-off review as evidence, and the control to offer first. */
+  evidence: AccessReviewEvidence | null;
+  suggestedControl: AccessReviewControl | null;
 };
 export type NewAccessReview = Omit<StartBody, "workspaceId" | "memberId" | "requestId">;
 
@@ -120,14 +125,23 @@ function isAccessReviewAccount(value: unknown): value is AccessReviewAccount {
     && (value.state === "removed") === isControlDate(value.removedOn);
 }
 
+function isControl(value: unknown): value is AccessReviewControl {
+  return isRecord(value) && isId(value.id) && isNonBlankString(value.title);
+}
+
+function isEvidence(value: unknown): value is AccessReviewEvidence {
+  return isRecord(value) && isId(value.documentId) && Array.isArray(value.controls) && value.controls.every(isControl);
+}
+
 function decodeDetail(payload: Record<string, unknown>): AccessReviewDetail {
-  const { review, accounts, latestDecisionAt, allAccounts, canDecide, canSignOff, lacksSigner } = payload;
+  const { review, accounts, latestDecisionAt, allAccounts, canDecide, canSignOff, lacksSigner, evidence, suggestedControl } = payload;
   if (!isAccessReview(review) || !Array.isArray(accounts) || !accounts.every(isAccessReviewAccount)
     || !(latestDecisionAt === null || isTimestamp(latestDecisionAt))
-    || typeof allAccounts !== "boolean" || typeof canDecide !== "boolean" || typeof canSignOff !== "boolean" || typeof lacksSigner !== "boolean") {
+    || typeof allAccounts !== "boolean" || typeof canDecide !== "boolean" || typeof canSignOff !== "boolean" || typeof lacksSigner !== "boolean"
+    || (evidence !== null && !isEvidence(evidence)) || (suggestedControl !== null && !isControl(suggestedControl))) {
     throw new Error("Invalid access review");
   }
-  return { review, accounts, latestDecisionAt, allAccounts, canDecide, canSignOff, lacksSigner };
+  return { review, accounts, latestDecisionAt, allAccounts, canDecide, canSignOff, lacksSigner, evidence, suggestedControl };
 }
 
 type System = components["schemas"]["AccountSource"];
@@ -186,6 +200,11 @@ export function recordAccessDecision(access: WorkspaceAccess, reviewId: string,
   return post(access, `${reviewsPath}/${encodeURIComponent(reviewId)}/decisions`, input, signal);
 }
 
+/** Keeps every account named, or none of them when one cannot be kept. */
+export function keepAccessAccounts(access: WorkspaceAccess, reviewId: string, accountIds: string[], signal: AbortSignal): Promise<AccessReviewDetail> {
+  return post(access, `${reviewsPath}/${encodeURIComponent(reviewId)}/decisions/keep`, { accountIds }, signal);
+}
+
 export function recordAccessRemoval(access: WorkspaceAccess, reviewId: string,
   input: Omit<RemovalBody, "workspaceId" | "memberId">, signal: AbortSignal): Promise<AccessReviewDetail> {
   return post(access, `${reviewsPath}/${encodeURIComponent(reviewId)}/removals`, input, signal);
@@ -205,6 +224,11 @@ export function signOffAccessReview(access: WorkspaceAccess, reviewId: string, c
   return post(access, `${reviewsPath}/${encodeURIComponent(reviewId)}/sign-off`, { confirmedKeepIds, expectedLatestDecisionAt }, signal);
 }
 
+/** Stores the signed-off review as a document, once, and pins it to the control. */
+export function addAccessReviewEvidence(access: WorkspaceAccess, reviewId: string, controlId: string, signal: AbortSignal): Promise<AccessReviewDetail> {
+  return post(access, `${reviewsPath}/${encodeURIComponent(reviewId)}/evidence`, { controlId }, signal);
+}
+
 const schedulesPath = `${reviewsPath}/schedules`;
 
 function isSchedule(value: unknown): value is AccessReviewSchedule {
@@ -213,7 +237,7 @@ function isSchedule(value: unknown): value is AccessReviewSchedule {
     && Array.isArray(value.providers) && value.providers.every(isNonBlankString)
     && isPerson(value.reviewer) && isSystemReviewers(value.systemReviewers)
     && isOneOf(INTERVALS, value.interval) && isControlDate(value.nextOn) && isNonNegativeSafeInteger(value.dueDays)
-    && Array.isArray(value.failedProviders) && value.failedProviders.every(isNonBlankString);
+    && typeof value.failed === "boolean" && Array.isArray(value.failedProviders) && value.failedProviders.every(isNonBlankString);
 }
 
 function decodeSchedules({ schedules }: Record<string, unknown>): AccessReviewSchedule[] {

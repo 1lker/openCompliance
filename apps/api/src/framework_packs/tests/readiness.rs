@@ -334,6 +334,7 @@ async fn only_this_frameworks_closed_periods_are_listed_latest_first_and_each_ot
     a_failure_attached_later_holds_the_days_before_it_was_attached().await;
     a_custom_test_checks_a_control_from_the_day_it_named_it().await;
     a_past_day_doubts_pull_requests_while_a_window_was_not_read().await;
+    a_past_day_doubts_aws_passes_while_an_account_was_not_read().await;
 }
 
 /// The first of the days the Trends checks below read, counted back from today.
@@ -631,4 +632,33 @@ async fn a_past_day_doubts_pull_requests_while_a_window_was_not_read() {
             .unwrap();
     }
     assert_eq!(f.met_by_day().await, [Some(1), Some(0), Some(0), Some(0)]);
+}
+
+/// A pass on one AWS account proves nothing while another is connected and was not read.
+async fn a_past_day_doubts_aws_passes_while_an_account_was_not_read() {
+    let f = fixture().await;
+    f.evidenced_control(RULE).await;
+    f.connector_run("run", RULE, "passed", RUN_DAYS_AGO).await;
+    for (sql, expected) in [
+        (
+            "INSERT INTO aws_accounts
+                 (workspace_id,account_id,name,role_arn,external_id,added_by_member_id,added_at)
+             VALUES ($1,'111122223333','Synthetic','arn:aws:iam::111122223333:role/synthetic',
+                     'synthetic','operator',statement_timestamp()-interval '2 days')",
+            [Some(1), Some(0), Some(0), Some(0)],
+        ),
+        (
+            "UPDATE aws_accounts SET external_id=NULL,removed_by_member_id='operator',
+                    removed_at=statement_timestamp()-interval '1 day'
+             WHERE workspace_id=$1",
+            [Some(1), Some(0), Some(1), Some(1)],
+        ),
+    ] {
+        sqlx::query(sql)
+            .bind(&f.workspace)
+            .execute(&f.pool)
+            .await
+            .unwrap();
+        assert_eq!(f.met_by_day().await, expected);
+    }
 }

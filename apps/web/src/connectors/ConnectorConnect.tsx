@@ -29,6 +29,7 @@ import {
   type ConnectorSettings,
 } from "./connectorSettings";
 import { retargetableProviders } from "./connectionMenu";
+import { NoEncryptionSecretBanner } from "./NoEncryptionSecretBanner";
 import { providerDisplay } from "./providerDisplay";
 import { connectorRedirectPath, serverSetupQueryOptions } from "./serverSetup";
 import type { ConnectorProvider } from "./transport";
@@ -331,7 +332,8 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
 
   const problems = (
     <>
-      {current.refusal && (
+      {/* A saved key the server cannot open reads as missing, so the refusal would blame the key instead of the cause. */}
+      {current.refusal && current.unreadable.length === 0 && (
         <Banner
           status="error"
           role="status"
@@ -365,6 +367,9 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
         onSubmit={submit}
         onClose={() => setIsOpen(false)}
       >
+        {!current.canSaveSecrets && current.fields.some((field) => field.secret && field.source !== "environment") && (
+          <NoEncryptionSecretBanner />
+        )}
         {redirectAddress && (
           // The provider sends people back only to an address registered with it, so the address is here, where the
           // client ID and secret it belongs to are entered.

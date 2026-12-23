@@ -93,6 +93,13 @@ macro_rules! attachment_column_sql {
     };
 }
 
+/// The columns that name the record an event is about, as `latest_available_dispositions_sql` lists them.
+const TARGET_COLUMNS: &str = "check_id, evidence_revision_digest, finding_id, report_id,
+    control_id, manual_evidence_id, policy_id, policy_revision, policy_roster_id,
+    iso27001_soa_version_id, risk_snapshot_id, document_id, document_version, pinned_control_id,
+    pinned_control_revision, risk_id, risk_revision, applicability_statement_id,
+    prowler_control_id, prowler_evidence_id, prowler_control_revision";
+
 pub(super) const EVENT_FIELDS: &str = concat!(
     event_columns!(),
     ", ",
@@ -110,6 +117,42 @@ pub(super) const HANDOFF_EVENT_FIELDS: &str = concat!(
     ", NULL::jsonb AS author, ",
     attachment_column_sql!()
 );
+
+/// What every record of the engagement stands at, however long the ledger is: the reviewer's newest
+/// disposition on each record and each follow-up nobody resolved, newest first.
+pub(super) async fn of_records(
+    connection: &mut PgConnection,
+    member: &Member,
+    engagement: &str,
+) -> Result<Vec<AuditFeedbackEvent>, AppError> {
+    let query = format!(
+        "SELECT {EVENT_FIELDS} FROM audit_engagement_feedback
+         WHERE workspace_id = $1 AND engagement_id = $2 AND id IN (
+             SELECT latest.id FROM (
+                 SELECT DISTINCT ON ({TARGET_COLUMNS}) id
+                 FROM audit_engagement_feedback
+                 WHERE workspace_id = $1 AND engagement_id = $2 AND kind = 'disposition'
+                 ORDER BY {TARGET_COLUMNS}, id DESC
+             ) latest
+             UNION ALL
+             SELECT asked.id FROM audit_engagement_feedback asked
+             WHERE asked.workspace_id = $1 AND asked.engagement_id = $2
+               AND asked.kind = 'follow_up' AND NOT EXISTS (
+                   SELECT 1 FROM audit_engagement_feedback r
+                   WHERE (r.workspace_id, r.engagement_id, r.follow_up_id)
+                       = (asked.workspace_id, asked.engagement_id, asked.id)
+                     AND r.kind = 'resolution'
+               )
+         )
+         ORDER BY audit_engagement_feedback.id DESC"
+    );
+    sqlx::query_as::<_, AuditFeedbackEvent>(sqlx::AssertSqlSafe(&query[..]))
+        .bind(&member.workspace_id)
+        .bind(engagement)
+        .fetch_all(connection)
+        .await
+        .map_err(errors::database_unavailable)
+}
 
 pub(super) async fn page(
     connection: &mut PgConnection,

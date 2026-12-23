@@ -417,9 +417,9 @@ pub(crate) fn control_test_rules(workspace: &str, control: &str, on: OnDay<'_>) 
 /// (`live_connector_heads`, imported Prowler findings left out, and a pass that no longer counts,
 /// `result_counts`, left out as no result; a pass while a connected AWS account was never read
 /// counts as insufficient evidence; a failing or insufficient run holds the control back until a
-/// later run on its target replaces it), with that run's `check_id`, `title` and `checked_at`, and the time of
-/// its newest run as `latest_at`, and the test's `rule_id`. A removed check, a run that was not applicable and a test the
-/// workspace does not count (`test_rule_needed`, read once per test) are left out. These are
+/// later run on its target replaces it), with that run's `check_id`, `title` and `checked_at`, the
+/// time of its newest run as `latest_at`, and the test's `rule_id` and `provider`. A removed check, a run
+/// that was not applicable and a test the workspace does not count (`test_rule_needed`, read once per test) are left out. These are
 /// today's results only: a past day reads the ones its caller recorded ([`recorded_test_results`]),
 /// or the checks attached to the control alone.
 /// A pull request that passed proves nothing about the ones that were not read, so while a
@@ -437,7 +437,7 @@ pub(crate) fn control_test_results(workspace: &str, control: &str) -> String {
         crate::checks::aws_account_unread(workspace, "counted.provider", "counted.rule_id");
     format!(
         "SELECT DISTINCT ON (counted.provider,counted.rule_id)
-                ch.id AS check_id,ch.title,judged.result,ch.checked_at,counted.rule_id,
+                ch.id AS check_id,ch.title,judged.result,ch.checked_at,counted.rule_id,counted.provider,
                 max(ch.checked_at) OVER (PARTITION BY counted.provider,counted.rule_id) AS latest_at
          FROM (
              SELECT listed.provider,listed.rule_id FROM (
@@ -514,7 +514,7 @@ pub(crate) fn recorded_test_results(
 ) -> String {
     format!(
         "SELECT recorded.check_id,''::text AS title,recorded.result,recorded.checked_at,
-                recorded.rule_id,recorded.latest_at
+                recorded.rule_id,recorded.provider,recorded.latest_at
          FROM {recorded} recorded WHERE recorded.rule_id IN ({rules})",
         rules = control_test_rules(workspace, control, on),
     )

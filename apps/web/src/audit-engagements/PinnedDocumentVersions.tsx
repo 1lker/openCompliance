@@ -33,6 +33,7 @@ import {
 import type { FeedbackDrawerKind } from "./ReviewerFeedbackForms";
 import { auditDocumentDownloadHref, withdrawAuditDocumentVersion } from "./transport";
 import type { DispositionSelection, SelectedDocumentVersion } from "./types";
+import { PinnedPages } from "./PinnedPages";
 
 const MAX_REASON_CHARS = TEXT_MAX;
 
@@ -189,58 +190,62 @@ export default function PinnedDocumentVersions({
   return (
     <Region title={auditT("documents")} headingId="engagement-documents-heading" level={headingLevel}>
       <ContentStack>
-        <Rows aria-label={auditT("selectedDocumentVersions")}>
-          {items.map((item) => {
-            const canDownload = !item.withdrawnAt && !item.redactionMissing && !(item.tombstonedAt && !item.redacted);
-            const disposition = dispositions?.get(documentVersionSelectionKey(item));
-            const target: DispositionSelection = {
-              kind: "document_version",
-              documentId: item.documentId,
-              version: item.version,
-            };
-            const label = pinnedDocumentVersionLabel(item);
-            const menuItems = [
-              ...(canDownload && onOpenFeedback ? [
-                { label: auditT("recordDisposition"), onClick: () => onOpenFeedback(target, label, "disposition") },
-                { label: auditT("openFollowUp"), onClick: () => onOpenFeedback(target, label, "follow_up") },
-              ] : []),
-              ...(canWithdraw && !item.withdrawnAt ? [
-                { label: auditT("withdrawAccess2"), variant: "destructive" as const, onClick: () => openWithdraw(item) },
-              ] : []),
-            ];
-            return (
-              <ListItem
-                key={`${item.documentId}:${item.version}`}
-                align="start"
-                label={item.documentTitle}
-                description={<SelectedVersionFacts item={item} disposition={disposition} />}
-                endContent={(canDownload || menuItems.length > 0) ? (
-                  <InlineRow>
-                    {canDownload && (
-                      <Link
-                        href={auditDocumentDownloadHref(engagementId, item)}
-                        download
-                        aria-label={auditT("downloadVersionVersion", { version: inlineCount(item.version) })}
-                      >{auditT("download")}</Link>
-                    )}
-                    {menuItems.length > 0 && (
-                      <MoreMenu
-                        ref={(el) => {
-                          const key = `${item.documentId}:${item.version}`;
-                          if (el) menuRefs.current.set(key, el);
-                          else menuRefs.current.delete(key);
-                        }}
-                        label={canWithdraw ? auditT("moreDocumentActions") : auditT("reviewActionsForDocumentTitle", { documentTitle: item.documentTitle })}
-                        alignment="end"
-                        items={menuItems}
-                      />
-                    )}
-                  </InlineRow>
-                ) : undefined}
-              />
-            );
-          })}
-        </Rows>
+        <PinnedPages items={items} label={auditT("selectedDocumentVersions")}>
+          {(shown) => (
+            <Rows aria-label={auditT("selectedDocumentVersions")}>
+              {shown.map((item) => {
+                const canDownload = !item.withdrawnAt && !item.redactionMissing && !(item.tombstonedAt && !item.redacted);
+                const disposition = dispositions?.get(documentVersionSelectionKey(item));
+                const target: DispositionSelection = {
+                  kind: "document_version",
+                  documentId: item.documentId,
+                  version: item.version,
+                };
+                const label = pinnedDocumentVersionLabel(item);
+                const menuItems = [
+                  ...(canDownload && onOpenFeedback ? [
+                    { label: auditT("recordDisposition"), onClick: () => onOpenFeedback(target, label, "disposition") },
+                    { label: auditT("openFollowUp"), onClick: () => onOpenFeedback(target, label, "follow_up") },
+                  ] : []),
+                  ...(canWithdraw && !item.withdrawnAt ? [
+                    { label: auditT("withdrawAccess2"), variant: "destructive" as const, onClick: () => openWithdraw(item) },
+                  ] : []),
+                ];
+                return (
+                  <ListItem
+                    key={`${item.documentId}:${item.version}`}
+                    align="start"
+                    label={item.documentTitle}
+                    description={<SelectedVersionFacts item={item} disposition={disposition} />}
+                    endContent={(canDownload || menuItems.length > 0) ? (
+                      <InlineRow>
+                        {canDownload && (
+                          <Link
+                            href={auditDocumentDownloadHref(engagementId, item)}
+                            download
+                            aria-label={auditT("downloadVersionVersion", { version: inlineCount(item.version) })}
+                          >{auditT("download")}</Link>
+                        )}
+                        {menuItems.length > 0 && (
+                          <MoreMenu
+                            ref={(el) => {
+                              const key = `${item.documentId}:${item.version}`;
+                              if (el) menuRefs.current.set(key, el);
+                              else menuRefs.current.delete(key);
+                            }}
+                            label={canWithdraw ? auditT("moreDocumentActions") : auditT("reviewActionsForDocumentTitle", { documentTitle: item.documentTitle })}
+                            alignment="end"
+                            items={menuItems}
+                          />
+                        )}
+                      </InlineRow>
+                    ) : undefined}
+                  />
+                );
+              })}
+            </Rows>
+          )}
+        </PinnedPages>
         <FormDialog
           isOpen={confirming !== undefined}
           onClose={closeWithdraw}

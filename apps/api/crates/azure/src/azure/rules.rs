@@ -401,7 +401,7 @@ pub const CATALOG: [CatalogRule; 32] = [
             "Evaluates every inbound Allow rule of every network security group, including the default rules, for a source in the Internet source prefixes (by default *, Internet and 0.0.0.0/0, case ignored) and a destination port range that covers a TCP port in the RDP ports (by default 3389). Both are operator parameters. Rule priority is not modelled: a matching Allow rule is reported even if a higher-priority Deny rule covers the same traffic.",
             "No network security group has an inbound Allow rule from an Internet source that covers an RDP port.",
             "At least one network security group has such a rule; each group, rule and priority is listed.",
-            "A subscription could not be read: the identity lacks Reader there, it belongs to another tenant, it is not Enabled, Azure limited requests, or a listing ended before its last page. The result does not pass.",
+            "A subscription could not be read: the identity lacks Reader there, it belongs to another tenant, it is not Enabled, Azure limited requests, a listing ended before its last page, or Azure returned a group without its rules. The result does not pass.",
         )],
     },
     CatalogRule {
@@ -413,7 +413,7 @@ pub const CATALOG: [CatalogRule; 32] = [
             "Evaluates every inbound Allow rule of every network security group, including the default rules, for a source in the Internet source prefixes (by default *, Internet and 0.0.0.0/0, case ignored) and a destination port range that covers a TCP port in the SSH ports (by default 22). Both are operator parameters. Rule priority is not modelled: a matching Allow rule is reported even if a higher-priority Deny rule covers the same traffic.",
             "No network security group has an inbound Allow rule from an Internet source that covers an SSH port.",
             "At least one network security group has such a rule; each group, rule and priority is listed.",
-            "A subscription could not be read: the identity lacks Reader there, it belongs to another tenant, it is not Enabled, Azure limited requests, or a listing ended before its last page. The result does not pass.",
+            "A subscription could not be read: the identity lacks Reader there, it belongs to another tenant, it is not Enabled, Azure limited requests, a listing ended before its last page, or Azure returned a group without its rules. The result does not pass.",
         )],
     },
     CatalogRule {
@@ -619,6 +619,22 @@ impl Evaluation {
         if self.outcome != Outcome::Failed {
             self.outcome = Outcome::InsufficientEvidence;
         }
+    }
+
+    /// Leaves a network security group that Azure returned without its rule list undecided: a
+    /// missing list is not an empty one.
+    pub(super) fn security_rules_unstated(&mut self, group: &Value) {
+        if properties(group)["securityRules"].is_array() {
+            return;
+        }
+        let name = resource_name(group);
+        self.undecided();
+        self.note_gap(true, CoverageReason::NotStated);
+        self.fact(
+            format!("nsg-rules-unstated-{name}"),
+            "Rules not reported",
+            format!("Azure returned {name} without its security rules."),
+        );
     }
 
     /// No resource of the kind exists: nothing to pass or fail, unless a gap hid some.
@@ -995,6 +1011,7 @@ fn nsg_exposure(
     }
     for group in &listing.items {
         let group_name = resource_name(group);
+        eval.security_rules_unstated(group);
         let rules = properties(group)["securityRules"]
             .as_array()
             .into_iter()

@@ -65,7 +65,7 @@ On a server installed with the [cloud installer](../deploy/cloud/README.md#setti
 
 1. Create the Google Cloud project, the OAuth audience with the nine read-only scopes and the **Web application** client, as [Google Workspace setup](connectors/google-workspace-setup.md#google-workspace-setup) steps 1 to 3 say.
 2. Save only the client secret value on the host outside the checkout, for example `/secure/open-compliance/google-client-secret`, readable by UID 10001.
-3. For scheduled collection, save the server encryption secret on the host outside the checkout, for example `openssl rand -base64 32 > /secure/open-compliance/encryption-secret`, readable by UID 10001 ([handoff signing](offline-verification.md#verify-an-audit-handoff-package-offline) says what it protects). Without it each collection needs an operator to approve access in Google.
+3. Scheduled collection needs the server encryption secret. A server has one, and a second would hide the first. If you ran `scripts/setup.sh`, or connected something before, keep the secret you have and go on. Otherwise save one on the host outside the checkout, for example `openssl rand -base64 32 > /secure/open-compliance/encryption-secret`, readable by UID 10001 ([handoff signing](offline-verification.md#verify-an-audit-handoff-package-offline) says what it protects). Without it each collection needs an operator to approve access in Google.
 4. Add to `.env`:
 
    ```sh
@@ -76,7 +76,7 @@ On a server installed with the [cloud installer](../deploy/cloud/README.md#setti
    OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE=/secure/open-compliance/encryption-secret
    ```
 
-   Leave out the last line without scheduled collection. Both `_FILE` settings are host paths here: `deploy/compose/google-workspace.yaml` mounts the client secret and `compose.encryption-secret.yaml` the encryption secret, read-only as Compose secrets, and point the app at their container paths.
+   Leave out the last line without scheduled collection, and when the server has its secret already. Both `_FILE` settings are host paths here: `deploy/compose/google-workspace.yaml` mounts the client secret and `compose.encryption-secret.yaml` the encryption secret, read-only as Compose secrets, and point the app at their container paths.
 5. Check the settings, then recreate the app with the overlays (leave out `compose.encryption-secret.yaml` without scheduled collection). The check reports `googleWorkspace: configured`. Add `deploy/compose/github.yaml` too when you use both connectors.
 
    ```sh

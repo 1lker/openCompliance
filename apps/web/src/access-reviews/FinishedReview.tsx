@@ -1,11 +1,14 @@
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { useTranslation } from "react-i18next";
+import { controlRecordHref } from "../controls/links";
 import { DateText } from "../ui/DateText";
 import { formatCount } from "../ui/format";
 import { ContentStack, Facts, InlineFacts, TightStack } from "../ui/layout";
 import { DecisionDone, DecisionFlags, DecisionGroup, DecisionLines, DecisionRow, DecisionValue } from "../ui/layout/DecisionRows";
+import { FactAction } from "../ui/layout/FactAction";
 import { OutcomeAttention, OutcomeBody, OutcomePanel, OutcomeSection, OutcomeSteps, type OutcomeStep } from "../ui/layout/OutcomePanel";
 import { inOrderOfEvents } from "../ui/layout/outcomeStepOrder";
+import { TextLink } from "../ui/layout/TextLink";
 import { Mark } from "../ui/marks/Mark";
 import { Person, personFact, personName } from "../ui/Person";
 import { SegmentedBar } from "../ui/SegmentedBar";
@@ -92,9 +95,14 @@ function AccountRow({ account, detail, gaps }: { account: AccessReviewAccount; d
 }
 
 /** Who, when and where, beside a finished review; the dates its account lists were read stand at its end. */
-export function FinishedReviewFacts({ detail }: { detail: AccessReviewDetail }) {
+export function FinishedReviewFacts({ detail, onAddEvidence }: {
+  detail: AccessReviewDetail;
+  /** Set for those who may add the review to a control as evidence; the controls show to nobody else. */
+  onAddEvidence?: () => void;
+}) {
   const { t } = useTranslation("access-reviews");
-  const { review, accounts } = detail;
+  const { review, accounts, evidence } = detail;
+  const controls = evidence?.controls ?? [];
   const systems = [...new Set(accounts.flatMap((account) => account.provider ?? []))];
   return (
     <Facts placement="page">
@@ -114,6 +122,16 @@ export function FinishedReviewFacts({ detail }: { detail: AccessReviewDetail }) 
         <MetadataListItem label={t("systems")}>
           <TightStack>
             {systems.map((id) => <Mark key={id} kind="connector" id={id} inline>{systemLabel(id)}</Mark>)}
+          </TightStack>
+        </MetadataListItem>
+      )}
+      {onAddEvidence && (
+        <MetadataListItem label={t("evidenceFor")}>
+          <TightStack>
+            {controls.map((control) => (
+              <TextLink key={control.id} href={controlRecordHref(control.id)}><bdi>{control.title}</bdi></TextLink>
+            ))}
+            <FactAction variant="ghost" label={controls.length > 0 ? t("evidenceAddAnother") : t("evidenceAddControl")} onClick={onAddEvidence} />
           </TightStack>
         </MetadataListItem>
       )}

@@ -1243,6 +1243,7 @@ async fn indirect_engagement_writers_reject_tombstoned_records_and_lock_for_shar
             "workspaceId": workspace,
             "memberId": "reviewer2",
             "requestId": "g2-ind-eff-tomb",
+            "expectedRevision": 1,
             "reviewedOn": "2026-01-15",
             "outcome": "effective",
             "notes": "Attempt to attach tombstoned doc",

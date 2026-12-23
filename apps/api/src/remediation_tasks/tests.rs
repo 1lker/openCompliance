@@ -1348,7 +1348,7 @@ async fn migration_0217_deduplicates_open_pr_tasks_realigns_first_failure_and_su
         .call(
             &format!("/api/remediations/{t1_keep}/verify"),
             &operator,
-            Some(json!({"workspaceId": w, "memberId": "operator"})),
+            Some(json!({"workspaceId": w, "memberId": "operator", "expectedFixedAt": mig_fixed["fixedAt"]})),
         )
         .await;
     assert_eq!(s, StatusCode::OK, "{mig_verified}");
