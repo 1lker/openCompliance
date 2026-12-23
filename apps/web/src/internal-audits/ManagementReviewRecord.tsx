@@ -322,12 +322,9 @@ export default function ManagementReviewRecord({
   useEffect(() => {
     setCompleteError(null);
     setActionError(null);
-  }, [review?.revision]);
-
-  // Somebody else may complete the review while the question is open.
-  useEffect(() => {
+    // The question was about the earlier revision; somebody else may have completed or changed it meanwhile.
     setConfirmingComplete(false);
-  }, [review?.id, review?.status]);
+  }, [review?.revision]);
 
   const crumbs = (
     <Breadcrumbs label={t("managementReviewNavigation")}>
@@ -625,7 +622,7 @@ export default function ManagementReviewRecord({
         <>
           {overlays}
           <ConfirmDialog
-            isOpen={confirmingComplete && canMutate && isDraft}
+            isOpen={confirmingComplete && canMutate && readyToComplete}
             title={t("completeReviewQuestion", { title: review.title })}
             description={review.decisions.length === 0 ? t("completeReviewWithoutDecisions") : t("completeReviewConsequence")}
             actionLabel={t("markComplete")}
