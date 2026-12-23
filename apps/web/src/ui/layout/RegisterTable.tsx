@@ -111,6 +111,11 @@ export type RegisterTableProps<T extends Record<string, unknown>> = {
   /** Plain headings follow the same positions as sortable facts and are shown only in columns. */
   factHeaders?: { key: string; label: string }[];
   /**
+   * The names of the rows' columns, for a table whose visible headings stand over another group of the same list. A
+   * screen reader hears them before each fact; the default is `factHeaders`.
+   */
+  factNames?: { key: string; label: string }[];
+  /**
    * Whether the header row offers select-all (default). A list drawn as several tables, one for each `RowSection`,
    * passes false and puts one `SelectAllRow` above its groups: each table's header row then holds no checkbox and,
    * as a one-column list, takes no height.
@@ -509,6 +514,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
   isOneColumnList = false,
   sortHeaders: sortable,
   factHeaders,
+  factNames,
   hasSelectAll = true,
   recentlySavedRowId,
   onRecentlySavedEnd,
@@ -560,7 +566,10 @@ export function RegisterTable<T extends Record<string, unknown>>({
     const sorted = new Map(sortable?.facts.map((fact) => [fact.key, fact]));
     return { title: sortable?.title, facts: factHeaders.map((fact) => sorted.get(fact.key) ?? fact) };
   }, [sortable, showsRowColumns, factHeaders]);
-  const columnNames = useMemo(() => new Map(sortHeaders?.facts.map((fact) => [fact.key, fact.label])), [sortHeaders]);
+  const columnNames = useMemo(
+    () => new Map((factNames ?? sortHeaders?.facts)?.map((fact) => [fact.key, fact.label])),
+    [factNames, sortHeaders],
+  );
   const hasPagination = Boolean(pagination);
   const checkRowColumnsRef = useRef<() => void>(() => {});
   useLayoutEffect(() => {

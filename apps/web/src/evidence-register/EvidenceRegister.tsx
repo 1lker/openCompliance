@@ -725,7 +725,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
               },
               { key: "requirements", size: "reference", content: <CodeTags codes={request.requirements.map(({ identifier }) => identifier)} /> },
               ...(showThreads ? [commentColumn(commentCounts?.get(request.id), "short")] : []),
-              { key: "due", size: hasSubmissions ? "detail" : "person", content: <DueFact request={request} underHeader /> },
+              { key: "due", size: hasSubmissions ? "detail" : "person", content: <DueFact request={request} underHeader />, namesItself: true },
             ]}
           />
         );

@@ -409,6 +409,7 @@ export function CheckTable({
                     isOneColumnList
                     // The column names stand once, over the first open group.
                     factHeaders={key === firstOpen?.key ? factHeaders : undefined}
+                    factNames={factHeaders}
                   />
                 </RowSection>
               );

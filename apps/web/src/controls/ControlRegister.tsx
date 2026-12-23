@@ -1191,6 +1191,7 @@ export default function ControlRegister({
                       idKey="id"
                       columns={columns}
                       factHeaders={section.foldKey === firstOpenFoldKey ? factHeaders : undefined}
+                      factNames={factHeaders}
                       sortHeaders={section.foldKey === firstOpenFoldKey ? sortHeaders : undefined}
                       isOneColumnList
                       plugins={tablePlugins}

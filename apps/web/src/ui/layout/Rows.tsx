@@ -368,6 +368,8 @@ export type RowColumn = {
   size: "short" | "person" | "owner" | "level" | "reference" | "rating" | "text" | "phrase" | "date" | "due" | "time" | "long-time" | "reason" | "content" | "detail";
   /** The fact, worded so it reads without a header (`Review 17 Jan 2027`, a person, reference codes). Blank leaves the place empty. */
   content?: ReactNode;
+  /** The fact already says its column's name, visibly or for a screen reader only, so the row does not add it. */
+  namesItself?: boolean;
 };
 
 const RowColumnsContext = createContext(false);
@@ -491,7 +493,7 @@ export function RowSummary({
               <div key={column.key} className="oc-list-row-column" data-oc-fact={column.key} data-size={column.size}>
                 {column.content !== undefined && column.content !== null && column.content !== false && column.content !== "" && (
                   <Text type="supporting" color="secondary">
-                    {columnNames.has(column.key) && <VisuallyHidden>{`${columnNames.get(column.key)} `}</VisuallyHidden>}
+                    {!column.namesItself && columnNames.has(column.key) && <VisuallyHidden>{`${columnNames.get(column.key)} `}</VisuallyHidden>}
                     {column.content}
                   </Text>
                 )}
