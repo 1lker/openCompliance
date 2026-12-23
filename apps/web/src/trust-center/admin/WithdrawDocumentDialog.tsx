@@ -46,6 +46,8 @@ export function WithdrawDocumentDialog({ document, frameworks, error, isBusy, on
       />
     );
   }
+  // Past its last day the page already dropped "Compliant", and the server refuses to bring it back without a proof.
+  const choices = document.expired ? CHOICES.filter((value) => value !== "keep") : CHOICES;
   return (
     <FormDialog
       cancelLabel={t("cancel")}
@@ -69,7 +71,7 @@ export function WithdrawDocumentDialog({ document, frameworks, error, isBusy, on
         onChange={(value) => setChoice(value as UnprovenStatus)}
         isDisabled={isBusy}
       >
-        {CHOICES.map((value) => <RadioListItem key={value} value={value} label={t(`confirm.proof_${value}`)} />)}
+        {choices.map((value) => <RadioListItem key={value} value={value} label={t(`confirm.proof_${value}`)} />)}
       </RadioList>
     </FormDialog>
   );

@@ -1,3 +1,4 @@
+import type { UnprovenStatus } from "../trust-center/types";
 import { translate } from "../i18n/activity-tokens";
 import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import { assuranceTypes } from "../audit-engagements/assurance";
@@ -98,7 +99,7 @@ export type DisclosureAcknowledgementDetail = {
   classification: Classification;
 };
 
-export type TrustCenterDocumentChangedField = "title" | "summary" | "version" | "access";
+export type TrustCenterDocumentChangedField = "title" | "summary" | "version" | "access" | "valid_until";
 
 export type TrustCenterDocumentUpdateDetail = {
   changedFields: TrustCenterDocumentChangedField[];
@@ -137,6 +138,7 @@ export type ActivityEvent = Omit<
   | "signInThrottle"
   | "disclosureAcknowledgement"
   | "trustCenterDocumentUpdate"
+  | "trustCenterUnprovenStatus"
   | "incidentId"
   | "incidentTitle"
   | "changeRecordId"
@@ -260,6 +262,8 @@ export type ActivityEvent = Omit<
   disclosureAcknowledgement: DisclosureAcknowledgementDetail | null;
   /** Changed fields (and previous version when replaced) for `trust_center_document_updated`. */
   trustCenterDocumentUpdate: TrustCenterDocumentUpdateDetail | null;
+  /** What visitors read about the frameworks a withdrawn Trust Center document proved. */
+  trustCenterUnprovenStatus: UnprovenStatus | null;
   /** Incident, vulnerability, DSR, and governance targets resolved by the server. */
   incidentId: string | null;
   incidentTitle: string | null;
@@ -718,7 +722,7 @@ function decodeRestoreDrill({ restoreDrill }: Record<string, unknown>): RestoreD
   };
 }
 
-const trustCenterChangedFields: ReadonlySet<string> = new Set(["title", "summary", "version", "access"]);
+const trustCenterChangedFields: ReadonlySet<string> = new Set(["title", "summary", "version", "access", "valid_until"]);
 
 function decodeDisclosureAcknowledgement(
   kind: string,
@@ -742,6 +746,12 @@ function decodeDisclosureAcknowledgement(
     confirmedBy: confirmer,
     classification: classification as Classification,
   };
+}
+
+function decodeUnprovenStatus(value: unknown): UnprovenStatus | null {
+  if (value === undefined || value === null) return null;
+  if (value !== "keep" && value !== "in_progress" && value !== "unset") throw new Error("Invalid activity framework status");
+  return value;
 }
 
 function decodeTrustCenterDocumentUpdate(
@@ -936,6 +946,7 @@ function decodeEvent(value: unknown): ActivityEvent {
     responsibility: decodeResponsibility(value),
     disclosureAcknowledgement: decodeDisclosureAcknowledgement(kind, value),
     trustCenterDocumentUpdate: decodeTrustCenterDocumentUpdate(kind, value),
+    trustCenterUnprovenStatus: decodeUnprovenStatus(value.trustCenterUnprovenStatus),
     ...decodeExtendedTargets(value),
     recordComment: decodeRecordComment(kind, value),
   };

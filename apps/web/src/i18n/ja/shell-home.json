@@ -803,7 +803,9 @@
     "auditRequestAnswered": "監査依頼への回答",
     "auditRequestReturned": "監査回答の差し戻し",
     "auditRequestMessage": "監査依頼のメッセージ",
-    "auditCompleted": "監査完了"
+    "auditCompleted": "監査完了",
+    "trustCenterProofExpiring": "Trust Center の根拠文書がまもなく期限切れ",
+    "trustCenterProofExpired": "Trust Center の根拠文書が期限切れ"
   },
   "inbox": {
     "accessEnded": "このレコードへのアクセス権がなくなりました",
@@ -1982,7 +1984,9 @@
     "audit_request_answered": "監査依頼「{{title}}」に回答がありました",
     "audit_request_returned": "監査人が「{{title}}」への回答を差し戻しました",
     "audit_request_message": "監査依頼「{{title}}」に新しいメッセージがあります",
-    "audit_completed": "監査人が監査「{{title}}」を完了しました"
+    "audit_completed": "監査人が監査「{{title}}」を完了しました",
+    "trust_center_proof_expiring": "{{title}}の有効期限は{{date}}です。その後、Trust Center にはフレームワークの名前だけが表示され、「準拠」は表示されません。",
+    "trust_center_proof_expired": "{{title}}の有効期限は{{date}}でした。現在、Trust Center にはフレームワークの名前だけが表示され、「準拠」は表示されません。"
   },
   "mention": {
     "control": "{{author}}さんが管理策「{{title}}」のコメントであなたに言及しました。",

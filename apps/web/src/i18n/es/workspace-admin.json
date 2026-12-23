@@ -19,7 +19,7 @@
     "loadingDraft": "Cargando ajustes de redacción",
     "unavailable": "No disponible",
     "connected": "Modelo conectado",
-    "testPaused": "Esta instalación es una copia restaurada, por lo que no se envía nada al proveedor de IA.",
+    "testPaused": "Esta instalación está en pausa. No se envía nada al proveedor de IA hasta que se confirme como producción.",
     "testFailed": "Error de conexión. Revise el punto de conexión, el modelo y la clave guardados.",
     "removedKey": "Se quitó la clave",
     "on": "Activado",

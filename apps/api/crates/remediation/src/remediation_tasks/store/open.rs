@@ -216,6 +216,9 @@ pub(crate) async fn open(
             } else {
                 found
             };
+            if found.left_behind {
+                return Err(Error::NotEligible);
+            }
             let default_due_on = severity.default_due_on(found.discovered_on)?;
             let due_on = input.due_on.unwrap_or(default_due_on);
             if due_on != default_due_on && input.due_reason.is_none() {

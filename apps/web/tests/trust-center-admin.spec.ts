@@ -58,6 +58,8 @@ const publishedDoc: TrustCenterDocument = {
   withdrawnAt: null,
   withdrawnBy: null,
   access: "public",
+  validUntil: null,
+  expired: false,
   downloadCount: 0,
 };
 
