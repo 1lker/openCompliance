@@ -471,7 +471,8 @@ struct Listing<'a> {
     /// One listing is read for each query, and their alerts are merged by number.
     queries: &'a [&'a [(&'a str, &'a str)]],
     paging: Paging,
-    not_found: Option<&'static str>,
+    /// What GitHub's 404 means for this listing, when it documents it.
+    not_found: Option<Gap>,
     alert: fn(&Value) -> Option<Alert>,
 }
 
@@ -507,7 +508,10 @@ async fn open_alerts(
             path: ["code-scanning", "alerts"],
             queries: &[&[("state", "open"), ("ref", reference.as_str())]],
             paging: Paging::CursorOrPage,
-            not_found: Some("GitHub answered that the code scanning alerts were not found"),
+            not_found: Some(Gap::answered(
+                CoverageReason::NotStated,
+                "GitHub answered that the code scanning alerts were not found",
+            )),
             alert: alerts::code_scanning_alert,
         },
         Listing {
@@ -523,9 +527,10 @@ async fn open_alerts(
                 ],
             ],
             paging: Paging::CursorOrPage,
-            not_found: Some(
+            not_found: Some(Gap::answered(
+                CoverageReason::NotInUse,
                 "GitHub answered that the repository is public or secret scanning is disabled for it",
-            ),
+            )),
             alert: alerts::secret_scanning_alert,
         },
     ];
@@ -572,10 +577,9 @@ async fn open_alerts_of(
             Ok(listed) => records.extend(listed),
             Err(Unlisted::Forbidden(reason)) => return Some(Err(forbidden_gap(reason))),
             Err(Unlisted::NotFound) => {
-                return Some(Err(match listing.not_found {
-                    Some(answer) => Gap::answered(CoverageReason::NotStated, answer),
-                    None => gap(SourceError::ScopeDenied),
-                }));
+                return Some(Err(listing
+                    .not_found
+                    .unwrap_or_else(|| gap(SourceError::ScopeDenied))));
             }
             Err(Unlisted::Gone) => return Some(Err(gap(SourceError::Unavailable))),
             Err(Unlisted::Failed(error)) => return Some(Err(gap(error))),
