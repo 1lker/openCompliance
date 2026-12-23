@@ -181,7 +181,7 @@ fn template_name(admin: &PgConnectOptions, migrator: &Migrator) -> String {
         digest.update(migration.version.to_be_bytes());
         digest.update(&migration.checksum);
     }
-    let digest = hex_lower(&digest.finalize());
+    let digest = hex_lower(digest.finalize());
     let owner = admin.get_database().unwrap_or(admin.get_username());
     let owner_len = MAX_NAME_LEN - TEMPLATE_INFIX.len() - TEMPLATE_DIGEST_LEN;
     let owner: String = owner
