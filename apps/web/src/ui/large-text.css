@@ -320,8 +320,16 @@
     justify-self: start;
   }
 
-  .oc-proof-end:has(> .oc-proof-go:only-child) {
-    display: none;
+  /* The arrow stands at the end of the state's line, so the name keeps the width. */
+  .oc-proof-row > .oc-proof-end:has(> .oc-proof-go:only-child) {
+    grid-area: 2 / 2;
+    align-self: end;
+    justify-self: end;
+  }
+
+  .oc-proof-row:has(> .oc-proof-end > .oc-proof-go:only-child) > .oc-proof-state {
+    grid-row: 2;
+    padding-inline-end: var(--spacing-3);
   }
 
   /* A framework's mark stands over its name. */
@@ -479,14 +487,6 @@
     white-space: normal;
   }
 
-  /* The Inbox: the unread: auto;
-    white-space: normal;
-  }
-
-  .oc-home-lead-end > * span {
-    white-space: normal;
-  }
-
   /* A row's name wraps, and a step's state goes under its text. */
   .oc-rows > .astryx-list-item > span > span {
     white-space: normal;
@@ -562,7 +562,11 @@
 
   .org-chart .org-children .org-children > .org-branch::before,
   .org-chart .org-children .org-children > .org-branch:not(:last-child)::after {
-    display: none;
+    inset-inline-start: 0;
+  }
+
+  .org-chart .org-children .org-children > .org-branch::before {
+    inline-size: var(--spacing-1);
   }
 
   .org-chart .org-branch[data-level="1"] {

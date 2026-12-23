@@ -2216,6 +2216,11 @@ button.oc-list-row-trigger {
   overflow-clip-margin: 3px;
 }
 
+/* A link among a row's facts is a 24 px target (WCAG 2.5.8); the padding of an inline link moves nothing. */
+.oc-list-row-meta .oc-fact > a[href] {
+  padding-block: var(--spacing-0-5);
+}
+
 /* In two-line rows the trigger needs its full height between the status and deadline.
  * Extend the clipping box over its leading padding without moving the avatar. */
 .oc-list-row-meta:has(.oc-owner-field) {
