@@ -12,7 +12,7 @@ use axum::{
 };
 use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
 use open_compliance_email_domain::public_signals::{
-    DomainSignals, HIDDEN_CONTACT, SignalState, TLS_EXPIRED, WebsiteKind, breaches,
+    DomainSignals, HIDDEN_CONTACT, SignalState, TLS_EXPIRED, WebsiteKind, breaches, covers_page,
 };
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection};
@@ -179,6 +179,8 @@ pub(super) struct Known {
     /// The security page the website last linked.
     website_page: Option<String>,
     pages: BTreeMap<String, Held>,
+    /// The security pages on the domain that the last look could not read.
+    pages_unread: BTreeSet<String>,
 }
 
 impl Known {
@@ -469,6 +471,11 @@ fn compare(
     if let Some(pages) = pages {
         // A page nobody follows any more can neither be confirmed lost nor come back.
         known.pages.retain(|page, _| pages.contains_key(page));
+        known.pages_unread = pages
+            .iter()
+            .filter(|(page, is_there)| is_there.is_none() && covers_page(domain, page))
+            .map(|(page, _)| page.clone())
+            .collect();
         for (page, is_there) in pages {
             let Some(is_there) = is_there else { continue };
             let mut held = known.pages.get(page).copied();

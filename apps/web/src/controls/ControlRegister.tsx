@@ -1,3 +1,4 @@
+import { personOption } from "../ui/people/personOption";
 import { LateFact, CodeTags, PersonCell } from "../ui/layout/RowFacts";
 import { TabCount } from "../ui/layout/TabCount";
 import { MarkedTitle, RowStateMark } from "../ui/layout/GroupMark";
@@ -562,6 +563,13 @@ export default function ControlRegister({
     void queryClient.invalidateQueries({ queryKey: setupChecklistKeys.read(access), exact: true });
   }
 
+  /** A bulk change closed without its answer: the controls it named are read again, because it may have been saved. */
+  function readAfterUnconfirmed(targets: readonly BulkTarget[] | null) {
+    refreshAfterBulk((targets ?? []).map((target) => target.id));
+    void queryClient.invalidateQueries({ queryKey: myWorkKeys.all(access) });
+    void queryClient.invalidateQueries({ queryKey: setupChecklistKeys.read(access), exact: true });
+  }
+
   function handleBulkEvidenceSuccess(created: EvidenceRequest[]) {
     pendingFocus.current = "table";
     bulkSelection.clear();
@@ -579,7 +587,7 @@ export default function ControlRegister({
   }
 
   const ownerOptions = useMemo(() => {
-    const list = owners.map((person) => ({ value: person.id, label: personName(person) }));
+    const list = owners.map((person) => personOption(person.id, personName(person)));
     if (route.owner && !list.some((option) => option.value === route.owner)) {
       list.unshift({
         value: route.owner,
@@ -1075,6 +1083,7 @@ export default function ControlRegister({
             selectedIds={activeTargetIds}
             onClose={() => setBulkTargets(null)}
             onSuccess={handleBulkReassignSuccess}
+            onUnconfirmed={() => readAfterUnconfirmed(bulkTargets)}
             onAccessChange={onAccessChange}
             returnFocusFallbackRef={controlsTableRef}
           />
@@ -1087,6 +1096,7 @@ export default function ControlRegister({
             selectedIds={activeEvidenceIds}
             onClose={() => setBulkEvidenceTargets(null)}
             onSuccess={handleBulkEvidenceSuccess}
+            onUnconfirmed={() => readAfterUnconfirmed(bulkEvidenceTargets)}
             onAccessChange={onAccessChange}
             returnFocusFallbackRef={controlsTableRef}
           />
@@ -1191,6 +1201,7 @@ export default function ControlRegister({
                       idKey="id"
                       columns={columns}
                       factHeaders={section.foldKey === firstOpenFoldKey ? factHeaders : undefined}
+                      factNames={factHeaders}
                       sortHeaders={section.foldKey === firstOpenFoldKey ? sortHeaders : undefined}
                       isOneColumnList
                       plugins={tablePlugins}

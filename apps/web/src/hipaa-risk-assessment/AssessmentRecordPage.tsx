@@ -422,6 +422,8 @@ function LoadedAssessment({
       tabs={tabs}
       tabPanel={{ id: panelId(route.tab), labelledBy: tabId(route.tab) }}
       toolbar={toolbar}
+      plainFacts
+      leadFacts={[t("hipaa.answeredSafeguards"), t("hipaa.ratedThreats")]}
       facts={facts}
       notice={notice}
       isBusy={isFetching}

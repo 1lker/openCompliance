@@ -210,7 +210,7 @@ export function TightStack({
 }) {
   const inWideRegister = useInWideRegister();
   return (
-    <VStack as={as} id={id} gap={1} aria-label={ariaLabel}>
+    <VStack as={as} id={id} gap={1} aria-label={ariaLabel} className="oc-tight-stack">
       {inWideRegister ? keepWholeUnitsInNode(children) : children}
     </VStack>
   );
