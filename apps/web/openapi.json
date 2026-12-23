@@ -125649,7 +125649,7 @@
       },
       "ControlLatestCheck": {
         "type": "object",
-        "description": "The newest non-tombstoned check receipt pinned to a control's current revision.",
+        "description": "The newest non-tombstoned check receipt pinned to a control's current revision, with the result\nit counts with: a pass that a later failure replaced reads failed, at that failure's time.",
         "required": [
           "checkId",
           "checkTitle",
@@ -143935,7 +143935,8 @@
               "latestCheck": {
                 "oneOf": [
                   {
-                    "$ref": "#/components/schemas/LinkedEvidenceCheck"
+                    "$ref": "#/components/schemas/LinkedEvidenceCheck",
+                    "description": "The newest linked check, with the result and time it counts with: a pass that a later failure\nreplaced reads failed, at that failure's time."
                   },
                   {
                     "type": "null"
@@ -172117,12 +172118,17 @@
         "description": "A later result of what a check judged: the same rule on the same target or, for a rule a script\nreports, on the same subject.",
         "required": [
           "result",
-          "checkedAt"
+          "checkedAt",
+          "replacesPass"
         ],
         "properties": {
           "checkedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "replacesPass": {
+            "type": "boolean",
+            "description": "Whether it is a failure that counts in place of the check's own pass."
           },
           "result": {
             "$ref": "#/components/schemas/CheckStatus"
@@ -193909,7 +193915,7 @@
       },
       "RegisterState": {
         "type": "string",
-        "description": "Where a request stands, by the evidence-freshness rule of its control (the rule readiness\nuses). A request still waiting for a submission past its due date is overdue. Otherwise it is\nstale while its control's evidence is stale. Otherwise it is collected when a reviewer accepted\nits latest submission as control evidence, or passing evidence covers the period it asks for\nbefore anyone answered it, and that evidence is fresh. Any other request, whether it still\nwaits, waits for review or was rejected, is due soon while its control is due soon. Otherwise it\nis not accepted while evidence was submitted for it that no reviewer accepted, and never\nprovided when none was.",
+        "description": "Where a request stands, by the evidence-freshness rule of its control (the rule readiness\nuses). A request still waiting for a submission past its due date is overdue. Otherwise it is\nstale while its control's evidence is stale. Otherwise it is collected when a reviewer accepted\nits latest submission as control evidence, or passing evidence covers the period it asks for\nbefore anyone answered it, and that evidence is fresh. Any other request, whether it still\nwaits, waits for review or was rejected, is due soon while its control is due soon. Otherwise it\nis not accepted while evidence was submitted for it that no reviewer accepted, and never\nprovided when none was, or when the control was revised after the evidence was accepted and has\nnone on its current revision.",
         "enum": [
           "collected",
           "due_soon",

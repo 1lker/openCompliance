@@ -22265,7 +22265,10 @@ export interface components {
          * @enum {string}
          */
         ControlHealthState: "retired" | "excluded" | "check_failed" | "check_insufficient" | "needs_work" | "source_disconnected" | "required_items_missing" | "stale" | "due_soon" | "never_provided" | "current";
-        /** @description The newest non-tombstoned check receipt pinned to a control's current revision. */
+        /**
+         * @description The newest non-tombstoned check receipt pinned to a control's current revision, with the result
+         *     it counts with: a pass that a later failure replaced reads failed, at that failure's time.
+         */
         ControlLatestCheck: {
             checkId: string;
             checkTitle: string;
@@ -35356,6 +35359,8 @@ export interface components {
         NewerResult: {
             /** Format: date-time */
             checkedAt: string;
+            /** @description Whether it is a failure that counts in place of the check's own pass. */
+            replacesPass: boolean;
             result: components["schemas"]["CheckStatus"];
         };
         /**
@@ -41810,7 +41815,8 @@ export interface components {
          *     before anyone answered it, and that evidence is fresh. Any other request, whether it still
          *     waits, waits for review or was rejected, is due soon while its control is due soon. Otherwise it
          *     is not accepted while evidence was submitted for it that no reviewer accepted, and never
-         *     provided when none was.
+         *     provided when none was, or when the control was revised after the evidence was accepted and has
+         *     none on its current revision.
          * @enum {string}
          */
         RegisterState: "collected" | "due_soon" | "overdue" | "stale" | "not_accepted" | "never_provided";
