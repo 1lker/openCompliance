@@ -7,6 +7,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- An edit form for the risk method, a processing activity, its review interval or a training no longer saves over
+  a change someone else made while it was open. The form keeps what was typed and shows what changed. Scripts that update
+  a training through `/api` must send its `updatedAt` as `expectedUpdatedAt`, or get a 400 that names the field.
+  The assistant tool `update_training` takes the same value as `expected_updated_at`.
+
 ## 0.2.0 (2026-12-23)
 
 Open Compliance is in **alpha**: screens and features still change quickly from one release to the next. From this

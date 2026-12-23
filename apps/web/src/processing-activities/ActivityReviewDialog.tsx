@@ -8,8 +8,10 @@ import type { WorkspaceAccess } from "../api";
 import { isControlDate } from "../controls/transport";
 import { ApiError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
+import { RecordChangedError, saveOverRead, type SavedChange } from "../shared/savedChanges";
 import { DateField } from "../ui/DateField";
 import { useActionToast } from "../ui/feedback";
+import { SavedChangesNotice } from "../ui/forms/SavedChangesNotice";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { ActivityPersonPicker } from "./ProcessingActivityLinksPicker";
 import {
@@ -17,6 +19,7 @@ import {
   useChangeActivityReviewIntervalMutation,
   useRecordActivityReviewMutation,
 } from "./queries";
+import { getProcessingActivity } from "./transport";
 import {
   MAX_WHOLE_NUMBER,
   TEXT_MAX,
@@ -364,7 +367,7 @@ export function ChangeOwnerDialog({
 export function ChangeReviewIntervalDialog({
   access,
   isOpen = true,
-  activity,
+  activity: current,
   onClose,
   onSaved,
 }: ActivitySingleFactDialogProps) {
@@ -372,6 +375,9 @@ export function ChangeReviewIntervalDialog({
   const toast = useActionToast();
   const intervalMutation = useChangeActivityReviewIntervalMutation(access);
 
+  // The activity as the dialog opened it, not as a background refresh has it: a save must not write over a change unseen.
+  const [activity, setActivity] = useState(current);
+  const [savedChanges, setSavedChanges] = useState<SavedChange[]>([]);
   const [days, setDays] = useState<number | undefined>(activity.reviewIntervalDays);
   const [rejected, setRejected] = useState(false);
   const [intervalError, setIntervalError] = useState<string>();
@@ -386,19 +392,7 @@ export function ChangeReviewIntervalDialog({
   const requestTracker = useRef<{ key: string; id: string } | null>(null);
   const submitController = useRef<AbortController | null>(null);
 
-  const resetKey = `${activity.id}:${activity.revision}`;
-  useEffect(() => {
-    if (!isOpen) return;
-    setDays(activity.reviewIntervalDays);
-    setRejected(false);
-    setIntervalError(undefined);
-    setServerError("");
-    committed.current = { days: activity.reviewIntervalDays, rejected: false };
-    requestTracker.current = null;
-    return () => {
-      submitController.current?.abort();
-    };
-  }, [activity.reviewIntervalDays, isOpen, resetKey]);
+  useEffect(() => () => submitController.current?.abort(), []);
 
   useEffect(() => {
     if (!focusInvalidCount) return;
@@ -434,11 +428,8 @@ export function ChangeReviewIntervalDialog({
     }
 
     setServerError("");
-    const input = {
-      expectedRevision: activity.revision,
-      reviewIntervalDays: currentDays,
-    };
-    const payloadKey = JSON.stringify({ activityId: activity.id, input });
+    setSavedChanges([]);
+    const payloadKey = JSON.stringify({ activityId: activity.id, revision: activity.revision, currentDays });
     if (requestTracker.current?.key !== payloadKey) {
       requestTracker.current = { key: payloadKey, id: createRequestId("ropa-interval") };
     }
@@ -447,11 +438,17 @@ export function ChangeReviewIntervalDialog({
     submitController.current = controller;
 
     try {
-      const saved = await intervalMutation.mutateAsync({
-        activityId: activity.id,
-        input,
-        requestId: requestTracker.current.id,
-        signal: controller.signal,
+      const requestId = requestTracker.current.id;
+      const saved = await saveOverRead({
+        opened: activity,
+        save: (read) => intervalMutation.mutateAsync({
+          activityId: read.id,
+          input: { expectedRevision: read.revision, reviewIntervalDays: currentDays },
+          requestId,
+          signal: controller.signal,
+        }),
+        reload: async () => (await getProcessingActivity(access, activity.id, controller.signal)).activity,
+        changesForm: (read) => read.reviewIntervalDays !== activity.reviewIntervalDays,
       });
       if (controller.signal.aborted) return;
       requestTracker.current = null;
@@ -460,6 +457,17 @@ export function ChangeReviewIntervalDialog({
       onClose();
     } catch (failure) {
       if (controller.signal.aborted) return;
+      if (failure instanceof RecordChangedError) {
+        const latest = failure.saved as ProcessingActivity;
+        const inDays = (value: number) => `${formatInlineCount(value)} ${t("processing.days")}`;
+        setActivity(latest);
+        setSavedChanges([{
+          label: t("processing.reviewInterval"),
+          saved: inDays(latest.reviewIntervalDays),
+          ...(currentDays === latest.reviewIntervalDays ? {} : { yours: inDays(currentDays) }),
+        }]);
+        return;
+      }
       if (failure instanceof ApiError && failure.code === "request_id_reused") {
         requestTracker.current = null;
       }
@@ -482,6 +490,9 @@ export function ChangeReviewIntervalDialog({
       error={serverError ? t(serverError) : undefined}
       formRef={formRef}
     >
+      {savedChanges.length > 0 && (
+        <SavedChangesNotice changes={savedChanges} lastChange={{ by: activity.revisedBy, at: activity.revisedAt }} />
+      )}
       <NumberInput
         label={t("processing.reviewInterval")}
         units={t("processing.days")}

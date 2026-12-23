@@ -13,10 +13,15 @@ import { isControlDate } from "../controls/transport";
 import { scopeKinds } from "../program-scope/transport";
 import { ApiError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
+import {
+  hasSavedChanges, mergeSavedChanges, RecordChangedError, saveOverRead, type SavedChange, type SavedField,
+} from "../shared/savedChanges";
 import { DateField } from "../ui/DateField";
 import { useActionToast } from "../ui/feedback";
 import { FieldPair, FormSection } from "../ui/forms/FormSection";
+import { SavedChangesNotice } from "../ui/forms/SavedChangesNotice";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { Person } from "../ui/Person";
 import {
   ActivityPersonPicker,
   ProcessorVendorsPicker,
@@ -25,6 +30,7 @@ import {
   type LinkedRecordOption,
 } from "./ProcessingActivityLinksPicker";
 import { useCreateProcessingActivityMutation, useReviseProcessingActivityMutation } from "./queries";
+import { getProcessingActivity } from "./transport";
 import {
   LEGAL_BASES,
   MAX_ENGAGEMENT_SELECTIONS,
@@ -88,6 +94,14 @@ interface ActivityDraft {
   reviewIntervalDays: number | undefined;
   lastReviewedOn: DateInputProps["value"];
 }
+
+/** The fields of an activity's edit form; the last review is asked only for a new activity. */
+const EDIT_FIELDS: readonly (keyof ActivityDraft)[] = [
+  "name", "purpose", "role", "controllerDetails", "ownerMemberId", "reviewIntervalDays", "legalBasis", "legalBasisNotes",
+  "categoriesOfDataSubjectsText", "categoriesOfPersonalDataText", "specialCategories", "largeScale", "recipientsText",
+  "retentionPeriod", "thirdCountryTransfers", "transferSafeguard", "processorVendorIds", "securityControlIds",
+  "systemScopeEntryIds",
+];
 
 const ROLE_DESCRIPTION_KEYS: Record<ProcessingRole, string> = {
   controller: "processing.roleHint.controller",
@@ -303,12 +317,12 @@ function validateAll(
 
 /**
  * Form drawer for creating a processing activity or saving a new revision (DESIGN.md 1.6).
- * Preserves input on 409 stale-revision conflicts and confirms before discarding unsaved edits.
+ * A save over a newer revision is refused once: the form keeps what was typed and names what changed.
  */
 function ProcessingActivityFormDrawer({
   access,
   isOpen = true,
-  activity,
+  activity: current,
   onClose,
   onSaved,
   onAccessChange,
@@ -330,6 +344,9 @@ function ProcessingActivityFormDrawer({
   const createMutation = useCreateProcessingActivityMutation(access);
   const reviseMutation = useReviseProcessingActivityMutation(access);
 
+  // The activity as the form opened it, not as a background refresh has it: a save must not write over a change unseen.
+  const [activity, setActivity] = useState(current);
+  const [savedChanges, setSavedChanges] = useState<SavedChange[]>([]);
   const [opened, setOpened] = useState<ActivityDraft>(() => initialDraft(access, activity));
   const [draft, setDraft] = useState<ActivityDraft>(opened);
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -350,23 +367,7 @@ function ProcessingActivityFormDrawer({
   const requestTracker = useRef<{ key: string; id: string } | null>(null);
   const submitController = useRef<AbortController | null>(null);
 
-  const activityKey = activity ? `${activity.id}:${activity.revision}` : "new";
-  useEffect(() => {
-    if (!isOpen) return;
-    const next = initialDraft(access, activity);
-    setOpened(next);
-    setDraft(next);
-    setErrors({});
-    setServerError("");
-    setIntervalRejected(false);
-    setDateRejected(false);
-    committedInterval.current = { days: next.reviewIntervalDays, rejected: false };
-    committedDate.current = { value: next.lastReviewedOn, rejected: false };
-    requestTracker.current = null;
-    return () => {
-      submitController.current?.abort();
-    };
-  }, [access.workspaceId, access.memberId, access.role, activityKey, isOpen]);
+  useEffect(() => () => submitController.current?.abort(), [access.workspaceId, access.memberId, access.role]);
 
   useEffect(() => {
     if (!focusInvalidCount) return;
@@ -423,6 +424,49 @@ function ProcessingActivityFormDrawer({
     }
   }
 
+  /** Brings the form up to date after a refused save: what the person entered stays, and the changes are named. */
+  function showSavedChanges(saved: ProcessingActivity) {
+    const text = (value: string) => value || t("processing.notSet");
+    const list = (value: string) => text(parseLines(value).join(", "));
+    const yesNo = (value: boolean) => t(value ? "processing.yes" : "processing.no");
+    const named = (ids: readonly string[], names: ReadonlyMap<string, string>) =>
+      (ids.every((id) => names.has(id)) ? text(ids.map((id) => names.get(id)).join(", ")) : null);
+    const names = (key: "processors" | "securityMeasures" | "systems") => new Map(
+      [...(activity?.[key] ?? []), ...saved[key]].map((record) => [record.id, "title" in record ? record.title : record.name]),
+    );
+    const vendors = names("processors");
+    const controls = names("securityMeasures");
+    const systems = names("systems");
+    const shown: SavedField<ActivityDraft>[] = [
+      { key: "name", label: t("processing.name"), show: (values) => values.name },
+      { key: "purpose", label: t("processing.purpose"), show: (values) => values.purpose },
+      { key: "role", label: t("processing.role"), show: (values) => (values.role ? t(processingRoleKeys[values.role]) : t("processing.notSet")) },
+      { key: "controllerDetails", label: t("processing.controllerDetails"), show: (values) => text(values.controllerDetails) },
+      { key: "ownerMemberId", label: t("processing.owner"), show: (values) => (values.ownerMemberId === saved.owner.id ? <Person person={saved.owner} inline /> : null) },
+      { key: "reviewIntervalDays", label: t("processing.reviewInterval"), show: (values) => (values.reviewIntervalDays === undefined ? null : `${formatInlineCount(values.reviewIntervalDays)} ${t("processing.days")}`) },
+      { key: "legalBasis", label: t("processing.legalBasis"), show: (values) => (values.legalBasis ? t(legalBasisKeys[values.legalBasis]) : t("processing.notSet")) },
+      { key: "legalBasisNotes", label: t("processing.legalBasisNotes"), show: (values) => text(values.legalBasisNotes) },
+      { key: "categoriesOfDataSubjectsText", label: t("processing.dataSubjects"), show: (values) => list(values.categoriesOfDataSubjectsText) },
+      { key: "categoriesOfPersonalDataText", label: t("processing.personalData"), show: (values) => list(values.categoriesOfPersonalDataText) },
+      { key: "specialCategories", label: t("processing.sensitive"), show: (values) => yesNo(values.specialCategories) },
+      { key: "largeScale", label: t("processing.largeScale"), show: (values) => yesNo(values.largeScale) },
+      { key: "recipientsText", label: t("processing.recipients"), show: (values) => list(values.recipientsText) },
+      { key: "retentionPeriod", label: t("processing.retentionPeriod"), show: (values) => text(values.retentionPeriod) },
+      { key: "thirdCountryTransfers", label: t("processing.outsideEea"), show: (values) => text(values.thirdCountryTransfers) },
+      { key: "transferSafeguard", label: t("processing.safeguard"), show: (values) => text(values.transferSafeguard) },
+      { key: "processorVendorIds", label: t("processing.processors"), show: (values) => named(values.processorVendorIds, vendors) },
+      { key: "securityControlIds", label: t("processing.securityMeasures"), show: (values) => named(values.securityControlIds, controls) },
+      { key: "systemScopeEntryIds", label: t("processing.systems"), show: (values) => named(values.systemScopeEntryIds, systems) },
+    ];
+    const next = initialDraft(access, saved);
+    const merged = mergeSavedChanges(opened, next, draft, shown);
+    committedInterval.current = { days: merged.draft.reviewIntervalDays, rejected: false };
+    setActivity(saved);
+    setOpened(next);
+    setDraft(merged.draft);
+    setSavedChanges(merged.changes);
+  }
+
   async function submit() {
     if (busy) return;
     const currentDays = committedInterval.current.days;
@@ -443,6 +487,7 @@ function ProcessingActivityFormDrawer({
 
     setErrors({});
     setServerError("");
+    setSavedChanges([]);
 
     const sharedFields = {
       name: currentDraft.name.trim(),
@@ -482,15 +527,15 @@ function ProcessingActivityFormDrawer({
     try {
       let saved: ProcessingActivity;
       if (activity) {
-        const input: ReviseProcessingActivityInput = {
-          ...sharedFields,
-          expectedRevision: activity.revision,
-        };
-        saved = await reviseMutation.mutateAsync({
-          activityId: activity.id,
-          input,
-          requestId: requestTracker.current.id,
-          signal: controller.signal,
+        const requestId = requestTracker.current.id;
+        saved = await saveOverRead({
+          opened: activity,
+          save: (read) => {
+            const input: ReviseProcessingActivityInput = { ...sharedFields, expectedRevision: read.revision };
+            return reviseMutation.mutateAsync({ activityId: read.id, input, requestId, signal: controller.signal });
+          },
+          reload: async () => (await getProcessingActivity(access, activity.id, controller.signal)).activity,
+          changesForm: (read) => hasSavedChanges(opened, initialDraft(access, read), EDIT_FIELDS),
         });
       } else {
         const input: CreateProcessingActivityInput = {
@@ -510,6 +555,10 @@ function ProcessingActivityFormDrawer({
       onClose();
     } catch (failure) {
       if (controller.signal.aborted) return;
+      if (failure instanceof RecordChangedError) {
+        showSavedChanges(failure.saved as ProcessingActivity);
+        return;
+      }
       if (failure instanceof ApiError) {
         if (failure.code === "request_id_reused") {
           requestTracker.current = null;
@@ -549,6 +598,9 @@ function ProcessingActivityFormDrawer({
       }}
       formRef={formRef}
     >
+      {activity && savedChanges.length > 0 && (
+        <SavedChangesNotice changes={savedChanges} lastChange={{ by: activity.revisedBy, at: activity.revisedAt }} />
+      )}
       <FormSection title={t("processing.basics")}>
       <TextInput
         label={t("processing.name")}

@@ -47793,6 +47793,12 @@ export interface components {
             description?: string | null;
             /** Format: int32 */
             dueDays: number;
+            /**
+             * Format: date-time
+             * @description `updatedAt` of the training as it was read. An older one is refused with 409, so a save never
+             *     replaces a change its author did not see.
+             */
+            expectedUpdatedAt: string;
             materialFileId?: string | null;
             materialKind: components["schemas"]["TrainingMaterialKind"];
             materialUrl?: string | null;
@@ -110456,7 +110462,7 @@ export interface operations {
                     "application/json": components["schemas"]["TrainingDetail"];
                 };
             };
-            /** @description Invalid training (see createTraining) */
+            /** @description Invalid training (see createTraining), or `expected_updated_at_required` */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -110492,7 +110498,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Another active training has this title */
+            /** @description Another active training has this title, or `revision_changed`: the training changed since `expectedUpdatedAt` */
             409: {
                 headers: {
                     [name: string]: unknown;
