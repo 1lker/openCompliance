@@ -5,6 +5,7 @@ import type { WorkspaceAccess } from "../api";
 import ExactControlPicker from "../controls/ExactControlPicker";
 import type { Control } from "../controls/transport";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { MissingNote, useMissingInput } from "../ui/forms/useMissingInput";
 
 /** Bridges ExactControlPicker's render-prop selection into FormDrawer's footer submit state. */
 function PickerBridge({ selected, locked, onSync }: {
@@ -34,14 +35,15 @@ export default function TreatmentControlForm({ access, riskRevision, busy, error
       ? current : { selected: nextSelected, locked: nextLocked }));
   }, []);
 
+  const { showMissing, missingStatus } = useMissingInput(choice.selected ? null : ["control", t("risks.chooseControl")]);
   return (
     <FormDrawer
       title={t("risks.addControl")}
       subtitle={t("risks.linkControlHint", { revision: formatInlineCount(riskRevision) })}
       submitLabel={t("risks.linkControl")}
       isSubmitting={busy}
-      isSubmitDisabled={choice.locked || !choice.selected}
-      disabledReason={!choice.selected ? t("risks.chooseControl") : undefined}
+      isSubmitDisabled={choice.locked}
+      onMissing={showMissing}
       isDirty={choice.selected !== undefined}
       error={error || undefined}
       onSubmit={() => { if (choice.selected && !choice.locked) save(choice.selected); }}
@@ -53,6 +55,7 @@ export default function TreatmentControlForm({ access, riskRevision, busy, error
         onAccessError={onAccessError}
         actions={(selected, locked) => <PickerBridge selected={selected} locked={locked} onSync={syncChoice} />}
       />
+      <MissingNote status={missingStatus("control")} />
     </FormDrawer>
   );
 }

@@ -20,6 +20,7 @@ import {
   type SourceProvider,
   type SourceView,
 } from "./sourceTransport";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 /** Whether an answer says that the person works here. */
 function isHere(answer: Answer): answer is "here" | "same_person" | "someone_new" {
@@ -104,6 +105,7 @@ export default function DecideAccountsDialog({
     left_out: t("source.notAPersonHint"),
   };
 
+  const { showMissing, missingStatus } = useMissingInput(decision ? null : ["answer", t("source.chooseAnswer")]);
   return (
     <FormDialog
       title={only ? t(leaver && !isRecordedLeaver ? "source.whoUsesThis" : "source.whoIsThis", { name: accountName(only) }) : t("source.whoAreThese", { value: inlineCount(accounts.length) })}
@@ -111,7 +113,7 @@ export default function DecideAccountsDialog({
       onSubmit={() => { if (decision) saving.mutate(decision); }}
       submitLabel={t("source.save")}
       isSubmitting={saving.isPending}
-      isSubmitDisabled={!decision}
+      onMissing={showMissing}
       error={saving.isError
         ? apiErrorCode(saving.error) === "people_source_changed" ? t("source.accountChanged") : t("source.couldNotSave")
         : undefined}
@@ -121,7 +123,7 @@ export default function DecideAccountsDialog({
       {leaver && !isRecordedLeaver && <Text>{t("source.addressLeaver", { name: leaver.name, email: only?.email })}</Text>}
       {!only && hasLeaverAddress && <Text>{t("source.addressesOfLeavers")}</Text>}
       {isRecordedLeaver && <Text>{t("source.recordedAsLeft")}</Text>}
-      <RadioList label={t("source.answer")} isLabelHidden value={decision ?? ""} isDisabled={saving.isPending}
+      <RadioList label={t("source.answer")} status={missingStatus("answer")} isLabelHidden value={decision ?? ""} isDisabled={saving.isPending}
         onChange={(value) => setDecision(options.find((option) => option === value) ?? null)}>
         {options.map((option) => (
           <RadioListItem key={option} value={option} align="first-line"

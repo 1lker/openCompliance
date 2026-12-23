@@ -773,6 +773,7 @@ function LoadedQuestionnairePage({
             isSubmitDisabled={documentPicker.isSubmitDisabled}
             isDirty={documentPicker.isDirty}
             disabledReason={documentPicker.disabledReason}
+            onMissing={documentPicker.showMissing}
             error={documentPicker.mode === "upload" ? (documentPicker.uploadError ?? undefined) : undefined}
           >
             <DocumentVersionPickerFields picker={documentPicker} containerRef={pickerRef}>

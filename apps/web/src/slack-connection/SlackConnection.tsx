@@ -43,6 +43,7 @@ import {
   type SlackTestResult,
 } from "./transport";
 import type { ConnectorTestRow } from "../connectors/connectorTestRow";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 const TEST_NAMES: Record<string, string> = {
   get "slack.admins-2fa-or-sso"() { return connectorText("providers.slack.ownersAndAdminsUseTwoFactorAuthentication"); },
@@ -127,7 +128,7 @@ function ScheduleForm({ connection, enterpriseOffered, mode, busy, error, onClos
   const hours = Number(interval.trim());
   const intervalValid = /^[0-9]+$/.test(interval.trim()) && isInterval(hours);
   const limitValid = limit.trim() === "" || /^[0-9]+$/.test(limit.trim());
-  const reason = !intervalValid ? intervalRuleText() : !limitValid ? limitRuleText() : undefined;
+  const { showMissing, missingStatus } = useMissingInput(!intervalValid ? ["interval", intervalRuleText()] : !limitValid ? ["limit", limitRuleText()] : null, isOpen);
   return (
     <FormDrawer
       isOpen={isOpen}
@@ -137,10 +138,10 @@ function ScheduleForm({ connection, enterpriseOffered, mode, busy, error, onClos
       submitLabel={installing ? t("providers.slack.continueToSlack") : t("providers.slack.saveSchedule")}
       isDirty={interval !== opened.interval || limit !== opened.limit || enterprise !== opened.enterprise
         || ssoEnforcesMfa !== opened.ssoEnforcesMfa || ssoNotUsed !== opened.ssoNotUsed}
-      disabledReason={reason}
+      onMissing={showMissing}
       error={error || undefined}
       onSubmit={() => {
-        if (reason || busy) return;
+        if (busy) return;
         onSave({
           intervalHours: hours,
           maxOwnersAndAdmins: limit.trim() === "" ? null : Number(limit.trim()),
@@ -152,7 +153,7 @@ function ScheduleForm({ connection, enterpriseOffered, mode, busy, error, onClos
     >
       <FormSection title={t("providers.common.connection")} description={t("providers.slack.theTestsReadTheMemberListOnlySlack")}>
       <TextInput
-        label={t("providers.slack.runEveryHours")}
+        label={t("providers.slack.runEveryHours")} status={missingStatus("interval")}
         type="text"
         inputMode="numeric"
         labelTooltip={intervalRuleText()}
@@ -160,7 +161,7 @@ function ScheduleForm({ connection, enterpriseOffered, mode, busy, error, onClos
         onChange={setInterval}
       />
       <TextInput
-        label={t("providers.slack.mostOwnersAndAdmins")}
+        label={t("providers.slack.mostOwnersAndAdmins")} status={missingStatus("limit")}
         type="text"
         inputMode="numeric"
         labelTooltip={t("providers.slack.withoutALimitTheCountTestRecordsInsufficient")}

@@ -44,6 +44,7 @@ import { rememberLeaver } from "./queries";
 import { REFERENCE_MAX } from "./constants";
 import { todayUtc } from "./today";
 import { useProofDocument } from "./useProofDocument";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 type Opened = { kind: "confirm"; item: OffboardingItem } | { kind: "withdraw"; item: OffboardingItem };
 
@@ -222,6 +223,11 @@ export default function LeaverPeek({
   const canManageMembers = !readOnly && meets(access, "workspace_administration:workspace");
   const canOpenTokens = !readOnly && !isRouteRestricted(access, "api-tokens", false);
 
+  const { showMissing, missingStatus } = useMissingInput(opened?.kind !== "confirm" ? null
+    : !removedOn ? ["day", opened.item.kind === "checklist" ? t("leaverPeek.enterTheCompletionDate") : t("leaverPeek.enterTheDayAccessWasRemoved")]
+      : (opened.item.kind !== "checklist" || opened.item.evidenceRequired) && !reference.trim() ? ["reference", t("leaverPeek.referenceRequired")]
+        : reference.trim().length > REFERENCE_MAX ? ["reference", t("leaverPeek.keepTheReferenceTo300Characters")]
+          : fileProblem ? ["file", fileProblem] : null, opened);
   return (
     <>
       <PeekPanel
@@ -357,19 +363,16 @@ export default function LeaverPeek({
             submitLabel={confirmLabel(item)}
             isSubmitting={confirm.isPending}
             isDirty={Boolean(reference.trim() || file)}
-            disabledReason={!removedOn ? item.kind === "checklist" ? t("leaverPeek.enterTheCompletionDate") : t("leaverPeek.enterTheDayAccessWasRemoved")
-              : (item.kind !== "checklist" || item.evidenceRequired) && !reference.trim() ? t("leaverPeek.referenceRequired")
-                : reference.trim().length > REFERENCE_MAX ? t("leaverPeek.keepTheReferenceTo300Characters")
-                  : fileProblem ? t("leaverPeek.chooseASmallerFile") : undefined}
+            onMissing={showMissing}
             error={error || undefined}
           >
-            <DateField
+            <DateField status={missingStatus("day")}
               label={item.kind === "checklist" ? t("leaverPeek.completedOn") : item.kind === "shared_account" ? t("leaverPeek.rotatedOn") : t("leaverPeek.removedOn")}
               value={removedOn}
               onChange={setRemovedOn}
               isDisabled={confirm.isPending}
             />
-            <TextInput
+            <TextInput status={missingStatus("reference")}
               label={item.kind === "checklist" && !item.evidenceRequired ? t("leaverPeek.referenceOptional") : t("leaverPeek.reference")}
               labelTooltip={t("leaverPeek.referenceHint")}
               placeholder={t("leaverPeek.forExampleIT1042")}
@@ -384,7 +387,7 @@ export default function LeaverPeek({
                 value={file}
                 onChange={(next) => proofFile.setFile(Array.isArray(next) ? next[0] ?? null : next)}
                 accept={acceptedFiles(limits)}
-                status={fileProblem ? { type: "error", message: fileProblem } : undefined}
+                status={missingStatus("file") ?? (fileProblem ? { type: "error", message: fileProblem } : undefined)}
                 isDisabled={confirm.isPending}
               />
             )}

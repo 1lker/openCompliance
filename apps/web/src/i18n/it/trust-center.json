@@ -193,6 +193,11 @@
     "in_progress": "In corso"
   },
   "document": {
+    "column": {
+      "access": "Accesso",
+      "published": "Pubblicato",
+      "downloads": "Download"
+    },
     "edit": "Modifica documento pubblicato",
     "subtitle": "{{title}} · Versione {{version}}",
     "title": "Titolo pubblico",
@@ -266,11 +271,9 @@
     "reload": "Riprovare a caricare i documenti in Evidenze per sceglierne uno.",
     "upload": "Caricare un documento di evidenza prima di pubblicare sul Trust Center.",
     "searchAgain": "Ripetere la ricerca dei documenti in Evidenze per sceglierne uno.",
-    "choose": "Scegliere un documento di evidenza prima della pubblicazione.",
     "waitVersions": "Attendere il caricamento delle versioni del documento.",
     "reloadVersions": "Riprovare a caricare le versioni del documento prima della pubblicazione.",
     "noVersions": "Non sono state caricate versioni di questo documento da pubblicare.",
-    "selectVersion": "Scegliere una versione prima della pubblicazione.",
     "select": "Scegliere un documento di evidenza.",
     "versionRequired": "Scegliere una versione.",
     "action": "Pubblica documento",

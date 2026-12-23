@@ -39,7 +39,7 @@ export type ConnectorAction = "scope" | "rotate" | "disconnect" | "reconnect";
 
 /** One group of the list by connection state, drawn as a section that folds, its label and count as the trigger. */
 /** The mark each group's heading carries. */
-const SECTION_TONES: Record<string, GroupTone | undefined> = { attention: "attention", connected: "good", not_connected: "idle" };
+const SECTION_TONES: Record<string, GroupTone | undefined> = { attention: "attention", connected: "good", named: "idle", not_connected: "idle" };
 
 export type ConnectorSection = {
   id: string;

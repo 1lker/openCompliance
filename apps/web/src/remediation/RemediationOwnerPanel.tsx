@@ -13,6 +13,8 @@ import { RemediationPerson, TabularTimestamp } from "./RemediationPrimitives";
 import type { ActionFeedback, RemediationTask } from "./types";
 import { Notice } from "../ui/states";
 import { TASK_OWNER } from "../shared/ownerEligibility";
+import { focusFirstInvalidNextFrame } from "../shared/formFocus";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 export interface RemediationOwnerPanelProps {
   task: RemediationTask | null;
@@ -52,7 +54,10 @@ export function RemediationOwnerPanel({
     setSelectedOwner(task?.ownerMemberId ?? "");
   }, [task?.ownerMemberId, editing]);
 
+  const { showMissing, missingStatus } = useMissingInput(selectedOwner ? null : ["owner", t("vulnerabilities.activeOwner")], editing);
+
   function submitOwner() {
+    showMissing?.();
     if (!selectedOwner || busy) return;
     onAssign(selectedOwner);
   }
@@ -60,13 +65,14 @@ export function RemediationOwnerPanel({
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     submitOwner();
+    if (showMissing) focusFirstInvalidNextFrame(event.currentTarget);
   }
 
   const ownerSelector = (
     <PersonPicker
       access={access}
       role="operator" {...TASK_OWNER}
-      label={t("remediation.remediationOwner")}
+      label={t("remediation.remediationOwner")} status={missingStatus("owner")}
       placeholder={t("remediation.selectOperator")}
       value={selectedOwner}
       onChange={setSelectedOwner}
@@ -124,7 +130,7 @@ export function RemediationOwnerPanel({
                 variant="primary"
                 label={t("remediation.assignOwner")}
                 isLoading={busy}
-                isDisabled={!selectedOwner || busy}
+                isDisabled={busy}
               />
             </Actions>
           </ContentStack>
@@ -139,7 +145,7 @@ export function RemediationOwnerPanel({
         onSubmit={submitOwner}
         submitLabel={t("remediation.saveOwner")}
         isSubmitting={busy}
-        isSubmitDisabled={!selectedOwner || busy}
+        onMissing={showMissing}
       >
         {feedback && (
           <Notice status={feedback.status} announcement="alert" title={feedback.title} description={feedback.description} />

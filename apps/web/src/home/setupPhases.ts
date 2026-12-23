@@ -7,9 +7,10 @@ type Phase = (typeof SETUP_PHASES)[number];
 /** Declaration order is reading order. A new API step must have a phase before TypeScript will build. */
 const phaseByStep = {
   frameworks_active: "getSetUp",
+  // Controls come first: the applicability statement lists them, and they are the first records a new program needs.
+  requirements_mapped: "getSetUp",
   scope_recorded: "getSetUp",
   applicability_recorded: "getSetUp",
-  requirements_mapped: "getSetUp",
   responsibilities_assigned: "getSetUp",
   owners_assigned: "getSetUp",
   connectors_working: "getSetUp",

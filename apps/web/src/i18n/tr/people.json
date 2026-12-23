@@ -183,7 +183,6 @@
     "proofOptional": "Kanıt (isteğe bağlı)",
     "proofHint": "Sistemin yönetim konsolundan alınmış bir ekran görüntüsü veya dışa aktarım, en fazla {{size}}. Gizli sınıfında bir kanıt belgesi olarak saklanır.",
     "proofTooLarge": "Dosya {{size}} sınırını aşıyor.",
-    "chooseASmallerFile": "Boyut sınırına uyan bir dosya seçin veya dosyayı kaldırın.",
     "proofRefused": "Bu dosya türü veya boyutu kabul edilmiyor. Başka bir dosya seçin.",
     "proofTitle": "İşten ayrılma kanıtı: {{person}}, {{item}}"
   },
@@ -328,6 +327,7 @@
     "ownChecklist": "Kendi kontrol listenizi çıkaramazsınız. Başka birinden isteyin.",
     "dismissReason": "Gerekçe",
     "dismissReasonExample": "Yıllar önce katılmış, yanlışlıkla eklenmiş",
+    "reasonNeeded": "Bir neden yazın.",
     "trackOffHint": "Adım, açık olduğu yerlerde kapanır. O listelerde adımı sizin kaldırdığınız görünür."
   },
   "managerDialog": {
@@ -766,7 +766,6 @@
     "proofOptional": "Kanıt (isteğe bağlı)",
     "proofHint": "Bir sertifika veya eğitim aracından alınan bir dışa aktarım, en fazla {{size}}. Gizli bir kanıt belgesi olarak saklanır.",
     "proofTooLarge": "Bu dosya {{size}} sınırından büyük.",
-    "chooseASmallerFile": "Daha küçük bir dosya seçin.",
     "proofRefused": "Bu dosya türü veya boyutu kabul edilmiyor. Başka bir dosya seçin.",
     "proofTitle": "Eğitim tamamlama: {{person}}, {{title}}",
     "activity": "Etkinlik",
@@ -1218,6 +1217,7 @@
     "worksHereHint": "Örneğin izinde olan biri. Hesap değişirse yeniden sorarız.",
     "notAPerson": "Şirketten bir kişi değil",
     "notAPersonHint": "Ortak posta kutusu, hizmet hesabı ya da misafir. Liste dışında kalır.",
+    "chooseAnswer": "Bir yanıt seçin.",
     "lastDay": "Son günü",
     "lastDayEach": "Her kişinin son günü, zaten kayıtlı olan gün ya da hesabının askıya alındığı veya silindiği gün olur.",
     "reviewAccounts": "Hesapları incele",
