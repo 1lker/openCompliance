@@ -632,7 +632,21 @@
     "sign_in_providers_changed": "サインインプロバイダーを変更",
     "new_hire_dismissed": "新入社員を一覧から除外",
     "new_hire_step_confirmed": "入社手続きの項目を確認",
-    "new_hire_step_withdrawn": "入社手続きの項目の確認を取り消し"
+    "new_hire_step_withdrawn": "入社手続きの項目の確認を取り消し",
+    "people_person_corrected": "人員の情報を修正",
+    "framework_activated": "フレームワークを有効化",
+    "framework_deactivated": "フレームワークを無効化",
+    "people_person_added": "人を追加",
+    "people_person_left": "退職済みとして記録",
+    "people_manager_changed": "上司を変更",
+    "scope_entry_added": "適用範囲の項目を追加",
+    "scope_entry_revised": "適用範囲の項目を変更",
+    "scope_entry_retired": "適用範囲の項目を除外",
+    "scope_entry_reentered": "適用範囲の項目を再度追加",
+    "access_review_started": "アクセス権レビューを開始",
+    "access_review_signed_off": "アクセス権レビューを最終承認",
+    "access_review_repeat_started": "アクセス権レビューの繰り返しを設定",
+    "access_review_repeat_stopped": "アクセス権レビューの繰り返しを停止"
   },
   "evidenceClass": "証拠区分",
   "evidenceRequest": "証拠の提出依頼",
@@ -867,5 +881,11 @@
   "responsibilityLeft": "{{responsibility}}：{{name}} が責任者から外れました",
   "responsibilityNoHolder": "{{responsibility}}：責任者なし",
   "newHire": "新入社員",
-  "openNewHire": "新入社員を開く"
+  "openNewHire": "新入社員を開く",
+  "person": "人",
+  "personEmail": "メールアドレス",
+  "personDepartment": "部署",
+  "personNoValue": "なし",
+  "personCorrected": "訂正した項目: {{details}}",
+  "accessReview": "アクセス権レビュー"
 }

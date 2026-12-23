@@ -91,7 +91,7 @@ function resolvePersonName(
 }
 
 function renderTarget(target: NamedTarget, access: WorkspaceAccess): ReactNode {
-  if (target.link && canOpenTarget(access, target.link.recordType)) {
+  if (target.link?.recordType && canOpenTarget(access, target.link.recordType)) {
     return <Link href={target.link.href} color="inherit"><bdi>{target.value}</bdi></Link>;
   }
   return <bdi>{target.value}</bdi>;

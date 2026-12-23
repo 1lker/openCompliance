@@ -408,7 +408,9 @@ impl ParsedActivityFilters {
 
     /// Appends all active filter predicates to a `QueryBuilder` whose `WHERE` already binds
     /// `a.workspace_id`.
-    pub fn push_where(&self, qb: &mut QueryBuilder<Postgres>) {
+    /// `opens_people` says whether the reader may open People: only then does the search match the
+    /// names and details of its people.
+    pub(super) fn push_where(&self, qb: &mut QueryBuilder<Postgres>, opens_people: bool) {
         match self.effective_reads() {
             ActivityReadFilter::Exclude => {
                 qb.push(" AND NOT (a.kind = ANY(");
@@ -541,6 +543,23 @@ impl ParsedActivityFilters {
             for &expr in SEARCH_TEXT_EXPRESSIONS {
                 push_search_contains(qb, expr);
             }
+            if opens_people {
+                for id in [
+                    "a.person_change->>'personId'",
+                    "CASE WHEN a.kind LIKE 'people\\_%' THEN a.program_record->>'id' END",
+                    "a.program_record->>'previousId'",
+                    "a.program_record->>'currentId'",
+                ] {
+                    push_search_contains(qb, &super::directory_name_sql(id));
+                }
+                for expr in [
+                    "resolved.new_hire_name",
+                    "concat_ws(' ', a.person_change->'previous'->>'displayName', a.person_change->'previous'->>'email', a.person_change->'previous'->>'department')",
+                    "concat_ws(' ', a.person_change->'new'->>'displayName', a.person_change->'new'->>'email', a.person_change->'new'->>'department')",
+                ] {
+                    push_search_contains(qb, expr);
+                }
+            }
             qb.push(concat!(
                 " OR EXISTS (
                     SELECT 1 FROM workspace_member_profiles p
@@ -604,7 +623,6 @@ const SEARCH_TEXT_EXPRESSIONS: &[&str] = &[
     "resolved.risk_snapshot_title",
     "resolved.risk_treatment_item_title",
     "resolved.isms_objective_title",
-    "resolved.new_hire_name",
     "resolved.github_repository_name",
     "due_request.prompt",
     "a.sign_in_throttle_source",
@@ -624,6 +642,7 @@ const SEARCH_TEXT_EXPRESSIONS: &[&str] = &[
     "entra_decision.object_id",
     "entra_decision.reason",
     "restore_drill.notes",
+    "a.program_record->>'displayName'",
 ];
 
 fn push_search_contains(qb: &mut QueryBuilder<Postgres>, expr: &str) {
@@ -891,7 +910,7 @@ mod tests {
             let parsed = ParsedActivityFilters::parse(params).expect("valid filters");
             let mut qb: QueryBuilder<Postgres> = QueryBuilder::new("WHERE a.workspace_id = ");
             qb.push_bind("ws-1");
-            parsed.push_where(&mut qb);
+            parsed.push_where(&mut qb, true);
             qb.sql().as_str().to_owned()
         };
 

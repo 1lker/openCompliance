@@ -530,7 +530,7 @@ const EXCLUSION_SELECT: &str = concat!(
      WHERE e.workspace_id = $1"
 );
 
-fn validate_optional_email(raw: Option<&str>) -> Result<Option<String>, AppError> {
+pub(crate) fn validate_optional_email(raw: Option<&str>) -> Result<Option<String>, AppError> {
     match raw.map(str::trim) {
         None | Some("") => Ok(None),
         Some(value) => {
@@ -547,7 +547,7 @@ fn validate_optional_email(raw: Option<&str>) -> Result<Option<String>, AppError
     }
 }
 
-fn validate_optional_single_line(
+pub(crate) fn validate_optional_single_line(
     raw: Option<&str>,
     max: usize,
 ) -> Result<Option<String>, AppError> {
@@ -1253,7 +1253,7 @@ pub async fn list_people(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin or actor binding refused", body = ApiError),
         (status = 404, description = "Workspace unavailable in this scope", body = ApiError),
-        (status = 409, description = "Duplicate external reference or requestId reused", body = ApiError),
+        (status = 409, description = "Duplicate external reference, requestId reused, or somebody else has this email (person_email_taken)", body = ApiError),
         (status = 500, description = "Person could not be saved", body = ApiError)
     )
 )]
@@ -1326,6 +1326,17 @@ pub async fn create_person(
         }
     }
 
+    crate::access::lock_workspace(&mut tx, &member.workspace_id)
+        .await
+        .map_err(errors::database_unavailable)?;
+    crate::people_register::details::require_free_email(
+        &mut tx,
+        &member.workspace_id,
+        None,
+        email.as_deref(),
+    )
+    .await?;
+
     let person_id: i64 = sqlx::query_scalar(
         "INSERT INTO policy_directory_people
              (workspace_id, external_ref, display_name, email, department, active, joined_on,
@@ -1344,6 +1355,13 @@ pub async fn create_person(
     .fetch_one(&mut *tx)
     .await
     .map_err(errors::database_input)?;
+    crate::program_activity::program_record(
+        &mut tx,
+        &member,
+        "people_person_added",
+        crate::program_activity::ProgramRecord::person(person_id),
+    )
+    .await?;
 
     let person = load_person(&mut tx, &member.workspace_id, person_id).await?;
     let response_json = serde_json::to_value(SavedPersonResponse {
@@ -1984,6 +2002,15 @@ pub async fn mark_person_left(
     .await?;
 
     let person = load_person(&mut tx, &member.workspace_id, person_id).await?;
+    if active {
+        crate::program_activity::program_record(
+            &mut tx,
+            &member,
+            "people_person_left",
+            crate::program_activity::ProgramRecord::person(person_id),
+        )
+        .await?;
+    }
     let response_json = serde_json::to_value(SavedLeaverResponse {
         person: person.clone(),
         closed_recipients_count,

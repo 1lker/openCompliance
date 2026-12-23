@@ -633,7 +633,21 @@
     "sign_in_providers_changed": "Provider di accesso modificati",
     "new_hire_dismissed": "Nuovo assunto rimosso dalla lista",
     "new_hire_step_confirmed": "Passaggio di inserimento confermato",
-    "new_hire_step_withdrawn": "Conferma di un passaggio di inserimento ritirata"
+    "new_hire_step_withdrawn": "Conferma di un passaggio di inserimento ritirata",
+    "people_person_corrected": "Dati di una persona corretti",
+    "framework_activated": "Framework attivato",
+    "framework_deactivated": "Framework disattivato",
+    "people_person_added": "Persona aggiunta",
+    "people_person_left": "Uscita di una persona registrata",
+    "people_manager_changed": "Superiore cambiato",
+    "scope_entry_added": "Voce dell’ambito aggiunta",
+    "scope_entry_revised": "Voce dell’ambito modificata",
+    "scope_entry_retired": "Voce dell’ambito ritirata",
+    "scope_entry_reentered": "Voce di nuovo nell’ambito",
+    "access_review_started": "Riesame degli accessi avviato",
+    "access_review_signed_off": "Riesame degli accessi convalidato",
+    "access_review_repeat_started": "Ripetizione del riesame degli accessi attivata",
+    "access_review_repeat_stopped": "Ripetizione del riesame degli accessi interrotta"
   },
   "evidenceClass": "Classe di evidenza",
   "evidenceRequest": "Richiesta di evidenze",
@@ -875,5 +889,11 @@
   "responsibilityLeft": "{{responsibility}}: {{name}} non ne è più titolare",
   "responsibilityNoHolder": "{{responsibility}}: nessun titolare",
   "newHire": "Nuovo assunto",
-  "openNewHire": "Apri nuovo assunto"
+  "openNewHire": "Apri nuovo assunto",
+  "person": "Persona",
+  "personEmail": "Email",
+  "personDepartment": "Reparto",
+  "personNoValue": "nessuno",
+  "personCorrected": "Corretto: {{details}}",
+  "accessReview": "Riesame degli accessi"
 }

@@ -632,7 +632,21 @@
     "sign_in_providers_changed": "Inlogproviders gewijzigd",
     "new_hire_dismissed": "Nieuwe medewerker van de lijst verwijderd",
     "new_hire_step_confirmed": "Onboardingstap bevestigd",
-    "new_hire_step_withdrawn": "Bevestiging van onboardingstap ingetrokken"
+    "new_hire_step_withdrawn": "Bevestiging van onboardingstap ingetrokken",
+    "people_person_corrected": "Gegevens van een persoon gecorrigeerd",
+    "framework_activated": "Normenkader ingeschakeld",
+    "framework_deactivated": "Normenkader uitgeschakeld",
+    "people_person_added": "Persoon toegevoegd",
+    "people_person_left": "Persoon gemarkeerd als vertrokken",
+    "people_manager_changed": "Leidinggevende gewijzigd",
+    "scope_entry_added": "Onderdeel toegevoegd aan toepassingsgebied",
+    "scope_entry_revised": "Onderdeel van toepassingsgebied gewijzigd",
+    "scope_entry_retired": "Onderdeel uit toepassingsgebied gehaald",
+    "scope_entry_reentered": "Onderdeel weer in toepassingsgebied",
+    "access_review_started": "Toegangsbeoordeling gestart",
+    "access_review_signed_off": "Toegangsbeoordeling afgetekend",
+    "access_review_repeat_started": "Herhaling van toegangsbeoordeling ingesteld",
+    "access_review_repeat_stopped": "Herhaling van toegangsbeoordeling gestopt"
   },
   "evidenceClass": "Bewijsklasse",
   "evidenceRequest": "Bewijsverzoek",
@@ -867,5 +881,11 @@
   "responsibilityLeft": "{{responsibility}}: {{name}} is niet langer de houder",
   "responsibilityNoHolder": "{{responsibility}}: geen houder",
   "newHire": "Nieuwe medewerker",
-  "openNewHire": "Nieuwe medewerker openen"
+  "openNewHire": "Nieuwe medewerker openen",
+  "person": "Persoon",
+  "personEmail": "E-mail",
+  "personDepartment": "Afdeling",
+  "personNoValue": "geen",
+  "personCorrected": "Gecorrigeerd: {{details}}",
+  "accessReview": "Toegangsbeoordeling"
 }

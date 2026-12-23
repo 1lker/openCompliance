@@ -632,7 +632,21 @@
     "sign_in_providers_changed": "Giriş sağlayıcıları değiştirildi",
     "new_hire_dismissed": "Yeni çalışan listeden çıkarıldı",
     "new_hire_step_confirmed": "İşe giriş adımı onaylandı",
-    "new_hire_step_withdrawn": "İşe giriş adımı onayı geri çekildi"
+    "new_hire_step_withdrawn": "İşe giriş adımı onayı geri çekildi",
+    "people_person_corrected": "Kişinin bilgileri düzeltildi",
+    "framework_activated": "Çerçeve açıldı",
+    "framework_deactivated": "Çerçeve kapatıldı",
+    "people_person_added": "Kişi eklendi",
+    "people_person_left": "Kişi ayrıldı olarak işaretlendi",
+    "people_manager_changed": "Yönetici değişti",
+    "scope_entry_added": "Kapsam kaydı eklendi",
+    "scope_entry_revised": "Kapsam kaydı değiştirildi",
+    "scope_entry_retired": "Kapsam kaydı kapsam dışına alındı",
+    "scope_entry_reentered": "Kapsam kaydı yeniden kapsama alındı",
+    "access_review_started": "Erişim incelemesi başlatıldı",
+    "access_review_signed_off": "Erişim incelemesi onaylandı",
+    "access_review_repeat_started": "Erişim incelemesi tekrarlanacak",
+    "access_review_repeat_stopped": "Erişim incelemesinin tekrarı durduruldu"
   },
   "evidenceClass": "Kanıt sınıfı",
   "evidenceRequest": "Kanıt talebi",
@@ -867,5 +881,11 @@
   "responsibilityLeft": "{{responsibility}}: {{name}} artık sorumlu değil",
   "responsibilityNoHolder": "{{responsibility}}: sorumlu yok",
   "newHire": "Yeni çalışan",
-  "openNewHire": "Yeni çalışanı aç"
+  "openNewHire": "Yeni çalışanı aç",
+  "person": "Kişi",
+  "personEmail": "E-posta",
+  "personDepartment": "Departman",
+  "personNoValue": "yok",
+  "personCorrected": "Düzeltilen: {{details}}",
+  "accessReview": "Erişim incelemesi"
 }

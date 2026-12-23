@@ -10,6 +10,9 @@ import { vendorReadEventLabels } from "./vendorEventLabels";
 /** A new hire can be opened from an event, but Activity has no record filter for one. */
 export type LinkedRecordType = ActivityRecordType | "new_hire";
 
+/** A record that no activity filter covers: the page it opens on, and no record identity. */
+export type ActivityPageLink = { href: string; recordType?: undefined; recordId?: undefined };
+
 export type ActivityRecordLink = {
   href: string;
   recordType: LinkedRecordType;

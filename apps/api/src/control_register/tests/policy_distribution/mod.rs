@@ -53,6 +53,9 @@ async fn call_method(
     assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
     let status = response.status();
     let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    if status == StatusCode::NO_CONTENT {
+        return (status, Value::Null);
+    }
     (status, serde_json::from_slice(&bytes).unwrap())
 }
 

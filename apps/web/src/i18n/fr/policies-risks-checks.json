@@ -907,6 +907,7 @@
     "syncFailed": "Impossible de synchroniser les membres de l’espace de travail et l’annuaire RH.",
     "exclusionRecorded": "Exclusion enregistrée.",
     "duplicateGroup": "Un groupe de destinataires actif avec ce nom existe déjà.",
+    "personEmailTaken": "Une autre personne du registre utilise déjà cet e-mail.",
     "duplicateExclusion": "Cette personne bénéficie déjà d’une exclusion pour ce périmètre.",
     "submissionConflict": "Cette demande est en conflit avec une soumission préalable. Passez en revue vos entrées et réessayez.",
     "saveDirectoryFailed": "Impossible d’enregistrer les modifications. Vérifiez les valeurs saisies et réessayez.",

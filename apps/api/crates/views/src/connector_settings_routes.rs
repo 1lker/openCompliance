@@ -530,6 +530,11 @@ pub async fn save(
     if connection.provider == Provider::Posthog && !crate::posthog::valid_changes(&changes) {
         return Err(errors::invalid());
     }
+    // Saved, a text that is no key would only fail at the first run, a screen and a day later.
+    if connection.provider == Provider::Okta && !crate::okta_connector::valid_private_key(&changes)
+    {
+        return Err(errors::invalid_code(ErrorCode::ConnectorPrivateKeyUnusable));
+    }
     // No start of the server refuses a workspace's own settings, so the save has to.
     if matches!(scope, Scope::Workspace(_))
         && !match connection.provider {

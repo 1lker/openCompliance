@@ -1271,5 +1271,23 @@
     "hasLeftHolderHint": "Quien tenía esta cuenta dejó la empresa. El registro de {{name}} queda como está.",
     "addressOf": "Misma dirección que {{name}}, que dejó la empresa",
     "whoUsesThis": "¿Quién usa la cuenta {{name}}?"
+  },
+  "detailsDialog": {
+    "editDetails": "Editar datos",
+    "name": "Nombre",
+    "workEmail": "Correo profesional",
+    "department": "Departamento",
+    "save": "Guardar",
+    "saved": "Datos guardados.",
+    "nameRequired": "Escriba un nombre.",
+    "nothingChanged": "Cambie algún dato para guardar.",
+    "emailTaken": "Otra persona del registro tiene este correo.",
+    "changed": "Otra persona cambió estos datos. Cierre el formulario y vuelva a abrirlo para verlos.",
+    "managedElsewhere": "Esta persona procede de un origen conectado o de una cuenta del espacio de trabajo. Corríjala allí.",
+    "unavailable": "Esta persona ya no está disponible. Actualice el registro.",
+    "invalid": "Compruebe el nombre y el correo. El nombre y el departamento pueden tener hasta 160 caracteres cada uno.",
+    "couldNotSave": "No se pudieron guardar los datos. Inténtelo de nuevo.",
+    "fromAccount": "Procede de su cuenta del espacio de trabajo.",
+    "fromSource": "Origen: {{source}}. Corríjalo allí."
   }
 }

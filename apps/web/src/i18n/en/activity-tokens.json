@@ -632,7 +632,21 @@
     "sign_in_providers_changed": "Sign-in providers changed",
     "new_hire_dismissed": "New hire removed from the list",
     "new_hire_step_confirmed": "Onboarding step confirmed",
-    "new_hire_step_withdrawn": "Onboarding step confirmation withdrawn"
+    "new_hire_step_withdrawn": "Onboarding step confirmation withdrawn",
+    "people_person_corrected": "Person's details corrected",
+    "framework_activated": "Framework turned on",
+    "framework_deactivated": "Framework turned off",
+    "people_person_added": "Person added",
+    "people_person_left": "Person marked as left",
+    "people_manager_changed": "Manager changed",
+    "scope_entry_added": "Scope entry added",
+    "scope_entry_revised": "Scope entry changed",
+    "scope_entry_retired": "Scope entry retired",
+    "scope_entry_reentered": "Scope entry back in scope",
+    "access_review_started": "Access review started",
+    "access_review_signed_off": "Access review signed off",
+    "access_review_repeat_started": "Access review set to repeat",
+    "access_review_repeat_stopped": "Repeating access review stopped"
   },
   "evidenceClass": "Evidence class",
   "evidenceRequest": "Evidence request",
@@ -867,5 +881,11 @@
   "responsibilityLeft": "{{responsibility}}: {{name}} no longer holds it",
   "responsibilityNoHolder": "{{responsibility}}: no holder",
   "newHire": "New hire",
-  "openNewHire": "Open new hire"
+  "openNewHire": "Open new hire",
+  "person": "Person",
+  "personEmail": "Email",
+  "personDepartment": "Department",
+  "personNoValue": "none",
+  "personCorrected": "Corrected: {{details}}",
+  "accessReview": "Access review"
 }

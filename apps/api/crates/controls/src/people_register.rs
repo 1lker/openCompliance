@@ -9,6 +9,8 @@
 //! rounds of in-force policies; training counts from `training_person_status`; screening from the
 //! newest screening import (`people_joins`), which keeps a status and a date and never a report.
 
+pub mod details;
+
 use axum::{
     Json,
     extract::{
@@ -29,6 +31,7 @@ use crate::{
     control_register::policies::audience::ensure_workspace_members_present_in_tx,
     errors,
     limits::TITLE_MAX,
+    program_activity,
     training_roster::{self, TrainingStatus},
     validation,
 };
@@ -882,6 +885,14 @@ pub async fn set_manager(
         .execute(&mut *tx)
         .await
         .map_err(errors::database_unavailable)?;
+    let before = sqlx::query_scalar::<_, Option<i64>>(
+        "SELECT manager_id FROM policy_directory_people WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
     let changed = sqlx::query(
         "UPDATE policy_directory_people SET manager_id = $3, updated_at = statement_timestamp()
          WHERE workspace_id = $1 AND id = $2 AND active
@@ -907,6 +918,21 @@ pub async fn set_manager(
     })?;
     if changed.rows_affected() == 0 {
         return Err(errors::not_found());
+    }
+    if let Some(previous) = before
+        && previous != manager
+    {
+        program_activity::program_record(
+            &mut tx,
+            &member,
+            "people_manager_changed",
+            program_activity::ProgramRecord::Person {
+                id: id.to_string(),
+                previous_id: previous.map(|id| id.to_string()),
+                current_id: manager.map(|id| id.to_string()),
+            },
+        )
+        .await?;
     }
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(StatusCode::NO_CONTENT)

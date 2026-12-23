@@ -15,7 +15,7 @@ pub(super) enum Policy {
 #[rustfmt::skip]
 const NON_PERSONAL: &[&str] = &[
     "acceptanceCriteria", "accepted", "acceptedAt", "acceptedByMemberId", "access",
-    "accessChangeReason", "accessEndsOn", "accessStartsOn", "accountId", "accountSource",
+    "accessChangeReason", "accessEndsOn", "accessReviewId", "accessStartsOn", "accountId", "accountSource",
     "acknowledgedAt", "acknowledgedRevisionDigest", "action", "activityId", "actorMemberId",
     "actualAt", "addedAt", "addedReason", "affectedScopeId", "after", "agreementStatement",
     "aiAssistantTool", "algorithm", "alias", "aliasTarget", "annexACitations", "annexACode",
@@ -182,11 +182,11 @@ const NON_PERSONAL: &[&str] = &[
 #[rustfmt::skip]
 const PERSONAL: &[&str] = &[
     "account", "acknowledgementLink", "affectedPeople", "auditorAffiliation", "auditorName", "authorDisplayName", "autoApprovedDomain",
-    "codeExpiresAt", "contactDetails", "contactEmail", "contentName", "createdByDisplayName", "department",
+    "codeExpiresAt", "contactDetails", "contactEmail", "contentName", "createdByDisplayName", "currentName", "department",
     "displayName", "dpoContact", "email", "entraAdministrator", "failing", "fullName", "googleAdministrator", "healthReason",
     "identifyingNotes", "invitedByDisplayName", "itemLabels", "lastSignedInAt", "login", "managerName",
     "ndaAcceptedName", "ndaExempt", "ndaExemptMatch", "newHireName", "oktaAdministrator", "organisation", "owedTo",
-    "participants", "personDisplayName", "personEmail", "personName", "phone",
+    "participants", "personDisplayName", "personEmail", "personName", "phone", "previousName",
     "removedByDisplayName", "representativeContact", "requester", "requesterEmail", "requesterName",
     "revokedByDisplayName", "sampleLabel", "screening", "screeningCompletedOn", "target", "typedName", "userPrincipalName",
     "visitor", "withdrawnByName",

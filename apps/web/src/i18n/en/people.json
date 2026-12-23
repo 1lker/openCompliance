@@ -1242,5 +1242,23 @@
     "hasLeftHolderHint": "Whoever had this account has left. {{name}}'s record stays as it is.",
     "addressOf": "Same address as {{name}}, who left",
     "whoUsesThis": "Who uses the account {{name}}?"
+  },
+  "detailsDialog": {
+    "editDetails": "Edit details",
+    "name": "Name",
+    "workEmail": "Work email",
+    "department": "Department",
+    "save": "Save",
+    "saved": "Details saved.",
+    "nameRequired": "Enter a name.",
+    "nothingChanged": "Change something to save.",
+    "emailTaken": "Somebody else in People has this email.",
+    "changed": "Somebody else changed these details. Close this form and open it again to see them.",
+    "managedElsewhere": "This person comes from a connected source or a workspace account. Correct them there.",
+    "unavailable": "This person is no longer available. Refresh the register.",
+    "invalid": "Check the name and the email address. The name and the department can each have up to 160 characters.",
+    "couldNotSave": "Could not save the details. Try again.",
+    "fromAccount": "Taken from their workspace account.",
+    "fromSource": "Comes from {{source}}. Correct it there."
   }
 }

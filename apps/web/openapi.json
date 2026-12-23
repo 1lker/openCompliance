@@ -66966,6 +66966,101 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/program/people/{id}/details": {
+      "put": {
+        "tags": [
+          "people_register::details"
+        ],
+        "operationId": "correctPersonDetails",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Directory person",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CorrectPersonDetails"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Details saved; the activity log keeps the earlier ones"
+          },
+          "400": {
+            "description": "Invalid name, email or department",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Person unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The person comes from a directory or a workspace account (person_managed_elsewhere), somebody else has this email (person_email_taken), or the details changed since they were read (person_changed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Details could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/program/people/{id}/manager": {
       "put": {
         "tags": [
@@ -72214,7 +72309,7 @@
             }
           },
           "409": {
-            "description": "Duplicate external reference or requestId reused",
+            "description": "Duplicate external reference, requestId reused, or somebody else has this email (person_email_taken)",
             "content": {
               "application/json": {
                 "schema": {
@@ -105980,6 +106075,13 @@
             "format": "date",
             "description": "New last UTC date of audit team access, for an extension."
           },
+          "accessReviewId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The access review the event is about, by its number only."
+          },
           "acknowledgedRevisionDigest": {
             "type": [
               "string",
@@ -106405,6 +106507,17 @@
             ],
             "description": "The reason the operator gave for the Okta roster decision."
           },
+          "personChange": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonChange",
+                "description": "The details of a person added by hand, before and after somebody corrected them."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "policyId": {
             "type": [
               "string",
@@ -106463,6 +106576,17 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/Role"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "programRecord": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProgramRecord",
+                "description": "The framework or person a program change is about."
               },
               {
                 "type": "null"
@@ -125205,6 +125329,31 @@
           }
         }
       },
+      "CorrectPersonDetails": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "previous",
+          "details"
+        ],
+        "properties": {
+          "details": {
+            "$ref": "#/components/schemas/PersonDetails"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "previous": {
+            "$ref": "#/components/schemas/PersonDetails",
+            "description": "The details the form was opened with. The change is refused when they are no longer the\nsaved ones, so nobody overwrites a correction they have not seen."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "CorrectScopeFirstDay": {
         "type": "object",
         "required": [
@@ -140690,6 +140839,7 @@
           "connector_disconnected",
           "connector_export_unavailable",
           "connector_repository_not_selected",
+          "connector_private_key_unusable",
           "connector_scope_changed",
           "connector_scope_set_by_repository_selection",
           "connector_secret_required",
@@ -140834,6 +140984,9 @@
           "pdf_characters_missing",
           "people_source_changed",
           "people_source_not_connected",
+          "person_changed",
+          "person_email_taken",
+          "person_managed_elsewhere",
           "personio_run_in_progress",
           "auth0_run_in_progress",
           "tailscale_run_in_progress",
@@ -178921,6 +179074,94 @@
           "unavailable"
         ]
       },
+      "PersonChange": {
+        "type": "object",
+        "description": "What a correction changed about a person added by hand. Everybody who reads Activity sees which\ndetails were corrected; the name and the values only those who may open People, until the person\nis erased.",
+        "required": [
+          "personId",
+          "displayName",
+          "changedFields",
+          "previous",
+          "new"
+        ],
+        "properties": {
+          "changedFields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonDetail"
+            }
+          },
+          "displayName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name they have now."
+          },
+          "new": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonDetails"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "personId": {
+            "type": "string"
+          },
+          "previous": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonDetails"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "PersonDetail": {
+        "type": "string",
+        "description": "One of a person's details, as an activity event names what was corrected.",
+        "enum": [
+          "displayName",
+          "email",
+          "department"
+        ]
+      },
+      "PersonDetails": {
+        "type": "object",
+        "description": "What a manager may correct on a person added by hand.",
+        "required": [
+          "displayName",
+          "email",
+          "department"
+        ],
+        "properties": {
+          "department": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 160
+          },
+          "displayName": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 254
+          }
+        },
+        "additionalProperties": false
+      },
       "PersonGroup": {
         "type": "object",
         "description": "A group the person belongs to.",
@@ -184761,6 +185002,39 @@
               {
                 "type": "null"
               }
+            ]
+          }
+        }
+      },
+      "ProgramRecord": {
+        "type": "object",
+        "description": "The framework an event is about, named as it was then, or the person, by the name they have now.\nThe three names can be people's names, which AI assistants never receive. A person has none for a\nreader who may not open People, or once they were erased.",
+        "required": [
+          "id",
+          "displayName",
+          "previousName",
+          "currentName"
+        ],
+        "properties": {
+          "currentName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "displayName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "previousName": {
+            "type": [
+              "string",
+              "null"
             ]
           }
         }

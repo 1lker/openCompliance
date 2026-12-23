@@ -249,6 +249,29 @@ async fn participant_acknowledges_only_self_only_in_force_and_cannot_read_audien
         .await
         .unwrap();
     assert_eq!(call(&f.app, read, None, Some(proof)).await, missing);
+    // A link proves only that somebody reads the mailbox it went to: a corrected address, by hand or
+    // by a directory, ends the open links and queues the mail for the new one.
+    let to_wrong_mailbox = mint(recipient).await;
+    sqlx::query("UPDATE policy_directory_people SET email='right.mailbox@northwind.example' WHERE workspace_id=$1 AND id=$2")
+        .bind(&f.workspace)
+        .bind(guest["id"].as_str().unwrap().parse::<i64>().unwrap())
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        call(&f.app, read, None, Some(to_wrong_mailbox)).await,
+        missing
+    );
+    let queued: (bool, bool) = sqlx::query_as(
+        "SELECT link_mail_due IS NOT NULL, link_emailed_at IS NULL
+         FROM policy_distribution_recipients WHERE workspace_id=$1 AND id=$2",
+    )
+    .bind(&f.workspace)
+    .bind(recipient.parse::<i64>().unwrap())
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(queued, (true, true));
     let proof = mint(recipient).await;
     let sibling = mint(recipient).await;
     let payload = json!({"proof":proof,"typedName":"Guest Example"});

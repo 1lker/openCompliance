@@ -84,6 +84,19 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   member, the platform of an AWS managed server, a GuardDuty finding or an EMR primary node that AWS lists nowhere,
   the state of the AWS root user's access keys, the attributes of an AWS SNS topic, and the status of a Google Cloud VM or App Engine version or the
   operating system of a VM.
+- The name, email and department of a person added by hand or by file can be corrected from the People list. The
+  Activity page names the corrected details, and shows the old and the new value to people who may open People. People
+  read from a directory are still corrected in that directory.
+- A policy link sent by email follows the person's current address: when the address changes, by hand or from a
+  directory, the open links end and the policies are sent to the new one.
+- The Activity page records a scope entry added, changed, retired or put back in scope, a framework turned on or off,
+  a person added by hand, marked as left or given another manager, and an access review started, signed off, set to
+  repeat or no longer repeated. People that a file import or a directory adds are not listed one by one. An access
+  review is named by its number only.
+- An AI assistant can read an audit of any size: `get_audit` returns the records 50 at a time, with the total and the
+  offset of the next ones.
+- An Okta private key that cannot be used is refused when it is saved, instead of being saved and failing at the first
+  run.
 
 ## 0.2.0 (2026-12-23)
 

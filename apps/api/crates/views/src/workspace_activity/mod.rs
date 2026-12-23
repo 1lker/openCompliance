@@ -8,12 +8,14 @@ use axum::{
 };
 use chrono::{DateTime, NaiveDate, Utc};
 use open_compliance_audit::{audit_engagement::phases::AuditPhaseChange, trust_center::privacy};
+use open_compliance_controls::people_register::details::{PersonDetail, PersonDetails};
 use open_compliance_core::{
     ApiError, AppError, AppState,
     access::{self, Member, Role},
     errors,
     evidence_store::MAX_OBJECT_BYTES,
     people::{PersonRef, person_json},
+    route_guard::MANAGE_PROGRAM,
     validation::positive_id,
 };
 use serde::{Deserialize, Serialize};
@@ -39,6 +41,71 @@ pub use labels::{EVENT_LABELS, VIEWED_EVENT_KINDS, event_label, is_known_kind};
 
 use open_compliance_core::limits::PAGE_SIZE;
 const EXPORT_BATCH_SIZE: i64 = 1000;
+
+/// The framework an event is about, named as it was then, or the person, by the name they have now.
+/// The three names can be people's names, which AI assistants never receive. A person has none for a
+/// reader who may not open People, or once they were erased.
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ProgramRecord {
+    pub(crate) id: String,
+    #[schema(required = true)]
+    pub(crate) display_name: Option<String>,
+    #[schema(required = true)]
+    pub(crate) previous_name: Option<String>,
+    #[schema(required = true)]
+    pub(crate) current_name: Option<String>,
+}
+
+/// What a correction changed about a person added by hand. Everybody who reads Activity sees which
+/// details were corrected; the name and the values only those who may open People, until the person
+/// is erased.
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PersonChange {
+    pub(crate) person_id: String,
+    /// The name they have now.
+    #[schema(required = true)]
+    pub(crate) display_name: Option<String>,
+    pub(crate) changed_fields: Vec<PersonDetail>,
+    #[schema(required = true)]
+    pub(crate) previous: Option<PersonDetails>,
+    #[schema(required = true)]
+    pub(crate) new: Option<PersonDetails>,
+}
+
+/// SQL: the name in People now of the person whose ID the text expression `id` gives; NULL for a
+/// person who was erased.
+fn directory_name_sql(id: &str) -> String {
+    format!(
+        "(SELECT person.display_name FROM policy_directory_people person
+          WHERE person.workspace_id = a.workspace_id AND person.id = ({id})::bigint
+            AND NOT EXISTS (
+                SELECT 1 FROM workspace_member_profiles erased
+                WHERE (erased.workspace_id, erased.member_id) = (person.workspace_id, person.member_id)
+                  AND erased.tombstoned_at IS NOT NULL))"
+    )
+}
+
+/// SQL: `person_change` and `program_record` as [`PersonChange`] and [`ProgramRecord`]. A manager
+/// without a name is given as `#` and their ID, so that they do not read as nobody.
+fn people_sql() -> String {
+    let manager = |key: &str| {
+        let id = format!("a.program_record->>'{key}'");
+        format!("COALESCE({}, '#' || ({id}))", directory_name_sql(&id))
+    };
+    format!(
+        "a.person_change || jsonb_build_object('displayName', {corrected}) AS person_change,
+         CASE WHEN a.kind LIKE 'people\\_%' AND a.program_record IS NOT NULL THEN jsonb_build_object(
+                  'id', a.program_record->>'id', 'displayName', {person},
+                  'previousName', {previous}, 'currentName', {current})
+              ELSE a.program_record END AS program_record",
+        corrected = directory_name_sql("a.person_change->>'personId'"),
+        person = directory_name_sql("a.program_record->>'id'"),
+        previous = manager("previousId"),
+        current = manager("currentId"),
+    )
+}
 
 #[derive(FromRow, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -107,6 +174,14 @@ pub(crate) struct ActivityEvent {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[sqlx(json(nullable))]
     pub(crate) audit_phase_change: Option<AuditPhaseChange>,
+    /// The details of a person added by hand, before and after somebody corrected them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[sqlx(json(nullable))]
+    pub(crate) person_change: Option<PersonChange>,
+    /// The framework or person a program change is about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[sqlx(json(nullable))]
+    pub(crate) program_record: Option<ProgramRecord>,
     /// Label of the reviewed item an audit feedback event is about, formatted the same way the
     /// engagement screens name it.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -362,6 +437,10 @@ pub(crate) struct ActivityEvent {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
     pub(crate) scope_entry_id: Option<String>,
+    /// The access review the event is about, by its number only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) access_review_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
     pub(crate) scope_entry_name: Option<String>,
@@ -598,6 +677,8 @@ impl ActivityEvent {
             report_file_id: None,
             audit_engagement_title: None,
             audit_phase_change: None,
+            person_change: None,
+            program_record: None,
             audit_feedback_item_title: None,
             reviewer: None,
             access_change_reason: None,
@@ -665,6 +746,7 @@ impl ActivityEvent {
             isms_objective_title: None,
             new_hire_name: None,
             scope_entry_id: None,
+            access_review_id: None,
             scope_entry_name: None,
             previous_in_scope_from: None,
             in_scope_from: None,
@@ -691,6 +773,23 @@ impl ActivityEvent {
                 ..Self::without_details(core)
             })
         })
+    }
+
+    /// Leaves out what only the People register shows about a person: names, emails, departments.
+    fn withhold_people(&mut self) {
+        if let Some(change) = &mut self.person_change {
+            change.display_name = None;
+            change.previous = None;
+            change.new = None;
+        }
+        if self.kind.starts_with("people_")
+            && let Some(record) = &mut self.program_record
+        {
+            record.display_name = None;
+            record.previous_name = None;
+            record.current_name = None;
+        }
+        self.new_hire_name = None;
     }
 
     fn retain_target_ids(&mut self) {
@@ -926,7 +1025,7 @@ fn select_prefix() -> String {
                 a.actor_member_id, a.previous_role, a.role, a.previous_member_id,
                 a.document_id::text AS document_id, a.document_version,
                 a.report_file_id::text AS report_file_id,
-                engagement.title AS audit_engagement_title, a.audit_phase_change,
+                engagement.title AS audit_engagement_title, a.audit_phase_change, {people},
                 resolved.audit_feedback_item_title,
                 COALESCE(change.reason, assurance_change.reason) AS access_change_reason,
                 CASE WHEN change.kind = 'extended' THEN change.ends_on END AS access_ends_on,
@@ -1007,7 +1106,7 @@ fn select_prefix() -> String {
                 resolved.risk_treatment_item_title,
                 resolved.isms_objective_title,
                 resolved.new_hire_name,
-                a.scope_entry_id::text AS scope_entry_id,
+                a.access_review_id::text AS access_review_id, a.scope_entry_id::text AS scope_entry_id,
                 scope_entry.name AS scope_entry_name,
                 scope_correction.previous_in_scope_from,
                 scope_correction.in_scope_from,
@@ -1243,6 +1342,7 @@ fn select_prefix() -> String {
               OFFSET 0
          ) resolved ON true
          WHERE a.workspace_id = ",
+        people = people_sql(),
         member = format_args!("{} AS member", person_json("a.workspace_id", "a.member_id")),
         commented_record = commented_record_sql(),
         actor = format_args!(
@@ -1327,18 +1427,20 @@ fn select_prefix() -> String {
 
 async fn fetch_activity_batch(
     tx: &mut sqlx::Transaction<'_, Postgres>,
-    workspace_id: &str,
+    member: &Member,
     filters: &ParsedActivityFilters,
     before: Option<i64>,
     limit: i64,
 ) -> Result<Vec<ActivityEvent>, AppError> {
+    // Activity is an administrator's page and People is the program managers' register.
+    let opens_people = MANAGE_PROGRAM.admits(member);
     let mut qb: QueryBuilder<Postgres> = QueryBuilder::new(select_prefix());
-    qb.push_bind(workspace_id);
+    qb.push_bind(&member.workspace_id);
     if let Some(id) = before {
         qb.push(" AND a.id < ");
         qb.push_bind(id);
     }
-    filters.push_where(&mut qb);
+    filters.push_where(&mut qb, opens_people);
     qb.push(" ORDER BY a.id DESC LIMIT ");
     qb.push_bind(limit);
 
@@ -1356,6 +1458,9 @@ async fn fetch_activity_batch(
         privacy::identify_actor(&mut event.member);
         event.retain_target_ids();
         event.name_test_setting();
+        if !opens_people {
+            event.withhold_people();
+        }
     }
     Ok(events)
 }
@@ -1393,14 +1498,8 @@ pub async fn list(
         q: query.q.as_deref(),
     })?;
 
-    let mut events = fetch_activity_batch(
-        &mut tx,
-        &member.workspace_id,
-        &filters,
-        before,
-        (PAGE_SIZE + 1) as i64,
-    )
-    .await?;
+    let mut events =
+        fetch_activity_batch(&mut tx, &member, &filters, before, (PAGE_SIZE + 1) as i64).await?;
     let next_before = if events.len() > PAGE_SIZE {
         events.truncate(PAGE_SIZE);
         events.last().map(|event| event.id.clone())
@@ -1456,14 +1555,8 @@ pub async fn export(
     )?;
     let mut cursor: Option<i64> = None;
     loop {
-        let batch = fetch_activity_batch(
-            &mut tx,
-            &member.workspace_id,
-            &filters,
-            cursor,
-            EXPORT_BATCH_SIZE,
-        )
-        .await?;
+        let batch =
+            fetch_activity_batch(&mut tx, &member, &filters, cursor, EXPORT_BATCH_SIZE).await?;
         let batch_len = batch.len();
         if batch_len == 0 {
             break;

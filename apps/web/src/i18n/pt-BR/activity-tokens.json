@@ -633,7 +633,21 @@
     "sign_in_providers_changed": "Provedores de acesso alterados",
     "new_hire_dismissed": "Nova contratação removida da lista",
     "new_hire_step_confirmed": "Etapa de integração confirmada",
-    "new_hire_step_withdrawn": "Confirmação de etapa de integração retirada"
+    "new_hire_step_withdrawn": "Confirmação de etapa de integração retirada",
+    "people_person_corrected": "Dados de uma pessoa corrigidos",
+    "framework_activated": "Referencial ativado",
+    "framework_deactivated": "Referencial desativado",
+    "people_person_added": "Pessoa adicionada",
+    "people_person_left": "Saída de uma pessoa registrada",
+    "people_manager_changed": "Gerente alterado",
+    "scope_entry_added": "Item de escopo adicionado",
+    "scope_entry_revised": "Item de escopo alterado",
+    "scope_entry_retired": "Item de escopo retirado",
+    "scope_entry_reentered": "Item de volta ao escopo",
+    "access_review_started": "Análise de acesso iniciada",
+    "access_review_signed_off": "Análise de acesso assinada",
+    "access_review_repeat_started": "Repetição da análise de acesso ativada",
+    "access_review_repeat_stopped": "Repetição da análise de acesso interrompida"
   },
   "evidenceClass": "Classe de evidências",
   "evidenceRequest": "Solicitação de evidência",
@@ -875,5 +889,11 @@
   "responsibilityLeft": "{{responsibility}}: {{name}} deixou de ser titular",
   "responsibilityNoHolder": "{{responsibility}}: sem titular",
   "newHire": "Nova contratação",
-  "openNewHire": "Abrir nova contratação"
+  "openNewHire": "Abrir nova contratação",
+  "person": "Pessoa",
+  "personEmail": "E-mail",
+  "personDepartment": "Departamento",
+  "personNoValue": "nenhum",
+  "personCorrected": "Corrigido: {{details}}",
+  "accessReview": "Análise de acesso"
 }
