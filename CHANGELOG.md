@@ -501,6 +501,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   has it, when somebody replies in a comment thread they wrote in, and when the owner of a task they asked for finishes
   it. Each follows the member's own choice for **Assigned to me**. My work also lists open incidents whose owner left or
   cannot open them for the members who manage the program. Upgrade applies migration `0625_member_notices`.
+- When a vendor's last review decided to end the relationship, its owner has the vendor in My work until it is
+  offboarded, instead of seeing it again at the next review date. A completed action of a treatment plan shows the
+  day it was completed.
 
 ## 0.2.0 (2026-12-23)
 
