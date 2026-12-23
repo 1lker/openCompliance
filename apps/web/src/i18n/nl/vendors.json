@@ -472,6 +472,7 @@
   "registered": "{{name}} staat al in het register.",
   "riskId": "Risico {{id}}",
   "domainLimit": "Een leverancier kan maximaal {{number}} domeinen hebben. Verwijder er eerst een.",
+  "collectionPaused": "Het verzamelen is gepauzeerd. Vraag een beheerder om de installatie te bevestigen.",
   "removed": "{{domain}} verwijderd",
   "removeFailed": "Kan {{domain}} niet verwijderen. Probeer het opnieuw.",
   "added": "{{domain}} toegevoegd",

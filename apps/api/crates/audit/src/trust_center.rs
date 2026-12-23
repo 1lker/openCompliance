@@ -1133,7 +1133,7 @@ fn json_rejection(rejection: JsonRejection) -> AppError {
         (status = 400, description = "Invalid Trust Center settings", body = ApiError),
         (status = 403, description = "Changing public privacy intake requires workspace administration", body = ApiError),
         (status = 404, description = "Workspace unavailable in this scope", body = ApiError),
-        (status = 409, description = "Another workspace already uses this custom domain, or the settings changed since they were read", body = ApiError),
+        (status = 409, description = "Another workspace already uses this custom domain, the settings changed since they were read, or a framework stays compliant while its document past the last valid day is removed (framework_status_undecided)", body = ApiError),
         (status = 413, description = "The settings update is larger than its limit", body = ApiError),
         (status = 422, description = "The PDF record of accepted terms could not show some characters of the new terms", body = crate::control_register::policies::pdf::MissingCharacters),
         (status = 500, description = "Trust Center settings could not be stored", body = ApiError)

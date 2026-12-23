@@ -6,7 +6,7 @@ use chrono::{DateTime, Datelike, Utc};
 use open_compliance_core::net_guard::{self, HttpGuardPolicy};
 use reqwest::{StatusCode, header};
 
-use super::{Lookup, SecurityTxtSignal, SignalState, guard_problem};
+use super::{Lookup, SecurityTxtSignal, SignalState, guard_problem, is_plain};
 
 /// Redirects followed before the file is reported as not found.
 const MAX_REDIRECTS: usize = 3;
@@ -60,7 +60,7 @@ pub fn parse(body: &str) -> Parsed {
             "policy"
                 if parsed.policy.is_none()
                     && value.starts_with("https://")
-                    && !value.chars().any(char::is_control) =>
+                    && value.chars().all(is_plain) =>
             {
                 parsed.policy = Some(value.to_owned());
             }
@@ -77,12 +77,11 @@ pub fn parse(body: &str) -> Parsed {
     parsed
 }
 
-/// A contact the record may show: an email, web or telephone address with no control
-/// characters.
+/// A contact the record may show: an email, web or telephone address of plain characters.
 fn contact_valid(value: &str) -> bool {
     let lower = value.to_ascii_lowercase();
     (lower.starts_with("mailto:") || lower.starts_with("https://") || lower.starts_with("tel:"))
-        && !value.chars().any(char::is_control)
+        && value.chars().all(is_plain)
 }
 
 /// What a parsed file amounts to at `now`: met with a contact and an expiry still ahead.

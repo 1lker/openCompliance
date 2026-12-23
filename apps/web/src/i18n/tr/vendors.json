@@ -472,6 +472,7 @@
   "registered": "{{name}} zaten kayıtlı.",
   "riskId": "Risk {{id}}",
   "domainLimit": "Bir tedarikçi için en fazla {{number}} alan adı eklenebilir. Önce birini kaldırın.",
+  "collectionPaused": "Toplama duraklatıldı. Bir yöneticiden kurulumu onaylamasını isteyin.",
   "removed": "{{domain}} kaldırıldı",
   "removeFailed": "{{domain}} kaldırılamadı. Tekrar deneyin.",
   "added": "{{domain}} eklendi",
