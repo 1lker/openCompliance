@@ -1564,7 +1564,7 @@ async fn nobody_signs_off_a_review_whose_accounts_they_decided() {
     let lines: Vec<&str> = stored.lines().collect();
     assert!(
         lines[0].ends_with(
-            ",signer_took_part,decided_by_signer,managers_who_lost_the_role_during_the_review"
+            ",signer_took_part,decided_by_signer,uninvolved_managers_who_lost_the_role_during_the_review"
         ),
         "{stored}"
     );

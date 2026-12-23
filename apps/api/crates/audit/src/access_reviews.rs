@@ -111,7 +111,7 @@ pub struct AccessReview {
     #[schema(required = true)]
     pub signed_off_at: Option<DateTime<Utc>>,
     /// Whether whoever signed off also decided accounts of the review or reviewed one of its
-    /// systems, because nobody else in the workspace could sign.
+    /// systems, because no program manager was left who had not.
     pub signer_took_part: bool,
     pub account_count: i64,
     pub decided_count: i64,
@@ -306,8 +306,8 @@ pub struct AccessReviewDetail {
     /// a reviewer of it and decided none of its accounts, or while there is nobody like that,
     /// another program manager than the review's reviewer.
     pub can_sign_off: bool,
-    /// Whether the viewer may sign off only because nobody else can, although they took part.
-    /// The signed-off review then says so.
+    /// Whether the viewer may sign off although they took part, because no program manager is
+    /// left who did not. The signed-off review then says so.
     pub signs_as_participant: bool,
     /// Whether the open review has nobody in the workspace who may sign it off.
     pub lacks_signer: bool,

@@ -105895,7 +105895,7 @@
           },
           "signerTookPart": {
             "type": "boolean",
-            "description": "Whether whoever signed off also decided accounts of the review or reviewed one of its\nsystems, because nobody else in the workspace could sign."
+            "description": "Whether whoever signed off also decided accounts of the review or reviewed one of its\nsystems, because no program manager was left who had not."
           },
           "source": {
             "$ref": "#/components/schemas/AccessReviewSource"
@@ -106256,7 +106256,7 @@
           },
           "signsAsParticipant": {
             "type": "boolean",
-            "description": "Whether the viewer may sign off only because nobody else can, although they took part.\nThe signed-off review then says so."
+            "description": "Whether the viewer may sign off although they took part, because no program manager is\nleft who did not. The signed-off review then says so."
           },
           "suggestedControl": {
             "oneOf": [

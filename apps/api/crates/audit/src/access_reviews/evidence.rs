@@ -227,7 +227,7 @@ fn render(detail: &AccessReviewDetail) -> Result<Vec<u8>, AppError> {
             "signed_off_at",
             "signer_took_part",
             "decided_by_signer",
-            "managers_who_lost_the_role_during_the_review",
+            "uninvolved_managers_who_lost_the_role_during_the_review",
         ])
         .map_err(|_| unavailable())?;
     for account in accounts {

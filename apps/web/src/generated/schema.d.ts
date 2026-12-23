@@ -16333,7 +16333,7 @@ export interface components {
             signedOffBy: components["schemas"]["PersonRef"] | null;
             /**
              * @description Whether whoever signed off also decided accounts of the review or reviewed one of its
-             *     systems, because nobody else in the workspace could sign.
+             *     systems, because no program manager was left who had not.
              */
             signerTookPart: boolean;
             source: components["schemas"]["AccessReviewSource"];
@@ -16443,8 +16443,8 @@ export interface components {
             participantSigns: boolean;
             review: components["schemas"]["AccessReview"];
             /**
-             * @description Whether the viewer may sign off only because nobody else can, although they took part.
-             *     The signed-off review then says so.
+             * @description Whether the viewer may sign off although they took part, because no program manager is
+             *     left who did not. The signed-off review then says so.
              */
             signsAsParticipant: boolean;
             suggestedControl: components["schemas"]["AccessReviewControl"] | null;

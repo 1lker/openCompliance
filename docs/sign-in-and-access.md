@@ -10,7 +10,7 @@ If the only administrator can no longer sign in, get a code for them on the depl
 docker compose exec -T app open-compliance-api sign-in-code
 ```
 
-`issue-access` gives a role to the member ID you name. An ID it does not know becomes a new member, so never use it to get an administrator back in:
+`issue-access` gives a role to the member ID you name. An ID it does not know becomes a new member, so never use it to get an administrator back in. An ID whose membership ended is let in again, and People shows that person as working here. The command refuses this while another member has the same email address:
 
 ```sh
 docker compose exec -T app open-compliance-api issue-access default external-reviewer reviewer CHECK_ID
