@@ -3,6 +3,7 @@ import { daysLate, formatCount } from "../ui/format";
 import { controlSourceName, totalChecks } from "./ControlHealthMark";
 import { nextReviewDate } from "./ControlFields";
 import type { Control, ControlHealth } from "./transport";
+import type { ControlProof } from "./useControlProof";
 
 /** What is due about the control's review, or that no date is set. An upcoming review says nothing. */
 function reviewSentence(control: Control): string | null {
@@ -26,7 +27,7 @@ export function saySourceDisconnected(health: ControlHealth): string {
  * send reads as not known. It says how many checks passed and never "all": a test whose source was never connected has
  * no place in these counts.
  */
-export function controlSentence(control: Control, testsWithoutResult: number): { lead: string; rest?: string } {
+export function controlSentence(control: Control, { testsWithoutResult, status }: Pick<ControlProof, "testsWithoutResult" | "status">): { lead: string; rest?: string } {
   if (control.retirement) return { lead: translate("sayRetired") };
   if (control.applicability === "excluded") return { lead: translate("sayExcluded") };
   const { health } = control;
@@ -37,6 +38,7 @@ export function controlSentence(control: Control, testsWithoutResult: number): {
   const counted = (count: number) => ({ count, formattedCount: formatCount(count) });
   const isBoth = health.failedChecks > 0 && health.insufficientChecks > 0;
   const problems = [
+    status === "error" && translate("sayTestsUnread"),
     isBoth && translate("sayFailedAndInsufficient", {
       failed: formatCount(health.failedChecks), insufficient: formatCount(health.insufficientChecks), total: formatCount(total),
     }),
@@ -53,8 +55,8 @@ export function controlSentence(control: Control, testsWithoutResult: number): {
     // The server looks at the current revision alone, and a control's own tests are not evidence it asks a person for.
     health.state === "never_provided" && translate(total > 0 ? "sayOnlyChecks" : "sayNoEvidence"),
   ].filter((problem): problem is string => Boolean(problem));
-  // What is in order stands alone when nothing holds the control back, and after a test without a result.
-  if (problems.length === 0 || (testsWithoutResult > 0 && problems.length === 1)) {
+  // What is in order stands alone when nothing holds the control back, and after tests without a result or unread ones.
+  if (problems.length === 0 || ((testsWithoutResult > 0 || status === "error") && problems.length === 1)) {
     if (health.state === "due_soon") problems.push(translate("sayDueSoon"));
     else if (health.state === "current") problems.push(total > 0 ? translate("sayPassed", counted(total)) : translate("sayCurrent"));
     else if (problems.length === 0) problems.push(translate("sayUnknown"));

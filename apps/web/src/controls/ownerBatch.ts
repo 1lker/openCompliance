@@ -7,6 +7,8 @@ export type RecordNoun = { one: string; many: string };
 export type BatchChange = { already: string; cannot: string };
 
 export const OWNER_CHANGE: BatchChange = { get already() { return translate("thatOwner"); }, get cannot() { return translate("changeOwner"); } };
+/** Asking for evidence leaves out only retired records, so it has no words for one that already had it. */
+export const EVIDENCE_REQUEST: BatchChange = { already: "", get cannot() { return translate("getEvidenceRequests"); } };
 export const STATUS_CHANGE: BatchChange = { get already() { return translate("thatStatus"); }, get cannot() { return translate("changeStatus"); } };
 
 /** A selected record an owner batch left as it was, and why. */

@@ -26,6 +26,15 @@ function visible(element: HTMLElement) {
   return !element.closest('[hidden], [inert], [aria-hidden="true"]') && element.checkVisibility({ visibilityProperty: true });
 }
 
+/**
+ * Gives a focus that went away with the control that held it to the list's filters: a control over the list that its own
+ * press removes. Not to the search, which opens the keyboard on a phone. A focus that is somewhere else stays there.
+ */
+export function focusListFilters() {
+  if (document.activeElement && document.activeElement !== document.body) return;
+  Array.from(document.querySelectorAll<HTMLElement>(pageControls.filter)).find(visible)?.focus();
+}
+
 function moveTo(row: HTMLElement) {
   // Actual focus follows the cursor without adding a tab stop to every row.
   if (!row.hasAttribute("tabindex")) {

@@ -321,11 +321,12 @@ export default function TrustCenterView({
     setFocusTarget(nextFocus);
   }
 
+  /** Answers with the publication as it is saved now when it changed since `doc` was read; the dialog then stays open. */
   async function handleEditPublishedDocument(
     doc: TrustCenterDocument,
     source: ActionSource,
     input: EditPublishedDocumentInput,
-  ) {
+  ): Promise<TrustCenterDocument | undefined> {
     setEditDocError("");
     const result = await vm.updateDocument({
       id: doc.id,
@@ -336,6 +337,7 @@ export default function TrustCenterView({
       confirmNonPublicDisclosure: input.confirmNonPublicDisclosure,
     });
     if (isTrustCenterFailure(result)) {
+      if (result.saved) return result.saved;
       if (result.changed) {
         setEditDocTask(undefined);
         setEditDocError("");
@@ -346,7 +348,7 @@ export default function TrustCenterView({
       } else {
         setEditDocTask(undefined);
       }
-      return;
+      return undefined;
     }
     setEditDocTask(undefined);
     setEditDocError("");
@@ -354,6 +356,7 @@ export default function TrustCenterView({
     toast.clearFailures();
     toast.done(tc("feedback.updated"));
     setFocusTarget(source === "peek" ? { kind: "peek-menu", id: result.id } : { kind: "menu", id: result.id });
+    return undefined;
   }
 
   async function handlePublishNewerVersion(
@@ -826,7 +829,7 @@ export default function TrustCenterView({
                     );
                   }
                 }}
-                onSubmit={(input) => void handleEditPublishedDocument(activeTask.document, activeTask.source, input)}
+                onSubmit={(read, input) => handleEditPublishedDocument(read, activeTask.source, input)}
               />
             )}
           </OverlayPresence>
