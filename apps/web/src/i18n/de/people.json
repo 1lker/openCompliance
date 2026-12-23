@@ -181,7 +181,6 @@
     "auditSample": "Auditstichprobe",
     "proof": "Nachweis",
     "proofHint": "Screenshot oder Export aus der Administrationskonsole des Systems, bis zu {{size}}. Die Datei wird als vertrauliches Nachweisdokument gespeichert.",
-    "proofOptional": "Nachweis (optional)",
     "proofRefused": "Dateityp oder Dateigröße nicht zulässig. Wählen Sie eine andere Datei.",
     "proofTitle": "Offboarding-Nachweis: {{person}}, {{item}}",
     "proofTooLarge": "Die Datei ist größer als {{size}}."
@@ -763,7 +762,6 @@
     "archiveHint": "Niemand muss die Schulung mehr absolvieren. Sie verschwindet aus „Meine Aufgaben“. Bereits erfasste Abschlüsse bleiben erhalten.",
     "archiveTraining": "Schulung archivieren",
     "proof": "Nachweis",
-    "proofOptional": "Nachweis (optional)",
     "proofHint": "Ein Zertifikat oder eine Exportdatei aus dem Schulungstool mit maximal {{size}}. Die Datei wird als vertrauliches Nachweisdokument gespeichert.",
     "proofTooLarge": "Diese Datei ist größer als {{size}}.",
     "proofRefused": "Dateityp oder Dateigröße nicht zulässig. Wählen Sie eine andere Datei.",
