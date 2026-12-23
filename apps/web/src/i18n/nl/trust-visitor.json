@@ -71,7 +71,7 @@
     "name": "Volledige naam",
     "emailHint": "Het team bewaart je naam, e-mailadres en bestand om te antwoorden totdat het ze wist of je vragenlijst afwijst.",
     "file": "Beveiligingsvragenlijst",
-    "format": "CSV, XLSX of pdf, tot {{size}} MB",
+    "format": "CSV, XLSX of pdf-formulier, tot {{size}} MB",
     "hint": "Gebruik een kolom met de kop ‘Question’ of zet één vraag per rij. Maximaal {{limit}} vragen.",
     "submit": "Vragenlijst versturen",
     "sent": "Vragenlijst naar het team verstuurd.",

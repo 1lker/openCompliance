@@ -5,7 +5,7 @@
     "name": "이름",
     "emailHint": "팀은 답변을 위해 이름, 이메일, 파일을 삭제하거나 질문지를 거절할 때까지 보관합니다.",
     "file": "보안 질문지",
-    "format": "CSV, XLSX 또는 PDF, 최대 {{size}}MB",
+    "format": "CSV, XLSX 또는 PDF 양식, 최대 {{size}}MB",
     "hint": "제목이 “Question”인 열을 사용하거나 한 행에 질문 하나씩 적어 주세요. 질문은 최대 {{limit}}개입니다.",
     "submit": "질문지 보내기",
     "sent": "질문지를 팀에 보냈습니다.",

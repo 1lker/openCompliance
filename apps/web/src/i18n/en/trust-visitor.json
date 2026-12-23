@@ -5,7 +5,7 @@
     "name": "Full name",
     "emailHint": "The team keeps your name, email and file to reply until it erases them or declines your questionnaire.",
     "file": "Security questionnaire",
-    "format": "CSV, XLSX or PDF, up to {{size}} MB",
+    "format": "CSV, XLSX or PDF form, up to {{size}} MB",
     "hint": "Use a column headed “Question” or list one question per row. Up to {{limit}} questions.",
     "submit": "Send questionnaire",
     "sent": "Questionnaire sent to the team.",

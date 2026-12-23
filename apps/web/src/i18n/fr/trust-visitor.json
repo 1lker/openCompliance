@@ -71,7 +71,7 @@
     "name": "Nom complet",
     "emailHint": "L’équipe conserve votre nom, votre adresse e-mail et votre fichier pour vous répondre, jusqu’à ce qu’elle les efface ou refuse votre questionnaire.",
     "file": "Questionnaire de sécurité",
-    "format": "CSV, XLSX ou PDF, jusqu’à {{size}} Mo",
+    "format": "CSV, XLSX ou formulaire PDF, jusqu’à {{size}} Mo",
     "hint": "Utilisez une colonne intitulée « Question » ou indiquez une question par ligne. Jusqu’à {{limit}} questions.",
     "submit": "Envoyer le questionnaire",
     "sent": "Questionnaire envoyé à l’équipe.",

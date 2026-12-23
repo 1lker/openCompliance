@@ -5,7 +5,7 @@
     "name": "Imię i nazwisko",
     "emailHint": "Zespół przechowuje Twoje imię, nazwisko, adres e-mail i plik, aby odpowiedzieć, do czasu ich usunięcia lub odrzucenia kwestionariusza.",
     "file": "Kwestionariusz bezpieczeństwa",
-    "format": "CSV, XLSX lub PDF, do {{size}} MB",
+    "format": "CSV, XLSX lub formularz PDF, do {{size}} MB",
     "hint": "Użyj kolumny z nagłówkiem „Question” albo wpisz jedno pytanie w każdym wierszu. Maksymalnie {{limit}} pytań.",
     "submit": "Wyślij kwestionariusz",
     "sent": "Kwestionariusz wysłano do zespołu.",

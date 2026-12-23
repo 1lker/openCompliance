@@ -83745,7 +83745,7 @@
             }
           },
           "400": {
-            "description": "Invalid fields or sheets, a file that is neither an Excel workbook nor CSV (questionnaire_file_unreadable), a file with no question column or questions (questionnaire_has_no_questions), or a question or section that is too long (questionnaire_text_too_long)",
+            "description": "Invalid fields or sheets, a file that is not an Excel workbook, a PDF or CSV (questionnaire_file_unreadable), a PDF without form fields that say what they ask (questionnaire_pdf_has_no_fields), a file with no question column or questions (questionnaire_has_no_questions), or a question or section that is too long (questionnaire_text_too_long)",
             "content": {
               "application/json": {
                 "schema": {
@@ -83836,7 +83836,7 @@
         },
         "responses": {
           "200": {
-            "description": "Every sheet of the file, where its questions were found and how many there are; nothing is stored",
+            "description": "Every sheet of the file or the form of a PDF, where its questions were found and how many there are; nothing is stored",
             "content": {
               "application/json": {
                 "schema": {
@@ -83846,7 +83846,7 @@
             }
           },
           "400": {
-            "description": "Invalid fields, or a file that is neither an Excel workbook nor CSV (questionnaire_file_unreadable)",
+            "description": "Invalid fields, or a file that is not an Excel workbook, a PDF or CSV (questionnaire_file_unreadable), or a PDF without form fields that say what they ask (questionnaire_pdf_has_no_fields)",
             "content": {
               "application/json": {
                 "schema": {
@@ -84010,9 +84010,9 @@
         ],
         "responses": {
           "200": {
-            "description": "The customer's own Excel file with every approved answer in its cell; the cell of an answer that is not approved is left as the customer sent it",
+            "description": "The customer's own Excel file or PDF form with every approved answer in its place; the place of an answer that is not approved is left as the customer sent it",
             "content": {
-              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+              "application/octet-stream": {
                 "schema": {
                   "type": "array",
                   "items": {
@@ -84320,7 +84320,7 @@
             }
           },
           "400": {
-            "description": "Invalid answer or choice, or approving no answer or a question with choices without one",
+            "description": "Invalid answer or choice, or approving no answer, one longer than the customer's file takes, or a question with choices without one",
             "content": {
               "application/json": {
                 "schema": {
@@ -108959,6 +108959,51 @@
                 "type": "string"
               }
             }
+          },
+          {
+            "type": "object",
+            "description": "A form field of a PDF. It takes the text, or the choice when it offers any.",
+            "required": [
+              "name",
+              "page",
+              "maxLength",
+              "replaces",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "field"
+                ]
+              },
+              "maxLength": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32",
+                "description": "The most characters it takes.",
+                "minimum": 0
+              },
+              "name": {
+                "type": "string",
+                "description": "The field's full name in the form."
+              },
+              "page": {
+                "type": "integer",
+                "format": "int32",
+                "description": "The page it is on, from 1.",
+                "minimum": 0
+              },
+              "replaces": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The start of the text or the choice the field already has, which the answer replaces."
+              }
+            }
           }
         ],
         "description": "Where one answer goes in the customer's file."
@@ -129198,7 +129243,7 @@
           },
           "file": {
             "type": "string",
-            "description": "The file as the customer sent it, base64-encoded: an Excel workbook (.xlsx) or CSV text."
+            "description": "The file as the customer sent it, base64-encoded: an Excel workbook (.xlsx), a PDF\nwith form fields or CSV text."
           },
           "fileName": {
             "type": [
@@ -129225,7 +129270,7 @@
             "items": {
               "$ref": "#/components/schemas/QuestionnaireSheetChoice"
             },
-            "description": "The sheets to read and where their questions are, as a preview found them or the person\nchanged them. Absent reads every sheet with a question header (or, when none has one,\nevery plain list of questions)."
+            "description": "The sheets to read and where their questions are, as a preview found them or the person\nchanged them. Absent reads every sheet with a question header (or, when none has one,\nevery plain list of questions). A PDF has none."
           },
           "title": {
             "type": "string"
@@ -142563,6 +142608,7 @@
           "questionnaire_file_unreadable",
           "questionnaire_has_no_questions",
           "questionnaire_not_ready",
+          "questionnaire_pdf_has_no_fields",
           "questionnaire_text_too_long",
           "rate_limited",
           "rationale_required",
@@ -186015,7 +186061,7 @@
         "properties": {
           "file": {
             "type": "string",
-            "description": "The file, base64-encoded: an Excel workbook (.xlsx) or CSV text."
+            "description": "The file, base64-encoded: an Excel workbook (.xlsx), a PDF with form fields or CSV text."
           },
           "memberId": {
             "type": "string"
@@ -190699,6 +190745,31 @@
           "no_answer_cells",
           "no_storage"
         ]
+      },
+      "QuestionnaireFormPreview": {
+        "type": "object",
+        "description": "What the form fields of a PDF ask.",
+        "required": [
+          "questionCount",
+          "withoutField",
+          "unnamedFields"
+        ],
+        "properties": {
+          "questionCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "unnamedFields": {
+            "type": "integer",
+            "description": "Fields that do not say what they ask, so they are not read as questions.",
+            "minimum": 0
+          },
+          "withoutField": {
+            "type": "integer",
+            "description": "How many of them have no field an answer can go into, when the file can be given back.",
+            "minimum": 0
+          }
+        }
       },
       "QuestionnaireSheetChoice": {
         "type": "object",
@@ -203353,7 +203424,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/AnswerPlace",
-                "description": "Where the answer goes in the customer's file. Null when the file has no cell for it."
+                "description": "Where the answer goes in the customer's file. Null when the file has no place for it."
               },
               {
                 "type": "null"
@@ -203640,10 +203711,11 @@
       },
       "SecurityQuestionnairePreview": {
         "type": "object",
-        "description": "The sheets of a questionnaire file.",
+        "description": "The sheets of a questionnaire file, or its form.",
         "required": [
           "access",
           "sheets",
+          "form",
           "fileProblem"
         ],
         "properties": {
@@ -203661,11 +203733,23 @@
               }
             ]
           },
+          "form": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/QuestionnaireFormPreview",
+                "description": "The form of a PDF; null for any other file."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "sheets": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/QuestionnaireSheetPreview"
-            }
+            },
+            "description": "Empty for a PDF."
           }
         }
       },
@@ -211102,7 +211186,7 @@
           },
           "file": {
             "type": "string",
-            "description": "Base64 of a CSV or XLSX file, up to 1 MiB before encoding."
+            "description": "Base64 of a CSV or XLSX file or a PDF with form fields, up to 1 MiB before encoding."
           },
           "fileName": {
             "type": "string"

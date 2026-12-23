@@ -5,7 +5,7 @@
     "name": "Nama lengkap",
     "emailHint": "Tim menyimpan nama, email, dan file Anda untuk membalas sampai tim menghapusnya atau menolak kuesioner Anda.",
     "file": "Kuesioner keamanan",
-    "format": "CSV, XLSX, atau PDF, hingga {{size}} MB",
+    "format": "CSV, XLSX, atau formulir PDF, hingga {{size}} MB",
     "hint": "Gunakan kolom berjudul “Question” atau tulis satu pertanyaan per baris. Hingga {{limit}} pertanyaan.",
     "submit": "Kirim kuesioner",
     "sent": "Kuesioner terkirim ke tim.",
