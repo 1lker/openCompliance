@@ -312,6 +312,8 @@ How results stay honest across accounts:
 
 [Test settings](#per-workspace-test-settings) and the password standard apply to every account of the workspace. A setting that names something in one account, such as `s3_backup_buckets`, is looked for in each of them. The [Prowler import](../connector-setup.md#import-a-prowler-report) still takes the reports of one account. Listing the accounts of an AWS Organization is not supported yet.
 
+Known limit with AWS IAM Identity Center: the three Identity Center tests cannot pass while an added member account is reached through the Identity Center of its organization. That account lists no instance of its own, so it reads as insufficient evidence, also when the management account is connected and was read in full. The advice on the page to connect the management account does not help then.
+
 ## Local setup with an SSO or default profile
 
 To read your own account from a local install, use your SSO or default profile as the source and assume the role in the same account:
