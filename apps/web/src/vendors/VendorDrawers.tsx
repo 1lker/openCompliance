@@ -741,7 +741,7 @@ export function ApproveDrawer({ access, vendor, today, onClose, onSaved, onAcces
           dpaExemptionReason: needsReason ? reason.trim() : vendor.dpaExemptionReason,
         }, signal), () => onSaved(t("vendorApproved", { name: vendor.name })));
       }}>
-      <DateField label={t("approvedOn")} utcSuffix={false} value={dateValue(approvedOn)} max={dateValue(today)} onChange={(value) => setApprovedOn(value ?? null)} isDisabled={write.busy} />
+      <DateField label={t("approvedOn")} value={dateValue(approvedOn)} max={dateValue(today)} onChange={(value) => setApprovedOn(value ?? null)} isDisabled={write.busy} />
       <TextArea label={t("conditions")} isOptional value={conditions} onChange={setConditions} rows={3} maxLength={TEXT_MAX} isDisabled={write.busy} />
       {needsReason && <DpaReasonField value={reason} onChange={setReason} isDisabled={write.busy} />}
     </Shell>
@@ -1128,7 +1128,7 @@ export function OffboardDrawer({ access, vendor, today, onClose, onSaved, onAcce
       <Shell task="offboard" subtitle={vendor.name} busy={write.busy} error={write.error} missing={missing}
         isDirty={endedOn !== today || disposition !== null || confirmation !== ""} onClose={onClose}
         onSubmit={() => { if (!missing) setConfirming(true); }}>
-        <DateField label={t("endedOn")} utcSuffix={false} value={dateValue(endedOn)} max={dateValue(today)} onChange={(value) => setEndedOn(value ?? null)} isDisabled={write.busy} />
+        <DateField label={t("endedOn")} value={dateValue(endedOn)} max={dateValue(today)} onChange={(value) => setEndedOn(value ?? null)} isDisabled={write.busy} />
         <RadioList label={t("yourData")} value={disposition ?? ""} onChange={(value) => setDisposition(value as DataDisposition)} isDisabled={write.busy}>
           {options(dispositionLabels).map((option) => <RadioListItem key={option.value} value={option.value} label={option.label} />)}
         </RadioList>

@@ -147,7 +147,9 @@ pub async fn read_after_save(
 /// a saved setting cut off. It is due once that lease ends, so a run another server still holds is
 /// not taken from it.
 pub async fn resume_interrupted(pool: &sqlx::PgPool) -> Result<u64, sqlx::Error> {
-    // Every connector's schedule holds both columns, in a schedule table or beside its connection.
+    // Most connectors' schedules hold both columns, in a schedule table or beside the connection.
+    // Google Cloud, Azure and Entra keep the lease with each run and resume it in their own task;
+    // GitHub, Google Workspace and the email domains move the due time only when a run ends.
     let scheduled: Vec<String> = sqlx::query_scalar(
         "SELECT quote_ident(table_name) FROM information_schema.columns
          WHERE table_schema = current_schema() AND column_name IN ('lease_until', 'next_due_at')

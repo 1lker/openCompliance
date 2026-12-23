@@ -99,6 +99,17 @@ pub(crate) fn database_pool() -> PgPoolOptions {
     PgPoolOptions::new()
         .max_connections(5)
         .acquire_timeout(Duration::from_secs(3))
+        // The screens read through large queries that touch few rows. PostgreSQL would compile one
+        // for up to fifteen seconds before running it for a fraction of a second. A statement and
+        // not a startup option, which PgBouncer refuses: there the connection would fail.
+        .after_connect(|connection, _| {
+            Box::pin(async move {
+                sqlx::query("SET jit = off")
+                    .execute(connection)
+                    .await
+                    .map(|_| ())
+            })
+        })
 }
 
 pub(crate) fn database_options() -> io::Result<PgConnectOptions> {
@@ -126,9 +137,7 @@ pub(crate) fn database_options() -> io::Result<PgConnectOptions> {
     Ok(url
         .parse::<PgConnectOptions>()
         .map_err(|_| invalid_url())?
-        // The screens read through large queries that touch few rows. PostgreSQL would compile one
-        // for up to fifteen seconds before running it for a fraction of a second.
-        .options([("timezone", "UTC"), ("jit", "off")]))
+        .options([("timezone", "UTC")]))
 }
 
 /// The private evidence store the commands and the check use: the one

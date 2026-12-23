@@ -366,8 +366,10 @@ pub async fn start(
     let provider = state.oidc.as_ref().ok_or_else(errors::not_found)?;
     state.access.require_origin(&headers)?;
     // Counted before anything is read: starting a sign-in proves nothing and keeps a row.
-    if let Some(Extension(throttle)) = throttle.as_ref() {
-        throttle.admit_provider_start(throttle.source_ip(peer, &headers))?;
+    if let Some(Extension(throttle)) = throttle.as_ref()
+        && let Some(source) = throttle.provider_start_source(peer, &headers)
+    {
+        throttle.admit_provider_start(source)?;
     }
     let Form(payload) = payload.map_err(|_| errors::invalid())?;
     let invitation = match payload.invitation.as_deref() {

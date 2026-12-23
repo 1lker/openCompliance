@@ -580,6 +580,18 @@ impl SignInThrottle {
         resolve_source_ip(peer.0, headers, &self.settings.trusted_proxies)
     }
 
+    /// The address a sign-in started at a provider is counted under, or `None` when it cannot be
+    /// told: a peer on a private network that is no listed proxy may be one everybody comes
+    /// through, and a whole company must not share one limit.
+    pub fn provider_start_source(&self, peer: PeerAddr, headers: &HeaderMap) -> Option<IpAddr> {
+        let unlisted_proxy = peer.0.is_some_and(|addr| {
+            let ip = canonical_ip(addr.ip());
+            crate::net_guard::is_non_public_ip(ip)
+                && !is_trusted(ip, &self.settings.trusted_proxies)
+        });
+        (!unlisted_proxy).then(|| self.source_ip(peer, headers))
+    }
+
     /// The address a visitor's own share of a public form is counted under, or `None` when it
     /// cannot be told. Only a public address can be a visitor's: any other one is a proxy's, and
     /// people who share a proxy must never share one small limit.
@@ -1003,12 +1015,13 @@ fn resolve_source_ip(
             hops.push(canonical_ip(ip));
         }
     }
-    for ip in hops.into_iter().rev() {
-        if !is_trusted(ip, trusted_proxies) {
-            return ip;
-        }
-    }
-    peer_ip
+    // A visitor on the same network as the proxies, such as an office behind a wide trusted range,
+    // is told apart by the last entry: the nearest proxy wrote it, never the visitor.
+    let nearest = hops.last().copied().unwrap_or(peer_ip);
+    hops.into_iter()
+        .rev()
+        .find(|ip| !is_trusted(*ip, trusted_proxies))
+        .unwrap_or(nearest)
 }
 
 fn is_trusted(ip: IpAddr, trusted_proxies: &[IpNetwork]) -> bool {
@@ -1257,6 +1270,16 @@ mod tests {
                 &proxies
             ),
             IpAddr::V4(Ipv4Addr::new(198, 51, 100, 7))
+        );
+
+        // Visitors inside the trusted range count apart, by the entry the proxy wrote.
+        assert_eq!(
+            resolve_source_ip(
+                Some(proxy_peer),
+                &headers_with_xff(&["172.18.0.99, 172.18.0.50"]),
+                &proxies
+            ),
+            IpAddr::V4(Ipv4Addr::new(172, 18, 0, 50))
         );
 
         // Malformed X-Forwarded-For falls back to peer IP.
