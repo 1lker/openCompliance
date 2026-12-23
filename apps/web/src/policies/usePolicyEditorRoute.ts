@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { getUnsavedChanges } from "../shared/unsavedChanges";
-import { requestOpenFormDrawerClose } from "../ui/overlay/FormDrawer";
+import { requestOpenFormClose } from "../ui/overlay/useHoldBack";
 
 /**
  * Keeps the policy editor and its address in step. The address is what opens the editor: the screen's buttons
@@ -61,7 +61,7 @@ export function usePolicyEditorRoute<Editor extends string>({
       }
     } else if (!wanted && open) {
       if (busy) latest.current.navigate(open, false);
-      else if (getUnsavedChanges().dirty && requestOpenFormDrawerClose()) latest.current.navigate(open, false);
+      else if (getUnsavedChanges().dirty && requestOpenFormClose()) latest.current.navigate(open, false);
       else latest.current.cancel();
     }
   }, [wanted, open, ready, busy]);

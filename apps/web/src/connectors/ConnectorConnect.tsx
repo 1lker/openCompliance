@@ -461,7 +461,7 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
           }
           return (
             <TightStack key={field.key}>
-              <TextArea {...shared} />
+              <TextArea {...shared} data-oc-secret />
               {removal}
               <SecretFileButton
                 label={label}

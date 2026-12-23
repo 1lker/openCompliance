@@ -133,6 +133,8 @@ A session ends after a time without use, and at the latest a fixed time after si
 
 Only a press, a key or a scroll counts as use. Opening the app, or a tab left open, does not keep a session alive. Five minutes before a session ends the app says when; before the idle limit, **Stay signed in** or any use of the page keeps it.
 
+If the session ends while a form holds something you typed, the app hides the whole page and keeps the text in the open tab. Choose **Sign in**, sign in as the same person in the new tab and come back: the form is as you left it. The text is never written to the browser's storage, and it is dropped when someone else signs in or when you sign out yourself. A form that holds a password, a token, a key, a webhook address or a sign-in code is not kept.
+
 ## Shared sign-in with OIDC
 
 This section sets one OpenID Connect provider for the whole deployment. To let one workspace trust its own identity provider instead, see [SAML single sign-on](saml.md). To create, update and deactivate members from the identity provider, see [SCIM 2.0 provisioning](api.md#scim-20-provisioning).
