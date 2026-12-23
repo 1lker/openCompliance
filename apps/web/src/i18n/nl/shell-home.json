@@ -564,6 +564,7 @@
     "noContactEmail": "Geen contactadres",
     "memberDeactivated": "Lid gedeactiveerd",
     "channelNotSetUp": "Kanaal niet ingesteld",
+    "memberCanNoLongerOpenIt": "Het lid kan het niet meer openen",
     "raisedBeforeThisChannelWasSet": "Ontstaan vóór het instellen van dit kanaal",
     "addressNotAllowed": "Adres niet toegestaan",
     "turnedOffByTheMember": "Uitgeschakeld door het lid",
@@ -824,6 +825,8 @@
     "providerFailed_one": "{{value}} controles mislukt in {{provider}}",
     "providerFailed_other": "{{value}} controles mislukt in {{provider}}",
     "digest": "{{value}} items met een naderende of verstreken deadline in je werkruimte.",
+    "assigned": "Er zijn {{value}} items aan u toegewezen",
+    "approvals": "Je goedkeuring is gevraagd voor {{value}} items",
     "updates_one": "{{value}} items met een naderende of verstreken deadline en {{updates}} update in je werkruimte.",
     "updates_other": "{{value}} items met een naderende of verstreken deadline en {{updates}} updates in je werkruimte."
   },

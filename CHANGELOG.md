@@ -130,9 +130,21 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   requests nobody owns and prepared answers are in the program managers', and an answer that was sent is in the
   auditor's. Each side is told about new requests, answers, returned answers and messages. Only a member who
   manages the program can own a request; one that already has another owner is listed as needing an owner,
-  and what follows on it goes to the program managers. AI assistants see these requests without their titles,
-  because a sampled request's title names a person.
+  and what follows on it goes to the program managers. A sampled request goes by its number ("Sample 7") in
+  every message that leaves the app and for AI assistants, because its title often names a person.
   Upgrade applies migration `0585_audit_request_notices`.
+- Slack, Microsoft Teams and webhook messages about an overdue leaver no longer name the leaver: they say
+  "Offboarding is overdue" and link to the record. The email to the person responsible still has the name.
+- Notices about assignments and approvals now arrive. A member is told when an evidence request or a task is given
+  to them, when a policy, a change, a risk acceptance, a check exception or a decision on a vulnerability waits for
+  them, and when what they submitted was decided. Items one person hands over in one step arrive as a single
+  notice, and so do the requests the evidence schedule opens together. Settings already listed these notices, but
+  nothing sent them.
+- A notice reaches only a member who can open its record, checked when it is written and again when it is sent. The
+  delivery log says "The member can no longer open it" for one that was held back after it was queued. An
+  administrator whose role cannot open any check is no longer told about failed checks. An auditor invited before
+  their access starts is told the date it opens, without the audit's name.
+  Upgrade applies migration `0589_notification_no_access`.
 - Offboarding: a leaver's record lists the service accounts the person answered for on their end date that still
   worked then. Each stays open, and becomes overdue like any other access, until the account is revoked,
   its token expires or an administrator hands it to another member.

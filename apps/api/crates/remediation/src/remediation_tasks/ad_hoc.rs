@@ -19,6 +19,7 @@ use crate::{
     access::{self, Member},
     errors::{self, conflict, database_unavailable, invalid, invalid_code, not_found},
     limits::{TEXT_MAX, TITLE_MAX},
+    notices::{self, Change},
     people::{self, NamesPeople, PersonRef, person_sql},
     route_guard::ASSIGNED_WORK,
     valid_id,
@@ -291,6 +292,29 @@ pub async fn read(
     Ok(Json(task))
 }
 
+/// Tells the member the task is given to, unless they gave it to themselves.
+async fn tell_owner(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+    fields: &Fields,
+) -> Result<(), AppError> {
+    notices::assigned(
+        connection,
+        Change {
+            workspace: &member.workspace_id,
+            actor: Some(&member.member_id),
+            kind: "ad_hoc_task",
+            id: &id.to_string(),
+            title: &fields.title,
+            link: &format!("/my-work?peek=ad_hoc_task%3A{id}"),
+        },
+        &fields.owner_member_id,
+    )
+    .await
+    .map_err(database_unavailable)
+}
+
 #[utoipa::path(
     post,
     path = "/api/work-items/ad-hoc",
@@ -349,6 +373,7 @@ pub async fn create(
     let (status, id) = match inserted {
         Some(id) => {
             record_event(&mut tx, &member, "ad_hoc_task_recorded").await?;
+            tell_owner(&mut tx, &member, id, &fields).await?;
             (StatusCode::CREATED, id)
         }
         // Another transaction committed the same request during the insert.
@@ -445,8 +470,8 @@ pub async fn update(
         _ => return Err(invalid()),
     };
     let fields = fields(&mut tx, &member, &input).await?;
-    let current: Option<(i32, bool)> = sqlx::query_as(
-        "SELECT version, outcome IS NOT NULL FROM ad_hoc_tasks
+    let current: Option<(i32, bool, String)> = sqlx::query_as(
+        "SELECT version, outcome IS NOT NULL, owner_member_id FROM ad_hoc_tasks
          WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
     )
     .bind(&member.workspace_id)
@@ -454,7 +479,7 @@ pub async fn update(
     .fetch_optional(&mut *tx)
     .await
     .map_err(database_unavailable)?;
-    let Some((version, closed)) = current else {
+    let Some((version, closed, previous_owner)) = current else {
         return Err(not_found());
     };
     if closed {
@@ -485,6 +510,9 @@ pub async fn update(
     .map_err(errors::database_input)?;
     if changed.is_some() {
         record_event(&mut tx, &member, "ad_hoc_task_recorded").await?;
+        if previous_owner != fields.owner_member_id {
+            tell_owner(&mut tx, &member, id, &fields).await?;
+        }
     }
     let task = task(&mut tx, &member, id).await?;
     record_writes::finish_with_change(&mut tx, &task.id, task.version, changed.is_some()).await?;

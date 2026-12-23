@@ -8,6 +8,7 @@ use crate::{
     control_register::PAGE_SIZE,
     errors::{conflict, database_input, database_unavailable, forbidden, not_found, unprocessable},
     people::{self, person_sql},
+    route_guard::READ_CHANGES,
     validation::{parse_positive_id, positive_id},
 };
 
@@ -54,6 +55,32 @@ pub(crate) fn approver_visible_sql(param: &str) -> String {
         "({param}::text IS NOT NULL AND ({AWAITS_DECISION_SQL}
           OR c.approved_at IS NOT NULL OR c.rejected_at IS NOT NULL))"
     )
+}
+
+/// Whether `member` may open the change `id`, by the rules of its page.
+pub async fn change_open_to(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+) -> Result<bool, sqlx::Error> {
+    if !READ_CHANGES.admits(member) {
+        return Ok(false);
+    }
+    let visible = match viewer_scope(member) {
+        ViewerScope::Workspace => "$3::text IS NOT NULL".to_owned(),
+        ViewerScope::Approver(_) => approver_visible_sql("$3"),
+        ViewerScope::Reviewer(_) => reviewer_sampled_sql("$3"),
+        ViewerScope::Participant(_) => "c.requester_member_id = $3".to_owned(),
+    };
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT EXISTS (SELECT 1 FROM change_records c
+                        WHERE c.workspace_id = $1 AND c.id = $2 AND {visible})"
+    )))
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(&member.member_id)
+    .fetch_one(connection)
+    .await
 }
 
 /// SQL predicate matching whether change record `c` is sampled in an open audit engagement
