@@ -155,7 +155,7 @@ async fn deliver_one(state: &AppState, mailer: &Mailer) -> Result<bool, AppError
         None => None,
     };
     if mailer
-        .send(&delivery.email, subject, body, logo)
+        .send(&delivery.email, &delivery.language, subject, body, logo)
         .await
         .is_ok()
     {

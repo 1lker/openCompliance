@@ -9,7 +9,7 @@ use axum::{
 };
 use open_compliance_core::route_guard::ADMINISTER;
 use open_compliance_core::{
-    outbound_mail::Mailer,
+    outbound_mail::{Mailer, UNTRANSLATED},
     signin_throttle::{PeerAddr, SignInThrottle},
 };
 use serde::{Deserialize, Serialize};
@@ -160,7 +160,13 @@ pub async fn submit(
         state.access.origin()
     );
     if mailer
-        .send(&email, "Confirm your work email".into(), body, None)
+        .send(
+            &email,
+            UNTRANSLATED,
+            "Confirm your work email".into(),
+            body,
+            None,
+        )
         .await
         .is_err()
     {
@@ -268,6 +274,7 @@ async fn notify_duplicate(
     if mailer
         .send(
             &request.email,
+            UNTRANSLATED,
             "Your Open Compliance registration".into(),
             body.into(),
             None,
