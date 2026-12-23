@@ -373,7 +373,7 @@ export function VendorQuestionnairePage({
   if (!detail) {
     if (state.status === "loading") {
       return (
-        <PageSkeleton kind="record" label={tVendor("loadingReviewQuestionnaire")} breadcrumbs={crumbs} />
+        <PageSkeleton kind="record" hasPlainFacts label={tVendor("loadingReviewQuestionnaire")} breadcrumbs={crumbs} />
       );
     }
     return (
@@ -841,6 +841,8 @@ function LoadedQuestionnairePage({
       headingRef={headingRef}
       primaryAction={primaryAction}
       secondaryActions={secondaryActions}
+      plainFacts
+      leadFacts={[tVendor("answered"), tVendor("draft")]}
       facts={summaryFacts}
       notice={notice}
       overlays={overlays}
