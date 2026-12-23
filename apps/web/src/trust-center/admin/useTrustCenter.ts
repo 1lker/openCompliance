@@ -207,7 +207,7 @@ export function useTrustCenter(access: WorkspaceAccess) {
   const [unavailable, setUnavailable] = useState(false);
   const scopeSignature = JSON.stringify(trustCenterKeys.overview(access));
   const overviewKey = useMemo(() => trustCenterKeys.overview(access), [scopeSignature]);
-  const pendingPublish = useRef<{ key: string; id: string } | undefined>(undefined);
+  const pendingPublish = useRef<{ key: string; id: string; allowUnstamped?: true } | undefined>(undefined);
 
   const withdrawOverview = useCallback(() => {
     setUnavailable(true);
@@ -246,14 +246,14 @@ export function useTrustCenter(access: WorkspaceAccess) {
 
   const publishMutation = useMutation({
     mutationFn: async (input: PublishDocumentInput) => {
-      // Not part of the key: a repeat after a lost answer asks without it first, and must find the same publication.
       const key = JSON.stringify({ ...input, allowUnstamped: undefined });
-      const request = pendingPublish.current?.key === key
-        ? pendingPublish.current
-        : { key, id: createRequestId() };
+      const pending = pendingPublish.current?.key === key ? pendingPublish.current : undefined;
+      // A repeat after a lost answer keeps the yes already given for this file, so the server finds the same publication.
+      const allowUnstamped = input.allowUnstamped ?? pending?.allowUnstamped;
+      const request = { key, id: pending?.id ?? createRequestId(), allowUnstamped };
       pendingPublish.current = request;
       const controller = new AbortController();
-      const document = await publishTrustCenterDocument(access, input, request.id, controller.signal);
+      const document = await publishTrustCenterDocument(access, { ...input, allowUnstamped }, request.id, controller.signal);
       pendingPublish.current = undefined;
       return document;
     },
