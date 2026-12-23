@@ -451,7 +451,8 @@
       "on_time": "Fristgerecht",
       "late": "Verspätet",
       "open": "Offen",
-      "overdue": "Überfällig"
+      "overdue": "Überfällig",
+      "nothing_to_check": "Nichts zu prüfen"
     },
     "new_hire": {
       "in_progress": "In Arbeit",
@@ -473,7 +474,8 @@
       "on_time": "Fristgerecht entfernt",
       "late": "Verspätet entfernt",
       "open": "Offen",
-      "overdue": "Überfällig"
+      "overdue": "Überfällig",
+      "nothing_to_check": "Nichts zu prüfen"
     },
     "training": {
       "complete": "Abgeschlossen",

@@ -135,10 +135,10 @@
     "invalid": "Introduzca un nombre de host, como trust.example.com.",
     "edit": "Editar dominio personalizado",
     "add": "Añadir dominio personalizado",
-    "hint": "Después de guardar, publique los registros DNS indicados y compruébelos.",
+    "hint": "Después de guardar, publique los registros DNS indicados y compruébelos. A continuación, el servidor obtiene el certificado HTTPS y publica la página allí por sí solo.",
     "save": "Guardar dominio",
     "name": "Dominio",
-    "example": "Un subdominio que controle, como trust.example.com. Déjelo en blanco para quitarlo.",
+    "example": "Cualquier dirección de un dominio que controle, como trust.example.com o security.example.com. Déjelo en blanco para quitarla.",
     "title": "Dominio personalizado",
     "create": "Añadir dominio",
     "served": "se publica aquí",
@@ -541,7 +541,7 @@
     "after": "Tras la aceptación",
     "error": "No se pudo registrar su aceptación. Inténtelo de nuevo.",
     "pageTitle": "{{title}}: documentos compartidos",
-    "nameCharacters": "El registro en PDF no puede mostrar estos caracteres de tu nombre: {{characters}}. Escribe tu nombre en letras latinas."
+    "nameCharacters": "El registro en PDF no puede mostrar estos caracteres de su nombre: {{characters}}. Escriba su nombre en letras latinas."
   },
   "fullName": "Nombre completo",
   "downloadTitle": "Descargar {{title}}",

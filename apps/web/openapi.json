@@ -127,11 +127,11 @@
             }
           },
           "400": {
-            "description": "Invalid review, a pasted list with no accounts or a repeated account, a repeat of a list that cannot be read again, or a reviewer who is not an internal member (access_review_reviewer_not_eligible)",
+            "description": "Invalid review, a pasted list with no accounts or a repeated account, a repeat of a list that cannot be read again, a CSV that cannot be read (invalid_csv, with what is wrong and in which row), or a reviewer who is not an internal member (access_review_reviewer_not_eligible)",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "$ref": "#/components/schemas/AccessReviewStartRefused"
                 }
               }
             }
@@ -4077,6 +4077,15 @@
             "name": "search",
             "in": "query",
             "description": "Text matched case-insensitively across candidate titles, references and identifiers.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "description": "Interface language code, for example tr. With it, search also matches a built-in test's\ntitle as that language shows it.",
             "required": false,
             "schema": {
               "type": "string"
@@ -12867,6 +12876,15 @@
             }
           },
           {
+            "name": "language",
+            "in": "query",
+            "description": "Interface language code, for example tr. With it, search also matches a built-in test's title as that language shows it.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "result",
             "in": "query",
             "description": "Comma-separated check results to keep: passed, failed, insufficient_evidence, not_applicable. Absent keeps every result.",
@@ -15579,7 +15597,7 @@
             }
           },
           "201": {
-            "description": "Comment added; each mentioned member is asked in My work and notified, and the author's open mentions on the record are done",
+            "description": "Comment added; each mentioned member is asked in My work and notified, the others who wrote in the thread are told of a reply, and the author's open mentions on the record are done",
             "content": {
               "application/json": {
                 "schema": {
@@ -22911,7 +22929,7 @@
         },
         "responses": {
           "200": {
-            "description": "Every settings test ran for each selected repository and the organization; what could not be read is recorded as insufficient evidence",
+            "description": "Every settings test ran for each selected repository and the organization; what could not be read is recorded as insufficient evidence. Pull requests merged since the last collection are read after the answer; the schedule reports `running` until then",
             "content": {
               "application/json": {
                 "schema": {
@@ -49076,7 +49094,7 @@
             }
           },
           "409": {
-            "description": "The newest version is completed (assessment_version_completed), or the threat is not rated applicable (threat_not_applicable)",
+            "description": "The newest version is completed (assessment_version_completed), the threat is not rated applicable (threat_not_applicable), or it already has another linked risk (threat_already_linked)",
             "content": {
               "application/json": {
                 "schema": {
@@ -51004,7 +51022,7 @@
         },
         "responses": {
           "200": {
-            "description": "Follow-up item marked completed",
+            "description": "Follow-up item marked completed by its owner or a member who manages the program",
             "content": {
               "application/json": {
                 "schema": {
@@ -51044,7 +51062,7 @@
             }
           },
           "404": {
-            "description": "Incident or follow-up item not found in this workspace",
+            "description": "Incident or follow-up item not found in this workspace, or owned by somebody else when the member does not manage the program",
             "content": {
               "application/json": {
                 "schema": {
@@ -51074,7 +51092,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace"
+        "x-required-capability": "any_internal_member"
       }
     },
     "/api/incidents/{id}/owner": {
@@ -57567,6 +57585,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "description": "Interface language code, for example tr. With it, q also matches a built-in test's title as that language shows it.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -57893,6 +57920,15 @@
             "name": "q",
             "in": "query",
             "description": "Case-insensitive substring of the work title",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "description": "Interface language code, for example tr. With it, q also matches a built-in test's title as that language shows it.",
             "required": false,
             "schema": {
               "type": "string"
@@ -65989,7 +66025,8 @@
                 "overdue",
                 "late",
                 "open",
-                "on_time"
+                "on_time",
+                "nothing_to_check"
               ]
             }
           },
@@ -66526,7 +66563,7 @@
             }
           },
           "400": {
-            "description": "Invalid item, reference, or a day in the future or before 2000 (offboarding_removal_date_invalid)",
+            "description": "Invalid item, reference, a day in the future or before 2000 (offboarding_removal_date_invalid), or a day before the person started (offboarding_removal_before_start)",
             "content": {
               "application/json": {
                 "schema": {
@@ -76241,6 +76278,95 @@
       }
     },
     "/api/program/risks/{id}/treatment-items/{item_id}": {
+      "get": {
+        "tags": [
+          "control_register::program_risks::treatment_items"
+        ],
+        "operationId": "readRiskTreatmentItem",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Risk ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "description": "Treatment plan item ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The treatment plan item, for its owner or a member who manages the program",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiskTreatmentItemResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid identifiers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Item unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Treatment plan item could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member"
+      },
       "put": {
         "tags": [
           "control_register::program_risks::treatment_items"
@@ -76460,6 +76586,117 @@
           }
         },
         "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/risks/{id}/treatment-items/{item_id}/complete": {
+      "post": {
+        "tags": [
+          "control_register::program_risks::treatment_items"
+        ],
+        "operationId": "completeRiskTreatmentItem",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Risk ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "description": "Treatment plan item ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteRiskTreatmentItem"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Treatment plan item completed by its owner or a member who manages the program, or already completed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiskTreatmentItemResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid identifiers or revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, role or session binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Risk or item unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "item_already_cancelled, revision_changed or risk_closed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Treatment plan item could not be completed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member"
       }
     },
     "/api/program/risks/{id}/vendor-findings": {
@@ -83764,7 +84001,7 @@
             }
           },
           "400": {
-            "description": "Invalid fields or sheets, a file that is not an Excel workbook, a PDF or CSV (questionnaire_file_unreadable), a PDF without form fields that say what they ask (questionnaire_pdf_has_no_fields), a file with no question column or questions (questionnaire_has_no_questions), or a question or section that is too long (questionnaire_text_too_long)",
+            "description": "Invalid fields or sheets, a file that is not an Excel workbook, a Word document, a PDF or CSV (questionnaire_file_unreadable), a PDF without form fields that say what they ask (questionnaire_pdf_has_no_fields), a file with no question column or questions (questionnaire_has_no_questions), or a question or section that is too long (questionnaire_text_too_long)",
             "content": {
               "application/json": {
                 "schema": {
@@ -83865,7 +84102,7 @@
             }
           },
           "400": {
-            "description": "Invalid fields, or a file that is not an Excel workbook, a PDF or CSV (questionnaire_file_unreadable), or a PDF without form fields that say what they ask (questionnaire_pdf_has_no_fields)",
+            "description": "Invalid fields, or a file that is not an Excel workbook, a Word document, a PDF or CSV (questionnaire_file_unreadable), or a PDF without form fields that say what they ask (questionnaire_pdf_has_no_fields)",
             "content": {
               "application/json": {
                 "schema": {
@@ -84029,7 +84266,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The customer's own Excel file or PDF form with every approved answer in its place; the place of an answer that is not approved is left as the customer sent it",
+            "description": "The customer's own Excel or Word file or PDF form with every approved answer in its place; the place of an answer that is not approved is left as the customer sent it",
             "content": {
               "application/octet-stream": {
                 "schema": {
@@ -88243,6 +88480,67 @@
           },
           "500": {
             "description": "The rules could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "contribution:own_controls | test_settings:workspace | reviewer"
+      }
+    },
+    "/api/test-catalog/outcomes": {
+      "get": {
+        "tags": [
+          "test_catalog::routes"
+        ],
+        "operationId": "listTestOutcomes",
+        "responses": {
+          "200": {
+            "description": "The entries of /api/test-catalog with only what counts them by result: whether each runs and is followed, and the different latest results it has",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestCatalogOutcomes"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator or reviewer access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in the public demo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The catalog could not be read",
             "content": {
               "application/json": {
                 "schema": {
@@ -102893,6 +103191,15 @@
             }
           },
           {
+            "name": "language",
+            "in": "query",
+            "description": "Interface language code, for example tr. With it, a search for a test or a check also matches a\nbuilt-in test's title as that language shows it.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "recordId",
             "in": "query",
             "description": "Answers this one record, to name a record that is already selected.",
@@ -106698,6 +107005,73 @@
           "csv"
         ]
       },
+      "AccessReviewStartRefused": {
+        "type": "object",
+        "description": "Why a review was not started. A refused account list also says what is wrong and in which row of\nthe file, counted as a spreadsheet counts it, with the column names in row 1.",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "account": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "column": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "error": {
+            "$ref": "#/components/schemas/ErrorCode"
+          },
+          "field": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AccountFileField"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "firstRow": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "problem": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AccountFileProblem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "row": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
       "AccessReviewStatus": {
         "type": "string",
         "description": "Whether a review is still being worked on or signed off.",
@@ -106747,6 +107121,31 @@
             }
           }
         }
+      },
+      "AccountFileField": {
+        "type": "string",
+        "description": "The field a problem is about.",
+        "enum": [
+          "account",
+          "name",
+          "role"
+        ]
+      },
+      "AccountFileProblem": {
+        "type": "string",
+        "description": "Why an uploaded account list was refused.",
+        "enum": [
+          "not_utf8",
+          "no_account_column",
+          "repeated_column",
+          "no_accounts",
+          "unclosed_quote",
+          "column_count",
+          "account_missing",
+          "too_long",
+          "not_one_line",
+          "repeated_account"
+        ]
       },
       "AccountSignIn": {
         "type": "object",
@@ -109121,6 +109520,94 @@
               },
               "sheet": {
                 "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A cell of a table in a Word document, or the content control in it.",
+            "required": [
+              "table",
+              "row",
+              "column",
+              "commentColumn",
+              "header",
+              "commentHeader",
+              "replaces",
+              "kind"
+            ],
+            "properties": {
+              "column": {
+                "type": "integer",
+                "format": "int32",
+                "description": "The column, from 0.",
+                "minimum": 0
+              },
+              "commentColumn": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32",
+                "minimum": 0
+              },
+              "commentHeader": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "header": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The header above the cell."
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "table_cell"
+                ]
+              },
+              "replaces": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The start of the text the cell already has, which the answer replaces."
+              },
+              "row": {
+                "type": "integer",
+                "format": "int32",
+                "description": "The row, from 1.",
+                "minimum": 0
+              },
+              "table": {
+                "type": "string",
+                "description": "The table's name: the line above it, or `#` and its number."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The empty paragraph below a question written as text in a Word document, or a new one.",
+            "required": [
+              "question",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "below"
+                ]
+              },
+              "question": {
+                "type": "integer",
+                "format": "int32",
+                "description": "The question among the written ones, from 1.",
+                "minimum": 0
               }
             }
           },
@@ -123024,6 +123511,28 @@
         },
         "additionalProperties": false
       },
+      "CompleteRiskTreatmentItem": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "expectedRevision"
+        ],
+        "properties": {
+          "expectedRevision": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "CompleteSecurityQuestionnaire": {
         "type": "object",
         "description": "Completes a questionnaire whose every answer is approved.",
@@ -129425,7 +129934,7 @@
           },
           "file": {
             "type": "string",
-            "description": "The file as the customer sent it, base64-encoded: an Excel workbook (.xlsx), a PDF\nwith form fields or CSV text."
+            "description": "The file as the customer sent it, base64-encoded: an Excel workbook (.xlsx), a Word document\n(.docx), a PDF with form fields or CSV text."
           },
           "fileName": {
             "type": [
@@ -142724,6 +143233,7 @@
           "oauth_redirect_unregistered",
           "offboarding_already_confirmed",
           "offboarding_period_invalid",
+          "offboarding_removal_before_start",
           "offboarding_removal_date_invalid",
           "offboarding_removal_days_invalid",
           "offboarding_self_confirmation",
@@ -142940,6 +143450,7 @@
           "tenant_and_client_required",
           "test_not_failing",
           "text_required",
+          "threat_already_linked",
           "threat_not_applicable",
           "ticket_already_open",
           "ticket_may_exist",
@@ -174202,7 +174713,7 @@
           },
           "state": {
             "$ref": "#/components/schemas/OffboardingState",
-            "description": "The worst state of its systems; on time when no system applies."
+            "description": "The worst state of its systems; nothing to check when no system applies."
           },
           "undoable": {
             "type": "boolean",
@@ -174298,7 +174809,8 @@
           "overdue",
           "late",
           "open",
-          "on_time"
+          "on_time",
+          "nothing_to_check"
         ]
       },
       "OffboardingSummary": {
@@ -174309,7 +174821,8 @@
           "overdue",
           "late",
           "open",
-          "onTime"
+          "onTime",
+          "nothingToCheck"
         ],
         "properties": {
           "late": {
@@ -174319,6 +174832,11 @@
           "leavers": {
             "type": "integer",
             "format": "int64"
+          },
+          "nothingToCheck": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Leavers no system or task applies to."
           },
           "onTime": {
             "type": "integer",
@@ -180924,6 +181442,7 @@
           "provider",
           "account",
           "role",
+          "groups",
           "state",
           "removedOn",
           "changedOn",
@@ -180947,6 +181466,16 @@
             "format": "date",
             "description": "The day a requested change was made in the system."
           },
+          "groups": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The roles a connected system gives the account; null when it stated none."
+          },
           "provider": {
             "type": [
               "string",
@@ -180969,7 +181498,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "The role a pasted list or the workspace gives the account."
           },
           "source": {
             "$ref": "#/components/schemas/AccessReviewSource"
@@ -181092,6 +181622,7 @@
         "required": [
           "access",
           "person",
+          "directoryPerson",
           "newHireId",
           "policies",
           "trainings",
@@ -181108,6 +181639,10 @@
             "items": {
               "$ref": "#/components/schemas/PersonAccount"
             }
+          },
+          "directoryPerson": {
+            "$ref": "#/components/schemas/PolicyDirectoryPerson",
+            "description": "The person as the directory lists them, with the app membership that marking them as left can\nclose and that undoing their departure opens again."
           },
           "newHireId": {
             "type": [
@@ -183197,6 +183732,7 @@
           "department",
           "active",
           "joinedOn",
+          "firstDay",
           "leftOn",
           "leftAt",
           "appMembership",
@@ -183280,6 +183816,14 @@
               "string",
               "null"
             ]
+          },
+          "firstDay": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The person's first day where one is known. `joinedOn` falls back to the day they were added."
           },
           "groups": {
             "type": "array",
@@ -186353,7 +186897,7 @@
         "properties": {
           "file": {
             "type": "string",
-            "description": "The file, base64-encoded: an Excel workbook (.xlsx), a PDF with form fields or CSV text."
+            "description": "The file, base64-encoded: an Excel workbook (.xlsx), a Word document (.docx), a PDF with\nform fields or CSV text."
           },
           "memberId": {
             "type": "string"
@@ -191134,6 +191678,7 @@
         "description": "One sheet of a questionnaire file, as an upload would read it.",
         "required": [
           "name",
+          "tableNumber",
           "headerRow",
           "questionColumn",
           "sectionColumn",
@@ -191186,7 +191731,7 @@
           },
           "name": {
             "type": "string",
-            "description": "The sheet's name; empty for CSV text."
+            "description": "The sheet's name; in a Word document the line above a table. Empty for CSV text, and for\nthe questions a document asks outside its tables."
           },
           "problem": {
             "oneOf": [
@@ -191223,6 +191768,15 @@
               "null"
             ],
             "format": "int32",
+            "minimum": 0
+          },
+          "tableNumber": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The number of a Word document's table, when no line above names it.",
             "minimum": 0
           },
           "withoutCell": {
@@ -202649,6 +203203,7 @@
           "memberId",
           "configured",
           "requiresScopeRefresh",
+          "running",
           "coverage",
           "repositories",
           "runs"
@@ -202690,6 +203245,10 @@
           },
           "requiresScopeRefresh": {
             "type": "boolean"
+          },
+          "running": {
+            "type": "boolean",
+            "description": "Whether a scheduled or manual run is collecting pull requests now."
           },
           "runs": {
             "type": "array",
@@ -210671,7 +211230,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "The text of an uploaded CSV; required for one, absent otherwise. Its first row names the\ncolumns: the account (`account`, `email` or another usual name for it), and optionally the\nname and the role. Other columns are left out."
           },
           "dueOn": {
             "type": "string",
@@ -211499,7 +212059,7 @@
           },
           "file": {
             "type": "string",
-            "description": "Base64 of a CSV or XLSX file or a PDF with form fields, up to 1 MiB before encoding."
+            "description": "Base64 of a CSV, XLSX or DOCX file or a PDF with form fields, up to 1 MiB before encoding."
           },
           "fileName": {
             "type": "string"
@@ -213982,6 +214542,25 @@
           }
         }
       },
+      "TestCatalogOutcomes": {
+        "type": "object",
+        "description": "What a count of the tests by result needs of the catalog: every entry in its order, without the\nplaces it read.",
+        "required": [
+          "entries",
+          "access"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TestOutcomes"
+            }
+          }
+        }
+      },
       "TestDetachedControl": {
         "type": "object",
         "description": "A control the workspace adopted from a starter entry that names the rule, whose current\nrevision no longer names it.",
@@ -214028,6 +214607,55 @@
           },
           "title": {
             "type": "string"
+          }
+        }
+      },
+      "TestOutcome": {
+        "type": "object",
+        "description": "The places a test read whose latest results are the same, as one.",
+        "required": [
+          "result",
+          "checkedAt"
+        ],
+        "properties": {
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the oldest of them was checked."
+          },
+          "lapsed": {
+            "type": "boolean",
+            "description": "Present and true when the results no longer count, as in the catalog's `lapsed`."
+          },
+          "result": {
+            "$ref": "#/components/schemas/CheckStatus"
+          },
+          "unread": {
+            "type": "boolean",
+            "description": "Present and true when no run has read the places yet, so `checkedAt` is not when one did."
+          }
+        }
+      },
+      "TestOutcomes": {
+        "type": "object",
+        "required": [
+          "state",
+          "needed",
+          "scopes"
+        ],
+        "properties": {
+          "needed": {
+            "type": "boolean",
+            "description": "Whether the workspace follows the test's results, as in the catalog's `needed`."
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TestOutcome"
+            }
+          },
+          "state": {
+            "$ref": "#/components/schemas/TestRuleState"
           }
         }
       },

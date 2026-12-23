@@ -1100,7 +1100,7 @@ pub fn alert_center_result(
             AlertStatus::Closed => None,
         };
         if let Some(limit_hours) = violated_limit {
-            resources.add("alert", &parsed.alert.alert_id);
+            resources.add("alert", &parsed.alert.alert_id, None);
             let idx = overdue_count;
             overdue_count = overdue_count.saturating_add(1);
             let severity_note = match parsed.severity {

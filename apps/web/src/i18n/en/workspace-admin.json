@@ -1865,6 +1865,7 @@
     "accessReviewLeft_other": "{{value}} accounts left",
     "accessReviewReady": "Ready to sign off",
     "accessReviewNoSigner": "Needs another manager to sign off",
+    "vendorRelationshipToEnd": "Relationship to end",
     "accessReviewSoleDecider": "Needs somebody else to decide an account",
     "overdueAcknowledgements": "{{value}} overdue",
     "auditRequestsUnassigned_one": "{{value}} request to assign",
@@ -2268,7 +2269,7 @@
         "asset_one": "{{value}} asset",
         "asset_other": "{{value}} assets"
       },
-      "otherWork": "Also in their name: {{list}}. These are not handed over here. Choose a new owner on each record."
+      "otherWork": "Also in their name: {{list}}. Choose a new owner on each record."
     },
     "moreActions": "More actions for {{name}}",
     "self": "{{name}} (You)",

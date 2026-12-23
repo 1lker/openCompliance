@@ -1,4 +1,5 @@
 import type { UnprovenStatus } from "../trust-center/types";
+import { i18n } from "../i18n";
 import { translate } from "../i18n/activity-tokens";
 import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import { assuranceTypes } from "../audit-engagements/assurance";
@@ -1383,7 +1384,10 @@ export async function listActivityRecords(
 ): Promise<{ records: ActivityRecord[]; hasMore: boolean }> {
   const params = new URLSearchParams({ recordType });
   if ("recordId" in wanted) params.set("recordId", wanted.recordId);
-  else if (wanted.search !== "") params.set("search", wanted.search);
+  else if (wanted.search !== "") {
+    params.set("search", wanted.search);
+    params.set("language", i18n.language);
+  }
   const { payload } = await readActivityPayload(`/api/workspace/activity/records?${params}`, access, signal);
   const { records, hasMore } = payload;
   if (!Array.isArray(records) || typeof hasMore !== "boolean") throw new Error("Invalid activity record list");

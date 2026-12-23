@@ -23,6 +23,7 @@ import type { AuditCheckEvidence } from "../audit-engagements/types";
 import { CoveredBy } from "../check-exceptions/ExceptionCoverage";
 import { parsePinnedProwlerCheck } from "../controls/prowlerEvidenceTransport";
 import { inlineCount } from "../i18n/auditEngagements";
+import { testTitle } from "../i18n/testTitles";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { formatCount } from "../ui/format";
@@ -145,7 +146,7 @@ export function SharedCheckRecord({
   const check = isReadable && evidence ? sharedCheckOf(evidence) : undefined;
   const prowler = check && selection.checkId.startsWith("prowler-") ? parsePinnedProwlerCheck(check) : undefined;
   const redaction = isReadable ? evidence?.redaction : undefined;
-  const title = check?.title
+  const title = (check && testTitle(check.title))
     ?? (selection.withdrawnAt && selection.title === "[Withdrawn]" ? auditT("withdrawnCheck")
       : selection.redactionMissing && selection.title === "[Redacted]" ? auditT("restrictedCheck")
       : pinnedSelectionLabel(selection));
