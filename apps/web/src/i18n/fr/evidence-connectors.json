@@ -6415,6 +6415,9 @@
     "refusedUnread": "{{setting}} n’a pas pu être lu",
     "refusedCredential": "{{setting}} ne contient pas d’identifiants valides",
     "refusedMissing": "{{setting}} est manquant ou non valide",
-    "refusedValue": "{{setting}} n’est pas valide ({{detail}})"
+    "refusedValue": "{{setting}} n’est pas valide ({{detail}})",
+    "slackLeaversManyRosters": "Les comptes Slack des personnes parties n’ont pas pu être évalués dans Slack {{team}} : plusieurs sources RH ont des listes de personnes ({{sources}}). Déconnectez celles que vous n’utilisez plus et relancez le test.",
+    "refusedOneOf": "Définissez exactement l’un des deux réglages {{first}} et {{second}}",
+    "refusedEitherFile": "{{first}} ou {{second}} doit indiquer le fichier d’identifiants"
   }
 }

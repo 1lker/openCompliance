@@ -456,5 +456,14 @@
   "tenable-vm-assets-scanned": "Tenable VMで最近スキャンした対象資産",
   "tenable-vm-critical-high-within-sla": "期限内に修正したTenable VMの緊急・高の指摘事項",
   "qualys-vmdr-hosts-scanned": "Qualys VMDRで最近スキャンした対象ホスト",
-  "qualys-vmdr-critical-high-within-sla": "期限内に修正したQualys VMDRの緊急・高の指摘事項"
+  "qualys-vmdr-critical-high-within-sla": "期限内に修正したQualys VMDRの緊急・高の指摘事項",
+  "jira-change-and-access-approvals-v1": "Jira Cloudの変更とアクセス申請の承認",
+  "linear-change-and-access-approvals-v1": "Linearの変更とアクセス申請の承認",
+  "supabase-security-advisor-rls-protected-v1": "Row Level SecurityとData APIのチェックにERRORの指摘がない",
+  "google-workspace-selected-super-admin-2sv-v1": "特権管理者の2段階認証プロセス",
+  "google-workspace-chromeos-mobile-os-eol-v1": "管理対象のChromeOSデバイスとモバイルデバイスがサポート対象のOSを使用している",
+  "azure-vm-os-version-and-eol-v2": "Azure VMのOSリリースとサポート期間",
+  "mongodb-atlas-org-mfa-required-v1": "MongoDB Atlas組織ですべてのユーザーに多要素認証（MFA）を必須にしている",
+  "mongodb-atlas-database-users-auth-method-v1": "本番データベースのユーザーが対応環境では固定SCRAMパスワードを使わず、Atlas管理のX.509証明書の期限に余裕がある",
+  "mongodb-atlas-org-session-timeouts-and-support-access-v1": "組織でセッションタイムアウトを必須にし、依頼していないMongoDB Supportのアクセスを制限し、セキュリティ連絡先を設定している"
 }

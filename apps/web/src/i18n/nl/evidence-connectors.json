@@ -6287,6 +6287,9 @@
     "refusedUnread": "{{setting}} kon niet worden gelezen",
     "refusedCredential": "{{setting}} bevat geen geldige inloggegevens",
     "refusedMissing": "{{setting}} ontbreekt of is ongeldig",
-    "refusedValue": "{{setting}} is ongeldig ({{detail}})"
+    "refusedValue": "{{setting}} is ongeldig ({{detail}})",
+    "slackLeaversManyRosters": "De Slack-accounts van vertrokken personen in Slack {{team}} konden niet worden beoordeeld: meerdere HR-bronnen hebben personenlijsten ({{sources}}). Verbreek de verbinding met bronnen die je niet meer gebruikt en voer de test opnieuw uit.",
+    "refusedOneOf": "Stel precies één van {{first}} en {{second}} in",
+    "refusedEitherFile": "{{first}} of {{second}} moet het bestand met inloggegevens aangeven"
   }
 }

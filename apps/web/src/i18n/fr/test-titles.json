@@ -456,5 +456,14 @@
   "tenable-vm-assets-scanned": "Actifs du périmètre récemment analysés par Tenable VM",
   "tenable-vm-critical-high-within-sla": "Constats Tenable VM de gravité critique ou élevée corrigés dans les délais",
   "qualys-vmdr-hosts-scanned": "Hôtes du périmètre récemment analysés par Qualys VMDR",
-  "qualys-vmdr-critical-high-within-sla": "Constats Qualys VMDR de gravité critique ou élevée corrigés dans les délais"
+  "qualys-vmdr-critical-high-within-sla": "Constats Qualys VMDR de gravité critique ou élevée corrigés dans les délais",
+  "jira-change-and-access-approvals-v1": "Approbations de changements et de demandes d’accès Jira Cloud",
+  "linear-change-and-access-approvals-v1": "Approbations de changements et de demandes d’accès Linear",
+  "supabase-security-advisor-rls-protected-v1": "Les vérifications Row Level Security et Data API ne signalent aucun constat ERROR",
+  "google-workspace-selected-super-admin-2sv-v1": "Validation en deux étapes des superadministrateurs",
+  "google-workspace-chromeos-mobile-os-eol-v1": "Les appareils ChromeOS et mobiles gérés utilisent des versions du système prises en charge",
+  "azure-vm-os-version-and-eol-v2": "Version du système et durée de prise en charge des machines virtuelles Azure",
+  "mongodb-atlas-org-mfa-required-v1": "L’organisation MongoDB Atlas exige l’authentification multifacteur (MFA) pour tous les utilisateurs",
+  "mongodb-atlas-database-users-auth-method-v1": "Les utilisateurs de bases de données de production évitent les mots de passe SCRAM statiques lorsque c’est possible et les certificats X.509 gérés par Atlas n’expirent pas prochainement",
+  "mongodb-atlas-org-session-timeouts-and-support-access-v1": "L’organisation impose un délai d’expiration des sessions, limite les accès non sollicités de MongoDB Support et définit un contact de sécurité"
 }

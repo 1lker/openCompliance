@@ -456,5 +456,14 @@
   "tenable-vm-assets-scanned": "Bedrijfsmiddelen binnen het bereik die onlangs door Tenable VM zijn gescand",
   "tenable-vm-critical-high-within-sla": "Kritieke en ernstige Tenable VM-bevindingen binnen de termijn verholpen",
   "qualys-vmdr-hosts-scanned": "Hosts binnen het bereik die onlangs door Qualys VMDR zijn gescand",
-  "qualys-vmdr-critical-high-within-sla": "Kritieke en ernstige Qualys VMDR-bevindingen binnen de termijn verholpen"
+  "qualys-vmdr-critical-high-within-sla": "Kritieke en ernstige Qualys VMDR-bevindingen binnen de termijn verholpen",
+  "jira-change-and-access-approvals-v1": "Goedkeuring van wijzigingen en toegangsverzoeken in Jira Cloud",
+  "linear-change-and-access-approvals-v1": "Goedkeuring van wijzigingen en toegangsverzoeken in Linear",
+  "supabase-security-advisor-rls-protected-v1": "Controles op Row Level Security en Data API tonen geen ERROR-bevindingen",
+  "google-workspace-selected-super-admin-2sv-v1": "Verificatie in 2 stappen voor hoofdbeheerders",
+  "google-workspace-chromeos-mobile-os-eol-v1": "Beheerde ChromeOS- en mobiele apparaten gebruiken ondersteunde systeemversies",
+  "azure-vm-os-version-and-eol-v2": "Besturingssysteemversie en ondersteuningsperiode van Azure-VM’s",
+  "mongodb-atlas-org-mfa-required-v1": "De MongoDB Atlas-organisatie vereist meervoudige authenticatie (MFA) voor alle gebruikers",
+  "mongodb-atlas-database-users-auth-method-v1": "Gebruikers van productiedatabases gebruiken waar mogelijk geen statische SCRAM-wachtwoorden en de door Atlas beheerde X.509-certificaten blijven voorlopig geldig",
+  "mongodb-atlas-org-session-timeouts-and-support-access-v1": "De organisatie dwingt sessietime-outs af, beperkt ongevraagde toegang door MongoDB Support en heeft een beveiligingscontact ingesteld"
 }

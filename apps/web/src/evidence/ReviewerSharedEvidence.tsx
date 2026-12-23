@@ -67,6 +67,7 @@ import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNav
 import { evidencePageSearch, openCheckSearch } from "./route";
 import { RecordNotFound } from "../ui/states";
 import { ActionLink } from "../ui/layout/ActionLink";
+import { testTitle } from "../i18n/testTitles";
 
 type PinnedCheckSelection = Extract<PinnedSelection, { kind: "check" }>;
 
@@ -330,7 +331,7 @@ export default function ReviewerSharedEvidence({
 
   const missingRequestedCheck = Boolean(requestedCheckId && sharedQuery.isSuccess && !activeItem);
   const canInspectActive = Boolean(activeItem && isReviewerInspectableSelection(activeItem.selection));
-  useRecordTitle(missingRequestedCheck ? t("evidence.checkNotFound") : requestedCheckId ? activeItem?.selection.title : undefined);
+  useRecordTitle(missingRequestedCheck ? t("evidence.checkNotFound") : requestedCheckId && activeItem ? testTitle(activeItem.selection.title) : undefined);
 
   const checkQuery = useQuery<AuditCheckEvidence>({
     queryKey: [

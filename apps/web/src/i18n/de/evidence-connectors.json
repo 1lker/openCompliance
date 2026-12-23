@@ -6287,6 +6287,9 @@
     "refusedUnread": "{{setting}} konnte nicht gelesen werden",
     "refusedCredential": "{{setting}} enthält keine gültigen Zugangsdaten",
     "refusedMissing": "{{setting}} fehlt oder ist ungültig",
-    "refusedValue": "{{setting}} ist ungültig ({{detail}})"
+    "refusedValue": "{{setting}} ist ungültig ({{detail}})",
+    "slackLeaversManyRosters": "Die Slack-Konten der ausgeschiedenen Personen in Slack {{team}} konnten nicht beurteilt werden: Mehrere HR-Quellen haben Personenlisten ({{sources}}). Trennen Sie die nicht mehr genutzten und führen Sie den Test erneut aus.",
+    "refusedOneOf": "Legen Sie genau eine der Einstellungen {{first}} und {{second}} fest",
+    "refusedEitherFile": "{{first}} oder {{second}} muss die Datei mit den Zugangsdaten angeben"
   }
 }

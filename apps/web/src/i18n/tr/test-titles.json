@@ -456,5 +456,14 @@
   "tenable-vm-assets-scanned": "Kapsamdaki varlıklar yakın zamanda Tenable VM ile tarandı",
   "tenable-vm-critical-high-within-sla": "Kritik ve yüksek önem düzeyindeki Tenable VM bulguları süresinde giderildi",
   "qualys-vmdr-hosts-scanned": "Kapsamdaki ana makineler yakın zamanda Qualys VMDR ile tarandı",
-  "qualys-vmdr-critical-high-within-sla": "Kritik ve yüksek önem düzeyindeki Qualys VMDR bulguları süresinde giderildi"
+  "qualys-vmdr-critical-high-within-sla": "Kritik ve yüksek önem düzeyindeki Qualys VMDR bulguları süresinde giderildi",
+  "jira-change-and-access-approvals-v1": "Jira Cloud değişiklik ve erişim talebi onayları",
+  "linear-change-and-access-approvals-v1": "Linear değişiklik ve erişim talebi onayları",
+  "supabase-security-advisor-rls-protected-v1": "Row Level Security ve Data API erişim denetimlerinde ERROR bulgusu yok",
+  "google-workspace-selected-super-admin-2sv-v1": "Süper yönetici için iki adımlı doğrulama",
+  "google-workspace-chromeos-mobile-os-eol-v1": "Yönetilen ChromeOS cihazları ve mobil cihazlar desteklenen işletim sistemi sürümlerini kullanıyor",
+  "azure-vm-os-version-and-eol-v2": "Azure sanal makinelerinde işletim sistemi sürümü ve destek süresi",
+  "mongodb-atlas-org-mfa-required-v1": "MongoDB Atlas kuruluşu tüm kullanıcılara çok faktörlü kimlik doğrulamayı (MFA) zorunlu kılıyor",
+  "mongodb-atlas-database-users-auth-method-v1": "Üretim veritabanı kullanıcıları, desteklenen yerlerde sabit SCRAM parolaları kullanmıyor ve Atlas yönetimindeki X.509 sertifikalarının süresi yakında dolmuyor",
+  "mongodb-atlas-org-session-timeouts-and-support-access-v1": "Kuruluş oturum zaman aşımını zorunlu kılıyor, talep dışı MongoDB Destek erişimini sınırlıyor ve bir güvenlik sorumlusu belirliyor"
 }

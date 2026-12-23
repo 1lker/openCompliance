@@ -456,5 +456,14 @@
   "tenable-vm-assets-scanned": "In-scope assets recently scanned by Tenable VM",
   "tenable-vm-critical-high-within-sla": "Critical and high Tenable VM findings fixed within deadline",
   "qualys-vmdr-hosts-scanned": "In-scope hosts recently scanned by Qualys VMDR",
-  "qualys-vmdr-critical-high-within-sla": "Critical and high Qualys VMDR findings fixed within deadline"
+  "qualys-vmdr-critical-high-within-sla": "Critical and high Qualys VMDR findings fixed within deadline",
+  "jira-change-and-access-approvals-v1": "Jira Cloud change and access request approvals",
+  "linear-change-and-access-approvals-v1": "Linear change and access request approvals",
+  "supabase-security-advisor-rls-protected-v1": "Row Level Security and Data API exposure checks have no ERROR findings",
+  "google-workspace-selected-super-admin-2sv-v1": "Super admin 2-Step Verification",
+  "google-workspace-chromeos-mobile-os-eol-v1": "Managed ChromeOS and mobile devices run supported OS releases",
+  "azure-vm-os-version-and-eol-v2": "Azure VM OS release and support lifecycle",
+  "mongodb-atlas-org-mfa-required-v1": "MongoDB Atlas organization requires multi-factor authentication (MFA) for all users",
+  "mongodb-atlas-database-users-auth-method-v1": "Production database users avoid static SCRAM passwords where supported and Atlas-managed X.509 certificates are not near expiry",
+  "mongodb-atlas-org-session-timeouts-and-support-access-v1": "Organization enforces session timeouts, restricts unsolicited MongoDB Support access, and configures a security contact"
 }

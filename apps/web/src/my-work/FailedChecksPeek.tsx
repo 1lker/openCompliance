@@ -97,7 +97,7 @@ export function FailedChecksPeek({ group, access, onOpen, onClose }: {
             }}
             selection={(
               <CheckboxInput
-                label={t("myWork.row.select", { title: check.title })}
+                label={t("myWork.row.select", { title: testTitle(check.title) })}
                 isLabelHidden
                 value={selected.has(check.rowKey)}
                 onChange={(checked) => setSelected((previous) => {

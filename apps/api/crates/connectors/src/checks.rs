@@ -10,6 +10,7 @@ use crate::{
         UNSET_SETTINGS_SQL, health::HealthState,
     },
     people::{PersonRef, person_json},
+    test_title_search,
 };
 
 /// Summaries per page when the caller sends no `limit`.
@@ -919,6 +920,8 @@ pub struct CheckSummaryFilters<'a> {
     pub finding_ids: Option<&'a [String]>,
     pub group_by_result: bool,
     pub search: Option<&'a str>,
+    /// The reader's language, so `search` also matches the title of a shipped test as they see it.
+    pub language: Option<&'a str>,
     pub results: Option<&'a [CheckStatus]>,
     pub providers: Option<&'a [Provider]>,
     pub repository: Option<&'a str>,
@@ -998,9 +1001,9 @@ pub async fn summaries(
     let after = match &cursor {
         None => String::new(),
         Some(c) => {
-            let later = "(checked_at < $10 OR (checked_at = $10 AND id > $11))";
+            let later = "(checked_at < $11 OR (checked_at = $11 AND id > $12))";
             if c.status.is_some() {
-                let previous = rank("$12::check_status");
+                let previous = rank("$13::check_status");
                 format!("WHERE band > {previous} OR (band = {previous} AND {later})")
             } else {
                 format!("WHERE {later}")
@@ -1025,6 +1028,7 @@ pub async fn summaries(
            AND ($9::text[] IS NULL OR checks.id = ANY($9))
            AND ($4::text IS NULL
                 OR strpos(lower(checks.title), lower($4)) > 0
+                OR {shown_title}
                 OR strpos(lower(checks.repository), lower($4)) > 0
                 OR strpos(lower(checks.id), lower($4)) > 0
                 OR (record.rule_id IS NOT NULL AND strpos(lower(record.rule_id), lower($4)) > 0)
@@ -1062,6 +1066,7 @@ pub async fn summaries(
         check_scope = check_scope(),
         current = current_check(),
         latest_runs = latest_runs(),
+        shown_title = test_title_search::title_is_one_of("checks.title", "$10"),
     );
     let provider_names = filters.providers.map(|list| {
         list.iter()
@@ -1077,7 +1082,11 @@ pub async fn summaries(
         .bind(provider_names)
         .bind(filters.repository)
         .bind(filters.current)
-        .bind(filters.finding_ids);
+        .bind(filters.finding_ids)
+        .bind(test_title_search::english_titles(
+            filters.search,
+            filters.language,
+        ));
     if let Some(cursor) = cursor {
         query = query.bind(cursor.checked_at).bind(cursor.id);
         if let Some(status) = cursor.status {

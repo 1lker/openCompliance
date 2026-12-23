@@ -32,6 +32,8 @@ const SLACK_SUMMARIES: readonly ServerSentence[] = [
     ([team, scope]) => connectorText("serverText.slackLeaversScope", { team, scope })],
   [/^The Slack accounts of the people who left could not be judged in Slack (.+): no people roster was read in full\.$/, ([team]) =>
     connectorText("serverText.slackLeaversNoRoster", { team })],
+  [/^The Slack accounts of the people who left could not be judged in Slack (.+): \S+ HR sources have people rosters for this workspace \((.+)\)\. .+$/,
+    ([team, sources]) => connectorText("serverText.slackLeaversManyRosters", { team, sources })],
   [/^The Slack accounts of the people who left could not be judged in Slack ([^:]+)\.$/, ([team]) =>
     connectorText("serverText.slackLeaversNotJudged", { team })],
 ];
@@ -49,17 +51,23 @@ const REFUSALS: readonly ServerSentence[] = [
     connectorText("serverText.refusedWithoutSignIn", { name })],
   [new RegExp(`^${SETTING} and ${SETTING} are both set; set only one$`), ([first, second]) =>
     connectorText("serverText.refusedBothSet", { first, second })],
+  [new RegExp(`^${SETTING} and ${SETTING}/${SETTING} are both set; .+$`), ([first, id, secret]) =>
+    connectorText("serverText.refusedBothSet", { first, second: `${id} + ${secret}` })],
+  [new RegExp(`^set exactly one of ${SETTING} and ${SETTING}$`), ([first, second]) =>
+    connectorText("serverText.refusedOneOf", { first, second })],
+  [new RegExp(`^${SETTING} or ${SETTING} must name .+$`), ([first, second]) =>
+    connectorText("serverText.refusedEitherFile", { first, second })],
   [new RegExp(`^${SETTING} must name the (?:private )?workspace that owns the .+$`), ([setting]) =>
     connectorText("serverText.refusedWorkspace", { setting })],
   [new RegExp(`^${SETTING} must name a private workspace$`), ([setting]) => connectorText("serverText.refusedWorkspace", { setting })],
-  [new RegExp(`^${SETTING} must name (?:a regular file within the (?:secret )?size limit|a readable, non-empty file)$`), ([setting]) =>
+  [new RegExp(`^${SETTING} must name (?:a regular file within the (?:secret |credential )?size limit|a readable, non-empty file)$`), ([setting]) =>
     connectorText("serverText.refusedFileUnfit", { setting })],
   [new RegExp(`^${SETTING} must name (?:.+ file on the server|the regular file holding .+)$`), ([setting]) =>
     connectorText("serverText.refusedFile", { setting })],
-  [new RegExp(`^${SETTING} could not be read(?: or is not a valid regular file)?$`), ([setting]) =>
+  [new RegExp(`^${SETTING} could not be read(?: or is (?:not a valid regular file|empty|invalid))?$`), ([setting]) =>
     connectorText("serverText.refusedUnread", { setting })],
   [new RegExp(`^${SETTING} does not (?:hold|contain) a .+$`), ([setting]) => connectorText("serverText.refusedCredential", { setting })],
-  [new RegExp(`^${SETTING} is missing or invalid$`), ([setting]) => connectorText("serverText.refusedMissing", { setting })],
+  [new RegExp(`^${SETTING} is (?:missing or (?:invalid|has the wrong shape)|required)$`), ([setting]) => connectorText("serverText.refusedMissing", { setting })],
   // What the value must look like names the provider's own terms and examples, so it stays in the server's words.
   [new RegExp(`^${SETTING} ((?:must|is|cannot) .+)$`), ([setting, detail]) =>
     connectorText("serverText.refusedValue", { setting, detail })],

@@ -6415,6 +6415,9 @@
     "refusedUnread": "No se pudo leer {{setting}}",
     "refusedCredential": "{{setting}} no contiene una credencial válida",
     "refusedMissing": "{{setting}} falta o no es válido",
-    "refusedValue": "{{setting}} no es válido ({{detail}})"
+    "refusedValue": "{{setting}} no es válido ({{detail}})",
+    "slackLeaversManyRosters": "No se pudieron evaluar las cuentas de Slack de las personas que se fueron en Slack {{team}}: varias fuentes de RR. HH. tienen listas de personas ({{sources}}). Desconecta las que ya no uses y vuelve a ejecutar la prueba.",
+    "refusedOneOf": "Configura exactamente uno de estos ajustes: {{first}} o {{second}}",
+    "refusedEitherFile": "{{first}} o {{second}} debe indicar el archivo de credenciales"
   }
 }

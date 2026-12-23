@@ -1,5 +1,6 @@
 import type { components, paths } from "./generated/schema";
 import { clearAccessEnded, noteSessionRefusal } from "./access-ended/accessEnded";
+import { i18n } from "./i18n";
 import { providerDisplay } from "./connectors/providerDisplay";
 import { isPersonOf } from "./people/personRecord";
 import { ApiError } from "./shared/apiError";
@@ -528,7 +529,10 @@ export type CheckPageRequest = {
 export async function loadCheckPage(request: CheckPageRequest, signal?: AbortSignal): Promise<CheckPage> {
   const params = new URLSearchParams();
   if (request.findingIds?.length) params.set("findingIds", request.findingIds.join(","));
-  if (request.search) params.set("search", request.search);
+  if (request.search) {
+    params.set("search", request.search);
+    params.set("language", i18n.language);
+  }
   if (request.results?.length) params.set("result", request.results.join(","));
   if (request.providers?.length) params.set("provider", request.providers.join(","));
   if (request.repository) params.set("repository", request.repository);

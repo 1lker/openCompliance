@@ -366,6 +366,37 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
         assert!(recent_ids(&empty).is_empty());
     }
 
+    // A search in the reader's language finds a built-in test by its title there, in their own
+    // workspace only. Turkish lower case pairs I with ı and İ with i.
+    sqlx::query("UPDATE checks SET title = 'Change approval #712' WHERE id = 'fourth' AND workspace_id = $1")
+        .bind(&workspace).execute(&pool).await.unwrap();
+    for (cookie, search, found) in [
+        (
+            &operator,
+            "language=tr&search=DE%C4%9E%C4%B0%C5%9E%C4%B0KL%C4%B0K%20ONAYI",
+            1,
+        ),
+        (&operator, "language=tr&search=onay%C4%B1%20%23712", 1),
+        (&operator, "language=tr&search=onay%C4%B1%20%23713", 0),
+        (&operator, "language=tr&search=change%20approval", 1),
+        (&operator, "language=de&search=onay%C4%B1", 0),
+        (&operator, "search=onay%C4%B1", 0),
+        (&foreign, "language=tr&search=onay%C4%B1", 0),
+    ] {
+        for (path, rows) in [
+            ("/api/check-summaries", "checks"),
+            ("/api/audit-engagements/evidence-candidates", "items"),
+        ] {
+            let (status, page) = get(&app, &format!("{path}?{search}"), Some(cookie)).await;
+            assert_eq!(status, StatusCode::OK, "{page}");
+            assert_eq!(
+                page[rows].as_array().unwrap().len(),
+                found,
+                "{path} {search}"
+            );
+        }
+    }
+
     sqlx::query("DELETE FROM review_grants WHERE workspace_id = $1 AND member_id = 'auditor' AND check_id = 'recent-b'")
         .bind(&workspace).execute(&pool).await.unwrap();
     let narrowed = matches_checks(&app, Some(&reviewer)).await;

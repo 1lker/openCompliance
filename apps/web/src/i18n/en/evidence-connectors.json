@@ -6287,6 +6287,9 @@
     "refusedUnread": "{{setting}} could not be read",
     "refusedCredential": "{{setting}} does not hold a valid credential",
     "refusedMissing": "{{setting}} is missing or not valid",
-    "refusedValue": "{{setting}} is not valid ({{detail}})"
+    "refusedValue": "{{setting}} is not valid ({{detail}})",
+    "slackLeaversManyRosters": "The Slack accounts of the people who left could not be judged in Slack {{team}}: several HR sources have people rosters ({{sources}}). Disconnect the ones you no longer use and run the test again.",
+    "refusedOneOf": "Set exactly one of {{first}} and {{second}}",
+    "refusedEitherFile": "{{first}} or {{second}} must name the credential file"
   }
 }

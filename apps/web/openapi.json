@@ -4083,6 +4083,15 @@
             }
           },
           {
+            "name": "language",
+            "in": "query",
+            "description": "Interface language code, for example tr. With it, search also matches a built-in test's\ntitle as that language shows it.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "kind",
             "in": "query",
             "description": "Comma-separated evidence kinds to keep: check, report, manual_evidence, document_version,\nevidence_request_upload, control, prowler, policy, risk, internal_audit, management_review,\nnonconformity, applicability_statement. Absent keeps every kind.",
@@ -12851,6 +12860,15 @@
             "name": "search",
             "in": "query",
             "description": "Text the check title, repository, target name, rule ID or identifier contains, ignoring case and surrounding whitespace",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "description": "Interface language code, for example tr. With it, search also matches a built-in test's title as that language shows it.",
             "required": false,
             "schema": {
               "type": "string"

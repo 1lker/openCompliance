@@ -4,6 +4,7 @@ import { formatCount, formatDate } from "../ui/format";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { vendorSignalSummary } from "../vendors/signalSummary";
 import type { InboxItem } from "./transport";
+import { testTitle } from "../i18n/testTitles";
 
 const t = i18n.getFixedT(null, "shell-home");
 
@@ -15,9 +16,12 @@ function headlineSubject(key: keyof typeof english.headline, line: string) {
   return line.slice(before.length, line.length - after.length) || undefined;
 }
 
+/** The lines whose title is a check's: the server writes it in English. */
+const isCheckHeadline = (key: string) => key === "check_failed" || key === "check_undecided";
+
 function headline(key: keyof typeof english.headline, line: string) {
   const title = headlineSubject(key, line);
-  if (title) return t(`headline.${key}`, { title });
+  if (title) return t(`headline.${key}`, { title: isCheckHeadline(key) ? testTitle(title) : title });
 }
 
 const PROVIDER_FAILED = /^(\d+) checks failed(?: in (.+))?$/;
@@ -45,7 +49,8 @@ export function inboxConnector({ event, title }: InboxItem): string | undefined 
 
 /** A check's own name, for a list whose heading already says what its checks came to. */
 export function runCheckName(item: InboxItem): string {
-  return headlineSubject("check_failed", item.title) ?? headlineSubject("check_undecided", item.title) ?? inboxTitle(item);
+  const name = headlineSubject("check_failed", item.title) ?? headlineSubject("check_undecided", item.title);
+  return name ? testTitle(name) : inboxTitle(item);
 }
 
 export function inboxTitle({ event, title, linkPath, accessEnded }: InboxItem): string {

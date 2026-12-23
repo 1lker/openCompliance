@@ -456,5 +456,14 @@
   "tenable-vm-assets-scanned": "Activos dentro del alcance analizados recientemente por Tenable VM",
   "tenable-vm-critical-high-within-sla": "Hallazgos de gravedad crítica y alta de Tenable VM corregidos a tiempo",
   "qualys-vmdr-hosts-scanned": "Hosts dentro del alcance analizados recientemente por Qualys VMDR",
-  "qualys-vmdr-critical-high-within-sla": "Hallazgos de gravedad crítica y alta de Qualys VMDR corregidos a tiempo"
+  "qualys-vmdr-critical-high-within-sla": "Hallazgos de gravedad crítica y alta de Qualys VMDR corregidos a tiempo",
+  "jira-change-and-access-approvals-v1": "Aprobaciones de cambios y solicitudes de acceso de Jira Cloud",
+  "linear-change-and-access-approvals-v1": "Aprobaciones de cambios y solicitudes de acceso de Linear",
+  "supabase-security-advisor-rls-protected-v1": "Las comprobaciones de Row Level Security y Data API no muestran hallazgos ERROR",
+  "google-workspace-selected-super-admin-2sv-v1": "Verificación en dos pasos de superadministradores",
+  "google-workspace-chromeos-mobile-os-eol-v1": "Los dispositivos ChromeOS y móviles gestionados usan versiones del sistema con soporte",
+  "azure-vm-os-version-and-eol-v2": "Versión del sistema operativo y periodo de soporte de las máquinas virtuales de Azure",
+  "mongodb-atlas-org-mfa-required-v1": "La organización de MongoDB Atlas exige autenticación multifactor (MFA) a todos los usuarios",
+  "mongodb-atlas-database-users-auth-method-v1": "Los usuarios de bases de datos de producción evitan contraseñas SCRAM estáticas donde es posible y los certificados X.509 gestionados por Atlas no están próximos a caducar",
+  "mongodb-atlas-org-session-timeouts-and-support-access-v1": "La organización limita la duración de las sesiones, restringe el acceso no solicitado de MongoDB Support y configura un contacto de seguridad"
 }

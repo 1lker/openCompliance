@@ -54396,6 +54396,11 @@ export interface operations {
                 /** @description Text matched case-insensitively across candidate titles, references and identifiers. */
                 search?: string;
                 /**
+                 * @description Interface language code, for example tr. With it, search also matches a built-in test's
+                 *     title as that language shows it.
+                 */
+                language?: string;
+                /**
                  * @description Comma-separated evidence kinds to keep: check, report, manual_evidence, document_version,
                  *     evidence_request_upload, control, prowler, policy, risk, internal_audit, management_review,
                  *     nonconformity, applicability_statement. Absent keeps every kind.
@@ -61094,6 +61099,8 @@ export interface operations {
                 limit?: number;
                 /** @description Text the check title, repository, target name, rule ID or identifier contains, ignoring case and surrounding whitespace */
                 search?: string;
+                /** @description Interface language code, for example tr. With it, search also matches a built-in test's title as that language shows it. */
+                language?: string;
                 /** @description Comma-separated check results to keep: passed, failed, insufficient_evidence, not_applicable. Absent keeps every result. */
                 result?: string;
                 /** @description Comma-separated connector providers to keep (for example github, aws, google_workspace). Absent keeps every connector and self-reported check. */

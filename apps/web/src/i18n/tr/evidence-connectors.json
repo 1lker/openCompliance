@@ -6287,6 +6287,9 @@
     "refusedUnread": "{{setting}} okunamadı",
     "refusedCredential": "{{setting}} geçerli bir kimlik bilgisi içermiyor",
     "refusedMissing": "{{setting}} eksik veya geçersiz",
-    "refusedValue": "{{setting}} geçersiz ({{detail}})"
+    "refusedValue": "{{setting}} geçersiz ({{detail}})",
+    "slackLeaversManyRosters": "Ayrılan kişilerin Slack {{team}} alanındaki hesapları değerlendirilemedi: birden fazla İK kaynağında kişi listesi var ({{sources}}). Artık kullanmadıklarınızın bağlantısını kesin ve testi yeniden çalıştırın.",
+    "refusedOneOf": "{{first}} ve {{second}} ayarlarından yalnızca birini ayarlayın",
+    "refusedEitherFile": "{{first}} veya {{second}} ayarı, kimlik bilgisi dosyasını göstermelidir"
   }
 }
