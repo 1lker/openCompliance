@@ -123,6 +123,7 @@ struct HeaderWords {
     other: BTreeMap<String, Vec<String>>,
     theirs: BTreeMap<String, Vec<String>>,
     ours: BTreeMap<String, Vec<String>>,
+    lower: BTreeMap<String, Vec<String>>,
 }
 
 /// The words of every language that name each column, folded.
@@ -138,6 +139,8 @@ struct Words {
     /// Words that may stand beside the word for an answer or a comment in the name of a column
     /// that is ours to fill. The longest come first.
     ours: Vec<String>,
+    /// Words that name a column of another table below the questions.
+    lower: Vec<String>,
 }
 
 static WORDS: LazyLock<Words> = LazyLock::new(|| {
@@ -159,6 +162,7 @@ static WORDS: LazyLock<Words> = LazyLock::new(|| {
         other: fold_all(words.other),
         theirs: fold_all(words.theirs),
         ours,
+        lower: fold_all(words.lower),
     }
 });
 
@@ -781,7 +785,10 @@ fn is_number(cell: &str) -> bool {
 
 /// How far above a cell the last one in its column is looked for: a topic is often written once
 /// for a group of questions.
-const TOPIC_ROWS_MAX: usize = 50;
+const NEAR_ROWS_MAX: usize = 50;
+
+/// The most characters a topic has; a longer text is guidance.
+const TOPIC_CHARS_MAX: usize = 60;
 
 /// What a lower row that is no known header does to the answer column in use.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -823,27 +830,52 @@ fn doubt(
     let Some(answer) = columns.answer_column else {
         return Doubt::None;
     };
+    let names_question = row
+        .get(&question)
+        .is_some_and(|cell| words.lower.contains(&fold(without_brackets(cell))));
+    // The nearest texts above and below in the answer column, beside another question, are the
+    // same: a prompt such as "Choose an option".
+    let is_prompt = || {
+        let same = |(_, near): &&(u32, Row)| {
+            near.get(&question).map(|cell| fold(cell)) != row.get(&question).map(|cell| fold(cell))
+                && near.get(&answer).map(|cell| fold(cell))
+                    == row.get(&answer).map(|cell| fold(cell))
+        };
+        let is_filled = |(_, near): &&(u32, Row)| near.contains_key(&answer);
+        let above = rows[..index].iter().rev().take(NEAR_ROWS_MAX);
+        let below = rows[index + 1..].iter().take(NEAR_ROWS_MAX);
+        above.clone().find(is_filled).as_ref().is_some_and(same)
+            || below.clone().find(is_filled).as_ref().is_some_and(same)
+    };
     // A topic or a type, such as "Incident response", stands where the rows above have short names
     // too, and beside an answer cell that is empty or like its neighbours. A header has a name there.
     let is_topic = |column: u32| {
-        if row.contains_key(&answer) && !is_kind(answer) {
+        if names_question || row.contains_key(&answer) && !is_prompt() {
             return false;
         }
         let Some(header) = header.filter(|header| header.contains_key(&column)) else {
             return false;
         };
         let mut any_question = false;
-        for (_, above) in rows[..index].iter().rev().take(TOPIC_ROWS_MAX) {
+        for (_, above) in rows[..index].iter().rev().take(NEAR_ROWS_MAX) {
             if std::ptr::eq(above, header) {
                 return !any_question;
             }
             if let Some(cell) = above.get(&column) {
-                return is_short(cell);
+                let cell = cell.trim();
+                return !cell.ends_with(['.', '。']) && cell.chars().count() <= TOPIC_CHARS_MAX;
             }
             any_question |= above.contains_key(&question);
         }
         false
     };
+    // Whether the header above names a type or a state.
+    let is_described = |column: u32| {
+        header
+            .and_then(|header| header.get(&column))
+            .is_some_and(|name| header_names(name, &words.other, false))
+    };
+    // Beside a whole question, the word for an answer is a topic or a type.
     let asks = row
         .get(&question)
         .is_some_and(|cell| cell.trim_end().ends_with(['?', '？']));
@@ -865,7 +897,9 @@ fn doubt(
             } else if Some(column) == columns.section_column {
                 is_ours(name, &words.answer)
             } else {
-                is_ours(name, &words.answer) || is_comment || is_answer && !is_topic(column)
+                is_ours(name, &words.answer)
+                    || is_comment && !(is_described(column) && (asks || is_topic(column)))
+                    || is_answer && !asks && !is_topic(column)
             };
             is_named && !is_kind(column) && !is_same(column)
         })
@@ -893,9 +927,28 @@ fn doubt(
     {
         return Doubt::Below;
     }
+    // "Requirement, Evidence" heads another table, and so does "Evidence required" or "Expiry date"
+    // beside a text that is no question.
+    let names_answer = row.get(&answer).is_some_and(|cell| {
+        let name = without_brackets(cell);
+        [&words.lower, &words.other, &words.theirs]
+            .iter()
+            .any(|names| header_names(name, names, false))
+    });
+    if row.contains_key(&answer)
+        && !is_same(answer)
+        && (names_question || !asks && names_answer && !is_prompt())
+    {
+        return Doubt::Below;
+    }
     // A header with no word for an answer: "Requirement, Guidance", or a row of several names such
     // as "Requirement, Expected evidence, Comments". "Vendor name, Acme" is an answer.
-    let is_all_names = row.len() > 2 && all_short && !row.values().any(|cell| is_number(cell));
+    let is_all_names = row.len() > 2
+        && all_short
+        && !row
+            .keys()
+            .any(|column| *column != answer && is_kind(*column))
+        && !row.values().any(|cell| is_number(cell));
     let is_other = !is_same(answer)
         && row.get(&question).is_some_and(|cell| is_short(cell))
         && (row.contains_key(&answer) && is_all_names && !is_kind(answer)
@@ -1266,14 +1319,30 @@ mod tests {
         );
         assert_eq!(
             places(
-                "Area,Question,Answer\nLogs,Logs kept,\n,Logs reviewed,\nIncident response,Plan documented,\n"
+                "Area,Question,Answer\nLogs,Logs kept,\n,Logs reviewed,\nIncident response,Plan documented,\nIncident response plan,Is it tested?,See attached\n"
             ),
-            [(2, 1, Some(2)), (3, 1, Some(2)), (4, 1, Some(2))]
+            [
+                (2, 1, Some(2)),
+                (3, 1, Some(2)),
+                (4, 1, Some(2)),
+                (5, 1, Some(2))
+            ]
+        );
+        // A prompt that comes again further down is no header.
+        let prompts = "Question,Answer\nMFA is enforced,Choose an option\nNetwork,\nLogs are kept,Choose an option\n";
+        assert_eq!(
+            places(prompts),
+            [(2, 0, Some(1)), (3, 0, Some(1)), (4, 0, Some(1))]
         );
         for lower in [
             "What the supplier must have in place,Evidence required,Comments",
             "What the supplier must have in place,Guidance,Current response",
             "Requirement,Details,",
+            "Requirement,Evidence,",
+            "Requirement,,Comments",
+            "Certification,Expiry date,",
+            "What the supplier must provide,Due date,Owner",
+            "What the supplier must have in place,Evidence required,Due date",
         ] {
             assert_eq!(
                 places(&format!("Question,Answer,Status\nA?,,\n{lower}\nLogs,,\n")),
