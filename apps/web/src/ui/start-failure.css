@@ -1,0 +1,40 @@
+/* The page when the app itself could not load (startFailure.ts): no theme or component is there to draw it. */
+.oc-start-failure {
+  box-sizing: border-box;
+  display: grid;
+  gap: 1rem;
+  place-content: center;
+  justify-items: center;
+  min-block-size: 100dvh;
+  padding: 1.5rem;
+  color-scheme: light dark;
+  background-color: var(--color-background-surface);
+  color: var(--color-text-primary);
+  font-family: "Inter Variable", system-ui, sans-serif;
+  text-align: center;
+}
+
+.oc-start-failure h1 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.oc-start-failure button {
+  min-block-size: 2.75rem;
+  padding-inline: 1rem;
+  border: 0;
+  border-radius: 999px;
+  background-color: var(--color-text-primary);
+  color: var(--color-background-surface);
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.oc-start-failure button:focus-visible {
+  outline: 2px solid currentcolor;
+  outline-color: var(--color-text-primary);
+  outline-offset: 2px;
+}

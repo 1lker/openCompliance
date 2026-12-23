@@ -530,6 +530,7 @@
     "theSavedRevisionCouldNotBeConfirmed": "保存した版を確認できませんでした",
     "requestConflict": "保存済みの操作と競合しています。内容を確認してから再度お試しください。",
     "couldNotSaveTheDraftTryAgain": "下書きを保存できませんでした。再試行してください。",
+    "changedWhileEditing": "このポリシーは、開いた後に変更されました。入力した文章をコピーし、このフォームを閉じてから、ポリシー本文を開き直してください。",
     "theCurrentPolicyRevisionCouldNotBeConfirmed": "方針の現行版を確認できませんでした",
     "authorApproval": "あなたがこの版を作成しました。別の運用担当者に承認を依頼するか、運用担当者1名による承認を記録してください。",
     "thisPolicyHasReachedItsRevisionLimit": "この方針は版数の上限に達しています。",

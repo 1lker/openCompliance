@@ -13,6 +13,17 @@
     "back": "Back is unavailable while this save is refused. {{submit}} tries again, and {{cancel}} closes the drawer.",
     "saving": "Saving"
   },
+  "savedChanges": {
+    "title": "The record changed since you opened it",
+    "keepBoth": "Nothing was saved yet. Your changes are still here, and the newer values below are now in the form. Save again to keep both.",
+    "replaces": "Nothing was saved yet. Your changes are still here. Saving again replaces the newer values listed first.",
+    "alsoYours": "You changed these too",
+    "updated": "Updated in this form",
+    "savedValue": "Saved now",
+    "yourValue": "Yours",
+    "inField": "Your choice in the field below",
+    "lastChangedBy": "Last changed by"
+  },
   "nav": {
     "operator": "Operator",
     "reviewer": "Reviewer",
@@ -63,6 +74,7 @@
     "internalAudits": "Internal audits",
     "accessReviews": "Access reviews",
     "securityQuestionnaires": "Security questionnaires",
+    "soc2Documents": "SOC 2 documents",
     "controls": "Controls",
     "programScope": "Program scope",
     "responsibilities": "Responsibilities",
@@ -142,6 +154,7 @@
     "loadingInternalAudits": "Loading internal audits",
     "loadingAccessReviews": "Loading access reviews",
     "loadingSecurityQuestionnaires": "Loading security questionnaires",
+    "loadingSoc2Documents": "Loading SOC 2 documents",
     "loadingControls": "Loading controls",
     "loadingProgramScope": "Loading program scope",
     "loadingResponsibilities": "Loading responsibilities",
@@ -2039,5 +2052,32 @@
   },
   "showMoreRows": "Show {{value}} more",
   "stepLate": "Late",
-  "rowDetails": "Details"
+  "rowDetails": "Details",
+  "feedback": {
+    "title": "Send feedback",
+    "kind": "What is it about?",
+    "bug": "Something is broken",
+    "bugHint": "Opens a public bug report",
+    "idea": "An idea",
+    "ideaHint": "Opens a public discussion",
+    "question": "A question",
+    "questionHint": "Opens a public discussion",
+    "security": "A security problem",
+    "securityHint": "Opens a private report that only the maintainers can read",
+    "filled": "Filled in for you",
+    "page": "Page",
+    "browser": "Browser",
+    "language": "Language",
+    "public": "Anyone can read it on GitHub, so leave out customer data, names and secrets. Nothing is published until you submit it there.",
+    "private": "You write the report on GitHub. Nothing is filled in, and nothing is sent until you send it there.",
+    "blocked": "If GitHub does not open, copy the link and use it on another device or network.",
+    "continue": "Continue on GitHub",
+    "copyFailed": "The link could not be copied. Select it here and copy it yourself."
+  },
+  "fileSize": {
+    "bytes": "{{amount}} B",
+    "kiB": "{{value}} KiB",
+    "miB": "{{value}} MiB"
+  },
+  "languageFailed": "Could not load {{language}}. Reload the page to try again. Unsaved changes will be lost."
 }

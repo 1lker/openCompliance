@@ -229,7 +229,11 @@ pub(super) async fn serve(pool: PgPool, startup: StartupConfig) -> Result<Ended,
     let site_address = tokio::spawn(custom_domain::keep_site_current(state.clone()));
     let (stop, _) = watch::channel(false);
     let trust_center_server = trust_center_listener.map(|listener| {
-        let site = trust_center_site(state.clone(), Path::new(&web_dist));
+        let site = trust_center_site(
+            state.clone(),
+            Path::new(&web_dist),
+            startup.sign_in_throttle.clone(),
+        );
         serve_site(listener, with_mailer(site, mailer.as_ref()), &stop)
     });
     let extensions = schedulers::StartupExtensions {

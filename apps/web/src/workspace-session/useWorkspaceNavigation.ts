@@ -17,7 +17,7 @@ import {
   viewSearchForLocation,
 } from "../routes/paths";
 import { embeddedHref, embeddedParent } from "../routes/embedded";
-import { isScreenRouteLoaded } from "../routes/router";
+import { isScreenRouteLoaded } from "../routes/loadedRoutes";
 import {
   captureCurrentScroll,
   clearScheduledScrollRestore,
@@ -728,7 +728,9 @@ export function useWorkspaceNavigation(
       if (canUnwind) {
         if (options.settled !== false) settledSearchRef.current = routeTargetForSearch(origin);
         pendingBackTargetRef.current = target.key;
-        router.history.back();
+        // The app itself closes the panel here, after a save or a confirmed discard: a drawer that still
+        // counts as edited must not refuse this Back the way it refuses the browser's.
+        router.history.back({ ignoreBlocker: true });
         return;
       }
       if (options.settled !== false) settledSearchRef.current = target;

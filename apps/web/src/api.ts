@@ -209,6 +209,8 @@ export function decodeCheckSource(value: unknown): CheckSource {
       && (!Array.isArray(value.unsetSettings) || !value.unsetSettings.every((item) => typeof item === "string")))
     || (value.overlappingSettings !== undefined
       && (!Array.isArray(value.overlappingSettings) || !value.overlappingSettings.every((item) => typeof item === "string")))
+    || (value.enteredSettings !== undefined
+      && (!Array.isArray(value.enteredSettings) || !value.enteredSettings.every((item) => typeof item === "string")))
     || (value.health !== null && !isConnectorHealth(value.health))
   ) {
     throw new Error("Invalid check source payload");
@@ -225,6 +227,9 @@ export function decodeCheckSource(value: unknown): CheckSource {
       : {}),
     ...(Array.isArray(value.overlappingSettings) && value.overlappingSettings.length > 0
       ? { overlappingSettings: value.overlappingSettings as string[] }
+      : {}),
+    ...(Array.isArray(value.enteredSettings) && value.enteredSettings.length > 0
+      ? { enteredSettings: value.enteredSettings as string[] }
       : {}),
     health: value.health as CheckSource["health"],
   };

@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { OutcomePanel, OutcomeSteps, type OutcomeStep } from "../ui/layout/OutcomePanel";
+import { inOrderOfEvents } from "../ui/layout/outcomeStepOrder";
 import { personName } from "../ui/Person";
 import { SegmentedBar } from "../ui/SegmentedBar";
 import { countFindings, vendorOpening } from "./openingSentence";
@@ -42,7 +43,7 @@ export function VendorOutcome({ detail, onOpenDetails }: { detail: VendorDetail;
       {segments.length >= BAR_PARTS_MIN && (
         <SegmentedBar isLead tone="solid" total={findings.overdue + findings.open + findings.closed} segments={segments} />
       )}
-      {steps.length > 0 && <OutcomeSteps label={t("opening.steps")} steps={steps} />}
+      {steps.length > 0 && <OutcomeSteps label={t("opening.steps")} steps={inOrderOfEvents(steps)} />}
     </OutcomePanel>
   );
 }

@@ -6,14 +6,20 @@ import "../motion.css";
 import "../states/states.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import Gallery from "./Gallery";
+import { loadFirstLanguage } from "../../i18n";
 
 const root = document.getElementById("root");
 
 if (!root) throw new Error("Missing gallery root");
 
-createRoot(root).render(
-  <StrictMode>
-    <Gallery />
-  </StrictMode>,
-);
+async function start(container: HTMLElement) {
+  await loadFirstLanguage("all");
+  const { default: Gallery } = await import("./Gallery");
+  createRoot(container).render(
+    <StrictMode>
+      <Gallery />
+    </StrictMode>,
+  );
+}
+
+void start(root);

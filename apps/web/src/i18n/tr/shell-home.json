@@ -13,6 +13,17 @@
     "back": "Kayıt reddedildiği için geri dönemezsiniz. Tekrar denemek için “{{submit}}”, paneli kapatmak için “{{cancel}}” düğmesini kullanın.",
     "saving": "Kaydet"
   },
+  "savedChanges": {
+    "title": "Siz açtıktan sonra bu kayıt değişti",
+    "keepBoth": "Henüz bir şey kaydedilmedi. Değişiklikleriniz duruyor ve aşağıdaki yeni değerler artık formda. İkisini de korumak için yeniden kaydedin.",
+    "replaces": "Henüz bir şey kaydedilmedi. Değişiklikleriniz duruyor. Yeniden kaydederseniz ilk sıradaki yeni değerlerin yerine sizinkiler geçer.",
+    "alsoYours": "Bunları siz de değiştirdiniz",
+    "updated": "Bu formda güncellendi",
+    "savedValue": "Kayıtlı değer",
+    "yourValue": "Sizinki",
+    "inField": "Aşağıdaki alandaki seçiminiz",
+    "lastChangedBy": "Son değiştiren"
+  },
   "nav": {
     "operator": "Operatör",
     "reviewer": "Denetçi",
@@ -63,6 +74,7 @@
     "internalAudits": "İç denetimler",
     "accessReviews": "Erişim incelemeleri",
     "securityQuestionnaires": "Güvenlik anketleri",
+    "soc2Documents": "SOC 2 belgeleri",
     "controls": "Kontroller",
     "programScope": "Program kapsamı",
     "responsibilities": "Sorumluluklar",
@@ -142,6 +154,7 @@
     "loadingInternalAudits": "İç denetimler yükleniyor",
     "loadingAccessReviews": "Erişim incelemeleri yükleniyor",
     "loadingSecurityQuestionnaires": "Güvenlik anketleri yükleniyor",
+    "loadingSoc2Documents": "SOC 2 belgeleri yükleniyor",
     "loadingControls": "Kontroller yükleniyor",
     "loadingProgramScope": "Program kapsamı yükleniyor",
     "loadingResponsibilities": "Sorumluluklar yükleniyor",
@@ -2039,5 +2052,32 @@
   },
   "showMoreRows": "{{value}} tane daha göster",
   "stepLate": "Gecikti",
-  "rowDetails": "Ayrıntılar"
+  "rowDetails": "Ayrıntılar",
+  "feedback": {
+    "title": "Geri bildirim gönder",
+    "kind": "Konu nedir?",
+    "bug": "Bir şey çalışmıyor",
+    "bugHint": "Herkese açık bir hata bildirimi açar",
+    "idea": "Bir fikir",
+    "ideaHint": "Herkese açık bir tartışma açar",
+    "question": "Bir soru",
+    "questionHint": "Herkese açık bir tartışma açar",
+    "security": "Bir güvenlik sorunu",
+    "securityHint": "Yalnızca projeyi yürütenlerin okuyabildiği özel bir bildirim açar",
+    "filled": "Sizin için doldurulanlar",
+    "page": "Sayfa",
+    "browser": "Tarayıcı",
+    "language": "Dil",
+    "public": "GitHub’da herkes okuyabilir; müşteri verisi, isim ve gizli bilgi yazmayın. Siz orada göndermeden hiçbir şey yayımlanmaz.",
+    "private": "Bildirimi GitHub’da yazarsınız. Hiçbir alan önceden doldurulmaz ve siz orada göndermeden hiçbir şey gönderilmez.",
+    "blocked": "GitHub açılmazsa bağlantıyı kopyalayıp başka bir cihazda veya ağda kullanın.",
+    "continue": "GitHub’da devam et",
+    "copyFailed": "Bağlantı kopyalanamadı. Buradan seçip kendiniz kopyalayın."
+  },
+  "fileSize": {
+    "bytes": "{{amount}} B",
+    "kiB": "{{value}} KiB",
+    "miB": "{{value}} MiB"
+  },
+  "languageFailed": "{{language}} dili yüklenemedi. Tekrar denemek için sayfayı yenileyin. Kaydedilmemiş değişiklikler kaybolur."
 }

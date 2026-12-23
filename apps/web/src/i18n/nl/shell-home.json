@@ -13,6 +13,17 @@
     "back": "Terug is niet beschikbaar zolang het opslaan wordt geweigerd. {{submit}} probeert het opnieuw en {{cancel}} sluit het paneel.",
     "saving": "Bezig met opslaan"
   },
+  "savedChanges": {
+    "title": "Het record is gewijzigd sinds u het opende",
+    "keepBoth": "Er is nog niets opgeslagen. Uw wijzigingen staan er nog en de nieuwere waarden hieronder staan nu in het formulier. Sla opnieuw op om beide te behouden.",
+    "replaces": "Er is nog niets opgeslagen. Uw wijzigingen staan er nog. Opnieuw opslaan vervangt de nieuwere waarden die als eerste staan.",
+    "alsoYours": "Ook door u gewijzigd",
+    "updated": "Bijgewerkt in dit formulier",
+    "savedValue": "Nu opgeslagen",
+    "yourValue": "Uw waarde",
+    "inField": "Uw keuze in het veld hieronder",
+    "lastChangedBy": "Laatst gewijzigd door"
+  },
   "nav": {
     "operator": "Operator",
     "reviewer": "Beoordelaar",
@@ -63,6 +74,7 @@
     "internalAudits": "Interne audits",
     "accessReviews": "Toegangsbeoordelingen",
     "securityQuestionnaires": "Beveiligingsvragenlijsten",
+    "soc2Documents": "SOC 2-documenten",
     "controls": "Maatregelen",
     "programScope": "Toepassingsgebied",
     "responsibilities": "Verantwoordelijkheden",
@@ -142,6 +154,7 @@
     "loadingInternalAudits": "Interne audits laden",
     "loadingAccessReviews": "Toegangsbeoordelingen laden",
     "loadingSecurityQuestionnaires": "Beveiligingsvragenlijsten laden",
+    "loadingSoc2Documents": "SOC 2-documenten laden",
     "loadingControls": "Maatregelen laden",
     "loadingProgramScope": "Toepassingsgebied van het programma laden",
     "loadingResponsibilities": "Verantwoordelijkheden laden",
@@ -2039,5 +2052,32 @@
   },
   "showMoreRows": "Nog {{value}} tonen",
   "stepLate": "Te laat",
-  "rowDetails": "Details"
+  "rowDetails": "Details",
+  "feedback": {
+    "title": "Feedback sturen",
+    "kind": "Waar gaat het over?",
+    "bug": "Iets werkt niet",
+    "bugHint": "Opent een openbaar bugrapport",
+    "idea": "Een idee",
+    "ideaHint": "Opent een openbare discussie",
+    "question": "Een vraag",
+    "questionHint": "Opent een openbare discussie",
+    "security": "Een beveiligingsprobleem",
+    "securityHint": "Opent een privémelding die alleen de beheerders van het project kunnen lezen",
+    "filled": "Voor je ingevuld",
+    "page": "Pagina",
+    "browser": "Browser",
+    "language": "Taal",
+    "public": "Iedereen kan het op GitHub lezen, dus laat klantgegevens, namen en geheimen weg. Er wordt niets gepubliceerd totdat je het daar verstuurt.",
+    "private": "Je schrijft de melding op GitHub. Er wordt niets ingevuld en niets verstuurd totdat je het daar verstuurt.",
+    "blocked": "Als GitHub niet opent, kopieer dan de link en gebruik die op een ander apparaat of netwerk.",
+    "continue": "Doorgaan op GitHub",
+    "copyFailed": "De link kan niet worden gekopieerd. Selecteer hem hier en kopieer hem zelf."
+  },
+  "fileSize": {
+    "bytes": "{{amount}} B",
+    "kiB": "{{value}} KiB",
+    "miB": "{{value}} MiB"
+  },
+  "languageFailed": "Kan {{language}} niet laden. Laad de pagina opnieuw om het nog eens te proberen. Niet-opgeslagen wijzigingen gaan verloren."
 }

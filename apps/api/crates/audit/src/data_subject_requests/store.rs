@@ -1360,6 +1360,7 @@ struct LockedDsr {
     accepted_by_member_id: Option<String>,
     accept_request_id: Option<String>,
     accept_request_digest: Option<Vec<u8>>,
+    updated_at: DateTime<Utc>,
 }
 
 async fn lock_dsr(
@@ -1372,7 +1373,8 @@ async fn lock_dsr(
                 closed_at, anonymised_at, identity_verification_status,
                 art19_applicable, art19_notice_status,
                 request_types, owner_member_id,
-                accepted_at, accepted_by_member_id, accept_request_id, accept_request_digest
+                accepted_at, accepted_by_member_id, accept_request_id, accept_request_digest,
+                updated_at
          FROM data_subject_requests
          WHERE workspace_id = $1 AND id = $2
          FOR UPDATE",
@@ -1386,6 +1388,7 @@ async fn lock_dsr(
 }
 
 pub struct UpdateParams {
+    pub expected_updated_at: DateTime<Utc>,
     pub intake_channel: DsrIntakeChannel,
     pub processing_role: DsrProcessingRole,
     pub requester_type: DsrRequesterType,
@@ -1405,6 +1408,9 @@ pub async fn update(
     let locked = lock_dsr(connection, &member.workspace_id, dsr_id).await?;
     if locked.closed_at.is_some() {
         return Err(conflict(ErrorCode::RequestAlreadyClosed));
+    }
+    if params.expected_updated_at != locked.updated_at {
+        return Err(conflict(ErrorCode::RevisionChanged));
     }
     access::require_admitted_member(
         connection,

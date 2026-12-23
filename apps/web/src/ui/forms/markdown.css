@@ -73,6 +73,11 @@
   background-color: var(--color-background-surface);
 }
 
+/* A panel's sections drop their top padding; a framed one keeps it, or its heading touches the frame. */
+.oc-panel .oc-peek-blocks > .oc-peek-block:has(> .oc-markdown-text):not([hidden]) {
+  padding-block-start: var(--spacing-4);
+}
+
 .oc-peek-block > .oc-markdown-text [role="paragraph"] {
   font-size: 0.9375rem;
   line-height: var(--spacing-6);
