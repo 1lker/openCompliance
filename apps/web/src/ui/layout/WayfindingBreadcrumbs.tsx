@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Text } from "@astryxdesign/core/Text";
-import { Children, cloneElement, Fragment, isValidElement, type ReactNode } from "react";
+import { Children, cloneElement, Fragment, isValidElement, type MouseEvent, type ReactNode } from "react";
 import "../ui.css";
 import { usePageHostContext, type BreadcrumbSegment } from "./PageHostContext";
 
@@ -27,7 +27,7 @@ const WAYFINDING_CLASS = "oc-breadcrumbs";
 
 type BreadcrumbItemElementProps = {
   href?: string;
-  onClick?: unknown;
+  onClick?: (event: MouseEvent) => void;
   menu?: unknown;
   isCurrent?: boolean;
   children?: ReactNode;
@@ -128,7 +128,12 @@ export function WayfindingBreadcrumbs(props: WayfindingBreadcrumbsProps): ReactN
   return buildTrail(props, props.label ?? t("shell.location"), areaHrefs).node;
 }
 
-export type TrailParent = { label: string; href: string };
+export type TrailParent = {
+  label: string;
+  href: string;
+  /** The ancestor crumb's own click handler, so both ways to the parent leave the page alike. */
+  onNavigateBack?: (event: MouseEvent) => void;
+};
 
 /**
  * The page's parent: the nearest ancestor of its trail that has a page of its own (a record's register, a connector's
@@ -200,7 +205,7 @@ function buildTrail(
     let parent: TrailParent | undefined;
     for (const item of ancestors) {
       if (isValidElement<BreadcrumbItemElementProps>(item) && typeof item.props.href === "string" && item.props.href) {
-        parent = { label: extractPlainText(item), href: item.props.href };
+        parent = { label: extractPlainText(item), href: item.props.href, onNavigateBack: item.props.onClick };
       }
     }
 

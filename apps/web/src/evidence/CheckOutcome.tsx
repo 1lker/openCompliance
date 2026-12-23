@@ -33,11 +33,14 @@ export function CheckOutcome({ check, access }: { check: Check; access?: Workspa
     ? reasonText(reasons, check.source?.unsetSettings, check.source?.overlappingSettings) : undefined;
   const found = leadFinding(check);
   const reason = found ?? gap;
-  const remaining = found ? findingSentence(check)?.remaining ?? 0 : 0;
+  const counted = findingSentence(check);
+  const more = counted && counted.remaining > 0
+    ? asSentence(t("evidence.finding.more", { amount: formatCount(counted.remaining) })) : undefined;
+  const wholeFinding = found ? undefined : counted && [asSentence(counted.sentence), more].filter(Boolean).join(" ");
 
   const finding = check.status === "failed" ? failingFinding(check) : undefined;
-  // The parts that did not pass are named when the sentence could not hold what each of them found.
-  const unnamed = finding && !found && finding.observations.length > 0 ? finding.observations : [];
+  // The parts that did not pass, unless the sentence names each of them.
+  const unnamed = finding?.observations.some((label) => !found?.includes(label)) ? finding.observations : [];
   // The rule stands whole in its own section, and a failed check's summary that only restates its test would read as a pass.
   const description = check.description?.replace(check.rule ?? "", "").trim();
   const hidesDescription = !description || reason === description || (check.status === "failed" && restatesTest(check) && !check.finding);
@@ -54,20 +57,22 @@ export function CheckOutcome({ check, access }: { check: Check; access?: Workspa
       isSlim
       lead={reason ? asSentence(reason) : t(`evidence.say.${RESULT_ON[check.status]}`, { date })}
       rest={reason && [
-        ...(remaining > 0 ? [asSentence(t("evidence.finding.more", { amount: formatCount(remaining) }))] : []),
+        ...(found && more ? [more] : []),
         t(`evidence.say.${check.status === "failed" ? "failedDate" : "undecidedDate"}`, { date }),
       ].join(" ")}
     >
-      {(unnamed.length > 0 || !hidesDescription || check.outOfScope || roster || fix) && (
+      {(wholeFinding || (found && gap) || unnamed.length > 0 || !hidesDescription || check.outOfScope || roster || fix) && (
         <OutcomeDetails>
           <ContentStack>
             <TightStack>
               {check.outOfScope && <Text as="p"><OutOfScopeResult since={check.outOfScope.since} /></Text>}
+              {wholeFinding && <Text as="p">{wholeFinding}</Text>}
+              {found && gap && <Text as="p">{asSentence(gap)}</Text>}
               {unnamed.length > 0 && <Text as="p">{t("evidence.observationsDidNotPass", {
                 count: unnamed.length,
                 observations: new Intl.ListFormat(i18n.language, { type: "conjunction" }).format(unnamed),
               })}</Text>}
-              {!hidesDescription && <WrittenText as="p" color={check.status === "failed" && !found ? undefined : "secondary"}>{description!}</WrittenText>}
+              {!hidesDescription && <WrittenText as="p" color={check.status === "failed" && !found && !wholeFinding ? undefined : "secondary"}>{description!}</WrittenText>}
             </TightStack>
             {(roster || fix) && (
               <ResultActions>

@@ -528,6 +528,7 @@ export function CheckDetail({
   return (
     <Page
       type="record"
+      keepsHeaderEmbedded
       title={check.title}
       headingRef={headingRef}
       breadcrumbs={checkCrumbs(checksHref, check.title, () => rememberReturnFocus(check.id))}

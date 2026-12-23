@@ -254,7 +254,7 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
       <InlineRow justify="between" wrap={onlyMenuAction ? "nowrap" : "wrap"}>
         <Heading level={2} id="connector-remediation-heading" tabIndex={-1} ref={headingRef}>{t("connectors.remediation")}</Heading>
         {hasActions && (
-          <Actions align="end">
+          <Actions align="end" stretchBelow={onlyMenuAction ? undefined : "narrow"}>
             {actionControls}
           </Actions>
         )}
