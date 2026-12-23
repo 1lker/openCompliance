@@ -284,7 +284,11 @@ async fn passing_pro_account_passes_all_ten_checks_replays_offline_and_never_wri
             {
                 assert!(ids.is_empty())
             }
-            _ => assert_eq!(ids, ["zone/second", &format!("zone/{ZONE_PROD_ID}")]),
+            _ => {
+                assert_eq!(ids, ["zone/second", &format!("zone/{ZONE_PROD_ID}")]);
+                // People know a zone by its domain, not by its Cloudflare ID.
+                assert_eq!(check.failing_resources()[0].name, "second.example");
+            }
         }
     }
 

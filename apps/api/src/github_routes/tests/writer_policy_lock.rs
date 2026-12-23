@@ -72,7 +72,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 279] {
+fn writers() -> [Writer; 280] {
     [
         Writer {
             name: "remove the ticket connection",
@@ -198,6 +198,16 @@ fn writers() -> [Writer; 279] {
             method: Method::POST,
             path: "/api/service-accounts/1/responsible",
             body: |_, member| json!({"memberId":member}),
+            event: None,
+        },
+        Writer {
+            name: "upload a security questionnaire",
+            method: Method::POST,
+            path: "/api/security-questionnaires",
+            body: |workspace, member| {
+                json!({"workspaceId":workspace,"memberId":member,"requestId":"lock","title":"Lock",
+                       "requester":"Northwind","file":"UXVlc3Rpb24KQmFja3Vwcz8K"})
+            },
             event: None,
         },
         Writer {

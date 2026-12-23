@@ -157,6 +157,7 @@ export function workspaceBrandQuery(access: WorkspaceAccess | undefined) {
   return queryOptions({
     queryKey: access ? workspaceBrandKeys.read(access) : ["workspace-brand", "signed-out"] as const,
     enabled: Boolean(access && access.workspaceId !== "demo"),
+    staleTime: STALE_TIME.sameScreen,
     queryFn: ({ signal }) => readWorkspaceBrand(withRequestTimeout(signal)),
   });
 }

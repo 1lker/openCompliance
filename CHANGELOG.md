@@ -24,6 +24,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   activities, incident follow-ups and breach deadlines are in the program managers' My work, data subject requests
   in that of the members who can assign them, and such assets count as assets without an owner. A corrective
   action leaves its owner's queue once they report it completed, because only someone else may verify it.
+- The Activity log says more about each change. Reviews of a control and changes of a member's own notification choices
+  are recorded now, the review on the control's own Activity tab too. A row about a member names that member, and
+  shows the role, the name or the holder before and after where it was recorded. Turning AI assistant access on or
+  off, and creating, editing or completing a task, each has its own entry, and a task's entry opens the task. Events
+  from before the update keep the words they had. A link to one event opens it however many newer events there are.
 - A message on an audit request that is sent twice, for example after a lost connection, is stored once.
 - PDFs print Japanese, Chinese, Korean, Arabic, Hebrew, Thai, Hindi, Armenian and Georgian, in names too: policies,
   signature documents and their certificates, ISMS registers, SOC 2 documents, and the record of accepted Trust Center
@@ -313,8 +318,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   confirmed as a drill they expire. On a clone, invitations still to be sent again wait up to 24 hours.
 - Marking a management review complete asks first: it says what can no longer be changed, and when no decision is
   recorded yet.
-- A requirement that waits only for a policy says "Policy not in force" beside "Not met", in its panel and, on wider
-  screens, in the list.
+- A requirement that waits only for a policy says "Policy not in force" beside "Not met", or "No policy linked" when none
+  is linked yet, in its panel and, on wider screens, in the list.
 - An active information security objective whose target date has passed shows as overdue, and the form says so when
   such a date is chosen.
 - The Vulnerabilities list keeps its named columns on a wide screen for people who can change an owner. The owner
@@ -355,11 +360,43 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   - Snyk: both tests read insufficient evidence while an active project names no target, because its repository is
     unknown.
   - Netlify: a site for which Netlify gives no `ssl_url` reads insufficient evidence.
-- The Activity log says more about each change. Reviews of a control and changes of a member's own notification choices
-  are recorded now, the review on the control's own Activity tab too. A row about a member names that member, and
-  shows the role, the name or the holder before and after where it was recorded. Turning AI assistant access on or
-  off, and creating, editing or completing a task, each has its own entry, and a task's entry opens the task. Events
-  from before the update keep the words they had. A link to one event opens it however many newer events there are.
+- A customer's security questionnaire goes back in the Excel file it came in. Upload the workbook, approve the
+  answers, and **Download answered file** writes them into the customer's own cells, dropdowns included; everything
+  else in the file stays as it was. Only approved answers are written, and never as formulas. A file with macros,
+  embedded objects, data connections, links to other files or functions that fetch data is answered as before and
+  exported as CSV. **Download email draft** attaches the answered file, and the CSV when something did not fit.
+  Workspaces that receive questionnaires through the Trust Center keep the visitor's workbook until it is declined or
+  the contact details are erased.
+- A test reads "Insufficient evidence" while a selected repository or project of GitHub, GitLab, Bitbucket or Azure
+  DevOps was never read, instead of "Passed" on the strength of the others. An AWS account already worked that way.
+  Tests names the repository and says that the next run reads it. After the update, passed tests, control figures and
+  framework progress can drop until that run, and past days in Trends too. A control's change approval test
+  waits for such a repository only while its schedule runs. Azure subscriptions and Google Cloud projects are not covered
+  yet.
+- A control whose test reads "Insufficient evidence" no longer counts as passing because a check of that test that passed
+  is attached to it. The attached check stays, and the test counts beside it.
+- A check shared with an auditor opens as a page of its own, laid out like the check page your team sees: the result
+  and what it means first, then the observations and the rule, with the facts of the shared revision beside them. It
+  says how much was read and whether the check still needs review, and leads to the previous and the next shared check.
+- The app opens faster. The server no longer holds back small answers on a connection that is already in use, about
+  40 ms for each one. The code most screens share is one file that arrives after the first page's own code, a screen
+  loads ahead when you point at its link, and the sidebar's screens load while the browser is idle (not when the
+  browser saves data or the connection is slow).
+- No result counts any more for an email domain a member removed, for a project of an Azure DevOps organization the
+  connection left, and for the account a connector read before it was set to another one (Okta, Entra ID, Google
+  Workspace, AWS, Slack, Jira and the other connectors that read one account). Before, the last failures of the old one
+  stayed on Tests, Home and the controls for good. The old account's results stop counting when the first run on the new
+  one is stored, also when that run could not read everything; until then they stay. A custom test keeps its result.
+  Results of an old GitHub, GitLab, Bitbucket or Azure DevOps account and its repositories stay as before. After the
+  update the number of failed tests can go down, a control held back only by such a failure can read differently, and an
+  open task on one offers "Close by decision". Upgrade applies migration `0618_connector_accounts_left_behind`.
+- Connector pages name what failed and say why. Cloudflare and Okta tests name failing members, zones and
+  administrators by email or domain instead of their provider ID, and an Okta administrator the last run could not
+  read keeps the login an earlier run saw, or shows its Okta ID. The Cloudflare zone tests say why an account without
+  active zones gives no result. A pull request number GitHub does not know is reported as not found. A test setting that
+  cannot be saved says which values it takes, and an empty list can be confirmed in its dialog. An Okta address
+  copied from the Admin Console is saved without its "-admin" part, the form that replaces a key says how to change
+  the account, and turning a connector back on waits until its connection is loaded.
 
 ## 0.2.0 (2026-12-23)
 
