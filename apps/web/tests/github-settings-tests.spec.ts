@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { scope, routeOperatorSession } from "./support/githubRepositories";
+import { expectPressNamesMissingField } from "./support/submitReason";
 
 test.beforeEach(async ({ page }) => {
   await routeOperatorSession(page);
@@ -48,7 +49,8 @@ test("creates the GitHub App from the shipped manifest, shows its key once, and 
   await page.getByRole("button", { name: "Create GitHub App" }).click();
   const drawer = page.getByRole("dialog", { name: "Create GitHub App" });
   await drawer.getByLabel(/^Organization/).fill("north wind");
-  await expect(drawer.getByRole("button", { name: "Continue to GitHub" })).toBeDisabled();
+  await expectPressNamesMissingField(drawer, drawer.getByRole("button", { name: "Continue to GitHub" }));
+  expect(posted).toBeUndefined();
   await drawer.getByLabel(/^Organization/).fill("northwind");
   await drawer.getByRole("button", { name: "Continue to GitHub" }).click();
   await expect.poll(() => posted?.url).toMatch(/^https:\/\/github\.com\/organizations\/northwind\/settings\/apps\/new\?state=/);

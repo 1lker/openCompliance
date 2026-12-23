@@ -23,6 +23,7 @@ import { reachesSection } from "../workspace-session/capabilities";
 import {
   draftingKey, draftingProviderOf, draftingProviders, readDrafting, saveDrafting, testDrafting, type DraftingSettings,
 } from "./aiDrafting";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 export default function AiDraftingSettings({ access }: { access: WorkspaceAccess }) {
   const { t } = useTranslation("workspace-admin");
@@ -148,11 +149,13 @@ function DraftingForm({ access, saved, close }: { access: WorkspaceAccess; saved
     : save.error instanceof ApiError && save.error.status === 409
       ? t("settings.stale")
       : t("settings.checkModel");
+  const { showMissing, missingStatus } = useMissingInput(!baseUrl.trim() ? ["address", t("settings.addressNeeded")]
+    : !model.trim() ? ["model", t("settings.modelNeeded")] : null);
   return (
     <FormDrawer
       cancelLabel={t("cancel")} title={t("settings.drafting")} size="wide" isDirty={dirty} isSubmitting={busy} onClose={close}
       onSubmit={() => save.mutate()} submitLabel={t("settings.save")} error={save.isError ? error : undefined}
-      isSubmitDisabled={!dirty || !baseUrl.trim() || !model.trim()}>
+      isSubmitDisabled={!dirty} onMissing={showMissing}>
       <ToggleCard title={t("settings.enable")} checked={enabled} onChange={setEnabled} disabled={busy}
         description={t("settings.disclosure")} />
       <ToggleCard title={t("settings.readEvidence")} checked={evidencePrechecks} onChange={setEvidencePrechecks} disabled={busy}
@@ -164,9 +167,9 @@ function DraftingForm({ access, saved, close }: { access: WorkspaceAccess; saved
           { value: "other", label: t("settings.otherProvider") }]}
         onChange={chooseProvider} isRequired isDisabled={busy}
         labelTooltip={hosted ? t("settings.sentTo", { address: hosted.baseUrl }) : undefined} />
-      {provider === "other" && <TextInput label={t("settings.baseUrl")} value={baseUrl} onChange={setBaseUrl}
+      {provider === "other" && <TextInput label={t("settings.baseUrl")} status={missingStatus("address")} value={baseUrl} onChange={setBaseUrl}
         placeholder={t("settings.exampleUrl")} labelTooltip={t("settings.baseUrlHelp")} isRequired isDisabled={busy} />}
-      <TextInput label={t("settings.model")} value={model} onChange={setModel} labelTooltip={t("settings.modelHelp")}
+      <TextInput label={t("settings.model")} status={missingStatus("model")} value={model} onChange={setModel} labelTooltip={t("settings.modelHelp")}
         isRequired isDisabled={busy} />
       <TextInput label={t("settings.key")} type="password" autoComplete="new-password" value={apiKey}
         onChange={setApiKey} isDisabled={busy}

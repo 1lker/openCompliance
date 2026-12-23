@@ -6,6 +6,7 @@ import { languageNames, loadLanguage } from "../i18n";
 import { useActionToast } from "../ui/feedback";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import TrainingDrawer from "./TrainingDrawer";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 export type Lesson = { title: string; body: string };
 
@@ -24,6 +25,8 @@ export default function TrainingCatalogue(props: Omit<ComponentProps<typeof Trai
     });
   }
 
+  const { showMissing, missingStatus } = useMissingInput(selected ? null : ["topic", t("catalogue.choose")]);
+
   if (lesson) return <TrainingDrawer {...props} training={null} lesson={lesson} />;
 
   return (
@@ -32,7 +35,7 @@ export default function TrainingCatalogue(props: Omit<ComponentProps<typeof Trai
       onClose={props.onClose}
       onSubmit={() => setLesson(lessons[selected] ?? null)}
       submitLabel={t("catalogue.review")}
-      disabledReason={!selected ? t("catalogue.choose") : undefined}
+      onMissing={showMissing}
       isDirty={false}
       isSubmitting={false}
     >
@@ -42,7 +45,7 @@ export default function TrainingCatalogue(props: Omit<ComponentProps<typeof Trai
         value={language}
         onChange={(value) => showLessonsIn(value ?? language)}
       />
-      <RadioList label={t("catalogue.topic")} value={selected} onChange={setSelected}>
+      <RadioList label={t("catalogue.topic")} status={missingStatus("topic")} value={selected} onChange={setSelected}>
         {Object.entries(lessons).map(([key, item]) => (
           <RadioListItem key={key} value={key} label={item.title} />
         ))}

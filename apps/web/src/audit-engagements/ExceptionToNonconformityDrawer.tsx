@@ -272,7 +272,6 @@ export default function ExceptionToNonconformityDrawer({
       submitLabel={auditT("raiseNonconformity")}
       isSubmitting={busy}
       isDirty={isDirty}
-      disabledReason={missing ?? undefined}
       error={error || undefined}
     >
       <FormSection title={auditT("basics")}>

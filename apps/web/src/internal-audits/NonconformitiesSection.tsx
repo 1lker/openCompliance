@@ -494,7 +494,10 @@ export default function NonconformitiesSection({
                   : canReadProgramRecords
                     ? t("correctiveActionsSelectedInYourAuditEngagements")
                     : t("correctiveActionsAssignedToYouAppearHere")}
-                action={canManageProgram ? <Button label={t("newCorrectiveAction")} variant="secondary" onClick={onRecordNonconformity} /> : undefined}>
+                action={canManageProgram ? (
+                  <Button data-create-action="true" data-command-id="create-corrective-action" label={t("newCorrectiveAction")}
+                    variant="secondary" onClick={onRecordNonconformity} />
+                ) : undefined}>
                 {t("noCorrectiveActionsRecorded")}
               </OcEmptyState>
             ) : null}

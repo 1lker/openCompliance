@@ -24,6 +24,7 @@ import { createPortal } from "react-dom";
 import { UNSAVED_MANAGED_ATTR, useTrackUnsavedChanges } from "../../shared/unsavedChanges";
 import { clearToasts } from "../feedback";
 import "../ui.css";
+import { harvestFormErrors } from "../forms/FormErrorSummary";
 import { useFocusableScrollRegion } from "../useFocusableScrollRegion";
 import { useDialogDirtyDetection } from "./dialogDirty";
 import {
@@ -132,7 +133,10 @@ export type FormDialogProps = {
   cancelLabel?: string;
   isSubmitting?: boolean;
   isSubmitDisabled?: boolean;
+  /** Why nothing can be saved now, when no field can fix it. */
   disabledReason?: string;
+  /** Set while a field still needs input: the submit button stays on, and pressing it calls this instead of `onSubmit`. */
+  onMissing?: () => void;
   error?: string;
   /**
    * Optional explicit dirty state (same name and meaning as `FormDrawer`'s `isDirty`).
@@ -172,6 +176,7 @@ export function FormDialog({
   isSubmitting = false,
   isSubmitDisabled = false,
   disabledReason,
+  onMissing,
   error,
   isDirty,
   autoFocusCancel = false,
@@ -240,9 +245,14 @@ export function FormDialog({
 
   const close = (open: boolean) => { if (!open) requestClose(); };
 
-  function handleSubmit(event: SyntheticEvent) {
+  function handleSubmit(event: SyntheticEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!isSubmitting && !isClosing && !blocked) onSubmit?.();
+    if (isSubmitting || isClosing || blocked) return;
+    const form = event.currentTarget;
+    if (onMissing) onMissing();
+    else onSubmit?.();
+    // A press that saved nothing because a field needs input moves there, as in a drawer.
+    requestAnimationFrame(() => { if (form.isConnected) harvestFormErrors(form)[0]?.focus(); });
   }
 
   const body = (
@@ -498,6 +508,8 @@ export type ReasonDialogProps = {
   cancelLabel?: string;
   isSubmitting?: boolean;
   isSubmitDisabled?: boolean;
+  /** Set while the reason is missing: see `FormDialog`. Say what is missing through `reasonError`. */
+  onMissing?: () => void;
   error?: string;
   /** Optional dirty-state override; when omitted, `FormDialog` detects typed changes automatically. */
   isDirty?: boolean;
@@ -528,6 +540,7 @@ export function ReasonDialog({
   cancelLabel = i18n.t("shell-home:dialog.cancel"),
   isSubmitting = false,
   isSubmitDisabled = false,
+  onMissing,
   error,
   isDirty,
   returnFocusFallbackRef,
@@ -546,6 +559,7 @@ export function ReasonDialog({
       cancelLabel={cancelLabel}
       isSubmitting={isSubmitting}
       isSubmitDisabled={isSubmitDisabled}
+      onMissing={onMissing}
       error={error}
       isDirty={isDirty}
       returnFocusFallbackRef={returnFocusFallbackRef}

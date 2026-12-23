@@ -33,6 +33,7 @@ import type {
 } from "./rosterTransport";
 import type { EntraConnection, EntraEvidence, EntraRoleHolding } from "./transport";
 import { useEntraRoster } from "./useEntraRoster";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 const carriedOverFallbackText = () => connectorText("providers.entra.carriedOverFromTheServerSetting");
 
@@ -678,12 +679,8 @@ function AddAccountDrawer({
   const trimmedReason = reason.trim();
   const validSelection = candidates.some((candidate) => candidate.objectId === selectedId);
   const effectiveSelectedId = validSelection ? selectedId : "";
-  const disabledReason = candidates.length === 0
-    ? t("providers.entra.noEligibleAdministratorToAdd")
-    : !validSelection
-      ? t("providers.entra.chooseAnAdministrator")
-      : undefined;
 
+  const { showMissing, missingStatus } = useMissingInput(validSelection ? null : ["administrator", t("providers.entra.chooseAnAdministrator")], isOpen);
   return (
     <FormDrawer
       size="wide"
@@ -693,7 +690,7 @@ function AddAccountDrawer({
       isSubmitting={busy}
       isDirty={effectiveSelectedId.length > 0 || trimmedReason.length > 0}
       error={error || undefined}
-      disabledReason={disabledReason}
+      onMissing={showMissing} disabledReason={candidates.length === 0 ? t("providers.entra.noEligibleAdministratorToAdd") : undefined}
       onSubmit={() => {
         if (effectiveSelectedId) onSave(effectiveSelectedId, trimmedReason || null);
       }}
@@ -701,7 +698,7 @@ function AddAccountDrawer({
     >
       {candidates.length > 0 ? (
         <RadioList
-          label={t("providers.common.administrator")}
+          label={t("providers.common.administrator")} status={missingStatus("administrator")}
           labelTooltip={t("providers.entra.evaluatedOnTheNextRun")}
           value={effectiveSelectedId}
           onChange={setSelectedId}

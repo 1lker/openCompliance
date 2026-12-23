@@ -12,6 +12,7 @@ import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { ControlPicker, type NamedControl } from "../ui/pickers/ControlPicker";
 import { linkPolicyControls, listPolicyChoices, type PolicyControlLink } from "./linksTransport";
 import { invalidateLinkReads, policyLinkKeys, useLinkQuery } from "./queries";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 export type LinkStart = {
   /** The policy to link; the drawer asks for one when absent. */
@@ -70,7 +71,6 @@ export default function LinkControlsDrawer({ access, start, isOpen, onClose, onL
   const policyOptions = (policies.data ?? []).filter((policy) => policy.retiredAt === null)
     .map((policy) => ({ value: policy.id, label: policy.title }));
   const busy = link.isPending;
-  const missing = !policyId ? t("policies.choosePolicyRequired") : chosen.length === 0 ? t("policies.chooseAtLeastOneControl") : "";
   const dirty = (!fixedPolicy && policyId !== start.policyId) || chosenIds.join() !== startIds.join();
 
   async function submit() {
@@ -93,10 +93,12 @@ export default function LinkControlsDrawer({ access, start, isOpen, onClose, onL
     }
   }
 
+  const { showMissing, missingStatus } = useMissingInput(!policyId ? ["policy", t("policies.choosePolicyRequired")]
+    : chosen.length === 0 ? ["controls", t("policies.chooseAtLeastOneControl")] : null, isOpen);
   return (
     <FormDrawer isOpen={isOpen} title={actionLabel} isDirty={dirty}
       onClose={onClose} onSubmit={() => void submit()} submitLabel={actionLabel} isSubmitting={busy}
-      disabledReason={missing || undefined} error={error || undefined}>
+      onMissing={showMissing} error={error || undefined}>
       <FormSection title={t("policies.controls")}
         description={t("policies.linkPolicyHint")}>
       {policies.status === "error" && (
@@ -107,11 +109,11 @@ export default function LinkControlsDrawer({ access, start, isOpen, onClose, onL
         />
       )}
       {!fixedPolicy && (
-        <Selector label={t("policies.policy")} options={policyOptions} value={policyId} onChange={(value) => setPolicyId(value ?? undefined)}
+        <Selector label={t("policies.policy")} status={missingStatus("policy")} options={policyOptions} value={policyId} onChange={(value) => setPolicyId(value ?? undefined)}
           hasSearch isDisabled={busy || !policies.data} isLoading={!policies.data && policies.status !== "error"}
           placeholder={policies.data ? t("policies.chooseAPolicy") : t("policies.loadingPolicies")} emptyText={t("policies.noPoliciesMessage")} />
       )}
-      <ControlPicker access={access} label={t("policies.controls")} isMultiple value={chosen} onChange={setChosen} isDisabled={busy}
+      <ControlPicker access={access} label={t("policies.controls")} status={missingStatus("controls")} isMultiple value={chosen} onChange={setChosen} isDisabled={busy}
         unavailableReason={(id) => (linked.has(id) ? t("policies.alreadyLinkedToThisPolicy") : undefined)}
         onAccessError={onScopeFailure} />
       </FormSection>

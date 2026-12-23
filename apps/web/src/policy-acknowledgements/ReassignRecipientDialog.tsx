@@ -22,6 +22,7 @@ import {
   type PolicyDistributionRoundDetail,
 } from "./transport";
 import { useAudiencePeoplePicker } from "./useAudiencePeoplePicker";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 export default function ReassignRecipientDialog({
   access,
@@ -121,14 +122,13 @@ export default function ReassignRecipientDialog({
   const showServerSearch =
     peoplePicker.hasMultiplePages || peoplePicker.hasMore || peoplePicker.searchQuery.length > 0;
 
-  const disabledReason = dueDateRejected || !dueOn ? t("ack.enterDueDate") : undefined;
   const isDirty =
     dueOn !== (recipient.dueOn as ISODateString) ||
     replacementPersonId !== null ||
     reason.trim().length > 0;
 
   async function handleSubmit() {
-    if (submitting || disabledReason || !dueOn) return;
+    if (submitting || !dueOn) return;
     const trimmedReason = reason.trim();
     const input = {
       dueOn,
@@ -190,6 +190,7 @@ export default function ReassignRecipientDialog({
     }
   }
 
+  const { showMissing, missingStatus } = useMissingInput(dueDateRejected || !dueOn ? ["due", t("ack.enterDueDate")] : null, isOpen);
   return (
     <FormDrawer
       title={t("ack.reassignOrChangeTitle")}
@@ -201,14 +202,14 @@ export default function ReassignRecipientDialog({
       submitLabel={t("ack.saveChanges")}
       isSubmitting={submitting}
       isDirty={isDirty}
-      disabledReason={disabledReason}
+      onMissing={showMissing}
       error={error || undefined}
     >
       <Text color="secondary">
         {t("ack.reassignHint")}
       </Text>
       <DateField
-        label={t("ack.dueDateUtc")}
+        label={t("ack.dueDateUtc")} status={missingStatus("due")}
         presentation="popover"
         value={dueOn}
         isDisabled={submitting}
