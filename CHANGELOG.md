@@ -135,6 +135,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   When the accounts of a system cannot be read, no review starts, program managers are told once and the server
   tries again every hour. A finished review that nobody in the workspace may sign off now says so.
   Upgrade applies migration `0581_access_review_schedules`.
+- Access reviews are evidence: a signed-off review can be added to a control as a restricted document, with the likely
+  control already chosen. A repeating review that cannot start for any reason now says so and program managers are
+  told once. Upgrade applies migration `0590_access_review_evidence`.
+- Changing how long uploaded documents are kept, running retention on them and erasing them for a data subject request
+  now also need program management. A custom role with only the privacy and contribution capabilities could do this
+  before and no longer can; add program management to it if it should.
 - Audit requests reach the people they wait on: a request is in its owner's My work until it is answered,
   requests nobody owns and prepared answers are in the program managers', and an answer that was sent is in the
   auditor's. Each side is told about new requests, answers, returned answers and messages. Only a member who

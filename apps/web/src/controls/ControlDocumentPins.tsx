@@ -140,9 +140,11 @@ export default function ControlDocumentPins({
                 <Person person={{ id: pin.pinnedByMemberId, displayName: pin.pinnedByName ?? "", active: true }} inline />
               </MetadataListItem>
               <MetadataListItem label={t("pinnedOn")}><DateText value={pin.pinnedAt} withTime /></MetadataListItem>
-              <MetadataListItem label={t("sha256")}>
-                <Identifier value={pin.digest} label={t("sha256Hash")} />
-              </MetadataListItem>
+              {pin.digest && (
+                <MetadataListItem label={t("sha256")}>
+                  <Identifier value={pin.digest} label={t("sha256Hash")} />
+                </MetadataListItem>
+              )}
             </Facts>
           </InfoDrawer>
         )}
