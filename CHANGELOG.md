@@ -303,7 +303,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   vendor are refused, so the copy contacts no vendor. Reviews are still recorded, with the signals read before.
 - A connector's page counts a result only where the Tests screen counts it, so its totals can be lower after the update.
   Tests that no active framework needs are listed in a group of their own. The Google Workspace page shows all of its
-  tests now, where it showed one. Email domains now counts its tests, not one row for each domain.
+  tests now, where it showed one, and a refused read that its notice explains is not repeated under each test.
+  Email domains now counts its tests, not one row for each domain.
 - No result counts any more for an Azure subscription or Google Cloud project that the connector no longer reads, as for
   a repository out of scope: it was taken out of the settings, or a complete run of the Google Cloud organization no
   longer lists it. Before, its last failure stayed on Tests, Home and the controls for good, while the connector's own
