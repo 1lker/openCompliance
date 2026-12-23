@@ -362,6 +362,14 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   exported as CSV. **Download email draft** attaches the answered file, and the CSV when something did not fit.
   Workspaces that receive questionnaires through the Trust Center keep the visitor's workbook until it is declined or
   the contact details are erased.
+- A test reads "Insufficient evidence" while a selected repository or project of GitHub, GitLab, Bitbucket or Azure
+  DevOps was never read, instead of "Passed" on the strength of the others. An AWS account already worked that way.
+  Tests names the repository and says that the next run reads it. After the update, passed tests, control figures and
+  framework progress can drop until that run, and past days in Trends too. A control's change approval test
+  waits for such a repository only while its schedule runs. Azure subscriptions and Google Cloud projects are not covered
+  yet.
+- A control whose test reads "Insufficient evidence" no longer counts as passing because a check of that test that passed
+  is attached to it. The attached check stays, and the test counts beside it.
 
 ## 0.2.0 (2026-12-23)
 
