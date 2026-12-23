@@ -432,7 +432,8 @@ function useSetupChecklist(access: WorkspaceAccess, onAccessChange: (error?: Api
 /**
  * The next setup step for Needs attention: the first open step in the checklist's order that this member can do, then
  * vendor tiers, which only the stage view lists. The company profile stays in the checklist, because the first sign-in
- * already offered it. Without the checklist there is no step, and its card says that it could not be read.
+ * already offered it. The server says when setup may no longer lead (`leadsHome`), also with steps open. Without the
+ * checklist there is no step, and its card says that it could not be read.
  */
 export function useNextSetupStep(access: WorkspaceAccess, enabled: boolean): { loading: boolean; isUnread?: boolean; step?: RoadmapStep } {
   const { data, isPending } = useQuery({ ...setupChecklistQuery(access), enabled });
@@ -441,7 +442,7 @@ export function useNextSetupStep(access: WorkspaceAccess, enabled: boolean): { l
     const open = !rememberedComplete(access);
     return { loading: isPending && open, isUnread: !isPending && open };
   }
-  if (data.complete) return { loading: false };
+  if (data.complete || !data.leadsHome) return { loading: false };
   const steps = data.stages.flatMap((stage) => stage.steps).filter((step) => step.state === "to_do")
     .sort((a, b) => setupOrder(a.key) - setupOrder(b.key))
     .map((step) => stepOf(step, data));

@@ -62,6 +62,11 @@ use crate::{
 /// The kinds of program scope entry: system, organizational entity and environment.
 pub(crate) const SCOPE_KINDS: i64 = 3;
 
+/// Days after its first framework activation in which a workspace's next setup step may lead Home.
+/// Some steps never finish in a workspace with no vendor, risk, connector or auditor, so the lead
+/// ends by time as well.
+const SETUP_LEAD_DAYS: i32 = 90;
+
 /// The program responsibilities every workspace has.
 pub(crate) const RESPONSIBILITIES: i64 = ResponsibilityKey::ALL.len() as i64;
 
@@ -211,6 +216,10 @@ pub struct SetupChecklist {
     as_of: DateTime<Utc>,
     /// Every step that is available is done.
     complete: bool,
+    /// Whether the next open step may lead Home. It stops once the workspace has had an auditor on
+    /// an engagement, the last step, or 90 days after it first activated a framework, and never
+    /// starts again, however many steps later reopen.
+    leads_home: bool,
     stages: Vec<Stage>,
 }
 
@@ -758,6 +767,27 @@ pub(crate) async fn count_records(
     })
 }
 
+/// Whether the next setup step may still lead Home ([`SetupChecklist::leads_home`]). Both facts it
+/// reads only ever happen once: a removed auditor keeps their row, and the first activation keeps
+/// its date. A finished setup has had an auditor, so a step that reopens later never leads again.
+async fn leads_home(connection: &mut PgConnection, workspace: &str) -> Result<bool, AppError> {
+    sqlx::query_scalar(
+        "SELECT NOT EXISTS (
+                    SELECT 1 FROM audit_engagement_reviewers reviewer WHERE reviewer.workspace_id = $1
+                )
+                AND NOT EXISTS (
+                    SELECT 1 FROM framework_pack_activations activation
+                    WHERE activation.workspace_id = $1 AND activation.active
+                      AND activation.recorded_at < statement_timestamp() - make_interval(days => $2)
+                )",
+    )
+    .bind(workspace)
+    .bind(SETUP_LEAD_DAYS)
+    .fetch_one(connection)
+    .await
+    .map_err(errors::database_unavailable)
+}
+
 #[utoipa::path(
     get,
     path = "/api/workspace/setup-checklist",
@@ -812,12 +842,14 @@ pub async fn read(
     .await?;
     (counted.connectors_working, counted.connectors) =
         working(connectors.into_iter().map(|(_, state)| state));
+    let leads_home = leads_home(&mut tx, &member.workspace_id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     let stages = stages(&counted);
     Ok(Json(SetupChecklist {
         access: member,
         as_of,
         complete: complete(&stages),
+        leads_home,
         stages,
     }))
 }

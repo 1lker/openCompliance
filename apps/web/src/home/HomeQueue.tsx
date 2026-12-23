@@ -110,13 +110,14 @@ const SETUP_YIELDS_DAYS = 7;
 
 /**
  * Whether the queue holds work that comes before the next setup step: overdue, due within a week, or waiting on this
- * member. When the waiting group holds more than was read, that work may be in it, so the queue stays first.
+ * member. Waiting work without an owner, such as a failed check, a broken connection or most approvals, waits on every
+ * member who sees it. When the waiting group holds more than was read, that work may be in it, so the queue stays first.
  */
 function comesBeforeSetup(work: MyWork, firstRows: readonly QueueRow[], access: WorkspaceAccess, program: boolean) {
   const until = Date.parse(work.asOf) + SETUP_YIELDS_DAYS * 86_400_000;
   return work.groups.waiting.nextCursor !== null || firstRows.some((row) => row.group === "overdue"
     || (row.dueOn !== null && Date.parse(row.dueOn) <= until)
-    || (row.group === "waiting" && (!program || row.owner?.id === access.memberId)));
+    || (row.group === "waiting" && (!program || !row.owner || row.owner.id === access.memberId)));
 }
 
 /** One section of the queue: a group of My work, or one kind of the program's issues, whichever group holds them. */
@@ -320,9 +321,10 @@ export default function HomeQueue({
   const previewSize = rows.length;
   const setup = useNextSetupStep(access, omitSetup);
   // Until setup is finished its next step leads, unless other work comes first. Later work stays in its tab below.
-  const setupLead = data && !comesBeforeSetup(data, firstRows, access, program) ? setup.step : undefined;
-  // Cached rows stay visible during refresh. The checklist decides what leads, so the rows wait for it too.
-  const loading = !failed && (!data || setup.loading);
+  const setupMayLead = data && !comesBeforeSetup(data, firstRows, access, program);
+  const setupLead = setupMayLead ? setup.step : undefined;
+  // Cached rows stay visible during refresh. Only when setup may lead do the rows wait for the checklist too.
+  const loading = !failed && (!data || (setupMayLead && setup.loading));
   useEffect(() => {
     if (data && !loading) rememberQueueRows(access, previewSize);
   }, [access, data, loading, previewSize]);

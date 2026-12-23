@@ -200776,6 +200776,7 @@
           "access",
           "asOf",
           "complete",
+          "leadsHome",
           "stages"
         ],
         "properties": {
@@ -200790,6 +200791,10 @@
           "complete": {
             "type": "boolean",
             "description": "Every step that is available is done."
+          },
+          "leadsHome": {
+            "type": "boolean",
+            "description": "Whether the next open step may lead Home. It stops once the workspace has had an auditor on\nan engagement, the last step, or 90 days after it first activated a framework, and never\nstarts again, however many steps later reopen."
           },
           "stages": {
             "type": "array",

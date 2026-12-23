@@ -7,6 +7,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- While a new workspace is being set up, Home leads with the next setup step. Work that is overdue, due within
+  7 days or waiting on you comes first, and so do failed checks and broken connections. The step stops leading once
+  an auditor joins an engagement, or 90 days after the first framework was activated.
 - The Activity page opens again after somebody changes who can download a published Trust Center document, sends a
   document for signature or signs in through an embedded link. When the browser cannot read the details of a record,
   the page now lists it with its label, person and time and says so, instead of not opening.

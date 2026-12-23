@@ -44011,6 +44011,12 @@ export interface components {
             asOf: string;
             /** @description Every step that is available is done. */
             complete: boolean;
+            /**
+             * @description Whether the next open step may lead Home. It stops once the workspace has had an auditor on
+             *     an engagement, the last step, or 90 days after it first activated a framework, and never
+             *     starts again, however many steps later reopen.
+             */
+            leadsHome: boolean;
             stages: components["schemas"]["SetupChecklistStage"][];
         };
         /** @description One count of a step: `done` out of `total`, for the workspace or for one active framework. */
