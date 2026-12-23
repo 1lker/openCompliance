@@ -304,6 +304,11 @@ export type PageProps = Partial<PageHeaderProps> & {
    */
   factsOnTab?: boolean;
   /**
+   * Draws the title, its state, the actions and the way back in an embedded page too. For a record whose name and
+   * actions the page around it does not show; without it an embedded page keeps only the state.
+   */
+  keepsHeaderEmbedded?: boolean;
+  /**
    * A record whose `OutcomePanel` leads: the facts stand beside it as one plain narrow column, each label over its
    * value, with no surface and no heading of their own, and stay in view while the content scrolls. In a narrow column
    * they follow the content, because the panel already says who and when.
@@ -406,6 +411,7 @@ function WorkspacePage({
   compactOnPhone = type === "connection",
   phoneActions,
   factsOnTab = false,
+  keepsHeaderEmbedded = false,
   plainFacts = false,
   leadFacts,
   notice,
@@ -537,6 +543,7 @@ function WorkspacePage({
   // The shell's own page hands its breadcrumb trail to the shell's top row; a page in a dialog, a pane or another page,
   // and a page outside the shell, keeps it above its title.
   const embedded = shell?.embedded && !insidePage;
+  const isHeaderless = embedded && !keepsHeaderEmbedded;
   const trailTarget = insidePage || embedded || activeHost?.titleSize === "section" ? undefined : topBarTrailSlot;
   // The way back: to where the user came from after a link from another area; otherwise, in the shell's top row, to the
   // page's parent (a record's register, a connector's Connectors list), so a page below the top level always has one.
@@ -554,7 +561,7 @@ function WorkspacePage({
       : activeHost?.arrivalBack
         ? <ArrivalBackLink {...activeHost.arrivalBack} />
         : parent
-          ? <ArrivalBackLink label={parent.label} href={parent.href} isLabelHidden={!narrow} />
+          ? <ArrivalBackLink label={parent.label} href={parent.href} onNavigateBack={parent.onNavigateBack} isLabelHidden={!narrow} />
           : undefined;
   const resolvedBreadcrumbs = (
     <WayfindingBreadcrumbs
@@ -584,7 +591,7 @@ function WorkspacePage({
     shellHeadingId !== undefined && headingId && headingId !== shellHeadingId ? headingId : undefined;
   const { headingId: resolvedHeadingId, areas, areaRefs } = useHeaderAreasController(
     effectiveHeadingId,
-    showHeader && !embedded,
+    showHeader && !isHeaderless,
     aliasedHeadingId,
   );
   // A record's facts live in the Properties panel (product owner, 16 Dec 2026): beside the content while the page
@@ -619,12 +626,12 @@ function WorkspacePage({
     isScrolled && !isConnector ? "oc-layout-header-scrolled" : undefined,
   ].filter(Boolean).join(" ");
 
-  const phoneLeadFacts = narrow && plainFacts && !embedded && facts ? leadFacts : undefined;
+  const phoneLeadFacts = narrow && plainFacts && !isHeaderless && facts ? leadFacts : undefined;
 
   const headerRef = useRef<HTMLDivElement>(null);
   const headerStatus = status ?? (slotClaims.status > 0 ? <span ref={setStatusSlot} className="oc-portal-slot" /> : undefined);
   // An embedded page leaves its title to the page around it, which does not know the record's state.
-  const embeddedStatus = embedded && !pendingHeader ? headerStatus : undefined;
+  const embeddedStatus = isHeaderless && !pendingHeader ? headerStatus : undefined;
   const mobileRegister = narrow && isAutoHeight && effectiveType === "register" && type === "register"
     && trailTarget !== undefined && !resolvedArrivalBack && !resolvedMark && !status && !slotClaims.status
     && showHeader && !pendingHeader && !phoneActions;
@@ -642,7 +649,7 @@ function WorkspacePage({
       frame.style.removeProperty("--oc-register-clearance");
     };
   }, [registerBar]);
-  const headerSlot = showHeader && (!embedded || hasTools || embeddedStatus) ? (
+  const headerSlot = showHeader && (!isHeaderless || hasTools || embeddedStatus) ? (
     <TrailTargetProvider target={trailTarget}>
     <LayoutHeader
       padding={6}
@@ -651,7 +658,7 @@ function WorkspacePage({
       data-oc-scrolled={isScrolled ? "true" : undefined}
     >
       <VStack ref={headerRef} gap={mobileRegister || (narrow && resolvedAreaTabs) ? 2 : 4}>
-        {!embedded && (pendingHeader ?? (resolvedTitle !== undefined && <PageHeader
+        {!isHeaderless && (pendingHeader ?? (resolvedTitle !== undefined && <PageHeader
           isRecord={isRecord}
           compactActions={compactOnPhone}
           registerActions={mobileRegister ? registerBar : undefined}
@@ -766,7 +773,7 @@ function WorkspacePage({
     <div
       id={id}
       role="region"
-      aria-labelledby={embedded ? undefined : resolvedHeadingId}
+      aria-labelledby={isHeaderless ? undefined : resolvedHeadingId}
       className={isAutoHeight ? "oc-page-region oc-page-region-auto" : "oc-page-region"}
     >
       {layout}

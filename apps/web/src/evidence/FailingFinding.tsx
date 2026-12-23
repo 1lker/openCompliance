@@ -10,7 +10,7 @@ import { TextLink } from "../ui/layout/TextLink";
 import { meets, viewRequirements } from "../workspace-session/capabilities";
 import { TightStack } from "../ui/layout";
 import { WrittenText } from "../ui/WrittenText";
-import { checkDetailQuery, failingFinding } from "./checkFinding";
+import { checkDetailQuery, failingFinding, openingFinding } from "./checkFinding";
 import { STALE_TIME } from "../shared/queryTiming";
 
 /** Whether this member may read a check's own record, so a screen may read and link it beside a test. */
@@ -19,8 +19,8 @@ export function readsChecks(access: WorkspaceAccess): boolean {
   return requirement !== undefined && meets(access, requirement.requires);
 }
 
-/** State the measured population only when the connector counted it. */
-export function FindingSentence({ check }: { check: Check }) {
+/** What a check's finding counted, as a sentence and the records it leaves unnamed. */
+export function findingSentence(check: Check): { sentence: string; remaining: number } | null {
   if (!check.finding) return null;
   const { unit, failing, total, itemLabels } = check.finding;
   const remaining = failing - itemLabels.length;
@@ -35,9 +35,31 @@ export function FindingSentence({ check }: { check: Check }) {
     total: total == null ? undefined : formatCount(total),
     items: new Intl.ListFormat(i18n.language, { type: "conjunction" }).format(itemLabels),
   };
-  const sentence = evidenceText(`evidence.finding.${key}`, values);
-  const more = remaining > 0 ? evidenceText("evidence.finding.more", { amount: formatCount(remaining) }) : null;
-  return <>{sentence}{more && <> <TextLink href={evidenceHref(check.id)}>{more}</TextLink></>}</>;
+  return { sentence: evidenceText(`evidence.finding.${key}`, values), remaining };
+}
+
+/** State the measured population only when the connector counted it. */
+export function FindingSentence({ check }: { check: Check }) {
+  const finding = findingSentence(check);
+  if (!finding) return null;
+  const { sentence, remaining } = finding;
+  return <>{sentence}{remaining > 0 && <> <MoreFindings check={check} remaining={remaining} /></>}</>;
+}
+
+function MoreFindings({ check, remaining }: { check: Check; remaining: number }) {
+  return <TextLink href={evidenceHref(check.id)}>{evidenceText("evidence.finding.more", { amount: formatCount(remaining) })}</TextLink>;
+}
+
+/** The longest finding a page's opening sentence holds; a longer one stands under it whole. */
+const LEAD_LENGTH = 180;
+
+/** What a failed check found, when it is short enough to open a page with. */
+export function leadFinding(check: Check): string | undefined {
+  const finding = check.status === "failed" ? openingFinding(check) : undefined;
+  // A single observation is a record of what was read, not always a sentence to open a page with.
+  const text = check.finding ? findingSentence(check)?.sentence
+    : finding?.from === "observation" ? undefined : finding?.text;
+  return text && text.length <= LEAD_LENGTH && !text.includes("\n") ? text : undefined;
 }
 
 /** A single opened test can also explain a legacy result using its observations. */

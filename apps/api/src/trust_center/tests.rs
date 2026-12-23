@@ -107,7 +107,10 @@ async fn open_by_default(pool: &PgPool, workspace: &str) {
 }
 
 async fn fixture() -> Fixture {
-    let pool = pool().await;
+    fixture_on(pool().await).await
+}
+
+async fn fixture_on(pool: PgPool) -> Fixture {
     let store_dir = tempfile::tempdir().unwrap();
     std::fs::set_permissions(store_dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
     let store = EvidenceStore::open(store_dir.path().to_path_buf()).unwrap();

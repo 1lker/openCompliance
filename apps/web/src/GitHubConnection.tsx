@@ -461,6 +461,7 @@ function ConfiguredView({
         rows,
         reasonOf: rowReason,
         withTime: true,
+        isCounted: true,
         connection: {
           disconnected,
           running: settingsTests.running,

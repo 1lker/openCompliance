@@ -13,6 +13,7 @@ use super::{
     groups::GroupDirectory,
     run::{self, RunError},
 };
+use crate::checks;
 use crate::connector_contract::{
     Provider,
     schedule::{LEASE_SECONDS, POLL_INTERVAL},
@@ -319,8 +320,22 @@ pub async fn run(pool: PgPool, config: Arc<Config>, entra_groups: Option<Arc<dyn
             None
         });
     let mut ticker = tokio::time::interval(POLL_INTERVAL);
+    let mut noted = false;
     loop {
         ticker.tick().await;
+        if !noted {
+            noted = checks::note_configured_targets(
+                &pool,
+                &config.workspace,
+                Provider::Azure,
+                &config.subscriptions,
+            )
+            .await
+            .unwrap_or_else(|_| {
+                tracing::warn!("Azure schedule could not record which subscriptions it reads");
+                false
+            });
+        }
         match claim_due_after(&pool, &config, interrupted).await {
             Ok(Some(claim)) => {
                 execute_logged(&pool, &config, &client, &claim, entra_groups.as_deref()).await

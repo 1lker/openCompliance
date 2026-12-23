@@ -670,6 +670,14 @@
         "margin": "Header or footer"
       },
       "source": "{{place}}: “{{quote}}”"
+    },
+    "say": {
+      "failedOn": "This check failed on {{date}}.",
+      "undecidedOn": "There was not enough evidence to decide this check on {{date}}.",
+      "passedOn": "This check passed on {{date}}.",
+      "notApplicableOn": "This check did not apply on {{date}}.",
+      "undecidedDate": "Checked on {{date}}.",
+      "failedDate": "Failed on {{date}}."
     }
   },
   "connectors": {
@@ -2124,6 +2132,7 @@
       "noCurrentBesides_other": "{{value}} other tests have no current result.",
       "noCurrentResult": "No current result",
       "noneApplies": "No test applies to what was read.",
+      "noneNeeded": "Your frameworks need none of these tests.",
       "noApplicableResults": "No test that applies has a result yet.",
       "noTests": "This connector has no tests of its own.",
       "unavailable": "The test results could not be loaded.",

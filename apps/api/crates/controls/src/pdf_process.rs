@@ -391,7 +391,7 @@ fn within(inherited: Option<u64>, limit: u64) -> u64 {
 /// The address space a stamp may reach: what its process holds, `held`, and one stamp's memory,
 /// or the memory budget where that is less, so that the kernel refuses the stamp's allocation
 /// before the server has to swap.
-#[cfg(any(target_os = "linux", test))]
+#[cfg(target_os = "linux")]
 fn address_space_limit(held: u64, budget: u64) -> Option<u64> {
     let memory = u64::try_from(STAMP_MEMORY).ok()?;
     held.checked_add(memory.min(budget))
@@ -422,13 +422,13 @@ pub fn memory_budget() -> io::Result<u64> {
 }
 
 /// The memory budget from the machine's `available` memory and what the cgroup's limit leaves.
-#[cfg(any(target_os = "linux", test))]
+#[cfg(target_os = "linux")]
 fn budget(available: u64, cgroup_room: Option<u64>) -> u64 {
     cgroup_room.map_or(available, |room| room.min(available))
 }
 
 /// On a hybrid host only one hierarchy owns the memory controller.
-#[cfg(any(target_os = "linux", test))]
+#[cfg(target_os = "linux")]
 fn membership(cgroups: &str) -> Option<(bool, &Path)> {
     let mut unified = None;
     for line in cgroups.lines() {
@@ -464,7 +464,7 @@ fn cgroup_room() -> Option<u64> {
 }
 
 /// A parent can have less room than the leaf because siblings share its limit.
-#[cfg(any(target_os = "linux", test))]
+#[cfg(target_os = "linux")]
 fn hierarchy_room(groups: &str, root: &Path) -> Option<u64> {
     let (legacy, path) = membership(groups)?;
     let (base, limit, usage) = if legacy {
@@ -494,7 +494,7 @@ fn hierarchy_room(groups: &str, root: &Path) -> Option<u64> {
 /// reads `max`, no limit. The file cache the kernel reclaims first (`inactive_file` in `stat`)
 /// counts as free, as `MemAvailable` counts it for the whole machine: a server that has read many
 /// files would otherwise seem to have no room left.
-#[cfg(any(target_os = "linux", test))]
+#[cfg(target_os = "linux")]
 fn room(max: &str, current: &str, stat: &str) -> Option<u64> {
     let max: u64 = max.trim().parse().ok()?;
     let current: u64 = current.trim().parse().ok()?;
@@ -507,7 +507,7 @@ fn room(max: &str, current: &str, stat: &str) -> Option<u64> {
 }
 
 /// The value of a `key:   1234 kB` line of `/proc/self/status` or `/proc/meminfo`, in bytes.
-#[cfg(any(target_os = "linux", test))]
+#[cfg(target_os = "linux")]
 fn kilobytes(text: &str, key: &str) -> Option<u64> {
     text.lines()
         .find_map(|line| line.strip_prefix(key))

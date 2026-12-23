@@ -670,6 +670,14 @@
         "margin": "ヘッダーまたはフッター"
       },
       "source": "{{place}}:「{{quote}}」"
+    },
+    "say": {
+      "failedOn": "このチェックは{{date}}に不合格でした。",
+      "undecidedOn": "{{date}}の時点では、このチェックを判定するための証拠が不足していました。",
+      "passedOn": "このチェックは{{date}}に合格しました。",
+      "notApplicableOn": "このチェックは{{date}}の時点では対象外でした。",
+      "undecidedDate": "{{date}}に確認しました。",
+      "failedDate": "{{date}}に不合格。"
     }
   },
   "connectors": {
@@ -2124,6 +2132,7 @@
       "noCurrentBesides_other": "ほかの{{value}}件には現在の結果がありません。",
       "noCurrentResult": "現在の結果なし",
       "noneApplies": "読み取ったデータに該当するテストはありません。",
+      "noneNeeded": "お使いのフレームワークでは、これらのテストは不要です。",
       "noApplicableResults": "該当するテストの結果はまだありません。",
       "noTests": "このコネクターには専用のテストがありません。",
       "unavailable": "テスト結果を読み込めませんでした。",

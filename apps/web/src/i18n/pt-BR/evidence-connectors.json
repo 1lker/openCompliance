@@ -685,6 +685,14 @@
         "margin": "Cabeçalho ou rodapé"
       },
       "source": "{{place}}: “{{quote}}”"
+    },
+    "say": {
+      "failedOn": "Esta verificação falhou em {{date}}.",
+      "undecidedOn": "Em {{date}} não havia evidências suficientes para decidir esta verificação.",
+      "passedOn": "Esta verificação foi aprovada em {{date}}.",
+      "notApplicableOn": "Esta verificação não se aplicava em {{date}}.",
+      "undecidedDate": "Verificado em {{date}}.",
+      "failedDate": "Falhou em {{date}}."
     }
   },
   "connectors": {
@@ -2173,6 +2181,7 @@
       "noCurrentBesides_other": "Outros {{value}} testes não têm um resultado atual.",
       "noCurrentResult": "Sem resultado atual",
       "noneApplies": "Nenhum teste se aplica aos dados lidos.",
+      "noneNeeded": "Seus frameworks não precisam de nenhum destes testes.",
       "noApplicableResults": "Nenhum teste aplicável tem resultado ainda.",
       "noTests": "Este conector não tem testes próprios.",
       "unavailable": "Não foi possível carregar os resultados dos testes.",

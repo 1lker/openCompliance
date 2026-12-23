@@ -19477,7 +19477,10 @@ export interface components {
             checkedAt: string;
             coverage: components["schemas"]["ConnectorCoverage"];
             coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
-            /** @description The result no longer counts: it is too old, or its source was disconnected since. */
+            /**
+             * @description The result no longer counts: it is too old, or since it was read a member disconnected the
+             *     source, turned it off or removed its settings.
+             */
             lapsed: boolean;
             result: components["schemas"]["CheckStatus"];
             ruleId: string;
@@ -29357,7 +29360,10 @@ export interface components {
             checkedAt: string;
             coverage: components["schemas"]["ConnectorCoverage"];
             coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
-            /** @description The result no longer counts: it is too old, or its source was disconnected since. */
+            /**
+             * @description The result no longer counts: it is too old, or since it was read a member disconnected the
+             *     source, turned it off or removed its settings.
+             */
             lapsed: boolean;
             result: components["schemas"]["CheckStatus"];
             ruleId: string;
@@ -42427,7 +42433,10 @@ export interface components {
         ReportedCoverage: "complete" | "partial" | "unknown";
         /** @enum {string} */
         ReportedVerdict: "pass" | "fail";
-        /** @description The decision that keeps a repository out of scope. */
+        /**
+         * @description What keeps a repository out of scope: a member's decision. Without one, a cloud connector no longer
+         *     reads the subscription or project.
+         */
         RepositoryOutOfScope: {
             decidedBy: components["schemas"]["PersonRef"] | null;
             /** Format: date-time */
@@ -47599,7 +47608,7 @@ export interface components {
             /**
              * @description Present and true when the result no longer counts: it passed and is too old or its source was
              *     disconnected, turned off or set up again since, or, whatever it says, its repository was taken
-             *     out of scope. It counts under no result.
+             *     out of scope or its subscription or project is no longer read. It counts under no result.
              */
             lapsed?: boolean;
             /**

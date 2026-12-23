@@ -6,6 +6,7 @@ import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Check, WorkspaceAccess } from "../api";
+import { readsCloudTargets } from "../connectors/providerDisplay";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { CloseDecisionDialog } from "../remediation/CloseDecisionDialog";
 import { FixDocumentFact, TaskActor } from "../remediation/RemediationFacts";
@@ -241,7 +242,7 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
     return (
       <ContentStack as="section" aria-labelledby="connector-remediation-heading">
         <InlineRow>
-          <Heading level={3} id="connector-remediation-heading">{t("connectors.remediation")}</Heading>
+          <Heading level={2} id="connector-remediation-heading">{t("connectors.remediation")}</Heading>
           <Text type="supporting" color="secondary">{t("connectors.readOnly")}</Text>
         </InlineRow>
         <Text as="p" color="secondary">{t("connectors.managedByWorkspaceOperators")}</Text>
@@ -252,7 +253,7 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
   return (
     <ContentStack as="section" aria-labelledby="connector-remediation-heading">
       <InlineRow justify="between" wrap={onlyMenuAction ? "nowrap" : "wrap"}>
-        <Heading level={3} id="connector-remediation-heading" tabIndex={-1} ref={headingRef}>{t("connectors.remediation")}</Heading>
+        <Heading level={2} id="connector-remediation-heading" tabIndex={-1} ref={headingRef}>{t("connectors.remediation")}</Heading>
         {hasActions && (
           <Actions align="end" stretchBelow={onlyMenuAction ? undefined : "narrow"}>
             {actionControls}
@@ -274,9 +275,9 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
 
       {(task === null || failedAgain) && (
         <Text as="p" color="secondary">
-          {outOfScope ? t("controls-frameworks:outOfScopeNoFix") : mayAssign
-            ? t("connectors.noOneOwnsTheFixYetAssign")
-            : t("connectors.noOneOwnsTheFixYetOperators")}
+          {outOfScope
+            ? t(check.source && readsCloudTargets(check.source.provider) ? "controls-frameworks:sourceLeftNoFix" : "controls-frameworks:outOfScopeNoFix")
+            : t(mayAssign ? "connectors.noOneOwnsTheFixYetAssign" : "connectors.noOneOwnsTheFixYetOperators")}
         </Text>
       )}
 
