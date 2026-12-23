@@ -149,6 +149,52 @@ pub(crate) fn domains(input: Vec<String>) -> Result<Vec<String>, AppError> {
     Ok(domains)
 }
 
+/// Mail services anyone can sign up to: never an organisation's own domain, so an address there says
+/// nothing about who asks. The web app keeps the same list (`src/shared/publicMailDomains.ts`).
+const PUBLIC_MAIL_DOMAINS: [&str; 25] = [
+    "gmail.com",
+    "googlemail.com",
+    "outlook.com",
+    "hotmail.com",
+    "live.com",
+    "msn.com",
+    "yahoo.com",
+    "ymail.com",
+    "icloud.com",
+    "me.com",
+    "mac.com",
+    "aol.com",
+    "proton.me",
+    "protonmail.com",
+    "pm.me",
+    "gmx.com",
+    "gmx.net",
+    "mail.com",
+    "yandex.com",
+    "yandex.ru",
+    "zoho.com",
+    "fastmail.com",
+    "hey.com",
+    "qq.com",
+    "163.com",
+];
+
+/// The domains whose requests are approved on arrival, after an edit. A public mail service is
+/// refused as a new entry; one that `existing` already holds stays, so an upgrade changes nothing.
+pub(crate) fn approved_domains(
+    input: Vec<String>,
+    existing: &[String],
+) -> Result<Vec<String>, AppError> {
+    let domains = domains(input)?;
+    if domains
+        .iter()
+        .any(|domain| PUBLIC_MAIL_DOMAINS.contains(&domain.as_str()) && !existing.contains(domain))
+    {
+        return Err(invalid());
+    }
+    Ok(domains)
+}
+
 /// The domain of `email` when it is one of `domains`.
 pub(crate) fn approved_domain<'a>(email: &str, domains: &'a [String]) -> Option<&'a str> {
     let (_, domain) = email.rsplit_once('@')?;

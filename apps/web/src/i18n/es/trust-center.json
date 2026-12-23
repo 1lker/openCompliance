@@ -62,6 +62,8 @@
     "days": "Días de validez del enlace",
     "invalidExempt": "Introduzca direcciones o dominios completos, como legal@example.com o example.com. Revise {{invalid}}.",
     "invalidDomains": "Introduzca dominios completos, como example.com. Revise {{invalid}}.",
+    "publicDomains": "Cualquiera puede crear una dirección en {{domains}}. Introduzca los dominios propios de sus clientes.",
+    "publicApproved": "Cualquiera puede crear una dirección en {{domains}} y obtener la aprobación. Elimine la entrada para decidir usted.",
     "required": "Introduzca el acuerdo que deben aceptar los visitantes.",
     "edit": "Editar acceso a documentos privados",
     "terms": "Se aplica a las nuevas aprobaciones. Los enlaces aprobados conservan sus condiciones originales.",

@@ -1152,7 +1152,7 @@ pub async fn update_settings(
     };
     let auto_approve_domains = match input.auto_approve_domains {
         None => existing.auto_approve_domains,
-        Some(raw) => extras::domains(raw)?,
+        Some(raw) => extras::approved_domains(raw, &existing.auto_approve_domains)?,
     };
     let hidden_sections = match input.hidden_sections {
         None => existing.hidden_sections,

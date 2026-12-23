@@ -873,6 +873,20 @@ pub async fn create(
     };
     let engagement = engagement_in_scope(&mut tx, &member, &id, true).await?;
     team::require_changeable(&engagement)?;
+    // The audit team asks for something still to come. An operator also records requests that
+    // arrived another way, whose date may have passed.
+    if member.is_reviewer()
+        && let Some(due_on) = input.auditor_due_on
+    {
+        let today: NaiveDate =
+            sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
+                .fetch_one(&mut *tx)
+                .await
+                .map_err(errors::database_unavailable)?;
+        if due_on < today {
+            return Err(invalid());
+        }
+    }
     if let Some(control) = control_id {
         let pinned: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM audit_engagement_controls

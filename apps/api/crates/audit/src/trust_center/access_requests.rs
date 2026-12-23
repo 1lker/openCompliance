@@ -1595,10 +1595,15 @@ mod tests {
     }
 
     #[test]
-    fn document_access_defaults_to_public() {
+    fn a_document_starts_public_and_a_public_mail_service_is_no_new_approved_domain() {
         assert_eq!(
             TrustCenterDocumentAccess::default(),
             TrustCenterDocumentAccess::Public
         );
+        let asked = || vec!["acme.example".to_owned(), "Gmail.com".to_owned()];
+        assert!(extras::approved_domains(asked(), &[]).is_err());
+        // One saved before the rule keeps working.
+        let kept = extras::approved_domains(asked(), &["gmail.com".to_owned()]);
+        assert_eq!(kept.ok().unwrap(), ["acme.example", "gmail.com"]);
     }
 }

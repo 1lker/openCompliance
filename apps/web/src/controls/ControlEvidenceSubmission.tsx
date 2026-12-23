@@ -15,6 +15,7 @@ import { ScopePageActions } from "../program-scope/ScopeRecords";
 import { useScopeRecords } from "../program-scope/useScopeRecords";
 import { isValidText, trimProgramText } from "../shared/decoders";
 import { TITLE_MAX } from "../shared/limits";
+import { titleForFile } from "./fileTitle";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { useServerError } from "../ui/feedback";
@@ -181,8 +182,8 @@ export default function ControlEvidenceSubmission({ access, request, busy, error
             <FileInput label={t("file")} value={file} isDisabled={busy} status={status("file")}
               onChange={(next) => {
                 const chosen = Array.isArray(next) ? next[0] ?? null : next;
+                setTitle(titleForFile(title, file, chosen));
                 setFile(chosen);
-                if (chosen && !title.trim()) setTitle(chosen.name.replace(/\.[^.]+$/, ""));
               }} />
           )}
           <TextInput label={t("evidenceTitle")} value={title} onChange={setTitle} status={status("title")} isDisabled={busy} />

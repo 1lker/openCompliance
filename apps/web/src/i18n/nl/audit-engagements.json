@@ -317,6 +317,7 @@
   "engagementAccessRevoked": "Toegang tot opdracht ingetrokken",
   "exportRestrictionsUpdated": "Exportbeperkingen bijgewerkt",
   "withdrawValue": "‘{{value}}’ terugtrekken?",
+  "withdrawRequestNotice": "De organisatie kan het verzoek niet meer beantwoorden en het kan niet opnieuw worden geopend. U kunt een nieuw verzoek doen.",
   "withdrawAccess": "Toegang intrekken?",
   "withdrawAccess2": "Toegang intrekken",
   "explainWhyReviewerAccessIsBeingWithdrawn": "Leg uit waarom je de toegang voor beoordelaars intrekt",

@@ -61,6 +61,8 @@
     "days": "Bağlantının geçerli olacağı gün sayısı",
     "invalidExempt": "legal@example.com veya example.com gibi e-posta adresleri ya da alan adları girin. Şu girdileri kontrol edin: {{invalid}}.",
     "invalidDomains": "example.com gibi tam alan adları girin. Şu girdileri kontrol edin: {{invalid}}.",
+    "publicDomains": "{{domains}} üzerinde herkes adres açabilir. Müşterilerinizin kendi alan adlarını girin.",
+    "publicApproved": "{{domains}} üzerinde herkes adres açabilir, bu yüzden herkes onay alabilir. Kararı kendiniz vermek için kaldırın.",
     "required": "Ziyaretçilerin kabul etmesi gereken sözleşmeyi girin.",
     "edit": "Özel belgelere erişimi düzenle",
     "terms": "Yeni onaylar için geçerlidir. Daha önce onaylanan bağlantıların koşulları değişmez.",

@@ -62,6 +62,8 @@
     "days": "Validade do link em dias",
     "invalidExempt": "Informe endereços ou domínios completos, como legal@example.com ou example.com. Confira {{invalid}}.",
     "invalidDomains": "Informe domínios completos, como example.com. Confira {{invalid}}.",
+    "publicDomains": "Qualquer pessoa pode criar um endereço em {{domains}}. Informe os domínios próprios dos seus clientes.",
+    "publicApproved": "Qualquer pessoa pode criar um endereço em {{domains}} e ser aprovada. Remova a entrada para decidir você mesmo.",
     "required": "Informe o acordo que os visitantes devem aceitar.",
     "edit": "Editar acesso a documentos privados",
     "terms": "Vale para novas aprovações. Os links já aprovados mantêm as condições originais.",

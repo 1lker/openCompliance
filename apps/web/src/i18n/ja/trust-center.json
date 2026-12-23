@@ -61,6 +61,8 @@
     "days": "リンクの有効日数",
     "invalidExempt": "legal@example.com や example.com などのメールアドレスか完全なドメイン名を入力してください。{{invalid}}を確認してください。",
     "invalidDomains": "example.com などの完全なドメイン名を入力してください。{{invalid}}を確認してください。",
+    "publicDomains": "{{domains}}のアドレスは誰でも作成できます。お客様の組織のドメインを入力してください。",
+    "publicApproved": "{{domains}}のアドレスは誰でも作成できるため、誰でも承認されます。自分で判断するには削除してください。",
     "required": "訪問者の同意が必要な契約内容を入力してください。",
     "edit": "非公開文書へのアクセスを編集",
     "terms": "新規の承認に適用します。承認済みのリンクには承認時の条件が適用されます。",

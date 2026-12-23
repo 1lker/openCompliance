@@ -70,29 +70,32 @@ async fn the_audit_team_sees_only_sent_answers_and_the_shared_thread_of_its_requ
         body
     };
 
+    // The audit team cannot ask for something by a day that has passed.
+    let ask = json!({"title":"  Access review evidence ","detail":"Q1 access review sign-off"});
+    let mut late = ask.clone();
+    late["auditorDueOn"] = json!("2026-02-01");
+    let (status, _) = call(&app, &requests, &reviewer, Some(with("reviewer", late))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
     // The audit team asks; the request is numbered within the engagement.
-    let (status, made) = call(
-        &app,
-        &requests,
-        &reviewer,
-        Some(with(
-            "reviewer",
-            json!({"title":"  Access review evidence ","detail":"Q1 access review sign-off",
-                   "auditorDueOn":"2026-02-01"}),
-        )),
-    )
-    .await;
+    let (status, made) = call(&app, &requests, &reviewer, Some(with("reviewer", ask))).await;
     assert_eq!(status, StatusCode::CREATED, "{made}");
     assert_eq!(made["request"]["number"], 1);
     assert_eq!(made["request"]["title"], "Access review evidence");
     assert_eq!(made["request"]["state"], "open");
     assert_eq!(made["request"]["requestedByRole"], "reviewer");
     assert_eq!(made["request"]["owner"], Value::Null);
-    // 1 February 2026 has passed: the request waits on the organization and is overdue.
-    assert_eq!(made["request"]["dueState"], "overdue");
     assert_eq!(made["request"]["internalDueState"], "none");
     let request = made["request"]["id"].as_str().unwrap().to_owned();
     let one = format!("{requests}/{request}");
+    // Its day passes while it waits on the organization.
+    sqlx::query(
+        "UPDATE audit_engagement_requests SET auditor_due_on='2026-02-01' WHERE workspace_id=$1",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
     // Until someone owns it, everyone who manages the program is asked to share it out.
     for cookie in [&operator, &second] {
         assert_eq!(work(&app, cookie).await, [row("assign_owner", "1 request")]);

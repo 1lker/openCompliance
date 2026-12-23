@@ -317,6 +317,7 @@
   "engagementAccessRevoked": "Acesso ao trabalho revogado",
   "exportRestrictionsUpdated": "Restrições de exportação atualizadas",
   "withdrawValue": "Retirar \"{{value}}\"?",
+  "withdrawRequestNotice": "A organização não poderá mais respondê-la, e ela não poderá ser reaberta. Você pode fazer uma nova solicitação.",
   "withdrawAccess": "Retirar acesso?",
   "withdrawAccess2": "Retirar acesso",
   "explainWhyReviewerAccessIsBeingWithdrawn": "Explique por que o acesso do revisor será retirado",

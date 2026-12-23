@@ -11,6 +11,7 @@ import { isControlDate } from "../controls/transport";
 import { useQueryClient } from "@tanstack/react-query";
 import { linkEvidenceItemDocument, type RequiredDocument } from "../evidence-items/transport";
 import { DateField } from "../ui/DateField";
+import { titleForFile } from "../controls/fileTitle";
 import { withRequestTimeout } from "../shared/timeouts";
 import { invalidateAfterDocumentPin, pinFailureMessage, useDocumentPinAction } from "../controls/useDocumentPinAction";
 import { ApiError } from "../shared/apiError";
@@ -64,11 +65,6 @@ type StoredUpload = { documentId: string; title: string; version: number };
 
 export function allowedTypesText(limits: DocumentLimits): string {
   return limits.contentTypes.map((type) => typeNames[type] ?? type).join(", ");
-}
-
-function titleFromFile(name: string): string {
-  const dot = name.lastIndexOf(".");
-  return dot > 0 ? name.slice(0, dot) : name;
 }
 
 export function DocumentUploadDrawer({ access, limits, target, onClose, onUploaded, onStorageUnavailable, onAccessChange }: {
@@ -281,8 +277,8 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
         onChange={(next) => {
           const chosen = Array.isArray(next) ? next[0] ?? null : next;
           setTypeRefused(chosen === null && file === null);
+          if (target?.kind === "new") setTitle(titleForFile(title, file, chosen));
           setFile(chosen);
-          if (chosen && target?.kind === "new" && !title.trim()) setTitle(titleFromFile(chosen.name));
         }}
         accept={limits ? acceptedFiles(limits) : undefined}
         labelTooltip={limits ? t("evidence.upTo", { value: allowedTypesText(limits), second: formatBytes(limits.maxBytes) }) : undefined}

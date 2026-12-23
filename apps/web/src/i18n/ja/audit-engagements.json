@@ -317,6 +317,7 @@
   "engagementAccessRevoked": "監査案件へのアクセス権を取り消しました",
   "exportRestrictionsUpdated": "エクスポート制限を更新しました",
   "withdrawValue": "「{{value}}」を撤回しますか？",
+  "withdrawRequestNotice": "組織は回答できなくなり、依頼を再開することもできません。新しい依頼は作成できます。",
   "withdrawAccess": "アクセス権を撤回しますか？",
   "withdrawAccess2": "アクセス権を撤回",
   "explainWhyReviewerAccessIsBeingWithdrawn": "レビュー担当者のアクセス権を撤回する理由を説明してください",

@@ -317,6 +317,7 @@
   "engagementAccessRevoked": "Accesso all’incarico revocato",
   "exportRestrictionsUpdated": "Restrizioni di esportazione aggiornate",
   "withdrawValue": "Ritirare \"{{value}}\"?",
+  "withdrawRequestNotice": "L’organizzazione non potrà più rispondere e la richiesta non potrà essere riaperta. È possibile farne una nuova.",
   "withdrawAccess": "Ritirare l’accesso?",
   "withdrawAccess2": "Ritira accesso",
   "explainWhyReviewerAccessIsBeingWithdrawn": "Spiegare il motivo del ritiro dell’accesso dei revisori",

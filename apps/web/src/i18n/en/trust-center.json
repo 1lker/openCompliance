@@ -61,6 +61,8 @@
     "days": "Days the link stays open",
     "invalidExempt": "Enter addresses or whole domains, like legal@example.com or example.com. Check {{invalid}}.",
     "invalidDomains": "Enter whole domains, like example.com. Check {{invalid}}.",
+    "publicDomains": "Anyone can open an address at {{domains}}. Enter your customers' own domains.",
+    "publicApproved": "Anyone can open an address at {{domains}}, so anyone can be approved. Remove it to decide yourself.",
     "required": "Enter the agreement visitors must accept.",
     "edit": "Edit access to private documents",
     "terms": "Applies to new approvals. Approved links keep the terms they were approved with.",
