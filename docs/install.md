@@ -22,7 +22,7 @@ docker compose up -d --wait
 - `.env`, with a new database password, the release to run and the Compose files. Every later `docker compose` command in this folder reads it, also in a new terminal.
 - `secrets/encryption-secret`, which protects connector credentials and signing keys in the database.
 
-Copy both into your password manager. Git ignores them, so never add them to a commit. The script never replaces a value that is there, and on a folder that is set up already it changes nothing.
+Copy both into your password manager. Git ignores them, so never add them to a commit. The script never replaces a value that is there, and on a folder that is set up already it changes no setting. When it finds signs of an earlier install that it does not recognise, it stops and says what to do.
 
 The server runs the published image, so nothing is built on your machine. It starts again on its own after a crash or a reboot, as long as Docker itself starts with the machine (`sudo systemctl enable docker` on most Linux servers). `docker compose stop` keeps it stopped.
 
@@ -53,16 +53,17 @@ Continue to [your first framework](first-framework.md).
 A server started without `scripts/setup.sh`, for example by the quick start of 0.1.5 or earlier, keeps working after an update. Until it has an evidence volume and an encryption secret, document uploads and saving a connector's credentials stay off. To turn them on:
 
 1. [Take a backup](workspace-recovery.md#take-a-backup), and update the checkout to a release that has the script, as [Update by hand](updates.md#update-by-hand) shows. Leave the server running.
-2. Run the script in the same folder, then start the server from the settings it saved:
+2. Run the script in the same folder, then start the server from the settings it saved. The first line clears the release that the terminal of the old quick start still names:
 
    ```sh
+   unset OPEN_COMPLIANCE_VERSION
    scripts/setup.sh
    docker compose up -d --wait
    ```
 
    It takes the password from the running database, checks that it works, and saves it in `.env`. Your records stay where they are.
 
-The script stops, and changes nothing, when the server runs with more Compose files than `compose.yaml` and `compose.image.yaml`, or has one of the two settings already. Then add what is missing by hand:
+The script stops, and changes nothing, when it finds an earlier install it does not know how to complete: a server started with `-p` and a name of its own, with more Compose files than `compose.yaml` and `compose.image.yaml`, with your own PostgreSQL, or with one of the two settings already. Do not remove the server's containers then: they may hold the only copy of its password. Add what is missing by hand:
 
 1. Make the secret, if the server has none. The app runs as user 10001 in its container, so that user owns the file.
 
@@ -71,10 +72,11 @@ The script stops, and changes nothing, when the server runs with more Compose fi
    openssl rand -base64 32 | sudo install -o 10001 -g 10001 -m 0400 /dev/stdin /etc/open-compliance/encryption-secret
    ```
 
-2. Put the settings in `.env`. `COMPOSE_FILE` names the files your server uses today, in the same order (`docker compose ls` lists them), and the two new ones at the end. `OPEN_COMPLIANCE_POSTGRES_PASSWORD` is the password it was installed with. This example is a server behind the HTTPS proxy, whose own settings go in the file too:
+2. Put the settings in `.env`, which only you should be able to read (`chmod 600 .env`). `docker compose ls -a` shows the server's name and files. `COMPOSE_PROJECT_NAME` is that name; without it Compose would start a second, empty server. `COMPOSE_FILE` names the files your server uses today, in the same order, and the two new ones at the end. The password is the one it was installed with: `docker exec NAME-db-1 printenv POSTGRES_PASSWORD` prints it, with the server's name for `NAME`. Write it in single quotes. This example is a server behind the HTTPS proxy, whose own settings go in the file too:
 
    ```sh
-   OPEN_COMPLIANCE_POSTGRES_PASSWORD=...
+   COMPOSE_PROJECT_NAME=open-compliance-shared
+   OPEN_COMPLIANCE_POSTGRES_PASSWORD='...'
    OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE=/etc/open-compliance/encryption-secret
    COMPOSE_FILE=compose.yaml:compose.image.yaml:compose.https.yaml:compose.evidence-store.yaml:compose.encryption-secret.yaml
    ```

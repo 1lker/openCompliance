@@ -7,6 +7,18 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- A new install takes one command before the start, `scripts/setup.sh`. It saves the password, the release and the
+  Compose files in `.env` and makes the encryption secret, so document uploads and saved connector credentials work
+  from the first start and a new terminal finds the same server. An installed server needs no step to keep working.
+  To turn the two on there, see
+  [Add storage to a server you already have](docs/install.md#add-storage-to-a-server-you-already-have).
+- With Docker Compose, the app, the bundled database and the HTTPS proxy start again after a crash or a reboot, unless
+  you stopped them.
+- After an update the browser no longer keeps showing the old interface. This first time, reload the page once.
+- `open-compliance-api sign-in-code` on the server gives an administrator who can no longer sign in a code. It never
+  makes a new member. [Sign-in and access](docs/sign-in-and-access.md) has the command.
+- The activity log names the system, not the member, as the one who acted when a command on the server gave or ended
+  someone's access.
 - Two people editing the same policy draft no longer overwrite each other without notice: the second save is
   refused, says that the policy changed and keeps the typed text. An entry of the Statement of Applicability closes
   after it is saved, and the name and description of a program scope entry can be changed again.
