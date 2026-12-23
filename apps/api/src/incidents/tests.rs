@@ -727,7 +727,7 @@ async fn breach_72h_deadline_late_delay_reason_and_close_refusal() {
         assert_eq!(err["error"], "invalid_timestamp_order");
     }
 
-    reports_of_nis2_and_dora_count_from_the_moment_their_article_names(&f, &order_id).await;
+    reports_of_nis2_and_dora_count_from_the_moment_their_article_names(&f, order_id).await;
 }
 
 /// The deadlines on one incident, from the wording of Directive (EU) 2022/2555 Article 23(4) and Delegated
