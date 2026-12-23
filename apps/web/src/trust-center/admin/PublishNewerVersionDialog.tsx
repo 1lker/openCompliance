@@ -177,31 +177,31 @@ export default function PublishNewerVersionDialog({
           />
         ) : (
           <>
-          <Selector
-            label={t("document.version")}
-            placeholder={t("publish.chooseVersion")}
-            value={selectedVersion === undefined ? "" : String(selectedVersion)}
-            onChange={(value) => {
-              if (value) {
-                setSelectedVersion(Number(value));
-                serverError.edited();
-              }
-            }}
-            options={alternativeVersions.map((item) => ({
-              value: String(item.version),
-              label: t("publish.option", { version: formatCount(item.version), date: formatDate(item.uploadedAt), file: item.fileName }),
-            }))}
-            isDisabled={busy}
-          />
-          <DateField
-            label={t("document.validUntil")}
-            description={t("document.validUntilHint")}
-            value={toDateValue(validUntil)}
-            onChange={(value) => { setValidUntil(value ?? ""); serverError.edited(); }}
-            hasClear
-            isOptional
-            isDisabled={busy}
-          />
+            <Selector
+              label={t("document.version")}
+              placeholder={t("publish.chooseVersion")}
+              value={selectedVersion === undefined ? "" : String(selectedVersion)}
+              onChange={(value) => {
+                if (value) {
+                  setSelectedVersion(Number(value));
+                  serverError.edited();
+                }
+              }}
+              options={alternativeVersions.map((item) => ({
+                value: String(item.version),
+                label: t("publish.option", { version: formatCount(item.version), date: formatDate(item.uploadedAt), file: item.fileName }),
+              }))}
+              isDisabled={busy}
+            />
+            <DateField
+              label={t("document.validUntil")}
+              description={t("document.validUntilHint")}
+              value={toDateValue(validUntil)}
+              onChange={(value) => { setValidUntil(value ?? ""); serverError.edited(); }}
+              hasClear
+              isOptional
+              isDisabled={busy}
+            />
           </>
         )}
       </FormDialog>

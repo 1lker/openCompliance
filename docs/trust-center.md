@@ -11,6 +11,8 @@ Configure the [Trust Center address](self-hosting.md#publish-the-trust-center-on
 - **Anyone** lets visitors download the file directly.
 - **On request** lets you review access requests before granting a download.
 
+A certificate or report that ends can have a **Valid until** day. Set it when you publish, or later with **Edit details**. Program managers are told 30 days before the proof of a framework shown as “Compliant” ends. After that day (UTC) the public page lists the framework by name only. The document itself stays published until you withdraw it. Renew the date or publish the new version, and “Compliant” returns.
+
 You can ask visitors to accept confidentiality terms before they open such a document. The PDF record of that acceptance has to show the terms and the visitor's name, so the app refuses terms with [characters a PDF cannot show](policies.md#characters-a-pdf-cannot-show) and asks a visitor with such a name to write it in Latin letters.
 
 Check the published entry from a signed-out browser. Verify the download behavior as well as the title. When the source changes, review the replacement version before publishing it.
