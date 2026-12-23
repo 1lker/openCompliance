@@ -1814,7 +1814,7 @@ pub(super) fn lb_https_and_redirect(
         .collect();
     let mut evaluated_count = 0_usize;
     let mut failures = super::Failures::default();
-    let mut plain_http_forwarded = false;
+    let mut https_unknown = false;
 
     // DO OpenAPI v2 (`components.schemas.load_balancer`) defaults `type` to `REGIONAL` and
     // `network` to `EXTERNAL`, with `forwarding_rules[].entry_protocol` in
@@ -1851,9 +1851,19 @@ pub(super) fn lb_https_and_redirect(
                     r.entry_port == port && r.entry_protocol.trim().eq_ignore_ascii_case("tcp")
                 })
             };
-            let http_only = forwards(HTTP_PORT) && !forwards(HTTPS_PORT);
-            if http_only {
-                plain_http_forwarded = true;
+            let undecided = if lb.forwarding_rules.is_empty() {
+                Some(
+                    "DigitalOcean lists no forwarding rule for it, so whether visitors reach HTTPS is unknown",
+                )
+            } else if forwards(HTTP_PORT) && !forwards(HTTPS_PORT) {
+                Some(
+                    "forwards port 80 as TCP and not port 443, so whether visitors reach HTTPS is unknown",
+                )
+            } else {
+                None
+            };
+            if undecided.is_some() {
+                https_unknown = true;
                 failures.incomplete = true;
                 coverage = coverage.and(true, CoverageReason::NotStated);
             }
@@ -1865,11 +1875,10 @@ pub(super) fn lb_https_and_redirect(
                     lb.id,
                     effective_type,
                     lb.network,
-                    if http_only {
-                        "UNDECIDED: forwards port 80 as TCP and not port 443, so whether visitors reach HTTPS is unknown"
-                    } else {
-                        "NOT JUDGED: forwards only TCP or UDP, so HTTPS is up to what stands behind it"
-                    }
+                    undecided.map_or_else(
+                        || "NOT JUDGED: forwards only TCP or UDP, so HTTPS is up to what stands behind it".to_owned(),
+                        |reason| format!("UNDECIDED: {reason}"),
+                    )
                 ),
                 "GET /v2/load_balancers",
                 observed_at,
@@ -1922,7 +1931,7 @@ pub(super) fn lb_https_and_redirect(
     let failing = failures.count;
     let evaluated = if failing > 0 {
         Outcome::Failed
-    } else if plain_http_forwarded {
+    } else if https_unknown {
         Outcome::InsufficientEvidence
     } else {
         Outcome::Passed

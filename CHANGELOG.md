@@ -16,8 +16,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
     scans none of EC2, ECR and Lambda, and the test for vulnerability deadlines also while EC2 instances run and
     Inspector does not scan EC2.
   - DigitalOcean: the tests for open ports also judge a Cloud Firewall whose status is failed. The HTTPS test lists
-    load balancers that only forward TCP or UDP, and reads insufficient evidence for one that forwards port 80 as TCP
-    and not port 443.
+    load balancers that only forward TCP or UDP, and reads insufficient evidence for one that lists no forwarding
+    rule or forwards port 80 as TCP and not port 443.
   - Snyk: both tests read insufficient evidence while an active project names no target, because its repository is
     unknown.
   - Netlify: a site for which Netlify gives no `ssl_url` reads insufficient evidence.

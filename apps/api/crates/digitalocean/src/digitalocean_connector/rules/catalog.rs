@@ -863,7 +863,7 @@ pub const CATALOG: &[CatalogRule] = &[
             checks: "Lists Load Balancers via GET /v2/load_balancers and verifies external REGIONAL/GLOBAL Load Balancers serve TLS and enable redirect_http_to_https when HTTP is exposed.",
             passes_when: "Every non-exempt external REGIONAL/GLOBAL Load Balancer serves HTTPS/HTTP2/HTTP3 (with certificate_id or tls_passthrough) and sets redirect_http_to_https: true whenever an HTTP rule exists. A Load Balancer that only forwards TCP or UDP is listed and not judged.",
             fails_when: "An in-scope external Load Balancer listens on HTTP with redirect_http_to_https false, or has an HTTP-family listener but no working HTTPS/TLS one.",
-            insufficient_when: "The token lacks load_balancer:read or companion scopes, GET /v2/load_balancers did not complete pagination, or a Load Balancer forwards port 80 as TCP and not port 443.",
+            insufficient_when: "The token lacks load_balancer:read or companion scopes, GET /v2/load_balancers did not complete pagination, or a Load Balancer lists no forwarding rule or forwards port 80 as TCP and not port 443.",
             ..RuleVersion::BASE
         }],
     },

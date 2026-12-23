@@ -211,7 +211,7 @@ pub const OSCONFIG_WINDOWS_INVENTORY: RuleIdentity = rule(
     &["compute.instances.list", "osconfig.inventories.list"],
     "gcp-osconfig-windows-inventory",
     "Windows Compute Engine VMs do not have Internet Explorer 11 or .NET Framework 3.5 installed",
-    "Every running Windows Compute Engine VM reports a full VM Manager OS Config inventory free of standalone Internet Explorer 11 and .NET Framework 3.5 (including 2.0 and 3.0).",
+    "No running Compute Engine VM reports standalone Internet Explorer 11 or .NET Framework 3.5 (including 2.0 and 3.0) in its VM Manager OS Config inventory, which does not list Windows features.",
 );
 
 pub const VM_OS_VERSION_AND_EOL_V1: RuleIdentity = rule(
@@ -3569,6 +3569,7 @@ fn osconfig_windows_inventory(snapshot: &Snapshot) -> Evaluation {
         };
         let mut keys: Vec<&String> = items.keys().collect();
         keys.sort();
+        let (mut ie11_found, mut dotnet_found) = (false, false);
         for (pkg_index, key) in keys.into_iter().enumerate() {
             let app = &items[key]["installedPackage"]["windowsApplication"];
             if !app.is_object() {
@@ -3579,6 +3580,7 @@ fn osconfig_windows_inventory(snapshot: &Snapshot) -> Evaluation {
             let name_lower = display_name.trim().to_ascii_lowercase();
             let ver_lower = display_version.trim().to_ascii_lowercase();
             if is_ie11_application(&name_lower, &ver_lower) {
+                ie11_found = true;
                 failed = true;
                 resources.vm(&snapshot.project, vm);
                 facts.push(Fact {
@@ -3591,6 +3593,7 @@ fn osconfig_windows_inventory(snapshot: &Snapshot) -> Evaluation {
                 });
             }
             if is_legacy_dotnet_application(&name_lower, &ver_lower) {
+                dotnet_found = true;
                 failed = true;
                 resources.vm(&snapshot.project, vm);
                 facts.push(Fact {
@@ -3606,12 +3609,18 @@ fn osconfig_windows_inventory(snapshot: &Snapshot) -> Evaluation {
         // The inventory lists installed applications and updates, not Windows features, and
         // Windows installs both programs as features.
         // Reference: https://docs.cloud.google.com/compute/docs/instances/os-inventory-management
+        let unproven = match (ie11_found, dotnet_found) {
+            (true, true) => continue,
+            (true, false) => ".NET Framework 3.5 is",
+            (false, true) => "Internet Explorer 11 is",
+            (false, false) => "Internet Explorer 11 and .NET Framework 3.5 are",
+        };
         undecided = true;
         facts.push(Fact {
             key: format!("windows-features-not-listed-{vm_index}"),
             label: "Windows features not listed",
             detail: format!(
-                "The OS inventory of Windows VM {vm_name} lists installed applications, not Windows features, so it cannot show that Internet Explorer 11 and .NET Framework 3.5 are absent."
+                "The OS inventory of Windows VM {vm_name} lists installed applications, not Windows features, so it cannot show that {unproven} absent."
             ),
             source: OS_CONFIG_INVENTORY_SOURCE,
         });
