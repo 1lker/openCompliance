@@ -212,7 +212,7 @@ export function useRiskRegister(
     withdrawRead,
     rejectScope,
     reinstate: () => { if (outOfScope) setReinstated((count) => count + 1); },
-    mutationSignal: () => (listBusy ? undefined : lifetime.current?.signal),
+    mutationSignal: () => lifetime.current?.signal,
     remember: (item: Risk) => {
       if (!isDefaultList) return;
       void queryClient.invalidateQueries({ queryKey: riskRegisterKeys.wholeList(access, normalizedFilters), exact: true });
@@ -246,7 +246,8 @@ export function useRiskRegister(
         };
       });
       // The local splice cannot supply the server's Open and Closed totals.
-      if (item.closure ? listed : !listed) {
+      // A list read that was already on its way would put the older record back.
+      if ((item.closure ? listed : !listed) || queryClient.isFetching({ queryKey, exact: true }) > 0) {
         void queryClient.invalidateQueries({ queryKey, exact: true });
       }
     },
@@ -390,8 +391,13 @@ export function useRiskRegister(
         .catch(async (failure: unknown) => {
           if (!initial || !(failure instanceof ApiError && failure.status === 409 && failure.code === "revision_changed")) throw failure;
           // The form takes the newer revision and keeps what the person entered (`useNewerRecord`).
-          const latest = await reloadRisk(initial, signal);
-          if (!signal.aborted) setForm(latest);
+          const latest = await reloadRisk(initial, signal).catch((unread: unknown) => {
+            // Unlike the save, this read has not told the session of a refusal yet.
+            if (!isAuthError(unread)) throw unread;
+            records.rejectScope(unread);
+            return undefined;
+          });
+          if (latest && !signal.aborted) setForm(latest);
           return undefined;
         });
       if (signal.aborted || !result) return;

@@ -444,7 +444,12 @@ export function VendorFormDrawer({ access, vendor: current, onClose, onSaved, on
         save: (read) => changeVendor(access, read, "revisions", requestId, {
           ...base, dpaExemptionReason: reason.trim() || null, catalogVendorId: linkable ? pick.chosen?.id ?? null : null,
         }, signal),
-        reload: async () => (await loadVendor(vendor.id, signal)).vendor,
+        reload: async () => {
+          const { vendor: latest } = await loadVendor(vendor.id, signal);
+          // What the form asks for depends on the vendor's status, which can have changed too.
+          setVendor(latest);
+          return latest;
+        },
         changesForm: (latest) => hasSavedChanges(opened, formValues(latest, access), Object.keys(opened) as (keyof FormValues)[]),
       })
       : createVendor(access, requestId, { ...base, catalogVendorId: pick.chosen?.id ?? null }, signal).then((result) => { createdId.current = result.vendor.id; }),

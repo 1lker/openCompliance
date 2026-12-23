@@ -20,7 +20,7 @@ import { DateText } from "../ui/DateText";
 import { Facts } from "../ui/layout";
 import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { SavedChangesNotice } from "../ui/forms/SavedChangesNotice";
-import { useNewerRecord } from "../ui/forms/useNewerRecord";
+import { rereadFailure, useNewerRecord } from "../ui/forms/useNewerRecord";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { Person, type PersonRecord } from "../ui/Person";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
@@ -304,8 +304,8 @@ export function NonconformityFormDrawer({
           return;
         }
         if (failure.code === "stale_revision" && nc) {
-          const latest = await readNonconformity(access, nc.id, signal).catch(() => undefined);
-          if (controller.signal.aborted) return;
+          const latest = await readNonconformity(access, nc.id, signal).catch(rereadFailure(onAccessChange));
+          if (controller.signal.aborted || latest === null) return;
           if (latest && latest.nonconformity.revision > nc.revision) setExisting(latest);
           else setError(t("couldNotSaveTheCorrectiveActionTry"));
           return;

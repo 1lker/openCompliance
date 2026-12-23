@@ -21,7 +21,7 @@ import { ContentStack } from "../ui/layout";
 import { formatMultiFilterValue } from "../ui/layout/FilterBar";
 import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { SavedChangesNotice } from "../ui/forms/SavedChangesNotice";
-import { useNewerRecord } from "../ui/forms/useNewerRecord";
+import { rereadFailure, useNewerRecord } from "../ui/forms/useNewerRecord";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { Person, type PersonRecord } from "../ui/Person";
@@ -341,8 +341,8 @@ export function InternalAuditFormDrawer({
           return;
         }
         if (failure.code === "stale_revision" && existing) {
-          const latest = await readInternalAudit(access, existing.audit.id, withRequestTimeout(controller.signal)).catch(() => undefined);
-          if (controller.signal.aborted) return;
+          const latest = await readInternalAudit(access, existing.audit.id, withRequestTimeout(controller.signal)).catch(rereadFailure(onAccessChange));
+          if (controller.signal.aborted || latest === null) return;
           if (latest && latest.audit.revision > existing.audit.revision) setExisting(latest);
           else setError(t("couldNotSaveTheInternalAuditTryAgain"));
           return;

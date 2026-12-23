@@ -1,5 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { isAuthError, type ApiError } from "../../shared/apiError";
 import { mergeSavedChanges, type SavedChange, type SavedField } from "../../shared/savedChanges";
+
+/**
+ * For the `catch` of the read that follows a save refused for a newer revision. A 401 or 403 goes to the session through
+ * `onRefused` and answers `null`, for the form to stop there; any other failure answers `undefined`, for the form to say
+ * that nothing was saved.
+ */
+export function rereadFailure(onRefused: (failure: ApiError) => void) {
+  return (failure: unknown): null | undefined => {
+    if (!isAuthError(failure)) return undefined;
+    onRefused(failure);
+    return null;
+  };
+}
 
 /**
  * Keeps what the person typed when the record behind an open form is replaced by a newer revision: the parent hands

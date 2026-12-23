@@ -7,7 +7,7 @@ import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
 import { i18n } from "../i18n";
@@ -27,7 +27,7 @@ import {
 } from "../ui/layout";
 import { FormSection } from "../ui/forms/FormSection";
 import { SavedChangesNotice } from "../ui/forms/SavedChangesNotice";
-import { useNewerRecord } from "../ui/forms/useNewerRecord";
+import { rereadFailure, useNewerRecord } from "../ui/forms/useNewerRecord";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
@@ -38,7 +38,7 @@ import {
   implementationStatusLabel,
   sameIdSet,
 } from "./labels";
-import { workspaceControlsCatalogQuery } from "./queries";
+import { iso27001IsmsKeys, workspaceControlsCatalogQuery } from "./queries";
 import {
   readIso27001SoaVersion,
   updateIso27001SoaDraft,
@@ -228,6 +228,7 @@ function DraftEntryFormDrawer({
     setPendingFocus(null);
   }, [pendingFocus]);
 
+  const queryClient = useQueryClient();
   const controlsQuery = useQuery(workspaceControlsCatalogQuery(access, true));
 
   const controlOptions = useMemo(() => {
@@ -336,8 +337,9 @@ function DraftEntryFormDrawer({
       const code = apiErrorCode(failure);
       if (code === "revision_changed") {
         // The whole draft has one revision, so a colleague's change to another control also ends up here.
-        const latest = await readIso27001SoaVersion(access, openedVersion.id, withRequestTimeout(controller.signal)).catch(() => undefined);
-        if (controller.signal.aborted) return;
+        const latest = await readIso27001SoaVersion(access, openedVersion.id, withRequestTimeout(controller.signal)).catch(rereadFailure(onAccessChange));
+        if (controller.signal.aborted || latest === null) return;
+        if (latest) queryClient.setQueryData(iso27001IsmsKeys.soaDetail(access, latest.version.id), latest);
         const latestEntry = latest?.entries.find((candidate) => candidate.annexACode === openedEntry.annexACode);
         if (latest && latest.version.status !== "draft") setError(t("thisStatementOfApplicabilityVersionHasAlready"));
         else if (latest && latestEntry && latest.version.revision > openedVersion.revision) setOpened({ version: latest.version, entry: latestEntry });

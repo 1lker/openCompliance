@@ -42,7 +42,7 @@ import { PersonCell } from "../ui/layout/RowFacts";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { SavedChangesNotice } from "../ui/forms/SavedChangesNotice";
-import { useNewerRecord } from "../ui/forms/useNewerRecord";
+import { rereadFailure, useNewerRecord } from "../ui/forms/useNewerRecord";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
@@ -452,8 +452,8 @@ export default function TreatmentItemsSection({
       const code = apiErrorCode(failure);
       if (editing && code === "revision_changed") {
         const latest = await findInPages((before) => read(before, withRequestTimeout(controller.signal)), (item) => item.id === editing.id)
-          .catch(() => undefined);
-        if (controller.signal.aborted) return;
+          .catch(rereadFailure(onAccessError));
+        if (controller.signal.aborted || latest === null) return;
         void queryClient.invalidateQueries({ queryKey, exact: true });
         if (latest?.cancelledAt) setFormError(t("risks.alreadyCancelled"));
         else if (latest && latest.revision > editing.revision) setDrawerState({ open: true, editing: latest });

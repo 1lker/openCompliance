@@ -12,7 +12,7 @@ import type { SavedField } from "../shared/savedChanges";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast, useServerError } from "../ui/feedback";
 import { SavedChangesNotice } from "../ui/forms/SavedChangesNotice";
-import { useNewerRecord } from "../ui/forms/useNewerRecord";
+import { rereadFailure, useNewerRecord } from "../ui/forms/useNewerRecord";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { createAnswer, listAnswers, reviseAnswer, type QuestionnaireAnswer } from "./transport";
 import { stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
@@ -105,8 +105,8 @@ export default function LibraryAnswerDrawer({
           onClose();
         } else if (code === "stale_revision" && entry) {
           const latest = await findInPages((before) => listAnswers(access, "", before, withRequestTimeout(controller.signal)),
-            (candidate) => candidate.id === entry.id).catch(() => undefined);
-          if (controller.signal.aborted) return;
+            (candidate) => candidate.id === entry.id).catch(rereadFailure(onAuthFailure));
+          if (controller.signal.aborted || latest === null) return;
           if (latest && latest.revision > entry.revision) setEntry(latest);
           else setError("questionnaires.answerChanged");
         } else if (failure instanceof ApiError && failure.status === 404) {

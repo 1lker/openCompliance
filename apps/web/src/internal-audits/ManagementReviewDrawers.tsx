@@ -23,7 +23,7 @@ import { Actions, ContentStack, FormRow, TightStack } from "../ui/layout";
 import { formatMultiFilterValue } from "../ui/layout/FilterBar";
 import { FormSection } from "../ui/forms/FormSection";
 import { SavedChangesNotice } from "../ui/forms/SavedChangesNotice";
-import { useNewerRecord } from "../ui/forms/useNewerRecord";
+import { rereadFailure, useNewerRecord } from "../ui/forms/useNewerRecord";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import {
@@ -353,8 +353,8 @@ export function ManagementReviewFormDrawer({
       if (failure instanceof GovernanceApiError) {
         if (failure.code === "stale_revision" && existing) {
           onRefresh?.();
-          const latest = await readManagementReview(access, existing.review.id, withRequestTimeout(controller.signal)).catch(() => undefined);
-          if (controller.signal.aborted) return;
+          const latest = await readManagementReview(access, existing.review.id, withRequestTimeout(controller.signal)).catch(rereadFailure(onAccessChange));
+          if (controller.signal.aborted || latest === null) return;
           if (latest && latest.review.revision > existing.review.revision) setExisting(latest);
           else setError(t("couldNotSaveTheManagementReviewTryAgain"));
           return;
@@ -378,7 +378,7 @@ export function ManagementReviewFormDrawer({
     { key: "title", label: t("reviewTitle"), show: (shown) => shown.title },
     { key: "reviewDate", label: t("meetingDateUTC"), show: (shown) => (shown.reviewDate ? <DateText value={shown.reviewDate} /> : t("notSet")) },
     { key: "summary", label: t("meetingSummary"), show: (shown) => shown.summary || t("notSet") },
-    { key: "attendees", label: t("attendees"), show: (shown) => list(shown.attendees.map((attendee) => attendee.name).filter(Boolean)) },
+    { key: "attendees", label: t("attendees"), show: (shown) => list(shown.attendees.map(({ name, roleTitle }) => [name, roleTitle].filter(Boolean).join(" · ")).filter(Boolean)) },
     ...MANAGEMENT_REVIEW_INPUTS.map(({ key, topic }): SavedField<ReviewFields> => ({
       key, label: topic,
       show: ({ [key]: item }) => [
@@ -386,7 +386,7 @@ export function ManagementReviewFormDrawer({
         item.status === "addressed" ? item.summary : item.status === "not_applicable" ? item.notApplicableReason : "",
       ].filter(Boolean).join(" · "),
     })),
-    { key: "decisions", label: t("decisions"), show: (shown) => list(shown.decisions.map((decision) => decision.summary)) },
+    { key: "decisions", label: t("decisions"), show: (shown) => list(shown.decisions.map(({ category, summary }) => `${DECISION_CATEGORY_LABELS[category]} · ${summary}`)) },
     { key: "internalAuditIds", label: t("internalAuditsReviewed"), show: (shown) => names(shown.internalAuditIds, auditOptions) },
     { key: "nonconformityIds", label: t("correctiveActionsReviewed"), show: (shown) => names(shown.nonconformityIds, nonconformityOptions) },
   ];

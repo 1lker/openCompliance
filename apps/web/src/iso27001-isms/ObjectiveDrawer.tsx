@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { isControlDate } from "../controls/transport";
@@ -20,13 +20,13 @@ import { DateField, toDateValue } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { SavedChangesNotice } from "../ui/forms/SavedChangesNotice";
-import { useNewerRecord } from "../ui/forms/useNewerRecord";
+import { rereadFailure, useNewerRecord } from "../ui/forms/useNewerRecord";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { Person } from "../ui/Person";
 import { ControlPicker, type NamedControl } from "../ui/pickers/ControlPicker";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { OBJECTIVE_STATUS_LABELS, sameIdSet } from "./labels";
-import { workspaceControlsCatalogQuery } from "./queries";
+import { iso27001IsmsKeys, workspaceControlsCatalogQuery } from "./queries";
 import {
   createIsmsObjective,
   listIsmsObjectives,
@@ -97,7 +97,8 @@ export default function ObjectiveDrawer({
     };
   }, [scopeKey]);
 
-  const controlsQuery = useQuery(workspaceControlsCatalogQuery(access, initial.linkedControlIds.length > 0));
+  const queryClient = useQueryClient();
+  const controlsQuery = useQuery(workspaceControlsCatalogQuery(access, existing !== null));
 
   useEffect(() => {
     if (!controlsQuery.data || controlsQuery.data.length === 0) return;
@@ -247,8 +248,9 @@ export default function ObjectiveDrawer({
         const latest = await findInPages(async (before) => {
           const page = await listIsmsObjectives(access, before, withRequestTimeout(controller.signal));
           return { items: page.objectives, nextBefore: page.nextBefore };
-        }, (objective) => objective.id === existing.id).catch(() => undefined);
-        if (controller.signal.aborted) return;
+        }, (objective) => objective.id === existing.id).catch(rereadFailure(onAccessChange));
+        if (controller.signal.aborted || latest === null) return;
+        void queryClient.invalidateQueries({ queryKey: iso27001IsmsKeys.objectives(access) });
         if (latest && latest.revision > existing.revision) setExisting(latest);
         else setError(t("couldNotSaveTheISMSObjectiveTry"));
         return;

@@ -99,7 +99,7 @@ test("creates a definition with an active operator owner and retries the exact r
   expect(submitted[1]).toEqual(submitted[0]);
 });
 
-test("reloads an outdated definition explicitly, retries a revision and browses immutable history", async ({ page }) => {
+test("keeps what was typed over an outdated definition, retries a revision and browses immutable history", async ({ page }) => {
   await mockSession(page, () => operator);
   const original: Control = { ...first, ownerMemberId: operator.memberId, ownerActive: true };
   const latest: Control = {

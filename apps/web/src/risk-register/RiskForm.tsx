@@ -169,7 +169,10 @@ export default function RiskForm({
   const changedFields: SavedField<RiskValues>[] = [
     { key: "title", label: t("risks.title"), show: (shown) => shown.title },
     { key: "riskStatement", label: t("risks.statement"), show: (shown) => shown.riskStatement },
-    { key: "scenarios", label: t("riskHistory.scenarios"), show: (shown) => list(shown.scenarios.map(({ threat }) => threat)) },
+    {
+      key: "scenarios", label: t("translation:riskHistory.scenarios"),
+      show: (shown) => list(shown.scenarios.map(({ asset, threat, vulnerability }) => [asset, threat, vulnerability].filter(Boolean).join(" · "))),
+    },
     {
       key: "ownerMemberId", label: t("risks.riskOwner"),
       show: (shown) => (initial?.owner?.id === shown.ownerMemberId ? <Person person={initial.owner} inline /> : null),
@@ -204,7 +207,7 @@ export default function RiskForm({
       setResidualImpact(merged.residualImpact);
       setAnnexACodes(merged.annexACodes);
       setStrategy(merged.strategy);
-      setRationale(merged.strategy === null ? "" : merged.rationale);
+      setRationale(merged.rationale);
       setNextReviewOn(merged.nextReviewOn);
     },
     isBusy: busy,
