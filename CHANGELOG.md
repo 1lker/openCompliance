@@ -463,6 +463,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Closing the panel of a new GitHub App, or leaving it with **Install the App**, asks first until its
   private key is saved to the connection or the person says they stored it. A click on **Download key** or **Copy key**
   no longer counts as stored.
+- A cloud install's update removes the Open Compliance images that earlier updates replaced, except the last
+  one. A server that follows `main` with automatic updates kept all of them until its disk was full and the app
+  stopped.
 
 ## 0.2.0 (2026-12-23)
 
