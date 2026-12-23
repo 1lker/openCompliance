@@ -1,4 +1,4 @@
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { translate } from "../i18n/controlsFrameworks";
 import { i18n } from "../i18n";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -10,6 +10,8 @@ import { MachineText, TightStack } from "../ui/layout";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { CoverageText, type Coverage } from "../ui/status/CoverageText";
 import { ActionLink } from "../ui/layout/ActionLink";
+import { DateText } from "../ui/DateText";
+import { Person } from "../ui/Person";
 
 const coverage: Record<CheckSource["coverage"], Coverage> = {
   complete: "covered",
@@ -160,6 +162,11 @@ export function sourceNoun(source: CheckSource | null | undefined): SourceNoun {
   return source ? sourceNouns[source.provider] : repositoryNoun;
 }
 
+/** Says that a check's result no longer counts, and since when its repository is out of scope. */
+export function OutOfScopeResult({ since }: { since: string }) {
+  return <Trans ns="controls-frameworks" i18nKey="outOfScopeResult" components={{ date: <DateText value={since} /> }} />;
+}
+
 /**
  * A single-source check: the source by its own noun, the connector's health and
  * the coverage of that one source, without a count.
@@ -201,7 +208,15 @@ export function CheckSourceFacts({
       {noun.identifier ? <MachineText>{check.repository}</MachineText> : <Text>{source?.targetName ?? check.repository}</Text>}
     </MetadataListItem>
   );
-  if (!source) return location;
+  const scopeDecision = check.outOfScope && (
+    <>
+      <MetadataListItem label={t("outOfScope")}>
+        <Text><Trans ns="controls-frameworks" i18nKey="outOfScopeSince" components={{ date: <DateText value={check.outOfScope.since} /> }} /></Text>
+      </MetadataListItem>
+      <MetadataListItem label={t("outOfScopeBy")}><Person person={check.outOfScope.decidedBy ?? null} inline /></MetadataListItem>
+    </>
+  );
+  if (!source) return <>{location}{scopeDecision}</>;
   const gaps = omitGaps ? "" : source.coverageReasons
     .map((reason) => formatReason(reason, source.unsetSettings, source.overlappingSettings))
     .join(", ");
@@ -216,6 +231,7 @@ export function CheckSourceFacts({
   return (
     <>
       {location}
+      {scopeDecision}
       {source.health && !omitHealth && (
         <MetadataListItem label={t("connection")}>
           <ConnectorHealthText state={source.health} />

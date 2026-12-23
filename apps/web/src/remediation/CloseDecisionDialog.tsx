@@ -79,10 +79,11 @@ export function CloseDecisionDialog({
         label={t("remediation.closureNote")}
         value={note}
         onChange={setNote}
-        onBlur={() => setTouched(true)}
+        hasAutoFocus
+        // Focus can leave while the dialog opens; an empty field is only wrong once something was typed or sent.
+        onBlur={() => setTouched((before) => before || note !== "")}
         maxLength={TEXT_MAX}
         rows={4}
-        hasAutoFocus
         isDisabled={busy}
         status={touched && noteError ? { type: "error", message: noteError } : undefined}
       />
