@@ -20,7 +20,7 @@ use crate::{
     zendesk,
 };
 use crate::{
-    auth0, azure, azure_devops, bamboohr, bitbucket, cloudflare,
+    auth0, aws_connector, azure, azure_devops, bamboohr, bitbucket, cloudflare,
     connector_contract::{CoverageReason, Provider},
     connector_inventory::{self, CollectionState},
     crowdstrike_falcon, datadog, deel, digitalocean_connector, fleet,
@@ -309,9 +309,25 @@ impl Configured {
         if let Some(Extension(config)) = aws
             && config.workspace() == workspace
         {
+            let accounts = aws_connector::accounts::connected(connection, config).await?;
+            for account in &accounts {
+                names.insert(
+                    (
+                        Provider::Aws.as_str(),
+                        ScopeKind::Account,
+                        account.account_id.clone(),
+                    ),
+                    account.target_name.clone(),
+                );
+            }
             listed.push((
                 Provider::Aws,
-                Listed::Only(BTreeSet::from([config.account_id().to_owned()])),
+                Listed::Only(
+                    accounts
+                        .into_iter()
+                        .map(|account| account.account_id)
+                        .collect(),
+                ),
             ));
         }
         // Microsoft Entra ID reads the deployment's tenant; with no tenant set for this

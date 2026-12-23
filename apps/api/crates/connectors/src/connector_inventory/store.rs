@@ -386,10 +386,11 @@ pub(crate) async fn run_times(
         Provider::Aws => {
             "SELECT
                 (SELECT max(finished_at) FROM aws_runs WHERE workspace_id = $1) AS last_attempt_at,
-                (SELECT max(finished_at) FROM aws_runs WHERE workspace_id = $1 AND complete)
+                (SELECT max(finished_at) FROM aws_runs
+                 WHERE workspace_id = $1 AND COALESCE(collection_complete, complete))
                     AS last_complete_run_at,
-                (SELECT complete FROM aws_runs WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1)
-                    AS last_run_complete,
+                (SELECT COALESCE(collection_complete, complete) FROM aws_runs
+                 WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1) AS last_run_complete,
                 (SELECT next_due_at FROM aws_check_schedules WHERE workspace_id = $1 AND enabled)
                     AS next_run_at"
         }

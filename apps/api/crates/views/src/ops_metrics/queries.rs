@@ -310,11 +310,12 @@ pub(crate) async fn connector_snapshots(
                    (SELECT min(r.started_at)
                     FROM aws_runs r
                     WHERE r.workspace_id = s.workspace_id
-                      AND NOT r.complete
+                      AND NOT COALESCE(r.collection_complete, r.complete)
                       AND r.id > COALESCE(
                           (SELECT max(done.id)
                            FROM aws_runs done
-                           WHERE done.workspace_id = s.workspace_id AND done.complete),
+                           WHERE done.workspace_id = s.workspace_id
+                             AND COALESCE(done.collection_complete, done.complete)),
                           0
                       )) AS failed_since
             FROM aws_check_schedules s
@@ -1739,7 +1740,8 @@ pub(crate) async fn connector_snapshots(
                    FROM aws_sched
                ), 0.0::double precision),
                COALESCE(EXTRACT(EPOCH FROM (
-                   SELECT max(finished_at) FROM aws_runs WHERE workspace_id <> $1 AND complete
+                   SELECT max(finished_at) FROM aws_runs
+                   WHERE workspace_id <> $1 AND COALESCE(collection_complete, complete)
                ))::double precision, 0.0::double precision),
                (SELECT count(*) FROM aws_runs WHERE workspace_id <> $1 AND NOT complete),
                (SELECT count(*)

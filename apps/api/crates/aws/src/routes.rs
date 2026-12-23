@@ -20,6 +20,20 @@ pub fn routes() -> ApiRoutes {
             route_guard::post_collecting(DirectMembers(ADMINISTER), aws_connector::routes::run_now),
         )
         .route(
+            "/connectors/aws/accounts",
+            route_guard::post_collecting(
+                DirectMembers(ADMINISTER),
+                aws_connector::routes::add_account,
+            ),
+        )
+        .route(
+            "/connectors/aws/accounts/{accountId}/remove",
+            route_guard::post(
+                DirectMembers(ADMINISTER),
+                aws_connector::routes::remove_account,
+            ),
+        )
+        .route(
             "/connectors/aws/schedule",
             route_guard::post(
                 DirectMembers(ADMINISTER),

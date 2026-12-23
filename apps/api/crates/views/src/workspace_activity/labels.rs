@@ -644,6 +644,8 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "email_domain_schedule_changed",
         "Email domain schedule updated",
     ),
+    ("aws_account_added", "AWS account connected"),
+    ("aws_account_removed", "AWS account removed"),
     ("aws_schedule_configured", "AWS schedule updated"),
     ("azure_schedule_configured", "Azure schedule updated"),
     (
