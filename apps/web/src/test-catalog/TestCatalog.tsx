@@ -161,12 +161,12 @@ const SECTIONS: readonly CatalogSection[] = [
   ...TEST_STATUS_VALUES.filter((status) => status !== "disabled"), LAPSED, "disabled", NOT_NEEDED,
 ];
 
-/** The rows a group lists: a result group its first page (its own filter shows the rest), a group no filter names every row. */
 /** Whether the row fills the reason column. An exception that covers a failure stands under the title instead: few rows have one. */
 function hasReasonColumn(entry: TestCatalogEntry) {
   return testEntryResult(entry) !== "failed" && resultReason(entry) !== undefined;
 }
 
+/** The rows a group lists: a result group its first page (its own filter shows the rest), a group no filter names every row. */
 function sectionRows({ section, rows }: { section: CatalogSection; rows: TestCatalogEntry[] }): TestCatalogEntry[] {
   return section === NOT_NEEDED || section === LAPSED ? rows : rows.slice(0, CATALOG_PAGE_SIZE);
 }
