@@ -153,7 +153,7 @@ async fn progress(
             let scopes: Vec<&ScopeState> = entry
                 .scopes
                 .iter()
-                .filter(|scope| wanted.holds(&scope.target_id))
+                .filter(|scope| wanted.holds(&scope.target_id) && !scope.never_read())
                 .collect();
             let partial: Vec<&ScopeState> = scopes
                 .iter()

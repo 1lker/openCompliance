@@ -16635,6 +16635,199 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
+    "/api/connectors/aws/accounts": {
+      "post": {
+        "tags": [
+          "aws_connector::routes"
+        ],
+        "operationId": "addAwsAccount",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AwsAccountRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The account is connected; the next run, due now, reads it with the others",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AwsConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope, role, or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No AWS account is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The account is already connected (aws_account_already_connected), another account has the name (aws_account_name_taken), the workspace has as many accounts as it may add (aws_account_limit_reached), the role belongs to another account (aws_account_mismatch), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The account could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The role could not be assumed, or no Region is set to sign in to",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/aws/accounts/{accountId}/remove": {
+      "post": {
+        "tags": [
+          "aws_connector::routes"
+        ],
+        "operationId": "removeAwsAccount",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "description": "The 12-digit ID of an account added beside the connection's own",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AwsOperatorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The account is no longer read; its recorded evidence stays and its last results stop counting",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AwsConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope, role, or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such account was added to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The account could not be removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
     "/api/connectors/aws/runs": {
       "post": {
         "tags": [
@@ -16817,7 +17010,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/AwsOperatorRequest"
+                "$ref": "#/components/schemas/AwsVerifyRequest"
               }
             }
           },
@@ -16865,7 +17058,7 @@
             }
           },
           "404": {
-            "description": "No AWS account is connected to this workspace",
+            "description": "No such AWS account is connected to this workspace",
             "content": {
               "application/json": {
                 "schema": {
@@ -16875,7 +17068,7 @@
             }
           },
           "409": {
-            "description": "The role belongs to another AWS account than the configured one; or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "description": "The role belongs to another AWS account than the connected one; or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -110828,6 +111021,123 @@
           }
         }
       },
+      "AwsAccount": {
+        "type": "object",
+        "description": "One AWS account the workspace reads and its latest run.",
+        "required": [
+          "accountId",
+          "name",
+          "roleName",
+          "regions",
+          "addedAt",
+          "latestRun"
+        ],
+        "properties": {
+          "accountId": {
+            "type": "string"
+          },
+          "addedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Null for the connection's own account, which only the AWS settings change."
+          },
+          "latestRun": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AwsRun",
+                "description": "Null until a run has read the account."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name an administrator gave the account; null for the connection's own account, which\nthe AWS settings name."
+          },
+          "regions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The selected Regions; empty means every Region enabled for the account."
+          },
+          "roleName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "AwsAccountCheck": {
+        "type": "object",
+        "description": "The check one test's latest run recorded for one account.",
+        "required": [
+          "accountId",
+          "check"
+        ],
+        "properties": {
+          "accountId": {
+            "type": "string"
+          },
+          "check": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AwsRunCheck",
+                "description": "Null until a run has read the account with this test."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "AwsAccountRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "name",
+          "roleArn",
+          "externalId"
+        ],
+        "properties": {
+          "externalId": {
+            "type": "string",
+            "description": "The external ID the role's trust policy requires. It is stored and never returned."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "What evidence calls the account, at most 80 characters and unique in the workspace."
+          },
+          "regions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The Regions to read; left out or empty reads every Region enabled for the account."
+          },
+          "roleArn": {
+            "type": "string",
+            "description": "The read-only role in the account to read; the account ID is the one it names."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        }
+      },
       "AwsConnection": {
         "type": "object",
         "required": [
@@ -110841,6 +111151,7 @@
           "schedule",
           "running",
           "latestRun",
+          "accounts",
           "tests"
         ],
         "properties": {
@@ -110852,6 +111163,13 @@
               "string",
               "null"
             ]
+          },
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AwsAccount"
+            },
+            "description": "Every account the workspace reads, the connection's own first."
           },
           "configured": {
             "type": "boolean",
@@ -110867,7 +111185,8 @@
           "latestRun": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/AwsRun"
+                "$ref": "#/components/schemas/AwsRun",
+                "description": "The latest run of the connection's own account."
               },
               {
                 "type": "null"
@@ -111117,19 +111436,35 @@
           "ruleId",
           "title",
           "statement",
-          "latest"
+          "latest",
+          "result",
+          "accounts"
         ],
         "properties": {
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AwsAccountCheck"
+            },
+            "description": "One entry for each account in `accounts`, in the same order."
+          },
           "latest": {
             "oneOf": [
               {
                 "$ref": "#/components/schemas/AwsRunCheck",
-                "description": "Null before the first run."
+                "description": "The check of the connection's own account; null before the first run."
               },
               {
                 "type": "null"
               }
             ]
+          },
+          "result": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The result over every connected account: passed only when each account was read and passed,\nand insufficient_evidence while one has no result. Null before the first run."
           },
           "ruleId": {
             "type": "string"
@@ -111190,6 +111525,28 @@
               "type": "string"
             },
             "description": "The Regions a run reads."
+          }
+        }
+      },
+      "AwsVerifyRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "accountId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The connected account to verify; the connection's own account when left out."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
           }
         }
       },
@@ -127106,6 +127463,13 @@
           "undecided": {
             "type": "integer",
             "minimum": 0
+          },
+          "unreadAccounts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The AWS accounts that collection did not read whole; empty for another source."
           }
         }
       },
@@ -127216,6 +127580,13 @@
           "conditions"
         ],
         "properties": {
+          "account": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The AWS account that holds it; none for a resource of another source."
+          },
           "assetId": {
             "type": "string",
             "description": "The resource's record in the asset inventory."
@@ -137589,7 +137960,10 @@
           "audit_selection_limit",
           "automated_rule_unknown",
           "aware_at_required",
+          "aws_account_already_connected",
+          "aws_account_limit_reached",
           "aws_account_mismatch",
+          "aws_account_name_taken",
           "aws_assume_role_failed",
           "aws_region_missing",
           "aws_regions_unreadable",

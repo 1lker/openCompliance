@@ -556,6 +556,7 @@
     "codeScanningOff": "コードスキャンが無効です",
     "secretScanningOff": "シークレットスキャンが無効です",
     "incompleteCoverage": "網羅範囲が不完全",
+    "unsharedAwsAccounts": "共有されていない AWS アカウント",
     "disconnected": "{{provider}}は未接続です",
     "disconnectedSince": "<date/>以降",
     "sharedEvidence": "共有証拠",

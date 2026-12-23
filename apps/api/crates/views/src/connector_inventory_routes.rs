@@ -260,7 +260,12 @@ async fn bootstraps(
     if let Some(Extension(config)) = aws.as_ref()
         && config.workspace() == workspace
     {
-        let mut resources = vec![config.account_id().to_owned()];
+        let mut resources: Vec<String> = aws_connector::accounts::connected(database, config)
+            .await
+            .map_err(errors::database_unavailable)?
+            .into_iter()
+            .map(|account| account.account_id)
+            .collect();
         resources.extend(config.regions().unwrap_or_default().iter().cloned());
         items.push(Bootstrap {
             provider: Provider::Aws,
