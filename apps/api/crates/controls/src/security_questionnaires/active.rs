@@ -49,13 +49,13 @@ const PARTS: &[&str] = &[
     "customxmlprops", "classificationlabels", "workbookmetadata",
 ];
 
-/// Those only a Word document has. Its template, the source of a mail merge and text taken from
-/// another file are not among them.
+/// Those only a Word document has. The source of a mail merge and text taken from another file are
+/// not among them. Its template is, as `content_matches` takes one only on the author's own drive.
 #[rustfmt::skip]
 const DOCUMENT_PARTS: &[&str] = &[
     "settings", "websettings", "fonttable", "font", "numbering", "styleswitheffects", "header",
     "footer", "footnotes", "endnotes", "commentsextended", "commentsids", "commentsextensible",
-    "people", "glossarydocument", "documenttasks", "intelligence",
+    "people", "attachedtemplate", "glossarydocument", "documenttasks", "intelligence",
 ];
 
 /// The fields of a Word document that work with the document itself, the person or the clock, and
@@ -63,13 +63,13 @@ const DOCUMENT_PARTS: &[&str] = &[
 #[rustfmt::skip]
 const FIELDS: &[&str] = &[
     "ADDIN", "ADDRESSBLOCK", "ADVANCE", "ASK", "AUTHOR", "AUTONUM", "AUTONUMLGL",
-    "AUTONUMOUT", "BIBLIOGRAPHY", "CITATION", "COMMENTS", "COMPARE", "CREATEDATE", "DATE",
+    "AUTONUMOUT", "AUTOTEXT", "AUTOTEXTLIST", "BIBLIOGRAPHY", "CITATION", "COMMENTS", "COMPARE", "CREATEDATE", "DATE",
     "DISPLAYBARCODE", "DOCPROPERTY", "DOCVARIABLE", "EDITTIME", "EQ", "FILENAME", "FILESIZE",
     "FILLIN", "FORMCHECKBOX", "FORMDROPDOWN", "FORMTEXT", "GOTOBUTTON", "GREETINGLINE",
     "HYPERLINK", "IF", "INDEX", "INFO", "KEYWORDS", "LASTSAVEDBY", "LISTNUM", "MACROBUTTON",
     "MERGEFIELD", "MERGEREC", "MERGESEQ", "NEXT", "NEXTIF", "NOTEREF", "NUMCHARS", "NUMPAGES",
     "NUMWORDS", "PAGE", "PAGEREF", "PRINTDATE", "QUOTE", "REF", "REVNUM", "SAVEDATE", "SECTION",
-    "SECTIONPAGES", "SEQ", "SET", "SKIPIF", "STYLEREF", "SUBJECT", "SYMBOL", "TA", "TC",
+    "SECTIONPAGES", "SEQ", "SET", "SHAPE", "SKIPIF", "STYLEREF", "SUBJECT", "SYMBOL", "TA", "TC",
     "TEMPLATE", "TIME", "TITLE", "TOA", "TOC", "USERADDRESS", "USERINITIALS", "USERNAME", "XE",
 ];
 
@@ -158,9 +158,10 @@ fn read(bytes: &[u8], visitor: bool, kind: Kind) -> Option<()> {
             known_parts(xml, kind)?;
         } else if !lower.ends_with(".vml") || is_well_formed(xml) {
             // The drawings of old comments are often not well formed; Excel reads no such sheet.
-            formulas_stay_inside(&lower, xml)?;
-            if kind == Kind::Document {
-                fields_stay_inside(xml)?;
+            match kind {
+                Kind::Workbook => formulas_stay_inside(&lower, xml)?,
+                // Word runs no formula of a sheet, and an equation has elements of the same names.
+                Kind::Document => fields_stay_inside(xml)?,
             }
         }
     }
@@ -476,6 +477,8 @@ fn fields_stay_inside(xml: &str) -> Option<()> {
                     instruction.say(character.encode_utf8(&mut [0; 4]), is_deleted)?;
                 }
             }
+            // Entities of its own could spell a field in a way that is not read here.
+            Event::DocType(_) => return None,
             // A field that never ends is not one Word would write either.
             Event::Eof => return open.is_empty().then_some(()),
             _ => {}

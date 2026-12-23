@@ -3,7 +3,9 @@
 //!
 //! Each table reads like a sheet, named after the short line above it. Questions written as
 //! paragraphs, each ending in a question mark, read as one more sheet with no name; their answers
-//! go into the empty paragraph below, or into a new one. The document is never rebuilt: only the
+//! go into the empty paragraph below, or into a new one, where nothing but the next question or
+//! heading follows. Below a title such as "For internal use only" nothing is filled up to the next
+//! heading of its level. The document is never rebuilt: only the
 //! answered cells and paragraphs change in its XML, and every other part is copied as it is. A
 //! cell that holds more than text and one content control has no place for an answer. What was
 //! written is read back and compared before the file is handed out.
@@ -16,7 +18,7 @@ use quick_xml::Reader;
 use quick_xml::events::{BytesStart, Event};
 
 use super::active::{Kind, is_inert};
-use super::parse::{ParsedQuestion, Row, Spot};
+use super::parse::{ParsedQuestion, Row, Spot, asks, heads_question, is_closed, names_answer};
 use super::workbook::{
     AnswerPlace, Asked, CHOICES_BYTES_MAX, Filling, repack, shortened, storable, trial, usable,
 };
@@ -25,6 +27,8 @@ use crate::framework_packs::publisher::xlsx::{COLUMNS_MAX, ROWS_MAX};
 use crate::framework_packs::publisher::xml::{attribute, reference};
 
 const MAIN_PART: &str = "word/document.xml";
+const STYLES_PART: &str = "word/styles.xml";
+const SETTINGS_PART: &str = "word/settings.xml";
 /// Most a visitor's document may unpack to.
 const VISITOR_BYTES: u64 = 8 * 1024 * 1024;
 /// Most elements read from one document, and how deep they may stand in each other.
@@ -34,6 +38,10 @@ const DEPTH_MAX: usize = 128;
 const TABLES_MAX: usize = 500;
 /// The longest line above a table that names it.
 const TABLE_NAME_MAX: usize = 100;
+/// The most words a line has that closes what stands below it; a longer one is an instruction.
+const CLOSING_WORDS_MAX: usize = 8;
+/// How many styles one may be based on in turn, as in Word.
+const STYLE_CHAIN_MAX: usize = 11;
 /// How a table with no line above it is named: this and its number, from 1.
 const UNNAMED: char = '#';
 /// The column written questions are in, and the one that stands for their answers.
@@ -66,11 +74,24 @@ const PLAIN: [&str; 12] = [
     "bookmarkStart",
     "bookmarkEnd",
 ];
+/// Where a bookmark, a comment or a permission starts or ends between paragraphs.
+const MARKERS: [&str; 7] = [
+    "bookmarkStart",
+    "bookmarkEnd",
+    "commentRangeStart",
+    "commentRangeEnd",
+    "permStart",
+    "permEnd",
+    "proofErr",
+];
+/// What Google Docs puts before the tag of the controls it keeps its own notes in.
+const GOOGLE_TAG: &str = "goog_rdk_";
 /// Tracked changes to the end of a paragraph, which a run does not have.
 const CHANGES: [&str; 5] = ["ins", "del", "moveFrom", "moveTo", "rPrChange"];
 /// What a content control may say about itself and still take an answer. One that shows a value
-/// kept elsewhere, a locked one, a date or a checkbox does not.
-const CONTROL_PROPERTIES: [&str; 14] = [
+/// kept elsewhere, a date or a checkbox does not; a locked one is told by `lock_of`.
+const CONTROL_PROPERTIES: [&str; 15] = [
+    "lock",
     "rPr",
     "alias",
     "tag",
@@ -249,11 +270,34 @@ impl Node {
         })
     }
 
-    /// Whether an element with `name` stands anywhere in it.
-    fn has(&self, xml: &str, name: &str) -> bool {
-        self.children
-            .iter()
-            .any(|child| child.name(xml) == name || child.has(xml, name))
+    /// Whether a paragraph has a field in it. The controls of Google Docs' own notes are none.
+    fn has_field(&self, xml: &str) -> bool {
+        self.children.iter().any(|child| {
+            let is_note = || {
+                child
+                    .child(xml, "sdtPr")
+                    .and_then(|properties| properties.child(xml, "tag")?.attribute(xml, "val"))
+                    .is_some_and(|tag| tag.starts_with(GOOGLE_TAG))
+            };
+            match child.name(xml) {
+                "fldChar" | "fldSimple" => true,
+                "sdt" if !is_note() => true,
+                _ => child.has_field(xml),
+            }
+        })
+    }
+
+    /// Whether a paragraph is an item of a list.
+    fn is_item(&self, xml: &str) -> bool {
+        self.child(xml, "pPr")
+            .is_some_and(|properties| properties.child(xml, "numPr").is_some())
+    }
+
+    /// Whether a cell has a list with text in it.
+    fn has_items(&self, xml: &str) -> bool {
+        self.children.iter().any(|child| {
+            child.name(xml) == "p" && child.is_item(xml) && !child.trimmed(xml).is_empty()
+        })
     }
 
     fn bookmarks(&self, xml: &str, out: &mut String) {
@@ -323,38 +367,96 @@ fn tree(xml: &str) -> Option<Node> {
     open.is_empty().then_some(root)
 }
 
-/// The children with content controls and custom XML around them opened: `(control, child)`.
-fn opened<'n>(xml: &str, node: &'n Node, out: &mut Vec<(Option<&'n Node>, &'n Node)>) {
+/// What the customer lets others change.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+enum Access {
+    #[default]
+    Free,
+    /// Only what stands in a content control.
+    Controls,
+    Nothing,
+}
+
+/// What a content control leaves open of what it holds.
+fn lock_of(xml: &str, control: &Node) -> Access {
+    let Some(properties) = control.child(xml, "sdtPr") else {
+        return Access::Free;
+    };
+    let lock = properties
+        .child(xml, "lock")
+        .and_then(|lock| lock.attribute(xml, "val"));
+    if matches!(lock.as_deref(), Some("contentLocked" | "sdtContentLocked")) {
+        Access::Nothing
+    } else if properties.child(xml, "group").is_some() {
+        Access::Controls
+    } else {
+        Access::Free
+    }
+}
+
+/// A paragraph, a table, a row or a cell.
+#[derive(Clone, Copy)]
+struct Block<'n> {
+    node: &'n Node,
+    /// The content control that stands closest around it.
+    control: Option<&'n Node>,
+    access: Access,
+}
+
+impl<'n> Block<'n> {
+    /// The text, where a prompt of the control around it is none.
+    fn text(&self, xml: &str) -> String {
+        shown(xml, self.node, self.control)
+    }
+
+    fn slot(&self, xml: &str) -> Option<Slot<'n>> {
+        let slot = slot(xml, self.node, self.control)?;
+        let has_control = slot.control.is_some() || slot.around.is_some();
+        match self.access {
+            Access::Free => Some(slot),
+            Access::Controls => has_control.then_some(slot),
+            Access::Nothing => None,
+        }
+    }
+}
+
+/// The children with content controls and custom XML around them opened.
+fn opened<'n>(xml: &str, node: &'n Node, access: Access, out: &mut Vec<Block<'n>>) {
     for child in &node.children {
         match child.name(xml) {
             "sdt" => {
                 if let Some(content) = child.child(xml, "sdtContent") {
                     let from = out.len();
-                    opened(xml, content, out);
-                    for (control, _) in &mut out[from..] {
-                        control.get_or_insert(child);
+                    opened(xml, content, access.max(lock_of(xml, child)), out);
+                    for block in &mut out[from..] {
+                        block.control.get_or_insert(child);
                     }
                 }
             }
-            "customXml" => opened(xml, child, out),
-            _ => out.push((None, child)),
+            "customXml" => opened(xml, child, access, out),
+            _ => out.push(Block {
+                node: child,
+                control: None,
+                access,
+            }),
         }
     }
 }
 
 struct Cell<'n> {
-    node: &'n Node,
-    /// The content control that stands around the whole cell.
-    control: Option<&'n Node>,
+    block: Block<'n>,
     column: u32,
+    /// How many columns it stands over.
+    span: u32,
     /// Joined with a cell beside, above or below it.
     is_merged: bool,
+    /// One of several cells under one header.
+    is_split: bool,
 }
 
 impl Cell<'_> {
-    /// The text, where a prompt of the control around the cell is none.
     fn text(&self, xml: &str) -> String {
-        shown(xml, self.node, self.control)
+        self.block.text(xml)
     }
 }
 
@@ -371,7 +473,7 @@ fn shown(xml: &str, node: &Node, around: Option<&Node>) -> String {
 #[derive(Clone, Copy)]
 enum Below<'n> {
     /// Into the empty paragraph below it.
-    Into(&'n Node),
+    Into(Block<'n>),
     /// Into a new paragraph.
     New,
     /// What follows, such as tick boxes or a line to write on, is where the customer wants it.
@@ -381,37 +483,56 @@ enum Below<'n> {
 struct Table<'n> {
     name: String,
     rows: Vec<Vec<Cell<'n>>>,
+    /// The number of the first row, from 1, below a title that closes the rest to us.
+    closed_from: Option<u32>,
+    /// A card: "Question" and its text, "Answer" below. Its questions are read as written ones.
+    is_card: bool,
 }
 
 struct Document<'n> {
     tables: Vec<Table<'n>>,
-    /// The paragraphs outside tables that are questions, and the questions in table rows of one
-    /// joined cell.
-    questions: Vec<(&'n Node, Below<'n>)>,
+    /// The paragraphs outside tables that are questions, and the questions in cards and in table
+    /// rows of one joined cell.
+    questions: Vec<(Block<'n>, Below<'n>)>,
 }
 
 impl<'n> Document<'n> {
-    fn read(xml: &str, root: &'n Node) -> Option<Self> {
+    fn read(source: &Source, root: &'n Node) -> Option<Self> {
+        let xml = source.main.as_str();
         let body = root.child(xml, "document")?.child(xml, "body")?;
         let mut blocks = Vec::new();
-        opened(xml, body, &mut blocks);
+        opened(xml, body, source.access, &mut blocks);
+        blocks.retain(|block| !MARKERS.contains(&block.node.name(xml)));
         let mut document = Self {
             tables: Vec::new(),
             questions: Vec::new(),
         };
         let mut names = HashSet::new();
         let mut line = String::new();
-        for (index, (_, block)) in blocks.iter().enumerate() {
-            match block.name(xml) {
+        // The level of the title that closes what stands below it.
+        let mut closed: Option<u32> = None;
+        for (index, block) in blocks.iter().enumerate() {
+            match block.node.name(xml) {
                 "p" => {
-                    let text = block.trimmed(xml);
-                    if text.ends_with(['?', '？']) {
-                        let next = blocks.get(index + 1);
-                        document.questions.push((block, below(xml, next.copied())));
+                    let text = block.text(xml);
+                    if text.is_empty() {
+                        continue;
                     }
-                    if !text.is_empty() {
-                        line = text;
+                    let level = source.heading(block.node);
+                    if level.is_some_and(|level| closed.is_some_and(|closed| level <= closed)) {
+                        closed = None;
                     }
+                    if asks(&text) {
+                        let below = if closed.is_some() {
+                            Below::Unclear
+                        } else {
+                            below(source, *block, &blocks[index + 1..])
+                        };
+                        document.questions.push((*block, below));
+                    } else if closed.is_none() && closes(&text) {
+                        closed = Some(level.unwrap_or(u32::MAX));
+                    }
+                    line = text;
                 }
                 "tbl" => {
                     if document.tables.len() == TABLES_MAX {
@@ -430,17 +551,27 @@ impl<'n> Document<'n> {
                     } else {
                         format!("{UNNAMED}{}", document.tables.len() + 1)
                     };
-                    let rows = rows(xml, block);
-                    if rows.iter().any(|cells| cells.len() > 1) {
-                        for cells in &rows {
-                            if let [cell] = cells.as_slice()
-                                && cell.text(xml).ends_with(['?', '？'])
+                    let table = Table::read(xml, name, block, closed.is_some());
+                    if table.is_card {
+                        for cells in &table.rows {
+                            if let [name, question] = cells.as_slice()
+                                && heads_question(&name.text(xml))
+                                && !question.text(xml).is_empty()
                             {
-                                document.questions.push((cell.node, Below::Unclear));
+                                document.questions.push((question.block, Below::Unclear));
                             }
                         }
                     }
-                    document.tables.push(Table { name, rows });
+                    if table.rows.iter().any(|cells| cells.len() > 1) {
+                        for cells in &table.rows {
+                            if let [cell] = cells.as_slice()
+                                && asks(&cell.text(xml))
+                            {
+                                document.questions.push((cell.block, Below::Unclear));
+                            }
+                        }
+                    }
+                    document.tables.push(table);
                 }
                 _ => {}
             }
@@ -453,72 +584,217 @@ impl<'n> Document<'n> {
     }
 }
 
-/// What the block after a written question makes of the place for its answer.
-fn below<'n>(xml: &str, next: Option<(Option<&'n Node>, &'n Node)>) -> Below<'n> {
-    let Some((control, next)) = next else {
-        return Below::New;
-    };
-    match next.name(xml) {
-        "sectPr" => Below::New,
-        "p" if control.is_none() => {
-            let text = next.trimmed(xml);
-            if text.is_empty() {
-                return match slot(xml, next, None) {
-                    Some(_) => Below::Into(next),
-                    None if next.first(xml, "br").is_some() => Below::New,
-                    None => Below::Unclear,
-                };
+impl<'n> Table<'n> {
+    fn cell(&self, row: u32, column: u32) -> Option<&Cell<'n>> {
+        let cells = self.rows.get(usize::try_from(row).ok()?.checked_sub(1)?)?;
+        cells.iter().find(|cell| cell.column == column)
+    }
+
+    fn read(xml: &str, name: String, block: &Block<'n>, is_closed: bool) -> Self {
+        let mut rows = rows(xml, block);
+        let is_wide = rows.iter().any(|cells| cells.len() > 1);
+        let mut closed_from = is_closed.then_some(1);
+        // How many columns the text that starts in each one stands over.
+        let mut spans: HashMap<u32, u32> = HashMap::new();
+        for (number, cells) in (1..).zip(&mut rows) {
+            if let [cell] = cells.as_slice() {
+                if is_wide && closed_from.is_none() && closes(&cell.text(xml)) {
+                    closed_from = Some(number);
+                }
+                continue;
             }
-            let is_form = next.has(xml, "sdt")
-                || next.has(xml, "fldChar")
-                || text.ends_with([':', '：'])
-                || text.contains(is_box)
-                || LINES.iter().any(|line| text.contains(line));
-            if is_form { Below::Unclear } else { Below::New }
+            for cell in cells {
+                let above = spans.entry(cell.column).or_insert(1);
+                cell.is_split = cell.span < *above;
+                if cell.span > *above && !cell.text(xml).is_empty() {
+                    *above = cell.span;
+                }
+            }
         }
-        _ => Below::Unclear,
+        let is_card = is_card(xml, &rows);
+        Self {
+            name,
+            rows,
+            closed_from,
+            is_card,
+        }
     }
 }
 
+/// Whether a table asks its questions one below the other: "Question" beside the text of one, and
+/// "Answer" at the head of the next row.
+fn is_card(xml: &str, rows: &[Vec<Cell<'_>>]) -> bool {
+    let mut pairs = rows.iter().filter(|cells| cells.len() > 1);
+    let (Some([name, question]), Some([answer, _])) = (
+        pairs.next().map(Vec::as_slice),
+        pairs.next().map(Vec::as_slice),
+    ) else {
+        return false;
+    };
+    let question = question.text(xml);
+    heads_question(&name.text(xml))
+        && !question.is_empty()
+        && !names_answer(&question)
+        && names_answer(&answer.text(xml))
+}
+
+/// Whether a line is a title that leaves what stands below it to the customer.
+fn closes(line: &str) -> bool {
+    line.split_whitespace().count() <= CLOSING_WORDS_MAX && is_closed(line) && !asks(line)
+}
+
+/// Where the answer to a written question goes, from what stands after it. Only the next question,
+/// a heading or the end make a place sure: options, an instruction or a label such as "Answer:"
+/// belong to the question.
+fn below<'n>(source: &Source, question: Block<'n>, rest: &[Block<'n>]) -> Below<'n> {
+    let xml = source.main.as_str();
+    // A field in the question's own line is the place, and one that ends a section has the next
+    // section below it.
+    let ends_section = question
+        .node
+        .child(xml, "pPr")
+        .is_some_and(|properties| properties.child(xml, "sectPr").is_some());
+    if ends_section || question.node.has_field(xml) {
+        return Below::Unclear;
+    }
+    let mut empty = None;
+    let mut field = None;
+    let mut next = None;
+    for block in rest {
+        let is_paragraph = block.node.name(xml) == "p";
+        if !is_paragraph || !block.text(xml).is_empty() {
+            next = Some(block);
+            break;
+        }
+        if block.control.is_some() {
+            return Below::Unclear;
+        }
+        match block.slot(xml) {
+            Some(slot) if slot.control.is_some() => {
+                if field.replace(*block).is_some() {
+                    return Below::Unclear;
+                }
+            }
+            Some(_) => {
+                empty.get_or_insert(*block);
+            }
+            // A page break is part of the layout.
+            None if block.access == Access::Free && block.node.first(xml, "br").is_some() => {}
+            None => return Below::Unclear,
+        }
+    }
+    if let Some(field) = field {
+        return Below::Into(field);
+    }
+    let is_sure = next.is_none_or(|next| match next.node.name(xml) {
+        "sectPr" => true,
+        "p" => {
+            asks(&next.text(xml)) || source.heading(next.node).is_some() || is_title(xml, next.node)
+        }
+        _ => false,
+    });
+    match empty {
+        _ if !is_sure => Below::Unclear,
+        Some(empty) => Below::Into(empty),
+        None if question.access == Access::Free => Below::New,
+        None => Below::Unclear,
+    }
+}
+
+/// Whether a paragraph is a short line all in bold, as headings without a style are, and no label
+/// of an answer or an item of a list.
+fn is_title(xml: &str, paragraph: &Node) -> bool {
+    let text = paragraph.trimmed(xml);
+    let is_bold = |run: &Node| {
+        run.child(xml, "rPr")
+            .and_then(|look| look.child(xml, "b"))
+            .is_some_and(|bold| {
+                !matches!(
+                    bold.attribute(xml, "val").as_deref(),
+                    Some("0" | "false" | "off")
+                )
+            })
+    };
+    text.chars().count() <= TABLE_NAME_MAX
+        && !text.ends_with([':', '：'])
+        && !names_answer(&text)
+        && !has_form(&text)
+        && !paragraph.is_item(xml)
+        && paragraph
+            .children
+            .iter()
+            .filter(|child| child.name(xml) == "r" && !child.trimmed(xml).is_empty())
+            .all(is_bold)
+}
+
 /// How a line to write on is drawn.
-const LINES: [&str; 4] = ["___", "...", "……", "＿＿"];
+const LINES: [&str; 3] = ["___", "....", "＿＿"];
+
+/// Whether a text has a box to tick or a line to write on.
+fn has_form(text: &str) -> bool {
+    let joined: String = text.split_whitespace().collect::<String>().to_lowercase();
+    text.contains(is_box)
+        || ["[]", "()", "[x]", "(x)"]
+            .iter()
+            .any(|mark| joined.contains(mark))
+        || LINES.iter().any(|line| text.contains(line))
+}
 
 /// Whether a character is a box to tick: empty, ticked or crossed, or one of a symbol font.
 fn is_box(character: char) -> bool {
     matches!(
         character,
-        '☐' | '☑' | '☒' | '□' | '■' | '▢' | '○' | '◯' | '\u{f000}'..='\u{f0ff}'
+        '☐' | '☑'
+            | '☒'
+            | '□'
+            | '■'
+            | '▢'
+            | '○'
+            | '◯'
+            | '❏'
+            | '❑'
+            | '❐'
+            | '❒'
+            | '◻'
+            | '◽'
+            | '⬜'
+            | '\u{f000}'..='\u{f0ff}'
     )
 }
 
-fn rows<'n>(xml: &str, table: &'n Node) -> Vec<Vec<Cell<'n>>> {
+fn rows<'n>(xml: &str, table: &Block<'n>) -> Vec<Vec<Cell<'n>>> {
     let mut found = Vec::new();
-    opened(xml, table, &mut found);
+    opened(xml, table.node, table.access, &mut found);
     found
         .into_iter()
-        .filter(|(_, row)| row.name(xml) == "tr")
+        .filter(|row| row.node.name(xml) == "tr")
         .take(ROWS_MAX as usize)
-        .map(|(_, row)| {
+        .map(|row| {
             let mut cells = Vec::new();
-            opened(xml, row, &mut cells);
-            let mut column = row.property(xml, "trPr", "gridBefore").unwrap_or(0);
+            opened(xml, row.node, row.access, &mut cells);
+            let mut column = row.node.property(xml, "trPr", "gridBefore").unwrap_or(0);
             cells
                 .into_iter()
-                .filter(|(_, cell)| cell.name(xml) == "tc")
-                .map(|(control, node)| {
+                .filter(|cell| cell.node.name(xml) == "tc")
+                .map(|block| {
                     let at = column;
-                    let span = node.property(xml, "tcPr", "gridSpan").unwrap_or(1).max(1);
+                    let span = block
+                        .node
+                        .property(xml, "tcPr", "gridSpan")
+                        .unwrap_or(1)
+                        .max(1);
                     column = column.saturating_add(span);
-                    let is_merged = node.child(xml, "tcPr").is_some_and(|properties| {
+                    let is_merged = block.node.child(xml, "tcPr").is_some_and(|properties| {
                         ["vMerge", "hMerge"]
                             .iter()
                             .any(|name| properties.child(xml, name).is_some())
                     });
                     Cell {
-                        node,
-                        control,
+                        block,
                         column: at,
+                        span,
                         is_merged,
+                        is_split: false,
                     }
                 })
                 .take_while(|cell| cell.column < COLUMNS_MAX)
@@ -546,7 +822,14 @@ fn slot<'n>(xml: &str, node: &'n Node, around: Option<&'n Node>) -> Option<Slot<
     {
         return None;
     }
+    // Boxes to tick, lines to write on and lists of options are for the customer's own way to answer.
+    if has_form(&node.trimmed(xml)) || node.has_items(xml) {
+        return None;
+    }
     let control = controls.first().copied();
+    if control.is_some_and(|(control, _)| lock_of(xml, control) != Access::Free) {
+        return None;
+    }
     let mut choices = None;
     if let Some(properties) = control
         .map(|(control, _)| control)
@@ -704,24 +987,138 @@ fn run(prefix: &str, look: &str, text: &str) -> String {
     run + &format!("</{prefix}r>")
 }
 
-/// A document's main part, read within bounds.
-pub fn main_part(bytes: Vec<u8>, visitor: bool) -> Option<String> {
-    let mut archive = Archive::open(bytes)?;
-    if visitor {
-        archive.restrict(VISITOR_BYTES);
-    }
-    archive.text(MAIN_PART)
+/// What is read of a document.
+pub struct Source {
+    main: String,
+    /// The levels of the styles that are headings, from 1, by their IDs.
+    headings: HashMap<String, u32>,
+    /// What the protection of the whole document leaves open.
+    access: Access,
 }
 
-/// Hands each table to `read` as a sheet, then the written questions as one with no name, each
-/// with whether a plain list in it has a place for the answers beside it.
-pub fn each_sheet<E>(
-    xml: &str,
-    mut read: impl FnMut(&str, &[(u32, Row)], bool) -> Result<(), E>,
-) -> Option<Result<(), E>> {
+impl Source {
+    /// The document, read within bounds.
+    pub fn read(bytes: Vec<u8>, visitor: bool) -> Option<Self> {
+        let mut archive = Archive::open(bytes)?;
+        if visitor {
+            archive.restrict(VISITOR_BYTES);
+        }
+        let main = archive.text(MAIN_PART)?;
+        Some(Self {
+            main,
+            headings: archive
+                .text(STYLES_PART)
+                .and_then(|xml| headings(&xml))
+                .unwrap_or_default(),
+            access: archive
+                .text(SETTINGS_PART)
+                .and_then(|xml| protection(&xml))
+                .unwrap_or_default(),
+        })
+    }
+
+    /// The level of a heading, from 1, or `None` for any other paragraph.
+    fn heading(&self, paragraph: &Node) -> Option<u32> {
+        let xml = self.main.as_str();
+        outline_level(xml, paragraph).or_else(|| {
+            let style = paragraph
+                .child(xml, "pPr")?
+                .child(xml, "pStyle")?
+                .attribute(xml, "val")?;
+            self.headings.get(&style).copied()
+        })
+    }
+}
+
+/// How many outline levels headings have; the next one is that of plain text.
+const OUTLINE_LEVELS: u32 = 9;
+
+/// The outline level of a paragraph or a style, from 1, when it is a heading's.
+fn outline_level(xml: &str, node: &Node) -> Option<u32> {
+    node.property(xml, "pPr", "outlineLvl")
+        .filter(|level| *level < OUTLINE_LEVELS)
+        .map(|level| level + 1)
+}
+
+/// The styles that are headings. The names of Word's own ones are in English in every language.
+fn headings(xml: &str) -> Option<HashMap<String, u32>> {
     let root = tree(xml)?;
-    let document = Document::read(xml, &root)?;
-    for table in &document.tables {
+    let mut levels = HashMap::new();
+    let mut based_on = HashMap::new();
+    for style in &root.child(xml, "styles")?.children {
+        let Some(id) = style.attribute(xml, "styleId") else {
+            continue;
+        };
+        let value = |name| style.child(xml, name)?.attribute(xml, "val");
+        let level = outline_level(xml, style).or_else(|| {
+            value("name")?
+                .to_lowercase()
+                .strip_prefix("heading ")?
+                .parse()
+                .ok()
+        });
+        if let Some(level) = level {
+            levels.insert(id, level);
+        } else if let Some(base) = value("basedOn") {
+            based_on.insert(id, base);
+        }
+    }
+    let inherited: Vec<(String, u32)> = based_on
+        .keys()
+        .filter_map(|id| {
+            let mut base = id;
+            for _ in 0..STYLE_CHAIN_MAX {
+                base = based_on.get(base)?;
+                if let Some(level) = levels.get(base) {
+                    return Some((id.clone(), *level));
+                }
+            }
+            None
+        })
+        .collect();
+    levels.extend(inherited);
+    Some(levels)
+}
+
+/// What a protected document lets others change.
+fn protection(xml: &str) -> Option<Access> {
+    let root = tree(xml)?;
+    let protection = root
+        .child(xml, "settings")?
+        .child(xml, "documentProtection")?;
+    let is_enforced = protection
+        .attribute(xml, "enforcement")
+        .is_some_and(|value| matches!(value.as_str(), "1" | "true" | "on"));
+    is_enforced
+        .then(|| protection.attribute(xml, "edit"))
+        .flatten()
+        .map(|edit| match edit.as_str() {
+            "forms" => Access::Controls,
+            "readOnly" | "comments" => Access::Nothing,
+            _ => Access::Free,
+        })
+}
+
+/// A table as it is read: like a sheet.
+pub struct Part<'a> {
+    /// Its name; empty for the written questions.
+    pub name: &'a str,
+    pub rows: &'a [(u32, Row)],
+    /// Whether a plain list in it has a place for the answers beside it.
+    pub beside: bool,
+    /// The first row that is not ours to fill.
+    pub closed_from: Option<u32>,
+}
+
+/// Hands each table to `read` as a sheet, then the written questions as one with no name.
+pub fn each_sheet<E>(
+    source: &Source,
+    mut read: impl FnMut(Part<'_>) -> Result<(), E>,
+) -> Option<Result<(), E>> {
+    let xml = source.main.as_str();
+    let root = tree(xml)?;
+    let document = Document::read(source, &root)?;
+    for table in document.tables.iter().filter(|table| !table.is_card) {
         let rows: Vec<(u32, Row)> = (1..)
             .zip(&table.rows)
             // One cell across a wider table is a title, not a question.
@@ -738,7 +1135,12 @@ pub fn each_sheet<E>(
         // Of two empty cells beside a question neither is surely the one.
         let mut wide = table.rows.iter().filter(|cells| cells.len() > 1).peekable();
         let beside = wide.peek().is_some() && wide.all(|cells| cells.len() == 2);
-        if let Err(failure) = read(&table.name, &rows, beside) {
+        if let Err(failure) = read(Part {
+            name: &table.name,
+            rows: &rows,
+            beside,
+            closed_from: table.closed_from,
+        }) {
             return Some(Err(failure));
         }
     }
@@ -746,13 +1148,15 @@ pub fn each_sheet<E>(
         let rows: Vec<(u32, Row)> = (1..=ROWS_MAX)
             .zip(&document.questions)
             .map(|(number, (question, _))| {
-                (
-                    number,
-                    Row::from([(WRITTEN_QUESTION, question.trimmed(xml))]),
-                )
+                (number, Row::from([(WRITTEN_QUESTION, question.text(xml))]))
             })
             .collect();
-        if let Err(failure) = read("", &rows, true) {
+        if let Err(failure) = read(Part {
+            name: "",
+            rows: &rows,
+            beside: true,
+            closed_from: None,
+        }) {
             return Some(Err(failure));
         }
     }
@@ -761,24 +1165,27 @@ pub fn each_sheet<E>(
 
 /// The cell at a row and column, when an answer may replace what it holds.
 fn cell_slot<'n>(xml: &str, table: &Table<'n>, row: u32, column: u32) -> Option<Slot<'n>> {
-    let cells = table.rows.get(usize::try_from(row).ok()?.checked_sub(1)?)?;
-    let cell = cells.iter().find(|cell| cell.column == column)?;
-    if cell.is_merged {
+    if table.closed_from.is_some_and(|from| row >= from) {
         return None;
     }
-    slot(xml, cell.node, cell.control)
+    let cell = table.cell(row, column)?;
+    if cell.is_merged || cell.is_split {
+        return None;
+    }
+    cell.block.slot(xml)
 }
 
 /// What the document asks for each question, in their order.
 pub fn locate(bytes: Vec<u8>, visitor: bool, questions: &[ParsedQuestion]) -> Vec<Asked> {
     let mut asked = vec![Asked::default(); questions.len()];
-    let Some(xml) = main_part(bytes, visitor) else {
+    let Some(source) = Source::read(bytes, visitor) else {
         return asked;
     };
-    let Some(root) = tree(&xml) else {
+    let xml = source.main.as_str();
+    let Some(root) = tree(xml) else {
         return asked;
     };
-    let Some(document) = Document::read(&xml, &root) else {
+    let Some(document) = Document::read(&source, &root) else {
         return asked;
     };
     let mut kept = 0;
@@ -787,7 +1194,7 @@ pub fn locate(bytes: Vec<u8>, visitor: bool, questions: &[ParsedQuestion]) -> Ve
         .zip(questions)
         .filter_map(|(asked, question)| Some((asked, question.spot.as_ref()?)))
     {
-        let Some(found) = ask(&xml, &document, spot) else {
+        let Some(found) = ask(xml, &document, spot) else {
             continue;
         };
         kept += found.choices.iter().map(String::len).sum::<usize>();
@@ -808,12 +1215,19 @@ fn ask(xml: &str, document: &Document<'_>, spot: &Spot) -> Option<Asked> {
         return Some(Asked {
             place: Some(AnswerPlace::Below { question: spot.row }),
             choices: match below {
-                Below::Into(next) => slot(xml, next, None)?.choices.unwrap_or_default(),
+                Below::Into(next) => next.slot(xml)?.choices.unwrap_or_default(),
                 _ => Vec::new(),
             },
         });
     }
     let table = document.table(&spot.sheet)?;
+    // A question joined over several rows has as many cells beside it.
+    if table
+        .cell(spot.row, spot.question_column)
+        .is_some_and(|cell| cell.is_merged)
+    {
+        return None;
+    }
     let answer = cell_slot(xml, table, spot.row, spot.answer_column)?;
     let comment = spot.comment_column.filter(|column| {
         cell_slot(xml, table, spot.row, *column).is_some_and(|slot| {
@@ -836,7 +1250,7 @@ fn ask(xml: &str, document: &Document<'_>, spot: &Spot) -> Option<Asked> {
     })
 }
 
-fn written<'d, 'n>(document: &'d Document<'n>, number: u32) -> Option<&'d (&'n Node, Below<'n>)> {
+fn written<'d, 'n>(document: &'d Document<'n>, number: u32) -> Option<&'d (Block<'n>, Below<'n>)> {
     document
         .questions
         .get(usize::try_from(number).ok()?.checked_sub(1)?)
@@ -846,15 +1260,15 @@ fn written<'d, 'n>(document: &'d Document<'n>, number: u32) -> Option<&'d (&'n N
 fn outline(xml: &str, root: &Node) -> Option<Vec<(usize, String)>> {
     let body = root.child(xml, "document")?.child(xml, "body")?;
     let mut blocks = Vec::new();
-    opened(xml, body, &mut blocks);
+    opened(xml, body, Access::Free, &mut blocks);
     let mut found = Vec::new();
-    for (_, block) in blocks {
-        if block.name(xml) == "tbl" {
-            for cell in rows(xml, block).iter().flatten() {
-                found.push((cell.node.whole.start, cell.text(xml)));
+    for block in blocks {
+        if block.node.name(xml) == "tbl" {
+            for cell in rows(xml, &block).iter().flatten() {
+                found.push((cell.block.node.whole.start, cell.text(xml)));
             }
         } else {
-            found.push((block.whole.start, block.trimmed(xml)));
+            found.push((block.node.whole.start, block.node.trimmed(xml)));
         }
     }
     Some(found)
@@ -866,10 +1280,11 @@ pub fn fill(bytes: Vec<u8>, answers: Vec<Filling>) -> Option<Vec<u8>> {
     if !returnable(&bytes, false) {
         return None;
     }
-    let xml = main_part(bytes.clone(), false)?;
-    let root = tree(&xml)?;
-    let document = Document::read(&xml, &root)?;
-    let prefix = root.child(&xml, "document")?.full_name(&xml);
+    let source = Source::read(bytes.clone(), false)?;
+    let xml = source.main.as_str();
+    let root = tree(xml)?;
+    let document = Document::read(&source, &root)?;
+    let prefix = root.child(xml, "document")?.full_name(xml);
     let prefix = &prefix[..prefix.rfind(':').map_or(0, |at| at + 1)];
 
     let mut edits: Vec<Edit> = Vec::new();
@@ -878,7 +1293,7 @@ pub fn fill(bytes: Vec<u8>, answers: Vec<Filling>) -> Option<Vec<u8>> {
     let mut added: BTreeMap<usize, String> = BTreeMap::new();
     let mut put = |slot: Slot<'_>, text: &str, edits: &mut Vec<Edit>| {
         let text = storable(text);
-        slot.write(&xml, prefix, &text, edits);
+        slot.write(xml, prefix, &text, edits);
         let earlier = changed.insert(slot.node.whole.start, text.trim().to_owned());
         earlier.is_none().then_some(())
     };
@@ -893,11 +1308,11 @@ pub fn fill(bytes: Vec<u8>, answers: Vec<Filling>) -> Option<Vec<u8>> {
                 ..
             } => {
                 let table = document.table(&table)?;
-                put(cell_slot(&xml, table, row, column)?, chosen, &mut edits)?;
+                put(cell_slot(xml, table, row, column)?, chosen, &mut edits)?;
                 if let Some(comment) =
                     comment_column.filter(|_| filling.choice.is_some() && chosen != filling.answer)
                 {
-                    let comment = cell_slot(&xml, table, row, comment)?;
+                    let comment = cell_slot(xml, table, row, comment)?;
                     put(comment, &filling.answer, &mut edits)?;
                 }
             }
@@ -905,24 +1320,24 @@ pub fn fill(bytes: Vec<u8>, answers: Vec<Filling>) -> Option<Vec<u8>> {
                 let (question, below) = written(&document, question)?;
                 match below {
                     Below::Unclear => return None,
-                    Below::Into(next) => put(slot(&xml, next, None)?, chosen, &mut edits)?,
+                    Below::Into(next) => put(next.slot(xml)?, chosen, &mut edits)?,
                     Below::New => {
                         let text = storable(chosen);
                         // The new paragraph runs in the question's direction.
                         let direction = |node: Option<&Node>, group: &str, name: &str| {
-                            node.and_then(|node| node.child(&xml, group)?.child(&xml, name))
+                            node.and_then(|node| node.child(xml, group)?.child(xml, name))
                                 .map(|mark| &xml[mark.whole.clone()])
                                 .map(|mark| format!("<{prefix}{group}>{mark}</{prefix}{group}>"))
                                 .unwrap_or_default()
                         };
-                        let paragraph = direction(Some(question), "pPr", "bidi");
-                        let look = direction(question.first(&xml, "r"), "rPr", "rtl");
+                        let paragraph = direction(Some(question.node), "pPr", "bidi");
+                        let look = direction(question.node.first(xml, "r"), "rPr", "rtl");
                         let run = run(prefix, &look, &text);
-                        let end = question.whole.end;
+                        let end = question.node.whole.end;
                         let written = format!("<{prefix}p>{paragraph}{run}</{prefix}p>");
                         edits.push((end..end, written));
                         added
-                            .insert(question.whole.start, text.trim().to_owned())
+                            .insert(question.node.whole.start, text.trim().to_owned())
                             .is_none()
                             .then_some(())?;
                     }
@@ -944,7 +1359,7 @@ pub fn fill(bytes: Vec<u8>, answers: Vec<Filling>) -> Option<Vec<u8>> {
     out.push_str(&xml[copied..]);
 
     // Nothing but the answers may have changed.
-    let expected: Vec<String> = outline(&xml, &root)?
+    let expected: Vec<String> = outline(xml, &root)?
         .into_iter()
         .flat_map(|(at, text)| [Some(changed.remove(&at).unwrap_or(text)), added.remove(&at)])
         .flatten()
@@ -970,7 +1385,7 @@ pub(super) mod tests {
     use crate::framework_packs::publisher::fixtures::{part, zip};
     use crate::security_questionnaires::parse::parse;
 
-    const BODY: &str = r#"<w:p><w:r><w:t>Access:</w:t></w:r></w:p><w:tbl><w:tr><w:tc><w:p><w:r><w:t>Question</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>Answer</w:t></w:r></w:p></w:tc></w:tr><w:tr><w:tc><w:p><w:r><w:t>Is access </w:t></w:r><w:r><w:t>reviewed?</w:t></w:r></w:p></w:tc><w:tc><w:tcPr><w:tcW w:w="9"/></w:tcPr><w:p><w:pPr><w:jc w:val="left"/></w:pPr></w:p></w:tc></w:tr><w:tr><w:tc><w:p><w:r><w:t>Is there a policy?</w:t></w:r></w:p></w:tc><w:tc><w:p><w:sdt><w:sdtPr><w:showingPlcHdr/><w:dropDownList><w:listItem w:displayText="Choose an item." w:value=""/><w:listItem w:displayText="Yes" w:value="Yes"/><w:listItem w:displayText="No" w:value="No"/></w:dropDownList></w:sdtPr><w:sdtContent><w:r><w:rPr><w:rStyle w:val="PlaceholderText"/></w:rPr><w:t>Choose an item.</w:t></w:r></w:sdtContent></w:sdt></w:p></w:tc></w:tr><w:tr><w:tc><w:p><w:r><w:t>Tick one?</w:t></w:r></w:p></w:tc><w:tc><w:p><w:sdt><w:sdtPr><w14:checkbox/></w:sdtPr><w:sdtContent><w:r><w:t>☐</w:t></w:r></w:sdtContent></w:sdt></w:p></w:tc></w:tr><w:tr><w:tc><w:p><w:r><w:t>Joined?</w:t></w:r></w:p></w:tc><w:tc><w:tcPr><w:vMerge w:val="restart"/></w:tcPr><w:p/></w:tc></w:tr></w:tbl><w:p><w:r><w:t>Do you test restores?</w:t></w:r></w:p><w:p><w:r><w:t>Thank you.</w:t></w:r></w:p><w:p><w:r><w:t>Where is data kept?</w:t></w:r></w:p><w:p/>"#;
+    const BODY: &str = r#"<w:p><w:r><w:t>Access:</w:t></w:r></w:p><w:tbl><w:tr><w:tc><w:p><w:r><w:t>Question</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>Answer</w:t></w:r></w:p></w:tc></w:tr><w:tr><w:tc><w:p><w:r><w:t>Is access </w:t></w:r><w:r><w:t>reviewed?</w:t></w:r></w:p></w:tc><w:tc><w:tcPr><w:tcW w:w="9"/></w:tcPr><w:p><w:pPr><w:jc w:val="left"/></w:pPr></w:p></w:tc></w:tr><w:tr><w:tc><w:p><w:r><w:t>Is there a policy?</w:t></w:r></w:p></w:tc><w:tc><w:p><w:sdt><w:sdtPr><w:showingPlcHdr/><w:dropDownList><w:listItem w:displayText="Choose an item." w:value=""/><w:listItem w:displayText="Yes" w:value="Yes"/><w:listItem w:displayText="No" w:value="No"/></w:dropDownList></w:sdtPr><w:sdtContent><w:r><w:rPr><w:rStyle w:val="PlaceholderText"/></w:rPr><w:t>Choose an item.</w:t></w:r></w:sdtContent></w:sdt></w:p></w:tc></w:tr><w:tr><w:tc><w:p><w:r><w:t>Tick one?</w:t></w:r></w:p></w:tc><w:tc><w:p><w:sdt><w:sdtPr><w14:checkbox/></w:sdtPr><w:sdtContent><w:r><w:t>☐</w:t></w:r></w:sdtContent></w:sdt></w:p></w:tc></w:tr><w:tr><w:tc><w:p><w:r><w:t>Joined?</w:t></w:r></w:p></w:tc><w:tc><w:tcPr><w:vMerge w:val="restart"/></w:tcPr><w:p/></w:tc></w:tr><w:tr><w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr><w:p><w:r><w:t>For internal use only</w:t></w:r></w:p></w:tc></w:tr><w:tr><w:tc><w:p><w:r><w:t>Is the supplier approved?</w:t></w:r></w:p></w:tc><w:tc><w:p/></w:tc></w:tr></w:tbl><w:p><w:r><w:t>Do you test restores?</w:t></w:r></w:p><w:p><w:r><w:t>Which report do you hold?</w:t></w:r></w:p><w:p><w:r><w:t>SOC 2 or ISO 27001</w:t></w:r></w:p><w:p><w:r><w:t>Where is data kept?</w:t></w:r></w:p><w:p/>"#;
 
     fn book(body: &str) -> Vec<u8> {
         let document = format!(
@@ -1000,7 +1415,8 @@ pub(super) mod tests {
             replaces: None,
         };
         let below = |question| AnswerPlace::Below { question };
-        // A tick box and a cell joined with the one below take no answer.
+        // A tick box, a cell joined with the one below, what the customer fills in and a question
+        // with its options below take no answer.
         assert_eq!(
             asked
                 .iter()
@@ -1011,8 +1427,10 @@ pub(super) mod tests {
                 Some(cell(3)),
                 None,
                 None,
+                None,
                 Some(below(1)),
-                Some(below(2)),
+                None,
+                Some(below(3)),
             ]
         );
         assert_eq!(asked[1].choices, ["Yes", "No"]);
@@ -1028,7 +1446,7 @@ pub(super) mod tests {
                 filling(cell(2), None, "Yes, <every> quarter\nby the owner"),
                 filling(cell(3), Some("Yes"), "Yes"),
                 filling(below(1), None, "Monthly"),
-                filling(below(2), None, "In Dublin"),
+                filling(below(3), None, "In Dublin"),
             ],
         )
         .unwrap();

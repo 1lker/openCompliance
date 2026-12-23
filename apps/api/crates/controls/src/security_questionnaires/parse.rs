@@ -80,10 +80,9 @@ pub struct Layout {
 }
 
 impl Layout {
-    /// Whether these are surely questions: under a question header, or beside places for answers.
+    /// Whether these are surely questions: under a question header.
     fn asks(&self) -> bool {
-        self.question_column.is_some()
-            && (self.header_row.is_some() || self.answer_column.is_some())
+        self.question_column.is_some() && self.header_row.is_some()
     }
 }
 
@@ -262,6 +261,16 @@ fn is_ours(name: &str, words: &[String]) -> bool {
             })
 }
 
+/// Whether a cell or a line says nothing but that an answer goes beside or below it.
+pub(super) fn names_answer(cell: &str) -> bool {
+    is_ours(without_brackets(cell), &WORDS.answer)
+}
+
+/// Whether a cell says that the question itself stands beside it.
+pub(super) fn heads_question(cell: &str) -> bool {
+    is_plain_question(without_brackets(cell))
+}
+
 /// A header without the hints in brackets at its end: "Answer (Yes/No/N/A)" is "Answer", and
 /// "Question (1): Describe your backups (how often)" does not become "Question".
 fn without_brackets(cell: &str) -> &str {
@@ -354,13 +363,7 @@ pub fn parse_chosen(
         let rows = rows.ok_or(ParseFailure::UnknownChoice)?;
         read.push((
             name.to_owned(),
-            questions(
-                name,
-                rows,
-                choice.layout,
-                layout(rows, about.beside),
-                about.formats,
-            )?,
+            questions(name, rows, choice.layout, layout(rows, about.beside), about)?,
         ));
         Ok(())
     })?;
@@ -391,7 +394,7 @@ pub fn preview(bytes: Vec<u8>) -> Result<Vec<SheetPreview>, ParseFailure> {
             return Ok(());
         };
         let layout = layout(rows, about.beside);
-        let read = questions(name, rows, layout, layout, about.formats).and_then(|found| {
+        let read = questions(name, rows, layout, layout, about).and_then(|found| {
             if found.is_empty() {
                 Err(ParseFailure::NoQuestions)
             } else {
@@ -416,7 +419,7 @@ pub fn preview(bytes: Vec<u8>) -> Result<Vec<SheetPreview>, ParseFailure> {
     }
     let mut read: Vec<_> = previews
         .iter_mut()
-        .filter(|preview| preview.read_by_default)
+        .filter(|preview| preview.read_by_default && !preview.name.is_empty())
         .map(|preview| &mut preview.found)
         .collect();
     leave_answered(&mut read);
@@ -452,7 +455,7 @@ fn parse_file(bytes: Vec<u8>, visitor: bool) -> Result<Vec<ParsedQuestion>, Pars
             return Ok(());
         };
         let layout = layout(rows, about.beside);
-        let mut found = questions(name, rows, layout, layout, about.formats);
+        let mut found = questions(name, rows, layout, layout, about);
         let count = found.as_ref().map_or(0, Vec::len);
         let is_sure = finds_questions(&layout, rows, about);
         if is_sure {
@@ -508,15 +511,14 @@ struct About<'a> {
     beside: bool,
     /// It is a table or the text of a document.
     in_document: bool,
+    /// The first row below a title that leaves the rest to the customer.
+    closed_from: Option<u32>,
 }
 
 /// Whether the questions found in a sheet are surely some: a plain list in a document counts when
-/// one of them ends in a question mark.
+/// one of them ends in a question mark, so that "Approved by" beside an empty cell does not.
 fn finds_questions(layout: &Layout, rows: &[(u32, Row)], about: About<'_>) -> bool {
-    let is_question = |row: &Row| {
-        row.values()
-            .any(|cell| cell.trim_end().ends_with(['?', '？']))
-    };
+    let is_question = |row: &Row| row.values().any(|cell| asks(cell));
     layout.asks()
         || (about.in_document
             && layout.question_column.is_some()
@@ -532,16 +534,16 @@ fn each_sheet(
     mut read: impl FnMut(&str, Option<&[(u32, Row)]>, About<'_>) -> Result<(), ParseFailure>,
 ) -> Result<(), ParseFailure> {
     if document::is_document(&bytes) {
-        return document::main_part(bytes, visitor)
-            .and_then(|xml| {
-                document::each_sheet(&xml, |name, rows, beside| {
+        return document::Source::read(bytes, visitor)
+            .and_then(|source| {
+                document::each_sheet(&source, |part| {
                     let about = About {
-                        hidden: false,
-                        formats: None,
-                        beside,
+                        beside: part.beside,
                         in_document: true,
+                        closed_from: part.closed_from,
+                        ..About::default()
                     };
-                    read(name, Some(rows), about)
+                    read(part.name, Some(part.rows), about)
                 })
             })
             .unwrap_or(Err(ParseFailure::Unreadable));
@@ -566,8 +568,7 @@ fn each_sheet(
             let about = About {
                 hidden: workbook.is_hidden(&name),
                 formats: formats.as_ref(),
-                beside: false,
-                in_document: false,
+                ..About::default()
             };
             read(&name, rows.as_deref(), about)?;
         }
@@ -949,7 +950,7 @@ fn is_theirs(cell: &str) -> bool {
 
 /// Whether a title, a header or the name of a sheet says that the customer fills in what stands
 /// below: "For internal use only", but not "For vendor use only".
-fn is_closed(title: &str) -> bool {
+pub(super) fn is_closed(title: &str) -> bool {
     if title.len() > 4 * TITLE_MAX {
         return false;
     }
@@ -1056,7 +1057,7 @@ fn is_sentence(cell: &str) -> bool {
 }
 
 /// Whether a cell asks something, with or without a hint such as "(Yes/No)" after it.
-fn asks(cell: &str) -> bool {
+pub(super) fn asks(cell: &str) -> bool {
     [cell, without_brackets(cell)]
         .iter()
         .any(|cell| cell.trim_end().ends_with(['?', '？']))
@@ -1751,7 +1752,7 @@ fn questions(
     rows: &[(u32, Row)],
     layout: Layout,
     suggested: Layout,
-    formats: Option<&Formats>,
+    about: About<'_>,
 ) -> Result<Vec<ParsedQuestion>, ParseFailure> {
     let Some(question_column) = layout.question_column else {
         return Ok(Vec::new());
@@ -1791,7 +1792,13 @@ fn questions(
         };
         let mut answer_name = name(header, columns.answer_column);
         let mut comment_name = name(header, columns.comment_column);
-        let cells = AnswerCells::read(rows, (from, end), (header_row, header), &columns, formats);
+        let cells = AnswerCells::read(
+            rows,
+            (from, end),
+            (header_row, header),
+            &columns,
+            about.formats,
+        );
         let mut is_certain = true;
         for (index, (number, row)) in rows.iter().enumerate().take(end).skip(from) {
             let doubt = cells.as_ref().map_or(Doubt::None, |cells| {
@@ -1812,10 +1819,14 @@ fn questions(
             if let Some(question) = text(
                 row.get(&question_column).map_or("", String::as_str),
                 TEXT_MAX,
-            )? {
+            )?
+            // "Answer:" beside the cell for the question in the row above.
+            .filter(|question| layout.header_row.is_some() || !names_answer(question))
+            {
                 let spot = columns
                     .answer_column
                     .filter(|_| is_ours && is_certain && doubt == Doubt::None)
+                    .filter(|_| about.closed_from.is_none_or(|from| *number < from))
                     // "Auditor signature" beside an empty cell, with no header above.
                     .filter(|_| {
                         layout.header_row.is_some() || !is_short(&question) || !is_theirs(&question)
@@ -1927,7 +1938,8 @@ fn questions(
 }
 
 /// Takes the cells from the sheets that are answered throughout when another one has none answered:
-/// the customer's own list of answers, an example, or last year's.
+/// the customer's own list of answers, an example, or last year's. The written questions of a
+/// document, which have no cells, are left out.
 fn leave_answered(sheets: &mut [&mut Vec<ParsedQuestion>]) {
     let has = |found: &[ParsedQuestion], filled: bool| {
         let mut spots = found
@@ -1950,7 +1962,13 @@ fn leave_answered(sheets: &mut [&mut Vec<ParsedQuestion>]) {
 fn combine(
     mut read: Vec<(String, Vec<ParsedQuestion>)>,
 ) -> Result<Vec<ParsedQuestion>, ParseFailure> {
-    leave_answered(&mut read.iter_mut().map(|(_, found)| found).collect::<Vec<_>>());
+    leave_answered(
+        &mut read
+            .iter_mut()
+            .filter(|(name, _)| !name.is_empty())
+            .map(|(_, found)| found)
+            .collect::<Vec<_>>(),
+    );
     let read: Vec<_> = read
         .into_iter()
         .filter(|(_, found)| !found.is_empty())
