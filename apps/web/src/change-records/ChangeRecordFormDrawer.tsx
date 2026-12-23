@@ -501,7 +501,7 @@ export function ChangeRecordFormDrawer({
       <Selector
         label={t("changes.system")}
         description={systemDescription}
-        placeholder={systemOptions.length === 0 ? t("changes.noSystems") : t("changes.chooseSystem")}
+        placeholder={systemsQuery.data && systemOptions.length === 0 ? t("changes.noSystems") : t("changes.chooseSystem")}
         value={values.systemScopeEntryId || null}
         options={systemOptions}
         hasClear

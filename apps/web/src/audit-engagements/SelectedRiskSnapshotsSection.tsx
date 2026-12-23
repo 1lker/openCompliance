@@ -172,7 +172,7 @@ function SelectRiskSnapshotDrawer({
       <Selector
         label={auditT("riskAssessmentSnapshot")}
         labelTooltip={auditT("frozenSnapshotsPreserveRatingsTreatmentPlansAndAcceptancesAs")}
-        placeholder={snapshots.status === "loading" ? auditT("loadingSnapshots") : options.length > 0 ? auditT("chooseAFrozenSnapshot") : auditT("noOtherFrozenSnapshots")}
+        placeholder={snapshots.status === "loading" ? auditT("loadingSnapshots") : snapshots.page && options.length === 0 ? auditT("noOtherFrozenSnapshots") : auditT("chooseAFrozenSnapshot")}
         options={options}
         value={selectedId || null}
         onChange={(value) => { setSelectedId(value ?? ""); setSubmitError(""); }}

@@ -169,6 +169,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   `expectedVersion` for an impact assessment (0 for the first one).
   The assistant tools `update_change`, `update_vulnerability` and `update_asset` take the first three as
   `expected_updated_at` and `expected_changed_at`.
+- Form fields no longer say there is nothing to choose while their choices load, or after they failed to load: lead
+  reviewer, framework pack, ISO 27001 version, risk snapshots and vendors of an audit, and the systems of a change and
+  of a privacy request. The approver of an impact assessment can be searched once the people have loaded, and the
+  document field shows all documents again after a search is cleared.
 
 ## 0.2.0 (2026-12-23)
 
