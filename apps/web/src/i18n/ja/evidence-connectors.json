@@ -2132,6 +2132,7 @@
       "noCurrentBesides_other": "ほかの{{value}}件には現在の結果がありません。",
       "noCurrentResult": "現在の結果なし",
       "noneApplies": "読み取ったデータに該当するテストはありません。",
+      "noneNeeded": "お使いのフレームワークでは、これらのテストは不要です。",
       "noApplicableResults": "該当するテストの結果はまだありません。",
       "noTests": "このコネクターには専用のテストがありません。",
       "unavailable": "テスト結果を読み込めませんでした。",

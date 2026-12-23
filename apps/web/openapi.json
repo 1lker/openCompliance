@@ -116204,7 +116204,7 @@
           },
           "lapsed": {
             "type": "boolean",
-            "description": "The result no longer counts: it is too old, or its source was disconnected since."
+            "description": "The result no longer counts: it is too old, or since it was read a member disconnected the\nsource, turned it off or removed its settings."
           },
           "result": {
             "$ref": "#/components/schemas/CheckStatus"
@@ -150475,7 +150475,7 @@
           },
           "lapsed": {
             "type": "boolean",
-            "description": "The result no longer counts: it is too old, or its source was disconnected since."
+            "description": "The result no longer counts: it is too old, or since it was read a member disconnected the\nsource, turned it off or removed its settings."
           },
           "result": {
             "$ref": "#/components/schemas/CheckStatus"

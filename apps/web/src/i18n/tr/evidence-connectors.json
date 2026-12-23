@@ -2132,6 +2132,7 @@
       "noCurrentBesides_other": "Diğer {{value}} testin güncel sonucu yok.",
       "noCurrentResult": "Güncel sonuç yok",
       "noneApplies": "Okunan verilere uygulanan test yok.",
+      "noneNeeded": "Framework'leriniz bu testlerin hiçbirini gerektirmiyor.",
       "noApplicableResults": "Uygulanan testlerin henüz sonucu yok.",
       "noTests": "Bu bağlayıcının kendi testi yok.",
       "unavailable": "Test sonuçları yüklenemedi.",

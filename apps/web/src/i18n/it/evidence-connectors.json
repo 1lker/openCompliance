@@ -2181,6 +2181,7 @@
       "noCurrentBesides_other": "Altri {{value}} test non hanno un risultato attuale.",
       "noCurrentResult": "Nessun risultato attuale",
       "noneApplies": "Nessun test si applica ai dati letti.",
+      "noneNeeded": "I tuoi framework non richiedono nessuno di questi test.",
       "noApplicableResults": "Nessun test applicabile ha ancora un risultato.",
       "noTests": "Questo connettore non ha test propri.",
       "unavailable": "Impossibile caricare i risultati dei test.",

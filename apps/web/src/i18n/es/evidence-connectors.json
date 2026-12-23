@@ -2181,6 +2181,7 @@
       "noCurrentBesides_other": "Otras {{value}} pruebas no tienen un resultado actual.",
       "noCurrentResult": "Sin resultado actual",
       "noneApplies": "Ninguna prueba se aplica a los datos leídos.",
+      "noneNeeded": "Tus marcos no necesitan ninguna de estas pruebas.",
       "noApplicableResults": "Ninguna prueba aplicable tiene aún un resultado.",
       "noTests": "Este conector no tiene pruebas propias.",
       "unavailable": "No se pudieron cargar los resultados de las pruebas.",

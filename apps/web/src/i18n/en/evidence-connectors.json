@@ -2132,6 +2132,7 @@
       "noCurrentBesides_other": "{{value}} other tests have no current result.",
       "noCurrentResult": "No current result",
       "noneApplies": "No test applies to what was read.",
+      "noneNeeded": "Your frameworks need none of these tests.",
       "noApplicableResults": "No test that applies has a result yet.",
       "noTests": "This connector has no tests of its own.",
       "unavailable": "The test results could not be loaded.",

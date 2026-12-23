@@ -19477,7 +19477,10 @@ export interface components {
             checkedAt: string;
             coverage: components["schemas"]["ConnectorCoverage"];
             coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
-            /** @description The result no longer counts: it is too old, or its source was disconnected since. */
+            /**
+             * @description The result no longer counts: it is too old, or since it was read a member disconnected the
+             *     source, turned it off or removed its settings.
+             */
             lapsed: boolean;
             result: components["schemas"]["CheckStatus"];
             ruleId: string;
@@ -29354,7 +29357,10 @@ export interface components {
             checkedAt: string;
             coverage: components["schemas"]["ConnectorCoverage"];
             coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
-            /** @description The result no longer counts: it is too old, or its source was disconnected since. */
+            /**
+             * @description The result no longer counts: it is too old, or since it was read a member disconnected the
+             *     source, turned it off or removed its settings.
+             */
             lapsed: boolean;
             result: components["schemas"]["CheckStatus"];
             ruleId: string;

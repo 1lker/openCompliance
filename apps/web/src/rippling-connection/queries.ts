@@ -4,11 +4,12 @@ import { sessionScopeKey } from "../shared/access";
 import { readCatalog } from "../test-catalog/transport";
 import { loadRipplingConnection } from "./transport";
 import { REVALIDATE_INTERVAL_MS } from "../shared/queryTiming";
+import { testCatalogKey } from "../test-catalog/queries";
 
 /** Query keys of the Rippling connection, all scoped to the signed-in session. */
 export const ripplingConnectionKeys = {
   connection: (access: WorkspaceAccess) => ["rippling-connection", ...sessionScopeKey(access)] as const,
-  tests: (access: WorkspaceAccess) => ["rippling-tests", ...sessionScopeKey(access)] as const,
+  tests: testCatalogKey,
   /** A period's joiners and leavers, from the roster read at `asOf`: a newer roster is a new read. */
   joinersAndLeavers: (access: WorkspaceAccess, asOf: string, from: string, to: string) =>
     ["rippling-joiners-and-leavers", ...sessionScopeKey(access), asOf, from, to] as const,
