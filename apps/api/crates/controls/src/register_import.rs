@@ -24,7 +24,7 @@ use crate::{
     errors::{self, conflict, forbidden, invalid, not_found},
     limits::EMAIL_MAX,
     people::PersonRef,
-    route_guard::{ANY_OPERATOR, Admits},
+    route_guard::{ANY_INTERNAL_MEMBER, Admits},
     valid_id,
 };
 
@@ -571,7 +571,7 @@ impl Owners {
              WHERE member.workspace_id = $1 AND {team}
              ORDER BY member.member_id",
                 may_own = owners.member_sql("member"),
-                team = ANY_OPERATOR.member_sql("member"),
+                team = ANY_INTERNAL_MEMBER.member_sql("member"),
             )),
         )
         .bind(workspace)

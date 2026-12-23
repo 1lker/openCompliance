@@ -158,7 +158,7 @@ impl Change<'_> {
         (status = 400, description = "Invalid owner, request ID or vulnerability list", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding or role refused", body = ApiError),
-        (status = 404, description = "A vulnerability or the requested owner is unavailable in this scope", body = ApiError),
+        (status = 404, description = "A vulnerability or the requested owner is unavailable in this scope, or the owner cannot open vulnerabilities", body = ApiError),
         (status = 409, description = "Request ID reused for a different batch", body = ApiError),
         (status = 500, description = "The reassignment could not be recorded", body = ApiError)
     )

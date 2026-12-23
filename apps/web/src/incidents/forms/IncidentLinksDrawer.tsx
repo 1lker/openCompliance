@@ -12,7 +12,7 @@ import { PersonPicker } from "../../ui/pickers/PersonPicker";
 import { useIncidentCacheSync } from "../queries";
 import { updateIncident } from "../transport";
 import type { IncidentDetail } from "../types";
-import { focusFirstInvalid, MAX_LINKED_SELECTIONS, saveOverIncident, useIncidentWrite } from "./formHelpers";
+import { focusFirstInvalid, MAX_LINKED_SELECTIONS, refusesOwner, saveOverIncident, useIncidentWrite } from "./formHelpers";
 import {
   AffectedSystemsField,
   LinkedControlsField,
@@ -23,6 +23,7 @@ import {
 } from "./LinkedRecordsField";
 import { linkedValue, personValue } from "./savedValues";
 import { INCIDENT_OWNER } from "../../shared/ownerEligibility";
+import { ownerRefusedLabel } from "../../ui/Person";
 
 export interface IncidentLinksDrawerProps {
   access: WorkspaceAccess;
@@ -214,6 +215,11 @@ function IncidentLinksDrawerBody({
       },
       undefined,
       (failure) => {
+        if (refusesOwner(failure, incident, draft.ownerMemberId)) {
+          setProblem({ field: "owner", message: ownerRefusedLabel() });
+          setFocusCount((count) => count + 1);
+          return true;
+        }
         if (!(failure instanceof RecordChangedError)) return false;
         showSavedChanges(failure.saved);
         return true;

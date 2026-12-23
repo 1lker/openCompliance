@@ -39,7 +39,7 @@ use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
     errors::{self, conflict, invalid, invalid_code},
-    route_guard::{ANY_OPERATOR, Admits, VULNERABILITY_OWNERS},
+    route_guard::{ANY_INTERNAL_MEMBER, Admits, VULNERABILITY_OWNERS},
     valid_id,
     validation::positive_id,
 };
@@ -395,7 +395,7 @@ async fn build_import_plan(
     let max_day = max_found_day(connection).await?;
     let (scope_by_id, scope_by_name) =
         load_active_scope_map(connection, &member.workspace_id).await?;
-    let operators = load_member_ids(connection, &member.workspace_id, &ANY_OPERATOR).await?;
+    let operators = load_member_ids(connection, &member.workspace_id, &ANY_INTERNAL_MEMBER).await?;
     let owners = load_member_ids(connection, &member.workspace_id, &VULNERABILITY_OWNERS).await?;
     let existing_list =
         load_existing_scanner_findings(connection, &member.workspace_id, &scanner_name).await?;
@@ -403,6 +403,11 @@ async fn build_import_plan(
         .iter()
         .map(|item| (item.external_key.to_lowercase(), item))
         .collect();
+
+    /// A row changes a vulnerability only while it is open or in progress.
+    fn is_unresolved(existing: &ExistingScannerFinding) -> bool {
+        matches!(existing.effective_status.as_str(), "open" | "in_progress")
+    }
 
     fn cell_of<'a>(columns: &HashMap<Column, usize>, row: &'a [String], col: Column) -> &'a str {
         columns
@@ -537,26 +542,6 @@ async fn build_import_plan(
             None
         };
 
-        let raw_owner = cell_of(&columns, row, Column::Owner).trim();
-        let (owner_member_id, owner_explicit) = if !has_owner || raw_owner.is_empty() {
-            (default_owner.clone(), false)
-        } else if owners.contains(raw_owner)
-            // A later scan may name the owner the vulnerability already has.
-            || (operators.contains(raw_owner)
-                && existing_by_key
-                    .get(&cell_of(&columns, row, Column::ExternalKey).trim().to_lowercase())
-                    .is_some_and(|existing| existing.owner_member_id == raw_owner))
-        {
-            (raw_owner.to_owned(), true)
-        } else {
-            errors.push(if operators.contains(raw_owner) {
-                format!("Owner '{raw_owner}' can't open vulnerabilities, so they can't own one.")
-            } else {
-                format!("Owner '{raw_owner}' is not an active operator in this workspace.")
-            });
-            (default_owner.clone(), true)
-        };
-
         let raw_refs: Vec<String> = cell_of(&columns, row, Column::References)
             .split([';', '|', '\n'])
             .map(str::to_owned)
@@ -593,6 +578,30 @@ async fn build_import_plan(
             (None, None) => None,
         };
 
+        // The owner is judged once the key is known, also a derived one: a later scan may name the
+        // owner the vulnerability already has, and a closed vulnerability takes no owner at all.
+        let raw_owner = cell_of(&columns, row, Column::Owner).trim();
+        let (owner_member_id, owner_explicit) = if !has_owner || raw_owner.is_empty() {
+            (default_owner.clone(), false)
+        } else if owners.contains(raw_owner)
+            || (operators.contains(raw_owner)
+                && resolved_key
+                    .as_ref()
+                    .and_then(|key| existing_by_key.get(&key.to_lowercase()))
+                    .is_some_and(|existing| {
+                        existing.owner_member_id == raw_owner || !is_unresolved(existing)
+                    }))
+        {
+            (raw_owner.to_owned(), true)
+        } else {
+            errors.push(if operators.contains(raw_owner) {
+                format!("Owner '{raw_owner}' cannot open vulnerabilities, so they cannot own one.")
+            } else {
+                format!("Owner '{raw_owner}' is not an active operator in this workspace.")
+            });
+            (default_owner.clone(), true)
+        };
+
         if let Some(key) = &resolved_key {
             let lower = key.to_lowercase();
             if !seen_keys.insert(lower) {
@@ -627,7 +636,7 @@ async fn build_import_plan(
 
         let key_lower = external_key.to_lowercase();
         if let Some(existing) = existing_by_key.get(&key_lower) {
-            if existing.effective_status != "open" && existing.effective_status != "in_progress" {
+            if !is_unresolved(existing) {
                 let existing_severity = match existing.severity.as_str() {
                     "critical" => VulnerabilitySeverity::Critical,
                     "high" => VulnerabilitySeverity::High,
@@ -854,7 +863,7 @@ async fn build_import_plan(
         (status = 400, description = "Invalid CSV format or missing required columns", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding or role refused", body = ApiError),
-        (status = 404, description = "Default owner unavailable in this scope", body = ApiError),
+        (status = 404, description = "Default owner unavailable in this scope, or one who cannot open vulnerabilities", body = ApiError),
         (status = 413, description = "The import is larger than this server accepts", body = ApiError),
         (status = 500, description = "Preview could not be generated", body = ApiError)
     )
@@ -916,7 +925,7 @@ struct SavedBatchRow {
         (status = 400, description = "Invalid CSV format or invalid_csv_rows", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding or role refused", body = ApiError),
-        (status = 404, description = "Default owner unavailable in this scope", body = ApiError),
+        (status = 404, description = "Default owner unavailable in this scope, or one who cannot open vulnerabilities", body = ApiError),
         (status = 409, description = "Request ID already used for a different import", body = ApiError),
         (status = 413, description = "The import is larger than this server accepts", body = ApiError),
         (status = 500, description = "Import could not be applied", body = ApiError)

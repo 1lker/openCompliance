@@ -85,6 +85,23 @@ async fn owner_and_reopen_enforce_full_refusal_matrix() {
         assert_eq!(status, StatusCode::NOT_FOUND, "{target}");
     }
 
+    //    A CSV row that names such a person takes the default owner, with a note.
+    let (status, preview) = call(
+        &fx.app,
+        "/api/vendors/import/preview",
+        Some(&fx.operator),
+        Some(json!({
+            "workspaceId": fx.workspace,
+            "memberId": "priya",
+            "defaultOwnerMemberId": "priya",
+            "csv": "name,service,country,data_shared,processing_role,owner\nPaper Mill,Printing,France,none,none,cora\n",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    assert_eq!(preview["rows"][0]["owner"]["id"], "priya", "{preview}");
+    assert_eq!(preview["rows"][0]["notes"][0]["code"], "owner_no_access");
+
     // 3. Malformed ownerMemberId returns 400.
     for bad_owner in ["", "bad member!", "owner/slash"] {
         let (status, _) = call(

@@ -21,7 +21,7 @@ use crate::{
     errors::{self, conflict, invalid, invalid_code, not_found},
     notices::{self, Change},
     people,
-    route_guard::{ANY_OPERATOR, INCIDENT_OWNERS},
+    route_guard::{ANY_INTERNAL_MEMBER, INCIDENT_OWNERS},
     valid_id,
     validation::{positive_id, text},
 };
@@ -261,7 +261,7 @@ pub async fn list(
         (status = 400, description = "Invalid incident fields or breach fields provided on a security-only incident", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding, or capability refused", body = ApiError),
-        (status = 404, description = "Workspace, owner, reporter, or linked record unavailable in this workspace", body = ApiError),
+        (status = 404, description = "Workspace, reporter, or linked record unavailable in this workspace, or an owner who cannot open incidents", body = ApiError),
         (status = 409, description = "Request ID reused with different inputs", body = ApiError),
         (status = 500, description = "Incident could not be stored", body = ApiError)
     )
@@ -560,7 +560,7 @@ pub async fn detail(
         (status = 400, description = "Invalid incident fields", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding, or capability refused", body = ApiError),
-        (status = 404, description = "Incident, member, or linked record unavailable in this workspace", body = ApiError),
+        (status = 404, description = "Incident, member, or linked record unavailable in this workspace, or a new owner who cannot open incidents", body = ApiError),
         (status = 409, description = "Incident is closed or changed since it was read, breach assessment exists when downgrading to security-only, or request ID conflict", body = ApiError),
         (status = 500, description = "Incident could not be updated", body = ApiError)
     )
@@ -727,7 +727,7 @@ pub async fn update(
 
     // A new owner has to be able to open the incident; the current one only has to still work here.
     let owners = if input.owner_member_id == current_owner_member_id {
-        ANY_OPERATOR
+        ANY_INTERNAL_MEMBER
     } else {
         INCIDENT_OWNERS
     };
@@ -1032,7 +1032,7 @@ pub async fn change_state(
         (status = 400, description = "Invalid owner member ID", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding, or capability refused", body = ApiError),
-        (status = 404, description = "Incident or owner not found in this workspace", body = ApiError),
+        (status = 404, description = "Incident or owner not found in this workspace, or a new owner who cannot open incidents", body = ApiError),
         (status = 409, description = "Incident is closed or request ID conflict", body = ApiError),
         (status = 500, description = "Owner could not be updated", body = ApiError)
     )
@@ -1107,7 +1107,7 @@ pub async fn change_owner(
 
     // A new owner has to be able to open the incident; the current one only has to still work here.
     let owners = if input.owner_member_id == current_owner_member_id {
-        ANY_OPERATOR
+        ANY_INTERNAL_MEMBER
     } else {
         INCIDENT_OWNERS
     };
@@ -2086,7 +2086,7 @@ pub async fn close(
             &mut tx,
             &member.workspace_id,
             &item.owner_member_id,
-            &ANY_OPERATOR,
+            &ANY_INTERNAL_MEMBER,
         )
         .await?;
     }

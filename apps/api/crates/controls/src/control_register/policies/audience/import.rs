@@ -23,7 +23,7 @@ use crate::{
         self as shared, ApplyRegisterImport, Column, Format, FoundBy, ImportIssueCode, KnownName,
         Plan, RegisterImportFile, RegisterImportPreview, RegisterImportResult, RowReader, name_key,
     },
-    route_guard::ANY_OPERATOR,
+    route_guard::ANY_INTERNAL_MEMBER,
 };
 
 const NAME: &str = "name";
@@ -61,7 +61,7 @@ const FORMAT: Format = Format {
     name_max: TITLE_MAX,
     found_by: FoundBy::Email(EMAIL),
     owner_required: false,
-    owners: ANY_OPERATOR,
+    owners: ANY_INTERNAL_MEMBER,
 };
 
 struct Draft {

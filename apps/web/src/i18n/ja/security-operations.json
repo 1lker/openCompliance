@@ -1257,6 +1257,7 @@
     "csvDateFormat": "検出日は YYYY-MM-DD 形式にしてください。",
     "csvScope": "影響範囲「{{value}}」がプログラムの有効な適用範囲の項目と一致しません。",
     "csvOwner": "責任者「{{value}}」はこのワークスペースの有効な運用担当者ではありません。",
+    "csvOwnerNoAccess": "責任者「{{value}}」は脆弱性を開けないため、責任者にできません。",
     "csvReferences": "参照先は{{itemsMax}}件まで、各{{textMax}}文字以内にしてください。",
     "csvExternalKey": "外部キーは{{titleMax}}文字以内にしてください。",
     "csvDuplicate": "CSV ファイル内で外部キー「{{value}}」が重複しています。",

@@ -1257,6 +1257,7 @@
     "csvDateFormat": "Tespit tarihi YYYY-AA-GG biçiminde olmalıdır.",
     "csvScope": "Etkilenen kapsam “{{value}}” etkin bir Program kapsamı kaydıyla eşleşmiyor.",
     "csvOwner": "Sorumlu olarak belirtilen “{{value}}” bu çalışma alanında etkin bir operatör değil.",
+    "csvOwnerNoAccess": "Sorumlu olarak belirtilen “{{value}}” zafiyetleri açamadığı için birinin sorumlusu olamaz.",
     "csvReferences": "Her biri en fazla {{textMax}} karakterden oluşan en fazla {{itemsMax}} referans girin.",
     "csvExternalKey": "Harici anahtar en fazla {{titleMax}} karakter olmalıdır.",
     "csvDuplicate": "“{{value}}” harici anahtarı CSV dosyasında birden fazla kez kullanılmış.",

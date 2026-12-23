@@ -12,7 +12,7 @@ use crate::{
     errors::{self, conflict, invalid, not_found},
     notices::{self, Change},
     people::{self, PersonRef, owner_json, person_json},
-    route_guard::{ANY_OPERATOR, INCIDENT_OWNERS, MANAGE_PROGRAM},
+    route_guard::{ANY_INTERNAL_MEMBER, INCIDENT_OWNERS, MANAGE_PROGRAM},
 };
 
 use super::{
@@ -916,11 +916,15 @@ pub async fn list_incidents(
         .await
         .map_err(errors::database_unavailable)?;
 
-    let owner_sql = owner_json("i.workspace_id", "i.owner_member_id", &INCIDENT_OWNERS);
+    let owner_sql = owner_json(
+        "i.workspace_id",
+        "i.owner_member_id",
+        &INCIDENT_OWNERS.holder_sql("i.workspace_id", "i.owner_member_id"),
+    );
     let reporter_sql = person_json("i.workspace_id", "i.reporter_member_id");
     let owner_active_sql = format!(
         "EXISTS (SELECT 1 FROM workspace_members owner WHERE owner.workspace_id = i.workspace_id AND owner.member_id = i.owner_member_id AND {})",
-        ANY_OPERATOR.member_sql("owner")
+        ANY_INTERNAL_MEMBER.member_sql("owner")
     );
 
     let mut list_qb: QueryBuilder<Postgres> = QueryBuilder::new(format!(
@@ -1327,13 +1331,17 @@ pub async fn load_incident_detail(
     due_soon_hours: Option<i32>,
     now: DateTime<Utc>,
 ) -> Result<IncidentDetail, AppError> {
-    let owner_sql = owner_json("i.workspace_id", "i.owner_member_id", &INCIDENT_OWNERS);
+    let owner_sql = owner_json(
+        "i.workspace_id",
+        "i.owner_member_id",
+        &INCIDENT_OWNERS.holder_sql("i.workspace_id", "i.owner_member_id"),
+    );
     let reporter_sql = person_json("i.workspace_id", "i.reporter_member_id");
     let created_by_sql = person_json("i.workspace_id", "i.created_by_member_id");
     let updated_by_sql = person_json("i.workspace_id", "i.updated_by_member_id");
     let owner_active_sql = format!(
         "EXISTS (SELECT 1 FROM workspace_members owner WHERE owner.workspace_id = i.workspace_id AND owner.member_id = i.owner_member_id AND {})",
-        ANY_OPERATOR.member_sql("owner")
+        ANY_INTERNAL_MEMBER.member_sql("owner")
     );
 
     let core = sqlx::query_as::<_, IncidentCoreRow>(sqlx::AssertSqlSafe(format!(
@@ -1521,7 +1529,7 @@ pub async fn load_incident_detail(
     let fu_created_by_sql = person_json("f.workspace_id", "f.created_by_member_id");
     let fu_owner_active_sql = format!(
         "EXISTS (SELECT 1 FROM workspace_members owner WHERE owner.workspace_id = f.workspace_id AND owner.member_id = f.owner_member_id AND {})",
-        ANY_OPERATOR.member_sql("owner")
+        ANY_INTERNAL_MEMBER.member_sql("owner")
     );
     let follow_up_items = sqlx::query_as::<_, FollowUpRow>(sqlx::AssertSqlSafe(format!(
         "SELECT f.id, f.incident_id, i.reference AS incident_reference, i.title AS incident_title,
@@ -1903,7 +1911,7 @@ pub async fn list_follow_ups(
     let fu_created_by_sql = person_json("f.workspace_id", "f.created_by_member_id");
     let fu_owner_active_sql = format!(
         "EXISTS (SELECT 1 FROM workspace_members owner WHERE owner.workspace_id = f.workspace_id AND owner.member_id = f.owner_member_id AND {})",
-        ANY_OPERATOR.member_sql("owner")
+        ANY_INTERNAL_MEMBER.member_sql("owner")
     );
     let mut rows = sqlx::query_as::<_, FollowUpRow>(sqlx::AssertSqlSafe(format!(
         "SELECT f.id, f.incident_id, i.reference AS incident_reference, i.title AS incident_title,
@@ -1954,7 +1962,7 @@ pub async fn load_follow_up(
     let fu_created_by_sql = person_json("f.workspace_id", "f.created_by_member_id");
     let fu_owner_active_sql = format!(
         "EXISTS (SELECT 1 FROM workspace_members owner WHERE owner.workspace_id = f.workspace_id AND owner.member_id = f.owner_member_id AND {})",
-        ANY_OPERATOR.member_sql("owner")
+        ANY_INTERNAL_MEMBER.member_sql("owner")
     );
     let row = sqlx::query_as::<_, FollowUpRow>(sqlx::AssertSqlSafe(format!(
         "SELECT f.id, f.incident_id, i.reference AS incident_reference, i.title AS incident_title,

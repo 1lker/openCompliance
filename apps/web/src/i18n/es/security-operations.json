@@ -1284,6 +1284,7 @@
     "csvDateFormat": "La fecha de detección debe tener el formato YYYY-MM-DD.",
     "csvScope": "El alcance afectado «{{value}}» no coincide con ninguna entrada activa del alcance del programa.",
     "csvOwner": "El responsable «{{value}}» no es un operador activo en este espacio de trabajo.",
+    "csvOwnerNoAccess": "El responsable «{{value}}» no puede abrir vulnerabilidades, así que no puede ser responsable de una.",
     "csvReferences": "Se admiten como máximo {{itemsMax}} referencias de hasta {{textMax}} caracteres cada una.",
     "csvExternalKey": "La clave externa debe tener como máximo {{titleMax}} caracteres.",
     "csvDuplicate": "Clave externa «{{value}}» duplicada en el archivo CSV.",

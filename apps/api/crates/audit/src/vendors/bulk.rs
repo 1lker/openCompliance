@@ -102,7 +102,7 @@ fn outcome(access: Member, batch: Batch) -> Json<BulkVendorOwnerOutcome> {
         (status = 400, description = "Invalid owner, request ID or vendor list", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding or role refused", body = ApiError),
-        (status = 404, description = "A vendor or the requested owner is unavailable in this workspace", body = ApiError),
+        (status = 404, description = "A vendor or the requested owner is unavailable in this workspace, or the owner cannot open vendors", body = ApiError),
         (status = 409, description = "Request ID reused for a different batch, or a vendor reached its revision limit", body = ApiError),
         (status = 500, description = "The reassignment could not be recorded", body = ApiError)
     )

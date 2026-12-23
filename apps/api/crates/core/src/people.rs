@@ -5,7 +5,7 @@
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use crate::{access::Role, route_guard::Admits};
+use crate::access::Role;
 
 /// A person a record names (owner, reviewer, recorder, actor, ...). `displayName` is empty when
 /// the member never set one.
@@ -123,12 +123,12 @@ pub fn person_json(workspace: &str, member: &str) -> String {
     )
 }
 
-/// [`person_json`] for the owner of a record, never NULL, with whether `owners` admits them.
-pub fn owner_json(workspace: &str, member: &str, owners: &Admits) -> String {
+/// [`person_json`] for the owner of a record, never NULL, with whether they can open it: `opens` is that
+/// SQL predicate, usually [`Admits::holder_sql`](crate::route_guard::Admits::holder_sql).
+pub fn owner_json(workspace: &str, member: &str, opens: &str) -> String {
     format!(
-        "(({}) || jsonb_build_object('canOpen', {}))",
+        "(({}) || jsonb_build_object('canOpen', {opens}))",
         person_json(workspace, member),
-        owners.holder_sql(workspace, member),
     )
 }
 

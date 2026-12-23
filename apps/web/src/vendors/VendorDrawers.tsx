@@ -81,7 +81,7 @@ import {
 } from "../controls/DocumentVersionPicker";
 import { TextLink } from "../ui/layout/TextLink";
 import { VENDOR_OWNER } from "../shared/ownerEligibility";
-import { personStatus } from "../ui/Person";
+import { shutOutOwnerNote } from "../ui/Person";
 
 const isoDate = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -444,7 +444,7 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
       <PersonPicker access={access} role="operator" {...VENDOR_OWNER} label={t("owner")} value={fields.ownerMemberId}
         onChange={set("ownerMemberId")} onAuthFailure={onAccessChange} isDisabled={locked}
         isRequired knownPeople={vendor ? [vendor.owner] : undefined}
-        description={vendor?.owner.id === fields.ownerMemberId ? personStatus(vendor.owner) ?? undefined : undefined} />
+        description={shutOutOwnerNote(vendor?.owner, fields.ownerMemberId)} />
       <FieldPair>
       <Selector label={t("dataShared")} value={fields.dataShared} options={options(dataSharedLabels)}
         onChange={(value) => { if (value) set("dataShared")(value as DataShared); }} isDisabled={locked} />

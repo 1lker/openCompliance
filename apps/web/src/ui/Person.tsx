@@ -40,6 +40,21 @@ export function personStatus(person: PersonRecord | null | undefined, operator?:
   return null;
 }
 
+/** Whether the only thing to say about a person is that they cannot open the record they own. */
+export function isShutOutOwner(person: PersonRecord | null | undefined): boolean {
+  return personStatus(person) === cannotOpenLabel();
+}
+
+/** Under an owner field that still holds the record's owner: "Nora Ellis can't open this record.", when that is so. */
+export function shutOutOwnerNote(owner: PersonRecord | undefined, chosenId: string): string | undefined {
+  return owner && owner.id === chosenId && isShutOutOwner(owner)
+    ? commonText("person.cannotOpenNamed", { name: personName(owner) })
+    : undefined;
+}
+
+/** What an owner field says when the server refuses the person chosen in it. */
+export const ownerRefusedLabel = (): string => commonText("person.ownerRefused");
+
 /**
  * A person as one plain fact on a meta line: "Lena Fischer (tester, you, left the workspace)". `notes` say how the person
  * relates to the record; the status `Person` shows (`personStatus`) follows them, so a register still says who left.

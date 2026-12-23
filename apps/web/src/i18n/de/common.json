@@ -11,6 +11,8 @@
     "left": "Hat den Arbeitsbereich verlassen",
     "formerOperator": "Kein Operator mehr",
     "cannotOpen": "Kann diesen Eintrag nicht öffnen",
+    "cannotOpenNamed": "{{name}} kann diesen Eintrag nicht öffnen.",
+    "ownerRefused": "Diese Person kann den Eintrag möglicherweise nicht mehr öffnen. Wählen Sie eine andere verantwortliche Person.",
     "unnamed": "Kein Name festgelegt",
     "you": "Sie"
   },

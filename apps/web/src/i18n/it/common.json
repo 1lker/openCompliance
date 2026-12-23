@@ -11,6 +11,8 @@
     "left": "Ha lasciato l’area di lavoro",
     "formerOperator": "Non è più operatore",
     "cannotOpen": "Non può aprire questo record",
+    "cannotOpenNamed": "{{name}} non può aprire questo record.",
+    "ownerRefused": "Questa persona potrebbe non poter più aprire il record. Scelga un altro responsabile.",
     "unnamed": "Nome non impostato",
     "you": "Lei"
   },

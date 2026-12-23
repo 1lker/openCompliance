@@ -194,7 +194,7 @@ async fn plan(
         (status = 400, description = "Malformed request, or no default owner", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding or role refused", body = ApiError),
-        (status = 404, description = "Workspace or default owner unavailable in this scope", body = ApiError),
+        (status = 404, description = "Workspace or default owner unavailable in this scope, or a default owner who cannot open vendors", body = ApiError),
         (status = 413, description = "File larger than the configured import limit", body = ApiError),
         (status = 500, description = "The register could not be read", body = ApiError)
     )
@@ -219,7 +219,7 @@ pub async fn preview(
         (status = 400, description = "Malformed request, or no default owner", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding or role refused", body = ApiError),
-        (status = 404, description = "Workspace or default owner unavailable in this scope", body = ApiError),
+        (status = 404, description = "Workspace or default owner unavailable in this scope, or a default owner who cannot open vendors", body = ApiError),
         (status = 409, description = "The import would no longer do what was previewed (import_preview_changed), or the request ID imported another file", body = ApiError),
         (status = 413, description = "File larger than the configured import limit", body = ApiError),
         (status = 500, description = "The vendors could not be stored; none was added", body = ApiError)

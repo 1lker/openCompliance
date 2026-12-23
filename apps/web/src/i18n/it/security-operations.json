@@ -1284,6 +1284,7 @@
     "csvDateFormat": "La data di rilevamento deve avere formato YYYY-MM-DD.",
     "csvScope": "L’ambito interessato '{{value}}' non corrisponde a una voce attiva dell’ambito del programma.",
     "csvOwner": "Il responsabile '{{value}}' non è un operatore attivo in questa area di lavoro.",
+    "csvOwnerNoAccess": "Il responsabile '{{value}}' non può aprire le vulnerabilità, quindi non può esserne responsabile.",
     "csvReferences": "Inserire al massimo {{itemsMax}} riferimenti di massimo {{textMax}} caratteri ciascuno.",
     "csvExternalKey": "La chiave esterna può contenere al massimo {{titleMax}} caratteri.",
     "csvDuplicate": "Chiave esterna '{{value}}' duplicata nel file CSV.",

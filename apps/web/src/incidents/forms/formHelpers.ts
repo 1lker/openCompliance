@@ -134,6 +134,14 @@ export function incidentErrorMessage(failure: unknown, fallback = translate("the
   return fallback;
 }
 
+/**
+ * Whether a refused save is most likely about its new owner, who lost access after the list was read:
+ * the server answers 404 for a person who cannot open incidents, as for a record that is not there.
+ */
+export function refusesOwner(failure: unknown, incident: { ownerMemberId: string } | null | undefined, chosenId: string): boolean {
+  return failure instanceof ApiError && failure.status === 404 && chosenId !== incident?.ownerMemberId;
+}
+
 /** Saves an incident form over the incident it was opened on; see `saveOverRead`. */
 export function saveOverIncident(
   access: WorkspaceAccess,

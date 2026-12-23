@@ -53,6 +53,7 @@ const ROW_ERROR_KEYS = [
   "vulnerabilities.csvDateFormat",
   "vulnerabilities.csvScope",
   "vulnerabilities.csvOwner",
+  "vulnerabilities.csvOwnerNoAccess",
   "vulnerabilities.csvReferences",
   "vulnerabilities.csvExternalKey",
   "vulnerabilities.csvDuplicate",

@@ -35,7 +35,7 @@ use crate::{
         store::{TASK_OPEN, update_nonconformity_task},
         tell_owner,
     },
-    route_guard::{ANY_OPERATOR, VENDOR_OWNERS},
+    route_guard::{ANY_INTERNAL_MEMBER, VENDOR_OWNERS},
     valid_id,
     validation::{optional_text, positive_id, text},
     vendors,
@@ -353,7 +353,7 @@ async fn require_eligible_owner(
                 }
             }
             WorkKind::RiskOwner => {
-                if !ANY_OPERATOR.admits(&target) {
+                if !ANY_INTERNAL_MEMBER.admits(&target) {
                     return Err(unprocessable(ErrorCode::InvalidRemediationOwner));
                 }
             }

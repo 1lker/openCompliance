@@ -19,7 +19,7 @@ use crate::{
         KnownName, OWNER, Plan, Register, RegisterImportFile, RegisterImportPreview,
         RegisterImportResult, RowReader,
     },
-    route_guard::ANY_OPERATOR,
+    route_guard::ANY_INTERNAL_MEMBER,
 };
 
 const TITLE: &str = "title";
@@ -89,7 +89,7 @@ const FORMAT: Format = Format {
     name_max: TITLE_MAX,
     found_by: FoundBy::Name,
     owner_required: true,
-    owners: ANY_OPERATOR,
+    owners: ANY_INTERNAL_MEMBER,
 };
 
 /// A likelihood or impact, as a score or as the level it stands for.

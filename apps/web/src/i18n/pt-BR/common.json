@@ -11,6 +11,8 @@
     "left": "Saiu do espaço de trabalho",
     "formerOperator": "Não é mais operador",
     "cannotOpen": "Não pode abrir este registro",
+    "cannotOpenNamed": "{{name}} não pode abrir este registro.",
+    "ownerRefused": "Talvez esta pessoa não possa mais abrir o registro. Escolha outro responsável.",
     "unnamed": "Nome não definido",
     "you": "Você"
   },

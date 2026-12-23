@@ -242,11 +242,6 @@ pub const READ_VENDORS: Admits = Admits {
     ]),
     external: &[Role::Reviewer],
 };
-/// Internal members of the workspace in any preset.
-pub const ANY_OPERATOR: Admits = Admits {
-    internal: Internal::Anyone,
-    external: &[],
-};
 /// Members who may own a vendor: the internal members who can open it.
 pub const VENDOR_OWNERS: Admits = Admits {
     internal: READ_VENDORS.internal,

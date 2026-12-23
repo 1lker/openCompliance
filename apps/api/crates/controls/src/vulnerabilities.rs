@@ -197,7 +197,7 @@ pub async fn list(
         (status = 400, description = "Invalid vulnerability fields, CVSS score, or date", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding or role refused", body = ApiError),
-        (status = 404, description = "Owner or Program scope entry unavailable in this scope", body = ApiError),
+        (status = 404, description = "Owner or Program scope entry unavailable in this scope, or an owner who cannot open vulnerabilities", body = ApiError),
         (status = 409, description = "scope_entry_not_in_scope, duplicate_external_key, or request_id_reused", body = ApiError),
         (status = 500, description = "Vulnerability could not be stored", body = ApiError)
     )
@@ -476,7 +476,7 @@ pub async fn history(
         (status = 400, description = "Invalid input or CVSS score, or expected_updated_at_required", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding or role refused", body = ApiError),
-        (status = 404, description = "Vulnerability, owner, or Program scope entry unavailable in this scope", body = ApiError),
+        (status = 404, description = "Vulnerability, owner, or Program scope entry unavailable in this scope, or a new owner who cannot open vulnerabilities", body = ApiError),
         (status = 409, description = "vulnerability_not_open, scope_entry_not_in_scope, request_id_reused, or revision_changed when the vulnerability changed since it was read", body = ApiError),
         (status = 500, description = "Vulnerability could not be updated", body = ApiError)
     )
@@ -639,7 +639,7 @@ pub async fn update(
         (status = 400, description = "Invalid vulnerability ID, owner or request ID", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding or role refused", body = ApiError),
-        (status = 404, description = "Vulnerability or owner unavailable in this scope", body = ApiError),
+        (status = 404, description = "Vulnerability or owner unavailable in this scope, or a new owner who cannot open vulnerabilities", body = ApiError),
         (status = 409, description = "vulnerability_not_open or request_id_reused", body = ApiError),
         (status = 500, description = "Vulnerability owner could not be updated", body = ApiError)
     )

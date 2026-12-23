@@ -43,6 +43,7 @@ import {
   MAX_LINKED_SELECTIONS,
   MAX_TEXT_CHARS,
   MAX_TITLE_CHARS,
+  refusesOwner,
   saveOverIncident,
   severityOptions,
   trimText,
@@ -68,7 +69,7 @@ import {
   type UtcDateTimeDraft,
 } from "../../ui/DateTimeField";
 import { INCIDENT_OWNER } from "../../shared/ownerEligibility";
-import { personStatus } from "../../ui/Person";
+import { ownerRefusedLabel, shutOutOwnerNote } from "../../ui/Person";
 
 export interface IncidentFormDrawerProps {
   access: WorkspaceAccess;
@@ -489,6 +490,11 @@ function IncidentFormDrawerBody({
       },
       undefined,
       (failure) => {
+        if (refusesOwner(failure, incident, draft.ownerMemberId)) {
+          setProblem({ field: "owner", message: ownerRefusedLabel() });
+          setFocusCount((count) => count + 1);
+          return true;
+        }
         if (!(failure instanceof RecordChangedError)) return false;
         showSavedChanges(failure.saved);
         return true;
@@ -597,7 +603,7 @@ function IncidentFormDrawerBody({
         role="operator"
         {...INCIDENT_OWNER}
         label={t("owner")}
-        description={incident?.owner.id === draft.ownerMemberId ? personStatus(incident.owner) ?? undefined : undefined}
+        description={shutOutOwnerNote(incident?.owner, draft.ownerMemberId)}
         value={draft.ownerMemberId}
         onChange={(value) => { setDraft((current) => ({ ...current, ownerMemberId: value })); clearField("owner"); }}
         onAuthFailure={onAccessChange}
