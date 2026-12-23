@@ -92,6 +92,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   read from a directory are still corrected in that directory.
 - A policy link sent by email follows the person's current address: when the address changes, by hand or from a
   directory, the open links end and the policies are sent to the new one.
+- A person without an account who has several policies to acknowledge gets one mail that lists them, each with its own
+  link, instead of one mail per policy.
 - The Activity page records a scope entry added, changed, retired or put back in scope, a framework turned on or off,
   a person added by hand, marked as left or given another manager, and an access review started, signed off, set to
   repeat or no longer repeated. People that a file import or a directory adds are not listed one by one. An access
