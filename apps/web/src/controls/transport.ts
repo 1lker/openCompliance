@@ -158,7 +158,7 @@ function isControlFreshness(value: unknown): value is ControlFreshness {
   return isRecord(value) && isFreshnessState(value.state) && (value.date === null || isControlDate(value.date));
 }
 
-function isControlHealth(value: unknown): value is ControlHealth {
+export function isControlHealth(value: unknown): value is ControlHealth {
   return isRecord(value)
     && typeof value.state === "string" && HEALTH_STATES.has(value.state)
     && (value.evidenceDate === null || isControlDate(value.evidenceDate))

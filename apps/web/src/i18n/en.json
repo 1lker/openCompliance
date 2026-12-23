@@ -340,6 +340,8 @@
     "test": "Test connection",
     "testFailed": "Could not start the test",
     "testRetry": "Check the identity provider settings and try again.",
+    "testNotFinished": "The test did not finish",
+    "testNotFinishedHint": "The connection is unchanged. Check the identity provider settings and try again.",
     "delete": "Delete connection",
     "deleteTitle": "Delete SAML connection?",
     "deleteWarning": "This ends all SAML sessions, cancels pending sign-ins and removes domain enforcement. Members can use the server’s existing sign-in method.",
@@ -504,6 +506,10 @@
     "invitation_invalid": {
       "title": "This invitation link no longer works",
       "description": "It has expired, was already used, or a newer link replaced it. Ask an administrator for a new one."
+    },
+    "not_finished": {
+      "title": "That sign-in did not finish",
+      "description": "Try again. If you came from an invitation link, open it again. If it keeps happening, ask an administrator."
     },
     "provider_failed": {
       "title": "That sign-in did not finish",

@@ -38,8 +38,10 @@ pub struct AccessReviewSchedule {
     pub next_on: NaiveDate,
     /// How many days after its start each review is due.
     pub due_days: i32,
+    /// Whether the review that was due did not start. The server tries again every hour.
+    pub failed: bool,
     /// The systems whose accounts could not be read when the review was due to start; empty when
-    /// nothing is wrong.
+    /// nothing is wrong, or when it failed for another reason.
     pub failed_providers: Vec<String>,
 }
 
@@ -81,6 +83,7 @@ const SCHEDULE_SELECT: &str = concat!(
                      '[]'::jsonb) AS system_reviewers,
             to_jsonb(schedule.repeat_interval) AS interval,
             schedule.next_on, schedule.due_days,
+            schedule.failed_at IS NOT NULL AS failed,
             COALESCE(schedule.failed_providers, '{}') AS failed_providers
      FROM access_review_schedules schedule
      WHERE schedule.workspace_id = $1 AND schedule.ended_at IS NULL
@@ -287,6 +290,13 @@ pub async fn start_due(
                 schedule = schedule.id,
                 "A scheduled access review did not start"
             );
+            if let Err(error) = record_other_failure(&state.pool, &schedule).await {
+                tracing::warn!(
+                    ?error,
+                    schedule = schedule.id,
+                    "A failed start of an access review could not be recorded"
+                );
+            }
         }
     }
     Ok(())
@@ -298,7 +308,7 @@ async fn start_one(
     due: &DueSchedule,
 ) -> Result<(), AppError> {
     // The accounts are read with no transaction open, as for a review a member starts.
-    let (reads, mut failed) = if due.providers.is_empty() {
+    let (reads, failed) = if due.providers.is_empty() {
         (Vec::new(), Vec::new())
     } else {
         let mut connection = state
@@ -323,34 +333,41 @@ async fn start_one(
         .begin()
         .await
         .map_err(errors::database_unavailable)?;
-    // Another server may have started it, or a member stopped it, in the meantime.
-    let still_due: Option<i64> = sqlx::query_scalar(
-        "SELECT id FROM access_review_schedules
-         WHERE workspace_id = $1 AND id = $2 AND ended_at IS NULL AND next_on = $3
-         FOR UPDATE SKIP LOCKED",
-    )
-    .bind(&due.workspace_id)
-    .bind(due.id)
-    .bind(due.next_on)
-    .fetch_optional(&mut *tx)
-    .await
-    .map_err(errors::database_unavailable)?;
-    if still_due.is_none() {
+    match start_locked(&mut tx, due, reads, failed).await {
+        Ok(()) => tx.commit().await.map_err(errors::database_unavailable),
+        Err(error) => {
+            // Awaited, so that the schedule's row is free when the failure is recorded on it.
+            let _ = tx.rollback().await;
+            Err(error)
+        }
+    }
+}
+
+/// Starts the review that is due, or records the systems that could not be read, unless another
+/// server or a member got to the schedule first.
+async fn start_locked(
+    tx: &mut sqlx::Transaction<'static, sqlx::Postgres>,
+    due: &DueSchedule,
+    reads: Vec<live::Snapshot>,
+    mut failed: Vec<String>,
+) -> Result<(), AppError> {
+    if !lock_due(&mut *tx, due).await? {
         return Ok(());
     }
     if !due.providers.is_empty() {
-        require_collection(&mut tx).await?;
+        require_collection(&mut *tx).await?;
     }
     for read in &reads {
-        read.check(&mut tx, &due.workspace_id, &mut failed).await?;
+        read.check(&mut *tx, &due.workspace_id, &mut failed).await?;
     }
     if !failed.is_empty() {
         failed.sort();
-        record_failure(&mut tx, due, &failed).await?;
-        return tx.commit().await.map_err(errors::database_unavailable);
+        return record_failure(&mut *tx, due, &failed).await;
     }
 
-    let today = today(&mut tx).await.map_err(errors::database_unavailable)?;
+    let today = today(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
     let next_on = next_start(due.first_on, due.interval, today).ok_or_else(errors::invalid)?;
     let valid = ValidStart {
         providers: due.providers.clone(),
@@ -366,7 +383,7 @@ async fn start_one(
     };
     // A reviewer who left stays named: their accounts then wait on program management.
     open_review(
-        &mut tx,
+        &mut *tx,
         &due.workspace_id,
         &due.created_by_member_id,
         valid,
@@ -382,10 +399,37 @@ async fn start_one(
     .bind(&due.workspace_id)
     .bind(due.id)
     .bind(next_on)
-    .execute(&mut *tx)
+    .execute(&mut **tx)
     .await
     .map_err(errors::database_input)?;
+    Ok(())
+}
+
+/// Records a start that failed for a reason other than an unreadable system, unless the schedule
+/// was stopped or started elsewhere in the meantime.
+async fn record_other_failure(pool: &sqlx::PgPool, due: &DueSchedule) -> Result<(), AppError> {
+    let mut tx = pool.begin().await.map_err(errors::database_unavailable)?;
+    if lock_due(&mut tx, due).await? {
+        record_failure(&mut tx, due, &[]).await?;
+    }
     tx.commit().await.map_err(errors::database_unavailable)
+}
+
+/// Locks a schedule that is still due; false when another server started or holds it, or a member
+/// stopped it.
+async fn lock_due(connection: &mut PgConnection, due: &DueSchedule) -> Result<bool, AppError> {
+    let still_due: Option<i64> = sqlx::query_scalar(
+        "SELECT id FROM access_review_schedules
+         WHERE workspace_id = $1 AND id = $2 AND ended_at IS NULL AND next_on = $3
+         FOR UPDATE SKIP LOCKED",
+    )
+    .bind(&due.workspace_id)
+    .bind(due.id)
+    .bind(due.next_on)
+    .fetch_optional(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    Ok(still_due.is_some())
 }
 
 /// Keeps the systems that could not be read on the schedule and tells program management, once

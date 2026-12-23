@@ -838,6 +838,45 @@ async fn a_result_marked_incomplete_or_without_coverage_never_shows_as_passed() 
         connected.1[0].unwrap() - health(&naming).await[0].unwrap(),
         1
     );
+    // The control's own page counts the same way, and no longer lists the pass it left out.
+    let tests = get(&app, &cookie, &format!("/api/controls/{naming}/tests")).await;
+    assert_eq!(
+        tests.body["health"]["passedChecks"].as_i64(),
+        health(&naming).await[0],
+        "{}",
+        tests.text
+    );
+    assert_eq!(tests.body["tests"], json!([]));
+    assert_eq!(tests.body["testsWithoutResult"], 1);
+    // A test that never ran says nothing while its source was never connected; once it is, it is missing.
+    sqlx::query(
+        "INSERT INTO custom_rules
+             (workspace_id, id, title, description, passes_when, fails_when, cadence_hours,
+              conditions, control_ids, created_by_member_id, request_id)
+         VALUES ($1, 'custom.never-ran', 'Never ran', 'd', 'p', 'f', 24,
+                 '{\"source\": \"fleet_devices\"}', ARRAY[$2::bigint], 'operator', 'never-ran')",
+    )
+    .bind(&workspace)
+    .bind(naming.parse::<i64>().unwrap())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let without_result = async || {
+        get(&app, &cookie, &format!("/api/controls/{naming}/tests"))
+            .await
+            .body["testsWithoutResult"]
+            .clone()
+    };
+    assert_eq!(without_result().await, 1);
+    sqlx::query(
+        "INSERT INTO connector_inventory (workspace_id, provider, resources, updated_by_member_id)
+         VALUES ($1, 'fleet', '{fleet}', 'operator')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(without_result().await, 2);
     let disconnected = get(&app, &cookie, &second_path).await;
     assert_eq!(disconnected.body["entry"]["state"], "source_disconnected");
 

@@ -670,6 +670,240 @@
         "x-required-capability": "any_internal_member"
       }
     },
+    "/api/access-reviews/{id}/decisions/keep": {
+      "post": {
+        "tags": [
+          "access_reviews::keep"
+        ],
+        "operationId": "keepAccessReviewAccounts",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Access review ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KeepAccessAccounts"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Every account is kept; the review as it stands now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessReviewDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No account, more than 1,000, or an account named twice",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "One is the viewer's own account (access_review_own_account), or the session does not match; nothing is kept; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Access review or an account unavailable in this scope; nothing is kept",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The review is signed off (access_review_completed), or an account is already decided (access_review_account_decided); nothing is kept",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Decisions could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member"
+      }
+    },
+    "/api/access-reviews/{id}/evidence": {
+      "post": {
+        "tags": [
+          "access_reviews::evidence"
+        ],
+        "operationId": "addAccessReviewEvidence",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Access review ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddAccessReviewEvidence"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The signed-off review is a restricted document pinned to the control; adding it to the same control again changes nothing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessReviewDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required or session does not match; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Access review or control unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not signed off yet (access_review_not_ready), or the control is retired (control_retired)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The review exceeds the document size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "CSV documents are disabled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Evidence could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private storage unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/access-reviews/{id}/export": {
       "post": {
         "tags": [
@@ -38472,6 +38706,88 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/controls/{id}/tests": {
+      "get": {
+        "tags": [
+          "control_register::own_tests"
+        ],
+        "operationId": "listControlTests",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The control's own tests with today's result, and its health read with them. A test with no result to count is only numbered, and one already linked to the current revision as a check is left out",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlTests"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid control ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Tests could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "contribution:own_controls"
+      }
+    },
     "/api/cookie-banner": {
       "get": {
         "tags": [
@@ -40510,7 +40826,7 @@
             }
           },
           "403": {
-            "description": "role_not_allowed: the privacy capability is required, and the member must also read every record class the erasure touches (connector receipts need an operator, uploaded documents need contribution reaching own controls or the workspace, and people records and the Activity log need workspace administration); or the session binding is refused; or the route does not admit the member's role",
+            "description": "role_not_allowed: the privacy capability is required, and the member must also read every record class the erasure touches (connector receipts need an operator, uploaded documents need program management and contribution reaching own controls or the workspace, and people records and the Activity log need workspace administration); or the session binding is refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -59387,17 +59703,7 @@
         "operationId": "callback",
         "responses": {
           "303": {
-            "description": "App session created (lands on the validated return path, or My work for a reviewer and Home for other roles). A first sign-in of an identity no member has links it to the invited member it claims, by the invitation code the sign-in started from or, without one, by a verified email that is the contact email of exactly one invited member. No session when the reviewer's audit access has ended (`signIn=access_ended`), when the invitation the sign-in started from is no longer valid (`signIn=invitation_invalid`), or when the identity belongs to no member and claims no invitation (`signIn=not_a_member`), each a redirect to the sign-in screen"
-          },
-          "401": {
-            "description": "Identity sign-in was invalid or unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
+            "description": "App session created (lands on the validated return path, or My work for a reviewer and Home for other roles). A first sign-in of an identity no member has links it to the invited member it claims, by the invitation code the sign-in started from or, without one, by a verified email that is the contact email of exactly one invited member. No session when the reviewer's audit access has ended (`signIn=access_ended`), when the invitation the sign-in started from is no longer valid (`signIn=invitation_invalid`), when the identity belongs to no member and claims no invitation (`signIn=not_a_member`), or when the sign-in was cancelled at the provider or refused (`signIn=not_finished`), each a redirect to the sign-in screen"
           },
           "404": {
             "description": "OIDC is unavailable",
@@ -81117,7 +81423,7 @@
             }
           },
           "403": {
-            "description": "role_not_allowed: the privacy capability is required, and the member must also read every record of the evidence class (connector receipts need an operator, uploaded documents need contribution reaching own controls or the workspace, and people records and the Activity log need workspace administration); or the route does not admit the member's role",
+            "description": "role_not_allowed: the privacy capability is required, and the member must also read every record of the evidence class (connector receipts need an operator, uploaded documents need program management and contribution reaching own controls or the workspace, and people records and the Activity log need workspace administration); or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -81198,7 +81504,7 @@
             }
           },
           "403": {
-            "description": "role_not_allowed: the privacy capability is required, and the member must also read every record of the class the run names, or of every class when it names none (connector receipts need an operator, uploaded documents need contribution reaching own controls or the workspace, and people records and the Activity log need workspace administration); or the route does not admit the member's role",
+            "description": "role_not_allowed: the privacy capability is required, and the member must also read every record of the class the run names, or of every class when it names none (connector receipts need an operator, uploaded documents need program management and contribution reaching own controls or the workspace, and people records and the Activity log need workspace administration); or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -81383,10 +81689,7 @@
             "description": "Confirm an IdP launch"
           },
           "303": {
-            "description": "Verified assertion"
-          },
-          "401": {
-            "description": "Invalid sign-in"
+            "description": "Verified assertion, or a sign-in that was cancelled at the provider or refused: back to the sign-in screen (`signIn=not_finished`), or to the workspace settings for an administrator's connection test"
           }
         },
         "x-required-capability": "public"
@@ -87487,7 +87790,7 @@
             }
           },
           "409": {
-            "description": "Document is withdrawn, non-public disclosure confirmation is required, target version is tombstoned, target version is already published, or the publication changed while the PDF to share on request was checked (document_changed)",
+            "description": "Document is withdrawn, non-public disclosure confirmation is required, target version is tombstoned, target version is already published, the publication changed since expectedUpdatedAt (revision_changed), or it changed while the PDF to share on request was checked (document_changed)",
             "content": {
               "application/json": {
                 "schema": {
@@ -103028,6 +103331,22 @@
           }
         }
       },
+      "AccessReviewControl": {
+        "type": "object",
+        "description": "A control, by ID and current title.",
+        "required": [
+          "id",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "AccessReviewDetail": {
         "type": "object",
         "description": "One access review with its frozen list and what the viewer may do with it.",
@@ -103039,7 +103358,9 @@
           "allAccounts",
           "canDecide",
           "canSignOff",
-          "lacksSigner"
+          "lacksSigner",
+          "evidence",
+          "suggestedControl"
         ],
         "properties": {
           "access": {
@@ -103064,6 +103385,17 @@
             "type": "boolean",
             "description": "Whether the viewer may sign the review off once it is ready: a program manager who is not\na reviewer of it and decided none of its accounts."
           },
+          "evidence": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AccessReviewEvidence",
+                "description": "For program management, where a signed-off review was added as evidence; null while it was not."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "lacksSigner": {
             "type": "boolean",
             "description": "Whether the open review has nobody in the workspace who may sign it off."
@@ -103078,6 +103410,17 @@
           },
           "review": {
             "$ref": "#/components/schemas/AccessReview"
+          },
+          "suggestedControl": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AccessReviewControl",
+                "description": "For program management, once the review is signed off: the control to offer first."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -103116,6 +103459,25 @@
           }
         },
         "additionalProperties": false
+      },
+      "AccessReviewEvidence": {
+        "type": "object",
+        "description": "The document a signed-off review is stored as, and the controls it is evidence for.",
+        "required": [
+          "documentId",
+          "controls"
+        ],
+        "properties": {
+          "controls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccessReviewControl"
+            }
+          },
+          "documentId": {
+            "type": "string"
+          }
+        }
       },
       "AccessReviewPage": {
         "type": "object",
@@ -103174,6 +103536,7 @@
           "interval",
           "nextOn",
           "dueDays",
+          "failed",
           "failedProviders"
         ],
         "properties": {
@@ -103182,12 +103545,16 @@
             "format": "int32",
             "description": "How many days after its start each review is due."
           },
+          "failed": {
+            "type": "boolean",
+            "description": "Whether the review that was due did not start. The server tries again every hour."
+          },
           "failedProviders": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "The systems whose accounts could not be read when the review was due to start; empty when\nnothing is wrong."
+            "description": "The systems whose accounts could not be read when the review was due to start; empty when\nnothing is wrong, or when it failed for another reason."
           },
           "id": {
             "type": "string"
@@ -104869,6 +105236,27 @@
             "description": "Increases with every edit; an edit names the version it read."
           }
         }
+      },
+      "AddAccessReviewEvidence": {
+        "type": "object",
+        "description": "Adds a signed-off review as evidence for a control.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "controlId"
+        ],
+        "properties": {
+          "controlId": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "AddEmailDomain": {
         "type": "object",
@@ -122577,6 +122965,67 @@
           }
         }
       },
+      "ControlTest": {
+        "type": "object",
+        "description": "One of the control's own tests with its current result: the worst across the newest run on\neach of its targets, as the Tests page reads it.",
+        "required": [
+          "ruleId",
+          "provider",
+          "title",
+          "result",
+          "checkedAt"
+        ],
+        "properties": {
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "provider": {
+            "type": "string",
+            "description": "The connector the test reads."
+          },
+          "result": {
+            "$ref": "#/components/schemas/CheckStatus"
+          },
+          "ruleId": {
+            "type": "string",
+            "description": "The test's rule without its version, as the Tests page addresses it."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "ControlTests": {
+        "type": "object",
+        "required": [
+          "access",
+          "tests",
+          "testsWithoutResult",
+          "health"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "health": {
+            "$ref": "#/components/schemas/ControlHealth",
+            "description": "The control's health read together with `tests`: it counts exactly these beside the checks\nlinked to the current revision, so the rest of its counts are the linked checks'."
+          },
+          "tests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ControlTest"
+            },
+            "description": "Failed tests first, then those with insufficient evidence, then the passing ones."
+          },
+          "testsWithoutResult": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Tests of the control that have no result to count today: a pass that is too old or whose\nsource is disconnected, and a test of a connected source that has not run. A test whose newest\nrun was not applicable, that no active framework needs, or whose source was never connected is\nnot one of them."
+          }
+        }
+      },
       "ControlWriteInput": {
         "allOf": [
           {
@@ -133309,10 +133758,8 @@
           "documentId",
           "documentTitle",
           "version",
-          "digest",
           "fileName",
           "contentType",
-          "sizeBytes",
           "uploadedAt",
           "evidenceOn",
           "pinnedByMemberId",
@@ -133333,7 +133780,7 @@
           },
           "digest": {
             "type": "string",
-            "description": "SHA-256 of the pinned bytes, prefixed with sha256:."
+            "description": "SHA-256 of the pinned bytes, prefixed with sha256:. Absent when the member may not read the\ndocument."
           },
           "documentId": {
             "type": "string"
@@ -133375,7 +133822,8 @@
           },
           "sizeBytes": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "description": "Absent when the member may not read the document."
           },
           "uploadedAt": {
             "type": "string",
@@ -137938,6 +138386,7 @@
           "acceptance_withdrawn",
           "access_ended",
           "access_request_decided",
+          "access_review_account_decided",
           "access_review_account_not_revoked",
           "access_review_completed",
           "access_review_not_ready",
@@ -157743,6 +158192,33 @@
           "intervalHours": {
             "type": "integer",
             "format": "int32"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "KeepAccessAccounts": {
+        "type": "object",
+        "description": "Keeps the access of several undecided accounts.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "accountIds"
+        ],
+        "properties": {
+          "accountIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Each account once, at most 1,000.",
+            "maxItems": 1000,
+            "minItems": 1
           },
           "memberId": {
             "type": "string"
@@ -213384,7 +213860,15 @@
           },
           "confirmNonPublicDisclosure": {
             "type": "boolean",
-            "description": "Explicit operator acknowledgement required before switching to a different version of an\n`internal`, `confidential`, or `restricted` evidence document."
+            "description": "Explicit operator acknowledgement required before switching to a different version of an\n`internal`, `confidential`, or `restricted` evidence document, or before one shared on\nrequest becomes a public download."
+          },
+          "expectedUpdatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The publication's `updatedAt` as the editor read it, or its `publishedAt` when it had none.\nAn update of a publication that changed since is refused with `revision_changed`. Required\nwith a non-public disclosure acknowledgement, which confirms what the editor read."
           },
           "memberId": {
             "type": "string"

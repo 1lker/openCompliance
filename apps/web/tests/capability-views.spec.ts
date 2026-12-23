@@ -38,6 +38,7 @@ test("every view hides by the capability its route requires in the contract", ()
   expect(contractRequirement("POST /api/processing-activities/{id}/dpia/records")).toBe(DPIA_APPROVAL_REQUIRES);
   expect(contractRequirement("POST /api/access-reviews")).toBe(MANAGE_ACCESS_REVIEWS_REQUIRES);
   expect(contractRequirement("POST /api/access-reviews/{id}/sign-off")).toBe(MANAGE_ACCESS_REVIEWS_REQUIRES);
+  expect(contractRequirement("POST /api/access-reviews/{id}/evidence")).toBe(MANAGE_ACCESS_REVIEWS_REQUIRES);
   for (const action of [
     "revisions", "evidence-links", "manual-evidence", "prowler-evidence", "document-pins", "evidence-items",
     "evidence-items/library-changes", "evidence-items/{item}/revisions", "evidence-items/{item}/documents",
@@ -183,7 +184,8 @@ test("every view hides by the capability its route requires in the contract", ()
   for (const [section, requirement] of Object.entries(sectionRequirements)) {
     expect(contractRequirement(requirement.route), `${section}: ${requirement.route}`).toBe(requirement.requires);
   }
-  expect(EVIDENCE_CLASS_READ_REQUIRES.uploaded_documents).toBe(contractRequirement("GET /api/documents"));
+  expect(EVIDENCE_CLASS_READ_REQUIRES.uploaded_documents)
+    .toBe(`${contractRequirement("GET /api/documents")} & program_management:workspace`);
   expect(EVIDENCE_CLASS_READ_REQUIRES.people_records).toBe(contractRequirement("GET /api/members"));
   expect(EVIDENCE_CLASS_READ_REQUIRES.activity_log).toBe(contractRequirement("GET /api/workspace/activity"));
 });

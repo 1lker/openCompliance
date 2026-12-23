@@ -19,6 +19,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   submitted.
 - Two changes in the incident API: the first breach assessment of an incident must also send `expectedUpdatedAt`, as
   `null`, or gets a 400, and a new timeline entry or a completed follow-up now changes the incident's `updatedAt`.
+- A control's page opens with a sentence that says where the control stands, then lists what needs work before what is
+  in place, with the control's own tests among them. Owner, review date and frameworks stay in view on the right.
+- A passing test whose source was disconnected no longer counts as current evidence. After the update a control, the
+  progress of its frameworks, the Statement of Applicability and an evidence request it covered can go down until the
+  source is connected and read again.
 - One workspace can read several AWS accounts, each through its own read-only role. A test passes only when every
   connected account was read and passed, an account that could not be read is named, and each check says which
   account it came from. Custom tests and access reviews cover every account. A workspace with one account keeps
@@ -29,6 +34,18 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   scheduled run.
 - The Slack page says when Slack refused the token or could not be read, and its tests no longer report that nobody
   was found when the member list was not read. The Okta page says when the sign-in policies could not be read.
+- A new install takes one command before the start, `scripts/setup.sh`. It saves the password, the release and the
+  Compose files in `.env` and makes the encryption secret, so document uploads and saved connector credentials work
+  from the first start and a new terminal finds the same server. An installed server needs no step to keep working.
+  To turn the two on there, see
+  [Add storage to a server you already have](docs/install.md#add-storage-to-a-server-you-already-have).
+- With Docker Compose, the app, the bundled database and the HTTPS proxy start again after a crash or a reboot, unless
+  you stopped them.
+- After an update the browser no longer keeps showing the old interface. This first time, reload the page once.
+- `open-compliance-api sign-in-code` on the server gives an administrator who can no longer sign in a code. It never
+  makes a new member. [Sign-in and access](docs/sign-in-and-access.md) has the command.
+- The activity log names the system, not the member, as the one who acted when a command on the server gave or ended
+  someone's access.
 - Two people editing the same policy draft no longer overwrite each other without notice: the second save is
   refused, says that the policy changed and keeps the typed text. An entry of the Statement of Applicability closes
   after it is saved, and the name and description of a program scope entry can be changed again.
@@ -135,6 +152,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   When the accounts of a system cannot be read, no review starts, program managers are told once and the server
   tries again every hour. A finished review that nobody in the workspace may sign off now says so.
   Upgrade applies migration `0581_access_review_schedules`.
+- Access reviews are evidence: a signed-off review can be added to a control as a restricted document, with the likely
+  control already chosen. A repeating review that cannot start for any reason now says so and program managers are
+  told once. Upgrade applies migration `0590_access_review_evidence`.
+- Changing how long uploaded documents are kept, running retention on them and erasing them for a data subject request
+  now also need program management. A custom role with only the privacy and contribution capabilities could do this
+  before and no longer can; add program management to it if it should.
 - Audit requests reach the people they wait on: a request is in its owner's My work until it is answered,
   requests nobody owns and prepared answers are in the program managers', and an answer that was sent is in the
   auditor's. Each side is told about new requests, answers, returned answers and messages. Only a member who
@@ -189,6 +212,15 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   a form for everyone else, and a repeated access request counts like a new one. The cookie banner's consent
   records have a daily limit for each visitor, and the banner sends a choice again when the server could not take
   it. Upgrade applies migration `0587_trust_access_intake`.
+- A single sign-on that is cancelled at the identity provider, or refused, leads back to the sign-in screen with a
+  message instead of ending on an error answer. An administrator's SAML connection test leads back to the
+  workspace settings.
+- Trust Center: publishing an internal document on request now says that only people whose request is approved can
+  download it, and a waiting request whose documents were all withdrawn says so instead of offering an approval
+  the server refuses. Changing a non-public document from on request to anyone asks for the same confirmation as
+  publishing it, and Activity records who gave it. A change to a published document is refused when someone else
+  changed it after the dialog opened; API clients send `expectedUpdatedAt` with a confirmed disclosure. Upgrade
+  applies migration `0591_trust_document_access_confirmation`.
 
 ## 0.1.5 (2026-12-20)
 

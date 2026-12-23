@@ -175,7 +175,8 @@ def run(scratch):
         image_override = f"    image: {json.dumps(candidate)}\n    build: !reset null\n" if candidate else ""
         override.write_text(f"""services:
   app:
-{image_override}    environment: !override
+{image_override}    restart: "no"
+    environment: !override
       APP_ORIGIN: {json.dumps(origin)}
       DATABASE_URL: postgres://portable:{pg_password}@db:5432/portable
       OPEN_COMPLIANCE_AUTH_MODE: "${{OPEN_COMPLIANCE_RECOVERY_FIXTURE_MODE:-}}"

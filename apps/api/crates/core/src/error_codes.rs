@@ -41,6 +41,7 @@ define_error_codes! {
     AcceptanceWithdrawn => "acceptance_withdrawn",
     AccessEnded => "access_ended",
     AccessRequestDecided => "access_request_decided",
+    AccessReviewAccountDecided => "access_review_account_decided",
     AccessReviewAccountNotRevoked => "access_review_account_not_revoked",
     AccessReviewCompleted => "access_review_completed",
     AccessReviewNotReady => "access_review_not_ready",
