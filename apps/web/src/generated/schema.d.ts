@@ -31251,7 +31251,7 @@ export interface components {
             currentDigest: string;
             /**
              * @description You recorded the current revision of a record the register holds, or one since the latest
-             *     approval: your approval then needs `singleOperator`.
+             *     independent approval: your approval then needs `singleOperator`.
              */
             editedByYou: boolean;
             kind: components["schemas"]["IsmsRegisterKind"];

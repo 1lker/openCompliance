@@ -157306,7 +157306,7 @@
           },
           "editedByYou": {
             "type": "boolean",
-            "description": "You recorded the current revision of a record the register holds, or one since the latest\napproval: your approval then needs `singleOperator`."
+            "description": "You recorded the current revision of a record the register holds, or one since the latest\nindependent approval: your approval then needs `singleOperator`."
           },
           "kind": {
             "$ref": "#/components/schemas/IsmsRegisterKind"
