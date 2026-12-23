@@ -56,7 +56,7 @@ async function mockDirectory(
     const memberId = new URL(route.request().url()).pathname.split("/")[3] ?? "";
     const groups = owned[memberId] ?? [];
     const role = new URL(route.request().url()).searchParams.get("role");
-    return route.fulfill({ json: { access: operator, memberId, groups: groups.map((group) => ({
+    return route.fulfill({ json: { access: operator, memberId, otherWork: [], groups: groups.map((group) => ({
       ...group, memberMayOwn: role === null || (role === "participant" && group.kind === "evidence_request"),
     })) } });
   });

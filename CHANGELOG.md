@@ -53,6 +53,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   passed, alone or in an imported list.
 - Well-known public mail services such as gmail.com can no longer be added to **Approve on arrival** in the Trust
   Center. One saved before keeps working, and the page marks it.
+- Deactivating a member names what else they still own and a handover does not move: vendors, processing activities,
+  data subject requests, incidents and their follow-ups, vulnerabilities, audit requests, tasks and assets.
 - Choosing another file changes a title that came from the first one, and recovery codes no longer break inside a code.
 - Members who manage the program are told when a visitor asks for documents of the Trust Center, and a tester is told
   when a finding is assigned to them. The notice about a visitor repeats nothing the visitor wrote, and requests that
