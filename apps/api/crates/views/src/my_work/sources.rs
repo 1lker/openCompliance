@@ -88,6 +88,7 @@ pub const SOURCES: &[&Source] = &[
     &vulnerabilities::SOURCE,
     &change_records::SOURCE,
     &incidents::BREACHES,
+    &incidents::REPORTS,
     &incidents::FOLLOW_UPS,
     &policy_acknowledgement_follow_ups::OVERDUE,
     &policy_acknowledgement_follow_ups::RENEWALS,

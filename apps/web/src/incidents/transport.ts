@@ -30,7 +30,11 @@ import {
   type IncidentState,
   type IncidentTimelineEntryResponse,
   type IncidentTimelinePage,
+  type AuthorityReportKind,
+  type DecideReportingDutyInput,
   type PinIncidentEngagementInput,
+  type RecordAuthorityReportInput,
+  type ReportingLaw,
   type UpdateBreachAssessmentInput,
   type UpsertExerciseInput,
   type UpdateIncidentInput,
@@ -299,6 +303,40 @@ export async function saveIncidentExercise(
   const body: Schemas["UpsertExercise"] = { ...writeEnvelope(access, requestId), ...input, expectedUpdatedAt: read.updatedAt };
   const decoded = decodeIncidentDetailResponse(
     await requestJson(`${INCIDENTS_PATH}/${encodeURIComponent(read.id)}/exercise`, jsonPut(body, signal)),
+  );
+  assertSameScope(access, decoded.access);
+  return decoded;
+}
+
+/** Saves whether a law's reporting applies, over the incident as it was read. */
+export async function decideIncidentReporting(
+  access: WorkspaceAccess,
+  read: Pick<IncidentDetail, "id" | "updatedAt">,
+  requestId: string,
+  law: ReportingLaw,
+  input: DecideReportingDutyInput,
+  signal?: AbortSignal,
+): Promise<IncidentDetailResponse> {
+  const body: Schemas["DecideReportingDuty"] = { ...writeEnvelope(access, requestId), ...input, expectedUpdatedAt: read.updatedAt };
+  const decoded = decodeIncidentDetailResponse(
+    await requestJson(`${INCIDENTS_PATH}/${encodeURIComponent(read.id)}/reporting/${law}`, jsonPut(body, signal)),
+  );
+  assertSameScope(access, decoded.access);
+  return decoded;
+}
+
+/** Records that a report was sent, or takes it back with a null `submittedAt`, over the incident as it was read. */
+export async function recordAuthorityReport(
+  access: WorkspaceAccess,
+  read: Pick<IncidentDetail, "id" | "updatedAt">,
+  requestId: string,
+  { law, report }: { law: ReportingLaw; report: AuthorityReportKind },
+  input: RecordAuthorityReportInput,
+  signal?: AbortSignal,
+): Promise<IncidentDetailResponse> {
+  const body: Schemas["RecordAuthorityReport"] = { ...writeEnvelope(access, requestId), ...input, expectedUpdatedAt: read.updatedAt };
+  const decoded = decodeIncidentDetailResponse(
+    await requestJson(`${INCIDENTS_PATH}/${encodeURIComponent(read.id)}/reporting/${law}/reports/${report}`, jsonPut(body, signal)),
   );
   assertSameScope(access, decoded.access);
   return decoded;

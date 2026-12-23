@@ -409,6 +409,22 @@ pub(super) fn routes() -> ApiRoutes {
                 .layer(DefaultBodyLimit::max(incidents::BODY_LIMIT)),
         )
         .route(
+            "/incidents/{id}/reporting/{law}",
+            route_guard::put(
+                Members(MANAGE_PROGRAM),
+                incidents::reporting::routes::decide_reporting_duty,
+            )
+            .layer(DefaultBodyLimit::max(incidents::BODY_LIMIT)),
+        )
+        .route(
+            "/incidents/{id}/reporting/{law}/reports/{report}",
+            route_guard::put(
+                Members(MANAGE_PROGRAM),
+                incidents::reporting::routes::record_authority_report,
+            )
+            .layer(DefaultBodyLimit::max(incidents::BODY_LIMIT)),
+        )
+        .route(
             "/incidents/{id}/exercise",
             route_guard::put(
                 Members(MANAGE_PROGRAM),

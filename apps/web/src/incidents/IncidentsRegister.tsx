@@ -72,6 +72,8 @@ import {
   TimelineEntryDrawer,
   type SingleFactAction,
 } from "./forms";
+import { NextReportFact } from "./reporting/ReportClock";
+import { reportIsDueFirst } from "./reporting/words";
 import IncidentFollowUps from "./IncidentFollowUps";
 import IncidentPeek from "./IncidentPeek";
 import { incidentListTabs, isListMode, listTabRoute } from "./listTabs";
@@ -404,8 +406,10 @@ function IncidentsList({
   // One column of two-line rows at every width (list-row spec): the title with its status at the end of the title
   // line, over reference, owner and severity, with the breach notification clock at the end of that line, under the
   // status, and the row's actions in its "…".
-  // What the end slot says: a breach's clock, or whether a closed exercise is approved.
-  const endFact = (incident: IncidentSummary) => (isBreachKind(incident.kind)
+  // What the end slot says: the next report to an authority or a breach's clock, whichever is due first, or whether a closed exercise is approved.
+  const endFact = (incident: IncidentSummary) => (incident.nextReport && reportIsDueFirst(incident.nextReport, incident.breach)
+    ? <NextReportFact next={incident.nextReport} />
+    : isBreachKind(incident.kind)
     ? (incident.breach ? <BreachClockFact breach={incident.breach} /> : t("notABreach"))
     : incident.isExercise && incident.state === "closed"
       ? (incident.exerciseApproved ? t("approvedStatus") : t("waitingForApproval"))

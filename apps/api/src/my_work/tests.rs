@@ -311,6 +311,11 @@ fn register_sources_ask_only_members_whose_target_routes_admit_them() {
         (WorkKind::ChangeRecord, "POST", "/changes/{id}/submit"),
         (WorkKind::SecurityIncident, "PUT", "/incidents/{id}/breach"),
         (
+            WorkKind::IncidentReport,
+            "PUT",
+            "/incidents/{id}/reporting/{law}/reports/{report}",
+        ),
+        (
             WorkKind::IncidentFollowUp,
             "POST",
             "/incidents/{id}/follow-ups/{follow_up_id}/complete",
@@ -352,6 +357,7 @@ fn register_sources_ask_only_members_whose_target_routes_admit_them() {
         (WorkKind::Vulnerability, "/vulnerabilities/{id}"),
         (WorkKind::ChangeRecord, "/changes/{id}"),
         (WorkKind::SecurityIncident, "/incidents/{id}"),
+        (WorkKind::IncidentReport, "/incidents/{id}"),
         (WorkKind::IncidentFollowUp, "/incidents/{id}"),
     ] {
         let source = source_for(kind);
