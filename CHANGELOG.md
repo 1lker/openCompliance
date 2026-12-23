@@ -480,6 +480,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   to choose, the document form opens on the upload.
 - The public demo prepares the work list Home shows when it starts, so Home no longer says "Could not load the queue"
   on a small server.
+- The example workspace shows more: a security questionnaire that arrived as a customer's Excel file and is partly
+  answered, a Trust Center with the project's name, two documents about it and the status of SOC 2 (three parts),
+  ISO/IEC 27001 and GDPR, and two failing Google Workspace tests. An example that is already running gets them at its
+  next start; its two earlier Trust Center documents are withdrawn and stay under Evidence.
 
 ## 0.2.0 (2026-12-23)
 
