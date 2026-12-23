@@ -525,6 +525,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   Home at the same moment. A database that admits fewer than 40 connections gets half of them used, and never fewer
   than 5. If other applications share your database, set `OPEN_COMPLIANCE_DATABASE_MAX_CONNECTIONS` ([Database
   connections](docs/self-hosting.md#database-connections)).
+- The other connectors name what failed too, instead of a provider ID: people by email or display name (Slack, Entra ID,
+  1Password, JumpCloud, Tailscale, Google Workspace, KnowBe4, BambooHR, Rippling, Deel, Vercel, Netlify, Render),
+  devices by their name (Intune, Jamf Pro, Kandji, Fleet, SentinelOne, Sophos, CrowdStrike, Microsoft Defender, Qualys,
+  Tenable), and projects, sites, services, incidents and issues by their title. A record without a name keeps its ID,
+  and accepted exceptions still match on the ID. When a Cloudflare account has no active domain, the test says so and
+  says it once.
 
 ## 0.2.0 (2026-12-23)
 

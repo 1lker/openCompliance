@@ -992,8 +992,13 @@ pub fn encryption_result(
                 .filter(|host| host.standing == EncryptionStanding::NotEncrypted)
                 .map(|host| {
                     let id = host.host_id;
-                    (id != 0)
-                        .then(|| FailingResource::new(format!("host/{id}"), format!("Host {id}")))
+                    (id != 0).then(|| {
+                        FailingResource::named_or_id(
+                            format!("host/{id}"),
+                            host.name.as_deref().or(host.serial_number.as_deref()),
+                            &format!("Host {id}"),
+                        )
+                    })
                 })
                 .collect::<Option<Vec<_>>>()
         })
