@@ -29,6 +29,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
+import { InlineRow } from "./InlineFacts";
 import { useListKeyboard } from "./useListKeyboard";
 import { useIsNarrow } from "../breakpoints";
 import { Token } from "@astryxdesign/core/Token";
@@ -277,11 +278,24 @@ function enhanceToolbarControl(child: ReactNode): ReactNode {
     } else if (props.formatValue === undefined && usesCountDisplay) {
       patch.formatValue = formatMultiFilterValue;
     }
+    if (props.renderOption === undefined && hasMarkedOption(props.options)) {
+      patch.renderOption = renderMarkedOption;
+    }
     if (Object.keys(patch).length > 0) {
       return cloneElement(child as ReactElement<MultiSelectorProps>, patch);
     }
   }
   return child;
+}
+
+/** A choice that has its own mark, such as a person's initials, shows it: `MultiSelector` itself draws only the label. */
+function renderMarkedOption(option: SelectorOptionData): ReactNode {
+  if (!isValidElement(option.icon)) return option.label ?? option.value;
+  return <InlineRow>{option.icon}<Text as="span" type="inherit">{option.label ?? option.value}</Text></InlineRow>;
+}
+
+function hasMarkedOption(options: MultiSelectorProps["options"]): boolean {
+  return options.some((option) => typeof option === "object" && "icon" in option && isValidElement(option.icon));
 }
 
 function enhancePopoverFilter(child: ReactNode): ReactNode {
@@ -305,6 +319,9 @@ function enhancePopoverFilter(child: ReactNode): ReactNode {
     };
     if (props.formatValue === undefined && (props.triggerDisplay === undefined || props.triggerDisplay === "count")) {
       patch.formatValue = formatMultiFilterValue;
+    }
+    if (props.renderOption === undefined && hasMarkedOption(props.options)) {
+      patch.renderOption = renderMarkedOption;
     }
     return cloneElement(child as ReactElement<MultiSelectorProps>, patch);
   }

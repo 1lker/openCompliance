@@ -24,6 +24,8 @@ struct Recorded {
     email: Mutex<Option<[&'static str; 2]>>,
     /// The problems the next reads find in security.txt, by domain, when a test says so.
     files: Mutex<Option<BTreeMap<&'static str, &'static str>>>,
+    /// Whether the pages the next reads look at are there, when a test says so.
+    page: Mutex<Option<bool>>,
     /// Pauses this installation during the next reads, when a test says so.
     pauses: Mutex<Option<PgPool>>,
 }
@@ -79,6 +81,10 @@ impl PublicSignalReader for Recorded {
         Box::pin(std::future::ready(
             (!domain.starts_with("unanswered.")).then(|| !domain.starts_with("internal.")),
         ))
+    }
+
+    fn page_exists<'a>(&'a self, _: &'a str, _: &'a str) -> BoxFuture<'a, Option<bool>> {
+        Box::pin(std::future::ready(*self.page.lock().unwrap()))
     }
 
     fn read<'a>(&'a self, domain: &'a str) -> BoxFuture<'a, DomainSignals> {
@@ -305,6 +311,7 @@ async fn the_schedule_tells_of_a_change_once() {
         a_first_read_is_not_a_comparison(&s).await;
         a_contact_that_was_never_shown_is_not_a_lost_one(&s).await;
         only_a_public_website_is_listed(&s).await;
+        an_owner_and_program_manager_gets_one_message(&s).await;
         a_large_register_does_not_hold_up_another_workspace(&s, &vendor).await;
         a_restored_copy_contacts_nobody(&s, &vendor).await;
     })
@@ -376,8 +383,162 @@ async fn a_contact_that_was_never_shown_is_not_a_lost_one(s: &Signals) {
         let kinds: Vec<_> = changes.iter().map(|change| &change["kind"]).collect();
         let expected = json!("security_txt_lost");
         assert_eq!(kinds, vec![&expected; usize::from(is_lost)], "{changes:?}");
+        // Only the file whose contact was never shown has nothing to be compared with.
+        let (_, body) = call(&s.app, &s.path(vendor, ""), Some(&s.fx.operator), None).await;
+        assert_eq!(
+            body["domains"][0]["securityTxtNotCompared"], !is_lost,
+            "{body}"
+        );
     }
     *s.reader.files.lock().unwrap() = None;
+}
+
+/// A change of a vendor without an owner goes to every program manager at once. One who owns a
+/// vendor too gets what is told in the same look as one message. A breach notice does not wait for
+/// the day after the last message, and takes along what does. The page that did not
+/// answer is named, and only while the record names it.
+async fn an_owner_and_program_manager_gets_one_message(s: &Signals) {
+    let own = signals_on(fixture_on(s.fx.pool.clone(), None).await);
+    let fx = &own.fx;
+    sign_in(&fx.pool, &fx.app, &fx.workspace, "omar", Role::Operator).await;
+    sign_in(&fx.pool, &fx.app, &fx.workspace, "left", Role::Operator).await;
+    let find = |titles: &[&str]| {
+        let listed = titles
+            .iter()
+            .zip([
+                "2026-02-01T00:00:00Z",
+                "2026-03-01T00:00:00Z",
+                "2026-04-01T00:00:00Z",
+            ])
+            .map(|(title, at)| notice(title, at));
+        *own.reader.found.lock().unwrap() = Some((SignalState::Met, Some(listed.collect())));
+    };
+    let mut vendors = Vec::new();
+    for (name, owner, page) in [
+        (
+            "Owned",
+            "priya",
+            Some("https://trust.owned.example/security"),
+        ),
+        (
+            "Unowned",
+            "left",
+            Some("https://elsewhere.example/security"),
+        ),
+    ] {
+        let mut body = fx.vendor_body(&name.to_lowercase(), name, "none", "none");
+        body["ownerMemberId"] = json!(owner);
+        body["securityPageUrl"] = json!(page);
+        let (status, created) = call(&fx.app, VENDORS, Some(&fx.operator), Some(body)).await;
+        assert_eq!(status, StatusCode::CREATED, "{created}");
+        vendors.push(created["vendor"].clone());
+    }
+    sqlx::query(
+        "INSERT INTO workspace_member_profiles (workspace_id, member_id, display_name, deactivated_at)
+         VALUES ($1, 'left', 'Left', now())
+         ON CONFLICT (workspace_id, member_id) DO UPDATE SET deactivated_at = now()",
+    )
+    .bind(&fx.workspace)
+    .execute(&fx.pool)
+    .await
+    .unwrap();
+    let events = async || -> i64 {
+        sqlx::query_scalar(
+            "SELECT count(*) FROM notification_events
+             WHERE workspace_id = $1 AND event_kind = 'vendor_signal_changed'",
+        )
+        .bind(&fx.workspace)
+        .fetch_one(&fx.pool)
+        .await
+        .unwrap()
+    };
+
+    find(&[]);
+    own.add(&vendors[0], "owned.example").await;
+    own.scheduled(&vendors[0]).await;
+    find(&["First"]);
+    own.scheduled(&vendors[0]).await;
+    assert_eq!(events().await, 1);
+    find(&["First"]);
+    own.add(&vendors[1], "unowned.example").await;
+    find(&["First", "Second"]);
+    own.scheduled(&vendors[0]).await;
+    assert_eq!(events().await, 3, "a breach does not wait");
+    let expire = || own.reader.found.lock().unwrap().as_mut().unwrap().0 = SignalState::NotMet;
+    expire();
+    own.scheduled(&vendors[0]).await;
+    assert_eq!(events().await, 3, "an expired certificate does");
+    find(&["First", "Second", "Third"]);
+    expire();
+    own.scheduled(&vendors[0]).await;
+    own.scheduled(&vendors[0]).await;
+    assert_eq!(events().await, 5);
+    let state = AppState {
+        pool: fx.pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let config = crate::notifications::config::Config {
+        smtp: None,
+        webhook: None,
+        public_origin: ORIGIN.to_owned(),
+        due_soon_days: None,
+        digest_hour_utc: 0,
+        max_attempts: 1,
+        retry_after: std::time::Duration::ZERO,
+    };
+    crate::notifications::worker::run_once(&state, &config)
+        .await
+        .unwrap();
+    let told: Vec<(String, String)> = sqlx::query_as(
+        "SELECT recipient_member_id, title FROM in_app_notifications
+         WHERE workspace_id = $1 AND event_kind = 'vendor_signal_changed'
+         ORDER BY recipient_member_id, id",
+    )
+    .bind(&fx.workspace)
+    .fetch_all(&fx.pool)
+    .await
+    .unwrap();
+    let told: Vec<_> = told
+        .iter()
+        .map(|(member, title)| (member.as_str(), title.as_str()))
+        .collect();
+    assert_eq!(
+        told,
+        [
+            ("omar", "Unowned: New breach notice on Have I Been Pwned"),
+            ("omar", "Unowned: 2 public signals changed"),
+            ("priya", "Owned: New breach notice on Have I Been Pwned"),
+            ("priya", "Public signals changed for 2 vendors"),
+            ("priya", "Public signals changed for 2 vendors"),
+        ]
+    );
+
+    let scheduled = own.app.clone().layer(Extension(SignalSchedule::Daily));
+    let unread = async |vendor: &Value| {
+        let (_, body) = call(&scheduled, &own.path(vendor, ""), Some(&fx.operator), None).await;
+        body["domains"][0]["pagesUnread"].clone()
+    };
+    let page = "https://trust.owned.example/security";
+    assert_eq!(unread(&vendors[0]).await, json!([page]));
+    assert_eq!(unread(&vendors[1]).await, json!([]), "not on the domain");
+    let (_, body) = call(
+        &own.app,
+        &own.path(&vendors[0], ""),
+        Some(&fx.operator),
+        None,
+    )
+    .await;
+    assert_eq!(body["domains"][0]["pagesUnread"], json!([]), "no schedule");
+    let mut fields = fx.vendor_body("moved", "Owned", "none", "none");
+    fields["securityPageUrl"] = json!("https://owned.example/trust");
+    fx.changed(&vendors[0], "revisions", "moved", fields).await;
+    assert_eq!(unread(&vendors[0]).await, json!([]));
+    *own.reader.page.lock().unwrap() = Some(true);
+    own.scheduled(&vendors[0]).await;
+    assert_eq!(unread(&vendors[0]).await, json!([]));
 }
 
 /// The name of a host inside somebody's network never leaves it, and a corrected website takes

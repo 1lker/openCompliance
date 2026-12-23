@@ -44,6 +44,7 @@ import { views } from "../workspace-nav";
 import { meets, TEAM_QUEUE_REQUIRES } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { AdHocTaskForm } from "./AdHocTaskForm";
+import { notConfirmedMessage, useLostAnswers } from "../data/useLostAnswers";
 import BulkAssignOwnerDialog from "./BulkAssignOwnerDialog";
 import BulkDueDateDialog from "./BulkDueDateDialog";
 import { availableKindOptions, groupTitle, MyWorkFilterBar } from "./MyWorkFilters";
@@ -281,7 +282,10 @@ function groupCountLabel(view: GroupPageView): string {
   return formatCount(groupRecords(view.group));
 }
 
-function bulkFailureKey(failure: unknown): string {
+/** In place of a key of this screen's texts: the shared text of a change whose answer never arrived. */
+const NOT_CONFIRMED = "not-confirmed";
+
+function bulkFailureKey(failure: unknown, unconfirmed: boolean): string {
   if (failure instanceof ApiError) {
     if (failure.code === "invalid_due_date") return "myWork.date.tooEarly";
     if (failure.code === "evidence_request_assignee_role_not_allowed") {
@@ -300,7 +304,7 @@ function bulkFailureKey(failure: unknown): string {
       return "myWork.bulk.invalid";
     }
   }
-  return "myWork.bulk.failed";
+  return unconfirmed ? NOT_CONFIRMED : "myWork.bulk.failed";
 }
 
 /** A group's select-all box: checked when every selectable row of the group is, mixed when some are. */
@@ -528,7 +532,7 @@ export default function MyWork({
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set());
   const [dialog, setDialog] = useState<BulkDialogState>(null);
   const [bulkErrorKey, setBulkError] = useState("");
-  const bulkError = bulkErrorKey ? t(bulkErrorKey, { limit: formatInlineCount(REGISTER_PAGE_SIZE) }) : "";
+  const bulkError = bulkErrorKey === NOT_CONFIRMED ? notConfirmedMessage() : bulkErrorKey ? t(bulkErrorKey, { limit: formatInlineCount(REGISTER_PAGE_SIZE) }) : "";
   const [skippedNotice, setSkippedNotice] = useState<SkippedNotice | null>(null);
   const [actionItem, setActionItem] = useState<WorkItem>();
   const [bulkRefreshToken, setBulkRefreshToken] = useState(0);
@@ -537,6 +541,7 @@ export default function MyWork({
   const nextBulkRefreshToken = useRef(0);
   const bulkFocusTarget = useRef<number | null>(null);
   const requestIdRef = useRef<{ key: string; id: string } | null>(null);
+  const { noteFailure, hasLost, forget: forgetLostAnswers } = useLostAnswers();
   const inflightRef = useRef<AbortController | null>(null);
   const onNavigateSearchRef = useRef(onNavigateSearch);
   onNavigateSearchRef.current = onNavigateSearch;
@@ -563,8 +568,9 @@ export default function MyWork({
     setBulkError("");
     setSkippedNotice(null);
     requestIdRef.current = null;
+    forgetLostAnswers();
     bulkFocusTarget.current = null;
-  }, []);
+  }, [forgetLostAnswers]);
 
   useEffect(() => {
     if (!needsScopeNormalization) return;
@@ -628,6 +634,7 @@ export default function MyWork({
   const onAccessError = useCallback((failure: unknown) => {
     const close = () => {
       requestIdRef.current = null;
+      forgetLostAnswers();
       setActionItem(undefined);
       setDialog(null);
     };
@@ -637,7 +644,7 @@ export default function MyWork({
       close();
       onAccessChange(failure instanceof ApiError ? failure : undefined);
     }
-  }, [onAccessChange]);
+  }, [onAccessChange, forgetLostAnswers]);
   const open = useCallback((item: WorkItem, mode: OpenMode = "peek") => {
     toast.clearFailures();
     if (mode === "action" || opensTaskInPlace(item, access)) {
@@ -748,6 +755,7 @@ export default function MyWork({
     },
     onSuccess: (outcome, { input, items }) => {
       requestIdRef.current = null;
+      forgetLostAnswers();
       const token = ++nextBulkRefreshToken.current;
       bulkFocusTarget.current = token;
       setDialog(null);
@@ -779,20 +787,23 @@ export default function MyWork({
       if (isAuthError(failure)) {
         refuseUnlessDeferred(onAccessChange, failure, () => {
           requestIdRef.current = null;
+          forgetLostAnswers();
           setDialog(null);
         });
         return;
       }
       if (failure instanceof MyWorkScopeError) {
         requestIdRef.current = null;
+        forgetLostAnswers();
         setDialog(null);
         onAccessChange();
         return;
       }
+      const unconfirmed = requestIdRef.current !== null && noteFailure(failure, requestIdRef.current.id);
       if (failure instanceof ApiError && failure.status === 409 && failure.code === "request_id_reused") {
         requestIdRef.current = null;
       }
-      setBulkError(bulkFailureKey(failure));
+      setBulkError(bulkFailureKey(failure, unconfirmed));
     },
   });
 
@@ -868,6 +879,15 @@ export default function MyWork({
   }
 
   function closeBulkDialog() {
+    if (hasLost()) {
+      // A change whose answer never arrived may have been saved, so the queue is read again.
+      forgetLostAnswers();
+      if (dialog?.items.some((item) => item.kind === "control_owner" || item.kind === "control_review")) {
+        invalidateControlData(queryClient, access);
+      }
+      void queryClient.invalidateQueries({ queryKey: myWorkKeys.all(access), refetchType: "none" });
+      void retry();
+    }
     requestIdRef.current = null;
     setDialog(null);
     setBulkError("");

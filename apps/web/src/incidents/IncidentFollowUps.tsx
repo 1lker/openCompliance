@@ -1,3 +1,4 @@
+import { personOption } from "../ui/people/personOption";
 import { PersonCell } from "../ui/layout/RowFacts";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -104,7 +105,7 @@ export default function IncidentFollowUps({
     if (member.displayName.trim()) knownOwners.current.set(member.memberId, member.displayName);
   }
   for (const item of followUps) knownOwners.current.set(item.ownerMemberId, personName(item.owner));
-  const ownerOptions = [...knownOwners.current].map(([value, label]) => ({ value, label }));
+  const ownerOptions = [...knownOwners.current].map(([value, label]) => personOption(value, label));
   if (route.followUpOwner && !knownOwners.current.has(route.followUpOwner)) {
     ownerOptions.push({ value: route.followUpOwner, label: t("selectedOwner") });
   }

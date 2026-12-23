@@ -147,6 +147,8 @@ export function useDocumentVersionPicker(
   const canUpload = canUploadDocuments(access);
   const resolvedInitialMode: DocumentPickerMode = canUpload ? initialMode : "existing";
   const [mode, setMode] = useState<DocumentPickerMode>(resolvedInitialMode);
+  // The person picked the source themselves, so the first read no longer moves it.
+  const choseMode = useRef(false);
   const [search, setSearch] = useState("");
   const [documents, setDocuments] = useState<EvidenceDocument[]>();
   const [limits, setLimits] = useState<DocumentLimits | null>(null);
@@ -188,7 +190,7 @@ export function useDocumentVersionPicker(
   const { getRequestId, rotateRequestId } = useStableRequestId(uploadKey);
   const uploadedChoice = stored?.key === uploadKey ? stored.choice : null;
 
-  function readDocuments(term: string, before: string | null) {
+  function readDocuments(term: string, before: string | null, isFirst = false) {
     documentsRead.current?.abort();
     const controller = new AbortController();
     documentsRead.current = controller;
@@ -206,6 +208,8 @@ export function useDocumentVersionPicker(
           ? [...current, ...page.documents.filter((item) => !current.some(({ id }) => id === item.id))]
           : page.documents);
         setOlderDocuments(page.nextBefore);
+        // With no document to choose, the drawer opens on the way that works.
+        if (isFirst && !choseMode.current && canUpload && page.limits && page.documents.length === 0) setMode("upload");
       },
       (failure: unknown) => {
         if (controller.signal.aborted) return;
@@ -252,6 +256,7 @@ export function useDocumentVersionPicker(
   }
 
   useEffect(() => {
+    choseMode.current = false;
     if (isOpen) {
       setMode(resolvedInitialMode);
       return;
@@ -288,7 +293,7 @@ export function useDocumentVersionPicker(
     if (!isOpen) return;
     setDocuments(undefined);
     setOlderDocuments(null);
-    const controller = readDocuments("", null);
+    const controller = readDocuments("", null, true);
     return () => controller.abort();
   }, [isOpen]);
 
@@ -353,7 +358,7 @@ export function useDocumentVersionPicker(
 
   function retry() {
     if (!loadError) return;
-    if (loadError.kind === "documents") readDocuments(search, loadError.before);
+    if (loadError.kind === "documents") readDocuments(search, loadError.before, documents === undefined && !search);
     else readVersions(loadError.documentId, loadError.before);
   }
 
@@ -479,6 +484,7 @@ export function useDocumentVersionPicker(
     mode,
     setMode: (next: DocumentPickerMode) => {
       if (!canUpload && next === "upload") return;
+      choseMode.current = true;
       setMode(next);
       setUploadError(null);
     },
