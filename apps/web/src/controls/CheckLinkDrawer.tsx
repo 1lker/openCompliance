@@ -69,7 +69,7 @@ export function CheckLinkDrawer({
   onClose: () => void;
 }) {
   const { t } = useTranslation("controls-frameworks");
-  const searchBox = useDebouncedSearch(search, onSearch, { maxLength: TITLE_MAX });
+  const searchBox = useDebouncedSearch(search, onSearch, { maxLength: TITLE_MAX, discardOn: stage });
   const newerResult = preview && choices?.checks.find((check) => check.id === preview.id)?.newerResult;
   const newer = preview && newerResultFact(preview.status, newerResult);
   const isWorking = busy || Boolean(loading);
