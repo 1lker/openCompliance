@@ -308,6 +308,9 @@ pub(crate) struct OnDay<'a> {
     /// test, with the columns of [`control_test_results`] and `provider`. `None` leaves own tests
     /// out of a past day; today always reads today's results.
     pub(crate) recorded_tests: Option<&'a str>,
+    /// The relation [`current_tests_cte`] defines, for a query that reads many controls: today's
+    /// results of their own tests come from it. `None` reads them for each control.
+    pub(crate) current_tests: Option<&'a str>,
 }
 
 impl OnDay<'_> {
@@ -315,7 +318,21 @@ impl OnDay<'_> {
         day: TODAY_UTC,
         recorded_before: None,
         recorded_tests: None,
+        current_tests: None,
     };
+
+    /// SQL: today's results of the control's own tests ([`control_test_results`]), from
+    /// `current_tests` when the query defines it.
+    pub(crate) fn own_test_results(&self, workspace: &str, control: &str) -> String {
+        self.current_tests.map_or_else(
+            || control_test_results(workspace, control),
+            |current| {
+                format!(
+                    "SELECT current.* FROM {current} current WHERE current.control_id={control}"
+                )
+            },
+        )
+    }
 
     /// SQL: ` AND <column> was recorded before the cut-off`, or nothing without one.
     fn recorded(&self, column: &str) -> String {
@@ -426,11 +443,40 @@ pub(crate) fn control_test_rules(workspace: &str, control: &str, on: OnDay<'_>) 
 /// repository's latest scheduled run did not read its whole window the pull requests' passes read
 /// as insufficient evidence ([`unread_github_window`]).
 ///
-/// Lists read this for every control, so each `OFFSET 0` keeps the read on the indexes of the
+/// A query that reads many controls judges each test once with [`current_tests_cte`]. Others may read
+/// this for every control of a list, so each `OFFSET 0` keeps the read on the indexes of the
 /// control's own rules and checks. Without them PostgreSQL overestimates the rows and scans every
 /// live result and every check of the workspace once per control.
 pub(crate) fn control_test_results(workspace: &str, control: &str) -> String {
-    let rules = control_test_rules(workspace, control, OnDay::TODAY);
+    test_results(
+        workspace,
+        &control_test_rules(workspace, control, OnDay::TODAY),
+    )
+}
+
+/// SQL: `WITH` items that end in `relation`, which holds the [`control_test_results`] of every
+/// control in the `bigint[]` expression `controls`, with its `control_id`. Many controls share a
+/// test, and this judges each test once, not once for each control.
+pub(crate) fn current_tests_cte(relation: &str, workspace: &str, controls: &str) -> String {
+    let rules = control_test_rules(workspace, "asked.id", OnDay::TODAY);
+    let results = test_results(
+        workspace,
+        &format!("SELECT DISTINCT rule_id FROM {relation}_rules"),
+    );
+    format!(
+        "{relation}_rules AS MATERIALIZED (
+             SELECT asked.id AS control_id,named.rule_id
+             FROM unnest({controls}::bigint[]) asked(id) CROSS JOIN LATERAL ({rules}) named
+         ), {relation}_results AS MATERIALIZED ({results}), {relation} AS MATERIALIZED (
+             SELECT named.control_id,results.*
+             FROM {relation}_rules named JOIN {relation}_results results ON results.rule_id=named.rule_id
+         )"
+    )
+}
+
+/// SQL: the results [`control_test_results`] describes, for the tests in the query `rules`, which
+/// yields each `rule_id` once.
+fn test_results(workspace: &str, rules: &str) -> String {
     let counts = crate::checks::result_counts(
         workspace,
         "counted.provider",
@@ -778,7 +824,7 @@ pub(crate) fn freshness_join_on(
     let own_results = match on.recorded_tests {
         None => format!(
             "SELECT * FROM ({}) results WHERE {today}",
-            control_test_results(workspace, control)
+            on.own_test_results(workspace, control)
         ),
         Some(recorded) => recorded_test_results(workspace, control, recorded, on),
     };

@@ -224,6 +224,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   large workspace that can still happen when many people open Home at the same moment. A database that admits fewer
   than 40 connections gets half of them used, and never fewer than 5. If other applications share your database, set
   `OPEN_COMPLIANCE_DATABASE_MAX_CONNECTIONS` ([Database connections](docs/self-hosting.md#database-connections)).
+- Home and Frameworks load faster in a workspace whose controls share tests with many results.
 
 ## 0.2.0 (2026-12-23)
 
