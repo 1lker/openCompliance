@@ -9,8 +9,10 @@ use std::{
 
 #[cfg(target_os = "linux")]
 use flate2::{Compression, write::ZlibEncoder};
+#[cfg(target_os = "linux")]
+use open_compliance_audit::trust_center::access_requests::watermark::STAMP_TIME;
 use open_compliance_audit::trust_center::access_requests::watermark::{
-    STAMP_TIME, Unstampable, stamp_with_program,
+    Unstampable, stamp_with_program,
 };
 use open_compliance_core::evidence_store::MAX_OBJECT_BYTES;
 
