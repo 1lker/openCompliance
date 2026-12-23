@@ -12,7 +12,7 @@ use axum::{
 };
 use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
 use open_compliance_email_domain::public_signals::{
-    DomainSignals, SignalState, TLS_EXPIRED, WebsiteKind, breaches,
+    DomainSignals, HIDDEN_CONTACT, SignalState, TLS_EXPIRED, WebsiteKind, breaches,
 };
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection};
@@ -412,9 +412,16 @@ fn compare(
 
     let file = &signals.security_txt;
     let expired_on = file.expires_at.filter(|expires| *expires <= at);
+    // A contact that is only not shown was not taken out of the file: nothing is lost, and nothing
+    // is known to be back.
+    let file_holds = if file.problem.as_deref() == Some(HIDDEN_CONTACT) {
+        None
+    } else {
+        holds(file.state)
+    };
     match turn(
         &mut known.security_txt,
-        holds(file.state),
+        file_holds,
         expired_on.is_some(),
         at,
     ) {

@@ -361,7 +361,9 @@ async fn list_websites(
                     Website::Public(domain) => {
                         list_website(pool, &workspace, vendor_id, &website, &domain).await
                     }
-                    Website::NotPublic => leave_website(pool, &workspace, vendor_id).await,
+                    Website::NotPublic => {
+                        leave_website(pool, &workspace, vendor_id, &website).await
+                    }
                     Website::Unanswered => Ok(()),
                 };
                 if let Err(error) = stored {
@@ -394,15 +396,24 @@ async fn look_up(reader: &Arc<dyn PublicSignalReader>, website: &str) -> Website
     answer
 }
 
-/// Leaves a website that is not public for a day, unless somebody corrected it meanwhile.
-async fn leave_website(pool: &PgPool, workspace: &str, vendor_id: i64) -> Result<(), AppError> {
+/// Leaves a website that is not public for a day, unless somebody corrected it meanwhile: the new
+/// one may already wait for another server's lookup.
+async fn leave_website(
+    pool: &PgPool,
+    workspace: &str,
+    vendor_id: i64,
+    website: &str,
+) -> Result<(), AppError> {
     sqlx::query(
         "UPDATE vendors SET website_lookup_due_at = statement_timestamp() + make_interval(secs => $3)
-         WHERE (workspace_id, id) = ($1, $2) AND website_lookup_due_at IS NOT NULL",
+         WHERE (workspace_id, id) = ($1, $2) AND website_lookup_due_at IS NOT NULL
+           AND EXISTS (SELECT 1 FROM vendor_current vendor
+                       WHERE (vendor.workspace_id, vendor.vendor_id, vendor.website) = ($1, $2, $4))",
     )
     .bind(workspace)
     .bind(vendor_id)
     .bind(LOOKUP_AGAIN_SECONDS)
+    .bind(website)
     .execute(pool)
     .await
     .map_err(errors::database_unavailable)?;
