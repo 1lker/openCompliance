@@ -4013,8 +4013,6 @@
       "selectThisProject": "Select this project",
       "selectWhichProjectsAreInScopeAndWhich": "Select which projects are in scope and which are out of scope below so collection checks the right production branches.",
       "selected2": "Selected",
-      "selectedGroups_one": "{{amount}} group · {{selected}} of {{total}} selected",
-      "selectedGroups_other": "{{amount}} groups · {{selected}} of {{total}} selected",
       "skipThisProjectDuringCollectionAndRecordThe": "Skip this project during collection and record the reason.",
       "someMergeRequestEvidenceCouldNotBeRead": "Some merge request evidence could not be read. Check project access and run again.",
       "somePagesOfGitLabResultsCouldNotBe": "Some pages of GitLab results could not be read reliably. Run again to retry.",

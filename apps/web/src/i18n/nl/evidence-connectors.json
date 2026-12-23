@@ -4013,8 +4013,6 @@
       "selectThisProject": "Dit project selecteren",
       "selectWhichProjectsAreInScopeAndWhich": "Geef hieronder aan welke projecten binnen en buiten het bereik vallen om bij het verzamelen de juiste productiebranches te controleren.",
       "selected2": "Geselecteerd",
-      "selectedGroups_one": "{{amount}} groep · {{selected}} van {{total}} geselecteerd",
-      "selectedGroups_other": "{{amount}} groepen · {{selected}} van {{total}} geselecteerd",
       "skipThisProjectDuringCollectionAndRecordThe": "Sla dit project over bij het verzamelen en leg de reden vast.",
       "someMergeRequestEvidenceCouldNotBeRead": "Een deel van het bewijs voor merge requests is onleesbaar. Controleer de projecttoegang en voer de controles opnieuw uit.",
       "somePagesOfGitLabResultsCouldNotBe": "Sommige pagina’s met GitLab-resultaten konden niet betrouwbaar worden gelezen. Voer de controles opnieuw uit.",

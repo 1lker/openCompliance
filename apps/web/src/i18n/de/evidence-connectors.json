@@ -4013,8 +4013,6 @@
       "selectThisProject": "Dieses Projekt auswählen",
       "selectWhichProjectsAreInScopeAndWhich": "Legen Sie unten fest, welche Projekte innerhalb und welche außerhalb des Geltungsbereichs liegen, damit bei der Erfassung die richtigen Produktionsbranches geprüft werden.",
       "selected2": "Ausgewählt",
-      "selectedGroups_one": "{{amount}} Gruppe · {{selected}} von {{total}} ausgewählt",
-      "selectedGroups_other": "{{amount}} Gruppen · {{selected}} von {{total}} ausgewählt",
       "skipThisProjectDuringCollectionAndRecordThe": "Dieses Projekt bei der Erfassung überspringen und den Grund festhalten.",
       "someMergeRequestEvidenceCouldNotBeRead": "Einige Nachweise zu Merge Requests konnten nicht gelesen werden. Prüfen Sie den Projektzugriff und starten Sie den Lauf erneut.",
       "somePagesOfGitLabResultsCouldNotBe": "Einige Ergebnisseiten von GitLab konnten nicht zuverlässig gelesen werden. Starten Sie den Lauf erneut.",
