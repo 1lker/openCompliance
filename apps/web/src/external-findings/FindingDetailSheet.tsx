@@ -346,6 +346,8 @@ export function FindingDetailSheet({
       tabs={tabs}
       tabPanel={{ id: panelId(effectiveTab), labelledBy: tabId(effectiveTab) }}
       notice={staleBanner}
+      plainFacts
+      leadFacts={[t("assignedTester"), t("remediationOwner")]}
       facts={facts}
       overlays={overlays}
     >

@@ -38,17 +38,18 @@ import { useSessionLanguage } from "./settings/language";
 import { LanguageFailureNotice } from "./routes/LanguageFailureNotice";
 import { PublicPageRoot } from "./routes/PublicPageRoot";
 import { createWorkspaceRouter, useRouteSessionAccess } from "./routes/router";
+import { usePreloadScreens } from "./routes/usePreloadScreens";
 import { ViewUnavailable, WorkspaceRouteOutlet } from "./routes/WorkspaceRouteOutlet";
 import { ShellActionsContext, useWorkspaceRoute, WorkspaceSessionProvider } from "./routes/workspaceRouteContext";
 import { CREATE_CONTROL_REQUIRES, meets, reachesSection } from "./workspace-session/capabilities";
 import { isReadyWorkspaceState, isRoleRestricted } from "./workspace-session/selectors";
 import { WorkspaceEntryPending, WorkspacePending } from "./WorkspaceFeedback";
 import WorkspaceNotFound from "./WorkspaceNotFound";
-import { CheckTimestamp } from "./WorkspaceOverview";
 import WorkspaceShell, { views, WorkspaceShellPending } from "./WorkspaceShell";
 import { rememberSignedIn, signedInHint } from "./workspace-session/sessionHint";
 import type { WorkspaceView } from "./workspace-session/types";
 import WorkspaceSignIn from "./WorkspaceSignIn";
+import { DateText } from "./ui/DateText";
 import { Notice } from "./ui/states";
 
 const FirstSignIn = lazy(() => import("./onboarding/FirstSignIn"));
@@ -321,7 +322,7 @@ function WorkspaceApp({
           <PageFailure
             kind="refresh"
             title={t("states.workspaceDataCouldNotBeRefreshed")}
-            description={<>{t("states.loaded")} <CheckTimestamp value={state.loadedAt} />.</>}
+            description={<>{t("states.loaded")} <DateText value={state.loadedAt} withTime />.</>}
             onRetry={refresh}
           />
         </ContentStack>
@@ -450,6 +451,8 @@ function WorkspaceNavigationLayer({
     document.addEventListener("click", handleDocumentClick);
     return () => document.removeEventListener("click", handleDocumentClick);
   }, [navigate, navigationActive]);
+
+  usePreloadScreens(navigationActive, access);
 
   return (
     <NavigationRoot>

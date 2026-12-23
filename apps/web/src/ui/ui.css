@@ -746,7 +746,8 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   flex: none;
 }
 
-.oc-page-regions > :not([hidden]) + :not([hidden]) {
+/* An empty state keeps its own even padding: its frame is drawn, so a smaller top would push its sign to the edge. */
+.oc-page-regions > :not([hidden]) + :not([hidden]):where(:not(.astryx-empty-state, .oc-empty-state)) {
   padding-block-start: var(--spacing-2);
 }
 
@@ -1661,6 +1662,21 @@ textarea::placeholder {
 .oc-status-badge {
   padding-inline-start: var(--spacing-1-5);
   white-space: nowrap;
+}
+
+/* A workspace may name its own levels at length (an incident's severity): the words wrap in the chip and are never cut. */
+.oc-status-text .oc-status-badge-level {
+  flex-shrink: 1;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.oc-status-text:has(> .oc-status-badge-level) {
+  max-inline-size: 100%;
+}
+.oc-status-badge-level,
+.oc-status-badge-level span {
+  white-space: normal;
+  overflow-wrap: break-word;
 }
 
 /*
@@ -3680,9 +3696,11 @@ a:has(.oc-break-at-separators) {
   display: inline;
 }
 
-/* Let a settings link wrap within the sentence instead of pushing its conjunction onto a line alone. */
+/* Let a link wrap within its sentence instead of pushing the words around it onto lines of their own. */
 .astryx-banner-description .oc-text-link:has(> .astryx-text[data-type="inherit"]),
-.astryx-banner-description .oc-text-link > .astryx-text[data-type="inherit"] {
+.astryx-banner-description .oc-text-link > .astryx-text[data-type="inherit"],
+.oc-empty-state-description .oc-text-link,
+.oc-empty-state-description .oc-text-link > .astryx-text {
   display: inline;
 }
 

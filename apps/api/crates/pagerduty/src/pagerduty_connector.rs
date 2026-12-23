@@ -372,34 +372,6 @@ impl Config {
             client: PagerdutyClient::new(api_origin, token_origin).unwrap(),
         })
     }
-
-    /// A Scoped OAuth fixture connector with custom retry backoff for fast rate-limit tests.
-    #[cfg(any(test, feature = "test-support"))]
-    #[allow(clippy::too_many_arguments)]
-    pub fn fixture_oauth_with_backoff(
-        workspace: &str,
-        region: Region,
-        subdomain: &str,
-        api_origin: Url,
-        token_origin: Url,
-        client_id: &str,
-        client_secret_file: PathBuf,
-        backoff_unit: Duration,
-    ) -> Arc<Self> {
-        Arc::new(Self {
-            workspace: workspace.to_owned(),
-            region,
-            subdomain: Some(subdomain.to_owned()),
-            credentials: Credentials::OauthApp {
-                subdomain: subdomain.to_owned(),
-                client_id: client_id.to_owned(),
-                client_secret_file,
-            },
-            client: PagerdutyClient::new(api_origin, token_origin)
-                .unwrap()
-                .with_backoff_unit(backoff_unit),
-        })
-    }
 }
 
 /// Who started a run.
@@ -1192,16 +1164,6 @@ pub async fn run_now(
         Some(member),
     )
     .await
-}
-
-/// Executes a claimed scheduled run.
-pub async fn run_scheduled(
-    pool: &PgPool,
-    config: &Config,
-    claim: &Claim,
-    deadline: tokio::time::Instant,
-) -> Result<RunSummary, RunError> {
-    run(pool, config, claim, deadline, RunTrigger::Scheduled, None).await
 }
 
 /// Runs a claimed collection with failures logged; a failed run is recorded and the schedule

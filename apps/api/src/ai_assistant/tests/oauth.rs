@@ -366,8 +366,14 @@ async fn chatgpt_signs_a_participant_in_reads_as_them_refreshes_and_loses_access
     assert_eq!(created, 1);
 
     // A refresh replaces both tokens: the old ones stop working.
+    // A client that lost the answer asks again and gets the same tokens.
     let refreshed = refresh(&app, &client, &refresh_token).await;
     assert_eq!(refreshed.status, StatusCode::OK, "{}", refreshed.text);
+    let again = refresh(&app, &client, &refresh_token).await;
+    assert_eq!(again.status, StatusCode::OK, "{}", again.text);
+    for token in ["access_token", "refresh_token"] {
+        assert_eq!(again.body[token], refreshed.body[token], "{token}");
+    }
     let next_access = refreshed.body["access_token"].as_str().unwrap().to_owned();
     let next_refresh = refreshed.body["refresh_token"].as_str().unwrap().to_owned();
     assert_eq!(
@@ -425,6 +431,34 @@ async fn chatgpt_signs_a_participant_in_reads_as_them_refreshes_and_loses_access
         .unwrap()
         .to_owned();
 
+    // A refresh token used longer ago ends its own connection, and no other.
+    let code = allowed_code(&app, &participant, &client).await;
+    let other = trade(&app, &client, &code, VERIFIER).await;
+    let other_refresh = other.body["refresh_token"].as_str().unwrap().to_owned();
+    let other_next = refresh(&app, &client, &other_refresh).await;
+    assert_eq!(other_next.status, StatusCode::OK, "{}", other_next.text);
+    sqlx::query(
+        "UPDATE oauth_used_refresh_tokens SET used_at = used_at - interval '2 minutes'
+         WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        refresh(&app, &client, &other_refresh).await.error(),
+        "invalid_grant"
+    );
+    let other_access = other_next.body["access_token"].as_str().unwrap();
+    assert_eq!(
+        rpc(&app, other_access, 6, "ping", json!({})).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        rpc(&app, &live_access, 6, "ping", json!({})).await.status,
+        StatusCode::OK
+    );
+
     // The member revokes the connection in Settings: reads and refreshes stop.
     let revoked = send(
         &app,
@@ -461,7 +495,7 @@ async fn chatgpt_signs_a_participant_in_reads_as_them_refreshes_and_loses_access
         rpc(&app, &bought_access, 8, "ping", json!({})).await.status,
         StatusCode::UNAUTHORIZED
     );
-    // Activity says so: the member's revoke and the replay's.
+    // Activity says so: the used refresh token's, the member's revoke and the replay's.
     let revocations: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM access_events WHERE workspace_id = $1 AND kind = 'api_token_revoked'",
     )
@@ -469,7 +503,7 @@ async fn chatgpt_signs_a_participant_in_reads_as_them_refreshes_and_loses_access
     .fetch_one(&pool)
     .await
     .unwrap();
-    assert_eq!(revocations, 2);
+    assert_eq!(revocations, 3);
 }
 
 /// Signs `cookie`'s member in to a client asking for `scope`, allowing changes as `allow_changes`

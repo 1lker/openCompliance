@@ -33,8 +33,7 @@ pub use self::{
     },
     schedule::{deadline, run, run_logged, schedule},
     store::{
-        Claim, RunError, RunSummary, claim_due, claim_now, interval_hours, rule_scope_decided,
-        store_run,
+        Claim, RunError, RunSummary, claim_due, interval_hours, rule_scope_decided, store_run,
     },
 };
 use crate::{

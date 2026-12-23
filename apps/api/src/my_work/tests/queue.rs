@@ -318,6 +318,8 @@ async fn each_role_sees_its_own_kinds_of_work_only() {
         .unwrap();
     assert_eq!(waiting["dueOn"], Value::Null);
     assert_eq!(waiting["waitingSince"], json!(behind(today, 30)));
+    let since_at = waiting["waitingSinceAt"].as_str().unwrap();
+    assert!(since_at.starts_with(&behind(today, 30).to_string()));
     assert_eq!(waiting["primaryAction"], "decide_exception");
     let (_, body) = call(&app, MY_WORK, Some(&tomas), None).await;
     assert_eq!(
