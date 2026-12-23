@@ -418,6 +418,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   statements, import reports, evidence requests, external findings and a framework's preview show their facts beside
   the content without a box, as the other records do. A phone shows the two that matter most under the title and the
   rest after the content.
+- A test's page opens with what its last run found, in one sentence. A test that reads several repositories or accounts
+  shows how many failed, passed or have no current result, and lists each with its own state.
 
 ## 0.2.0 (2026-12-23)
 
