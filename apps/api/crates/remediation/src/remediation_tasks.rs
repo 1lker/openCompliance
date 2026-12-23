@@ -21,7 +21,7 @@ use utoipa::ToSchema;
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    errors,
+    connection_wait, errors,
     evidence_documents::{
         self, Classification, DocumentUpload, NewDocumentFields, OwnerCheck,
         settings::DocumentLimits,
@@ -189,9 +189,7 @@ pub async fn list(
     };
     let member = access::current_member(&state, &headers).await?;
     let github_installation = github_inventory::current_installation(&state, &member.workspace_id);
-    let mut tx = state
-        .pool
-        .begin()
+    let mut tx = connection_wait::begin(&state.pool)
         .await
         .map_err(errors::database_unavailable)?;
     let (tasks, next_before) = store::list(
@@ -293,9 +291,7 @@ pub async fn due_dates(
     }
     let member = access::current_member(&state, &headers).await?;
     let github_installation = github_inventory::current_installation(&state, &member.workspace_id);
-    let mut tx = state
-        .pool
-        .begin()
+    let mut tx = connection_wait::begin(&state.pool)
         .await
         .map_err(errors::database_unavailable)?;
     let defaults = store::due_date_defaults(
@@ -428,9 +424,7 @@ pub async fn read(
 ) -> Result<Json<RemediationTask>, AppError> {
     let id = positive_id(&id)?;
     let member = access::current_member(&state, &headers).await?;
-    let mut tx = state
-        .pool
-        .begin()
+    let mut tx = connection_wait::begin(&state.pool)
         .await
         .map_err(errors::database_unavailable)?;
     let task = store::read(&mut tx, &member, id)
