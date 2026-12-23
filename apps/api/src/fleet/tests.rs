@@ -11,7 +11,7 @@ use axum::{
     http::{HeaderMap, Method, StatusCode, header},
 };
 use open_compliance_connectors::{
-    connector_contract::Provider,
+    connector_contract::{Provider, schedule::UNRECORDED_RETRY_HOURS},
     device_roster,
     test_settings::{self, Change as SettingChange, Value as SettingValue},
 };
@@ -19,11 +19,13 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 
 use super::{
-    Config, claim_due, claim_now,
+    Config, Trigger, claim_due, claim_now,
     client::Fleet,
+    deadline,
     routes::{configure_schedule, read, run_now},
     rule_scope_decided,
     rules::{ENCRYPTION_RULE, MAX_DAYS_SINCE_LAST_SEEN, Outcome, Receipt},
+    run,
     test_support::{API_TOKEN, FakeFleet, SECRET_SENTINEL, TEAM, token_file},
 };
 use crate::{
@@ -331,6 +333,50 @@ async fn fleet_routes_enforce_boundaries_schedule_run_roster_and_zero_secret_lea
         assert!(!text.contains(API_TOKEN));
         assert!(!text.contains(SECRET_SENTINEL));
     }
+
+    // A scheduled run the database refuses keeps nothing, and the next one is due within the hour
+    // instead of the whole interval later.
+    let refusal = format!("refuse_run_{}", &workspace[..16]);
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "UPDATE fleet_check_schedules SET next_due_at = statement_timestamp()
+         WHERE workspace_id = '{workspace}';
+         CREATE FUNCTION {refusal}() RETURNS trigger LANGUAGE plpgsql AS
+         $$ BEGIN RAISE EXCEPTION 'run refused'; END $$;
+         CREATE TRIGGER {refusal} BEFORE INSERT ON fleet_runs FOR EACH ROW
+         WHEN (NEW.workspace_id = '{workspace}') EXECUTE FUNCTION {refusal}()"
+    )))
+    .execute(&pool)
+    .await
+    .unwrap();
+    let claim = claim_due(&pool, &workspace).await.unwrap().unwrap();
+    let refused_run = run(
+        &pool,
+        fleet.as_ref().unwrap(),
+        &claim,
+        deadline(),
+        Trigger::Scheduled,
+        None,
+    )
+    .await;
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "DROP TRIGGER {refusal} ON fleet_runs; DROP FUNCTION {refusal}()"
+    )))
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert!(refused_run.is_err());
+    let (released, due_soon): (bool, bool) = sqlx::query_as(
+        "SELECT lease_until IS NULL,
+                next_due_at > statement_timestamp()
+                AND next_due_at <= statement_timestamp() + make_interval(hours => $2)
+         FROM fleet_check_schedules WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .bind(UNRECORDED_RETRY_HOURS)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(released && due_soon);
 
     // A held claim refuses a concurrent run.
     let mut tx = pool.begin().await.unwrap();
