@@ -243,6 +243,8 @@ export default function PolicyAssignDrawer({
         setSubmitErrorKey("ack.selectActiveAudience");
       } else if (code === "policy_distribution_due_date_required") {
         setSubmitErrorKey("ack.chooseDeadline");
+      } else if (code === "invalid_due_date") {
+        setSubmitErrorKey("policies.chooseTodayOrALaterDate");
       } else if (code === "policy_revision_not_in_force") {
         setSubmitErrorKey("ack.inForceOnly");
       } else if (code === "request_id_reused") {

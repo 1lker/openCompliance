@@ -12,6 +12,7 @@ import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { RemediationPerson, TabularTimestamp } from "./RemediationPrimitives";
 import type { ActionFeedback, RemediationTask } from "./types";
 import { Notice } from "../ui/states";
+import { TASK_OWNER } from "../shared/ownerEligibility";
 
 export interface RemediationOwnerPanelProps {
   task: RemediationTask | null;
@@ -64,7 +65,7 @@ export function RemediationOwnerPanel({
   const ownerSelector = (
     <PersonPicker
       access={access}
-      role="operator"
+      role="operator" {...TASK_OWNER}
       label={t("remediation.remediationOwner")}
       placeholder={t("remediation.selectOperator")}
       value={selectedOwner}
