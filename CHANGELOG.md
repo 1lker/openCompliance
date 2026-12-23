@@ -370,6 +370,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   yet.
 - A control whose test reads "Insufficient evidence" no longer counts as passing because a check of that test that passed
   is attached to it. The attached check stays, and the test counts beside it.
+- A check shared with an auditor opens as a page of its own, laid out like the check page your team sees: the result
+  and what it means first, then the observations and the rule, with the facts of the shared revision beside them. It
+  says how much was read and whether the check still needs review, and leads to the previous and the next shared check.
 
 ## 0.2.0 (2026-12-23)
 
