@@ -46,6 +46,8 @@ struct EventRow {
     recipient_scope: DbJson<RecipientScope>,
     payload: DbJson<Value>,
     occurred_at: DateTime<Utc>,
+    attempts: i32,
+    next_attempt_at: DateTime<Utc>,
 }
 
 /// Hands up to one page of due outbox events to delivery and returns how many it handled. Each
@@ -61,7 +63,7 @@ pub async fn run_once(pool: &PgPool, config: &Config) -> Result<usize, sqlx::Err
         };
         let events = match first.batch_key.as_deref() {
             Some(batch_key) => {
-                let mut batch = claim_batch(&mut tx, &first.workspace_id, batch_key).await?;
+                let mut batch = claim_batch(&mut tx, &first, batch_key).await?;
                 if !batch.iter().any(|event| event.id == first.id) {
                     batch.insert(0, first.clone());
                 }
@@ -99,7 +101,8 @@ pub async fn run_once(pool: &PgPool, config: &Config) -> Result<usize, sqlx::Err
 }
 
 const EVENT_COLUMNS: &str = "workspace_id, id, event_kind, category, batch_key, actor_member_id,
-    target_kind, target_id, target_title, link_path, recipient_scope, payload, occurred_at";
+    target_kind, target_id, target_title, link_path, recipient_scope, payload, occurred_at,
+    attempts, next_attempt_at";
 
 async fn claim_next(connection: &mut PgConnection) -> Result<Option<EventRow>, sqlx::Error> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -116,9 +119,12 @@ async fn claim_next(connection: &mut PgConnection) -> Result<Option<EventRow>, s
     .await
 }
 
+/// The events that go out as one message with `first`. Those of an earlier attempt share its time and
+/// may already have reached some members under the key of that message, so only they are tried again
+/// together: an event added since goes out on its own, or those members would never hear of it.
 async fn claim_batch(
     connection: &mut PgConnection,
-    workspace: &str,
+    first: &EventRow,
     batch_key: &str,
 ) -> Result<Vec<EventRow>, sqlx::Error> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -126,11 +132,14 @@ async fn claim_batch(
          FROM notification_events
          WHERE workspace_id = $1 AND batch_key = $2
            AND processed_at IS NULL AND failed_at IS NULL
+           AND attempts = $3 AND ($3 = 0 OR next_attempt_at = $4)
          ORDER BY occurred_at, id
          FOR UPDATE SKIP LOCKED"
     )))
-    .bind(workspace)
+    .bind(&first.workspace_id)
     .bind(batch_key)
+    .bind(first.attempts)
+    .bind(first.next_attempt_at)
     .fetch_all(connection)
     .await
 }

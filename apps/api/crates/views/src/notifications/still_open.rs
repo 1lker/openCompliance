@@ -106,10 +106,7 @@ pub(super) async fn still_open(
             None => Ok(READ_VENDORS.admits(member)),
         },
         "evidence" => match link.get("check") {
-            Some(check) if !member.is_operator() => {
-                checks::in_scope(connection, member, check).await
-            }
-            Some(_) => Ok(true),
+            Some(check) => checks::in_scope(connection, member, check).await,
             None => Ok(member.is_operator()),
         },
         "my-work" => match link.get("peek") {
@@ -125,7 +122,13 @@ pub(super) async fn still_open(
             Some(review) => access_review_open(connection, member, review).await,
             None => Ok(MANAGE_PROGRAM.admits(member)),
         },
-        _ => Ok(false),
+        _ => {
+            tracing::warn!(
+                page,
+                "A notice links to a page without an access rule and is held back"
+            );
+            Ok(false)
+        }
     }
 }
 

@@ -12,7 +12,7 @@ use utoipa::ToSchema;
 use crate::{
     access::Member, capabilities::Capability,
     control_register::evidence_requests::roles::ASSIGNEES,
-    notification_events::NotificationCategory,
+    notification_events::NotificationCategory, route_guard::READ_CHECKS_OR_APPROVE,
 };
 
 /// How events of one kind reach a member.
@@ -126,8 +126,12 @@ pub fn eligible(category: NotificationCategory, member: &Member) -> bool {
                 || holds(Capability::ProgramManagement)
         }
         C::AuditorFollowUps => member.is_reviewer() || holds(Capability::ProgramManagement),
-        // An administrator who does not manage the program cannot open the checks.
-        C::FailedChecks => holds(Capability::ProgramManagement),
+        // An administrator alone cannot open checks.
+        C::FailedChecks => {
+            holds(Capability::ProgramManagement)
+                || (holds(Capability::WorkspaceAdministration)
+                    && READ_CHECKS_OR_APPROVE.admits(member))
+        }
         C::ConnectorHealth => {
             holds(Capability::ProgramManagement) || holds(Capability::WorkspaceAdministration)
         }
@@ -499,5 +503,16 @@ mod tests {
         assert!(manager.contains(&C::FailedChecks));
         assert!(manager.contains(&C::AuditorFollowUps));
         assert!(!manager.contains(&C::EngagementAccess));
+        let administrator = |presets: &[Preset]| {
+            eligible(
+                C::FailedChecks,
+                &Member::new("w", "m", Role::Operator, presets),
+            )
+        };
+        assert!(!administrator(&[Preset::Administrator]));
+        assert!(administrator(&[
+            Preset::Administrator,
+            Preset::ControlOwner
+        ]));
     }
 }

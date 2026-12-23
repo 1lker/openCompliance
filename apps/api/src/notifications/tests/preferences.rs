@@ -203,6 +203,16 @@ async fn a_new_member_gets_role_defaults_and_digest_choices_wait_for_the_digest(
         .unwrap();
 
         // A failed check waits for Priya's digest, which lists it once.
+        sqlx::query(
+            "INSERT INTO checks
+                 (workspace_id, id, title, description, repository, checked_at, status, rule)
+             VALUES ($1, 'chk-backup', 'Backups are encrypted', 'Fixture', 'northwind/api',
+                     statement_timestamp(), 'failed', 'Fixture')",
+        )
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
         emit_check_failed(&pool, &workspace, "chk-backup", "Backups are encrypted").await;
         let state = app_state(&pool, None);
         worker::run_once(&state, &config).await.unwrap();
@@ -240,6 +250,53 @@ async fn a_new_member_gets_role_defaults_and_digest_choices_wait_for_the_digest(
         let withheld = log(&pool, &workspace).await.into_iter().find(|row| row.1 == "approval_requested");
         let withheld = withheld.expect("the queued message stays in the log");
         assert_eq!((withheld.2.as_str(), withheld.3.as_deref()), ("suppressed", Some("no_access")));
+
+        // A notice added while an earlier one of its batch waits for its retry goes out on its own:
+        // those the first attempt already reached would never hear about it.
+        let mut connection = pool.acquire().await.unwrap();
+        for (event, attempts) in [("retried", 1), ("added", 0)] {
+            notification_events::emit_in_connection(
+                &mut connection,
+                NewNotificationEvent::new(
+                    &workspace,
+                    NotificationEventKind::ApprovalRequested,
+                    event,
+                    NotificationTarget::new("risk", "7", event, "/my-work"),
+                    RecipientScope::members(["priya"]),
+                )
+                .with_batch_key("one-batch"),
+            )
+            .await
+            .unwrap();
+            sqlx::query(
+                "UPDATE notification_events SET attempts = $3
+                 WHERE workspace_id = $1 AND dedupe_key = $2",
+            )
+            .bind(&workspace)
+            .bind(event)
+            .bind(attempts)
+            .execute(&mut *connection)
+            .await
+            .unwrap();
+        }
+        drop(connection);
+        worker::run_once(&state, &config).await.unwrap();
+        let told: Vec<String> = sqlx::query_scalar(
+            "SELECT title FROM in_app_notifications
+             WHERE workspace_id = $1 AND recipient_member_id = 'priya'
+               AND event_kind = 'approval_requested' ORDER BY title",
+        )
+        .bind(&workspace)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            told,
+            [
+                "Your approval is asked for added",
+                "Your approval is asked for retried"
+            ]
+        );
     })
     .await;
 }

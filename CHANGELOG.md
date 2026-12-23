@@ -113,9 +113,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   notice, and so do the requests the evidence schedule opens together. Settings already listed these notices, but
   nothing sent them.
 - A notice reaches only a member who can open its record, checked when it is written and again when it is sent. The
-  delivery log says "The member can no longer open it" for one that was held back. An administrator who does not
-  manage the program is no longer told about failed checks, which they cannot open. An auditor invited before their
-  access starts is told the date it opens, without the audit's name.
+  delivery log says "The member can no longer open it" for one that was held back after it was queued. An
+  administrator whose role cannot open any check is no longer told about failed checks. An auditor invited before
+  their access starts is told the date it opens, without the audit's name.
   Upgrade applies migration `0588_notification_no_access`.
 - Offboarding: a leaver's record lists the service accounts the person answered for on their end date that still
   worked then. Each stays open, and becomes overdue like any other access, until the account is revoked,
