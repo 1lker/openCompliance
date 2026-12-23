@@ -658,11 +658,13 @@ fn heads_questions(row: &Row) -> bool {
 
 /// What stands above the first sure header, and how many questions stand below it.
 struct Upper {
-    /// The rows above it with text in each column.
+    /// The rows above it with text in each column, numbers left out.
     filled: HashMap<u32, Vec<usize>>,
-    /// The last row above it that asks something in each column.
-    asked: HashMap<u32, usize>,
-    /// The rows with text below each of its question columns.
+    /// Those that ask something.
+    asked: HashMap<u32, Vec<usize>>,
+    /// The last one that asks something or is a whole statement.
+    written: HashMap<u32, usize>,
+    /// The rows with text below each of the sure header's question columns.
     below: HashMap<u32, usize>,
 }
 
@@ -670,12 +672,16 @@ impl Upper {
     /// Reads the rows around the sure header at `sure`.
     fn around(rows: &[(u32, Row)], sure: usize) -> Self {
         let mut filled: HashMap<u32, Vec<usize>> = HashMap::new();
-        let mut asked = HashMap::new();
+        let mut asked: HashMap<u32, Vec<usize>> = HashMap::new();
+        let mut written = HashMap::new();
         for (index, (_, row)) in rows[..sure].iter().enumerate() {
-            for (column, cell) in row {
+            for (column, cell) in row.iter().filter(|(_, cell)| !is_reference(cell)) {
                 filled.entry(*column).or_default().push(index);
                 if asks(cell) {
-                    asked.insert(*column, index);
+                    asked.entry(*column).or_default().push(index);
+                }
+                if asks(cell) || !is_short(cell) {
+                    written.insert(*column, index);
                 }
             }
         }
@@ -692,28 +698,41 @@ impl Upper {
         Self {
             filled,
             asked,
+            written,
             below,
         }
     }
 
     /// Whether the row at `index` names no answer but heads questions all the same, such as
-    /// "Question, Yes/No": they must not be left out. "Question, Compliant" may head statements.
-    /// A longer name, or one that stands alone, may be a title, so something has to be asked below.
-    /// Only one column of a sheet is read: where the sure header has its questions in another one,
-    /// the column with more of them counts.
+    /// "Question, Yes/No": they must not be left out. Only one column of a sheet is read. Where the
+    /// sure header has its questions in another one, the column with more of them counts.
     fn has_questions(&self, index: usize, row: &Row) -> bool {
         // "Questions, 8" counts them.
-        !row.values().any(|cell| is_figure(cell))
-            && named_columns(row).0.iter().any(|column| {
-                let count = self.filled.get(column).map_or(0, |rows| {
-                    rows.len() - rows.partition_point(|row| *row <= index)
-                });
-                let is_asked = self.asked.get(column).is_some_and(|last| *last > index);
-                let is_header = row.len() > 1 && is_plain_question(&row[column]);
-                (is_asked || is_header && count > 0)
-                    && (self.below.contains_key(column)
-                        || self.below.values().all(|below| *below <= count))
+        if row.values().any(|cell| is_figure(cell)) {
+            return false;
+        }
+        let count = |rows: &HashMap<u32, Vec<usize>>, column: &u32| {
+            rows.get(column).map_or(0, |rows| {
+                rows.len() - rows.partition_point(|row| *row <= index)
             })
+        };
+        let is_alone = row.len() == 1;
+        named_columns(row).0.iter().any(|column| {
+            let is_plain = is_plain_question(&row[column]);
+            // A header of several columns with the plain word may stand above short names.
+            let is_header = is_plain && !is_alone;
+            if self.below.contains_key(column) {
+                let is_written = self.written.get(column).is_some_and(|last| *last > index);
+                // A title such as "Security questions" may stand above instructions.
+                is_header && count(&self.filled, column) > 0
+                    || (is_plain || !is_alone) && is_written
+                    || count(&self.asked, column) > 0
+            } else {
+                let rows = if is_header { &self.filled } else { &self.asked };
+                let count = count(rows, column);
+                self.below.values().all(|below| *below < count)
+            }
+        })
     }
 }
 
@@ -1908,8 +1927,15 @@ fn questions(
             (None, None, None)
         };
         let repeated = same(Some(question_column));
-        answer_by_hand &= repeated && same(columns.answer_column);
-        comment_by_hand &= repeated && same(columns.comment_column);
+        // The other table may have its questions in the column a person chose.
+        let is_free = |column: Option<u32>| {
+            !column
+                .and_then(|column| again.get(&column))
+                .is_some_and(|cell| is_plain_question(cell))
+        };
+        answer_by_hand &= repeated && same(columns.answer_column) && is_free(columns.answer_column);
+        comment_by_hand &=
+            repeated && same(columns.comment_column) && is_free(columns.comment_column);
         section_by_hand &= repeated && same(columns.section_column);
         if !answer_by_hand {
             columns.answer_column = answer.filter(|_| !no_answer);
@@ -2176,6 +2202,8 @@ mod tests {
         // Questions above the first header with a column for the answer are read too.
         let upper = "No.,Question,Yes/No\n1,A?,\n2,Logs kept,\nMore questions\nNo.,Question,Answer\n3,B?,\n";
         assert_eq!(answered(upper), [false, false, true]);
+        let named = "No.,Security question,Yes/No\n1,Every backup is tested.,\nNo.,Question,Answer\n2,B?,\n";
+        assert_eq!(answered(named), [false, true]);
         let title = "Security questions\nAny doubts?\nNo.,Question,Answer\n1,A?,\n2,B?,\n";
         assert_eq!(answered(title), [true, true]);
         let fewer = "No.,Question,Type,Answer\n1,A?,Text,\n2,B?,Text,\n3,C?,Text,\nID,Control name,Status\n4,Logs kept,,\n";
