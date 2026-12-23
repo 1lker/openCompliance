@@ -637,16 +637,17 @@ pub async fn connect(
             .map_err(errors::database_unavailable)?
             && existing.base_url != client.base_url()
         {
-            if existing.disconnected_at.is_none() {
+            let Some(disconnected_at) = existing.disconnected_at else {
                 return Err(target_conflict_error(TargetConflict {
                     current_base_url: existing.base_url,
                     requested_base_url: client.base_url().to_owned(),
                 }));
-            }
-            // A kept token goes only to the address it was connected to: another address needs
-            // the token entered again.
+            };
+            // A kept token goes only to the address it was connected to, and one changed while
+            // connected belongs to that address too: another address needs a token entered after
+            // the disconnect.
             if !config
-                .token_replaced_since(&mut conn, existing.connected_at)
+                .token_replaced_since(&mut conn, disconnected_at)
                 .await
                 .map_err(errors::database_unavailable)?
             {

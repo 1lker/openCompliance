@@ -413,6 +413,8 @@ async fn gitlab_router_isolates_workspaces_trusts_private_ca_hides_tokens_and_ch
         .expect("gitlab row in inventory");
     assert_eq!(gl_row["disconnected"], Value::Null);
 
+    // A token changed while connected belongs to this address too.
+    std::fs::write(token_file.path(), token).unwrap();
     let (status, disconnected_bytes) = send_raw(
         &app,
         Method::POST,
