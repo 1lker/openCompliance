@@ -78,6 +78,14 @@ export function isNotFoundError(error: unknown): error is ApiError {
   return error instanceof ApiError && error.status === 404;
 }
 
+/**
+ * Whether `error` is the server's `503 server_busy`: it had no free database connection in time. Every other 503
+ * names something that is missing or switched off, so a screen that explains those must leave this one out.
+ */
+export function isServerBusyError(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 503 && error.code === "server_busy";
+}
+
 /** Returns the server-reported error code when `error` is an `ApiError`, otherwise `undefined`. */
 export function apiErrorCode(error: unknown): string | undefined {
   return error instanceof ApiError ? error.code : undefined;

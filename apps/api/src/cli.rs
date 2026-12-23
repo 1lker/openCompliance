@@ -205,9 +205,10 @@ async fn run_command(arguments: Vec<String>) -> Result<(), Box<dyn Error>> {
         .iter()
         .map(|migration| migration.version)
         .collect();
+    let pool_options = database_pool()?;
     // Before the pool connects: the copy needs no one connected to the database it copies.
     let copy = database_copy::before_migrations(&options, &known).await?;
-    let pool = database_pool()
+    let pool = pool_options
         .connect_with(options)
         .await
         .map_err(|_| io::Error::other("Could not connect to the configured PostgreSQL database"))?;

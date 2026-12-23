@@ -93,12 +93,46 @@ pub(crate) fn runtime_access_configuration() -> io::Result<RuntimeAccess> {
     })
 }
 
-/// The server's connection pool. A request that waits longer than the acquire timeout for a
-/// connection fails, so no request may hold one while a client is still sending.
-pub(crate) fn database_pool() -> PgPoolOptions {
-    PgPoolOptions::new()
-        .max_connections(5)
-        .acquire_timeout(Duration::from_secs(3))
+/// Environment variable setting the most PostgreSQL connections one server process opens.
+const DATABASE_CONNECTIONS_SETTING: &str = "OPEN_COMPLIANCE_DATABASE_MAX_CONNECTIONS";
+
+/// Connections one server opens at most when the setting is unset. PostgreSQL admits 100 by
+/// default, so this leaves room for backups, operator commands and a second server.
+const DEFAULT_DATABASE_CONNECTIONS: u32 = 20;
+
+/// Fewest connections the setting allows, so scheduled work leaves some for people's requests.
+const MIN_DATABASE_CONNECTIONS: u32 = 5;
+
+/// How long a request waits for a free connection before it answers `503 server_busy`: a little
+/// less than the 10 seconds after which the web app gives up on a read (`REQUEST_TIMEOUT_MS`).
+const DATABASE_CONNECTION_WAIT: Duration = Duration::from_secs(8);
+
+/// The most connections the pool opens: the setting, or its default.
+fn database_connections(lookup: config::Lookup<'_>) -> io::Result<u32> {
+    let Some(value) = lookup(DATABASE_CONNECTIONS_SETTING) else {
+        return Ok(DEFAULT_DATABASE_CONNECTIONS);
+    };
+    value
+        .trim()
+        .parse()
+        .ok()
+        .filter(|connections| *connections >= MIN_DATABASE_CONNECTIONS)
+        .ok_or_else(|| {
+            config::invalid_setting(
+                DATABASE_CONNECTIONS_SETTING,
+                &format!("must be a whole number of at least {MIN_DATABASE_CONNECTIONS}"),
+            )
+        })
+}
+
+/// The server's connection pool. It opens connections as requests need them and closes idle ones.
+/// A request that waits longer than the acquire timeout for a connection fails, so no request may
+/// hold one while a client is still sending.
+pub(crate) fn database_pool() -> io::Result<PgPoolOptions> {
+    let connections = database_connections(&config::environment)?;
+    Ok(PgPoolOptions::new()
+        .max_connections(connections)
+        .acquire_timeout(DATABASE_CONNECTION_WAIT)
         // The screens read through large queries that touch few rows. PostgreSQL would compile one
         // for up to fifteen seconds before running it for a fraction of a second. A statement and
         // not a startup option, which PgBouncer refuses: there the connection would fail.
@@ -109,7 +143,7 @@ pub(crate) fn database_pool() -> PgPoolOptions {
                     .await
                     .map(|_| ())
             })
-        })
+        }))
 }
 
 pub(crate) fn database_options() -> io::Result<PgConnectOptions> {
