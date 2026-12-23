@@ -159,6 +159,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
     `PrivilegedEligibilitySchedule.Read.AzureADGroup` to the app registration and grant admin consent; until then
     the administrator tests read insufficient evidence
     ([permissions](docs/connectors/microsoft-entra-id-setup.md#microsoft-entra-id-permissions)).
+- When Snyk or Qualys rates a vulnerability differently from the recorded severity, the record shows both and keeps
+  the recorded severity and deadline. An accepted risk or confirmed false positive says when the source has since
+  been seen rating it higher. Upgrade applies migration `0604_vulnerability_source_severity`.
 
 ## 0.2.0 (2026-12-23)
 

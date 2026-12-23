@@ -772,6 +772,8 @@
     "searchPlaceholder": "Cerca titolo o CVE",
     "status": "Stato",
     "severity": "Gravità",
+    "sourceNowSays": "La fonte ora indica {{severity}}",
+    "sourceRaisedSinceDecision": "Dopo questa decisione, la fonte è stata vista classificarlo {{severity}}, sopra la gravità registrata.",
     "source": "Origine",
     "timeliness": "Tempestività",
     "found": "Rilevata",

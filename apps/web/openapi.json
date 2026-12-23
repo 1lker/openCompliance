@@ -220993,6 +220993,8 @@
           "affectedScopeId",
           "affectedScope",
           "severity",
+          "sourceSeverity",
+          "sourceSeverityAt",
           "severityScale",
           "cvssScore",
           "cvssVector",
@@ -221216,6 +221218,24 @@
           },
           "source": {
             "$ref": "#/components/schemas/VulnerabilitySource"
+          },
+          "sourceSeverity": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/VulnerabilitySeverity",
+                "description": "The severity the connected scanner states now, when it differs from the recorded one."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sourceSeverityAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
           },
           "status": {
             "$ref": "#/components/schemas/VulnerabilityStatus"

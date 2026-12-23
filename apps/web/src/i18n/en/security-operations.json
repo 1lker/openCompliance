@@ -760,6 +760,8 @@
     "searchPlaceholder": "Search title or CVE",
     "status": "Status",
     "severity": "Severity",
+    "sourceNowSays": "The source now says {{severity}}",
+    "sourceRaisedSinceDecision": "Since this decision, the source has been seen rating this {{severity}}, above the recorded severity.",
     "source": "Source",
     "timeliness": "Timeliness",
     "found": "Found",
