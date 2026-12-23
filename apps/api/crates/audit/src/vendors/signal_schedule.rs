@@ -71,7 +71,8 @@ pub(super) const CONFIRM_SECONDS: f64 = 86_400.0;
 /// The share of the interval a domain's next read may move, so domains read together drift apart.
 const SPREAD: f64 = 0.1;
 
-/// One person hears of changed signals at most this often; what follows is told together.
+/// One person hears of changed signals other than breaches at most this often; what follows is told
+/// together.
 const QUIET_SECONDS: f64 = 86_400.0;
 
 /// How often every listed domain is read.
@@ -571,6 +572,8 @@ struct Untold {
     name: String,
     /// The vendor's owner while they can open its signals; program management is told otherwise.
     recipient: Option<String>,
+    /// Whether the recipient was told of other changes within the last day.
+    is_recipient_told: bool,
 }
 
 /// A workspace's changes by who is told of them and by vendor.
@@ -591,7 +594,9 @@ impl Untold {
 /// Tells each owner once about the changes nobody told them of, all of them in one message.
 /// An owner told within the last day hears of the next ones when that day has passed; My work
 /// lists them at once. Program managers hear of the changes without an owner in the same way. What
-/// is told in one look is one message for each person, also for a manager who owns vendors too.
+/// is told in one look is one message for each person, also for a manager who owns vendors too. A
+/// new breach notice is told at the next look, whoever was told before, and starts the day anew:
+/// nothing waits longer than a day after it was found.
 async fn announce(pool: &PgPool) -> Result<(), AppError> {
     let mut tx = pool.begin().await.map_err(errors::database_unavailable)?;
     // Two servers that tell at once would not see each other's messages and break the quiet day.
@@ -603,9 +608,15 @@ async fn announce(pool: &PgPool) -> Result<(), AppError> {
     if !is_turn {
         return Ok(());
     }
-    let changes: Vec<Untold> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+    let mut changes: Vec<Untold> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT c.workspace_id, c.id, c.vendor_id, c.kind, c.domain, c.found_at,
-                vendor.name, owner.member_id AS recipient
+                vendor.name, owner.member_id AS recipient,
+                EXISTS (
+                    SELECT 1 FROM vendor_signal_changes told
+                    WHERE told.workspace_id = c.workspace_id
+                      AND told.announced_to IS NOT DISTINCT FROM owner.member_id
+                      AND told.announced_at > statement_timestamp() - make_interval(secs => $1)
+                ) AS is_recipient_told
          FROM vendor_signal_changes c
          JOIN vendor_current vendor USING (workspace_id, vendor_id)
          LEFT JOIN LATERAL (
@@ -615,11 +626,6 @@ async fn announce(pool: &PgPool) -> Result<(), AppError> {
                AND p.deactivated_at IS NULL AND {manages}
          ) owner ON TRUE
          WHERE c.announced_at IS NULL AND vendor.status <> 'ended' AND {open} AND {read}
-           AND NOT EXISTS (
-               SELECT 1 FROM vendor_signal_changes told
-               WHERE told.workspace_id = c.workspace_id
-                 AND told.announced_to IS NOT DISTINCT FROM owner.member_id
-                 AND told.announced_at > statement_timestamp() - make_interval(secs => $1))
          ORDER BY c.workspace_id, c.vendor_id, c.id
          FOR UPDATE OF c SKIP LOCKED",
         manages = MANAGE_PROGRAM.member_sql("m"),
@@ -630,6 +636,17 @@ async fn announce(pool: &PgPool) -> Result<(), AppError> {
     .fetch_all(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
+
+    // A breach notice waits for nobody, and what else waits for the same recipient goes with it.
+    let with_breach: BTreeSet<(String, Option<String>)> = changes
+        .iter()
+        .filter(|change| change.kind == SignalChangeKind::BreachListed)
+        .map(|change| (change.workspace_id.clone(), change.recipient.clone()))
+        .collect();
+    changes.retain(|change| {
+        !change.is_recipient_told
+            || with_breach.contains(&(change.workspace_id.clone(), change.recipient.clone()))
+    });
 
     let mut told: BTreeMap<&str, ByRecipient> = BTreeMap::new();
     for change in &changes {

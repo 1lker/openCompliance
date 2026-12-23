@@ -394,7 +394,8 @@ async fn a_contact_that_was_never_shown_is_not_a_lost_one(s: &Signals) {
 }
 
 /// A change of a vendor without an owner goes to every program manager at once. One who owns a
-/// vendor too gets what is told in the same look as one message. The page that did not
+/// vendor too gets what is told in the same look as one message. A breach notice does not wait for
+/// the day after the last message, and takes along what does. The page that did not
 /// answer is named, and only while the record names it.
 async fn an_owner_and_program_manager_gets_one_message(s: &Signals) {
     let own = signals_on(fixture_on(s.fx.pool.clone(), None).await);
@@ -462,22 +463,16 @@ async fn an_owner_and_program_manager_gets_one_message(s: &Signals) {
     own.add(&vendors[1], "unowned.example").await;
     find(&["First", "Second"]);
     own.scheduled(&vendors[0]).await;
-    assert_eq!(events().await, 2, "only the owner was told within the day");
+    assert_eq!(events().await, 3, "a breach does not wait");
+    let expire = || own.reader.found.lock().unwrap().as_mut().unwrap().0 = SignalState::NotMet;
+    expire();
+    own.scheduled(&vendors[0]).await;
+    assert_eq!(events().await, 3, "an expired certificate does");
     find(&["First", "Second", "Third"]);
-    own.scheduled(&vendors[0]).await;
-    assert_eq!(events().await, 2, "both were told within the day");
-
-    sqlx::query(
-        "UPDATE vendor_signal_changes SET announced_at = announced_at - interval '2 days'
-         WHERE workspace_id = $1",
-    )
-    .bind(&fx.workspace)
-    .execute(&fx.pool)
-    .await
-    .unwrap();
+    expire();
     own.scheduled(&vendors[0]).await;
     own.scheduled(&vendors[0]).await;
-    assert_eq!(events().await, 4);
+    assert_eq!(events().await, 5);
     let state = AppState {
         pool: fx.pool.clone(),
         evidence_store: None,
@@ -514,9 +509,9 @@ async fn an_owner_and_program_manager_gets_one_message(s: &Signals) {
         told,
         [
             ("omar", "Unowned: New breach notice on Have I Been Pwned"),
-            ("omar", "Unowned: New breach notice on Have I Been Pwned"),
+            ("omar", "Unowned: 2 public signals changed"),
             ("priya", "Owned: New breach notice on Have I Been Pwned"),
-            ("priya", "Unowned: New breach notice on Have I Been Pwned"),
+            ("priya", "Public signals changed for 2 vendors"),
             ("priya", "Public signals changed for 2 vendors"),
         ]
     );
