@@ -1147,6 +1147,8 @@
     "remove": "Verbindung entfernen",
     "confirmRemove": "Verbindung zu {{label}} entfernen?",
     "removeHint": "Die gespeicherten Schlüssel und Kontodaten werden von diesem Server gelöscht, und die Tests laufen nicht mehr. Bisherige Läufe, Prüfungen und Belege bleiben lesbar und exportierbar. Verbinden Sie erneut, um die Tests wieder auszuführen.",
+    "removeSavedHint": "Die gespeicherten Schlüssel und Kontodaten werden von diesem Server gelöscht, und damit gelesene bestandene Ergebnisse zählen nicht mehr. {{label}} ist auch in der Serverumgebung eingerichtet: Solange die Verbindung nicht getrennt ist, laufen die Tests mit diesen Einstellungen weiter. Bisherige Läufe, Prüfungen und Belege bleiben lesbar und exportierbar.",
+    "savedRemoved": "Gespeicherte Einstellungen für {{label}} entfernt. In der Serverumgebung ist es weiterhin eingerichtet.",
     "removed": "Verbindung zu {{label}} entfernt.",
     "removeFailed": "Verbindung zu {{label}} konnte nicht entfernt werden. Versuchen Sie es erneut.",
     "removeServerSet": "{{label}} ist in der Serverumgebung eingerichtet und kann hier nicht entfernt werden.",

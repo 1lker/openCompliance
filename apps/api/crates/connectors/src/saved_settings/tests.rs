@@ -168,6 +168,41 @@ fn a_save_refuses_what_the_form_does_not_hold() {
     assert!(has(Provider::Bamboohr, &[subdomain, api_key]));
     assert!(!has(Provider::Bamboohr, &[subdomain]) && !has(Provider::Bamboohr, &[api_key]));
 
+    // Forgetting every value the app saved removes the connection, on any connector. AWS goes on when
+    // the server's environment sets the account: its own identity reads it.
+    let account = "OPEN_COMPLIANCE_AWS_ACCOUNT_ID";
+    let aws = connection(Provider::Aws).expect("AWS connects from the app");
+    let keys: Vec<&str> = aws.keys().filter(|key| *key != account).collect();
+    let saved_with = |account_from| -> Vec<Current> {
+        aws.fields
+            .iter()
+            .map(|field| Current {
+                field,
+                source: if field.key == account {
+                    account_from
+                } else {
+                    Source::App
+                },
+                value: None,
+            })
+            .collect()
+    };
+    let clears = |keys: &[&str]| -> Vec<(String, Change)> {
+        keys.iter()
+            .map(|key| ((*key).to_owned(), Change::Clear))
+            .collect()
+    };
+    let fields = saved_with(Source::Environment);
+    assert!(forgets_all_saved(&fields, &clears(&keys)));
+    assert!(!forgets_all_saved(&fields, &clears(&keys[1..])));
+    assert!(!forgets_all_saved(&fields, &[]));
+    let mut edit = clears(&keys);
+    edit[0].1 = Change::Set("new".into());
+    assert!(!forgets_all_saved(&fields, &edit));
+    assert!(configured_where(&fields, |field| field.source == Source::Environment));
+    let fields = saved_with(Source::App);
+    assert!(!configured_where(&fields, |field| field.source == Source::Environment));
+
     // A secret saved for one address is not sent to another: it is entered again.
     let url = "OPEN_COMPLIANCE_FLEET_URL";
     let token = "OPEN_COMPLIANCE_FLEET_API_TOKEN_FILE";

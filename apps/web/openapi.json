@@ -121072,6 +121072,7 @@
           "fields",
           "turnedOff",
           "canSaveSecrets",
+          "serverConnects",
           "verifiedAccount",
           "unreadable",
           "loadedAt"
@@ -121107,6 +121108,10 @@
               "null"
             ],
             "description": "Why the server refused the connector's settings at its last start, when it did. Names the\nsetting and what is wrong, never its value. Absent on a server that hosts several\nworkspaces, which takes no connector settings at its start."
+          },
+          "serverConnects": {
+            "type": "boolean",
+            "description": "The server's environment connects it by itself, so it goes on after the values saved in the\napp are removed."
           },
           "turnedOff": {
             "type": "boolean",

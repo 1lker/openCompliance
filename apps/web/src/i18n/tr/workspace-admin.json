@@ -1147,6 +1147,8 @@
     "remove": "Bağlantıyı kaldır",
     "confirmRemove": "{{label}} bağlantısı kaldırılsın mı?",
     "removeHint": "Kayıtlı anahtarlar ve hesap bilgileri bu sunucudan silinir, testleri çalışmayı bırakır. Önceki tüm çalıştırmalar, doğrulamalar ve makbuzlar okunabilir ve dışa aktarılabilir kalır. Testlerini yeniden çalıştırmak için yeniden bağlayın.",
+    "removeSavedHint": "Kayıtlı anahtarlar ve hesap bilgileri bu sunucudan silinir, onlarla alınan geçti sonuçları artık sayılmaz. {{label}} sunucu ortamında da ayarlı: bağlantısı kesilmediyse testleri o ayarlarla çalışmaya devam eder. Önceki tüm çalıştırmalar, doğrulamalar ve makbuzlar okunabilir ve dışa aktarılabilir kalır.",
+    "savedRemoved": "Kayıtlı {{label}} ayarları kaldırıldı. Sunucu ortamında hâlâ ayarlı.",
     "removed": "{{label}} bağlantısı kaldırıldı.",
     "removeFailed": "{{label}} bağlantısı kaldırılamadı. Tekrar deneyin.",
     "removeServerSet": "{{label}} sunucunun ortam ayarlarında kurulmuş, buradan kaldırılamaz.",

@@ -21294,6 +21294,11 @@ export interface components {
              *     workspaces, which takes no connector settings at its start.
              */
             refusal?: string | null;
+            /**
+             * @description The server's environment connects it by itself, so it goes on after the values saved in the
+             *     app are removed.
+             */
+            serverConnects: boolean;
             /** @description An administrator turned the connector off. */
             turnedOff: boolean;
             /**

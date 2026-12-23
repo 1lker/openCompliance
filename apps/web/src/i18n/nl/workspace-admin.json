@@ -1147,6 +1147,8 @@
     "remove": "Verbinding verwijderen",
     "confirmRemove": "Verbinding met {{label}} verwijderen?",
     "removeHint": "De opgeslagen sleutels en accountgegevens worden van deze server verwijderd en de tests draaien niet meer. Eerdere runs, controles en ontvangstbewijzen blijven leesbaar en exporteerbaar. Maak opnieuw verbinding om de tests weer uit te voeren.",
+    "removeSavedHint": "De opgeslagen sleutels en accountgegevens worden van deze server verwijderd en geslaagde resultaten die ermee zijn gelezen tellen niet meer. {{label}} is ook ingesteld in de serveromgeving: zolang de verbinding niet is verbroken, blijven de tests met die instellingen draaien. Eerdere runs, controles en ontvangstbewijzen blijven leesbaar en exporteerbaar.",
+    "savedRemoved": "Opgeslagen instellingen van {{label}} verwijderd. Het is nog ingesteld in de serveromgeving.",
     "removed": "Verbinding met {{label}} verwijderd.",
     "removeFailed": "Verbinding met {{label}} kon niet worden verwijderd. Probeer het opnieuw.",
     "removeServerSet": "{{label}} is ingesteld in de serveromgeving en kan hier niet worden verwijderd.",

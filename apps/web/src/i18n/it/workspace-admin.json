@@ -1161,6 +1161,8 @@
     "remove": "Rimuovi connessione",
     "confirmRemove": "Rimuovere la connessione {{label}}?",
     "removeHint": "Le chiavi e i dati dell’account salvati vengono eliminati da questo server e i test smettono di essere eseguiti. Esecuzioni, controlli e ricevute precedenti restano leggibili ed esportabili. Per eseguire di nuovo i test, riconnettilo.",
+    "removeSavedHint": "Le chiavi e i dati dell’account salvati vengono eliminati da questo server e i risultati superati ottenuti con essi non contano più. {{label}} è configurato anche nell’ambiente del server: se non è disconnesso, i test continuano a essere eseguiti con quelle impostazioni. Esecuzioni, controlli e ricevute precedenti restano leggibili ed esportabili.",
+    "savedRemoved": "Impostazioni salvate di {{label}} rimosse. È ancora configurato nell’ambiente del server.",
     "removed": "Connessione {{label}} rimossa.",
     "removeFailed": "Impossibile rimuovere la connessione {{label}}. Riprova.",
     "removeServerSet": "{{label}} è configurato nell’ambiente del server e non può essere rimosso qui.",

@@ -1161,6 +1161,8 @@
     "remove": "Remover conexão",
     "confirmRemove": "Remover a conexão com {{label}}?",
     "removeHint": "As chaves e os dados da conta salvos são excluídos deste servidor e os testes param de ser executados. Execuções, verificações e recibos anteriores continuam legíveis e exportáveis. Para executar os testes de novo, conecte novamente.",
+    "removeSavedHint": "As chaves e os dados da conta salvos são excluídos deste servidor e os resultados aprovados obtidos com eles deixam de contar. {{label}} também está configurado no ambiente do servidor: a menos que esteja desconectado, os testes continuam sendo executados com essas configurações. Execuções, verificações e recibos anteriores continuam legíveis e exportáveis.",
+    "savedRemoved": "Configurações salvas de {{label}} removidas. Ele continua configurado no ambiente do servidor.",
     "removed": "Conexão com {{label}} removida.",
     "removeFailed": "Não foi possível remover a conexão com {{label}}. Tente novamente.",
     "removeServerSet": "{{label}} está configurado no ambiente do servidor e não pode ser removido aqui.",

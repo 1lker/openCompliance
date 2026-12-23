@@ -789,6 +789,28 @@ pub async fn is_configured<'e>(
     Ok(from_environment || configured(&current(executor, scope, connection).await?))
 }
 
+/// Whether the server's environment connects the installation's `connection` by itself, so removing
+/// what the app saved (`fields`) does not stop it.
+pub fn connects_without_saved(connection: &Connection, fields: &[Current]) -> bool {
+    environment_credential(connection.provider, &config::environment)
+        || configured_where(fields, |field| field.source == Source::Environment)
+}
+
+/// Whether `changes` only forget values, and every one the app saved among `fields`: the member
+/// removes the connection, and does not edit it.
+pub fn forgets_all_saved(fields: &[Current], changes: &[(String, Change)]) -> bool {
+    let saved: std::collections::BTreeSet<&str> = fields
+        .iter()
+        .filter(|field| field.source == Source::App)
+        .map(|field| field.field.key)
+        .collect();
+    !saved.is_empty()
+        && changes
+            .iter()
+            .all(|(_, change)| matches!(change, Change::Clear))
+        && saved == changes.iter().map(|(key, _)| key.as_str()).collect()
+}
+
 /// Whether the environment gives `provider` a credential its form does not show. A switch set to
 /// `false` or `0` gives none.
 fn environment_credential(provider: Provider, lookup: config::Lookup<'_>) -> bool {
@@ -802,13 +824,17 @@ fn environment_credential(provider: Provider, lookup: config::Lookup<'_>) -> boo
 /// Whether `fields` hold what the connector needs to connect: every required setting, one of the
 /// form's alternatives, and, of a form that names neither, a secret.
 fn configured(fields: &[Current]) -> bool {
-    let set = |field: &&Current| field.source != Source::Unset;
+    configured_where(fields, |field| field.source != Source::Unset)
+}
+
+/// [`configured`], counting only the fields that are `set`.
+fn configured_where(fields: &[Current], set: impl Fn(&Current) -> bool) -> bool {
     let required = |field: &&Current| !field.field.optional && !field.field.alternative;
     let one_of = |choice: fn(&Field) -> bool| {
         let mut choices = fields.iter().filter(|field| choice(field.field)).peekable();
-        choices.peek().is_none() || choices.any(|field| set(&field))
+        choices.peek().is_none() || choices.any(&set)
     };
-    fields.iter().filter(required).all(|field| set(&field))
+    fields.iter().filter(required).all(&set)
         && one_of(|field| field.alternative)
         && (fields
             .iter()

@@ -1161,6 +1161,8 @@
     "remove": "Quitar conexión",
     "confirmRemove": "¿Quitar la conexión de {{label}}?",
     "removeHint": "Las claves y los datos de la cuenta guardados se eliminan de este servidor y sus pruebas dejan de ejecutarse. Las ejecuciones, comprobaciones y recibos anteriores siguen siendo legibles y exportables. Para volver a ejecutar sus pruebas, conéctelo de nuevo.",
+    "removeSavedHint": "Las claves y los datos de la cuenta guardados se eliminan de este servidor y los resultados superados que se obtuvieron con ellos dejan de contar. {{label}} también está configurado en el entorno del servidor: salvo que esté desconectado, sus pruebas siguen ejecutándose con esos ajustes. Las ejecuciones, comprobaciones y recibos anteriores siguen siendo legibles y exportables.",
+    "savedRemoved": "Se quitaron los ajustes guardados de {{label}}. Sigue configurado en el entorno del servidor.",
     "removed": "Conexión de {{label}} quitada.",
     "removeFailed": "No se pudo quitar la conexión de {{label}}. Inténtelo de nuevo.",
     "removeServerSet": "{{label}} está configurado en el entorno del servidor, así que no se puede quitar aquí.",

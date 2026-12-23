@@ -33,8 +33,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   working as before ([Several accounts in one workspace](docs/connectors/aws-account-setup.md#several-accounts-in-one-workspace)).
   Upgrade applies migration `0588_aws_accounts`.
 - Everyone who wrote or edited a Statement of Applicability draft is refused as its independent approver, as for a
-  policy, not only the person who edited it last. They can still record a single-operator approval. Upgrade applies
-  migration `0595_iso27001_soa_draft_editors`.
+  policy, not only the person who edited it last. They can still record a single-operator approval. For a draft
+  open during the update, the editors come from Activity, so someone whose edit was already purged there is not counted.
+  Upgrade applies migration `0595_iso27001_soa_draft_editors`.
 - A passed result stops counting on every page, total and export once its source is disconnected, turned off or
   loses its settings, and connecting it again does not bring the old pass back. A pass older than eight days also
   leaves Home, as it already left controls. The Tests page shows such a test as "No current result" and says why;
@@ -43,6 +44,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   request it covered can go down where a source is disconnected, until it is connected and read again. Settings
   removed before the update left no record, so their passes count for up to eight more days. Upgrade applies migration
   `0593_connector_settings_removals`.
+- Removing a connection ends the passes read with it on every connector, also when the server's environment goes on
+  connecting it. The confirmation then says that its tests keep running with the server's own settings.
 - An audit engagement holds up to 300 records instead of 50, so the 93 controls of ISO 27001 Annex A or a whole
   control register fit in one audit. Long lists in an engagement are shown 50 at a time, controls by title. Each record
   shows the auditor's latest answer however long the feedback is, the handoff package carries up to 6,000 feedback
