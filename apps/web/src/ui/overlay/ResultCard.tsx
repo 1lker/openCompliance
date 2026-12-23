@@ -89,7 +89,7 @@ export function ResultCard({ result, word, ran, lastComplete, sentence, items, r
 export function PeekBand({ title, children, tip, actions, headingId: id }: { title: string; headingId?: string; children: ReactNode; tip?: string; actions?: ReactNode }) {
   const generatedId = useId();
   const headingId = id ?? generatedId;
-  const heading = <h3 id={headingId}>{title}{tip && <DescriptionTip title={title} description={tip} />}</h3>;
+  const heading = <h3><span id={headingId}>{title}</span>{tip && <DescriptionTip title={title} description={tip} />}</h3>;
   return (
     <section className="oc-peek-band" aria-labelledby={headingId}>
       {actions ? <header>{heading}{actions}</header> : heading}

@@ -101,6 +101,7 @@ export default function QuestionnaireRecord({
   const query = useQuery(questionnaireQuery(access, questionnaireId));
   const heading = useRef<HTMLHeadingElement>(null);
   const [chosenTab, setTab] = useState<QuestionTab | null>(null);
+  const questionsTable = useRef<HTMLTableElement>(null);
   const [answering, setAnswering] = useState<SecurityQuestion | null>(null);
   const [completing, setCompleting] = useState(false);
   const [completeBusy, setCompleteBusy] = useState(false);
@@ -148,6 +149,11 @@ export default function QuestionnaireRecord({
   useLayoutEffect(() => {
     if (detail) heading.current?.focus();
   }, [detail?.questionnaire.id]);
+
+  // Filling the answers opens another tab, and the button that did it leaves the page: the list takes its focus.
+  useLayoutEffect(() => {
+    if (chosenTab && document.activeElement === document.body) questionsTable.current?.focus({ preventScroll: true });
+  }, [chosenTab]);
 
   const failure = query.error;
   const refused = failure instanceof ControlScopeError
@@ -476,6 +482,7 @@ export default function QuestionnaireRecord({
                 questionnaireId={questionnaireId}
                 question={question}
                 onClose={() => setAnswering(null)}
+                returnFocusFallbackRef={questionsTable}
                 onStale={() => refreshAnswering(question.position)}
                 onAuthFailure={onAccessChange}
                 onSaved={(next, addedToLibrary) => {
@@ -555,6 +562,7 @@ export default function QuestionnaireRecord({
         ) : (
           <RegisterTable
             kind="records"
+            tableRef={questionsTable}
             aria-label={t("questionnaires.questions")}
             data={shown.map((question) => ({ ...question, id: String(question.position) }))}
             idKey="id"
