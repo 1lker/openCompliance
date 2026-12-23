@@ -7,6 +7,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- An evidence document has its own page (**Evidence > Documents**, "Open full record"). It says which controls the
+  document is evidence for and until when, and which uses do not count today: waiting for review, replaced, recorded on
+  an earlier revision, a deleted file, or a retired item or control. Scripts can read the same with
+  `GET /api/documents/{id}/uses`.
 - The Activity page opens again after somebody changes who can download a published Trust Center document, sends a
   document for signature or signs in through an embedded link. When the browser cannot read the details of a record,
   the page now lists it with its label, person and time and says so, instead of not opening.

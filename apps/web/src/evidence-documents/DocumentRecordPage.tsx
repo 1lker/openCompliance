@@ -58,6 +58,7 @@ function UseState({ use }: { use: DocumentUse }) {
     case "awaiting_review": return <StatusMark form="progress" label={t("evidence.record.awaiting")} />;
     case "replaced": return <StatusMark form="plain" label={t("evidence.record.replaced")} />;
     case "earlier_revision": return <StatusMark form="plain" label={t("evidence.record.earlierRevision")} />;
+    case "file_deleted": return <StatusMark form="plain" label={t("evidence.record.fileDeletedHere")} />;
     case "item_retired": return <StatusMark form="plain" label={t("evidence.record.retired")} />;
     case "control_retired": return <StatusMark form="plain" label={t("evidence.record.controlRetired")} />;
     default:
@@ -98,7 +99,7 @@ function UseRows({ uses, label, newestVersion }: { uses: readonly DocumentUse[];
             !["current", "stale", "other_evidence"].includes(use.state) && <>{t("evidence.evidenceDate")} <DateText value={use.evidenceOn} /></>,
             use.version < newestVersion && t("evidence.record.olderVersion", { version: use.version, newest: newestVersion }),
             isEvidence(use) && untilText(use),
-            use.isFileDeleted && t("evidence.record.fileDeletedHere"),
+            use.isFileDeleted && use.state !== "file_deleted" && t("evidence.record.fileDeletedHere"),
           ]} />}
           status={<UseState use={use} />}
         />
@@ -110,7 +111,8 @@ function UseRows({ uses, label, newestVersion }: { uses: readonly DocumentUse[];
 /** Late evidence first, then what falls due next, then the rest. */
 const USE_ORDER: Record<DocumentUse["state"], number> = {
   stale: 0, due_soon: 1, current: 2, other_evidence: 3,
-  awaiting_review: 4, replaced: 5, earlier_revision: 5, not_applicable: 5, item_retired: 5, control_retired: 5,
+  awaiting_review: 4, replaced: 5, earlier_revision: 5, file_deleted: 5, not_applicable: 5,
+  item_retired: 5, control_retired: 5,
 };
 
 /**

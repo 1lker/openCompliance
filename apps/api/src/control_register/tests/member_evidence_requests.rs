@@ -372,24 +372,54 @@ async fn a_participant_uploads_only_for_an_open_request_of_their_own_and_submits
     write(pins.clone(), "old-pin", pin(json!("2026-03-15"))).await;
     assert_eq!(uses().await, [on_control("stale")]);
     let items = format!("{CONTROLS}/{control}/evidence-items");
-    let item = write(
-        items.clone(),
-        "item",
-        json!({"name":"Visitor log","description":"Who visited.","type":"record",
-            "cadence":"when_it_happens","interval":null,"providingRole":"Office",
-            "need":"suggested","requiredWhen":null,"rule":null}),
-    )
-    .await;
     let today = chrono::Utc::now().date_naive();
-    write(
-        format!("{items}/{}/documents", item["item"]["id"].as_str().unwrap()),
-        "link",
-        json!({"documentId":uploaded[1],"version":1,"evidenceOn":today}),
-    )
-    .await;
+    let days_ago = |days: u64| today - chrono::Days::new(days);
+    let item = async |name: &str, cadence: &str, interval: Value| {
+        let body = json!({"name":name,"description":"Who visited.","type":"record",
+            "cadence":cadence,"interval":interval,"providingRole":"Office",
+            "need":"suggested","requiredWhen":null,"rule":null});
+        let created = write(items.clone(), name, body).await;
+        format!(
+            "{items}/{}/documents",
+            created["item"]["id"].as_str().unwrap()
+        )
+    };
+    let link = |document: &Value, on: chrono::NaiveDate| json!({"documentId":document,"version":1,"evidenceOn":on});
+    let log = item("Visitor log", "when_it_happens", Value::Null).await;
+    write(log, "link", link(&uploaded[1], today)).await;
     let on_item = (json!("Visitor log"), json!("current"));
     let used = uses().await;
     assert_eq!((used.len(), &used[0]), (2, &on_item));
     write(pins, "new-pin", pin(json!(today))).await;
-    assert_eq!(uses().await, [on_item, on_control("current")]);
+    assert_eq!(uses().await, [on_item.clone(), on_control("current")]);
+
+    // Newer evidence counts today only while it is not late itself.
+    let review = item("Visitor review", "periodic", json!("quarterly")).await;
+    write(review.clone(), "first", link(&uploaded[1], days_ago(400))).await;
+    write(review.clone(), "second", link(&uploaded[0], days_ago(300))).await;
+    let late = (json!("Visitor review"), json!("stale"));
+    assert_eq!(uses().await, [on_item.clone(), late, on_control("current")]);
+    write(review, "third", link(&uploaded[0], today)).await;
+    let followed = (json!("Visitor review"), json!("other_evidence"));
+    assert_eq!(uses().await, [on_item, followed, on_control("current")]);
+
+    // A pin whose file was deleted counts for nothing and stays listed.
+    sqlx::query(
+        "UPDATE evidence_document_versions SET tombstoned_at = statement_timestamp()
+         WHERE workspace_id = $1 AND document_id = $2::bigint",
+    )
+    .bind(&fixture.workspace)
+    .bind(uploaded[1].as_str().unwrap())
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
+    let lost = |name: Value| (name, json!("file_deleted"));
+    assert_eq!(
+        uses().await,
+        [
+            lost(json!("Visitor log")),
+            lost(json!("Visitor review")),
+            lost(Value::Null)
+        ]
+    );
 }

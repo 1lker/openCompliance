@@ -47,6 +47,8 @@ pub enum DocumentUseState {
     Replaced,
     /// It was recorded on an earlier revision of the control and does not count for the current one.
     EarlierRevision,
+    /// The file of the pinned version was deleted, so it counts for nothing.
+    FileDeleted,
     /// The item or the control is marked not applicable.
     NotApplicable,
     /// The evidence item was retired.
@@ -106,29 +108,41 @@ impl ItemRow {
     fn into_use(self, due_soon_days: Option<u16>) -> DocumentUse {
         let DbJson(item) = self.item;
         let DbJson(status) = self.item_status;
-        let (timed, due_on) = item_state_with_fallback(
-            &item,
-            self.control_interval.as_deref().and_then(parse_interval),
-            status,
-            Some(self.evidence_on),
-            self.today,
-            due_soon_days,
-        );
-        let is_followed = self
+        let interval = self.control_interval.as_deref().and_then(parse_interval);
+        let on = |evidence_on| {
+            item_state_with_fallback(
+                &item,
+                interval,
+                status,
+                Some(evidence_on),
+                self.today,
+                due_soon_days,
+            )
+        };
+        let (timed, due_on) = on(self.evidence_on);
+        // The item's newer evidence counts today only when it is not late itself.
+        let newer = self
             .item_latest_on
-            .is_some_and(|latest| latest > self.evidence_on);
+            .filter(|latest| *latest > self.evidence_on)
+            .map(|latest| on(latest).0);
         let state = if self.is_control_retired {
             DocumentUseState::ControlRetired
         } else if status == EvidenceItemStatus::Retired {
             DocumentUseState::ItemRetired
         } else if self.is_control_excluded || status == EvidenceItemStatus::NotApplicable {
             DocumentUseState::NotApplicable
+        } else if self.is_file_deleted {
+            DocumentUseState::FileDeleted
         } else {
             match (item.cadence, timed) {
                 // Each event keeps its own evidence, whatever happened after it.
                 (EvidenceItemCadence::WhenItHappens, _) => DocumentUseState::Current,
-                (EvidenceItemCadence::KeptCurrent, _) if is_followed => DocumentUseState::Replaced,
-                _ if is_followed => DocumentUseState::OtherEvidence,
+                (EvidenceItemCadence::KeptCurrent, _) if newer.is_some() => {
+                    DocumentUseState::Replaced
+                }
+                _ if newer.is_some_and(|state| state != EvidenceItemState::Stale) => {
+                    DocumentUseState::OtherEvidence
+                }
                 (_, EvidenceItemState::DueSoon) => DocumentUseState::DueSoon,
                 (_, EvidenceItemState::Stale) => DocumentUseState::Stale,
                 (_, EvidenceItemState::NotApplicable) => DocumentUseState::NotApplicable,
@@ -168,6 +182,8 @@ struct ControlRow {
     is_control_retired: bool,
     is_current_revision: bool,
     is_waiting: bool,
+    /// Whether it is a pin whose file was deleted. An accepted submission keeps counting then.
+    is_lost: bool,
     version: i32,
     is_file_deleted: bool,
     evidence_on: NaiveDate,
@@ -187,6 +203,8 @@ impl ControlRow {
             DocumentUseState::ControlRetired
         } else if self.is_control_excluded {
             DocumentUseState::NotApplicable
+        } else if self.is_lost {
+            DocumentUseState::FileDeleted
         } else if self.is_waiting {
             DocumentUseState::AwaitingReview
         } else if !self.is_current_revision {
@@ -222,11 +240,15 @@ impl ControlRow {
     }
 }
 
-/// SQL: whether version `version` of document `$2` had its file deleted.
-const FILE_DELETED: &str = "EXISTS (
-    SELECT 1 FROM evidence_document_versions stored
-    WHERE (stored.workspace_id, stored.document_id, stored.version) = ($1, $2, used.version)
-      AND stored.tombstoned_at IS NOT NULL)";
+/// SQL: whether the version `version_expr` of document `$2` had its file deleted.
+fn file_deleted(version_expr: &str) -> String {
+    format!(
+        "EXISTS (
+            SELECT 1 FROM evidence_document_versions stored
+            WHERE (stored.workspace_id, stored.document_id, stored.version) = ($1, $2, {version_expr})
+              AND stored.tombstoned_at IS NOT NULL)"
+    )
+}
 
 /// Each evidence item that holds the document, with its newest version there. An item counts
 /// evidence from any revision of its control.
@@ -243,15 +265,16 @@ async fn item_uses(
                 c.definition->>'evidenceInterval' AS control_interval,
                 item.definition AS item, to_jsonb(item.status) AS item_status,
                 {latest_on} AS item_latest_on,
-                used.version, {FILE_DELETED} AS is_file_deleted, used.evidence_on, {TODAY_UTC} AS today
+                used.version, used.is_file_deleted, used.evidence_on, {TODAY_UTC} AS today
          FROM (
              SELECT DISTINCT ON (link.item_id)
-                    pin.control_id, link.item_id, pin.document_version AS version, pin.evidence_on
+                    pin.control_id, link.item_id, pin.document_version AS version, pin.evidence_on,
+                    {pin_lost} AS is_file_deleted
              FROM control_document_pins pin
              JOIN control_evidence_item_documents link
                ON (link.workspace_id, link.pin_id) = (pin.workspace_id, pin.id)
-             WHERE (pin.workspace_id, pin.document_id) = ($1, $2) AND {APPLICABLE_PIN}
-             ORDER BY link.item_id, pin.evidence_on DESC, pin.id DESC
+             WHERE (pin.workspace_id, pin.document_id) = ($1, $2) AND ({APPLICABLE_PIN} OR {pin_lost})
+             ORDER BY link.item_id, is_file_deleted, pin.evidence_on DESC, pin.id DESC
          ) used
          JOIN ({controls}) c ON c.id = used.control_id
          JOIN program_controls control ON (control.workspace_id, control.id) = ($1, used.control_id)
@@ -263,6 +286,7 @@ async fn item_uses(
          ) item
          ORDER BY lower(c.definition->>'title'), used.control_id, used.item_id",
         controls = current_control_definitions_including_retired(),
+        pin_lost = file_deleted("pin.document_version"),
     )))
     .bind(workspace)
     .bind(document)
@@ -285,7 +309,7 @@ async fn control_uses(
                 COALESCE(c.definition->>'applicability' = 'excluded', FALSE) AS is_control_excluded,
                 control.retired_at IS NOT NULL AS is_control_retired,
                 used.control_revision = c.revision AS is_current_revision,
-                used.is_waiting, used.version, {FILE_DELETED} AS is_file_deleted,
+                used.is_waiting, used.is_lost, used.version, {used_lost} AS is_file_deleted,
                 used.evidence_on,
                 COALESCE((period.under_way IS NULL OR used.covers && period.under_way)
                          AND (used.valid_until IS NULL OR used.valid_until >= {TODAY_UTC}), FALSE) AS counts_today,
@@ -301,9 +325,10 @@ async fn control_uses(
              FROM (
                  SELECT pin.control_id, pin.control_revision, pin.document_version AS version,
                         pin.evidence_on, daterange(pin.evidence_on, pin.evidence_on, '[]') AS covers,
-                        NULL::date AS valid_until, FALSE AS is_waiting, pin.pinned_at AS recorded_at
+                        NULL::date AS valid_until, FALSE AS is_waiting,
+                        {pin_lost} AS is_lost, pin.pinned_at AS recorded_at
                  FROM control_document_pins pin
-                 WHERE (pin.workspace_id, pin.document_id) = ($1, $2) AND {APPLICABLE_PIN}
+                 WHERE (pin.workspace_id, pin.document_id) = ($1, $2) AND ({APPLICABLE_PIN} OR {pin_lost})
                    AND NOT EXISTS (
                        SELECT 1 FROM control_evidence_item_documents link
                        CROSS JOIN LATERAL (
@@ -318,7 +343,8 @@ async fn control_uses(
                         submission.evidence_on,
                         daterange(COALESCE(submission.covers_from, submission.evidence_on),
                                   COALESCE(submission.covers_to, submission.evidence_on), '[]'),
-                        submission.valid_until, submission.manual_evidence_id IS NULL, submission.submitted_at
+                        submission.valid_until, submission.manual_evidence_id IS NULL, FALSE,
+                        submission.submitted_at
                  FROM control_evidence_request_submissions submission
                  WHERE (submission.workspace_id, submission.document_id) = ($1, $2)
                    AND (submission.manual_evidence_id IS NOT NULL OR NOT EXISTS (
@@ -327,7 +353,7 @@ async fn control_uses(
                            = (submission.workspace_id, submission.control_id,
                               submission.evidence_request_id, submission.attempt)))
              ) record
-             ORDER BY record.control_id, record.is_waiting, record.control_revision DESC,
+             ORDER BY record.control_id, record.is_waiting, record.control_revision DESC, record.is_lost,
                       upper(record.covers) DESC, record.evidence_on DESC, record.recorded_at DESC
          ) used
          JOIN ({controls}) c ON c.id = used.control_id
@@ -342,6 +368,8 @@ async fn control_uses(
          {freshness}
          ORDER BY lower(c.definition->>'title'), used.control_id, used.is_waiting",
         controls = current_control_definitions_including_retired(),
+        pin_lost = file_deleted("pin.document_version"),
+        used_lost = file_deleted("used.version"),
     )))
     .bind(workspace)
     .bind(document)
