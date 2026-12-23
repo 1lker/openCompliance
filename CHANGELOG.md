@@ -256,6 +256,13 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - An audit engagement opens for a custom role that manages the program without contributing to it. The page leaves out
   what that role cannot read: corrective actions raised from exceptions, the evidence document picker in answers, and
   the owner picker of a request with the action that raises a corrective action. Checks that it cannot add say why.
+- When the answer to a change of several records is lost, the dialog says "Not confirmed. Try again." instead of
+  "Nothing was changed", because the change may have been saved. Trying again finishes it without saving it twice, and
+  closing the dialog reads the list again. This covers new owners, vulnerability statuses, evidence requests and the
+  changes in My work. When the server loses its database connection while it saves such a change, it answers `504`
+  instead of `500`, so the app no longer takes that for a change that was refused.
+- One connected system whose stored data cannot be read no longer hides the other systems when an access review starts:
+  it is listed as "Not working".
 - When the server has no free database connection, starting an access review says to try again. It could name a system
   such as Okta as unreadable, although nothing was wrong with it. Policy decisions, policy imports, acknowledgements and
   changes to evidence requests that the busy server refused now say that nothing was saved.

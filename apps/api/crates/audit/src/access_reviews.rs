@@ -983,13 +983,12 @@ pub async fn sources(
     let (mut tx, access) = access::guard(&state, &headers).await?;
     let mut systems = Vec::new();
     for &provider in accounts::READERS {
-        if let Some(reader) = connections
-            .open(&mut tx, &state, &access.workspace_id, provider)
-            .await
-            .map_err(errors::database_unavailable)?
-        {
-            systems.push(reader.source);
-        }
+        systems.extend(
+            connections
+                .listed(&mut tx, &state, &access.workspace_id, provider)
+                .await
+                .map_err(errors::database_unavailable)?,
+        );
     }
     tx.commit().await.map_err(errors::database_unavailable)?;
     let providers = systems

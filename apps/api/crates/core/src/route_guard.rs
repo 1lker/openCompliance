@@ -637,7 +637,7 @@ async fn enforce_token(scope: Scope, request: Request, next: Next) -> Response {
                     )
                 {
                     let recorded = async {
-                        let mut conn = state.pool.acquire().await?;
+                        let mut conn = crate::connection_wait::acquire(&state.pool).await?;
                         api_tokens::event(&mut conn, &token, "service_request_refused").await
                     }
                     .await;
