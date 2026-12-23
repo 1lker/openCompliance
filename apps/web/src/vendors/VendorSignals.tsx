@@ -325,6 +325,7 @@ function SignalRows({ domain, signals }: { domain: string; signals: DomainSignal
             ? [
               signals.breaches.length === 0 && t("breachesNone"),
               <>{t("source")} <TextLink type="supporting" href={BREACH_SOURCE} isExternalLink>{BREACH_SOURCE_NAME}</TextLink></>,
+              signals.breachesReadAt && <>{tVendor("read")} <DateText value={signals.breachesReadAt} withTime /></>,
             ]
             : [t("breachesUnread")]} />
         )}

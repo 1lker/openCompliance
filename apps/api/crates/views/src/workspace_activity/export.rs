@@ -609,6 +609,13 @@ fn primary_record(event: &ActivityEvent) -> (&'static str, String, String) {
             title.clone(),
         );
     }
+    if let Some(name) = &event.new_hire_name {
+        return (
+            "new_hire",
+            event.audit_item_id.clone().unwrap_or_default(),
+            name.clone(),
+        );
+    }
     if let Some(rule) = &event.custom_rule_title {
         return ("custom_rule", String::new(), rule.clone());
     }

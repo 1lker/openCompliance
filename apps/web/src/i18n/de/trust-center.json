@@ -62,6 +62,8 @@
     "days": "Gültigkeit des Links in Tagen",
     "invalidExempt": "Geben Sie Adressen oder vollständige Domains wie legal@example.com oder example.com ein. Prüfen Sie {{invalid}}.",
     "invalidDomains": "Geben Sie vollständige Domains wie example.com ein. Prüfen Sie {{invalid}}.",
+    "publicDomains": "Bei {{domains}} kann jeder eine Adresse anlegen. Geben Sie die eigenen Domains Ihrer Kunden ein.",
+    "publicApproved": "Bei {{domains}} kann jeder eine Adresse anlegen und so genehmigt werden. Entfernen Sie den Eintrag, um selbst zu entscheiden.",
     "required": "Geben Sie die Vereinbarung ein, die Besucher akzeptieren müssen.",
     "edit": "Zugriff auf private Dokumente bearbeiten",
     "terms": "Gilt für neue Genehmigungen. Für genehmigte Links gelten die bisherigen Bedingungen weiter.",
@@ -501,7 +503,8 @@
     "withdrawn": "Die für Sie freigegebenen Dokumente wurden zurückgezogen. Bitten Sie die Organisation um einen neuen Link.",
     "after": "Nach Ihrer Zustimmung",
     "error": "Zustimmung konnte nicht erfasst werden. Versuchen Sie es erneut.",
-    "pageTitle": "{{title}} – freigegebene Dokumente"
+    "pageTitle": "{{title}} – freigegebene Dokumente",
+    "nameCharacters": "Der PDF-Nachweis kann diese Zeichen Ihres Namens nicht darstellen: {{characters}}. Schreiben Sie Ihren Namen in lateinischen Buchstaben."
   },
   "fullName": "Vollständiger Name",
   "downloadTitle": "{{title}} herunterladen",

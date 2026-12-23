@@ -354,6 +354,10 @@ pub(crate) struct ActivityEvent {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
     pub(crate) isms_objective_title: Option<String>,
+    /// Name of the new hire whose onboarding checklist an event is about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) new_hire_name: Option<String>,
     /// Program scope entry ID and current name when the event concerns a scope entry.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
@@ -659,6 +663,7 @@ impl ActivityEvent {
             risk_snapshot_title: None,
             risk_treatment_item_title: None,
             isms_objective_title: None,
+            new_hire_name: None,
             scope_entry_id: None,
             scope_entry_name: None,
             previous_in_scope_from: None,
@@ -961,8 +966,10 @@ fn select_prefix() -> String {
                 statement.title AS statement_title,
                 resolved.github_repository_name,
                 api_token.name AS api_token_name, a.service_grant, a.api_token_refusal, a.ai_assistant_tool,
-                a.test_rule_id, a.test_setting, a.test_setting_before, a.test_setting_after,
-                a.custom_rule_id, custom_rule.title AS custom_rule_title,
+                COALESCE(a.test_rule_id, CASE WHEN a.kind = 'test_ticket_requested'
+                    AND custom_rule.id IS NULL THEN a.sync_record END) AS test_rule_id,
+                a.test_setting, a.test_setting_before, a.test_setting_after,
+                custom_rule.id AS custom_rule_id, custom_rule.title AS custom_rule_title,
                 due_change.from_due_on AS previous_due_on, due_change.to_due_on AS due_on,
                 due_change.reason AS due_change_reason, due_request.prompt AS evidence_request_prompt,
                 {exception_decision},
@@ -999,6 +1006,7 @@ fn select_prefix() -> String {
                 resolved.risk_snapshot_title,
                 resolved.risk_treatment_item_title,
                 resolved.isms_objective_title,
+                resolved.new_hire_name,
                 a.scope_entry_id::text AS scope_entry_id,
                 scope_entry.name AS scope_entry_name,
                 scope_correction.previous_in_scope_from,
@@ -1070,7 +1078,9 @@ fn select_prefix() -> String {
          LEFT JOIN api_tokens api_token
            ON (api_token.workspace_id, api_token.id) = (a.workspace_id, a.api_token_id)
          LEFT JOIN custom_rules custom_rule
-           ON (custom_rule.workspace_id, custom_rule.id) = (a.workspace_id, a.custom_rule_id)
+           ON (custom_rule.workspace_id, custom_rule.id)
+            = (a.workspace_id, CASE WHEN a.kind = 'test_ticket_requested' THEN a.sync_record
+                                    ELSE a.custom_rule_id END)
          LEFT JOIN control_evidence_request_due_changes due_change
            ON a.kind = 'control_evidence_request_due_date_changed'
           AND (due_change.workspace_id, due_change.control_id, due_change.id::text)
@@ -1215,6 +1225,12 @@ fn select_prefix() -> String {
                      THEN (SELECT obj.title FROM isms_objectives obj
                            WHERE (obj.workspace_id, obj.id) = (a.workspace_id, a.audit_item_id::bigint))
                 END AS isms_objective_title,
+                CASE WHEN a.kind LIKE 'new_hire_%' AND a.audit_item_id ~ '^[1-9][0-9]*$'
+                     THEN (SELECT person.display_name FROM new_hires hire
+                           JOIN policy_directory_people person
+                             ON (person.workspace_id, person.id) = (hire.workspace_id, hire.person_id)
+                           WHERE (hire.workspace_id, hire.id) = (a.workspace_id, a.audit_item_id::bigint))
+                END AS new_hire_name,
                 CASE WHEN a.kind IN ('audit_feedback_recorded', 'audit_feedback_read')
                       AND a.audit_engagement_id IS NOT NULL
                       AND a.audit_item_id ~ '^[1-9][0-9]*$'

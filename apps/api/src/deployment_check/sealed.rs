@@ -155,6 +155,17 @@ pub(super) const COLUMNS: &[Column] = &[
         &["provider", "setting"],
     ),
     column(
+        "ticket_connections",
+        "sealed_token",
+        ConnectorSetting,
+        &[
+            "'ticket-connection/v1'",
+            "workspace_id",
+            "provider",
+            "account_id",
+        ],
+    ),
+    column(
         "member_passwords",
         "totp_secret",
         MemberTotpSecret,

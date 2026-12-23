@@ -3879,7 +3879,11 @@ async fn an_approver_reaches_and_approves_queue_items_and_vendors_without_editin
             "risk_owner_acceptance",
             "training",
             "mention",
-            "access_review"
+            "access_review",
+            "change_approval",
+            "vulnerability_decision",
+            "policy_publication",
+            "document_signature"
         ]),
         "{queue}"
     );

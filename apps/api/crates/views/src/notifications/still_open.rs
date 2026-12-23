@@ -3,7 +3,9 @@
 //! permission or the assignment in between must not read the record's title there.
 
 use open_compliance_controls::{
-    change_records::change_open_to, vulnerabilities::store::vulnerability_open_to,
+    change_records::change_open_to,
+    external_findings::{FINDING_READERS, finding_open_to},
+    vulnerabilities::store::vulnerability_open_to,
 };
 use sqlx::PgConnection;
 
@@ -118,6 +120,11 @@ pub(super) async fn still_open(
             Some(engagement) => engagement_open(connection, member, engagement).await,
             None => Ok(member.is_reviewer() || MANAGE_PROGRAM.admits(member)),
         },
+        "audits" if record == Some("findings") => match link.get("finding") {
+            Some(finding) => finding_open_to(connection, member, finding).await,
+            None => Ok(FINDING_READERS.admits(member)),
+        },
+        "trust-center" => Ok(MANAGE_PROGRAM.admits(member)),
         "access-reviews" => match link.get("review") {
             Some(review) => access_review_open(connection, member, review).await,
             None => Ok(MANAGE_PROGRAM.admits(member)),

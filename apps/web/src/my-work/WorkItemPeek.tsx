@@ -4,7 +4,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ControlPeekById from "../controls/ControlPeekById";
 import { EvidenceRequestStatus, ReviewFacts } from "../controls/EvidenceRequestFacts";
@@ -47,6 +47,9 @@ import {
   type OpenMode,
   type QueueRow,
 } from "./WorkTable";
+
+/** Loads with the first request that opens, so My work itself does not carry the comment editor. */
+const RecordComments = lazy(() => import("../comments/RecordComments"));
 
 export { isPeekableWorkItem, workKindLabel, opensTaskInPlace, workItemPeekKey, type OpenMode, type QueueRow };
 
@@ -215,6 +218,10 @@ function EvidenceRequestPeek({
               <ReviewFacts review={request.review} />
             </PeekBlock>
           )}
+
+          <Suspense fallback={null}>
+            <RecordComments key={`comments:${request.id}`} access={access} kind="evidence_request" recordId={request.id} />
+          </Suspense>
         </>
       )}
     </PeekPanel>

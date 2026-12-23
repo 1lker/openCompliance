@@ -437,6 +437,7 @@ mod tests {
                 },
                 Block::Note("Record 4, revision 2".to_owned()),
             ],
+            footer: None,
         };
         let file = render(&document, None).unwrap();
         assert!(file.starts_with(b"PK\x03\x04"));

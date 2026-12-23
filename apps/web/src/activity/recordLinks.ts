@@ -7,9 +7,12 @@ import { activityRecordTypeSingular, type ActivityRecordType } from "./filters";
 import type { ActivityEvent, ActivityRecordCommentDetail } from "./transport";
 import { vendorReadEventLabels } from "./vendorEventLabels";
 
+/** A new hire can be opened from an event, but Activity has no record filter for one. */
+export type LinkedRecordType = ActivityRecordType | "new_hire";
+
 export type ActivityRecordLink = {
   href: string;
-  recordType: ActivityRecordType;
+  recordType: LinkedRecordType;
   recordId: string | null;
 };
 
@@ -128,6 +131,17 @@ export function recordCommentLink(comment: ActivityRecordCommentDetail): Activit
     recordType: commentedRecordType(comment.recordKind),
     recordId: isRequest ? comment.controlId : comment.recordId,
   };
+}
+
+/** A new hire's checklist. A person taken off the list has none to open there. */
+export function newHireLink(event: ActivityEvent): ActivityRecordLink | null {
+  return event.newHireName !== null && event.auditItemId !== null && event.kind !== "new_hire_dismissed"
+    ? {
+      href: workspaceHref("people", { tab: "new-hires", peek: event.auditItemId }),
+      recordType: "new_hire",
+      recordId: event.auditItemId,
+    }
+    : null;
 }
 
 /**
@@ -487,6 +501,10 @@ export function primaryRecordOpenLink(event: ActivityEvent): ActivityRecordOpenL
     return event.nonconformityTitle !== null && event.auditItemId !== null
       ? openLinkFor("nonconformity", event.auditItemId)
       : null;
+  }
+  if (event.newHireName !== null) {
+    const link = newHireLink(event);
+    return link === null ? null : { href: link.href, label: translate("openNewHire") };
   }
   if (event.testRuleId !== null) {
     return event.testTitle !== null ? openLinkFor("test", event.testRuleId) : null;

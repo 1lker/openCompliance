@@ -86,6 +86,12 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("recovery_code_used", "Signed in with a recovery code"),
     ("passkey_added", "Passkey added"),
     ("passkey_removed", "Passkey removed"),
+    ("new_hire_dismissed", "New hire removed from the list"),
+    ("new_hire_step_confirmed", "Onboarding step confirmed"),
+    (
+        "new_hire_step_withdrawn",
+        "Onboarding step confirmation withdrawn",
+    ),
     ("people_source_changed", "Source of people changed"),
     (
         "people_source_decided",
@@ -379,6 +385,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("custom_rule_revised", "Custom rule edited"),
     ("custom_rule_retired", "Custom rule retired"),
     ("test_setting_changed", "Test setting changed"),
+    ("test_ticket_requested", "Ticket sent from a test"),
     ("risk_acceptance_proposed", "Risk acceptance proposed"),
     ("risk_acceptance_approved", "Risk acceptance approved"),
     ("risk_acceptance_rejected", "Risk acceptance rejected"),

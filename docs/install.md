@@ -11,7 +11,7 @@ For a team deployment, follow the [cloud installer](../deploy/cloud/README.md) o
 Install Git, OpenSSL and Docker Engine 28 or later with Compose. Then run:
 
 ```sh
-git clone https://github.com/1lker/openCompliance.git
+git clone --depth 1 --branch v0.2.0 https://github.com/1lker/openCompliance.git
 cd openCompliance
 scripts/setup.sh
 docker compose up -d --wait

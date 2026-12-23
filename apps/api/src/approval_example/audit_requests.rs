@@ -184,11 +184,21 @@ pub(super) async fn seed(
         .await?;
     }
 
-    let overdue = ask(json!({
-        "title": "Quarterly access review for production systems",
-        "detail": "The latest completed review, with who approved each removal.",
-        "auditorDueOn": today - Duration::days(2),
-    }))
+    // The audit team can only ask by a date to come, so the operator records this one, asked for
+    // outside the app.
+    let overdue = send(
+        app,
+        operator,
+        &requests,
+        with(
+            operator,
+            json!({
+                "title": "Quarterly access review for production systems",
+                "detail": "The latest completed review, with who approved each removal.",
+                "auditorDueOn": today - Duration::days(2),
+            }),
+        ),
+    )
     .await?;
     let overdue = id(&overdue)?;
     send(

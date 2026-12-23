@@ -68,7 +68,7 @@
 - [Glossary](glossary.md): the compliance terms used in the code and the interface
 - [Translations](languages.md#add-or-improve-a-translation): add a language or improve one, with a glossary per language in [translation](translation)
 - [Accessibility](../ACCESSIBILITY.md): our target, what we check and how to report a barrier
-- [Design language](../DESIGN.md) and the [Astryx workflow audit](astryx-workflow-and-theme-audit.md)
+- [Design language](../DESIGN.md)
 - [Connector and check plan](connector-and-check-plan.md)
 - [Maintainers](maintainers.md): repository settings and release steps
 - Decisions: [runtime](decisions/0001-runtime.md), [authentication](decisions/0002-authentication.md), [cloud install](decisions/0003-cloud-install.md)
