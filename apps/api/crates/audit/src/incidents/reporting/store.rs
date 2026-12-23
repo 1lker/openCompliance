@@ -208,11 +208,8 @@ fn duty(
                     Some(IncidentAuthorityReport {
                         report: report.report,
                         citation: report.citation.to_owned(),
-                        limits: report
-                            .limits_for(&starts)
-                            .iter()
-                            .map(|rule| rule.limit)
-                            .collect(),
+                        limits: report.limits_for(&starts),
+                        lapsed_limits: report.lapsed_limits_for(&starts),
                         due_at: saved.due_at,
                         clock_state: clock_state(saved.due_at, saved.submitted_at, now),
                         submitted_at: saved.submitted_at,

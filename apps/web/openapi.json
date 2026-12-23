@@ -155323,6 +155323,7 @@
           "report",
           "citation",
           "limits",
+          "lapsedLimits",
           "dueAt",
           "clockState",
           "submittedAt",
@@ -155351,6 +155352,13 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "lapsedLimits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportLimit"
+            },
+            "description": "Limits that no longer bind it, because the incident was classified only after they had ended."
           },
           "latestUpdateAt": {
             "type": [

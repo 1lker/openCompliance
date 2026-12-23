@@ -49,7 +49,7 @@ export function incidentSentence(incident: IncidentDetail, asOf: string, closeBl
     const after = incident.closedAt ? formatDuration(incident.detectedAt, incident.closedAt) : undefined;
     return {
       lead,
-      rest: (incident.nextReport ? reportSentence(incident.nextReport) : openFollowUps)
+      rest: ([incident.nextReport && reportSentence(incident.nextReport), openFollowUps].filter(Boolean).join(" ") || undefined)
         ?? (followUps.total > 0 ? translate("incidentOutcome.followUpsDone") : after ? translate("incidentOutcome.closedAfter", { duration: after }) : undefined),
     };
   }

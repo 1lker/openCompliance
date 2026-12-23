@@ -76,6 +76,11 @@ export function limitText(limit: ReportLimit): string {
   });
 }
 
+/** A limit that had ended before the moment the deadline now counts from: "The 24 hours from becoming aware had already ended". */
+export function lapsedLimitText(limit: ReportLimit): string {
+  return translate("reporting.lapsed", { period: formatPeriod(limit.amount, limit.unit === "hours" ? "hour" : "month") });
+}
+
 /** The provision a deadline comes from, in the reader's language: "Article 23(4)(a)". */
 export function articleText(citation: string): string {
   return translate("reporting.article", { number: citation.replace(/^Article /, "") }).replace(" ", "\u00a0");

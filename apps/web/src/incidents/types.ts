@@ -399,19 +399,22 @@ function decodeNextReport(value: unknown): IncidentNextReport | null {
   };
 }
 
+function decodeReportLimit(value: unknown): ReportLimit {
+  if (!isRecord(value)) throw new Error("Invalid report limit");
+  return {
+    from: asOneOf(value.from, REPORT_STARTS, "limit from"),
+    amount: asCount(value.amount, "limit amount"),
+    unit: asOneOf(value.unit, LIMIT_UNITS, "limit unit"),
+  };
+}
+
 function decodeAuthorityReport(value: unknown): IncidentAuthorityReport {
-  if (!isRecord(value) || !Array.isArray(value.limits)) throw new Error("Invalid authority report payload");
+  if (!isRecord(value) || !Array.isArray(value.limits) || !Array.isArray(value.lapsedLimits)) throw new Error("Invalid authority report payload");
   return {
     report: asOneOf(value.report, AUTHORITY_REPORTS, "report"),
     citation: asNonEmptyString(value.citation, "report citation"),
-    limits: value.limits.map((limit) => {
-      if (!isRecord(limit)) throw new Error("Invalid report limit");
-      return {
-        from: asOneOf(limit.from, REPORT_STARTS, "limit from"),
-        amount: asCount(limit.amount, "limit amount"),
-        unit: asOneOf(limit.unit, LIMIT_UNITS, "limit unit"),
-      };
-    }),
+    limits: value.limits.map(decodeReportLimit),
+    lapsedLimits: value.lapsedLimits.map(decodeReportLimit),
     dueAt: asOptionalTimestamp(value.dueAt, "report dueAt"),
     clockState: asOneOf(value.clockState, REPORT_CLOCK_STATES, "report clockState"),
     submittedAt: asOptionalTimestamp(value.submittedAt, "report submittedAt"),

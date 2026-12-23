@@ -365,7 +365,7 @@ export function RowHoverActions({ isBusy = false, children }: { isBusy?: boolean
  */
 export type RowColumn = {
   key: string;
-  size: "short" | "person" | "owner" | "level" | "reference" | "rating" | "text" | "phrase" | "date" | "due" | "time" | "long-time" | "reason" | "content" | "detail";
+  size: "short" | "person" | "owner" | "level" | "reference" | "rating" | "text" | "phrase" | "date" | "due" | "deadline" | "time" | "long-time" | "reason" | "content" | "detail";
   /** The fact, worded so it reads without a header (`Review 17 Jan 2027`, a person, reference codes). Blank leaves the place empty. */
   content?: ReactNode;
   /** The fact already says its column's name, visibly or for a screen reader only, so the row does not add it. */

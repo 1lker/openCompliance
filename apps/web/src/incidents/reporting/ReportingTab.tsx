@@ -11,7 +11,7 @@ import { Person } from "../../ui/Person";
 import { WrittenText } from "../../ui/WrittenText";
 import type { AuthorityReportKind, IncidentDetail, IncidentReportingDuty, ReportingLaw } from "../types";
 import { ReportClockMark } from "./ReportClock";
-import { articleText, isDutyShown, isSent, lawName, limitText, namedReport } from "./words";
+import { articleText, isDutyShown, isSent, lawName, lapsedLimitText, limitText, namedReport } from "./words";
 
 /**
  * The reports each law asks for on this incident, with the deadline of every one. A person decides whether a law
@@ -106,7 +106,7 @@ function DutyRegion({ duty, canManage, onDecide, onRecord }: {
                   body={(
                     <TightStack>
                       <ItemLines>
-                        <Text type="supporting" color="secondary">{[...report.limits.map(limitText), articleText(report.citation)].join(" · ")}</Text>
+                        <Text type="supporting" color="secondary">{[...report.limits.map(limitText), ...report.lapsedLimits.map(lapsedLimitText), articleText(report.citation)].join(" · ")}</Text>
                         {report.latestUpdateAt && (
                           <Text type="supporting" color="secondary">{t("reporting.latestUpdate")}: <DateText value={report.latestUpdateAt} withTime /></Text>
                         )}

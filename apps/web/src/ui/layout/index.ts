@@ -85,6 +85,7 @@ export {
   TableRowButton,
   TightStack,
   TruncatedMachineValue,
+  ShortText,
 } from "./TextHelpers";
 export { Region } from "../Region";
 export { RowWithAction } from "../RowWithAction";

@@ -30750,6 +30750,8 @@ export interface components {
             delayReason: string | null;
             /** Format: date-time */
             dueAt: string | null;
+            /** @description Limits that no longer bind it, because the incident was classified only after they had ended. */
+            lapsedLimits: components["schemas"]["ReportLimit"][];
             /**
              * Format: date-time
              * @description When the latest updated intermediate report was sent.

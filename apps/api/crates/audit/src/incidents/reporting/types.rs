@@ -120,6 +120,8 @@ pub struct IncidentAuthorityReport {
     pub citation: String,
     /// The time limits that bind it; the earliest one counts.
     pub limits: Vec<ReportLimit>,
+    /// Limits that no longer bind it, because the incident was classified only after they had ended.
+    pub lapsed_limits: Vec<ReportLimit>,
     #[schema(required = true)]
     pub due_at: Option<DateTime<Utc>>,
     pub clock_state: ReportClockState,

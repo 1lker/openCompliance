@@ -215,10 +215,18 @@ impl ReportLimit {
     }
 }
 
+impl LimitRule {
+    /// Whether the moment that replaces this limit came only after it had ended.
+    fn has_lapsed(&self, starts: &Starts) -> bool {
+        let end = starts.at(self.limit.from).and_then(|at| self.limit.end(at));
+        let later = self.unless_later.and_then(|start| starts.at(start));
+        matches!((later, end), (Some(later), Some(end)) if later > end)
+    }
+}
+
 impl ReportRule {
-    /// The limits that bind this report for an incident with these facts.
-    pub fn limits_for(&self, starts: &Starts) -> Vec<&'static LimitRule> {
-        let limits = if starts.progress_reported
+    fn rules_for(&self, starts: &Starts) -> &'static [LimitRule] {
+        if starts.progress_reported
             && let Some(limits) = self.limits_after_progress
         {
             limits
@@ -228,14 +236,24 @@ impl ReportRule {
             limits
         } else {
             self.limits
-        };
-        limits
+        }
+    }
+
+    /// The limits that bind this report for an incident with these facts.
+    pub fn limits_for(&self, starts: &Starts) -> Vec<ReportLimit> {
+        self.rules_for(starts)
             .iter()
-            .filter(|rule| {
-                let end = starts.at(rule.limit.from).and_then(|at| rule.limit.end(at));
-                let later = rule.unless_later.and_then(|start| starts.at(start));
-                !matches!((later, end), (Some(later), Some(end)) if later > end)
-            })
+            .filter(|rule| !rule.has_lapsed(starts))
+            .map(|rule| rule.limit)
+            .collect()
+    }
+
+    /// The limits that had already ended when a later moment replaced them.
+    pub fn lapsed_limits_for(&self, starts: &Starts) -> Vec<ReportLimit> {
+        self.rules_for(starts)
+            .iter()
+            .filter(|rule| rule.has_lapsed(starts))
+            .map(|rule| rule.limit)
             .collect()
     }
 
@@ -243,7 +261,7 @@ impl ReportRule {
     pub fn due_at(&self, starts: &Starts) -> Option<DateTime<Utc>> {
         self.limits_for(starts)
             .iter()
-            .filter_map(|rule| rule.limit.end(starts.at(rule.limit.from)?))
+            .filter_map(|limit| limit.end(starts.at(limit.from)?))
             .min()
     }
 }

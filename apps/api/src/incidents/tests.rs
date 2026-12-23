@@ -823,6 +823,7 @@ async fn reports_of_nis2_and_dora_count_from_the_moment_their_article_names(
         (StatusCode::BAD_REQUEST, &json!("earlier_report_required"))
     );
 
+    let mut classified_body = Value::Null;
     // DORA: four hours from the classification and at most 24 from awareness, unless it was classified later.
     for (classified, expected) in [
         ("2026-03-01T10:00:00Z", "2026-03-01T14:00:00Z"),
@@ -836,7 +837,15 @@ async fn reports_of_nis2_and_dora_count_from_the_moment_their_article_names(
         .await;
         assert_eq!(st, StatusCode::OK, "{body}");
         assert_eq!(due(&body, 1, "initial_notification"), expected);
+        classified_body = body;
     }
+    // The last classification came after the 24 hours had ended.
+    let initial = &classified_body["incident"]["reporting"][1]["reports"][0];
+    assert_eq!(initial["limits"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        initial["lapsedLimits"],
+        json!([{"from": "aware", "amount": 24, "unit": "hours"}])
+    );
     let mut late = json!({"submittedAt": "2026-03-03T12:00:00Z"});
     let (st, err) = save("dora/reports/initial_notification", late.clone()).await;
     assert_eq!(
