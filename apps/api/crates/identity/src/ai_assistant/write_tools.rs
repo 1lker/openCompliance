@@ -66,7 +66,7 @@ pub(crate) enum Filled {
 }
 
 impl Filled {
-    const fn field(self) -> &'static str {
+    pub(crate) const fn field(self) -> &'static str {
         match self {
             Self::Workspace => "workspaceId",
             Self::Member => "memberId",
@@ -794,6 +794,7 @@ mod tests {
             });
             if name == "update_training" {
                 args["training_id"] = json!("12");
+                args["expected_updated_at"] = json!("2027-01-15T10:00:00Z");
             }
             let sent = request(find(name).unwrap(), Some(&args), &CALLER).unwrap();
             assert_eq!(sent.body["materialKind"], "text");

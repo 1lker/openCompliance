@@ -6,7 +6,7 @@ import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { firstProblem } from "../controls/formProblems";
@@ -19,12 +19,17 @@ import { useAudiencePeoplePicker } from "../policy-acknowledgements/useAudienceP
 import { ApiError, apiErrorCode } from "../shared/apiError";
 import { TEXT_MAX, TITLE_MAX, TRAINING_URL_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
+import {
+  hasSavedChanges, mergeSavedChanges, RecordChangedError, saveOverRead, type SavedChange, type SavedField,
+} from "../shared/savedChanges";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast, useServerError } from "../ui/feedback";
 import { FieldPair, FormSection } from "../ui/forms/FormSection";
+import { SavedChangesNotice } from "../ui/forms/SavedChangesNotice";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { materialLabels } from "./MyTrainingPeek";
 import type { Lesson } from "./TrainingCatalogue";
-import { trainingsQuery } from "./queries";
+import { trainingQuery, trainingsQuery } from "./queries";
 import {
   createTraining,
   updateTraining,
@@ -68,6 +73,39 @@ const RENEWAL_OPTIONS = [
   { value: "24", get label() { return translate("trainingDrawer.every2Years"); } },
 ];
 
+/** What the form edits, as one record: the saved training's values, or what the person entered. */
+type TrainingValues = {
+  title: string;
+  description: string;
+  materialKind: TrainingMaterialKind;
+  materialUrl: string;
+  /** The stored file, or the chosen one, which has no ID yet. */
+  materialFile: { id: string | null; fileName: string } | null;
+  dueDays: string;
+  renewal: string;
+  audience: { everyone: boolean; groupIds: string[]; personIds: string[] };
+};
+
+function valuesOf(training: Training): TrainingValues {
+  const { everyone, groups, people } = training.audience;
+  return {
+    title: training.title,
+    description: training.description ?? "",
+    materialKind: training.materialKind,
+    materialUrl: training.materialUrl ?? "",
+    materialFile: training.materialFile
+      ? { id: training.materialFile.id, fileName: training.materialFile.fileName }
+      : null,
+    dueDays: String(training.dueDays),
+    renewal: training.renewalMonths ? String(training.renewalMonths) : "once",
+    audience: { everyone, groupIds: groups.map((group) => group.id), personIds: people.map((person) => person.id) },
+  };
+}
+
+const VALUE_KEYS = [
+  "title", "description", "materialKind", "materialUrl", "materialFile", "dueDays", "renewal", "audience",
+] as const satisfies readonly (keyof TrainingValues)[];
+
 /** Whether `value` is an http(s) address with a host and no credentials, as the server accepts. */
 export function isMaterialUrl(value: string): boolean {
   if (!/^https?:\/\/[^\s/]/i.test(value) || value.length > TRAINING_URL_MAX) return false;
@@ -86,7 +124,7 @@ export function isMaterialUrl(value: string): boolean {
  */
 export default function TrainingDrawer({
   access,
-  training,
+  training: shownTraining,
   lesson,
   onClose,
   onSaved,
@@ -102,6 +140,10 @@ export default function TrainingDrawer({
 }) {
   const { t } = useTranslation("people");
   const toast = useActionToast();
+  const queryClient = useQueryClient();
+  // The training as the form opened it. The one passed in moves on when the page reads it again.
+  const [training, setTraining] = useState(shownTraining);
+  const [savedChanges, setSavedChanges] = useState<SavedChange[]>([]);
   const [title, setTitle] = useState(training?.title ?? lesson?.title ?? "");
   const [description, setDescription] = useState(training?.description ?? lesson?.body ?? "");
   const [materialKind, setMaterialKind] = useState<TrainingMaterialKind>(training?.materialKind ?? (lesson ? "text" : "video"));
@@ -136,6 +178,58 @@ export default function TrainingDrawer({
   };
   const groupsPicker = useAudienceGroupsPicker({ access, enabled: !everyone, seedGroups, onScopeError: refuse });
   const peoplePicker = useAudiencePeoplePicker({ access, enabled: !everyone, activeOnly: true, seedPeople, onScopeError: refuse });
+
+  /** Someone else saved this training meanwhile: keep what was typed, take the rest, and show both. */
+  function showSavedChanges(opened: Training, saved: Training) {
+    const named = [saved, opened];
+    const groupName = (id: string) => groupsPicker.knownById.get(id)?.name
+      ?? named.flatMap((item) => item.audience.groups).find((group) => group.id === id)?.name;
+    const personName = (id: string) => peoplePicker.knownById.get(id)?.displayName
+      ?? named.flatMap((item) => item.audience.people).find((person) => person.id === id)?.displayName;
+    const fields: SavedField<TrainingValues>[] = [
+      { key: "title", label: t("trainingDrawer.title"), show: (values) => values.title },
+      {
+        key: "description",
+        label: saved.materialKind === "text" ? t("catalogue.lesson") : t("trainingDrawer.instructions"),
+        show: (values) => values.description || null,
+      },
+      { key: "materialKind", label: t("trainingDrawer.material"), show: (values) => materialLabels[values.materialKind] },
+      { key: "materialUrl", label: t("trainingDrawer.address"), show: (values) => values.materialUrl || null },
+      { key: "materialFile", label: t("trainingDrawer.file"), show: (values) => values.materialFile?.fileName ?? null },
+      { key: "dueDays", label: t("trainingDrawer.daysToComplete"), show: (values) => values.dueDays },
+      {
+        key: "renewal",
+        label: t("trainingDrawer.repeats"),
+        show: (values) => RENEWAL_OPTIONS.find((option) => option.value === values.renewal)?.label ?? values.renewal,
+      },
+      {
+        key: "audience",
+        label: t("panelSections.audience"),
+        show: ({ audience }) => {
+          if (audience.everyone) return t("trainingList.everyone");
+          const names = [...audience.groupIds.map(groupName), ...audience.personIds.map(personName)];
+          return names.every((name) => name !== undefined) ? names.join(", ") : null;
+        },
+      },
+    ];
+    const typed: TrainingValues = {
+      title, description, materialKind, materialUrl, dueDays, renewal,
+      materialFile: materialFile ? { id: null, fileName: materialFile.name } : valuesOf(opened).materialFile,
+      audience: { everyone, groupIds, personIds },
+    };
+    const { draft, changes } = mergeSavedChanges(valuesOf(opened), valuesOf(saved), typed, fields);
+    setTraining(saved);
+    setTitle(draft.title);
+    setDescription(draft.description);
+    setMaterialKind(draft.materialKind);
+    setMaterialUrl(draft.materialUrl);
+    setDueDays(draft.dueDays);
+    setRenewal(draft.renewal);
+    setEveryone(draft.audience.everyone);
+    setGroupIds(draft.audience.groupIds);
+    setPersonIds(draft.audience.personIds);
+    setSavedChanges(changes);
+  }
 
   function submit() {
     if (mutation.current) return;
@@ -172,6 +266,7 @@ export default function TrainingDrawer({
     mutation.current = controller;
     setBusy(true);
     setError("");
+    setSavedChanges([]);
     serverError.submitted();
     // A new file is stored first, under one request ID per chosen file, so a retry after a failed save reuses it.
     const fileStep: Promise<string | undefined> = !isFile
@@ -192,7 +287,16 @@ export default function TrainingDrawer({
         })();
     const request: Promise<TrainingDetail> = fileStep.then((fileId) => {
       const sent: TrainingInput = fileId ? { ...input, materialFileId: fileId } : input;
-      if (training) return updateTraining(access, training.id, sent, withRequestTimeout(controller.signal));
+      if (training) {
+        return saveOverRead({
+          opened: training,
+          save: (read) => updateTraining(access, read, sent, withRequestTimeout(controller.signal)),
+          reload: async () => (
+            await queryClient.fetchQuery({ ...trainingQuery(access, training.id), staleTime: 0 })
+          ).training,
+          changesForm: (saved) => hasSavedChanges(valuesOf(training), valuesOf(saved), VALUE_KEYS),
+        });
+      }
       const key = JSON.stringify(sent);
       if (requestKey.current?.key !== key) requestKey.current = { key, id: createRequestId() };
       return createTraining(access, sent, requestKey.current.id, withRequestTimeout(controller.signal));
@@ -206,6 +310,10 @@ export default function TrainingDrawer({
       },
       (caught: unknown) => {
         if (controller.signal.aborted) return;
+        if (training && caught instanceof RecordChangedError) {
+          showSavedChanges(training, caught.saved as Training);
+          return;
+        }
         const failure = caught instanceof MaterialUploadError ? caught.failure : caught;
         const code = apiErrorCode(failure);
         if (caught instanceof MaterialUploadError && code && uploadProblems[code]) {
@@ -260,6 +368,7 @@ export default function TrainingDrawer({
       error={serverError.shown}
       onFormChange={serverError.edited}
     >
+      {savedChanges.length > 0 && <SavedChangesNotice changes={savedChanges} />}
       <FormSection title={t("panelSections.basics")}>
       <TextInput
         label={t("trainingDrawer.title")}

@@ -2615,6 +2615,25 @@ mod tests {
         let reads = TOOLS.iter().map(|tool| ("get", tool.path));
         let writes = super::super::write_tools::all()
             .map(|tool| (if tool.put { "put" } else { "post" }, tool.path));
+        // A field that a route requires is one the assistant must send or the server fills.
+        for tool in super::super::write_tools::all() {
+            let method = if tool.put { "put" } else { "post" };
+            let route = &routes[&format!("/api{}", normalize(tool.path))][method];
+            let mut body = &route["requestBody"]["content"]["application/json"]["schema"];
+            if let Some(reference) = body["$ref"].as_str() {
+                body = contract
+                    .pointer(reference.strip_prefix('#').unwrap())
+                    .unwrap();
+            }
+            for field in body["required"].as_array().into_iter().flatten() {
+                let sent = tool.arguments.iter().any(|argument| {
+                    argument.required
+                        && matches!(argument.place, super::super::write_tools::Place::Body(name) if name == field)
+                });
+                let filled = tool.filled.iter().any(|filled| filled.field() == field);
+                assert!(sent || filled, "{} never sends {field}", tool.name);
+            }
+        }
         let mut pending = Vec::new();
         for (method, path) in reads.chain(writes) {
             let route = &routes[&format!("/api{}", normalize(path))];

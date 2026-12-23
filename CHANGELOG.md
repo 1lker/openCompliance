@@ -105,6 +105,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Trust Center: Edit details keeps what was typed when someone else changed the document meanwhile, and shows the
   newer values beside it.
 - The server log gives a reason of its own when the shared OIDC provider could not be reached during a sign-in.
+- An edit form for the risk method, a processing activity, its review interval or a training no longer saves over
+  a change someone else made while it was open. The form keeps what was typed and shows what changed. Scripts that update
+  a training through `/api` must send its `updatedAt` as `expectedUpdatedAt`, or get a 400 that names the field.
+  The assistant tool `update_training` takes the same value as `expected_updated_at`.
 
 ## 0.2.0 (2026-12-23)
 
