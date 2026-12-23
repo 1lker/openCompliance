@@ -45,8 +45,8 @@ export default function PlaceControlsDrawer({ access, pack, requirements, sectio
   const targets = requirementsInside(requirements, section.identifier);
   const [controls, setControls] = useState<MappedControl[]>(section.controls);
   const [choices, setChoices] = useState<Choices>({});
-  /** Choices saved before a later one failed. They stay chosen, so the next attempt finishes the same move. */
-  const [saved, setSaved] = useState<Choices>({});
+  /** Choices already sent. They stay chosen, also when their answer was lost, so the next attempt finishes the same move. */
+  const [sent, setSent] = useState<Choices>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const requests = useRef(new Map<string, string>());
@@ -69,14 +69,14 @@ export default function PlaceControlsDrawer({ access, pack, requirements, sectio
     try {
       for (const { controlId } of placing) {
         for (const identifier of chosenFor(choices, controlId)) {
-          if (chosenFor(saved, controlId).includes(identifier)) continue;
           const target = targets.find((requirement) => requirement.identifier === identifier);
           if (target?.controls.some((control) => control.controlId === controlId)) continue;
           const key = `${identifier}:${controlId}`;
           const requestId = requests.current.get(key) ?? createRequestId();
           requests.current.set(key, requestId);
+          setSent((current) => ({ ...current, [controlId]: [...chosenFor(current, controlId), identifier] }));
+          // Sending one again under the same request ID answers with the mapping it made.
           await mapControl(access, pack, identifier, controlId, requestId, withRequestTimeout(signal));
-          setSaved((current) => ({ ...current, [controlId]: [...chosenFor(current, controlId), identifier] }));
         }
         // The clause lets go of the control only once every chosen sub-clause holds it.
         await unmapControl(access, pack, section.identifier, controlId, withRequestTimeout(signal)).catch((failure: unknown) => {
@@ -121,7 +121,7 @@ export default function PlaceControlsDrawer({ access, pack, requirements, sectio
             options={targets.map((target) => ({
               value: target.identifier,
               label: `${target.identifier} ${target.title}`,
-              disabled: chosenFor(saved, controlId).includes(target.identifier),
+              disabled: chosenFor(sent, controlId).includes(target.identifier),
             }))}
             value={chosenFor(choices, controlId)}
             onChange={(identifiers) => setChoices((current) => ({ ...current, [controlId]: identifiers }))}
