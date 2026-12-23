@@ -43,13 +43,12 @@ export function alternative({ file, slug, vendor, checked, vendorFacts, strength
 <section class="page-head">
   <div class="wrap">
     <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Home</a><span aria-hidden="true">/</span><a href="/open-source-compliance-software">Why open source</a><span aria-hidden="true">/</span><span aria-current="page">${vendor} alternative</span></nav>
-    <p class="eyebrow">${vendor} alternative</p>
     <h1>An open-source alternative to ${vendor}</h1>
     <p class="lead">Open Compliance is free, self-hosted compliance automation for ${namedFrameworks}. If you are comparing it with ${vendor}, here is an honest look at what is the same, what is different and who each one suits.</p>
     <p class="byline">Last checked against ${vendor}'s public pages on <time datetime="${checked}">${longDate(checked)}</time> · <a href="${site.repo}/edit/main/website/pages/${file}">Suggest an edit</a></p>
   </div>
 </section>
-<section class="wrap narrow prose os-body">
+<section class="wrap prose os-body">
   <h2>Open Compliance and ${vendor} side by side</h2>
   <div class="table-scroll">
   <table class="compare">

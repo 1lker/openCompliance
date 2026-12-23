@@ -215,7 +215,8 @@ function failureMessage(failure: unknown, unconfirmed: boolean, input: BulkInput
     : code === "invalid_due_date" ? evidenceText("evidence.chooseTodayOrALaterUTCDate")
       : failure instanceof ApiError && failure.status === 422 ? evidenceText("evidence.thatMemberMayNotBeAskedFor")
         : null;
-  if (unconfirmed && !reason) {
+  // A refused step ends the run: it was not lost, and no Continue is offered, even if an earlier change lost its answer.
+  if (unconfirmed && !reason && (!done || retryable(failure))) {
     return done
       ? evidenceText("evidence.theAnswerToTheLastStepDid", { done })
       : evidenceText("evidence.theAnswerDidNotArriveSoThe");

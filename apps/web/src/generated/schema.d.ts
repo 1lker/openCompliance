@@ -16363,6 +16363,11 @@ export interface components {
             /** Format: date-time */
             signedOffAt: string | null;
             signedOffBy: components["schemas"]["PersonRef"] | null;
+            /**
+             * @description Whether whoever signed off also decided accounts of the review or reviewed one of its
+             *     systems, because no program manager was left who had not.
+             */
+            signerTookPart: boolean;
             source: components["schemas"]["AccessReviewSource"];
             /** @description Export provenance or the selected providers. Null for workspace members. */
             sourceNote: string | null;
@@ -16382,6 +16387,11 @@ export interface components {
             changeReference?: string | null;
             /** Format: date */
             changedOn?: string | null;
+            /**
+             * @description Whether somebody other than who decided it has to decide it again before anybody may sign
+             *     the open review off: they could be the signer, and nobody else looked at it.
+             */
+            decideAgain: boolean;
             /** Format: date-time */
             decidedAt: string | null;
             decidedBy: components["schemas"]["PersonRef"] | null;
@@ -16440,10 +16450,17 @@ export interface components {
             canDecide: boolean;
             /**
              * @description Whether the viewer may sign the review off once it is ready: a program manager who is not
-             *     a reviewer of it and decided none of its accounts.
+             *     a reviewer of it and decided none of its accounts, or while there is nobody like that,
+             *     another program manager than the review's reviewer.
              */
             canSignOff: boolean;
             evidence: components["schemas"]["AccessReviewEvidence"] | null;
+            /**
+             * @description When somebody who took part signs or signed: the program managers who could have signed
+             *     instead, but lost that role or left the workspace after the review started. Empty for a viewer
+             *     who reads only a part of the review.
+             */
+            formerManagers: components["schemas"]["AccessReviewFormerManager"][];
             /** @description Whether the open review has nobody in the workspace who may sign it off. */
             lacksSigner: boolean;
             /**
@@ -16451,7 +16468,22 @@ export interface components {
              * @description When the newest decision on one of these accounts was recorded.
              */
             latestDecisionAt: string | null;
+            /**
+             * @description Whether it lacks a signer only until somebody else decides the accounts with `decideAgain`
+             *     again.
+             */
+            needsOtherDecision: boolean;
+            /**
+             * @description Whether everybody who may sign the open review off took part in it, so that the signed-off
+             *     review will say so. The same for every viewer.
+             */
+            participantSigns: boolean;
             review: components["schemas"]["AccessReview"];
+            /**
+             * @description Whether the viewer may sign off although they took part, because no program manager is
+             *     left who did not. The signed-off review then says so.
+             */
+            signsAsParticipant: boolean;
             suggestedControl: components["schemas"]["AccessReviewControl"] | null;
         };
         /** @enum {string} */
@@ -16467,6 +16499,12 @@ export interface components {
         AccessReviewEvidence: {
             controls: components["schemas"]["AccessReviewControl"][];
             documentId: string;
+        };
+        /** @description A program manager who lost that role, or left the workspace, while a review was open. */
+        AccessReviewFormerManager: {
+            /** Format: date-time */
+            endedAt: string;
+            person: components["schemas"]["PersonRef"];
         };
         /** @description A page of access reviews, newest first. */
         AccessReviewPage: {
@@ -45552,7 +45590,7 @@ export interface components {
         };
         /** @description Signs a review off. */
         SignOffAccessReview: {
-            /** @description The independent signer's explicit second decision for each unlinked account kept. */
+            /** @description The signer's explicit second decision for each unlinked account kept. */
             confirmedKeepIds?: string[];
             /**
              * Format: date-time
@@ -49097,8 +49135,8 @@ export interface components {
         };
         UndonePersonDeparture: {
             /**
-             * @description Whether that membership stays closed: its custom role is gone, its details were erased, or
-             *     it was ended again since, under Members or by the directory.
+             * @description Whether the person has no app membership now although they had one: it was ended separately,
+             *     under Members or by the directory, its custom role is gone or its details were erased.
              */
             membershipLost: boolean;
             /**
@@ -50113,6 +50151,16 @@ export interface components {
              * @description When the schedule reads it next; null when it is not read on a schedule.
              */
             nextReadAt: string | null;
+            /**
+             * @description The security and trust pages on this domain that the schedule last looked at and could not
+             *     read; empty when the vendor is not read on a schedule.
+             */
+            pagesUnread: string[];
+            /**
+             * @description Whether the last read could not compare security.txt with earlier ones, because its only
+             *     contact holds hidden characters and no contact was ever shown.
+             */
+            securityTxtNotCompared: boolean;
             signals: components["schemas"]["DomainSignals"] | null;
         };
         /**
@@ -51645,7 +51693,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Cannot confirm own account; or the route does not admit the member's role */
+            /** @description Cannot confirm own account, or somebody other than who decided this account has to decide it first, because nobody could sign the review off otherwise (second_person_required); or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -52131,7 +52179,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The viewer's own account (access_review_own_account), or the session does not match; or the route does not admit the member's role */
+            /** @description The viewer's own account (access_review_own_account), somebody other than who decided this account has to decide it first, because nobody could sign the review off otherwise (second_person_required), or the session does not match; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -52212,7 +52260,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Program management required, the signer is a reviewer of it (access_review_signer_is_reviewer) or decided one of its accounts (access_review_signer_decided), or the session does not match; or the route does not admit the member's role */
+            /** @description Program management required, the signer is a reviewer of it (access_review_signer_is_reviewer) or decided one of its accounts (access_review_signer_decided) and somebody else can sign or has to, or the session does not match; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
