@@ -332,6 +332,7 @@ export default function TrustCenterView({
       publicTitle: input.publicTitle,
       publicSummary: input.publicSummary,
       access: input.access,
+      confirmNonPublicDisclosure: input.confirmNonPublicDisclosure,
     });
     if (isTrustCenterFailure(result)) {
       if (result.changed) {
@@ -807,9 +808,11 @@ export default function TrustCenterView({
           <OverlayPresence value={editDocTask?.kind === "edit" ? editDocTask : null}>
             {(activeTask) => (
               <EditPublishedDocumentDialog
+                access={access}
                 document={activeTask.document}
                 busy={vm.isUpdatingDocument}
                 error={editDocError}
+                onAccessChange={onAccessChange}
                 onClose={() => {
                   if (!vm.isUpdatingDocument) {
                     setEditDocTask(undefined);

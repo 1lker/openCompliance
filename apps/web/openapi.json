@@ -212888,7 +212888,7 @@
           },
           "confirmNonPublicDisclosure": {
             "type": "boolean",
-            "description": "Explicit operator acknowledgement required before switching to a different version of an\n`internal`, `confidential`, or `restricted` evidence document."
+            "description": "Explicit operator acknowledgement required before switching to a different version of an\n`internal`, `confidential`, or `restricted` evidence document, or before one shared on\nrequest becomes a public download."
           },
           "memberId": {
             "type": "string"

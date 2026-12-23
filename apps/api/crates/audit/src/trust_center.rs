@@ -403,7 +403,8 @@ pub struct UpdateTrustCenterDocument {
     #[schema(value_type = Option<String>)]
     public_summary: Option<Option<String>>,
     /// Explicit operator acknowledgement required before switching to a different version of an
-    /// `internal`, `confidential`, or `restricted` evidence document.
+    /// `internal`, `confidential`, or `restricted` evidence document, or before one shared on
+    /// request becomes a public download.
     #[serde(default)]
     confirm_non_public_disclosure: bool,
     /// Who may download it; omitted preserves the current choice.
@@ -1852,20 +1853,26 @@ async fn update_pass(
         })));
     }
 
-    if version_changed {
-        let target_version = input.version.unwrap();
-
-        let disclosure = check_disclosure_confirmation(
+    // A different file, or the same one opened to everyone, is a new disclosure.
+    let becomes_public = access_changed && next_access == TrustCenterDocumentAccess::Public;
+    let discloses = version_changed || becomes_public;
+    let (confirmed_by, confirmed_classification) = if discloses {
+        match check_disclosure_confirmation(
             &doc_classification,
             input.confirm_non_public_disclosure,
-        )?;
-        let (confirmed_by, confirmed_classification) = match disclosure {
+        )? {
             DisclosureCheck::ConfirmedNonPublic => (
                 Some(member.member_id.as_str()),
                 Some(doc_classification.as_str()),
             ),
             DisclosureCheck::NoConfirmationNeeded => (None, None),
-        };
+        }
+    } else {
+        (None, None)
+    };
+
+    if version_changed {
+        let target_version = input.version.unwrap();
 
         let (content_digest, content_type, tombstoned_at): (String, String, Option<DateTime<Utc>>) =
             sqlx::query_as(
@@ -1995,7 +2002,11 @@ async fn update_pass(
                  public_summary = $4,
                  access = $6,
                  updated_at = statement_timestamp(),
-                 updated_by_member_id = $5
+                 updated_by_member_id = $5,
+                 published_document_classification =
+                     CASE WHEN $7 THEN $8 ELSE published_document_classification END,
+                 disclosure_confirmed_by_member_id =
+                     CASE WHEN $7 THEN $9 ELSE disclosure_confirmed_by_member_id END
              WHERE workspace_id = $1 AND id = $2 AND withdrawn_at IS NULL",
         )
         .bind(&member.workspace_id)
@@ -2004,6 +2015,9 @@ async fn update_pass(
         .bind(&next_summary)
         .bind(&member.member_id)
         .bind(next_access.as_str())
+        .bind(discloses)
+        .bind(&doc_classification)
+        .bind(confirmed_by)
         .execute(&mut *tx)
         .await
         .map_err(errors::database_input)?;
@@ -2011,8 +2025,9 @@ async fn update_pass(
         sqlx::query(
             "INSERT INTO access_events
                  (workspace_id, member_id, kind, document_id, document_version,
-                  trust_center_document_id, trust_center_changed_fields)
-             VALUES ($1, $2, $3, $4, $5, $6, $7)",
+                  trust_center_document_id, trust_center_changed_fields,
+                  disclosure_confirmed_by_member_id, disclosure_document_classification)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
         )
         .bind(&member.workspace_id)
         .bind(&member.member_id)
@@ -2021,6 +2036,8 @@ async fn update_pass(
         .bind(existing.document_version)
         .bind(id)
         .bind(&changed_fields)
+        .bind(confirmed_by)
+        .bind(confirmed_classification)
         .execute(&mut *tx)
         .await
         .map_err(errors::database_unavailable)?;

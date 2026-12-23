@@ -1292,6 +1292,83 @@ async fn update_published_document_preserves_publisher_and_post_idempotency_acro
             "classification": "confidential"
         })
     );
+
+    // Opening a document shared on request to everyone needs the same acknowledgement, also when
+    // its version stays, and records who gave it.
+    sqlx::query(
+        "UPDATE trust_center_documents SET access = 'on_request' WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&fx.workspace)
+    .bind(&pub_c_id)
+    .execute(&fx.pool)
+    .await
+    .unwrap();
+    let pub_c_path = format!("/api/trust-center/documents/{pub_c_id}");
+    let open_to_all = |confirm: bool| {
+        call_json(
+            &fx.app,
+            Method::PUT,
+            &pub_c_path,
+            Some(&omar_cookie),
+            Some(json!({
+                "workspaceId": fx.workspace, "memberId": "omar", "access": "public",
+                "confirmNonPublicDisclosure": confirm,
+            })),
+        )
+    };
+    let (status, refused) = open_to_all(false).await;
+    assert_eq!(
+        (status, refused),
+        (
+            StatusCode::CONFLICT,
+            json!({ "error": "disclosure_confirmation_required" })
+        )
+    );
+    let row = || async {
+        sqlx::query_as::<_, (String, Option<String>)>(
+            "SELECT access, disclosure_confirmed_by_member_id FROM trust_center_documents
+             WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(&fx.workspace)
+        .bind(&pub_c_id)
+        .fetch_one(&fx.pool)
+        .await
+        .unwrap()
+    };
+    assert_eq!(row().await.0, "on_request");
+    // Someone else confirmed the last disclosure, so the row must change with this one.
+    sqlx::query(
+        "UPDATE trust_center_documents SET disclosure_confirmed_by_member_id = 'priya'
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&fx.workspace)
+    .bind(&pub_c_id)
+    .execute(&fx.pool)
+    .await
+    .unwrap();
+    let (status, opened) = open_to_all(true).await;
+    assert_eq!(status, StatusCode::OK, "{opened}");
+    assert_eq!(row().await, ("public".into(), Some("omar".into())));
+    let acknowledged: (Vec<String>, Option<String>, Option<String>) = sqlx::query_as(
+        "SELECT trust_center_changed_fields, disclosure_confirmed_by_member_id,
+                disclosure_document_classification
+         FROM access_events
+         WHERE workspace_id = $1 AND trust_center_document_id = $2
+           AND trust_center_changed_fields = ARRAY['access']",
+    )
+    .bind(&fx.workspace)
+    .bind(&pub_c_id)
+    .fetch_one(&fx.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        acknowledged,
+        (
+            vec!["access".into()],
+            Some("omar".into()),
+            Some("confidential".into())
+        )
+    );
 }
 
 #[tokio::test]

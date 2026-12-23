@@ -47521,7 +47521,8 @@ export interface components {
             access?: components["schemas"]["TrustCenterDocumentAccess"] | null;
             /**
              * @description Explicit operator acknowledgement required before switching to a different version of an
-             *     `internal`, `confidential`, or `restricted` evidence document.
+             *     `internal`, `confidential`, or `restricted` evidence document, or before one shared on
+             *     request becomes a public download.
              */
             confirmNonPublicDisclosure?: boolean;
             memberId: string;
