@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::{os::unix::fs::PermissionsExt, path::Path};
 
 use axum::{Router, http::StatusCode};
 use serde_json::{Value, json};
@@ -27,10 +27,17 @@ struct Fixture {
 }
 
 fn router(pool: &PgPool) -> Router {
+    router_storing(pool, None)
+}
+
+fn router_storing(
+    pool: &PgPool,
+    evidence_store: Option<crate::evidence_store::EvidenceStore>,
+) -> Router {
     crate::app(
         AppState {
             pool: pool.clone(),
-            evidence_store: None,
+            evidence_store,
             access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
             oidc: None,
             github: None,
@@ -201,6 +208,26 @@ impl Fixture {
         .await
     }
 
+    async fn keep(
+        &self,
+        cookie: &str,
+        member: &str,
+        review: &str,
+        accounts: &[&str],
+    ) -> (StatusCode, Value) {
+        call(
+            &self.app,
+            &format!("{REVIEWS}/{review}/decisions/keep"),
+            Some(cookie),
+            Some(json!({
+                "workspaceId": self.workspace,
+                "memberId": member,
+                "accountIds": accounts,
+            })),
+        )
+        .await
+    }
+
     async fn record_removal(
         &self,
         cookie: &str,
@@ -224,12 +251,28 @@ impl Fixture {
         .await
     }
 
+    /// The newest decision a signer reads; a review with none yet answers a time no decision has.
+    async fn latest_decision_at(&self, cookie: &str, review: &str) -> Value {
+        let (_, detail) = call(
+            &self.app,
+            &format!("{REVIEWS}/{review}"),
+            Some(cookie),
+            None,
+        )
+        .await;
+        match &detail["latestDecisionAt"] {
+            Value::Null => json!("2026-01-01T00:00:00Z"),
+            latest => latest.clone(),
+        }
+    }
+
     async fn sign_off(&self, cookie: &str, member: &str, review: &str) -> (StatusCode, Value) {
+        let latest = self.latest_decision_at(cookie, review).await;
         call(
             &self.app,
             &format!("{REVIEWS}/{review}/sign-off"),
             Some(cookie),
-            Some(json!({ "workspaceId": self.workspace, "memberId": member })),
+            Some(json!({ "workspaceId": self.workspace, "memberId": member, "expectedLatestDecisionAt": latest })),
         )
         .await
     }
@@ -505,6 +548,37 @@ async fn nobody_decides_on_their_own_account() {
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
     assert_eq!(body["error"], "access_review_own_account");
 
+    // Keeping several at once keeps none when one is their own or already decided.
+    let priya = account_id(&detail, "priya");
+    let omar = account_id(&detail, "omar");
+    let (status, body) = fixture
+        .keep(&fixture.dana, "dana", &review, &[&priya, &dana])
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert_eq!(body["error"], "access_review_own_account");
+    let (status, body) = fixture
+        .keep(&fixture.dana, "dana", &review, &[&priya])
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["review"]["decidedCount"], 1);
+    let (status, body) = fixture
+        .keep(&fixture.dana, "dana", &review, &[&omar, &priya])
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["error"], "access_review_account_decided");
+    let (status, body) = fixture
+        .keep(&fixture.dana, "dana", &review, &[&omar, &omar])
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    let (_, body) = call(
+        &fixture.app,
+        &format!("{REVIEWS}/{review}"),
+        Some(&fixture.dana),
+        None,
+    )
+    .await;
+    assert_eq!(body["review"]["decidedCount"], 1);
+
     // Nor records the removal of their own account, through the API or in the database.
     let (status, body) = fixture
         .decide(
@@ -597,6 +671,249 @@ async fn nobody_decides_on_their_own_account() {
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
 
     failed_sources_never_create_partial_reviews_and_csv_cannot_bypass_self_review().await;
+}
+
+/// Adds a review as evidence through an API that has document storage.
+struct Evidence<'a> {
+    fixture: &'a Fixture,
+    cookie: &'a str,
+    path: String,
+    app: Router,
+    control: i64,
+    foreign: i64,
+    _root: tempfile::TempDir,
+}
+
+impl<'a> Evidence<'a> {
+    async fn new(fixture: &'a Fixture, review: &str, cookie: &'a str) -> Self {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::set_permissions(root.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+        let store = crate::evidence_store::EvidenceStore::open(root.path().to_path_buf()).unwrap();
+        let foreign = access::random_token().unwrap();
+        sign_in(
+            &fixture.pool,
+            &fixture.app,
+            &foreign,
+            "priya",
+            Role::Operator,
+        )
+        .await;
+        let control = async |workspace: &str| -> i64 {
+            sqlx::query_scalar(
+                "INSERT INTO program_controls
+                    (workspace_id,title,objective,scope,owner_member_id,applicability,next_review_on,
+                     created_by_member_id,request_id,evidence_cadence)
+                 VALUES ($1,'Quarterly access review','Review access','Production','priya',
+                         'applicable','2028-01-01','priya','access-review-control','event_driven')
+                 RETURNING id",
+            )
+            .bind(workspace)
+            .fetch_one(&fixture.pool)
+            .await
+            .unwrap()
+        };
+        Self {
+            fixture,
+            cookie,
+            path: format!("{REVIEWS}/{review}/evidence"),
+            app: router_storing(&fixture.pool, Some(store)),
+            control: control(&fixture.workspace).await,
+            foreign: control(&foreign).await,
+            _root: root,
+        }
+    }
+
+    async fn add(&self, control: i64) -> (StatusCode, Value) {
+        let body = json!({
+            "workspaceId": self.fixture.workspace,
+            "memberId": "lena",
+            "controlId": control.to_string(),
+        });
+        call(&self.app, &self.path, Some(self.cookie), Some(body)).await
+    }
+
+    async fn refuses_an_open_review(&self) {
+        let (status, body) = self.add(self.control).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{body}");
+        assert_eq!(body["error"], "access_review_not_ready");
+    }
+
+    async fn stores_the_review_once(&self, signed: &Value) -> String {
+        assert_eq!(signed["evidence"], Value::Null);
+        assert_eq!(
+            signed["suggestedControl"]["id"],
+            json!(self.control.to_string())
+        );
+        // Another workspace's control answers like a missing one.
+        let missing = self.add(i64::MAX).await;
+        assert_eq!(missing.0, StatusCode::NOT_FOUND);
+        assert_eq!(self.add(self.foreign).await, missing);
+
+        let (status, added) = self.add(self.control).await;
+        assert_eq!(status, StatusCode::OK, "{added}");
+        assert_eq!(
+            added["evidence"]["controls"],
+            json!([{ "id": self.control.to_string(), "title": "Quarterly access review" }])
+        );
+        assert_eq!(
+            self.add(self.control).await,
+            (StatusCode::OK, added.clone())
+        );
+        let stored: Vec<(String, i64)> = sqlx::query_as(
+            "SELECT document.classification::text,
+                    (SELECT count(*) FROM control_document_pins pin
+                     WHERE pin.workspace_id = document.workspace_id AND pin.document_id = document.id)
+             FROM evidence_documents document WHERE document.workspace_id = $1",
+        )
+        .bind(&self.fixture.workspace)
+        .fetch_all(&self.fixture.pool)
+        .await
+        .unwrap();
+        assert_eq!(stored, [("restricted".to_owned(), 1)]);
+
+        // A pin to an earlier revision of the control no longer counts, and can be renewed.
+        sqlx::query(
+            "INSERT INTO program_control_revisions
+                (workspace_id, control_id, revision, definition, revised_by_member_id, request_id)
+             SELECT workspace_id, id, 2, jsonb_build_object(
+                        'title', title, 'objective', objective, 'scope', scope,
+                        'ownerMemberId', 'kofi', 'applicability', applicability,
+                        'nextReviewOn', next_review_on, 'evidenceCadence', evidence_cadence),
+                    'priya', 'new-owner'
+             FROM program_controls WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(&self.fixture.workspace)
+        .bind(self.control)
+        .execute(&self.fixture.pool)
+        .await
+        .unwrap();
+        let review = self.path.trim_end_matches("/evidence");
+        let (_, stale) = call(&self.app, review, Some(self.cookie), None).await;
+        assert_eq!(stale["evidence"]["controls"], json!([]), "{stale}");
+        let (status, renewed) = self.add(self.control).await;
+        assert_eq!(status, StatusCode::OK, "{renewed}");
+        assert_eq!(renewed["evidence"], added["evidence"]);
+        renewed["evidence"]["documentId"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    }
+
+    /// The control's owner sees that the control has the evidence, and reads none of the accounts.
+    async fn hides_the_accounts_from_the_control_owner(&self, document: &str, system: &str) {
+        let fixture = self.fixture;
+        let kofi = member(
+            &fixture.pool,
+            &fixture.app,
+            &fixture.workspace,
+            "kofi",
+            "Kofi Mensah",
+            &[Preset::ControlOwner],
+        )
+        .await;
+        let owner = Some(kofi.as_str());
+        let pins = format!("/api/controls/{}/document-pins", self.control);
+        let (status, body) = call(&self.app, &pins, owner, None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["pins"][0]["documentId"], document);
+        assert!(!body.to_string().contains(system), "{body}");
+        let managed = call(&self.app, &pins, Some(self.cookie), None).await.1;
+        for field in ["digest", "sizeBytes"] {
+            assert_eq!(body["pins"][0].get(field), None, "{body}");
+            assert!(managed["pins"][0].get(field).is_some(), "{managed}");
+        }
+
+        for (cookie, total) in [(owner, 0), (Some(self.cookie), 1)] {
+            for path in ["/api/documents", "/api/documents?search=access"] {
+                let (status, body) = call(&self.app, path, cookie, None).await;
+                assert_eq!(status, StatusCode::OK, "{body}");
+                assert_eq!(body["total"], total, "{path}: {body}");
+                assert_eq!(body["documents"].as_array().unwrap().len(), total);
+            }
+        }
+        let (status, body) = call(
+            &self.app,
+            &format!("/api/documents/{document}"),
+            Some(self.cookie),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+
+        let redaction: i64 = sqlx::query_scalar(
+            "INSERT INTO evidence_redactions
+                (workspace_id, target_kind, document_id, document_version, original_digest,
+                 redacted_digest, redacted_content_digest, redacted_file_name,
+                 redacted_content_type, redacted_size_bytes, redacted_fields, reason,
+                 created_by_member_id, request_id, request_digest)
+             SELECT workspace_id, 'document_version', document_id, version,
+                    'sha256:' || content_digest, 'sha256:' || repeat('a', 64), repeat('a', 64),
+                    'redacted.csv', 'text/csv', 1, ARRAY['email'], 'Shared copy', 'lena',
+                    'redaction', decode(repeat('ab', 32), 'hex')
+             FROM evidence_document_versions WHERE workspace_id = $1 AND document_id = $2
+             RETURNING id",
+        )
+        .bind(&fixture.workspace)
+        .bind(document.parse::<i64>().unwrap())
+        .fetch_one(&fixture.pool)
+        .await
+        .unwrap();
+        for path in [
+            String::new(),
+            "/versions/1/download".to_owned(),
+            "/versions/1/download?purpose=preview".to_owned(),
+            "/versions/1/redactions".to_owned(),
+            format!("/versions/1/redactions/{redaction}/download"),
+        ] {
+            let read = async |id: &str| {
+                call(
+                    &self.app,
+                    &format!("/api/documents/{id}{path}"),
+                    owner,
+                    None,
+                )
+                .await
+            };
+            let hidden = read(document).await;
+            assert_eq!(hidden.0, StatusCode::NOT_FOUND, "{path}: {}", hidden.1);
+            assert_eq!(hidden, read("999999999").await, "{path}");
+        }
+        let pin = json!({
+            "workspaceId": fixture.workspace, "memberId": "kofi", "requestId": "pin-again",
+            "expectedRevision": 2, "documentId": document, "version": 1,
+            "evidenceOn": fixture.today().await,
+        });
+        let (status, body) = call(&self.app, &pins, owner, Some(pin)).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+
+        // Nor does the owner answer an evidence request with it.
+        let requests = format!("/api/controls/{}/evidence-requests", self.control);
+        let ask = json!({
+            "workspaceId": fixture.workspace, "memberId": "lena", "requestId": "ask-kofi",
+            "expectedRevision": 2, "assigneeMemberId": "kofi", "prompt": "Latest access review",
+            "dueOn": "2028-01-01",
+        });
+        let (status, asked) = call(&self.app, &requests, Some(self.cookie), Some(ask)).await;
+        assert_eq!(status, StatusCode::CREATED, "{asked}");
+        let submit = format!(
+            "{requests}/{}/submit",
+            asked["request"]["id"].as_str().unwrap()
+        );
+        let today = fixture.today().await;
+        let answer = async |id: &str| {
+            let body = json!({
+                "workspaceId": fixture.workspace, "memberId": "kofi", "requestId": "answer",
+                "submission": {
+                    "kind": "document", "title": "Access review", "documentId": id,
+                    "version": 1, "evidenceOn": today,
+                },
+            });
+            call(&self.app, &submit, owner, Some(body)).await
+        };
+        let hidden = answer(document).await;
+        assert_eq!(hidden.0, StatusCode::NOT_FOUND, "{}", hidden.1);
+        assert_eq!(hidden, answer("999999999").await);
+    }
 }
 
 #[tokio::test]
@@ -785,8 +1102,17 @@ async fn a_review_is_signed_off_only_when_complete_and_then_never_changes() {
     let (status, body) = fixture.sign_off(&fixture.priya, "priya", &review).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
     assert_eq!(body["error"], "access_review_signer_decided");
+    let evidence = Evidence::new(&fixture, &review, &lena).await;
+    evidence.refuses_an_open_review().await;
     let (status, body) = fixture.sign_off(&lena, "lena", &review).await;
     assert_eq!(status, StatusCode::OK, "{body}");
+    let document = evidence.stores_the_review_once(&body).await;
+    evidence
+        .hides_the_accounts_from_the_control_owner(
+            &document,
+            body["review"]["systemName"].as_str().unwrap(),
+        )
+        .await;
     assert_eq!(body["review"]["status"], "completed");
     assert_eq!(body["review"]["signedOffBy"]["id"], "lena");
     assert_eq!(body["canDecide"], false);
@@ -1185,6 +1511,19 @@ async fn the_reviewer_reads_only_their_reviews_and_another_workspace_reads_none(
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(foreign, nothing);
+    for (action, field, value) in [
+        ("decisions/keep", "accountIds", json!([priya])),
+        ("evidence", "controlId", json!("1")),
+    ] {
+        let write = async |review: &str| {
+            let body = json!({ "workspaceId": other, "memberId": "priya", field: value });
+            let path = format!("{REVIEWS}/{review}/{action}");
+            call(&fixture.app, &path, Some(&outsider), Some(body)).await
+        };
+        let foreign = write(&review).await;
+        assert_eq!(foreign.0, StatusCode::NOT_FOUND, "{}", foreign.1);
+        assert_eq!(foreign, write("999999999").await);
+    }
     let (status, body) = call(&fixture.app, REVIEWS, Some(&outsider), None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert!(body["reviews"].as_array().unwrap().is_empty(), "{body}");
@@ -1500,6 +1839,10 @@ async fn system_reviewers_decide_only_their_system(fixture: &Fixture, detail: &V
         .decide(&fixture.dana, "dana", review, &account, "keep", None)
         .await;
     assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    let (status, body) = fixture
+        .keep(&fixture.dana, "dana", review, &[&account])
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
     let (status, body) = call(
         &fixture.app,
         &format!("{path}/export"),
@@ -1590,6 +1933,37 @@ async fn a_repeating_review_starts_again_with_the_same_systems_and_reviewers(
     let (status, body) = call(&fixture.app, &schedules, Some(&fixture.priya), None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["schedules"][0]["failedProviders"], json!(["github"]));
+
+    // A start that fails for any other reason is announced once too: here the database refuses the
+    // review of a schedule nobody created.
+    sqlx::query(
+        "UPDATE access_review_schedules
+         SET source = 'workspace_members', providers = '{}', system_reviewers = '{}',
+             created_by_member_id = ' ', failed_providers = NULL, failed_at = NULL,
+             next_on = next_on - 1
+         WHERE workspace_id = $1",
+    )
+    .bind(&fixture.workspace)
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
+    for _ in 0..2 {
+        super::schedule::start_due(state, &connections, Some(&fixture.workspace))
+            .await
+            .unwrap();
+        sqlx::query(
+            "UPDATE access_review_schedules SET failed_at = failed_at - interval '2 hours'
+             WHERE workspace_id = $1",
+        )
+        .bind(&fixture.workspace)
+        .execute(&fixture.pool)
+        .await
+        .unwrap();
+    }
+    assert_eq!(fixture.told("access_review_not_started").await.len(), 2);
+    let (_, body) = call(&fixture.app, &schedules, Some(&fixture.priya), None).await;
+    assert_eq!(body["schedules"][0]["failed"], true, "{body}");
+    assert_eq!(body["schedules"][0]["failedProviders"], json!([]));
     let id = body["schedules"][0]["id"].as_str().unwrap().to_owned();
     let other = format!("{}-manager", fixture.workspace);
     let manager = [Preset::ComplianceManager];
@@ -1867,7 +2241,8 @@ async fn connected_identities_cannot_decide_or_complete_their_own_access() {
         &[Preset::ComplianceManager],
     )
     .await;
-    let sign = json!({"workspaceId":f.workspace,"memberId":"lena","confirmedKeepIds":unlinked});
+    let latest = f.latest_decision_at(&lena, review).await;
+    let sign = json!({"workspaceId":f.workspace,"memberId":"lena","confirmedKeepIds":unlinked,"expectedLatestDecisionAt":latest});
     let path = format!("{REVIEWS}/{review}/sign-off");
     assert_eq!(
         call(&f.app, &path, Some(&lena), Some(sign.clone())).await.0,
@@ -1889,6 +2264,24 @@ async fn connected_identities_cannot_decide_or_complete_their_own_access() {
         f.sign_off(&lena, "lena", review).await.0,
         StatusCode::CONFLICT
     );
+    // A sign-off that names no decision, or an older one than the newest, is refused.
+    for (expected, status, code) in [
+        (
+            Value::Null,
+            StatusCode::BAD_REQUEST,
+            "expected_latest_decision_at_required",
+        ),
+        (
+            json!("2026-01-01T00:00:00Z"),
+            StatusCode::CONFLICT,
+            "revision_changed",
+        ),
+    ] {
+        let mut stale = sign.clone();
+        stale["expectedLatestDecisionAt"] = expected;
+        let (refused, body) = call(&f.app, &path, Some(&lena), Some(stale)).await;
+        assert_eq!((refused, &body["error"]), (status, &json!(code)), "{body}");
+    }
     let (status, body) = call(&f.app, &path, Some(&lena), Some(sign)).await;
     assert_eq!(status, StatusCode::OK, "{body}");
 }

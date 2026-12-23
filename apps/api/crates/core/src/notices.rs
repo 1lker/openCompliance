@@ -1,0 +1,156 @@
+//! Tells members about work that became theirs, an approval that is asked of them, and the decision on
+//! what they proposed. Each function adds one event to the notification outbox in the caller's
+//! transaction, so a change that rolls back tells nobody. The member who acts is never told.
+
+use sqlx::PgConnection;
+
+use crate::{
+    access::DEMO_WORKSPACE,
+    canonical_json::sha256_hex,
+    notification_events::{
+        NewNotificationEvent, NotificationEventKind, NotificationTarget, RecipientScope,
+        emit_in_connection,
+    },
+    route_guard::Admits,
+};
+
+/// The record that changed, in the workspace and by the member that changed it.
+#[derive(Clone, Copy)]
+pub struct Change<'a> {
+    pub workspace: &'a str,
+    /// Nobody when the server made the change on a schedule.
+    pub actor: Option<&'a str>,
+    /// The record's kind and ID, which tell its notices apart from those of other records.
+    pub kind: &'a str,
+    pub id: &'a str,
+    pub title: &'a str,
+    pub link: &'a str,
+}
+
+impl Change<'_> {
+    fn event(
+        &self,
+        kind: NotificationEventKind,
+        occurrence: &str,
+        members: Vec<String>,
+    ) -> NewNotificationEvent {
+        let event = NewNotificationEvent::new(
+            self.workspace,
+            kind,
+            format!("{}:{}:{occurrence}", self.kind, self.id),
+            NotificationTarget::new(self.kind, self.id, self.title, self.link),
+            RecipientScope::members(members),
+        );
+        match self.actor {
+            Some(actor) => event.with_actor(actor),
+            None => event,
+        }
+    }
+}
+
+/// The record got `owner` as its owner. Everything one transaction assigns to a member reaches them
+/// as one notice, and so does what the schedule opens for them on one day before that notice is sent.
+pub async fn assigned(
+    connection: &mut PgConnection,
+    change: Change<'_>,
+    owner: &str,
+) -> Result<(), sqlx::Error> {
+    if change.workspace == DEMO_WORKSPACE || change.actor == Some(owner) {
+        return Ok(());
+    }
+    let moment: i64 = sqlx::query_scalar(
+        "SELECT (extract(epoch FROM CASE WHEN $1 THEN transaction_timestamp()
+                 ELSE date_trunc('day', transaction_timestamp()) END) * 1000000)::bigint",
+    )
+    .bind(change.actor.is_some())
+    .fetch_one(&mut *connection)
+    .await?;
+    let event = change
+        .event(
+            NotificationEventKind::Assignment,
+            &format!("assigned:{moment}"),
+            vec![owner.to_owned()],
+        )
+        .with_batch_key(format!("assigned:{owner}:{moment}"));
+    emit_in_connection(connection, event).await?;
+    Ok(())
+}
+
+/// Who is asked to decide.
+pub enum Approvers {
+    Named(Vec<String>),
+    /// Every member whose permissions admit the decision.
+    All(Admits),
+}
+
+/// A decision on the record is asked for. `involved` may not decide on it and is not asked. When that
+/// leaves nobody, a single person runs the workspace and nobody is told. `occurrence` is the submission.
+/// What one member asks of the same approvers in quick succession, as a pipeline does, reaches them as
+/// one notice.
+pub async fn approval_asked(
+    connection: &mut PgConnection,
+    change: Change<'_>,
+    kind: NotificationEventKind,
+    occurrence: &str,
+    approvers: Approvers,
+    involved: &[&str],
+) -> Result<(), sqlx::Error> {
+    if change.workspace == DEMO_WORKSPACE {
+        return Ok(());
+    }
+    let (named, admitted) = match approvers {
+        Approvers::Named(named) => (Some(named), "TRUE".to_owned()),
+        Approvers::All(admits) => (None, admits.member_sql("member")),
+    };
+    // A deactivated member cannot decide, so they do not count as someone who could.
+    let mut approvers: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT member.member_id FROM workspace_members member
+         LEFT JOIN workspace_member_profiles profile
+           ON (profile.workspace_id,profile.member_id)=(member.workspace_id,member.member_id)
+         WHERE member.workspace_id = $1 AND CASE WHEN $3::text[] IS NULL
+                    THEN member.member_id <> ALL($2) ELSE member.member_id = ANY($3) END
+           AND profile.deactivated_at IS NULL AND {admitted}"
+    )))
+    .bind(change.workspace)
+    .bind(involved)
+    .bind(named)
+    .fetch_all(&mut *connection)
+    .await?;
+    if approvers
+        .iter()
+        .all(|approver| change.actor == Some(approver.as_str()))
+    {
+        return Ok(());
+    }
+    approvers.sort_unstable();
+    let asked_of = sha256_hex(approvers.join("\n").as_bytes());
+    let batch = format!(
+        "asked:{}:{}:{asked_of}",
+        change.kind,
+        change.actor.unwrap_or_default()
+    );
+    let event = change
+        .event(kind, &format!("asked:{occurrence}"), approvers)
+        .with_batch_key(batch);
+    emit_in_connection(connection, event).await?;
+    Ok(())
+}
+
+/// A decision was recorded on what `proposer` submitted.
+pub async fn decided(
+    connection: &mut PgConnection,
+    change: Change<'_>,
+    occurrence: &str,
+    proposer: &str,
+) -> Result<(), sqlx::Error> {
+    if change.workspace == DEMO_WORKSPACE || change.actor == Some(proposer) {
+        return Ok(());
+    }
+    let event = change.event(
+        NotificationEventKind::ApprovalDecided,
+        &format!("decided:{occurrence}"),
+        vec![proposer.to_owned()],
+    );
+    emit_in_connection(connection, event).await?;
+    Ok(())
+}

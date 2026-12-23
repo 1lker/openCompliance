@@ -2349,18 +2349,26 @@ async fn record_fix(
     .await
 }
 
+/// When the fix `cookie` reads on `task` was recorded, which a decision on it names.
+async fn fixed_at(app: &Router, task: &str, cookie: &str) -> Value {
+    let path = format!("/api/remediations/{task}");
+    let (_, read) = call(app, Method::GET, &path, cookie, None).await;
+    read["fixedAt"].clone()
+}
+
 async fn verify_fix(
     app: &Router,
     workspace: &str,
     task: &str,
     member: (&str, &str),
 ) -> (StatusCode, Value) {
+    let read = fixed_at(app, task, member.1).await;
     call(
         app,
         Method::POST,
         &format!("/api/remediations/{task}/verify"),
         member.1,
-        Some(json!({"workspaceId":workspace,"memberId":member.0})),
+        Some(json!({"workspaceId":workspace,"memberId":member.0,"expectedFixedAt":read})),
     )
     .await
 }
@@ -2372,12 +2380,13 @@ async fn send_back_fix(
     member: (&str, &str),
     reason: &str,
 ) -> (StatusCode, Value) {
+    let read = fixed_at(app, task, member.1).await;
     call(
         app,
         Method::POST,
         &format!("/api/remediations/{task}/send-back"),
         member.1,
-        Some(json!({"workspaceId":workspace,"memberId":member.0,"reason":reason})),
+        Some(json!({"workspaceId":workspace,"memberId":member.0,"expectedFixedAt":read,"reason":reason})),
     )
     .await
 }

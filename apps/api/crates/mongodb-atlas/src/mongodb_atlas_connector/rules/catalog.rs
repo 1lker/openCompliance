@@ -460,7 +460,7 @@ pub const CATALOG: &[CatalogRule] = &[
             checks: "Lists organization users, API keys, and Service Accounts, counts active human ORG_OWNER principals against configured bounds, and flags unapproved human or programmatic ORG_OWNER assignments (also recording per-project human and programmatic GROUP_OWNER assignments as informational context).",
             passes_when: "Active human ORG_OWNER count is within [minOrgOwners, maxOrgOwners], every human ORG_OWNER matches approvedOrgOwnerUsernames if set, and no unapproved API key or Service Account holds ORG_OWNER.",
             fails_when: "Active human ORG_OWNER count is outside bounds, an unapproved human holds ORG_OWNER, or an unapproved API key or Service Account holds ORG_OWNER.",
-            insufficient_when: "Users, API keys, or Service Accounts could not be read in full, or minOrgOwners/maxOrgOwners are unset.",
+            insufficient_when: "Users, API keys, or Service Accounts could not be read in full, a user has no membership status or organization roles, or minOrgOwners/maxOrgOwners are unset.",
             ..RuleVersion::BASE
         }],
     },
@@ -473,7 +473,7 @@ pub const CATALOG: &[CatalogRule] = &[
             checks: "Joins the latest complete workspace HR roster against ACTIVE and PENDING Atlas organization users (and project databaseUsers when checkDatabaseUsers is enabled) using case-insensitive work email matching.",
             passes_when: "At least one leaver was judged and every leaver past end_date + leaverGraceDays has been removed from Atlas.",
             fails_when: "Any leaver still appears as an ACTIVE or PENDING Atlas organization user (or matched database user when enabled) after end_date + leaverGraceDays.",
-            insufficient_when: "No complete HR roster is recorded, leaverGraceDays is unset, Atlas user listings did not complete, or any leaver has missing email, missing end_date while still present, or ambiguous email matches.",
+            insufficient_when: "No complete HR roster is recorded, leaverGraceDays is unset, Atlas user listings did not complete, a user has no membership status, or any leaver has missing email, missing end_date while still present, or ambiguous email matches.",
             ..RuleVersion::BASE
         }],
     },
@@ -512,7 +512,7 @@ pub const CATALOG: &[CatalogRule] = &[
             checks: "Compares every ACTIVE and PENDING organization user's username email domain against allowedEmailDomains and approvedExternalUsernames.",
             passes_when: "Every ACTIVE and PENDING user belongs to allowedEmailDomains or is listed in approvedExternalUsernames.",
             fails_when: "At least one ACTIVE or PENDING user uses a domain outside allowedEmailDomains and is not listed in approvedExternalUsernames.",
-            insufficient_when: "Organization users could not be read in full or allowedEmailDomains is unset.",
+            insufficient_when: "Organization users could not be read in full, a user has no membership status, or allowedEmailDomains is unset.",
             ..RuleVersion::BASE
         }],
     },
@@ -525,7 +525,7 @@ pub const CATALOG: &[CatalogRule] = &[
             checks: "Evaluates lastAuth (and createdAt for newly added users) on ACTIVE users against maxUserInactivityDays and invitationCreatedAt on PENDING users against maxPendingInviteDays.",
             passes_when: "Every non-exempt ACTIVE user authenticated within maxUserInactivityDays and every PENDING invitation is within maxPendingInviteDays.",
             fails_when: "Any non-exempt ACTIVE user is dormant past maxUserInactivityDays or any PENDING invitation exceeds maxPendingInviteDays.",
-            insufficient_when: "Organization users could not be read in full, thresholds are unset, or lastAuth is absent for an older ACTIVE user.",
+            insufficient_when: "Organization users could not be read in full, a user has no membership status, thresholds are unset, or lastAuth is absent for an older ACTIVE user.",
             ..RuleVersion::BASE
         }],
     },

@@ -209,6 +209,25 @@ pub async fn set_connected(
     connected: bool,
     member: &str,
 ) -> Result<(), sqlx::Error> {
+    if connected {
+        // What was read before the disconnect counts no more: the connection may now read another
+        // account. A disconnect of this same transaction only clears removed settings, which
+        // `saved_settings::record_removal` records.
+        sqlx::query(
+            "INSERT INTO connector_settings_removals
+                 (workspace_id, provider, removed_at, removed_by_member_id, restored_at)
+             SELECT workspace_id, provider, disconnected_at, disconnected_by_member_id,
+                    statement_timestamp()
+             FROM connector_inventory
+             WHERE workspace_id = $1 AND provider = $2
+               AND disconnected_at < transaction_timestamp()
+             ON CONFLICT (workspace_id, provider, removed_at) DO NOTHING",
+        )
+        .bind(workspace)
+        .bind(provider.as_str())
+        .execute(&mut *connection)
+        .await?;
+    }
     sqlx::query(
         "UPDATE connector_inventory
          SET disconnected_at = CASE WHEN $3 THEN NULL ELSE statement_timestamp() END,

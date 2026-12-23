@@ -14,8 +14,8 @@ use super::{
     },
     test_support::{
         FakeVercel, PROJECT_API, PROJECT_WEB, Page, TEAM_ID, TOKEN, TRAP_SECRET, active_saml_json,
-        configured_settings, env_json, hr_roster_removed_leaver, project_json, team_json,
-        token_file,
+        configured_settings, env_json, hr_roster_removed_leaver, member_json, project_json,
+        team_json, token_file,
     },
 };
 use crate::connector_contract::{
@@ -120,6 +120,32 @@ async fn all_ten_rules_pass_on_healthy_enterprise_team_and_replay_offline_withou
 
     // Portable export & verify_judged succeed for every rule and leak zero secrets.
     verify_all_portable(&results);
+
+    // An Owner whose membership Vercel leaves unstated is not left out of the count.
+    let mut owner = member_json("usr_eve", "eve@northwind.example", "OWNER", true);
+    owner.as_object_mut().unwrap().remove("confirmed");
+    fake.set(
+        &format!("/v3/teams/{TEAM_ID}/members?limit=100&until=1700000001000"),
+        vec![Page::ok(json!({
+            "members": [owner],
+            "emailInviteCodes": [],
+            "pagination": { "hasNext": false, "next": null }
+        }))],
+    );
+    let unstated = observe(&config, &settings, Some(&roster), super::deadline()).await;
+    let unstated_results = rules::evaluate_all(
+        WORKSPACE,
+        &unstated.receipt.inputs,
+        &settings,
+        unstated.started_at,
+    );
+    verify_all_portable(&unstated_results);
+    let owners = result_for(&unstated_results, rules::TEAM_OWNER_COUNT.id);
+    assert_eq!(owners.outcome(), Outcome::InsufficientEvidence.contract());
+    assert_eq!(
+        owners.collection().coverage.reasons(),
+        &[CoverageReason::NotStated]
+    );
 
     // A full team response need not include SAML. Both project listings
     // also have array variants, with no pagination envelope.

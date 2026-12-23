@@ -907,7 +907,7 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
             archive_failed = true;
         } else if working_archives == 0 && unknown_archives > 0 {
             archive_undecided = true;
-            coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+            coverage = coverage.and(true, CoverageReason::NotStated);
         }
         if working_archives == 0 {
             if inputs.indexes_error.is_none() && !index_findings.is_empty() {

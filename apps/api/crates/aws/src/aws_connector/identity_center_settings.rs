@@ -413,7 +413,7 @@ impl IdentityCenterAbsence {
             }),
             Self::OrganizationReadElsewhere => serde_json::json!({
                 "organization_member": true,
-                "instances_in_selected_regions": 0,
+                "instances_in_all_regions": 0,
                 "organization_instance_read_in_full": true,
             }),
         }

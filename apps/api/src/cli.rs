@@ -356,6 +356,19 @@ async fn run_access_command(
             tx.commit().await?;
             println!("{code}");
         }
+        AccessCommand::SignInCode { named } => {
+            let mut tx = pool.begin().await?;
+            let administrators = members::codes::administrators(&mut tx).await?;
+            let (workspace, member) = administrator_to_sign_in(&administrators, named)?;
+            require_provisioned(&mut tx, workspace).await?;
+            let code =
+                members::codes::issue_in(&mut tx, workspace, member, Role::Operator, None).await?;
+            tx.commit().await?;
+            println!(
+                "Sign in as {member} ({workspace}) with this code within 15 minutes. It works once:"
+            );
+            println!("{code}");
+        }
         AccessCommand::Revoke { workspace, member } => {
             members::codes::revoke(pool, workspace, member).await?
         }
@@ -397,7 +410,40 @@ async fn run_access_command(
     Ok(())
 }
 
+/// The administrator a host-issued sign-in code is for: the one named, or the only one there is.
+/// Anyone else is refused, so the command never makes a new member or changes a role.
+fn administrator_to_sign_in<'a>(
+    administrators: &'a [(String, String)],
+    named: Option<(&str, &str)>,
+) -> io::Result<(&'a str, &'a str)> {
+    let found = match named {
+        Some((workspace, member)) => administrators
+            .iter()
+            .find(|(w, m)| w == workspace && m == member),
+        None if administrators.len() == 1 => administrators.first(),
+        None => None,
+    };
+    if let Some((workspace, member)) = found {
+        return Ok((workspace, member));
+    }
+    if administrators.is_empty() {
+        return Err(io::Error::other(
+            "this server has no administrator yet; run setup-link",
+        ));
+    }
+    eprintln!("The administrators of this server:");
+    for (workspace, member) in administrators {
+        eprintln!("  sign-in-code {workspace} {member}");
+    }
+    Err(io::Error::other("run one of the commands above"))
+}
+
 pub(crate) enum AccessCommand<'a> {
+    /// Prints a sign-in code for an existing administrator, when none can sign in.
+    SignInCode {
+        /// Workspace and member; the only administrator when absent.
+        named: Option<(&'a str, &'a str)>,
+    },
     Issue {
         workspace: &'a str,
         member: &'a str,
@@ -423,7 +469,7 @@ pub(crate) fn access_command(arguments: &[String]) -> io::Result<Option<AccessCo
     let invalid = || {
         io::Error::new(
             io::ErrorKind::InvalidInput,
-            "usage: open-compliance-api [--print-openapi | --print-openapi-v1 | check-deployment [--live] | healthcheck | verify-recovery | instance-identity | confirm-instance <production|drill> | verify-bundle <path> | verify-handoff <package> [--fingerprint <Ed25519> [--ml-dsa-fingerprint <ML-DSA-65>]] | fetch-drata-snapshot --output <file.tar.gz> [--region us|eu|apac | --base-url <url>] [--workspace-id <id>] [--token-file <path>] [--no-artifacts] | verify-google-directory <file> <sha256:digest> | verify-connector-check <file> <sha256:digest> | verify-prowler-evidence <receipt> <report> | archive-evidence | restore-evidence <sha256> | issue-access <workspace> <member> <operator|tester|participant> | issue-access <workspace> <member> reviewer [<check-id>] | revoke-access <workspace> <member> | setup-link | link-oidc-identity <workspace> <member> <subject> <operator|tester|participant> | link-oidc-identity <workspace> <member> <subject> reviewer [<check-id>]]",
+            "usage: open-compliance-api [--print-openapi | --print-openapi-v1 | check-deployment [--live] | healthcheck | verify-recovery | instance-identity | confirm-instance <production|drill> | verify-bundle <path> | verify-handoff <package> [--fingerprint <Ed25519> [--ml-dsa-fingerprint <ML-DSA-65>]] | fetch-drata-snapshot --output <file.tar.gz> [--region us|eu|apac | --base-url <url>] [--workspace-id <id>] [--token-file <path>] [--no-artifacts] | verify-google-directory <file> <sha256:digest> | verify-connector-check <file> <sha256:digest> | verify-prowler-evidence <receipt> <report> | archive-evidence | restore-evidence <sha256> | issue-access <workspace> <member> <operator|tester|participant> | issue-access <workspace> <member> reviewer [<check-id>] | revoke-access <workspace> <member> | setup-link | sign-in-code [<workspace> <member>] | link-oidc-identity <workspace> <member> <subject> <operator|tester|participant> | link-oidc-identity <workspace> <member> <subject> reviewer [<check-id>]]",
         )
     };
     let valid_subject = members::types::valid_subject;
@@ -461,6 +507,14 @@ pub(crate) fn access_command(arguments: &[String]) -> io::Result<Option<AccessCo
             }))
         }
         [verb] if verb == "setup-link" => Ok(Some(AccessCommand::SetupLink)),
+        [verb] if verb == "sign-in-code" => Ok(Some(AccessCommand::SignInCode { named: None })),
+        [verb, workspace, member]
+            if verb == "sign-in-code" && valid_id(workspace) && valid_id(member) =>
+        {
+            Ok(Some(AccessCommand::SignInCode {
+                named: Some((workspace, member)),
+            }))
+        }
         [verb, workspace, member]
             if verb == "revoke-access" && valid_id(workspace) && valid_id(member) =>
         {

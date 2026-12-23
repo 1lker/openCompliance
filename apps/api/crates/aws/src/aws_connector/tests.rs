@@ -228,6 +228,8 @@ struct Fake {
     organization: Answer<AccountOrganization>,
     identity_center_roles: Answer<bool>,
     sso_instances: HashMap<(String, Option<String>), Answer<Page<IdentityCenterInstance>>>,
+    /// What ListInstances answers for all Regions.
+    sso_instances_elsewhere: Answer<Vec<IdentityCenterInstance>>,
     sso_describe_instance: HashMap<(String, String), Answer<IdentityCenterInstanceDetails>>,
     sso_permission_sets: HashMap<(String, String, Option<String>), Answer<Page<String>>>,
     sso_permission_set: HashMap<(String, String, String), Answer<IdentityCenterPermissionSet>>,
@@ -687,6 +689,7 @@ fn healthy() -> Fake {
         organization: Ok(membership(OrganizationStatus::Management, None)),
         identity_center_roles: Err(CallError::Unavailable),
         sso_instances: HashMap::new(),
+        sso_instances_elsewhere: Ok(Vec::new()),
         sso_describe_instance: HashMap::new(),
         sso_permission_sets: HashMap::new(),
         sso_permission_set: HashMap::new(),
@@ -1517,6 +1520,12 @@ impl Source for Fake {
     ) -> Answer<Page<IdentityCenterInstance>> {
         get(&self.sso_instances, &(region.to_owned(), token))
     }
+    async fn sso_instances_all_regions(
+        &self,
+        _region: &str,
+    ) -> Answer<Vec<IdentityCenterInstance>> {
+        self.sso_instances_elsewhere.clone()
+    }
     async fn sso_describe_instance(
         &self,
         region: &str,
@@ -2218,11 +2227,32 @@ pub(super) async fn check_identity_center_absence(
         fake.identity_center_roles = Ok(true);
         fake
     };
+    // Its own instance in a Region that is not selected, or a refused answer for all Regions.
+    let elsewhere = |answer: Answer<Vec<IdentityCenterInstance>>| {
+        let mut fake = member(Some(SHARED), page(Vec::new()));
+        fake.sso_instances_elsewhere = answer;
+        fake
+    };
+    let own = reading_instances[&(US.to_owned(), None)]
+        .as_ref()
+        .unwrap()
+        .items
+        .clone();
     for (reader, member, expected) in [
         (
             reader(Some(SHARED), None),
             member(Some(SHARED), page(Vec::new())),
             NotApplicable,
+        ),
+        (
+            reader(Some(SHARED), None),
+            elsewhere(Ok(own)),
+            InsufficientEvidence,
+        ),
+        (
+            reader(Some(SHARED), None),
+            elsewhere(Err(CallError::Denied)),
+            InsufficientEvidence,
         ),
         (
             reader(Some("o-exampleorg2"), None),
@@ -2823,6 +2853,9 @@ impl Source for Hanging {
         token: Option<String>,
     ) -> Answer<Page<IdentityCenterInstance>> {
         self.0.sso_instances(region, token).await
+    }
+    async fn sso_instances_all_regions(&self, region: &str) -> Answer<Vec<IdentityCenterInstance>> {
+        self.0.sso_instances_all_regions(region).await
     }
     async fn sso_describe_instance(
         &self,
@@ -3728,6 +3761,25 @@ mod lease {
                 "insufficient_evidence".to_owned()
             )]
         );
+
+        // A result of the other accounts may have rested on a removed one, so they are read again
+        // once, also while the schedule is off.
+        save_schedule(&pool, &workspace, false).await;
+        assert!(claim_due(&pool, &workspace).await.unwrap().is_none());
+        assert!(
+            accounts::stop_reading(&mut connection, &workspace, "priya", "444455556666")
+                .await
+                .unwrap()
+        );
+        let fourth = claim_due(&pool, &workspace).await.unwrap().unwrap();
+        let rest = Collected {
+            started_at: Utc::now(),
+            ..collected(&config).await
+        };
+        record_claimed(&pool, &config, &fourth, Trigger::Scheduled, None, rest)
+            .await
+            .unwrap();
+        assert!(claim_due(&pool, &workspace).await.unwrap().is_none());
     }
 
     #[tokio::test]

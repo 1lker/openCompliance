@@ -34,6 +34,7 @@ import { personName } from "../ui/personName";
 import { Region } from "../ui/Region";
 import { WrittenText } from "../ui/WrittenText";
 import { TextLink } from "../ui/layout/TextLink";
+import { PinnedPages } from "./PinnedPages";
 
 /** A labelled paragraph of a pinned record, kept to the reading measure. */
 function PinnedText({ label, children }: { label: string; children: ReactNode }) {
@@ -277,31 +278,43 @@ export default function PinnedGovernanceRecords({
       <ContentStack>
         {internalAudits.length > 0 && (
           <Region title={auditT("internalAuditsValue", { value: inlineCount(internalAudits.length) })} level={3}>
-            <DividerRows aria-label={auditT("selectedInternalAudits")}>
-              {internalAudits.map((audit) => (
-                <PinnedAudit key={audit.id} audit={audit} engagementId={engagementId} />
-              ))}
-            </DividerRows>
+            <PinnedPages items={internalAudits} label={auditT("selectedInternalAudits")}>
+              {(shown) => (
+                <DividerRows aria-label={auditT("selectedInternalAudits")}>
+                  {shown.map((audit) => (
+                    <PinnedAudit key={audit.id} audit={audit} engagementId={engagementId} />
+                  ))}
+                </DividerRows>
+              )}
+            </PinnedPages>
           </Region>
         )}
 
         {managementReviews.length > 0 && (
           <Region title={auditT("managementReviewsValue", { value: inlineCount(managementReviews.length) })} level={3}>
-            <DividerRows aria-label={auditT("selectedManagementReviews")}>
-              {managementReviews.map((review) => (
-                <PinnedReview key={review.id} review={review} engagementId={engagementId} />
-              ))}
-            </DividerRows>
+            <PinnedPages items={managementReviews} label={auditT("selectedManagementReviews")}>
+              {(shown) => (
+                <DividerRows aria-label={auditT("selectedManagementReviews")}>
+                  {shown.map((review) => (
+                    <PinnedReview key={review.id} review={review} engagementId={engagementId} />
+                  ))}
+                </DividerRows>
+              )}
+            </PinnedPages>
           </Region>
         )}
 
         {nonconformities.length > 0 && (
           <Region title={auditT("correctiveActionsValue", { value: inlineCount(nonconformities.length) })} level={3}>
-            <DividerRows aria-label={auditT("selectedCorrectiveActions")}>
-              {nonconformities.map((nc) => (
-                <PinnedNonconformity key={nc.id} nc={nc} engagementId={engagementId} />
-              ))}
-            </DividerRows>
+            <PinnedPages items={nonconformities} label={auditT("selectedCorrectiveActions")}>
+              {(shown) => (
+                <DividerRows aria-label={auditT("selectedCorrectiveActions")}>
+                  {shown.map((nc) => (
+                    <PinnedNonconformity key={nc.id} nc={nc} engagementId={engagementId} />
+                  ))}
+                </DividerRows>
+              )}
+            </PinnedPages>
           </Region>
         )}
       </ContentStack>
@@ -312,10 +325,14 @@ export default function PinnedGovernanceRecords({
 export function RegisterPins({ records, engagementId }: { records: readonly Revision[]; engagementId: string }) {
   const { t } = useTranslation("audit-engagements");
   return <Region title={t("registerRecords")}>
-    <DividerRows aria-label={t("registerRecords")}>
-      {records.map(record => <Link key={record.id} href={workspaceHref("governance", {
-        record: record.id, engagement: engagementId, ...(record.kind === "ai_system" ? { tab: "ai-systems" } : {}),
-      })}>{t("pinnedRevision", { title: record.title, number: inlineCount(record.revision) })}</Link>)}
-    </DividerRows>
+    <PinnedPages items={records} label={t("registerRecords")}>
+      {(shown) => (
+        <DividerRows aria-label={t("registerRecords")}>
+          {shown.map(record => <Link key={record.id} href={workspaceHref("governance", {
+            record: record.id, engagement: engagementId, ...(record.kind === "ai_system" ? { tab: "ai-systems" } : {}),
+          })}>{t("pinnedRevision", { title: record.title, number: inlineCount(record.revision) })}</Link>)}
+        </DividerRows>
+      )}
+    </PinnedPages>
   </Region>;
 }

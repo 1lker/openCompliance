@@ -46,12 +46,15 @@ export interface ActivitySingleFactDialogProps {
 export function MarkReviewedDialog({
   access,
   isOpen = true,
-  activity,
+  activity: current,
   onClose,
   onSaved,
 }: ActivitySingleFactDialogProps) {
   const { t } = useTranslation("privacy");
   const toast = useActionToast();
+  // The page reads the record again while the dialog is open; the review stays on the version it was opened with.
+  const [activity] = useState(current);
+  const [stale, setStale] = useState(false);
   const reviewMutation = useRecordActivityReviewMutation(access);
 
   const [reviewedOn, setReviewedOn] = useState<DateInputProps["value"]>(() => todayUtc());
@@ -114,7 +117,7 @@ export function MarkReviewedDialog({
   }
 
   async function submit() {
-    if (busy) return;
+    if (busy || stale) return;
     const currentDate = committedDate.current.value;
     const currentDateRejected = committedDate.current.rejected || dateRejected;
     const nextDateError = validateDate(currentDate, currentDateRejected);
@@ -156,6 +159,10 @@ export function MarkReviewedDialog({
       if (controller.signal.aborted) return;
       if (failure instanceof ApiError) {
         if (failure.code === "request_id_reused") requestTracker.current = null;
+        if (failure.code === "revision_changed") {
+          setStale(true);
+          return;
+        }
         if (failure.code === "reviewed_on_in_future") {
           setDateError(processingActivityErrorKeys.reviewed_on_in_future);
           setFocusInvalidCount((count) => count + 1);
@@ -178,7 +185,8 @@ export function MarkReviewedDialog({
       cancelLabel={t("actions.cancel")}
       submitLabel={t("processing.markReviewed")}
       isSubmitting={busy}
-      error={serverError ? t(serverError) : undefined}
+      isSubmitDisabled={stale}
+      error={stale ? t("shell-home:savedChanges.decideAgain") : serverError ? t(serverError) : undefined}
       formRef={formRef}
     >
       <DateField

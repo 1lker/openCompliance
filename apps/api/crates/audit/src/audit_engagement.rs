@@ -79,6 +79,7 @@ pub mod handoff;
 pub mod handoff_history;
 pub mod iso27001_soa;
 pub mod manual_evidence;
+pub mod not_included;
 pub mod period;
 pub mod phases;
 mod pinning;
@@ -112,8 +113,9 @@ pub(crate) use pinning::policy_event;
 pub(crate) use types::{AuditSelection, PinnedSelection, SelectedCheckMeta, WithdrawnMeta};
 
 use pinning::{
-    AuditTarget, attach, check_digest, engagement_in_scope, event, event_returning_id, pin_check,
-    pinned_records, prelock_checks_for_share, receipt_error, selection_unavailable,
+    AuditTarget, attach_checks, attach_reports, check_digest, engagement_in_scope, event,
+    event_returning_id, pin_check, pinned_records, prelock_checks_for_share, receipt_error,
+    selection_unavailable,
 };
 use selection_queries::{
     named_selections, selected_check, selected_check_meta, selected_report,
@@ -122,7 +124,14 @@ use selection_queries::{
 use types::is_false;
 
 const PAGE_SIZE: usize = 50;
+/// Most linked records in one register form or one period preview.
 pub const MAX_SELECTIONS: usize = 50;
+/// Most records one engagement pins: room for every control of two frameworks with their evidence,
+/// while a full engagement's handoff package stays below `handoff::MAX_DOWNLOAD_BYTES`.
+pub const MAX_ENGAGEMENT_RECORDS: usize = 300;
+/// Largest request that creates an engagement or adds evidence to it: the form's own text and
+/// `MAX_ENGAGEMENT_RECORDS` records, each at most an ID of 256 characters, a digest and their keys.
+pub const EVIDENCE_BODY_LIMIT: usize = crate::limits::BODY_LIMIT + MAX_ENGAGEMENT_RECORDS * 512;
 const SCOPE: &str = concat!(
     "e.workspace_id = $1 AND ($2 OR (",
     team_open!(e),

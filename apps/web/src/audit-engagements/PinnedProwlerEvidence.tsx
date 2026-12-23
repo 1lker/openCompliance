@@ -37,6 +37,7 @@ import type {
   PinnedSelection,
   SelectedProwlerEvidence,
 } from "./types";
+import { PinnedPages, usePinnedPage } from "./PinnedPages";
 
 type PinnedCheckSelection = Extract<PinnedSelection, { kind: "check" }>;
 
@@ -79,14 +80,20 @@ export default function PinnedProwlerEvidence({
   headingLevel?: 2 | 3;
 }) {
   const { t: auditT } = useTranslation("audit-engagements");
+  // Each row reads its own frozen revision, so only the rows of the page on screen are read.
+  const { shown: shownChecks, pager: checkPager } = usePinnedPage(
+    prowlerChecks,
+    auditT("pinnedPages", { list: auditT("pinnedProwlerScanFindings") }),
+    activeSelection ? prowlerChecks.findIndex((selection) => selectionMatches(activeSelection, selection)) : -1,
+  );
   const [entries, setEntries] = useState<Record<string, PinnedCheckEntryState>>({});
   const [scanIdByDigest, setScanIdByDigest] = useState<Record<string, string>>({});
   const onAuthFailureRef = useRef(onAuthFailure);
   onAuthFailureRef.current = onAuthFailure;
 
   const checksSignature = useMemo(
-    () => prowlerChecks.map((item) => `${item.checkId}:${item.evidenceRevisionDigest}`).join("|"),
-    [prowlerChecks],
+    () => shownChecks.map((item) => `${item.checkId}:${item.evidenceRevisionDigest}`).join("|"),
+    [shownChecks],
   );
 
   const loadOneCheck = useCallback(
@@ -129,7 +136,7 @@ export default function PinnedProwlerEvidence({
 
   useEffect(() => {
     const controllers = retryControllers.current;
-    if (!engagementId || prowlerChecks.length === 0) {
+    if (!engagementId || shownChecks.length === 0) {
       setEntries({});
       setScanIdByDigest({});
       return;
@@ -137,7 +144,7 @@ export default function PinnedProwlerEvidence({
 
     const controller = new AbortController();
     setEntries({});
-    for (const selection of prowlerChecks) {
+    for (const selection of shownChecks) {
       void loadOneCheck(selection, controller.signal);
     }
 
@@ -175,7 +182,7 @@ export default function PinnedProwlerEvidence({
       for (const retry of controllers.values()) retry.abort();
       controllers.clear();
     };
-  }, [access, checksSignature, engagementId, loadOneCheck, prowlerChecks]);
+  }, [access, checksSignature, engagementId, loadOneCheck, shownChecks]);
 
   function retryCheck(selection: PinnedCheckSelection) {
     const key = selectionKey(selection);
@@ -199,7 +206,7 @@ export default function PinnedProwlerEvidence({
       <ContentStack>
         {prowlerChecks.length > 0 && (
           <Rows aria-label={auditT("pinnedProwlerScanFindings")}>
-            {prowlerChecks.map((selection) => {
+            {shownChecks.map((selection) => {
               const key = selectionKey(selection);
               const state = entries[key] ?? { kind: "loading" as const };
               const isSelected = activeSelection ? selectionMatches(activeSelection, selection) : false;
@@ -258,51 +265,56 @@ export default function PinnedProwlerEvidence({
             })}
           </Rows>
         )}
+        {checkPager}
 
         {items.length > 0 && (
-          <Rows aria-label={auditT("pinnedProwlerScannerResults")}>
-            {items.map(({ controlId, evidence }) => {
-              const target: DispositionSelection = {
-                kind: "prowler_evidence",
-                controlId,
-                prowlerEvidenceId: evidence.id,
-                controlRevision: evidence.controlRevision,
-              };
-              const disposition = dispositions?.get(prowlerFeedbackSelectionKey(target));
-              const label = `Prowler · ${evidence.checkId}`;
-              return (
-                <ListItem
-                  key={`${controlId}:${evidence.id}`}
-                  align="start"
-                  label={
-                    <WrittenText>{auditT("prowler")} {evidence.scannerVersion} · <BreakAtSeparators value={evidence.checkId} />
-                    </WrittenText>
-                  }
-                  description={(
-                    <TightStack>
-                      <ProwlerEvidenceMetadata controlId={controlId} evidence={evidence} />
-                      {disposition && (
-                        <DispositionText
-                          disposition={disposition.disposition}
-                          reviewer={disposition.reviewerName}
-                        />
+          <PinnedPages items={items} label={auditT("pinnedProwlerScannerResults")}>
+            {(shown) => (
+              <Rows aria-label={auditT("pinnedProwlerScannerResults")}>
+                {shown.map(({ controlId, evidence }) => {
+                  const target: DispositionSelection = {
+                    kind: "prowler_evidence",
+                    controlId,
+                    prowlerEvidenceId: evidence.id,
+                    controlRevision: evidence.controlRevision,
+                  };
+                  const disposition = dispositions?.get(prowlerFeedbackSelectionKey(target));
+                  const label = `Prowler · ${evidence.checkId}`;
+                  return (
+                    <ListItem
+                      key={`${controlId}:${evidence.id}`}
+                      align="start"
+                      label={
+                        <WrittenText>{auditT("prowler")} {evidence.scannerVersion} · <BreakAtSeparators value={evidence.checkId} />
+                        </WrittenText>
+                      }
+                      description={(
+                        <TightStack>
+                          <ProwlerEvidenceMetadata controlId={controlId} evidence={evidence} />
+                          {disposition && (
+                            <DispositionText
+                              disposition={disposition.disposition}
+                              reviewer={disposition.reviewerName}
+                            />
+                          )}
+                        </TightStack>
                       )}
-                    </TightStack>
-                  )}
-                  endContent={onOpenFeedback ? (
-                    <MoreMenu
-                      label={auditT("reviewActionsForLabel", { label })}
-                      alignment="end"
-                      items={[
-                        { label: auditT("recordDisposition"), onClick: () => onOpenFeedback(target, label, "disposition") },
-                        { label: auditT("openFollowUp"), onClick: () => onOpenFeedback(target, label, "follow_up") },
-                      ]}
+                      endContent={onOpenFeedback ? (
+                        <MoreMenu
+                          label={auditT("reviewActionsForLabel", { label })}
+                          alignment="end"
+                          items={[
+                            { label: auditT("recordDisposition"), onClick: () => onOpenFeedback(target, label, "disposition") },
+                            { label: auditT("openFollowUp"), onClick: () => onOpenFeedback(target, label, "follow_up") },
+                          ]}
+                        />
+                      ) : undefined}
                     />
-                  ) : undefined}
-                />
-              );
-            })}
-          </Rows>
+                  );
+                })}
+              </Rows>
+            )}
+          </PinnedPages>
         )}
       </ContentStack>
     </Region>

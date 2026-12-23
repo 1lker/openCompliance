@@ -13,8 +13,8 @@ use sqlx::PgConnection;
 use utoipa::ToSchema;
 
 use super::{
-    AuditEngagement, AuditTarget, EngagementActor, MAX_SELECTIONS, engagement_in_scope, event,
-    period::CreateConflict, pinned_records, team,
+    AuditEngagement, AuditTarget, EngagementActor, MAX_ENGAGEMENT_RECORDS, engagement_in_scope,
+    event, period::CreateConflict, pinned_records, team,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -469,7 +469,7 @@ pub struct SetAssurance {
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin or actor binding refused", body = ApiError),
         (status = 404, description = "The engagement, framework pack or a scope entry is unavailable in this scope", body = ApiError),
-        (status = 409, description = "The engagement is closed or revoked, the type does not take the engagement's dates (assurance_type_dates_mismatch), a scope entry is not in scope on the engagement's dates (scope_entry_not_in_scope, listed in scopeEntries), or the scope entries would take the engagement past 50 pinned records (audit_selection_limit)", body = super::period::CreateConflict)
+        (status = 409, description = "The engagement is closed or revoked, the type does not take the engagement's dates (assurance_type_dates_mismatch), a scope entry is not in scope on the engagement's dates (scope_entry_not_in_scope, listed in scopeEntries), or the scope entries would take the engagement past 300 pinned records (audit_selection_limit)", body = super::period::CreateConflict)
     )
 )]
 pub async fn set(
@@ -501,7 +501,7 @@ pub async fn set(
         return Err(conflict(ErrorCode::AssuranceTypeDatesMismatch));
     }
     store(&mut tx, &engagement, input.assurance_type, &attributes).await?;
-    if pinned_records(&mut tx, &engagement).await? > MAX_SELECTIONS {
+    if pinned_records(&mut tx, &engagement).await? > MAX_ENGAGEMENT_RECORDS {
         return Err(conflict(ErrorCode::AuditSelectionLimit));
     }
     let change = match reason {

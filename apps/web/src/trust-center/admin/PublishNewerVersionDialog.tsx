@@ -192,6 +192,7 @@ export default function PublishNewerVersionDialog({
       <OverlayPresence value={pendingConfirm}>
         {(pending) => {
           const classificationLabel = classificationLabels[pending.classification];
+          const onRequest = publishedDoc.access === "on_request";
           return (
             <ConfirmDialog
               cancelLabel={t("cancel")}
@@ -199,15 +200,16 @@ export default function PublishNewerVersionDialog({
               onClose={() => {
                 if (!busy) setPendingConfirm(null);
               }}
-              title={t("publish.confirm", { classification: classificationLabel })}
+              title={t(onRequest ? "publish.onRequest.confirm" : "publish.confirm", { classification: classificationLabel })}
               description={disclosureConfirmDescription({
                 documentTitle: pending.documentTitle,
                 classification: pending.classification,
                 version: pending.version.version,
                 fileName: pending.version.fileName,
                 publicTitle: publishedDoc.publicTitle,
+                access: publishedDoc.access,
               })}
-              actionLabel={t("publish.public")}
+              actionLabel={t(onRequest ? "publish.onRequest.action" : "publish.public")}
               actionVariant="primary"
               isBusy={busy}
               onConfirm={() => {

@@ -345,6 +345,14 @@ async fn another_workspace_reads_as_not_configured() {
     .execute(&pool)
     .await
     .unwrap();
+    sqlx::query(
+        "INSERT INTO connector_settings (provider, setting, value, updated_by_member_id)
+         VALUES ('aws', 'OPEN_COMPLIANCE_AWS_ACCOUNT_ID', $1, 'priya') ON CONFLICT DO NOTHING",
+    )
+    .bind(ACCOUNT)
+    .execute(&pool)
+    .await
+    .unwrap();
     let mut request = axum::http::Request::builder()
         .method(Method::PUT)
         .uri("/api/connectors/aws/settings")

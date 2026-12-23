@@ -2613,6 +2613,12 @@ impl Source for Session {
         identity_center::sso_instances(self, region, token).await
     }
 
+    async fn sso_instances_all_regions(
+        &self,
+        region: &str,
+    ) -> Result<Vec<IdentityCenterInstance>, CallError> {
+        identity_center::sso_instances_all_regions(self, region).await
+    }
     async fn sso_describe_instance(
         &self,
         region: &str,

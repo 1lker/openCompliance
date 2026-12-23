@@ -1148,16 +1148,18 @@ async fn record_account(
     })
 }
 
-/// How long after an account was added the schedule keeps trying its first read without waiting
-/// for the next due time. After that the account shows as not read until the next run.
+/// How long after an account was added or removed the schedule keeps trying to read the accounts
+/// without waiting for the next due time. After that an added account shows as not read until the
+/// next run.
 const FIRST_READ_HOURS: i32 = 1;
 
 /// Takes the claim and a fresh lease; `$1` is the lease in seconds.
 const TAKE: &str = "claim_fence = aws_check_schedules.claim_fence + 1,
      lease_until = statement_timestamp() + make_interval(secs => $1)";
 
-/// Claims the workspace's schedule when a run is due, or an account just added was never read, and
-/// no run holds the lease: it moves the next due time one interval on and takes the lease, so
+/// Claims the workspace's schedule when a run is due, an account just added was never read, or
+/// nothing was read since an account was removed (a result of the others may have rested on it),
+/// and no run holds the lease: it moves the next due time one interval on and takes the lease, so
 /// another server does not run it too.
 pub(crate) async fn claim_due(
     pool: &PgPool,
@@ -1180,7 +1182,14 @@ pub(crate) async fn claim_due(
                  AND NOT EXISTS (
                      SELECT 1 FROM aws_runs run
                      WHERE run.workspace_id = $2 AND run.account_id = account.account_id
-                       AND run.started_at >= account.added_at)))
+                       AND run.started_at >= account.added_at))
+             OR EXISTS (
+               SELECT 1 FROM aws_accounts account
+               WHERE account.workspace_id = $2
+                 AND account.removed_at > statement_timestamp() - make_interval(hours => $3)
+                 AND NOT EXISTS (
+                     SELECT 1 FROM aws_runs run
+                     WHERE run.workspace_id = $2 AND run.started_at >= account.removed_at)))
            AND (lease_until IS NULL OR lease_until <= statement_timestamp())
          RETURNING claim_fence"
     )))

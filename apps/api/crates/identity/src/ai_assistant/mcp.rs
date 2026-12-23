@@ -330,9 +330,10 @@ pub async fn serve(
                     .map_err(errors::database_unavailable)?;
                 tx.commit().await.map_err(errors::database_unavailable)?;
                 let mut read = assistant
-                    .reading(internal.get(&address, ANSWER_LIMIT, &extensions))
+                    .reading(internal.get(&address, tool.read_limit(ANSWER_LIMIT), &extensions))
                     .await?;
                 tools::select_record(tool, arguments, &mut read, extended);
+                read.too_large |= read.body.len() > ANSWER_LIMIT;
                 return Ok(called(&id, answer(read, Call::Read)));
             }
             let Some(tool) = write_tools::find(name) else {

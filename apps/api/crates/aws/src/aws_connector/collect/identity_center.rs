@@ -76,7 +76,7 @@ pub(crate) struct IdentityCenterReads {
 /// organization's ID. [`settle_members`] compares it across the accounts of one run.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum OrganizationView {
-    /// A member account whose own instance list was read in every selected Region and is empty.
+    /// A member account that AWS lists no instance for, in the selected Regions or any other.
     NotVisible(String),
     /// The organization's instance and everything the three tests judge of it was read.
     ReadInFull(String),
@@ -640,11 +640,23 @@ pub(crate) async fn read<S: Source>(
         });
     }
 
+    // An instance of the member account's own is visible only to it, also in a Region that is not
+    // selected, so every Region has to answer that there is none.
+    let none_in_any_region = none_visible
+        && matches!(
+            &membership,
+            Ok(answer) if answer.status == OrganizationStatus::Member
+        )
+        && match sorted_regions.first() {
+            Some(region) => by(deadline, source.sso_instances_all_regions(region))
+                .await
+                .is_ok_and(|instances| instances.is_empty()),
+            None => false,
+        };
     let organization = membership.ok().and_then(|answer| {
         let organization = answer.organization?;
         if none_visible {
-            (answer.status == OrganizationStatus::Member)
-                .then_some(OrganizationView::NotVisible(organization.id))
+            none_in_any_region.then_some(OrganizationView::NotVisible(organization.id))
         } else {
             organization_read_in_full(&region_reads, &organization)
                 .then_some(OrganizationView::ReadInFull(organization.id))
@@ -776,7 +788,7 @@ fn absence_evaluation(settings: &Settings, absence: IdentityCenterAbsence) -> Ev
             "AWS IAM Identity Center ListInstances, AWS Organizations DescribeOrganization and IAM ListRoles",
         ),
         IdentityCenterAbsence::OrganizationReadElsewhere => (
-            "This account is a member of an AWS Organization and lists no IAM Identity Center instance of its own. The same run read the organization's instance in full through another connected account, whose result judges the access to this account. Access through IAM users is assessed separately.",
+            "This account is a member of an AWS Organization and lists no IAM Identity Center instance in any Region. The same run read the organization's instance in full through another connected account, whose result judges the access to this account. Access through IAM users is assessed separately.",
             "AWS IAM Identity Center ListInstances and AWS Organizations DescribeOrganization",
         ),
     };

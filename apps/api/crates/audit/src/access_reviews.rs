@@ -7,6 +7,8 @@
 //! member who created one and the member responsible for it count as its owners, so neither decides
 //! on it.
 
+pub mod evidence;
+pub mod keep;
 pub mod live;
 pub mod schedule;
 pub mod work;
@@ -30,7 +32,7 @@ use utoipa::ToSchema;
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member, Role},
-    capabilities::{Capability, Preset, Reach},
+    capabilities::{Capability, Preset},
     control_register::{PAGE_SIZE, evidence_schedule::EvidenceInterval},
     errors,
     limits::{EMAIL_MAX, TEXT_MAX, TITLE_MAX},
@@ -274,6 +276,9 @@ pub struct AccessReviewDetail {
     pub review: AccessReview,
     /// Every account for program management, otherwise the accounts the viewer reviews.
     pub accounts: Vec<AccessReviewAccount>,
+    /// When the newest decision on one of these accounts was recorded.
+    #[schema(required = true)]
+    pub latest_decision_at: Option<DateTime<Utc>>,
     /// Whether `accounts` is the review's whole list, which exporting it needs.
     pub all_accounts: bool,
     /// Whether the viewer may decide accounts (other than their own) and record removals.
@@ -283,6 +288,12 @@ pub struct AccessReviewDetail {
     pub can_sign_off: bool,
     /// Whether the open review has nobody in the workspace who may sign it off.
     pub lacks_signer: bool,
+    /// For program management, where a signed-off review was added as evidence; null while it was not.
+    #[schema(required = true)]
+    pub evidence: Option<evidence::AccessReviewEvidence>,
+    /// For program management, once the review is signed off: the control to offer first.
+    #[schema(required = true)]
+    pub suggested_control: Option<evidence::AccessReviewControl>,
 }
 
 #[derive(Deserialize)]
@@ -388,6 +399,10 @@ pub struct SignOffAccessReview {
     #[serde(default)]
     #[schema(required = false)]
     pub confirmed_keep_ids: Vec<String>,
+    /// The review's `latestDecisionAt` as the signer read it; a sign-off after a later decision is refused.
+    #[schema(required = true, value_type = DateTime<Utc>)]
+    #[serde(default)]
+    pub expected_latest_decision_at: Option<DateTime<Utc>>,
     pub workspace_id: String,
     pub member_id: String,
 }
@@ -525,7 +540,7 @@ const ACCOUNT_SELECT: &str = concat!(
 
 /// Reads every review of the workspace.
 fn manages_program(member: &Member) -> bool {
-    member.reach(Capability::ProgramManagement) == Some(Reach::Workspace)
+    member.reads_access_reviews()
 }
 
 /// The member's own ID when they read only the reviews and accounts assigned to them.
@@ -749,6 +764,14 @@ async fn read_detail(
         && work::read_lacks_signer(&mut *connection, &member.workspace_id, id)
             .await
             .map_err(errors::database_unavailable)?;
+    let (added, suggested_control) = if open || !manages_program(member) {
+        (None, None)
+    } else {
+        (
+            evidence::read(&mut *connection, &member.workspace_id, id).await?,
+            evidence::suggested(&mut *connection, &member.workspace_id, id).await?,
+        )
+    };
     people::as_seen_by(member.role, [&mut review]);
     people::as_seen_by(member.role, &mut accounts);
     let is_reviewer = review.reviewer.id == member.member_id
@@ -766,8 +789,14 @@ async fn read_detail(
         can_decide: open && (manages_program(member) || is_reviewer),
         can_sign_off: open && manages_program(member) && !is_reviewer && !decided_any,
         lacks_signer,
+        evidence: added,
+        suggested_control,
         access: member.clone(),
         review,
+        latest_decision_at: accounts
+            .iter()
+            .filter_map(|account| account.decided_at)
+            .max(),
         accounts,
         all_accounts,
     })
@@ -1671,6 +1700,9 @@ pub async fn sign_off(
     let Json(input) = payload.map_err(|_| errors::invalid())?;
     let id = validation::positive_id(&id)?;
     bound_to_session(&input.workspace_id, &input.member_id, &member)?;
+    let expected_latest_decision_at = input
+        .expected_latest_decision_at
+        .ok_or_else(|| errors::invalid_code(ErrorCode::ExpectedLatestDecisionAtRequired))?;
     if lock_open_review(&mut tx, &member, id).await? {
         return Err(errors::forbidden(ErrorCode::AccessReviewSignerIsReviewer));
     }
@@ -1708,7 +1740,22 @@ pub async fn sign_off(
     .fetch_all(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
-    if outstanding > 0 || input.confirmed_keep_ids != unlinked {
+    if outstanding > 0 {
+        return Err(errors::conflict(ErrorCode::AccessReviewNotReady));
+    }
+    let latest_decision_at: Option<DateTime<Utc>> = sqlx::query_scalar(
+        "SELECT max(decided_at) FROM access_review_accounts
+         WHERE workspace_id = $1 AND review_id = $2",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if latest_decision_at != Some(expected_latest_decision_at) {
+        return Err(errors::conflict(ErrorCode::RevisionChanged));
+    }
+    if input.confirmed_keep_ids != unlinked {
         return Err(errors::conflict(ErrorCode::AccessReviewNotReady));
     }
     sqlx::query(

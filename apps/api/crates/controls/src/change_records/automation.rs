@@ -30,6 +30,7 @@ use super::{
         append_history, fetch_change, read_emergency_window_hours, record_api_token_activity,
         require_system_in_workspace,
     },
+    tell,
 };
 
 #[derive(Deserialize, ToSchema)]
@@ -314,6 +315,14 @@ pub async fn record(
                 &token.workspace_id,
                 &token.actor_id,
                 token.principal_id(),
+            )
+            .await?;
+            tell::approvers(
+                &mut tx,
+                &token.workspace_id,
+                &token.actor_id,
+                id,
+                "recorded",
             )
             .await?;
             (StatusCode::CREATED, id)

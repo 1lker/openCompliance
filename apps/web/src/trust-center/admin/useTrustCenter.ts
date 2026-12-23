@@ -134,6 +134,9 @@ function updateDocumentFailureMessage(error: unknown): TrustCenterFailure {
     if (error.code === "document_changed") {
       return { message: translate("failure.pdf"), changed: true };
     }
+    if (error.code === "revision_changed") {
+      return { message: translate("failure.changedSince"), changed: true };
+    }
     if (error.code === "conflict") {
       return { message: translate("failure.withdrawn"), changed: true };
     }

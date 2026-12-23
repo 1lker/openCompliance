@@ -1825,6 +1825,12 @@ pub(crate) trait Source: Sync {
         region: &str,
         token: Option<String>,
     ) -> impl Future<Output = Result<Page<IdentityCenterInstance>, CallError>> + Send;
+    /// Every AWS IAM Identity Center instance the account owns or is shared, in any Region
+    /// (`sso:ListInstances` with `RegionScope: "ALL_REGIONS"`), asked in `region`.
+    fn sso_instances_all_regions(
+        &self,
+        region: &str,
+    ) -> impl Future<Output = Result<Vec<IdentityCenterInstance>, CallError>> + Send;
     /// Details of one AWS IAM Identity Center instance (`sso:DescribeInstance`), including
     /// `PermissionSetsEnabled` to distinguish Account Instances from Organization Instances.
     fn sso_describe_instance(

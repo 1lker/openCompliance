@@ -19,6 +19,7 @@ import { WrittenText } from "../ui/WrittenText";
 import { pinnedRiskLabel, riskSelectionKey, type TargetDispositionSummary } from "./helpers";
 import type { FeedbackDrawerKind } from "./ReviewerFeedbackForms";
 import type { DispositionSelection, SelectedRisk } from "./types";
+import { PinnedPages } from "./PinnedPages";
 
 const named = (person: PersonRecord | undefined) => <bdi>{person ? personName(person) : translate("unknownMember")}</bdi>;
 
@@ -187,16 +188,20 @@ export default function PinnedRisks({
       level={headingLevel}
       description={auditT("risksFromTheRiskRegisterAtTheRevisionThe")}
     >
-      <DividerRows aria-label={auditT("selectedRisks")}>
-        {items.map((risk) => (
-          <PinnedRisk
-            key={risk.id}
-            risk={risk}
-            disposition={dispositions?.get(riskSelectionKey({ riskId: risk.id, revision: risk.revision }))}
-            onOpenFeedback={onOpenFeedback}
-          />
-        ))}
-      </DividerRows>
+      <PinnedPages items={items} label={auditT("selectedRisks")}>
+        {(shown) => (
+          <DividerRows aria-label={auditT("selectedRisks")}>
+            {shown.map((risk) => (
+              <PinnedRisk
+                key={risk.id}
+                risk={risk}
+                disposition={dispositions?.get(riskSelectionKey({ riskId: risk.id, revision: risk.revision }))}
+                onOpenFeedback={onOpenFeedback}
+              />
+            ))}
+          </DividerRows>
+        )}
+      </PinnedPages>
     </Region>
   );
 }
