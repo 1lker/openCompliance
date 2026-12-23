@@ -20,6 +20,7 @@ mod sort;
 
 const ORIGIN: &str = "http://127.0.0.1:3000";
 const CHANGES: &str = "/api/changes";
+const VULNERABILITIES: &str = "/api/vulnerabilities";
 const V1_CHANGES: &str = "/api/v1/changes";
 const ACTIVITY: &str = "/api/workspace/activity";
 
@@ -566,17 +567,156 @@ async fn participant_can_request_and_submit_but_cannot_approve_implement_import_
         );
     }
 
-    // Operator can approve the participant's submitted change.
+    // An approver reads what waits for a decision, and nothing else: not a draft, and only the
+    // vulnerability somebody proposed to accept.
+    let mut vulnerabilities = Vec::new();
+    for (request, title) in [("vuln-1", "Proposed"), ("vuln-2", "Not proposed")] {
+        let created = send(
+            &app,
+            Method::POST,
+            VULNERABILITIES,
+            Auth::Session(&operator),
+            Some(json!({
+                "workspaceId": workspace, "memberId": "op", "requestId": request, "source": "manual",
+                "title": title, "severity": "high", "foundAt": Utc::now().date_naive(),
+                "ownerMemberId": "op",
+            })),
+        )
+        .await;
+        assert_eq!(created.status, StatusCode::CREATED, "{}", created.text);
+        let id = created.body["vulnerability"]["id"].as_str().unwrap();
+        vulnerabilities.push(format!("{VULNERABILITIES}/{id}"));
+    }
+    let proposed = send(
+        &app,
+        Method::POST,
+        &format!("{}/acceptances", vulnerabilities[0]),
+        Auth::Session(&operator),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "op", "requestId": "propose-1",
+            "reason": "Vendor fix next quarter.",
+            "expiresOn": Utc::now().date_naive() + chrono::Days::new(30),
+        })),
+    )
+    .await;
+    assert!(proposed.status.is_success(), "{}", proposed.text);
+
+    let approver = sign_in_member(
+        &pool,
+        &app,
+        &workspace,
+        "approver",
+        "Ada Approver",
+        Role::Operator,
+        &[Preset::Approver],
+    )
+    .await;
+    let other_workspace = access::random_token().unwrap();
+    let outsider = sign_in_member(
+        &pool,
+        &app,
+        &other_workspace,
+        "approver",
+        "Otto Outsider",
+        Role::Operator,
+        &[Preset::Approver],
+    )
+    .await;
+    let part_change = format!("{CHANGES}/{part_id}");
+    for (register, rows, readable, hidden) in [
+        (
+            CHANGES,
+            "changes",
+            &part_change,
+            format!("{CHANGES}/{op_chg_id}"),
+        ),
+        (
+            VULNERABILITIES,
+            "vulnerabilities",
+            &vulnerabilities[0],
+            vulnerabilities[1].clone(),
+        ),
+    ] {
+        let auth = Auth::Session(&approver);
+        let list = send(&app, Method::GET, register, auth, None).await;
+        assert_eq!(list.status, StatusCode::OK, "{}", list.text);
+        let rows = list.body[rows].as_array().unwrap();
+        assert_eq!(rows.len(), 1, "{}", list.text);
+        assert!(readable.ends_with(&format!("/{}", rows[0]["id"].as_str().unwrap())));
+        let detail = send(&app, Method::GET, readable, auth, None).await;
+        assert_eq!(detail.status, StatusCode::OK, "{}", detail.text);
+        let refused = send(&app, Method::GET, &hidden, auth, None).await;
+        let missing = format!("{register}/9007199254740991");
+        let missing = send(&app, Method::GET, &missing, auth, None).await;
+        assert_eq!(refused.status, StatusCode::NOT_FOUND, "{}", refused.text);
+        assert_eq!(refused.text, missing.text);
+        // An approver of another workspace reads none of it.
+        let auth = Auth::Session(&outsider);
+        let foreign = send(&app, Method::GET, readable, auth, None).await;
+        assert_eq!(foreign.status, StatusCode::NOT_FOUND, "{}", foreign.text);
+        assert_eq!(foreign.text, missing.text);
+    }
+    let hidden_history = format!("{}/history", vulnerabilities[1]);
+    let refused = send(
+        &app,
+        Method::GET,
+        &hidden_history,
+        Auth::Session(&approver),
+        None,
+    )
+    .await;
+    assert_eq!(refused.status, StatusCode::NOT_FOUND, "{}", refused.text);
+    // The approver still writes nothing but the decision.
+    for path in [
+        format!("{part_change}/submit"),
+        format!("{part_change}/implement"),
+        format!("{part_change}/close"),
+        vulnerabilities[0].clone(),
+        format!("{}/fix", vulnerabilities[0]),
+    ] {
+        let auth = Auth::Session(&approver);
+        let refused = send(&app, Method::POST, &path, auth, Some(json!({}))).await;
+        assert_eq!(refused.status, StatusCode::FORBIDDEN, "path={path}");
+    }
+
+    // No other role gained a read.
+    for (member, role, presets) in [
+        ("admin", Role::Operator, &[Preset::Administrator][..]),
+        ("control-owner", Role::Operator, &[Preset::ControlOwner]),
+        ("contributor", Role::Operator, &[Preset::Contributor]),
+        ("tester", Role::Tester, &[]),
+    ] {
+        let cookie = sign_in_member(&pool, &app, &workspace, member, member, role, presets).await;
+        for path in [CHANGES, &part_change, VULNERABILITIES, &vulnerabilities[0]] {
+            let refused = send(&app, Method::GET, path, Auth::Session(&cookie), None).await;
+            assert_eq!(
+                (refused.status, refused.error()),
+                (StatusCode::FORBIDDEN, "role_not_allowed"),
+                "member={member} path={path}"
+            );
+        }
+    }
+
+    // The approver decides the participant's submitted change, and still reads it afterwards.
     let approved = send(
         &app,
         Method::POST,
-        &format!("{CHANGES}/{part_id}/approve"),
-        Auth::Session(&operator),
-        Some(json!({ "requestId": "op-app-part" })),
+        &format!("{part_change}/approve"),
+        Auth::Session(&approver),
+        Some(json!({ "requestId": "approve-part" })),
     )
     .await;
     assert_eq!(approved.status, StatusCode::OK, "{}", approved.text);
     assert_eq!(approved.body["change"]["state"], "approved");
+    let decided = send(
+        &app,
+        Method::GET,
+        &part_change,
+        Auth::Session(&approver),
+        None,
+    )
+    .await;
+    assert_eq!(decided.status, StatusCode::OK, "{}", decided.text);
 }
 
 #[tokio::test]
@@ -1367,8 +1507,7 @@ async fn put_refuses_in_place_edits_once_approved_implemented_closed_or_rejected
         edit_event
     );
 
-    // Submit and independently approve -> state = approved. An approver who may not read changes is
-    // not asked.
+    // Submit and independently approve -> state = approved. Every member who may approve is asked.
     sign_in_member(
         &pool,
         &app,
@@ -1396,7 +1535,7 @@ async fn put_refuses_in_place_edits_once_approved_implemented_closed_or_rejected
     .fetch_all(&pool)
     .await
     .unwrap();
-    assert_eq!(asked, [json!({"kind": "members", "ids": ["bob"]})]);
+    assert_eq!(asked, [json!({"kind": "members", "ids": ["bob", "olga"]})]);
     let app_res = send(
         &app,
         Method::POST,

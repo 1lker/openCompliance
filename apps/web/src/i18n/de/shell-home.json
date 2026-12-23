@@ -564,6 +564,7 @@
     "noContactEmail": "Keine Kontakt-E-Mail-Adresse",
     "memberDeactivated": "Mitglied deaktiviert",
     "channelNotSetUp": "Kanal nicht eingerichtet",
+    "memberCanNoLongerOpenIt": "Das Mitglied kann es nicht mehr öffnen",
     "raisedBeforeThisChannelWasSet": "Vor Einrichtung dieses Kanals ausgelöst",
     "addressNotAllowed": "Adresse nicht zulässig",
     "turnedOffByTheMember": "Vom Mitglied deaktiviert",

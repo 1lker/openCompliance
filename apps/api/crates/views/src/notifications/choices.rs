@@ -126,7 +126,9 @@ pub fn eligible(category: NotificationCategory, member: &Member) -> bool {
                 || holds(Capability::ProgramManagement)
         }
         C::AuditorFollowUps => member.is_reviewer() || holds(Capability::ProgramManagement),
-        C::FailedChecks | C::ConnectorHealth => {
+        // An administrator who does not manage the program cannot open the checks.
+        C::FailedChecks => holds(Capability::ProgramManagement),
+        C::ConnectorHealth => {
             holds(Capability::ProgramManagement) || holds(Capability::WorkspaceAdministration)
         }
         C::EngagementAccess => member.is_reviewer(),

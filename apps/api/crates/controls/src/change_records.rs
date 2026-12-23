@@ -11,6 +11,8 @@ pub mod routes;
 mod store;
 mod tell;
 
+pub use store::change_open_to;
+
 pub use model::{
     CHECKLIST_LEN, CHECKLIST_STEPS, ChangeCategory, ChangeEvidenceDocument, ChangeHistoryAction,
     ChangeHistoryEvent, ChangeOutcome, ChangeRecord, ChangeSettings, ChangeSource, ChangeState,

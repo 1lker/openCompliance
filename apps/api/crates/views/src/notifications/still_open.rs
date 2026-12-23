@@ -1,16 +1,26 @@
-//! Whether a member may still open what a notice kept for their digest points to. A digest can be
-//! sent days after the notice was written, and its line names the record: a member who lost the
+//! Whether a member may open what a notice points to. A notice names its record, so it is checked
+//! when it is queued, when a digest is put together and again when it is sent: a member who lost the
 //! permission or the assignment in between must not read the record's title there.
 
+use open_compliance_controls::{
+    change_records::change_open_to, vulnerabilities::store::vulnerability_open_to,
+};
 use sqlx::PgConnection;
 
-use super::{choices, message::notification_path, store::DigestItem};
+use super::{
+    choices,
+    message::{Message, notification_path},
+};
 use crate::{
     access::Member,
-    check_review::{self, CheckLock},
+    audit_engagement::team_open,
+    checks,
     notification_events::NotificationCategory,
     record_comments::{RecordKind, readable_by, record_sql},
-    route_guard::{ASSIGNED_WORK, MANAGE_PROGRAM, OWN_CONTROLS, READ_POLICIES, READ_TESTS},
+    route_guard::{
+        ADMINISTER_OR_MANAGE_PROGRAM, ASSIGNED_WORK, MANAGE_PROGRAM, OWN_CONTROLS, READ_CHANGES,
+        READ_POLICIES, READ_TESTS, READ_VENDORS, READ_VULNERABILITIES,
+    },
 };
 
 /// Any absolute origin: only the path and the query of a notice's link are read.
@@ -42,23 +52,43 @@ impl Link {
     }
 }
 
-/// Whether `member` may still open `item`, by the rules of the page it links to.
+/// Whether `member` may open the page behind `link_path`, by that page's own rules. A page that is
+/// not listed here is refused, so a notice that links to a new page needs its rule added.
 pub(super) async fn still_open(
     connection: &mut PgConnection,
     member: &Member,
-    item: &DigestItem,
+    category: NotificationCategory,
+    link_path: &str,
 ) -> Result<bool, sqlx::Error> {
-    if !NotificationCategory::parse(&item.category)
-        .is_some_and(|category| choices::eligible(category, member))
-    {
+    if !choices::eligible(category, member) {
         return Ok(false);
     }
-    let Some(link) = Link::parse(&item.link_path) else {
+    // Connector health links to the page of its connector, which those told about it may all open.
+    if category == NotificationCategory::ConnectorHealth {
+        return Ok(ADMINISTER_OR_MANAGE_PROGRAM.admits(member));
+    }
+    let Some(link) = Link::parse(link_path) else {
         return Ok(false);
     };
-    let page = link.page.split('/').next().unwrap_or_default();
+    let mut path = link.page.split('/');
+    let page = path.next().unwrap_or_default();
+    let record = path.next();
     match page {
-        "changes" | "vulnerabilities" | "people" => Ok(MANAGE_PROGRAM.admits(member)),
+        "changes" => match record {
+            Some(id) => match id.parse() {
+                Ok(id) => change_open_to(connection, member, id).await,
+                Err(_) => Ok(false),
+            },
+            None => Ok(READ_CHANGES.admits(member)),
+        },
+        "vulnerabilities" => match record {
+            Some(id) => match id.parse() {
+                Ok(id) => vulnerability_open_to(connection, member, id).await,
+                Err(_) => Ok(false),
+            },
+            None => Ok(READ_VULNERABILITIES.admits(member)),
+        },
+        "people" => Ok(MANAGE_PROGRAM.admits(member)),
         "policies" => Ok(READ_POLICIES.admits(member)),
         "tests" => Ok(READ_TESTS.admits(member)),
         "controls" => match link.get("request") {
@@ -73,25 +103,42 @@ pub(super) async fn still_open(
         },
         "vendors" => match link.get("vendor") {
             Some(vendor) => readable(connection, member, RecordKind::Vendor, vendor).await,
-            None => Ok(READ_POLICIES.admits(member)),
+            None => Ok(READ_VENDORS.admits(member)),
         },
         "evidence" => match link.get("check") {
-            Some(check) if !member.is_operator() => check_readable(connection, member, check).await,
-            _ => Ok(true),
+            Some(check) if !member.is_operator() => {
+                checks::in_scope(connection, member, check).await
+            }
+            Some(_) => Ok(true),
+            None => Ok(member.is_operator()),
         },
         "my-work" => match link.get("peek") {
             Some(peek) => work_item_open(connection, member, peek).await,
             None => Ok(true),
         },
-        "audits" => match link.get("engagement") {
+        "assigned-policies" => Ok(true),
+        "audits" if record == Some("engagements") => match link.get("engagement") {
             Some(engagement) => engagement_open(connection, member, engagement).await,
-            None => Ok(true),
+            None => Ok(member.is_reviewer() || MANAGE_PROGRAM.admits(member)),
         },
         "access-reviews" => match link.get("review") {
             Some(review) => access_review_open(connection, member, review).await,
             None => Ok(MANAGE_PROGRAM.admits(member)),
         },
-        _ => Ok(true),
+        _ => Ok(false),
+    }
+}
+
+/// Whether `member` may be told `message`: a test and the digest itself name no record of their own
+/// (the digest's lines are checked one by one when it is put together).
+pub(super) async fn may_be_told(
+    connection: &mut PgConnection,
+    member: &Member,
+    message: &Message,
+) -> Result<bool, sqlx::Error> {
+    match message.category() {
+        None | Some(NotificationCategory::WorkDigest) => Ok(true),
+        Some(category) => still_open(connection, member, category, &message.link_path()).await,
     }
 }
 
@@ -116,21 +163,6 @@ async fn readable(
     .await
 }
 
-/// A check read by someone who does not read them all: an assignee, an approver or a reviewer.
-async fn check_readable(
-    connection: &mut PgConnection,
-    member: &Member,
-    check: &str,
-) -> Result<bool, sqlx::Error> {
-    match check_review::require_check(connection, member, check, CheckLock::None).await {
-        Ok(()) => Ok(true),
-        Err(error) if error.is_not_found() => Ok(false),
-        Err(_) => Err(sqlx::Error::Protocol(
-            "a check's access could not be read".to_owned(),
-        )),
-    }
-}
-
 /// `peek` names a work item as `<kind>:<record ID>`, with the control behind it for a request.
 async fn work_item_open(
     connection: &mut PgConnection,
@@ -146,7 +178,7 @@ async fn work_item_open(
         }
         "remediation_task" => "remediation_tasks",
         "ad_hoc_task" => "ad_hoc_tasks",
-        _ => return Ok(true),
+        _ => return Ok(false),
     };
     if !ASSIGNED_WORK.admits(member) {
         return Ok(false);
@@ -173,17 +205,16 @@ async fn engagement_open(
     if !member.is_reviewer() {
         return Ok(MANAGE_PROGRAM.admits(member));
     }
-    sqlx::query_scalar(
+    sqlx::query_scalar(concat!(
         "SELECT EXISTS (
              SELECT 1 FROM audit_engagement_reviewers reviewer
              JOIN audit_engagements engagement
                ON (engagement.workspace_id,engagement.id)=(reviewer.workspace_id,reviewer.engagement_id)
              WHERE reviewer.workspace_id=$1 AND reviewer.engagement_id::text=$2
-               AND reviewer.member_id=$3 AND reviewer.removed_at IS NULL
-               AND engagement.revoked_at IS NULL
-               AND (engagement.access_ends_on IS NULL
-                    OR engagement.access_ends_on>=(now() AT TIME ZONE 'UTC')::date))",
-    )
+               AND reviewer.member_id=$3 AND reviewer.removed_at IS NULL AND ",
+        team_open!(engagement),
+        ")"
+    ))
     .bind(&member.workspace_id)
     .bind(engagement)
     .bind(&member.member_id)
@@ -198,6 +229,9 @@ async fn access_review_open(
 ) -> Result<bool, sqlx::Error> {
     if MANAGE_PROGRAM.admits(member) {
         return Ok(true);
+    }
+    if !member.is_internal() {
+        return Ok(false);
     }
     sqlx::query_scalar(
         "SELECT EXISTS (

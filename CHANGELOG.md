@@ -20,6 +20,18 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   the member reads it and sends it from their own GitHub account. Internal members see it.
   `OPEN_COMPLIANCE_FEEDBACK` points it at your own address, for every member, or turns it off
   ([Send feedback](docs/self-hosting.md#send-feedback)).
+- Checks no longer pass on what a source did not show. This covers Tenable servers scanned more than 30 days ago,
+  DigitalOcean and Render checks whose chosen scope matches nothing, CrowdStrike hosts that never state whether they
+  face the internet and were not seen lately, AWS Windows servers without a role or application inventory, Azure
+  servers whose last update assessment did not finish, Azure storage that never states its anonymous access setting,
+  and Snowflake users without an email address when someone has left. Some of these can now read as insufficient
+  evidence.
+- Controls, scope and ISO 27001 traceability no longer count a control as evidenced while its own connector test
+  fails, or while a required evidence item is missing, out of date or its document was deleted.
+- Manual evidence for a period that ends in the future is refused.
+- In an audit, the time after a member disconnected GitHub reads as not connected, in the continuity of its checks and
+  in the gaps of a change population.
+- A connector that a member disconnected no longer asks to be repaired.
 - Backups work again on a server where retention or an erasure has deleted an uploaded file: the backup script no
   longer expects the deleted file. It now also checks that training materials, redacted copies and signed files are
   in the backup.
@@ -75,9 +87,13 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Notices about assignments and approvals now arrive. A member is told when an evidence request or a task is given
   to them, when a policy, a change, a risk acceptance, a check exception or a decision on a vulnerability waits for
   them, and when what they submitted was decided. Items one person hands over in one step arrive as a single
-  notice, and so do the requests the evidence schedule opens together. A digest leaves out what the member may no
-  longer open. Settings already listed these notices, but
+  notice, and so do the requests the evidence schedule opens together. Settings already listed these notices, but
   nothing sent them.
+- A notice reaches only a member who can open its record, checked when it is written and again when it is sent. The
+  delivery log says "The member can no longer open it" for one that was held back. An administrator who does not
+  manage the program is no longer told about failed checks, which they cannot open. An auditor invited before their
+  access starts is told the date it opens, without the audit's name.
+  Upgrade applies migration `0588_notification_no_access`.
 - Offboarding: a leaver's record lists the service accounts the person answered for on their end date that still
   worked then. Each stays open, and becomes overdue like any other access, until the account is revoked,
   its token expires or an administrator hands it to another member.

@@ -9,7 +9,7 @@ use crate::{
     errors::database_unavailable,
     notices::{self, Approvers, Change},
     notification_events::NotificationEventKind,
-    route_guard::APPROVE_IN_PROGRAM,
+    route_guard::APPROVE,
 };
 
 #[derive(sqlx::FromRow)]
@@ -62,7 +62,7 @@ pub(super) async fn approvers(
         },
         NotificationEventKind::ApprovalRequested,
         occurrence,
-        Approvers::All(APPROVE_IN_PROGRAM),
+        Approvers::All(APPROVE),
         &[&change.requester_member_id],
     )
     .await

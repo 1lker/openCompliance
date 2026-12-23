@@ -564,6 +564,7 @@
     "noContactEmail": "連絡先メールアドレスなし",
     "memberDeactivated": "メンバー無効化済み",
     "channelNotSetUp": "チャネル未設定",
+    "memberCanNoLongerOpenIt": "メンバーが開けなくなったため",
     "raisedBeforeThisChannelWasSet": "チャネル設定前に発生",
     "addressNotAllowed": "許可されていないアドレス",
     "turnedOffByTheMember": "メンバーが無効化",

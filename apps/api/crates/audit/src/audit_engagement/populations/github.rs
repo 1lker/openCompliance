@@ -12,16 +12,13 @@ use sqlx::{FromRow, PgConnection};
 use super::{Built, GapState, NewRow, PopulationCompleteness, PopulationGap};
 use crate::{
     AppError,
-    audit_engagement::continuity::{self, ContinuityState, Health, Window},
+    audit_engagement::continuity::{self, ContinuityState, Window},
     canonical_json::sha256_prefixed,
     errors,
     evidence_store::EvidenceStore,
     github_approval,
     github_store::{self, CaptureLocation},
 };
-
-/// Health states in which the connector reaches its source (as the continuity view reads them).
-const CONNECTED_STATES: &str = "('configured', 'verified', 'degraded')";
 
 #[derive(FromRow)]
 struct CaptureRow {
@@ -187,25 +184,7 @@ pub(super) async fn build(
     } else {
         until
     };
-    // Before its first health event GitHub was never set up: not connected.
-    let health = sqlx::query_as::<_, (DateTime<Utc>, bool)>(sqlx::AssertSqlSafe(format!(
-        "SELECT recorded_at, state IN {CONNECTED_STATES} FROM connector_health_events
-         WHERE workspace_id = $1 AND provider = 'github' AND recorded_at < $2
-           AND recorded_at >= COALESCE((
-               SELECT max(recorded_at) FROM connector_health_events
-               WHERE workspace_id = $1 AND provider = 'github' AND recorded_at <= $3
-           ), '-infinity')
-         ORDER BY recorded_at, id"
-    )))
-    .bind(workspace)
-    .bind(until)
-    .bind(from)
-    .fetch_all(&mut *connection)
-    .await
-    .map_err(errors::database_unavailable)?
-    .into_iter()
-    .map(|(at, connected)| Health { at, connected })
-    .collect::<Vec<_>>();
+    let health = continuity::github_health(connection, workspace, from, until).await?;
     let mut gaps: Vec<PopulationGap> = continuity::timeline(from, until, &windows, &health, false)
         .into_iter()
         // A gap shorter than a minute is the moment between the last collection and now, which

@@ -31,7 +31,7 @@ use crate::{
     errors::{self, conflict, forbidden, invalid, invalid_code, not_found},
     notices::{self, Approvers, Change},
     notification_events::NotificationEventKind,
-    route_guard::{APPROVE_IN_PROGRAM, Admits, MANAGE_PROGRAM},
+    route_guard::{self, APPROVE, Admits, MANAGE_PROGRAM},
     valid_id,
     validation::positive_id,
 };
@@ -500,7 +500,7 @@ pub async fn propose_acceptance(
             &member,
             id,
             &format!("acceptance:{proposal}"),
-            APPROVE_IN_PROGRAM,
+            APPROVE,
         )
         .await?;
         StatusCode::CREATED
@@ -546,6 +546,7 @@ pub async fn decide_acceptance(
     let id = positive_id(&id)?;
     let acceptance_id = positive_id(&acceptance_id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
+    let reader = Reader::of(&member).ok_or_else(route_guard::wrong_role_error)?;
     bind_session(
         &member,
         &input.workspace_id,
@@ -588,14 +589,7 @@ pub async fn decide_acceptance(
         {
             return Err(conflict(ErrorCode::RequestIdReused));
         }
-        let detail = load_detail(
-            &mut tx,
-            &member,
-            Reader::Operator,
-            id,
-            due_soon_days(window),
-        )
-        .await?;
+        let detail = load_detail(&mut tx, &member, reader, id, due_soon_days(window)).await?;
         tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok(Json(detail));
     }
@@ -682,14 +676,7 @@ pub async fn decide_acceptance(
     )
     .await?;
 
-    let detail = load_detail(
-        &mut tx,
-        &member,
-        Reader::Operator,
-        id,
-        due_soon_days(window),
-    )
-    .await?;
+    let detail = load_detail(&mut tx, &member, reader, id, due_soon_days(window)).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(detail))
 }

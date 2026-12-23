@@ -9,6 +9,7 @@ use super::{
     destinations::{self, DestinationTestHooks, NotificationSeal},
     fanout, inbox,
     message::Message,
+    still_open,
     store::{self, Claimed, EMAIL, NewDelivery, SLACK, TEAMS, WEBHOOK},
     transport::{self, AttemptOutcome, DestinationSend, Failure},
     unsubscribe,
@@ -54,11 +55,14 @@ pub async fn run_once_with_seal(
     }
     let _ = distribution::run_once(&state.pool, None).await?;
     while fanout::run_once(&state.pool, config).await? > 0 {}
-    deliver_policy_links(state, config).await?;
-    prepare_digests(state, config).await?;
-    prepare_collection_alerts(&state.pool, config).await?;
+    // What one step could not prepare never holds back the others, nor the messages already queued.
+    let prepared = [
+        deliver_policy_links(state, config).await,
+        prepare_digests(state, config).await,
+        prepare_collection_alerts(&state.pool, config).await,
+    ];
     while deliver_due_with_seal(&state.pool, config, seal, None).await? > 0 {}
-    Ok(())
+    prepared.into_iter().collect()
 }
 
 /// Claim one directory recipient at a time. Only the lease and attempt count survive a
@@ -204,7 +208,8 @@ impl Channels {
 /// Queues `message` to one member on `channels`, as the member chose: as it happens, kept for
 /// their digest, or recorded as suppressed because they turned it off; and puts it in their
 /// in-app inbox when they keep that kind of event there. A message without a category (a test)
-/// is always sent; the work digest is the digest itself.
+/// is always sent; the work digest is the digest itself. Nothing is queued or kept about a record
+/// the member may not open.
 #[allow(clippy::too_many_arguments)]
 async fn queue_on(
     connection: &mut sqlx::PgConnection,
@@ -216,6 +221,11 @@ async fn queue_on(
     message: &Message,
     before_setup: BeforeSetup,
 ) -> Result<QueueOutcome, sqlx::Error> {
+    if let Some(reader) = store::active_member(connection, workspace, member).await?
+        && !still_open::may_be_told(connection, &reader, message).await?
+    {
+        return Ok(QueueOutcome::Suppressed);
+    }
     let category = message.category();
     let applied = match category {
         Some(category) => choices::applied(connection, workspace, member, category).await?,
@@ -411,54 +421,66 @@ pub async fn prepare_digests(state: &AppState, config: &Config) -> Result<(), sq
             store::digest_candidates(&mut connection, config.digest_hour_utc, PAGE_SIZE as i64)
                 .await?;
         drop(connection);
-        if candidates.is_empty() {
+        // A member whose digest failed is a candidate again: stop once a page only holds those.
+        if !prepare_page(state, config, candidates).await {
             return Ok(());
         }
-        prepare_page(state, config, candidates).await?;
     }
 }
 
+/// Prepares each candidate's digest on its own and returns whether any was prepared: a member whose
+/// work cannot be read is tried again in the next run and never holds back the others.
 async fn prepare_page(
     state: &AppState,
     config: &Config,
     candidates: Vec<store::Candidate>,
-) -> Result<(), sqlx::Error> {
+) -> bool {
+    let mut prepared = false;
     for candidate in candidates {
-        let member = candidate.member;
-        let mut tx = state.pool.begin().await?;
-        let Some(day) =
-            store::claim_digest(&mut tx, &member.workspace_id, &member.member_id).await?
-        else {
-            continue;
-        };
-        let due_soon_days = if candidate.has_workspace_settings {
-            candidate
-                .workspace_due_soon_days
-                .and_then(|days| u16::try_from(days).ok())
-        } else {
-            config.due_soon_days
-        };
-        let github_installation =
-            github_inventory::current_installation(state, &member.workspace_id);
-        let work = my_work::due_work(&mut tx, &member, due_soon_days, github_installation).await?;
-        let (updates, more_updates) =
-            store::take_digest_items(&mut tx, &member, DIGEST_UPDATES_LISTED).await?;
-        if let Some(message) = Message::digest(work, updates, more_updates) {
-            let key = format!("work_digest:{day}");
-            let _ = queue_for(
-                &mut tx,
-                config,
-                &member.workspace_id,
-                &member.member_id,
-                &key,
-                &message,
-                BeforeSetup::default(),
-            )
-            .await?;
+        match prepare_digest(state, config, candidate).await {
+            Ok(()) => prepared = true,
+            Err(error) => tracing::warn!(?error, "Could not prepare a member's digest"),
         }
-        tx.commit().await?;
     }
-    Ok(())
+    prepared
+}
+
+async fn prepare_digest(
+    state: &AppState,
+    config: &Config,
+    candidate: store::Candidate,
+) -> Result<(), sqlx::Error> {
+    let member = candidate.member;
+    let mut tx = state.pool.begin().await?;
+    let Some(day) = store::claim_digest(&mut tx, &member.workspace_id, &member.member_id).await?
+    else {
+        return Ok(());
+    };
+    let due_soon_days = if candidate.has_workspace_settings {
+        candidate
+            .workspace_due_soon_days
+            .and_then(|days| u16::try_from(days).ok())
+    } else {
+        config.due_soon_days
+    };
+    let github_installation = github_inventory::current_installation(state, &member.workspace_id);
+    let work = my_work::due_work(&mut tx, &member, due_soon_days, github_installation).await?;
+    let (updates, more_updates) =
+        store::take_digest_items(&mut tx, &member, DIGEST_UPDATES_LISTED).await?;
+    if let Some(message) = Message::digest(work, updates, more_updates) {
+        let key = format!("work_digest:{day}");
+        let _ = queue_for(
+            &mut tx,
+            config,
+            &member.workspace_id,
+            &member.member_id,
+            &key,
+            &message,
+            BeforeSetup::default(),
+        )
+        .await?;
+    }
+    tx.commit().await
 }
 
 pub(crate) fn channel_str_for_kind(kind: &str) -> Option<&'static str> {
@@ -635,12 +657,24 @@ async fn attempt(
     } else {
         claimed.message.0.shared()
     };
-    // A member deactivated after the message was queued receives nothing, on any channel.
+    // A member deactivated after the message was queued receives nothing, on any channel, and one
+    // who may no longer open its record is not told its title.
     let contact = match claimed.recipient_member_id.as_deref() {
         Some(member) => {
             let Ok(mut connection) = pool.acquire().await else {
                 return AttemptOutcome::err(Failure::Unreachable, None);
             };
+            let reader =
+                match store::active_member(&mut connection, &claimed.workspace_id, member).await {
+                    Ok(Some(reader)) => reader,
+                    Ok(None) => return AttemptOutcome::err(Failure::MemberInactive, None),
+                    Err(_) => return AttemptOutcome::err(Failure::Unreachable, None),
+                };
+            match still_open::may_be_told(&mut connection, &reader, message).await {
+                Ok(true) => {}
+                Ok(false) => return AttemptOutcome::err(Failure::NoAccess, None),
+                Err(_) => return AttemptOutcome::err(Failure::Unreachable, None),
+            }
             match store::contact(&mut connection, &claimed.workspace_id, member).await {
                 Ok(Some(address)) => address,
                 Ok(None) => return AttemptOutcome::err(Failure::MemberInactive, None),

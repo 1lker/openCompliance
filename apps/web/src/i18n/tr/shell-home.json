@@ -567,6 +567,7 @@
     "noContactEmail": "İletişim e-postası yok",
     "memberDeactivated": "Üye devre dışı",
     "channelNotSetUp": "Kanal kurulmamış",
+    "memberCanNoLongerOpenIt": "Üye artık bu kaydı açamıyor",
     "raisedBeforeThisChannelWasSet": "Kanal kurulmadan önce oluşturuldu",
     "addressNotAllowed": "Adrese izin verilmiyor",
     "turnedOffByTheMember": "Üye tarafından kapatıldı",

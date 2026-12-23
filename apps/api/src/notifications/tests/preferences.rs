@@ -153,7 +153,22 @@ async fn a_new_member_gets_role_defaults_and_digest_choices_wait_for_the_digest(
         assert_eq!(choice_of(&body, "assignments").unwrap()["source"], "workspace");
 
         // What Pat could open when it was written, but not any more, is left out of the digest.
+        // What Pat asked for themselves stays, and a page nobody listed is refused.
+        let own_change: i64 = sqlx::query_scalar(
+            "INSERT INTO change_records
+                 (workspace_id, title, category, change_type, state, requester_member_id)
+             VALUES ($1, 'Rotate keys', 'cloud-console-and-iam', 'normal', 'draft', 'pat')
+             RETURNING id",
+        )
+        .bind(&workspace)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        let own_change = format!("/changes/{own_change}");
         for (link, title) in [
+            (own_change.as_str(), "A decision was recorded on Rotate keys"),
+            ("/changes/7", "A decision was recorded on Open the firewall"),
+            ("/somewhere-new/7", "You were assigned Salary review"),
             ("/vulnerabilities/7", "Your approval is asked for Log4j"),
             ("/my-work?peek=evidence_request%3A7%3A7", "You were assigned Backup proof"),
             ("/my-work", "You were assigned 2 items"),
@@ -170,6 +185,22 @@ async fn a_new_member_gets_role_defaults_and_digest_choices_wait_for_the_digest(
             .await
             .unwrap();
         }
+
+        // The same holds for a message already queued when Pat lost access.
+        sqlx::query(
+            "INSERT INTO notification_deliveries
+                 (workspace_id, event, channel, recipient_member_id, dedupe_key, message, status)
+             VALUES ($1, 'approval_requested', 'email', 'pat', 'lost-access', $2, 'pending')",
+        )
+        .bind(&workspace)
+        .bind(json!({
+            "event": "update", "kind": "approval_requested", "category": "approvals",
+            "headline": "Your approval is asked for Heartbleed",
+            "targetKind": "vulnerability", "targetId": "7", "linkPath": "/vulnerabilities/7",
+        }))
+        .execute(&pool)
+        .await
+        .unwrap();
 
         // A failed check waits for Priya's digest, which lists it once.
         emit_check_failed(&pool, &workspace, "chk-backup", "Backups are encrypted").await;
@@ -199,9 +230,16 @@ async fn a_new_member_gets_role_defaults_and_digest_choices_wait_for_the_digest(
         let messages = received_by(&received, "pat@northwind.example");
         assert_eq!(messages.len(), 1, "{messages:?}");
         assert!(messages[0].contains("You were assigned 2 items"));
-        for left_out in ["A check failed", "Log4j", "Backup proof"] {
+        assert!(messages[0].contains("A decision was recorded on Rotate keys"));
+        for left_out in [
+            "A check failed", "Log4j", "Backup proof", "Open the firewall", "Salary review",
+            "Heartbleed",
+        ] {
             assert!(!messages[0].contains(left_out), "{messages:?}");
         }
+        let withheld = log(&pool, &workspace).await.into_iter().find(|row| row.1 == "approval_requested");
+        let withheld = withheld.expect("the queued message stays in the log");
+        assert_eq!((withheld.2.as_str(), withheld.3.as_deref()), ("suppressed", Some("no_access")));
     })
     .await;
 }

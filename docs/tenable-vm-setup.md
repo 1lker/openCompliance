@@ -44,7 +44,8 @@ A Tenable Vulnerability Management administrator performs these steps once in th
 
 ## Export flow, bounds, and error classification
 
-- **Read-only export initiation:** Although Tenable's asynchronous export API uses `POST /assets/v2/export` (`{"chunk_size": 1000}`) and `POST /vulns/export` (`{"num_assets": 500, "filters": {"severity": ["critical", "high", "medium", "low"], "state": ["OPEN", "REOPENED", "FIXED"]}}`), these calls only initiate read-only data exports and never modify Tenable state.
+- **Read-only export initiation:** Although Tenable's asynchronous export API uses `POST /assets/v2/export` (`{"chunk_size": 1000}`) and `POST /vulns/export` (`{"num_assets": 500, "include_unlicensed": true, "filters": {"severity": ["critical", "high", "medium", "low"], "state": ["OPEN", "REOPENED"], "since": …}}`, then the same with `"state": ["FIXED"]` and no `since`), these calls only initiate read-only data exports and never modify Tenable state.
+- **How far back:** Open and reopened findings are read over the last 730 days, because without `since` Tenable leaves out every finding a scan did not find in the last 30 days. Fixed findings keep Tenable's own 30 days.
 - **Safety bounds:** Export UUIDs returned by Tenable are validated as path-safe `[A-Za-z0-9-]` tokens before polling status or downloading chunks; chunk downloads are bounded by `MAX_PAGES = 500` and `MAX_RESPONSE_BODY_BYTES = 8 MiB` (configurable via `OPEN_COMPLIANCE_CONNECTOR_RESPONSE_MAX_BYTES`); polling is bounded by the run lease deadline.
 - **Independent per-endpoint errors:** `/scans`, `/assets/v2/export`, and `/vulns/export` record errors independently (short-circuiting remaining calls only on HTTP `401` or unreadable secret files).
   - HTTP `401` -> `credentials_refused`, health `revoked`.

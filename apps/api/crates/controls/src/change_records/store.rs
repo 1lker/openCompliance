@@ -8,6 +8,7 @@ use crate::{
     control_register::PAGE_SIZE,
     errors::{conflict, database_input, database_unavailable, forbidden, not_found, unprocessable},
     people::{self, person_sql},
+    route_guard::READ_CHANGES,
     validation::{parse_positive_id, positive_id},
 };
 
@@ -22,6 +23,9 @@ use super::model::{
 pub enum ViewerScope<'a> {
     /// Internal member holding `ProgramManagement`: reads all records in the workspace.
     Workspace,
+    /// Internal member who approves changes without managing the program: reads ONLY changes that
+    /// wait for a decision or carry one.
+    Approver(&'a str),
     /// External auditor: reads ONLY change records sampled in an open audit engagement they review.
     Reviewer(&'a str),
     /// Participant: reads and edits only their own requested changes.
@@ -33,9 +37,50 @@ pub(crate) fn viewer_scope(member: &Member) -> ViewerScope<'_> {
         ViewerScope::Workspace
     } else if let Some(reviewer) = member.reviewer_scope() {
         ViewerScope::Reviewer(reviewer)
+    } else if member.has_approval() {
+        ViewerScope::Approver(&member.member_id)
     } else {
         ViewerScope::Participant(&member.member_id)
     }
+}
+
+/// SQL predicate: change record `c` waits for an approval decision.
+const AWAITS_DECISION_SQL: &str = "(c.state = 'awaiting_approval'
+    OR (c.change_type = 'emergency' AND c.state = 'implemented' AND c.approved_at IS NULL))";
+
+/// SQL predicate matching whether change record `c` waits for a decision or carries one, for the
+/// approver bound at `param`. A draft and a change nobody submitted stay unread.
+pub(crate) fn approver_visible_sql(param: &str) -> String {
+    format!(
+        "({param}::text IS NOT NULL AND ({AWAITS_DECISION_SQL}
+          OR c.approved_at IS NOT NULL OR c.rejected_at IS NOT NULL))"
+    )
+}
+
+/// Whether `member` may open the change `id`, by the rules of its page.
+pub async fn change_open_to(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+) -> Result<bool, sqlx::Error> {
+    if !READ_CHANGES.admits(member) {
+        return Ok(false);
+    }
+    let visible = match viewer_scope(member) {
+        ViewerScope::Workspace => "$3::text IS NOT NULL".to_owned(),
+        ViewerScope::Approver(_) => approver_visible_sql("$3"),
+        ViewerScope::Reviewer(_) => reviewer_sampled_sql("$3"),
+        ViewerScope::Participant(_) => "c.requester_member_id = $3".to_owned(),
+    };
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT EXISTS (SELECT 1 FROM change_records c
+                        WHERE c.workspace_id = $1 AND c.id = $2 AND {visible})"
+    )))
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(&member.member_id)
+    .fetch_one(connection)
+    .await
 }
 
 /// SQL predicate matching whether change record `c` is sampled in an open audit engagement
@@ -217,9 +262,11 @@ pub(crate) fn change_select_sql(scope: ViewerScope<'_>, projection: ChangeProjec
         ChangeProjection::Detail => "$3",
     };
     let count_sql = match scope {
-        ViewerScope::Workspace => "(SELECT count(*) FROM change_record_evidence_documents ev
+        ViewerScope::Workspace | ViewerScope::Approver(_) => {
+            "(SELECT count(*) FROM change_record_evidence_documents ev
              WHERE (ev.workspace_id, ev.change_id) = (c.workspace_id, c.id))"
-            .to_owned(),
+                .to_owned()
+        }
         ViewerScope::Participant(_) => "0::bigint".to_owned(),
         ViewerScope::Reviewer(_) => format!(
             "(SELECT count(*) FROM change_record_evidence_documents ev
@@ -230,10 +277,8 @@ pub(crate) fn change_select_sql(scope: ViewerScope<'_>, projection: ChangeProjec
     };
     // Avoid disclosing membership or service ownership to automation and external viewers.
     let approval = match (scope, projection) {
-        (ViewerScope::Workspace, ChangeProjection::Detail) => {
-            let needs_review = format!("{viewer_param}::text IS NOT NULL AND (
-                c.state = 'awaiting_approval' OR
-                (c.change_type = 'emergency' AND c.state = 'implemented' AND c.approved_at IS NULL))");
+        (ViewerScope::Workspace | ViewerScope::Approver(_), ChangeProjection::Detail) => {
+            let needs_review = format!("{viewer_param}::text IS NOT NULL AND {AWAITS_DECISION_SQL}");
             let independent = crate::independence::predicate("c.workspace_id", "c.requester_member_id", viewer_param);
             let available = independent_approver_sql("c.workspace_id", "c.requester_member_id");
             format!("CASE WHEN {needs_review} THEN {independent} END AS viewer_is_independent,
@@ -339,6 +384,21 @@ pub(crate) async fn fetch_change_for_member(
             .map_err(database_unavailable)?
             .ok_or_else(not_found)?
         }
+        ViewerScope::Approver(approver_id) => {
+            let select = change_select_sql(scope, ChangeProjection::Detail);
+            sqlx::query_as::<_, ChangeRecord>(sqlx::AssertSqlSafe(format!(
+                "{select}
+                 WHERE c.workspace_id = $1 AND c.id = $2 AND {}",
+                approver_visible_sql("$3")
+            )))
+            .bind(&member.workspace_id)
+            .bind(change_id)
+            .bind(approver_id)
+            .fetch_optional(connection)
+            .await
+            .map_err(database_unavailable)?
+            .ok_or_else(not_found)?
+        }
         ViewerScope::Reviewer(reviewer_id) => {
             let select = change_select_sql(scope, ChangeProjection::Detail);
             sqlx::query_as::<_, ChangeRecord>(sqlx::AssertSqlSafe(format!(
@@ -407,7 +467,7 @@ pub(crate) async fn lock_change_for_member(
         .fetch_optional(connection)
         .await
         .map_err(database_unavailable)?,
-        ViewerScope::Reviewer(_) => None,
+        ViewerScope::Reviewer(_) | ViewerScope::Approver(_) => None,
     };
     row.ok_or_else(not_found)
 }
@@ -448,7 +508,7 @@ pub(crate) async fn lock_change_for_edit(
             .await
             .map_err(database_unavailable)?
         }
-        ViewerScope::Reviewer(_) => None,
+        ViewerScope::Reviewer(_) | ViewerScope::Approver(_) => None,
     };
     row.ok_or_else(not_found)
 }
@@ -460,7 +520,8 @@ pub(crate) async fn fetch_evidence_documents(
 ) -> Result<Vec<ChangeEvidenceDocument>, AppError> {
     let mut docs = match viewer_scope(member) {
         ViewerScope::Participant(_) => return Ok(Vec::new()),
-        ViewerScope::Workspace => sqlx::query_as::<_, ChangeEvidenceDocument>(sqlx::AssertSqlSafe(format!(
+        // The names an approver sees listed on the decision screen; the files stay with `/documents`.
+        ViewerScope::Workspace | ViewerScope::Approver(_) => sqlx::query_as::<_, ChangeEvidenceDocument>(sqlx::AssertSqlSafe(format!(
             "{EVIDENCE_DOCUMENT_SELECT}
              WHERE l.workspace_id = $1 AND l.change_id = $2
              ORDER BY l.document_id ASC"

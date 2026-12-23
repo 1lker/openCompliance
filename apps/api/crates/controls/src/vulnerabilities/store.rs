@@ -19,6 +19,7 @@ use super::{
 use crate::{
     AppError, AppState, ErrorCode,
     access::{self, Member},
+    capabilities::{Capability, Reach},
     config::DueSoonWindow,
     control_register::TODAY_UTC,
     errors::{self, conflict, forbidden, invalid, not_found},
@@ -29,24 +30,71 @@ use crate::{
 /// How the signed-in member may read the vulnerability register.
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub enum Reader {
+    /// Manages the program and reads the whole register.
     Operator,
+    /// Approves without managing the program: reads only vulnerabilities with an acceptance proposal.
+    Approver,
     /// Reads only vulnerabilities selected in one of their open audit engagements.
     Reviewer,
 }
 
-/// Admits an operator or reviewer through `access::guard`; refuses any other role with 403.
+impl Reader {
+    /// How `member` reads the register; `None` for a role that never does.
+    pub fn of(member: &Member) -> Option<Self> {
+        if member.reach(Capability::ProgramManagement) == Some(Reach::Workspace) {
+            Some(Self::Operator)
+        } else if member.is_reviewer() {
+            Some(Self::Reviewer)
+        } else if member.has_approval() {
+            Some(Self::Approver)
+        } else {
+            None
+        }
+    }
+
+    /// SQL predicate: vulnerability `v` is visible to this reader, bound at `member_param`.
+    pub fn visible_sql(self, member_param: &str) -> String {
+        match self {
+            Self::Operator => format!("({member_param}::text IS NOT NULL)"),
+            Self::Approver => format!(
+                "({member_param}::text IS NOT NULL AND EXISTS (
+                    SELECT 1 FROM vulnerability_acceptances proposal
+                    WHERE (proposal.workspace_id, proposal.vulnerability_id) = (v.workspace_id, v.id)
+                ))"
+            ),
+            Self::Reviewer => reviewer_visible_sql(member_param),
+        }
+    }
+}
+
+/// Whether `member` may open the vulnerability `id`, by the rules of its page.
+pub async fn vulnerability_open_to(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+) -> Result<bool, sqlx::Error> {
+    let Some(reader) = Reader::of(member) else {
+        return Ok(false);
+    };
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT EXISTS (SELECT 1 FROM vulnerabilities v
+                        WHERE v.workspace_id = $1 AND v.id = $2 AND {visible})",
+        visible = reader.visible_sql("$3"),
+    )))
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(&member.member_id)
+    .fetch_one(connection)
+    .await
+}
+
+/// Admits a program manager, an approver or a reviewer through `access::guard`; refuses any other role with 403.
 pub async fn vulnerability_reader(
     state: &AppState,
     headers: &HeaderMap,
 ) -> Result<(Transaction<'static, Postgres>, Member, Reader), AppError> {
     let (tx, member) = access::guard(state, headers).await?;
-    let reader = if member.is_operator() {
-        Reader::Operator
-    } else if member.is_reviewer() {
-        Reader::Reviewer
-    } else {
-        return Err(route_guard::wrong_role_error());
-    };
+    let reader = Reader::of(&member).ok_or_else(route_guard::wrong_role_error)?;
     Ok((tx, member, reader))
 }
 
@@ -350,6 +398,9 @@ impl VulnerabilityRow {
             Some(_) => return Err(errors::database_unavailable(sqlx::Error::RowNotFound)),
         };
 
+        // An approver decides an acceptance without the evidence that a fix was made.
+        let reads_closure_evidence = reader != Reader::Approver;
+
         Ok(Vulnerability {
             id: self.id,
             source,
@@ -366,7 +417,7 @@ impl VulnerabilityRow {
             policy_days_at_recording: self.policy_days_at_recording,
             owner_member_id: self.owner_member_id,
             owner: self.owner,
-            owner_active: (reader == Reader::Operator).then_some(self.owner_active),
+            owner_active: (reader != Reader::Reviewer).then_some(self.owner_active),
             status,
             timeliness,
             closed_timeliness,
@@ -374,10 +425,18 @@ impl VulnerabilityRow {
             closed_at: self.closed_at,
             closed_by_member_id: self.closed_by_member_id,
             closed_by: self.closed_by,
-            closure_evidence_note: self.closure_evidence_note,
-            closure_evidence_reference: self.closure_evidence_reference,
-            closure_evidence_document_id: self.closure_evidence_document_id,
-            closure_evidence_document_title: self.closure_evidence_document_title,
+            closure_evidence_note: self
+                .closure_evidence_note
+                .filter(|_| reads_closure_evidence),
+            closure_evidence_reference: self
+                .closure_evidence_reference
+                .filter(|_| reads_closure_evidence),
+            closure_evidence_document_id: self
+                .closure_evidence_document_id
+                .filter(|_| reads_closure_evidence),
+            closure_evidence_document_title: self
+                .closure_evidence_document_title
+                .filter(|_| reads_closure_evidence),
             closure_scan_batch_id: self.closure_scan_batch_id,
             references: self.references_json,
             scanner_name: self.scanner_name,
@@ -532,19 +591,18 @@ pub async fn load_vulnerability(
     due_soon: Option<i32>,
 ) -> Result<Vulnerability, AppError> {
     let fields = vulnerability_fields("$4");
-    let visible = reviewer_visible_sql("$3");
+    let visible = reader.visible_sql("$3");
     let row = sqlx::query_as::<_, VulnerabilityRow>(sqlx::AssertSqlSafe(format!(
         "SELECT {fields}
          FROM vulnerabilities v
          WHERE v.workspace_id = $1
            AND v.id = $2
-           AND ($5 OR {visible})"
+           AND {visible}"
     )))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(&member.member_id)
     .bind(due_soon)
-    .bind(reader == Reader::Operator)
     .fetch_optional(connection)
     .await
     .map_err(errors::database_unavailable)?
@@ -561,18 +619,17 @@ pub async fn require_readable_vulnerability(
     reader: Reader,
     id: i64,
 ) -> Result<(), AppError> {
-    let visible = reviewer_visible_sql("$3");
+    let visible = reader.visible_sql("$3");
     sqlx::query_scalar::<_, bool>(sqlx::AssertSqlSafe(format!(
         "SELECT true
          FROM vulnerabilities v
          WHERE v.workspace_id = $1
            AND v.id = $2
-           AND ($4 OR {visible})"
+           AND {visible}"
     )))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(&member.member_id)
-    .bind(reader == Reader::Operator)
     .fetch_optional(connection)
     .await
     .map_err(errors::database_unavailable)?

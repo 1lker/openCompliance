@@ -578,6 +578,7 @@
     "noContactEmail": "Sem e-mail de contato",
     "memberDeactivated": "Membro desativado",
     "channelNotSetUp": "Canal não configurado",
+    "memberCanNoLongerOpenIt": "O membro não pode mais abrir",
     "raisedBeforeThisChannelWasSet": "Gerado antes da configuração deste canal",
     "addressNotAllowed": "Endereço não permitido",
     "turnedOffByTheMember": "Desativado pelo membro",

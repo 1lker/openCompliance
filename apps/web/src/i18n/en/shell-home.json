@@ -567,6 +567,7 @@
     "noContactEmail": "No contact email",
     "memberDeactivated": "Member deactivated",
     "channelNotSetUp": "Channel not set up",
+    "memberCanNoLongerOpenIt": "The member can no longer open it",
     "raisedBeforeThisChannelWasSet": "Raised before this channel was set up",
     "addressNotAllowed": "Address not allowed",
     "turnedOffByTheMember": "Turned off by the member",

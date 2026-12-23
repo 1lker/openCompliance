@@ -68,7 +68,8 @@ def build_legacy_release():
         finally:
             archive.stdout.close()
         archive_status = archive.wait()
-    require(image.returncode == 0, "Docker could not build the pinned legacy release")
+    require(image.returncode == 0, "Docker could not build the pinned legacy release. "
+            "Set OPEN_COMPLIANCE_RECOVERY_TEST_LEGACY_IMAGE to a published image of it to skip the build")
     require(archive_status == 0, "Could not stream the pinned legacy release from Git")
     return image.stdout.decode().strip()
 
@@ -333,7 +334,8 @@ def run(scratch):
         transient_dump.write_bytes(compose(source, "exec", "-T", "--user", "postgres", "db",
                                           "pg_dump", "--format=custom", "-U", "portable", "-d", "portable"))
         contents = compose(source, "exec", "-T", "db", "pg_restore", "--list", data=transient_dump.read_bytes())
-        for table in ["sessions", "access_codes", "oidc_login_attempts", "identity_invitations", "first_setup_token"]:
+        # The sign-in tables the pinned historical release has; later releases add more.
+        for table in ["sessions", "access_codes", "oidc_login_attempts"]:
             require(f"TABLE DATA public {table} ".encode() in contents,
                     f"Expected transient TABLE DATA entry for {table} in the test fixture")
         (transient / "manifest").write_text(f"{FORMAT} {sha256_file(transient_dump)}\n")

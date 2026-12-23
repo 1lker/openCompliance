@@ -14,6 +14,7 @@ use super::{
 use crate::{
     access::{self, DEMO_WORKSPACE, Member},
     control_register::TODAY_UTC,
+    notification_events::NotificationCategory,
     people::profile_display_name_sql,
     route_guard::ADMINISTER,
 };
@@ -107,10 +108,10 @@ pub(crate) async fn add_digest_item(
 
 /// An update that waited for a member's digest.
 #[derive(FromRow)]
-pub(crate) struct DigestItem {
-    pub(crate) category: String,
+struct DigestItem {
+    category: String,
     title: String,
-    pub(crate) link_path: String,
+    link_path: String,
 }
 
 /// Takes every update waiting for a member's digest, oldest first: up to `limit` lines and the
@@ -135,7 +136,9 @@ pub(crate) async fn take_digest_items(
     .await?;
     let mut open = Vec::with_capacity(rows.len());
     for row in rows {
-        if still_open(connection, member, &row).await? {
+        if let Some(category) = NotificationCategory::parse(&row.category)
+            && still_open(connection, member, category, &row.link_path).await?
+        {
             open.push(row);
         }
     }
@@ -242,6 +245,24 @@ pub(crate) async fn contact(
     sqlx::query_scalar(
         "SELECT p.contact_email
          FROM workspace_members m
+         LEFT JOIN workspace_member_profiles p USING (workspace_id, member_id)
+         WHERE m.workspace_id = $1 AND m.member_id = $2 AND p.deactivated_at IS NULL",
+    )
+    .bind(workspace)
+    .bind(member)
+    .fetch_optional(connection)
+    .await
+}
+
+/// The member as their permissions stand now, or nothing when they are not active any more.
+pub(crate) async fn active_member(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+) -> Result<Option<Member>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT m.*
+         FROM effective_workspace_members m
          LEFT JOIN workspace_member_profiles p USING (workspace_id, member_id)
          WHERE m.workspace_id = $1 AND m.member_id = $2 AND p.deactivated_at IS NULL",
     )
