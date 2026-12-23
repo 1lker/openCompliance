@@ -189,8 +189,9 @@ pub async fn collect_and_record(
 }
 
 /// Records every test as insufficient evidence for each project of the workspace that has a
-/// Google Cloud record, or that an earlier walk found, and was not read in this run, except one that is gone: nothing is expected of
-/// it, so its missing answer is no news. Returns how many projects it recorded.
+/// Google Cloud record, or that an earlier walk found, and was not read in this run, except one that
+/// is gone: nothing is expected of it, so its missing answer is no news. Returns how many projects it
+/// recorded.
 #[allow(clippy::too_many_arguments)]
 async fn record_unread(
     pool: &PgPool,

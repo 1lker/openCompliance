@@ -798,8 +798,8 @@ pub const CHOSEN_TARGET_PROVIDERS: [Provider; 6] = [
 ];
 
 /// SQL condition: a repository is selected, or a subscription or project is to be read, that `rule`
-/// never read, while it read another one. The rule's result on the others does not speak for it. The change approval test reads a repository on its
-/// schedule: once that has stopped for as long as a pass counts, it says nothing about any of them.
+/// never read, while it read another one. The rule's result on the others does not speak for it. The
+/// change approval test reads a repository on its schedule: once that has stopped for as long as a pass counts, it says nothing about any of them.
 pub fn target_never_read(workspace: &str, provider: &str, rule: &str) -> String {
     let providers = CHOSEN_TARGET_PROVIDERS
         .map(|provider| format!("'{}'", provider.as_str()))

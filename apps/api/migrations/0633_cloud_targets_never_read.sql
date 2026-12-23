@@ -4,8 +4,8 @@
 -- without a result on one of them has not come to it yet.
 
 -- What a cloud connector is to read, and since when: the settings name it, or a walk of the Google
--- Cloud organization found it. The server fills it when it starts and with every run. `removed_at` is
--- the time of the settings or the walk that no longer name it.
+-- Cloud organization found it. The server fills it with every run, and when it starts from settings that
+-- name the targets. `removed_at` is the time of the settings or the walk that no longer name it.
 CREATE TABLE connector_read_targets (
     workspace_id text NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
     provider text NOT NULL CHECK (provider IN ('azure', 'google_cloud')),

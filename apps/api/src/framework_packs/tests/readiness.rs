@@ -334,7 +334,7 @@ async fn only_this_frameworks_closed_periods_are_listed_latest_first_and_each_ot
     a_failure_attached_later_holds_the_days_before_it_was_attached().await;
     a_custom_test_checks_a_control_from_the_day_it_named_it().await;
     a_past_day_doubts_pull_requests_while_a_window_was_not_read().await;
-    a_past_day_doubts_aws_passes_while_an_account_was_not_read().await;
+    a_past_day_doubts_passes_while_another_account_was_not_read().await;
 }
 
 /// The first of the days the Trends checks below read, counted back from today.
@@ -371,7 +371,8 @@ impl Fixture {
              INSERT INTO connector_check_records
                  (workspace_id,check_id,provider,rule_id,rule_version,target_id,target_name,coverage,
                   coverage_reasons,record)
-             SELECT workspace_id,id,CASE WHEN $2 LIKE 'github.%' THEN 'github' ELSE 'aws' END,
+             SELECT workspace_id,id,CASE WHEN $2 LIKE 'github.%' THEN 'github'
+                                          WHEN $2 LIKE 'azure-%' THEN 'azure' ELSE 'aws' END,
                     $2,$2||'@1',id,id,'complete','{}','{}' FROM run",
         )
         .bind(&self.workspace)
@@ -785,8 +786,8 @@ async fn a_past_day_doubts_pull_requests_while_a_window_was_not_read() {
     assert_eq!(f.met_by_day().await, [Some(1), Some(0), Some(0), Some(0)]);
 }
 
-/// A pass on one AWS account proves nothing while another is connected and was not read.
-async fn a_past_day_doubts_aws_passes_while_an_account_was_not_read() {
+/// A pass on one AWS account or Azure subscription proves nothing while another was not read.
+async fn a_past_day_doubts_passes_while_another_account_was_not_read() {
     let f = fixture().await;
     f.evidenced_control(RULE).await;
     f.connector_run("run", RULE, "passed", RUN_DAYS_AGO).await;
@@ -802,6 +803,37 @@ async fn a_past_day_doubts_aws_passes_while_an_account_was_not_read() {
             "UPDATE aws_accounts SET external_id=NULL,removed_by_member_id='operator',
                     removed_at=statement_timestamp()-interval '1 day'
              WHERE workspace_id=$1",
+            [Some(1), Some(0), Some(1), Some(1)],
+        ),
+    ] {
+        sqlx::query(sql)
+            .bind(&f.workspace)
+            .execute(&f.pool)
+            .await
+            .unwrap();
+        assert_eq!(f.met_by_day().await, expected);
+    }
+
+    // Nor does one on an Azure subscription, also when both were taken off since.
+    let f = fixture().await;
+    let rule = crate::azure::rules::NSG_NO_SSH.id;
+    f.evidenced_control(rule).await;
+    f.connector_run("run", rule, "passed", RUN_DAYS_AGO).await;
+    for (sql, expected) in [
+        (
+            "INSERT INTO connector_read_targets (workspace_id,provider,target_id,since)
+             VALUES ($1,'azure','run',statement_timestamp()-interval '30 days'),
+                    ($1,'azure','unread',statement_timestamp()-interval '2 days')",
+            [Some(1), Some(0), Some(0), Some(0)],
+        ),
+        (
+            "UPDATE connector_read_targets SET removed_at=statement_timestamp()-interval '1 day'
+             WHERE workspace_id=$1 AND target_id='unread'",
+            [Some(1), Some(0), Some(1), Some(1)],
+        ),
+        (
+            "UPDATE connector_read_targets SET removed_at=statement_timestamp()
+             WHERE workspace_id=$1 AND target_id='run'",
             [Some(1), Some(0), Some(1), Some(1)],
         ),
     ] {
