@@ -15,7 +15,7 @@ use super::{
 };
 use crate::{
     connector_contract::{
-        CheckResult, CoverageReason, Observation, Outcome, Target,
+        CheckResult, Observation, Outcome, Target,
         portable::{Judge, Judged},
     },
     test_settings::{Kind, Parameter, RuleParameters, Settings},
