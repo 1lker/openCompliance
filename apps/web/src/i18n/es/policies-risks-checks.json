@@ -2280,7 +2280,7 @@
     "tooManyControls": "Vincule hasta {{limit}} controles.",
     "turnedOn": "{{title}} activada",
     "turnOnFailed": "No se pudo activar la prueba. Inténtelo de nuevo.",
-    "unavailable": "La fuente, un control o el responsable ya no está disponible. Revísalos e inténtalo de nuevo.",
+    "unavailable": "La fuente, un control o el responsable ya no está disponible. Revíselos e inténtelo de nuevo.",
     "runsAfter": "Después de cada recopilación",
     "runs": "Ejecución",
     "collected": "Datos recopilados",
