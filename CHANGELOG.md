@@ -484,6 +484,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   answered, a Trust Center with the project's name, two documents about it and the status of SOC 2 (three parts),
   ISO/IEC 27001 and GDPR, and two failing Google Workspace tests. An example that is already running gets them at its
   next start; its two earlier Trust Center documents are withdrawn and stay under Evidence.
+- When the server cannot save a scheduled read of GitHub, GitLab, Google Workspace or an email domain, it waits an hour
+  before it reads the source again. It used to read it again every few minutes for as long as saving failed.
 
 ## 0.2.0 (2026-12-23)
 

@@ -31,7 +31,7 @@ use crate::{
     connector_contract::{
         CheckResult, CoverageState, Provider,
         health::{self, HealthState},
-        schedule::{INTERVAL_HOURS, LEASE_SECONDS, UNRECORDED_RETRY_HOURS},
+        schedule::{INTERVAL_HOURS, LEASE_SECONDS, UNRECORDED_RETRY_HOURS, may_claim},
         store as contract_store,
     },
     connector_inventory,
@@ -3288,8 +3288,9 @@ pub(crate) async fn run_due_schedules(
     {
         return Ok(0);
     }
-    let claimed: Option<(String, i64, DateTime<Utc>)> = sqlx::query_as(
-        "UPDATE gitlab_connections
+    let claimed: Option<(String, i64, DateTime<Utc>)> =
+        sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "UPDATE gitlab_connections
          SET lease_until = statement_timestamp() + make_interval(secs => $1),
              claim_fence = claim_fence + 1,
              updated_at = statement_timestamp()
@@ -3300,7 +3301,7 @@ pub(crate) async fn run_due_schedules(
                AND schedule_enabled = true
                AND interval_hours IS NOT NULL
                AND (next_due_at IS NULL OR next_due_at <= statement_timestamp())
-               AND (lease_until IS NULL OR lease_until <= statement_timestamp())
+               AND {}
                AND NOT EXISTS (
                    SELECT 1 FROM connector_inventory ci
                    WHERE ci.workspace_id = gitlab_connections.workspace_id
@@ -3312,11 +3313,12 @@ pub(crate) async fn run_due_schedules(
              FOR UPDATE SKIP LOCKED
          )
          RETURNING workspace_id, claim_fence, lease_until",
-    )
-    .bind(f64::from(LEASE_SECONDS))
-    .bind(config.workspace())
-    .fetch_optional(&mut *tx)
-    .await?;
+            may_claim("lease_until")
+        )))
+        .bind(f64::from(LEASE_SECONDS))
+        .bind(config.workspace())
+        .fetch_optional(&mut *tx)
+        .await?;
     tx.commit().await?;
     let Some((workspace_id, claim_fence, lease_until)) = claimed else {
         return Ok(0);
