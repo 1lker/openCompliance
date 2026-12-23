@@ -1334,7 +1334,7 @@ async fn daily_digest_includes_all_five_registers_and_incident_follow_ups_withou
             .iter()
             .map(|item| item.title.as_str())
             .collect::<Vec<_>>(),
-        ["Contributor overdue follow-up"],
+        ["INC-2026-CONTRIB · Contributor overdue follow-up"],
         "Contributor must receive their own follow-up and no register item in due_work"
     );
 
@@ -1545,7 +1545,7 @@ async fn members_lacking_register_view_permission_see_zero_register_items() {
                 .iter()
                 .map(|item| item.title.as_str())
                 .collect::<Vec<_>>(),
-            [format!("Follow-up {member_id}")],
+            [format!("INC-NEG-F-{index} · Follow-up {member_id}")],
             "{member_id} ({preset:?}) must receive only their own follow-up in due_work"
         );
     }

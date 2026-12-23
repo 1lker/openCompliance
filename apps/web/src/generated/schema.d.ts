@@ -11891,7 +11891,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: operations["readRiskTreatmentItem"];
         put: operations["updateRiskTreatmentItem"];
         post?: never;
         delete?: never;
@@ -11910,6 +11910,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["cancelRiskTreatmentItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/risks/{id}/treatment-items/{item_id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["completeRiskTreatmentItem"];
         delete?: never;
         options?: never;
         head?: never;
@@ -19231,6 +19247,8 @@ export interface components {
         AzureDevopsAuthKind: "entra_client_secret" | "entra_client_certificate" | "entra_managed_identity" | "pat" | "delegated_token";
         AzureDevopsConnectConflictError: components["schemas"]["AzureDevopsOrganizationConflictError"] | components["schemas"]["ApiError"];
         AzureDevopsConnectRequest: {
+            /** @description Test-only loopback override; absent in production builds. */
+            apiBaseUrl?: string | null;
             /** @description Optional operator confirmation that organisation auditing policy is turned `"off"`. */
             auditingPolicyConfirmed?: string | null;
             /**
@@ -19247,6 +19265,8 @@ export interface components {
              *     verified Entra domain).
              */
             tenantId?: string | null;
+            /** @description Test-only loopback override; absent in production builds. */
+            tokenEndpointUrl?: string | null;
         };
         AzureDevopsConnectionDetails: {
             auditingPolicyConfirmed: string | null;
@@ -19690,6 +19710,8 @@ export interface components {
         BitbucketConnectRequest: {
             /** @description Optional Atlassian account email for Basic authentication with the scoped API token. */
             accountEmail?: string | null;
+            /** @description Test-only loopback origin override; absent from production builds. */
+            apiBaseUrl?: string | null;
             /** @description Bitbucket Cloud workspace slug (lowercase letters, digits, hyphens, underscores, or braced UUID). */
             bbWorkspace: string;
             /**
@@ -21331,6 +21353,12 @@ export interface components {
              * @description The day it was completed (UTC), not in the future; today when left out.
              */
             completedOn?: string | null;
+            memberId: string;
+            workspaceId: string;
+        };
+        CompleteRiskTreatmentItem: {
+            /** Format: int32 */
+            expectedRevision: number;
             memberId: string;
             workspaceId: string;
         };
@@ -92607,7 +92635,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Follow-up item marked completed */
+            /** @description Follow-up item marked completed by its owner or a member who manages the program */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -92643,7 +92671,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Incident or follow-up item not found in this workspace */
+            /** @description Incident or follow-up item not found in this workspace, or owned by somebody else when the member does not manage the program */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -112307,6 +112335,76 @@ export interface operations {
             };
         };
     };
+    readRiskTreatmentItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Risk ID */
+                id: string;
+                /** @description Treatment plan item ID */
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The treatment plan item, for its owner or a member who manages the program */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiskTreatmentItemResponse"];
+                };
+            };
+            /** @description Invalid identifiers */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Item unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Treatment plan item could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     updateRiskTreatmentItem: {
         parameters: {
             query?: never;
@@ -112463,6 +112561,89 @@ export interface operations {
                 };
             };
             /** @description Treatment plan item could not be cancelled */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    completeRiskTreatmentItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Risk ID */
+                id: string;
+                /** @description Treatment plan item ID */
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompleteRiskTreatmentItem"];
+            };
+        };
+        responses: {
+            /** @description Treatment plan item completed by its owner or a member who manages the program, or already completed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiskTreatmentItemResponse"];
+                };
+            };
+            /** @description Invalid identifiers or revision */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, role or session binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Risk or item unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description item_already_cancelled, revision_changed or risk_closed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Treatment plan item could not be completed */
             500: {
                 headers: {
                     [name: string]: unknown;

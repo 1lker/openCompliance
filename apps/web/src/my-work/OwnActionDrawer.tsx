@@ -22,7 +22,7 @@ import { DueText } from "../ui/status/DueText";
 import { WrittenText } from "../ui/WrittenText";
 import { myWorkQueuesListing } from "./queries";
 import type { WorkItem } from "./transport";
-import { workKindLabel } from "./workLabels";
+import { workKindLabel } from "./WorkTable";
 
 /**
  * An incident follow-up or an action of a risk's treatment plan, for its owner who cannot manage the incident or the
