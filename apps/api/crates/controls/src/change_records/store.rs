@@ -336,6 +336,7 @@ pub struct LockedChangeForEdit {
     pub testing_note: String,
     pub rollback_plan: String,
     pub linked_ticket_ref: Option<String>,
+    pub updated_at: DateTime<Utc>,
 }
 
 pub(crate) async fn fetch_change(
@@ -480,7 +481,7 @@ pub(crate) async fn lock_change_for_edit(
 ) -> Result<LockedChangeForEdit, AppError> {
     const EDIT_COLUMNS: &str = "id, title, description, system_scope_entry_id, category,
         change_type, state, planned_at, risk_impact_note, testing_note, rollback_plan,
-        linked_ticket_ref";
+        linked_ticket_ref, updated_at";
     let row = match viewer_scope(member) {
         ViewerScope::Workspace => {
             sqlx::query_as::<_, LockedChangeForEdit>(sqlx::AssertSqlSafe(format!(

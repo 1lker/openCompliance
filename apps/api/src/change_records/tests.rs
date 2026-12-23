@@ -760,6 +760,7 @@ async fn participant_can_request_and_submit_but_cannot_approve_implement_import_
                 "workspaceId": workspace, "memberId": "op", "requestId": format!("raise-{member}"),
                 "title": "Now exploited", "ownerMemberId": "op",
                 "severityScale": "qualitative", "status": "open",
+                "expectedUpdatedAt": read.body["vulnerability"]["updatedAt"],
             })),
         )
         .await;
@@ -1587,25 +1588,34 @@ async fn put_refuses_in_place_edits_once_approved_implemented_closed_or_rejected
     assert_eq!(created.status, StatusCode::CREATED, "{}", created.text);
     let id_a = created.body["change"]["id"].as_str().unwrap().to_owned();
 
-    let draft_edit = send(
-        &app,
-        Method::PUT,
-        &format!("{CHANGES}/{id_a}"),
-        Auth::Session(&alice),
-        Some(json!({
-            "title": "Refined IAM policy change",
-            "description": "Original scoped description",
-            "category": "cloud-console-and-iam",
-            "changeType": "normal",
-            "plannedAt": null,
-            "riskImpactNote": "",
-            "testingNote": "",
-            "rollbackPlan": "",
-            "linkedTicketRef": null,
-        })),
-    )
-    .await;
+    let mut edit = json!({
+        "title": "Refined IAM policy change",
+        "description": "Original scoped description",
+        "category": "cloud-console-and-iam",
+        "changeType": "normal",
+        "plannedAt": null,
+        "riskImpactNote": "",
+        "testingNote": "",
+        "rollbackPlan": "",
+        "linkedTicketRef": null,
+    });
+    let path_a = format!("{CHANGES}/{id_a}");
+    let auth = Auth::Session(&alice);
+    let no_version = send(&app, Method::PUT, &path_a, auth, Some(edit.clone())).await;
+    assert_eq!(
+        (no_version.status, no_version.error()),
+        (StatusCode::BAD_REQUEST, "expected_updated_at_required")
+    );
+    edit["expectedUpdatedAt"] = created.body["change"]["updatedAt"].clone();
+    let draft_edit = send(&app, Method::PUT, &path_a, auth, Some(edit.clone())).await;
     assert_eq!(draft_edit.status, StatusCode::OK, "{}", draft_edit.text);
+    // A second save on the version both read must not write over the first one.
+    edit["title"] = json!("Written over a colleague");
+    let stale = send(&app, Method::PUT, &path_a, auth, Some(edit)).await;
+    assert_eq!(
+        (stale.status, stale.error()),
+        (StatusCode::CONFLICT, "revision_changed")
+    );
 
     let detail_after_edit = send(
         &app,
@@ -2701,6 +2711,7 @@ async fn return_to_draft_enforces_roles_state_history_and_replay() {
         &format!("{CHANGES}/{change_id}"),
         Auth::Session(&author),
         Some(json!({
+            "expectedUpdatedAt": updated_at(&app, &author, &change_id).await,
             "title": "Tighten egress firewall (updated)",
             "description": "Limit outbound traffic to approved payment CIDRs with verified rollback.",
             "category": "cloud-console-and-iam",

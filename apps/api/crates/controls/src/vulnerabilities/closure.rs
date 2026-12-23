@@ -37,8 +37,8 @@ use crate::{
     validation::positive_id,
 };
 
-/// Refuses a decision that names no version of the vulnerability, or one that a scan or a colleague has changed since.
-fn require_version_read(
+/// Refuses a write that names no version of the vulnerability, or one that a scan or a colleague has changed since.
+pub(super) fn require_version_read(
     locked: &LockedVulnerability,
     expected_updated_at: Option<DateTime<Utc>>,
 ) -> Result<(), AppError> {

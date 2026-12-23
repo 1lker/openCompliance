@@ -489,6 +489,7 @@ async fn dpia_self_approval_refused_for_override_and_record_and_second_operator_
             "workspaceId": f.workspace,
             "memberId": "priya",
             "requestId": "self-dpia-2",
+            "expectedVersion": 0,
             "description": "Biometric entry screening",
             "necessityAndProportionality": "Restricted to high-security zones",
             "riskIds": [],
@@ -502,6 +503,31 @@ async fn dpia_self_approval_refused_for_override_and_record_and_second_operator_
     assert_eq!(st, StatusCode::CREATED, "{dpia}");
     assert_eq!(dpia["record"]["approverMemberId"], "daniel");
     assert_eq!(dpia["record"]["recordedByMemberId"], "priya");
+
+    // A second save on the version both read, or on none, must not replace the one just saved.
+    let mut again = json!({
+        "workspaceId": f.workspace,
+        "memberId": "priya",
+        "requestId": "self-dpia-3",
+        "description": "Written over a colleague",
+        "necessityAndProportionality": "Restricted to high-security zones",
+        "measures": "Local encrypted templates",
+        "residualRisk": "Limited risk of re-identification.",
+        "decision": "approved",
+        "approverMemberId": "daniel"
+    });
+    let records = format!("{ACTIVITIES}/{act_id}/dpia/records");
+    let (st, err) = call(&f.app, &records, Some(&f.operator), Some(again.clone())).await;
+    assert_eq!(
+        (st, err["error"].as_str()),
+        (StatusCode::BAD_REQUEST, Some("expected_version_required"))
+    );
+    again["expectedVersion"] = json!(0);
+    let (st, err) = call(&f.app, &records, Some(&f.operator), Some(again)).await;
+    assert_eq!(
+        (st, err["error"].as_str()),
+        (StatusCode::CONFLICT, Some("revision_changed"))
+    );
     assert_eq!(dpia["record"]["singleOperator"], false);
 }
 
@@ -647,6 +673,7 @@ async fn two_operators_still_refuse_dpia_self_approval_even_with_single_operator
             "workspaceId": f.workspace,
             "memberId": "priya",
             "requestId": "two-op-dpia-ok",
+            "expectedVersion": 0,
             "description": "Biometric telemetry assessment",
             "necessityAndProportionality": "Restricted to facility entry",
             "riskIds": [],
@@ -982,6 +1009,7 @@ async fn dpia_approval_enforces_capability_matrix_across_routes_approvers_and_so
             "workspaceId": f.workspace,
             "memberId": "priya",
             "requestId": "cap-solo-rec",
+            "expectedVersion": 0,
             "description": "Biometric access assessment",
             "necessityAndProportionality": "Restricted doors only",
             "riskIds": [],
@@ -1080,6 +1108,7 @@ async fn dpia_approval_enforces_capability_matrix_across_routes_approvers_and_so
             "workspaceId": f.workspace,
             "memberId": "priya",
             "requestId": "cap-two-cm-rec-ok",
+            "expectedVersion": 1,
             "description": "Biometric access assessment",
             "necessityAndProportionality": "Restricted doors only",
             "riskIds": [],

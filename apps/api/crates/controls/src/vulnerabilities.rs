@@ -48,6 +48,7 @@ pub use types::{
     VulnerabilityStatus, VulnerabilitySummary, VulnerabilityTimeliness,
 };
 
+use closure::require_version_read;
 use constants::PAGE_SIZE;
 use policy::effective_policy;
 use store::{
@@ -467,11 +468,11 @@ pub async fn history(
     request_body = UpdateVulnerability,
     responses(
         (status = 200, description = "Vulnerability metadata or active status updated; due date, found date, and severity remain immutable", body = VulnerabilityResponse),
-        (status = 400, description = "Invalid input or CVSS score", body = ApiError),
+        (status = 400, description = "Invalid input or CVSS score, or expected_updated_at_required", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding or role refused", body = ApiError),
         (status = 404, description = "Vulnerability, owner, or Program scope entry unavailable in this scope", body = ApiError),
-        (status = 409, description = "vulnerability_not_open, scope_entry_not_in_scope, or request_id_reused", body = ApiError),
+        (status = 409, description = "vulnerability_not_open, scope_entry_not_in_scope, request_id_reused, or revision_changed when the vulnerability changed since it was read", body = ApiError),
         (status = 500, description = "Vulnerability could not be updated", body = ApiError)
     )
 )]
@@ -543,6 +544,7 @@ pub async fn update(
     if locked.status != "open" && locked.status != "in_progress" {
         return Err(conflict(ErrorCode::VulnerabilityNotOpen));
     }
+    require_version_read(&locked, input.expected_updated_at)?;
 
     // Only a new owner has to be an active operator. A vulnerability whose owner has left keeps that
     // owner through a status or details edit, as it does through the bulk status change, so someone

@@ -116,6 +116,13 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   else saved the same part keeps what was typed and shows both values. Scripts that change it with
   `PUT /api/trust-center/settings` must send the settings' `updatedAt` as `expectedUpdatedAt`, or `null` when they were
   never saved.
+- The same now holds for the edit forms of a change record, a vulnerability and an impact assessment, and for the owner,
+  scope entry, classification, description and review date of an asset: a colleague's newer value is shown beside
+  what was typed. Scripts that change these through `/api` must send the version they read, or get a 400 that names
+  the field: `expectedUpdatedAt` for a change record or a vulnerability, `expectedChangedAt` for an asset, and
+  `expectedVersion` for an impact assessment (0 for the first one).
+  The assistant tools `update_change`, `update_vulnerability` and `update_asset` take the first three as
+  `expected_updated_at` and `expected_changed_at`.
 
 ## 0.2.0 (2026-12-23)
 
