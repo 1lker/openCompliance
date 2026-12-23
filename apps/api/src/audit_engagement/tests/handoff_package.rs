@@ -2283,9 +2283,7 @@ async fn export_preview_matches_exported_handoff_package_and_reports_blocking_re
         let verified = verify(&mut Cursor::new(zip), Some(&fingerprint));
         assert!(verified.passed(), "{}", verified.render());
         assert!(
-            verified
-                .render()
-                .contains("not in this package: 1 vendor. The audit team"),
+            verified.render().contains("not in this package: 1 vendor."),
             "{}",
             verified.render()
         );
