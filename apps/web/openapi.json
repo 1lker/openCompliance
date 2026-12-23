@@ -52702,7 +52702,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace"
+        "x-required-capability": "program_management:workspace | approval:workspace"
       },
       "post": {
         "tags": [
@@ -52881,7 +52881,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace"
+        "x-required-capability": "program_management:workspace | approval:workspace"
       },
       "post": {
         "tags": [
@@ -53426,7 +53426,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace"
+        "x-required-capability": "program_management:workspace | approval:workspace"
       },
       "post": {
         "tags": [
@@ -53708,7 +53708,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace"
+        "x-required-capability": "program_management:workspace | approval:workspace"
       },
       "put": {
         "tags": [

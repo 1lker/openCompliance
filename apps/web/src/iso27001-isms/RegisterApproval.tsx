@@ -111,7 +111,8 @@ export function useRegisterApproval({ access, kind, isReady, onOpenRecord, onAcc
   ) : null;
 
   const formats: [RegisterFormat, string][] = [["pdf", t("pdf")], ["docx", t("docx")]];
-  const items = !data ? [] : data.state === "changed_since_approval" && approval ? [
+  const canDownload = reachesSection(access, "manageIsmsRegisters");
+  const items = !data || !canDownload ? [] : data.state === "changed_since_approval" && approval ? [
     ...formats.map(([format, name]) => ({ label: t("downloadApproved", { name }), onClick: () => void download(format, approval.id) })),
     ...formats.map(([format, name]) => ({ label: t("downloadCurrent", { name }), onClick: () => void download(format, null) })),
   ] : approval || data.recordCount > 0 ? formats.map(([format, name]) => ({

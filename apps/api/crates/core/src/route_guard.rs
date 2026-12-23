@@ -251,6 +251,16 @@ pub const READ_VULNERABILITIES: Admits = Admits {
     ]),
     external: &[Role::Reviewer],
 };
+/// Reads of what an approval signs as a whole: the ISO 27001 Statement of Applicability versions
+/// and the ISMS registers. Program management keeps them; an approver reads all of what they
+/// sign and changes none of it.
+pub const READ_ISMS_APPROVALS: Admits = Admits {
+    internal: Internal::HoldingAny(&[
+        (Capability::ProgramManagement, Reach::Workspace),
+        (Capability::Approval, Reach::Workspace),
+    ]),
+    external: &[],
+};
 /// Reads of checks and their exceptions: contribution reaching at least assigned work (narrowed to
 /// checks named by an assignee's open remediation tasks), and approval (narrowed to checks with an
 /// exception proposal). Compose with `.or(&[Role::Reviewer, ...])` for external roles.

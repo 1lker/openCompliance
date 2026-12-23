@@ -7,6 +7,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- Permission change: a member who is only an approver can now read the ISO 27001 Statement of Applicability and the
+  ISMS registers they approve, on **Frameworks**, and approve them there. They cannot change or export them, and
+  see no other framework page. Nobody else gains access.
 - When a member account of an AWS Organization lists no IAM Identity Center instance in any Region, the three Identity
   Center tests can now read "Not applicable" for it instead of insufficient evidence. That needs another connected
   account of the same organization that read the organization's instance in full in the same run. It follows AWS's
