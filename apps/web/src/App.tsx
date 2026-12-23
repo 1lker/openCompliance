@@ -25,6 +25,7 @@ import { frameworkHeaderAction } from "./framework-packs/PackImportAction";
 import { useSetupCheck } from "./setup-check/useSetupCheck";
 import { NotificationsAction } from "./notifications/NotificationsAction";
 import { useNotifications } from "./notifications/useNotifications";
+import { SetPasswordNotice } from "./password-sign-in/SetPasswordNotice";
 import { AdminInstallationNotice } from "./recovery/InstallationIdentityNotice";
 import {
   ADD_MEMBER_BUTTON_ID, CREATE_API_TOKEN_BUTTON_ID, CREATE_ENGAGEMENT_BUTTON_ID, NEW_CONTROL_BUTTON_ID,
@@ -317,6 +318,9 @@ function WorkspaceApp({
           onAccessChange={onAccessChange}
         />
       )}
+      {!parent && access && access.workspaceId !== "demo" && (view === "overview" || view === "my-work") && !notFound
+        && !needsStartRedirect && !roleRestricted && !verifyingNavigation && !hideProtectedContent
+        && isReadyWorkspaceState(state) && <SetPasswordNotice access={access} />}
       {protectedView && isReadyWorkspaceState(state) && state.stale && !verifyingNavigation && !hideProtectedContent && (
         <ContentStack as="section" aria-label={t("states.workspaceRefreshStatus")}>
           <PageFailure

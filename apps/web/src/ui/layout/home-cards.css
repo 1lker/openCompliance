@@ -686,8 +686,9 @@
 }
 
 @media (width >= 40rem) {
+  /* Two columns while each keeps its heading and link apart; a side panel can leave less room than the window says. */
   .oc-home-program:has(> .oc-home-card ~ .oc-home-card) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, max(14rem, (100% - var(--spacing-10)) / 2)), 1fr));
   }
 }
 

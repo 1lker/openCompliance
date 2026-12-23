@@ -11,6 +11,7 @@ import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { ControlPicker, type NamedControl } from "../ui/pickers/ControlPicker";
 import { changesEveryControl } from "../workspace-session/capabilities";
 import { addAccessReviewEvidence, type AccessReviewDetail } from "./transport";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 /** The stored document has one version, the review as it was signed off. */
 const DOCUMENT_VERSION = 1;
@@ -79,6 +80,7 @@ export function AddEvidenceDrawer({ access, detail, isOpen, onClose, onSaved, on
     ).finally(() => { if (!signal.aborted) setBusy(false); });
   }
 
+  const { showMissing, missingStatus } = useMissingInput(control ? null : ["control", t("evidenceControlRequired")], isOpen);
   return (
     <FormDrawer
       isOpen={isOpen}
@@ -86,14 +88,14 @@ export function AddEvidenceDrawer({ access, detail, isOpen, onClose, onSaved, on
       submitLabel={t("addEvidence")}
       isSubmitting={busy}
       isDirty={control?.id !== suggested?.id}
-      disabledReason={control ? undefined : t("evidenceControlRequired")}
+      onMissing={showMissing}
       error={error || undefined}
       onClose={onClose}
       onSubmit={submit}
     >
       <ControlPicker
         access={access}
-        label={t("evidenceControl")}
+        label={t("evidenceControl")} status={missingStatus("control")}
         isRequired
         isDisabled={busy}
         ownerId={changesAll ? undefined : access.memberId}

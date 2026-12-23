@@ -70,7 +70,6 @@ export function ExportRestrictionsDialog({
     : codePointLength(trimmedReason) > TEXT_MAX
       ? auditT("useUpToLimitCharacters", { limit: formatCount(TEXT_MAX) })
       : "";
-  const disabledReason = reasonError || undefined;
 
   async function submit() {
     setSubmitted(true);
@@ -115,7 +114,6 @@ export function ExportRestrictionsDialog({
       onSubmit={() => void submit()}
       submitLabel={auditT("saveExportRestrictions")}
       isSubmitting={busy}
-      disabledReason={disabledReason}
       error={error || undefined}
     >
       <CheckboxList

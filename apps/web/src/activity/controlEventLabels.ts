@@ -2,10 +2,17 @@ import { translate } from "../i18n/controlsFrameworks";
 /** A change of an evidence request's due date; its `auditItemId` is the recorded change. */
 export const dueDateChanged = "control_evidence_request_due_date_changed";
 
+/** A recorded review of a control; its `auditItemId` is the review. */
+export const controlReviewed = "control_reviewed";
+
+/** Control events that also name a part of the control, as their `auditItemId`. */
+export const controlItemEvents: ReadonlySet<string> = new Set([dueDateChanged, controlReviewed]);
+
 export const controlEventLabels = new Map([
   ["control_created", () => translate("controlCreated")],
   ["control_revised", () => translate("controlRevised")],
   ["control_retired", () => translate("controlRetiredText")],
+  [controlReviewed, () => translate("controlReviewed")],
   ["control_evidence_attached", () => translate("evidenceLinkedToControl")],
   ["control_manual_evidence_recorded", () => translate("manualEvidenceRecordedForControl")],
   ["control_evidence_requested", () => translate("evidenceRequestedForControl")],

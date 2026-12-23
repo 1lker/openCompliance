@@ -9,6 +9,7 @@ import { useActionToast } from "../ui/feedback";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { peopleKeys } from "./queries";
 import { correctPersonDetails, type RegisterPerson } from "./transport";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 /** Corrects the name, email and department of a person who was added by hand. */
 export default function PersonDetailsDialog({ access, person, onClose, onScopeError }: {
@@ -50,13 +51,13 @@ export default function PersonDetailsDialog({ access, person, onClose, onScopeEr
         : isNotFoundError(error) ? t("detailsDialog.unavailable")
           : error instanceof ApiError && error.status === 400 ? t("detailsDialog.invalid")
             : error ? t("detailsDialog.couldNotSave") : undefined;
+  const { showMissing, missingStatus } = useMissingInput(details.displayName ? null : ["name", t("detailsDialog.nameRequired")]);
   return (
     <FormDialog title={t("detailsDialog.editDetails")} onClose={onClose} onSubmit={() => save.mutate()}
       submitLabel={t("detailsDialog.save")} isSubmitting={save.isPending} isDirty={!isUnchanged}
-      disabledReason={!details.displayName ? t("detailsDialog.nameRequired")
-        : isUnchanged ? t("detailsDialog.nothingChanged") : undefined}
+      onMissing={showMissing} disabledReason={isUnchanged ? t("detailsDialog.nothingChanged") : undefined}
       error={failure}>
-      <TextInput label={t("detailsDialog.name")} value={name} isDisabled={save.isPending}
+      <TextInput label={t("detailsDialog.name")} status={missingStatus("name")} value={name} isDisabled={save.isPending}
         onChange={(value) => { save.reset(); setName(value); }} />
       <TextInput label={t("detailsDialog.workEmail")} isOptional value={email} isDisabled={save.isPending}
         status={isEmailTaken ? { type: "error", message: t("detailsDialog.emailTaken") } : undefined}
