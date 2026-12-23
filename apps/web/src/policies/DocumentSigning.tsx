@@ -1,7 +1,6 @@
 import { SignatureRequests } from "./SignatureRequests";
 import { useTranslation } from "react-i18next";
 import { formatInlineCount } from "../i18n/policiesRisksChecks";
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
@@ -19,6 +18,7 @@ import { useActionToast } from "../ui/feedback";
 import { MarkdownText } from "../ui/forms/MarkdownEditorPreview";
 import { InlineRow, ListRow, Region, Rows, TightStack } from "../ui/layout";
 import { FormSection } from "../ui/forms/FormSection";
+import { PageFailure } from "../ui/states/PageFailure";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { saveBlob } from "../shared/download";
 import { useMissingInput } from "../ui/forms/useMissingInput";
@@ -121,7 +121,7 @@ export function SignatureInbox({ access, children, empty }: {
   const pending = tasks.data?.filter((task) => task.id !== completed?.id);
   return (
     <>
-      {tasks.isError && <Banner status="error" title={t("policies.couldNotLoadSignatureRequests")} />}
+      {tasks.isError && <PageFailure kind="load" title={t("policies.couldNotLoadSignatureRequests")} onRetry={() => void tasks.refetch()} isRetrying={tasks.isFetching} />}
       <SignatureRequests access={access} />
       {pending?.length ? (
         <Region level={2} title={t("policies.awaitingYourSignature")}>

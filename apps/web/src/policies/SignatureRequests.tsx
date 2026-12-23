@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { FileInput } from "@astryxdesign/core/FileInput";
@@ -20,6 +19,7 @@ import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
 import { Person } from "../ui/Person";
 import { EmptyState } from "../ui/states/EmptyState";
+import { PageFailure } from "../ui/states/PageFailure";
 import { useActionToast } from "../ui/feedback";
 import { FormSection } from "../ui/forms/FormSection";
 import { ContentStack, InlineRow, ListRow, RecordPages, Region, Rows, TightStack } from "../ui/layout";
@@ -238,7 +238,7 @@ export function SignatureRequests(props: Props) {
       (policy
         ? <IconButton variant="ghost" icon={<Icon icon="oc:add" />} label={t("seals.request")} tooltip={t("seals.request")} onClick={() => setCreating(true)} />
         : <Button variant="secondary" label={t("seals.agreement")} onClick={() => setCreating(true)} />)}>
-      {list.status === "error" && <Banner status="error" title={t("policies.couldNotLoadSignatureRequests")} />}
+      {list.status === "error" && <PageFailure kind="load" title={t("policies.couldNotLoadSignatureRequests")} onRetry={() => list.load()} isRetrying={list.busy} />}
       {items?.length ?
         <Rows kind="records" aria-label={t("policies.signatureRequests")}>
           {items.map((item) => <RequestRow key={item.id} access={access} item={item} refresh={() => refresh(item.policyId)} />)}
