@@ -12,7 +12,8 @@ The canonical rules are in [TESTING.md](../../../TESTING.md). In short:
 2. Never add a test for layout, styling, spacing, copy or wording, visuals, motion or theme.
 3. Extend an existing test before adding a new test file. Don't add a browser test where a Rust
    test (or no test) covers it.
-4. No new Playwright browser or viewport projects, and no tags that widen where a test runs.
+4. No new Playwright browser or viewport projects, and no new tags. The existing `@narrow` tag only adds a critical
+   test to the small `chromium-360` smoke.
 5. Justify every added test in one line in the pull request description:
    `Test added: <name> - guards <what>`.
 6. When a test goes stale, prefer deleting it over fixing it, unless it guards one of the
