@@ -1296,7 +1296,8 @@ impl EvalContext<'_> {
 /// Collect before trimming observations. One unnamed failure invalidates the entire list.
 #[derive(Default)]
 struct Failures {
-    resources: BTreeSet<FailingResource>,
+    /// By ID, so a certificate that covers several domains is one resource with one name.
+    resources: BTreeMap<String, FailingResource>,
     unnamed: bool,
 }
 
@@ -1309,11 +1310,10 @@ impl Failures {
             self.unnamed = true;
             return;
         }
-        self.resources.insert(FailingResource::named_or_id(
-            format!("{kind}/{id}"),
-            name,
-            id,
-        ));
+        let key = format!("{kind}/{id}");
+        self.resources
+            .entry(key.clone())
+            .or_insert_with(|| FailingResource::named_or_id(key, name, id));
         self.unnamed = self.resources.len() > FAILING_RESOURCES_MAX;
     }
 
@@ -1333,7 +1333,7 @@ impl Failures {
         if self.unnamed || result.collection().coverage.state() != CoverageState::Complete {
             return result;
         }
-        let result = result.with_failing_resources(Some(self.resources.into_iter().collect()));
+        let result = result.with_failing_resources(Some(self.resources.into_values().collect()));
         portable::without_unfit_resources(ctx.workspace, result)
     }
 }
