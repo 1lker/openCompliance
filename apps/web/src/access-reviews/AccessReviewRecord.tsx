@@ -45,7 +45,7 @@ import { exportAccessReview, signOffAccessReview, type AccessReviewAccount, type
 import { saveBlob } from "../shared/download";
 
 type AccountTab = "to_decide" | "revoked" | "changed" | "kept";
-type Opened = { kind: "decide" | "completion"; account: AccessReviewAccount } | { kind: "sign_off" | "evidence" } | null;
+type Opened = { kind: "decide" | "completion"; account: AccessReviewAccount } | { kind: "sign_off"; read: AccessReviewDetail } | { kind: "evidence" } | null;
 
 function inTab(account: AccessReviewAccount, tab: AccountTab): boolean {
   if (tab === "to_decide") return account.state === "to_decide";
@@ -188,7 +188,8 @@ export default function AccessReviewRecord({
   // The drawer lists the controls, so it is only for a member who reads them.
   const mayAddEvidence = meets(access, MANAGE_ACCESS_REVIEWS_REQUIRES) && !lacksViewCapability(access, "controls");
   const canAddEvidence = !open && mayAddEvidence;
-  const unlinked = accounts.filter((row) => row.provider && !row.isMember && row.decision === "keep");
+  // The confirmation names, and signs, the decisions as they stood when it was opened.
+  const unlinked = (opened?.kind === "sign_off" ? opened.read.accounts : accounts).filter((row) => row.provider && !row.isMember && row.decision === "keep");
   const exportNotice = t("exportNotice");
   const counts = {
     to_decide: accounts.filter((account) => inTab(account, "to_decide")).length,
@@ -235,10 +236,10 @@ export default function AccessReviewRecord({
   }
 
   function signOff() {
-    if (signing) return;
+    if (signing || opened?.kind !== "sign_off") return;
     setSigning(true);
     setSignError("");
-    void signOffAccessReview(access, reviewId, unlinked.map((row) => row.id), withRequestTimeout()).then(
+    void signOffAccessReview(access, reviewId, unlinked.map((row) => row.id), opened.read.latestDecisionAt, withRequestTimeout()).then(
       (next) => {
         rememberAccessReview(queryClient, access, next);
         // The signed result is offered as evidence at once; closing the drawer leaves the action in the facts.
@@ -249,7 +250,8 @@ export default function AccessReviewRecord({
         const code = apiErrorCode(error);
         if (code === "access_review_signer_is_reviewer") setSignError(t("reviewerCannotSign"));
         else if (code === "access_review_signer_decided") setSignError(t("deciderCannotSign"));
-        else if (code === "access_review_not_ready" || code === "access_review_completed") stale();
+        else if (code === "access_review_not_ready" || code === "access_review_completed"
+          || code === "revision_changed") stale();
         else if (error instanceof ApiError && (error.status === 401 || error.status === 403)) onAccessChange(error);
         else if (error instanceof ControlScopeError) onAccessChange();
         else setSignError(t("signFailed"));
@@ -334,7 +336,7 @@ export default function AccessReviewRecord({
           variant="primary"
           isDisabled={!ready}
           tooltip={ready ? undefined : t("signBlocked")}
-          onClick={() => { setSignError(""); setOpened({ kind: "sign_off" }); }}
+          onClick={() => { setSignError(""); setOpened({ kind: "sign_off", read: detail }); }}
         />
       ) : undefined}
       notice={query.isRefetchError ? (

@@ -19,11 +19,13 @@ use utoipa::ToSchema;
 
 use super::{
     AuditEngagement, AuditSelection, AuditTarget, EngagementActor, MAX_SELECTIONS,
-    applicability_statement, assurance::AssuranceChange, controls, document_versions,
-    engagement_in_scope, event, feedback, github_window_sample, governance_records, iso27001_soa,
-    manual_evidence, policies, policy_rosters, populations, prowler, receipt_error, requests,
-    risk_snapshots, risks, selected_check_meta, selected_report, selected_report_withdrawal,
-    selections, team,
+    applicability_statement,
+    assurance::AssuranceChange,
+    controls, document_versions, engagement_in_scope, event, feedback, github_window_sample,
+    governance_records, iso27001_soa, manual_evidence,
+    not_included::{self, NotIncluded},
+    policies, policy_rosters, populations, prowler, receipt_error, requests, risk_snapshots, risks,
+    selected_check_meta, selected_report, selected_report_withdrawal, selections, team,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -136,6 +138,8 @@ pub struct HandoffPreview {
     pub omitted: HandoffPreviewOmitted,
     /// Records that block the export.
     pub blocking: HandoffPreviewBlocking,
+    /// Records selected for this engagement of kinds the package does not carry, by kind.
+    pub not_included: Vec<NotIncluded>,
 }
 
 struct ActiveCheckPayload {
@@ -185,6 +189,7 @@ struct CollectedHandoff {
     audit_team: Vec<team::EngagementReviewer>,
     populations: Vec<populations::PopulationSummary>,
     requests: Vec<requests::HandoffAuditRequest>,
+    not_included: Vec<NotIncluded>,
 }
 
 /// One immutable redacted derivative entry recorded in `handoff.json` and checked offline by
@@ -313,6 +318,11 @@ pub struct Handoff {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[schema(required = false)]
     requests: Vec<requests::HandoffAuditRequest>,
+    /// Records selected for this engagement of kinds the package does not carry, by kind. The
+    /// signed manifest names them too.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schema(required = false)]
+    not_included: Vec<NotIncluded>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -499,6 +509,7 @@ async fn collect_handoff(
     let risk_snapshots = risk_snapshots::selected_for_handoff(tx, &engagement).await?;
     let populations = populations::released(tx, &engagement).await?;
     let requests = requests::for_handoff(tx, &engagement).await?;
+    let not_included = not_included::count(tx, &engagement).await?;
     let scope_entry_count = engagement.scope_entries.as_ref().map_or(0, Vec::len);
     if selected.len()
         + manual_selections.len()
@@ -1107,6 +1118,7 @@ async fn collect_handoff(
         audit_team,
         populations,
         requests,
+        not_included,
     })
 }
 
@@ -1137,6 +1149,7 @@ pub async fn preview(
         redacted: collected.redacted,
         omitted: collected.omitted,
         blocking: collected.blocking,
+        not_included: collected.not_included,
     }))
 }
 
@@ -1205,6 +1218,7 @@ pub async fn export(
         audit_team,
         populations,
         requests,
+        not_included,
         ..
     } = collect_handoff(&state, &mut tx, &member, engagement, true).await?;
 
@@ -1266,6 +1280,7 @@ pub async fn export(
         populations: !populations.is_empty(),
         requests: !requests.is_empty(),
         withheld_feedback_attachments,
+        not_included_note: not_included::manifest_note(&not_included),
     };
     let mut artifacts =
         Vec::with_capacity(selected_policies.len() + frozen_rosters.len() * 2 + controls.len());
@@ -1393,6 +1408,7 @@ pub async fn export(
         risk_snapshots,
         populations: handoff_populations,
         requests,
+        not_included,
     };
     // Everything but the streamed evidence document bytes shares the 8 MiB download budget
     // (handoff.json plus all generated policy and roster artifacts).

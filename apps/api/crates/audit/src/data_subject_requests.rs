@@ -334,6 +334,9 @@ pub async fn update(
     let dsr_id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
     types::bind_actor(&member, &input.workspace_id, &input.member_id)?;
+    let expected_updated_at = input
+        .expected_updated_at
+        .ok_or_else(|| errors::invalid_code(ErrorCode::ExpectedUpdatedAtRequired))?;
     types::validate_member_id(&input.owner_member_id)?;
     let request_types = types::normalize_request_types(&input.request_types)?;
     let summary = types::require_summary(&input.summary)?;
@@ -349,7 +352,7 @@ pub async fn update(
         &member,
         dsr_id,
         store::UpdateParams {
-            expected_updated_at: input.expected_updated_at,
+            expected_updated_at,
             intake_channel: input.intake_channel,
             processing_role: input.processing_role,
             requester_type: input.requester_type,

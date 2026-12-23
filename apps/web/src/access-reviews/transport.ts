@@ -25,6 +25,8 @@ export type AccessReviewPage = { items: AccessReview[]; nextBefore: string | nul
 export type AccessReviewDetail = {
   review: AccessReview;
   accounts: AccessReviewAccount[];
+  /** When the newest decision on these accounts was recorded; it names the state a signer read. */
+  latestDecisionAt: string | null;
   /** Whether `accounts` is the whole list, not only the part the viewer reviews. */
   allAccounts: boolean;
   canDecide: boolean;
@@ -132,13 +134,14 @@ function isEvidence(value: unknown): value is AccessReviewEvidence {
 }
 
 function decodeDetail(payload: Record<string, unknown>): AccessReviewDetail {
-  const { review, accounts, allAccounts, canDecide, canSignOff, lacksSigner, evidence, suggestedControl } = payload;
+  const { review, accounts, latestDecisionAt, allAccounts, canDecide, canSignOff, lacksSigner, evidence, suggestedControl } = payload;
   if (!isAccessReview(review) || !Array.isArray(accounts) || !accounts.every(isAccessReviewAccount)
+    || !(latestDecisionAt === null || isTimestamp(latestDecisionAt))
     || typeof allAccounts !== "boolean" || typeof canDecide !== "boolean" || typeof canSignOff !== "boolean" || typeof lacksSigner !== "boolean"
     || (evidence !== null && !isEvidence(evidence)) || (suggestedControl !== null && !isControl(suggestedControl))) {
     throw new Error("Invalid access review");
   }
-  return { review, accounts, allAccounts, canDecide, canSignOff, lacksSigner, evidence, suggestedControl };
+  return { review, accounts, latestDecisionAt, allAccounts, canDecide, canSignOff, lacksSigner, evidence, suggestedControl };
 }
 
 type System = components["schemas"]["AccountSource"];
@@ -216,8 +219,9 @@ export function exportAccessReview(access: WorkspaceAccess, reviewId: string, si
   return post(access, `${reviewsPath}/${encodeURIComponent(reviewId)}/export`, {}, signal);
 }
 
-export function signOffAccessReview(access: WorkspaceAccess, reviewId: string, confirmedKeepIds: string[], signal: AbortSignal): Promise<AccessReviewDetail> {
-  return post(access, `${reviewsPath}/${encodeURIComponent(reviewId)}/sign-off`, { confirmedKeepIds }, signal);
+export function signOffAccessReview(access: WorkspaceAccess, reviewId: string, confirmedKeepIds: string[],
+  expectedLatestDecisionAt: string | null, signal: AbortSignal): Promise<AccessReviewDetail> {
+  return post(access, `${reviewsPath}/${encodeURIComponent(reviewId)}/sign-off`, { confirmedKeepIds, expectedLatestDecisionAt }, signal);
 }
 
 /** Stores the signed-off review as a document, once, and pins it to the control. */

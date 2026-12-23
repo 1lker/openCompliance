@@ -625,6 +625,18 @@ pub fn valid_check(value: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b':'))
 }
 
+/// Tells `owner` that the member gave them the task `id`, unless they took it themselves.
+pub async fn tell_owner(
+    tx: &mut Transaction<'_, Postgres>,
+    member: &Member,
+    id: i64,
+    owner: &str,
+) -> Result<(), AppError> {
+    store::tell_owner(tx, &member.workspace_id, id, Some(&member.member_id), owner)
+        .await
+        .map_err(store_error)
+}
+
 fn store_error(error: store::Error) -> AppError {
     match error {
         // Another member's task reads as not found, as another member's evidence request does.

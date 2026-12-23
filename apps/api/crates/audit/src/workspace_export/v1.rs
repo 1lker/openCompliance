@@ -1,4 +1,4 @@
-//! Snapshot boundary at migration 0594. Every identifier is explicit.
+//! Snapshot boundary at migration 0590. Every identifier is explicit.
 //! A schema change requires review even when the whole table is excluded.
 use super::{Class::*, Field::*, Owner::*, Reason::*, Table};
 

@@ -103285,6 +103285,7 @@
           "access",
           "review",
           "accounts",
+          "latestDecisionAt",
           "allAccounts",
           "canDecide",
           "canSignOff",
@@ -103329,6 +103330,14 @@
           "lacksSigner": {
             "type": "boolean",
             "description": "Whether the open review has nobody in the workspace who may sign it off."
+          },
+          "latestDecisionAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the newest decision on one of these accounts was recorded."
           },
           "review": {
             "$ref": "#/components/schemas/AccessReview"
@@ -104683,7 +104692,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/ActivityTrustCenterDocumentUpdate",
-                "description": "What changed in an in-place `trust_center_document_updated` event (title, summary, or version)."
+                "description": "What changed in an in-place `trust_center_document_updated` event (title, summary, version, or access)."
               },
               {
                 "type": "null"
@@ -105015,7 +105024,7 @@
             "items": {
               "$ref": "#/components/schemas/TrustCenterDocumentChangedField"
             },
-            "description": "Which fields changed in the in-place update (`title`, `summary`, or `version`)."
+            "description": "Which fields changed in the in-place update (`title`, `summary`, `version`, or `access`)."
           },
           "previousDocumentVersion": {
             "type": [
@@ -107058,9 +107067,15 @@
       "ApproveChangeRequest": {
         "type": "object",
         "required": [
-          "requestId"
+          "requestId",
+          "expectedUpdatedAt"
         ],
         "properties": {
+          "expectedUpdatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The record's `updatedAt` as the approver read it; a decision on a record that changed since is refused."
+          },
           "note": {
             "type": [
               "string",
@@ -107081,9 +107096,15 @@
         "required": [
           "workspaceId",
           "memberId",
-          "requestId"
+          "requestId",
+          "expectedUpdatedAt"
         ],
         "properties": {
+          "expectedUpdatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The incident's `updatedAt` as the approver read it; an approval of a record that changed since is refused."
+          },
           "memberId": {
             "type": "string"
           },
@@ -138450,6 +138471,9 @@
           "exercise_flag_immutable",
           "exercise_not_closed",
           "exercise_results_required",
+          "expected_draft_edits_required",
+          "expected_latest_decision_at_required",
+          "expected_updated_at_required",
           "expiry_beyond_maximum",
           "expiry_too_late",
           "export_too_large",
@@ -148285,6 +148309,13 @@
             },
             "description": "Selected nonconformities and corrective actions at their pinned revisions."
           },
+          "notIncluded": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotIncluded"
+            },
+            "description": "Records selected for this engagement of kinds the package does not carry, by kind. The\nsigned manifest names them too."
+          },
           "opinionNotice": {
             "type": "string",
             "description": "What the package is and is not: evidence and reviewer dispositions, never the audit opinion\nor certification decision, which the independent auditor or certification body makes."
@@ -148676,7 +148707,8 @@
           "sections",
           "redacted",
           "omitted",
-          "blocking"
+          "blocking",
+          "notIncluded"
         ],
         "properties": {
           "access": {
@@ -148685,6 +148717,13 @@
           "blocking": {
             "$ref": "#/components/schemas/HandoffPreviewBlocking",
             "description": "Records that block the export."
+          },
+          "notIncluded": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotIncluded"
+            },
+            "description": "Records selected for this engagement of kinds the package does not carry, by kind."
           },
           "omitted": {
             "$ref": "#/components/schemas/HandoffPreviewOmitted",
@@ -167634,6 +167673,39 @@
           }
         }
       },
+      "NotIncluded": {
+        "type": "object",
+        "description": "How many records of one kind were selected for the engagement and are not in the package.",
+        "required": [
+          "kind",
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "kind": {
+            "$ref": "#/components/schemas/NotIncludedKind"
+          }
+        }
+      },
+      "NotIncludedKind": {
+        "type": "string",
+        "description": "A kind of record an engagement can select and a handoff package does not carry.",
+        "enum": [
+          "vendors",
+          "dataSubjectRequests",
+          "incidents",
+          "changes",
+          "vulnerabilities",
+          "processingRecords",
+          "impactAssessments",
+          "transferAssessments",
+          "responsibilityRegister"
+        ]
+      },
       "NotificationCategory": {
         "type": "string",
         "description": "Canonical notification category shared across `notification_events`, `in_app_notifications`,\n`member_notification_preferences`, and `notification_destinations.events`.",
@@ -178793,6 +178865,7 @@
           "createdAt",
           "createdByMemberId",
           "createdBy",
+          "draftEdits",
           "state",
           "change",
           "submission",
@@ -178823,6 +178896,11 @@
           },
           "createdByMemberId": {
             "type": "string"
+          },
+          "draftEdits": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many times this revision's text was saved in place. With the revision number it names the exact text."
           },
           "editedByMemberIds": {
             "type": "array",
@@ -187974,9 +188052,15 @@
         "type": "object",
         "required": [
           "requestId",
-          "reason"
+          "reason",
+          "expectedUpdatedAt"
         ],
         "properties": {
+          "expectedUpdatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The record's `updatedAt` as the approver read it; a decision on a record that changed since is refused."
+          },
           "reason": {
             "type": "string"
           },
@@ -193174,6 +193258,14 @@
             ],
             "format": "date",
             "description": "UTC date from which an approved revision is in force; today or later."
+          },
+          "expectedDraftEdits": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The revision's `draftEdits` as the reviewer read it. Required once the text was saved in place, because\nthe revision number alone no longer names the text that was read."
           },
           "memberId": {
             "type": "string"
@@ -200954,6 +201046,7 @@
         "type": "object",
         "description": "Signs a review off.",
         "required": [
+          "expectedLatestDecisionAt",
           "workspaceId",
           "memberId"
         ],
@@ -200964,6 +201057,11 @@
               "type": "string"
             },
             "description": "The independent signer's explicit second decision for each unlinked account kept."
+          },
+          "expectedLatestDecisionAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The review's `latestDecisionAt` as the signer read it; a sign-off after a later decision is refused."
           },
           "memberId": {
             "type": "string"
@@ -211764,7 +211862,8 @@
         "enum": [
           "title",
           "summary",
-          "version"
+          "version",
+          "access"
         ]
       },
       "TrustCenterDocumentResponse": {
@@ -214110,7 +214209,8 @@
         "required": [
           "workspaceId",
           "memberId",
-          "requestId"
+          "requestId",
+          "expectedUpdatedAt"
         ],
         "properties": {
           "approximateDataSubjects": {

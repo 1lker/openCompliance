@@ -117,6 +117,7 @@ const failureLabels: Record<DeliveryFailure, string> = {
   get timeout() { return t("notifications.noAnswerInTime"); },
   get no_contact_address() { return t("notifications.noContactEmail"); },
   get member_inactive() { return t("notifications.memberDeactivated"); },
+  get no_access() { return t("notifications.memberCanNoLongerOpenIt"); },
   get not_configured() { return t("notifications.channelNotSetUp"); },
   get before_setup() { return t("notifications.raisedBeforeThisChannelWasSet"); },
   get blocked_destination() { return t("notifications.addressNotAllowed"); },
