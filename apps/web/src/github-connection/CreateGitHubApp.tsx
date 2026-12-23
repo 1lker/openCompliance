@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { Code } from "@astryxdesign/core/Code";
 import { useClipboard } from "@astryxdesign/core/hooks";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -79,12 +80,13 @@ function saveFailure(failure: unknown): string {
  * The App's details and private key, shown once. The App ID and key are saved to the workspace's GitHub connection,
  * where the server keeps the key encrypted; the App is then installed and its installation ID entered in the page's
  * Connect form. The server settings stay folded below for a server that sets GitHub itself. Closing before the key
- * is saved, downloaded or copied asks first, because the key cannot be shown again.
+ * is saved there, or the person says they stored it, asks first, because the key cannot be shown again. A click on
+ * download or copy does not count: a browser that asks first (Safari) or blocks the download leaves no file.
  */
 function CreatedAppDrawer({ app, scope, onClose }: { app: CreatedApp; scope: RepositoryScope; onClose: () => void }) {
   const { t } = useTranslation("evidence-connectors");
   const keyFile = `${app.slug}.private-key.pem`;
-  const [saved, setSaved] = useState(false);
+  const [stored, setStored] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const { copy, isCopied } = useClipboard({ announce: t("providers.github.copiedPrivateKey") });
   const queryClient = useQueryClient();
@@ -105,7 +107,6 @@ function CreatedAppDrawer({ app, scope, onClose }: { app: CreatedApp; scope: Rep
       ]);
     },
     onSuccess: (next) => {
-      setSaved(true);
       rememberInstallUrl(app.htmlUrl);
       queryClient.setQueryData(connectorSettingsKey(access, "github"), next);
       readAgainAfterConnectorReload(queryClient);
@@ -114,10 +115,6 @@ function CreatedAppDrawer({ app, scope, onClose }: { app: CreatedApp; scope: Rep
   });
   function download() {
     saveBlob(new Blob([app.privateKey], { type: "application/x-pem-file" }), keyFile);
-    setSaved(true);
-  }
-  function copyKey() {
-    void copy(app.privateKey).then((copied) => { if (copied) setSaved(true); });
   }
   const installHref = githubAppInstallUrl(app.htmlUrl);
   const connected = connect.isSuccess;
@@ -129,7 +126,7 @@ function CreatedAppDrawer({ app, scope, onClose }: { app: CreatedApp; scope: Rep
         subtitle={app.name}
         isOpen
         isBusy={connect.isPending}
-        onClose={() => (saved ? onClose() : setConfirming(true))}
+        onClose={() => (stored || connected ? onClose() : setConfirming(true))}
         footer={connected ? (
           <Button label={t("providers.github.installTheApp")} variant="primary" href={installHref} />
         ) : (
@@ -160,13 +157,17 @@ function CreatedAppDrawer({ app, scope, onClose }: { app: CreatedApp; scope: Rep
                   <Button
                     label={isCopied ? t("providers.github.keyCopied") : t("providers.github.copyKey")}
                     variant="secondary"
-                    onClick={copyKey}
+                    onClick={() => void copy(app.privateKey)}
                     icon={<Icon icon={isCopied ? "check" : "copy"} size="sm" />}
                   />
                 </Actions>
               </MetadataListItem>
             </Facts>
           </SecretCard>
+          {!connected && (
+            <CheckboxInput label={t("providers.github.iStoredThisPrivateKey")} value={stored} onChange={setStored}
+              isDisabled={connect.isPending} />
+          )}
         </ContentStack>
         <PeekBlock title={t("providers.github.nextSteps")}>
           <TightStack>

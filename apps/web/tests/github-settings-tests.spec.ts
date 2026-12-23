@@ -10,7 +10,7 @@ const manifestPath = "**/api/connectors/github/app-manifest";
 const conversionPath = `${manifestPath}/conversions`;
 const notConfigured = { ...scope, configured: false };
 
-test("creates the GitHub App from the shipped manifest, shows its key once, and closes without asking once downloaded", async ({ page }) => {
+test("creates the GitHub App from the shipped manifest, shows its key once, and closes without asking once stored", async ({ page }) => {
   await page.route(connectionPath, (route) => route.fulfill({ json: notConfigured }));
   await page.route(manifestPath, (route) => route.fulfill({
     json: {
@@ -102,12 +102,15 @@ test("creates the GitHub App from the shipped manifest, shows its key once, and 
   await page.getByRole("alertdialog").getByRole("button", { name: "Close without key" }).click();
   await expect(created).toHaveCount(0);
 
-  // Downloading the private key marks it saved so closing the panel does not ask again.
+  // A click on download is no proof that the file arrived: closing asks until the person says they stored the key.
   await page.evaluate(() => sessionStorage.setItem("open-compliance.github-app-manifest-state", "started-here"));
   await page.goto("/github?code=a1b2c3&state=started-here");
   const download = page.waitForEvent("download");
   await created.getByRole("button", { name: "Download key" }).click();
   expect((await download).suggestedFilename()).toBe("open-compliance-northwind.private-key.pem");
+  await created.getByRole("button", { name: /close/i }).first().click();
+  await question.getByRole("button", { name: "Cancel" }).click();
+  await created.getByRole("checkbox", { name: "I stored this private key" }).check();
   await created.getByRole("button", { name: /close/i }).first().click();
   await expect(created).toHaveCount(0);
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
