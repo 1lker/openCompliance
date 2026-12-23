@@ -3,19 +3,19 @@ import { providerDisplay } from "../connectors/providerDisplay";
 import { TightStack } from "../ui/layout";
 import { PeekBand } from "../ui/overlay/ResultCard";
 import { WrittenText } from "../ui/WrittenText";
-import { gapSteps as steps } from "./gapSteps";
 import { CHANGE_APPROVAL_TEST } from "./constants";
 import { heldBackByUnsharedAccounts, isUnreadTarget } from "./display";
+import { gapStep } from "./gapSteps";
 import type { TestCatalogEntry } from "./transport";
 
 function scheduledStep(reason: string | null) {
   switch (reason) {
-    case "source_rate_limited": return steps.rate_limit;
+    case "source_rate_limited": return gapStep("rate_limit");
     case "source_page_limit":
     case "source_window_limit":
-    case "run_budget_reached": return steps.pagination_gap;
+    case "run_budget_reached": return gapStep("pagination_gap");
     case "source_timeout":
-    case "source_unavailable": return steps.source_unavailable;
+    case "source_unavailable": return gapStep("source_unavailable");
     case "source_authentication_failed": return "tests.gapReconnect";
     case "source_scope_changed":
     case "source_scope_unavailable": return "tests.gapScope";
@@ -55,10 +55,10 @@ export function GapGuidance({ entry, showScope = false }: { entry: TestCatalogEn
       actions.add(entry.ruleId === CHANGE_APPROVAL_TEST ? "tests.gapNextScheduledRun" : "tests.gapNextRun");
       continue;
     }
-    for (const reason of scope.coverageReasons) actions.add(steps[reason]);
+    for (const reason of scope.coverageReasons) actions.add(gapStep(reason, entry.ruleId));
   }
   const provider = providerDisplay[entry.provider].label;
-  const permissions = actions.has(steps.missing_permission) ? entry.permissions : [];
+  const permissions = actions.has(gapStep("missing_permission")) ? entry.permissions : [];
   const scope = entry.resourceScope.trim() || entry.current.checks.trim();
   return (
     <TightStack>

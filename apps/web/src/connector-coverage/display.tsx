@@ -144,7 +144,7 @@ export function notCountedReason(connector: CoverageConnector, test: CoverageTes
   if (test.unreadScopes.length > 0) {
     return connectorText("connectors.itsLatestRunDidNotReadIts");
   }
-  const reason = partialReadReason(test.partialRunReason, test.partialReasons);
+  const reason = partialReadReason(test.partialRunReason, test.partialReasons, undefined, undefined, test.ruleId);
   if (reason) {
     return connectorText("connectors.itsLatestRunDidNotReadItsDetail", { reason: reason });
   }

@@ -390,9 +390,18 @@ pub fn fits(workspace_id: &str, result: &CheckResult) -> bool {
 /// otherwise. Dropping the list fails closed: an exception that names resources then covers nothing.
 pub fn without_unfit_resources(workspace_id: &str, result: CheckResult) -> CheckResult {
     if result.failing_resources().is_empty() || fits(workspace_id, &result) {
-        result
+        return result;
+    }
+    let by_id = result
+        .failing_resources()
+        .iter()
+        .map(|resource| super::FailingResource::new(&resource.id, &resource.id))
+        .collect();
+    let by_id = result.with_failing_resources(Some(by_id));
+    if fits(workspace_id, &by_id) {
+        by_id
     } else {
-        result.with_failing_resources(None)
+        by_id.with_failing_resources(None)
     }
 }
 
