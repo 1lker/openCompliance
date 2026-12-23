@@ -19,3 +19,5 @@ The final statement limits the broader read verb to the GetConfiguration operati
 4. In **Tests**, set maximum key age and minimum native Audit retention in days. Neither has a default. Oracle [fixes native retention at 365 days](https://docs.oracle.com/en-us/iaas/Content/Audit/Tasks/settingretentionperiod.htm). Run the checks and review any missing permissions separately from failed resources.
 
 For server configuration, use `deploy/compose/oci.yaml`. Set `OPEN_COMPLIANCE_OCI_WORKSPACE` to the private workspace ID and `OPEN_COMPLIANCE_OCI_TENANCY`, `OPEN_COMPLIANCE_OCI_USER`, `OPEN_COMPLIANCE_OCI_REGION` and `OPEN_COMPLIANCE_OCI_FINGERPRINT` from the preview. Set `OPEN_COMPLIANCE_OCI_PRIVATE_KEY_FILE` to the path of the protected regular PEM file (at most 64 KiB). The server reads it again for each run.
+
+**OCI IAM user MFA** covers active users who can sign in to the console. A user whose `canUseConsolePassword` [capability](https://docs.oracle.com/en-us/iaas/tools/python/latest/api/identity/models/oci.identity.models.UserCapabilities.html) is off, such as an API-only user, is left out. When Oracle does not state the capability, the user counts.

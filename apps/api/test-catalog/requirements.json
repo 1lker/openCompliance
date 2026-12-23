@@ -17794,7 +17794,7 @@
         "file": "tests-oci.json",
         "test": "oci-user-mfa"
       },
-      "review": "Active IAM users returned by ListUsers: isMfaActivated is true for every active user.",
+      "review": "Active IAM users returned by ListUsers: isMfaActivated is true for every active user who can sign in to the console.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
