@@ -1,4 +1,3 @@
-import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
 import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorText } from "../connectors/connectorText";
@@ -26,7 +25,6 @@ import IntuneAccessRegion from "./IntuneAccessRegion";
 import IntuneDevicesRegion from "./IntuneDevicesRegion";
 import { buildIntuneTestRows, type CatalogLoadState, type DataFailure } from "./intuneMeta";
 import IntuneNotice from "./IntuneNotice";
-import IntuneTestsTable from "./IntuneTestsTable";
 import { intuneConnectionKeys, intuneConnectionQuery, intuneTestsQuery } from "./queries";
 import { runIntuneChecks, scheduleIntuneChecks, type IntuneConnection as Connection } from "./transport";
 
@@ -353,13 +351,8 @@ export default function IntuneConnection({ access }: {
       notice={<IntuneNotice connection={connection} dataFailure={dataFailure} />}
       facts={facts}
       overlays={overlays}
+      results={{ rows: testRows.map((row) => ({ ...row, facts: [row.scopeSummary, row.scopeDetail] })), connection }}
     >
-      <ConnectorTestsRegion
-        running={running}
-      >
-        <IntuneTestsTable rows={testRows} running={running} />
-      </ConnectorTestsRegion>
-
       <IntuneDevicesRegion
         parameters={connection.parameters}
         run={connection.latestRun}

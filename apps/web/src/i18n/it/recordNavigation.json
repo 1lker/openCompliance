@@ -1,8 +1,6 @@
 {
   "vendor": "Cambia fornitore",
   "engagement": "Cambia incarico di audit",
-  "vendors": "Fornitori",
-  "engagements": "Incarichi di audit",
   "vendorSections": "Sezioni del fornitore",
   "engagementSections": "Sezioni dell’incarico di audit",
   "search": "Cerca per nome",

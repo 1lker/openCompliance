@@ -1126,6 +1126,7 @@
   "clauseLiveMetrics": "Actuele meetwaarden voor paragraaf {{clause}}",
   "clauseRecords": "Records voor paragraaf {{clause}}",
   "annexARegisters": "Registers van bijlage A",
+  "ismsRegisters": "ISMS-registers",
   "allGapKinds": "Alle soorten hiaten",
   "gap": "Hiaat",
   "reference": "Referentie",

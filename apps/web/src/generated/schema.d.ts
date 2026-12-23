@@ -17081,6 +17081,11 @@ export interface components {
             tokens: components["schemas"]["ApiTokenRow"][];
         };
         AnswerHipaaSafeguard: {
+            /**
+             * Format: date-time
+             * @description `answeredAt` of the answer that was read, or null when there was none; required.
+             */
+            expectedUpdatedAt: string | null;
             /** @description Up to 2,000 characters after trimming; may be empty. */
             note?: string;
             status: components["schemas"]["SafeguardStatus"];
@@ -40434,6 +40439,11 @@ export interface components {
         RateHipaaThreat: {
             applicable: boolean;
             /**
+             * Format: date-time
+             * @description `ratedAt` of the rating that was read, or null when there was none; required.
+             */
+            expectedUpdatedAt: string | null;
+            /**
              * Format: int32
              * @description 1 to 5; required when applicable.
              */
@@ -49042,6 +49052,11 @@ export interface components {
             /** Format: date-time */
             endedAt?: string | null;
             exerciseType: components["schemas"]["ExerciseType"];
+            /**
+             * Format: date-time
+             * @description The incident's `updatedAt` that was read; a save over an incident that changed since is refused.
+             */
+            expectedUpdatedAt: string;
             memberId: string;
             participants?: string[];
             requestId: string;
@@ -90009,7 +90024,7 @@ export interface operations {
                     "application/json": components["schemas"]["SafeguardAnswer"];
                 };
             };
-            /** @description Invalid status or note */
+            /** @description Invalid status or note, or no version named (expected_updated_at_required) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -90045,7 +90060,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The newest version is completed (assessment_version_completed) */
+            /** @description The newest version is completed (assessment_version_completed), or the answer changed since it was read (revision_changed) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -90092,7 +90107,7 @@ export interface operations {
                     "application/json": components["schemas"]["ThreatRating"];
                 };
             };
-            /** @description Invalid rating, or an applicable threat without likelihood and impact */
+            /** @description Invalid rating, an applicable threat without likelihood and impact, or no version named (expected_updated_at_required) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -90128,7 +90143,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The newest version is completed (assessment_version_completed) */
+            /** @description The newest version is completed (assessment_version_completed), or the rating changed since it was read (revision_changed) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -91545,7 +91560,7 @@ export interface operations {
                     "application/json": components["schemas"]["IncidentDetailResponse"];
                 };
             };
-            /** @description Invalid exercise record, or a result with both a measurement and a reason */
+            /** @description Invalid exercise record, a result with both a measurement and a reason, or no version named (expected_updated_at_required) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -91581,7 +91596,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The record is not an exercise, is closed, or the request ID conflicts */
+            /** @description The record is not an exercise, is closed, changed since it was read (revision_changed), or the request ID conflicts */
             409: {
                 headers: {
                     [name: string]: unknown;

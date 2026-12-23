@@ -4,11 +4,9 @@ import { i18n } from "../i18n";
 import { Banner } from "@astryxdesign/core/Banner";
 import { DateText } from "../ui/DateText";
 import { PageFailure } from "../ui/layout";
-import { views } from "../workspace-nav";
 import { notObservedReads, type NotObservedRead } from "./notObserved";
 import type { EntraConnection } from "./transport";
 import type { EntraDataFailure } from "./useEntraConnection";
-import { ActionLink } from "../ui/layout/ActionLink";
 
 const listFormat = () => new Intl.ListFormat(i18n.language, { type: "conjunction" });
 
@@ -141,16 +139,8 @@ export default function EntraNotice({
     }
   }
 
-  if (connection.disconnected) {
-    return (
-      <Banner
-        status="warning"
-        title={t("providers.entra.microsoftEntraIDIsDisconnected2")}
-        description={t("providers.entra.scheduledRunsAreStoppedAndEarlierResultsStay4")}
-        endContent={<ActionLink href={views.connectors.href} label={t("providers.common.openConnectors")} />}
-      />
-    );
-  }
+  // The page's opening sentence says that nothing is read any more.
+  if (connection.disconnected) return null;
   const { result } = connection;
   if (result?.coverage === "unknown") {
     const { title, description } = nothingRead(connection);

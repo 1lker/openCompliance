@@ -27,7 +27,7 @@ import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { StatusMark } from "../ui/status/StatusMark";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import GoogleConnectionSection from "./GoogleConnectionSection";
-import GoogleDirectoryRunSection, { COVERAGE_REASONS } from "./GoogleDirectoryRunSection";
+import GoogleDirectoryRunSection, { COVERAGE_REASONS, googleTestRows } from "./GoogleDirectoryRunSection";
 import GoogleRosterSection from "./GoogleRosterSection";
 import GoogleScopeList from "./GoogleScopeList";
 import { ConsentDrawer, RosterDecisionDrawer, type RosterDecisionTarget } from "./GoogleWorkspaceDrawers";
@@ -495,6 +495,10 @@ export default function GoogleWorkspaceConnector({
       )}
       facts={facts}
       overlays={overlays}
+      results={{
+        rows: googleTestRows(viewState.latest),
+        connection: { disconnected: blocked, running: runRequested, nextRunAt: scheduleEnabled ? schedule?.nextRunAt ?? null : null, latestRun: null },
+      }}
     >
       {notSetUp && (
         <ContentStack as="section" aria-label={t("providers.googleWorkspace.newCollections")}>

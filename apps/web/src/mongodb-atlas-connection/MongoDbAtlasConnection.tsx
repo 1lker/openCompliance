@@ -2,7 +2,7 @@ import { PermissionLabel } from "../ui/layout/ConnectorHelp";
 import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
 import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
-import { connectorCount, connectorText } from "../connectors/connectorText";
+import { connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -46,7 +46,6 @@ import {
 } from "./catalog";
 import { ConnectDrawer, type ConnectDrawerMode } from "./ConnectDrawer";
 import { mongodbAtlasConnectionKeys, mongodbAtlasConnectionQuery } from "./queries";
-import { TestsTable } from "./TestsTable";
 import {
   connectMongodbAtlas,
   disconnectMongodbAtlas,
@@ -88,16 +87,8 @@ function PageNotice({
       />
     );
   }
-  if (connection.disconnected) {
-    return (
-      <Banner
-        status="warning"
-        role="status"
-        title={t("providers.mongodbAtlas.mongodbAtlasIsDisconnected")}
-        description={t("providers.mongodbAtlas.scheduledRunsAreStoppedAndEarlierResultsStay6")}
-      />
-    );
-  }
+  // The page's opening sentence says that nothing is read any more.
+  if (connection.disconnected) return null;
   if (verifyFailed) {
     return <Banner status="error" role="alert" title={verifyFailed.title} description={verifyFailed.description} />;
   }
@@ -420,16 +411,6 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
     />
   );
 
-  const testsDescription = disconnected && latestRun
-    ? t("providers.mongodbAtlas.resultsFromTheLatestRunBeforeMongoDBAtlas")
-    : latestRun
-      ? t("providers.mongodbAtlas.theLatestResultsForTheOrganizationOpenAny")
-      : running
-        ? t("providers.common.theFirstRunIsInProgressResultsAppear")
-        : scheduleOn
-          ? t("providers.common.noResultYetTheFirstScheduledRunRecords2")
-          : t("providers.common.noResultYetRunNowOrEnableThe3");
-
   const overlays = (
     <>
       {removal.dialog}
@@ -478,8 +459,9 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
     </>
   );
 
-  const testCount = buildTestRows(latestRun).length;
 
+  // A connector nobody connected has nothing to tell: it says how to start.
+  const hasResults = Boolean(active) || latestRun !== null;
   return (
     <ConnectorScreen
       provider="mongodb_atlas"
@@ -488,18 +470,13 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
       notice={notice}
       facts={facts}
       overlays={overlays}
+      results={hasResults ? {
+        rows: buildTestRows(latestRun).map((row) => ({ ...row, result: row.outcome, checkedAt: row.checkId ? latestRun?.finishedAt ?? null : null })),
+        connection: { disconnected: !active, running, nextRunAt: connection.nextRunAt, latestRun },
+      } : undefined}
     >
-      <ConnectorTestsRegion
-        isDescriptionShown
-        running={running}
-        meta={t("providers.common.tests2", { v0: connectorCount(testCount) })}
-        description={active || latestRun !== null
-          ? testsDescription
-          : t("providers.mongodbAtlas.connectAMongoDBAtlasOrganizationToRunAutomated")}
-      >
-        {active || latestRun !== null ? (
-          <TestsTable latestRun={latestRun} running={running} />
-        ) : (
+      {!hasResults && (
+        <ConnectorTestsRegion>
           <EmptyState
             variant="first-use"
             placement="region"
@@ -507,8 +484,8 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
           >
             {disconnected ? t("providers.mongodbAtlas.reconnectMongoDBAtlas") : t("providers.mongodbAtlas.connectMongoDBAtlas")}
           </EmptyState>
-        )}
-      </ConnectorTestsRegion>
+        </ConnectorTestsRegion>
+      )}
 
       <Region
         title={t("providers.common.access")}

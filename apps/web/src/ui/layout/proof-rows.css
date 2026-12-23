@@ -15,6 +15,11 @@
   overflow-wrap: anywhere;
 }
 
+/* A name alone needs no room for a second line. */
+.oc-proof-row:not(:has(.oc-proof-detail, .oc-proof-body)) {
+  min-block-size: 3rem;
+}
+
 .oc-proof-list {
   container: oc-decision-group / inline-size;
   margin: 0;
@@ -33,6 +38,8 @@
 
 .oc-proof-mark {
   display: flex;
+  flex: none;
+  inline-size: 1.125rem;
 }
 
 .oc-proof-mark > svg {
@@ -60,7 +67,11 @@
   text-decoration: none;
 }
 
+/* The row around it is the target, so on a phone the name keeps its own height. */
 .oc-proof-title:is(a, button) {
+  display: inline;
+  min-inline-size: 0;
+  min-block-size: 0;
   cursor: pointer;
 }
 
@@ -96,6 +107,23 @@
 .oc-proof-state {
   text-align: end;
   font-variant-numeric: tabular-nums;
+}
+
+/* Stands above the link that covers the row. */
+.oc-proof-date {
+  position: relative;
+  color: inherit;
+  text-decoration: none;
+}
+
+.oc-proof-date:hover {
+  color: var(--color-text-primary);
+}
+
+.oc-proof-date:focus-visible {
+  border-radius: var(--radius-inner, 0.25rem);
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
 }
 
 .oc-proof-row[data-tone="danger"] :is(.oc-proof-word, .oc-proof-mark) {
@@ -148,9 +176,51 @@
   .oc-proof-state {
     grid-column: 2;
     text-align: start;
+    /* "Not working" stays one line beside the row's button. */
+    overflow-wrap: normal;
   }
 
   .oc-proof-end {
     grid-column: 3;
+  }
+
+  /* A labelled button stands at the end of the state's line, and under it when the two do not fit. */
+  .oc-proof-row:has(> .oc-proof-end > button:not([aria-haspopup])) {
+    --oc-proof-indent: calc(1.125rem + var(--spacing-3));
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .oc-proof-row:has(> .oc-proof-end > button:not([aria-haspopup])) > .oc-proof-name {
+    flex: 1 0 calc(100% - var(--oc-proof-indent));
+  }
+
+  .oc-proof-row:has(> .oc-proof-end > button:not([aria-haspopup])) > .oc-proof-state {
+    flex: 1 1 auto;
+    margin-inline-start: var(--oc-proof-indent);
+  }
+
+  .oc-proof-end:has(> button:not([aria-haspopup])) {
+    margin-inline-start: var(--oc-proof-indent);
+  }
+
+  /* Without a state or a day under the name, the arrow stands beside it. */
+  .oc-proof-row:has(> .oc-proof-state:empty):not(:has(> .oc-proof-end > button)) > .oc-proof-name {
+    grid-column: 2;
+  }
+
+  .oc-proof-row:has(> .oc-proof-state:empty):not(:has(> .oc-proof-end > button)) > .oc-proof-end {
+    grid-row: 1;
+  }
+
+  /* A menu alone stands beside the name, so it asks for no line of its own. */
+  .oc-proof-row:has(> .oc-proof-end > button[aria-haspopup]):not(:has(> .oc-proof-end > button:not([aria-haspopup]))) > .oc-proof-name {
+    grid-column: 2;
+  }
+
+  .oc-proof-end:has(> button[aria-haspopup]):not(:has(> button:not([aria-haspopup]))) {
+    grid-row: 1;
+    align-self: start;
+    margin-block-start: calc((1.375rem - var(--spacing-11)) / 2);
   }
 }

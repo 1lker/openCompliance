@@ -665,7 +665,6 @@
     "digestOff": "Nessun riepilogo. Gli aggiornamenti impostati su «Email nel riepilogo» non vengono inviati.",
     "emailNotConfigured": "La posta in arrivo è attiva. L’email non è ancora configurata su questo server. Le preferenze email si applicheranno dopo la configurazione.",
     "noContact": "Non è registrata alcuna email di contatto, quindi non è ancora possibile ricevere email. Un amministratore può aggiungerla in Membri.",
-    "inTheAppDefault": "Nell’app (predefinito)",
     "inTheApp": "Nell’app",
     "unsavedChanges": "Modifiche non salvate",
     "discard": "Scarta",

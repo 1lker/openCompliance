@@ -1,0 +1,237 @@
+import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import { evidenceHref } from "../overview-workflow/workflowState";
+import { enteredSettingsText, reasonText, testHref } from "../test-catalog/display";
+import { gapSteps } from "../test-catalog/gapSteps";
+import { formatCount, formatDate } from "../ui/format";
+import { DecisionGroup } from "../ui/layout/DecisionRows";
+import { InlineFacts } from "../ui/layout/InlineFacts";
+import { OutcomeBody, OutcomePanel } from "../ui/layout/OutcomePanel";
+import { ProofList, ProofRow } from "../ui/layout/ProofRows";
+import { SegmentedBar, type BarSegment } from "../ui/SegmentedBar";
+import { CHECK_RESULT_FORMS, type CheckResult } from "../ui/status/CheckResultBadge";
+import { COVERAGE_FORMS, coverageBesideResult } from "../ui/status/CoverageText";
+import type { ConnectorTestRow } from "./ConnectorTestsTable";
+import { connectorText } from "./connectorText";
+import { findingText, useRowFindings } from "./rowFindings";
+
+/** How many tests of a group show before the rest is one press away. What failed always shows in full. */
+const PREVIEWS: Partial<Record<CheckResult, number>> = { insufficient_evidence: 10, not_run: 10, passed: 5, not_applicable: 5 };
+
+/** What needs someone first, then what passed. */
+const GROUPS = ["failed", "insufficient_evidence", "not_run", "passed", "not_applicable"] as const;
+
+/** What a connector's page knows of its reads, besides the tests. */
+export type ConnectorReads = {
+  name: string;
+  disconnected: boolean;
+  running: boolean;
+  /** The last run ended without reading anything. */
+  lastRunFailed: boolean;
+  /** Why it read nothing, where no notice on the page says it. */
+  failureReason?: string | null;
+  /** What a run that did read left out, such as one account of several: it leads, and the tests follow. */
+  gap?: string | null;
+  /** Null when no run is scheduled; left out by a connector that has no schedule. */
+  nextRunAt?: string | null;
+};
+
+/** What a connection's page gives to have its results shown. */
+export type ConnectorPageResults = {
+  rows: readonly ConnectorTestRow[];
+  reasonOf?: (row: ConnectorTestRow) => string | null;
+  settingsNamed?: ReadonlySet<string>;
+  connection: {
+    disconnected: boolean;
+    running: boolean;
+    nextRunAt?: string | null;
+    latestRun: { failure?: unknown } | null;
+  };
+  /** What a run that did read left out. */
+  gap?: string | null;
+};
+
+/** Two sentences on one line need the first to end. */
+const asSentence = (text: string) => (/[.!?\u3002]$/.test(text) ? text : connectorText("connectors.say.sentence", { text }));
+
+const isReady = (row: ConnectorTestRow) => (row.status ?? "ready") === "ready" && row.result !== null;
+
+function counts(rows: readonly ConnectorTestRow[]) {
+  const count = (result: CheckResult) => rows.filter((row) => row.result === result).length;
+  const failed = count("failed");
+  const insufficient = count("insufficient_evidence");
+  const passed = count("passed");
+  const notRun = count("not_run");
+  return { failed, insufficient, passed, notRun, applicable: failed + insufficient + passed + notRun };
+}
+
+/** What the last read found, or why there is nothing newer, then when the next one comes. */
+function sentence(reads: ConnectorReads, rows: readonly ConnectorTestRow[]): { lead: string; rest?: string } {
+  const say = (key: string, values: Record<string, unknown> = {}) => connectorText(`connectors.say.${key}`, values);
+  const { failed, insufficient, passed, notRun, applicable } = counts(rows);
+  const total = formatCount(applicable);
+  const ofTotal = (count: number) => ({ count, value: formatCount(count), total });
+  const newest = rows.map((row) => row.checkedAt).filter((date) => date !== null).sort().at(-1);
+  const next = reads.running ? say("running")
+    : reads.disconnected ? null
+      : reads.nextRunAt === undefined ? null
+        : reads.nextRunAt ? say("next", { date: formatDate(reads.nextRunAt) }) : say("unscheduled");
+  const join = (...parts: (string | null | false | undefined)[]) => parts.filter(Boolean).join(" ") || undefined;
+
+  if (rows.some((row) => !isReady(row))) {
+    return { lead: say(rows.some((row) => row.status === "unavailable") ? "unavailable" : "loading"), rest: join(next) };
+  }
+  const results = failed > 0 && insufficient > 0
+    ? say("failedAndInsufficient", { count: insufficient, failed: formatCount(failed), insufficient: formatCount(insufficient), total })
+    : failed > 0 ? say("failed", ofTotal(failed))
+      : insufficient > 0 ? say("insufficient", ofTotal(insufficient))
+        : passed > 0 ? say("passed", { count: passed, value: formatCount(passed) }) : null;
+  const waiting = results && notRun > 0 && say("notRun", { count: notRun, value: formatCount(notRun) });
+  if (reads.disconnected) {
+    return { lead: say("disconnected", { name: reads.name }), rest: newest ? say("resultsFrom", { date: formatDate(newest) }) : say("noResults") };
+  }
+  if (reads.lastRunFailed) {
+    // Without a pass or a failure, what stands below is the failed run's own: it says only that nothing was read.
+    const hasOlder = failed + passed > 0;
+    return {
+      lead: say("runFailed", { name: reads.name }),
+      rest: join(
+        reads.failureReason && asSentence(reads.failureReason),
+        hasOlder && newest ? say("resultsFrom", { date: formatDate(newest) }) : insufficient === 0 && say("noResults"),
+        next,
+      ),
+    };
+  }
+  if (!results) return { lead: say(rows.length === 0 ? "noTests" : "noResults"), rest: join(next) };
+  return reads.gap ? { lead: asSentence(reads.gap), rest: join(results, waiting, next) } : { lead: results, rest: join(waiting, next) };
+}
+
+/** The first thing on a connector's page: what its tests say, the bar that shows it, and when it reads again. */
+export function ConnectorOutcome({ reads, rows }: { reads: ConnectorReads; rows: readonly ConnectorTestRow[] }) {
+  const { failed, insufficient, passed, notRun, applicable } = counts(rows);
+  const segment = (result: CheckResult, count: number, variant: BarSegment["variant"]) => ({ label: CHECK_RESULT_FORMS[result].label, count, variant });
+  const segments = [
+    segment("failed", failed, "error"),
+    segment("insufficient_evidence", insufficient, "info"),
+    segment("not_run", notRun, "neutral"),
+    segment("passed", passed, "success"),
+  ].filter(({ count }) => count > 0);
+  // Tests that never ran are no share of anything: the bar waits for the first result.
+  const hasBar = rows.every(isReady) && applicable > notRun;
+  return (
+    <OutcomePanel isSlim {...sentence(reads, rows)}>
+      {hasBar && <SegmentedBar isLead tone="solid" total={applicable} segments={segments} />}
+    </OutcomePanel>
+  );
+}
+
+const TONES = {
+  failed: "danger", insufficient_evidence: "gap", passed: "good", not_run: "idle", not_applicable: "idle",
+} as const satisfies Record<CheckResult, string>;
+
+type TestRowsProps = {
+  rows: readonly ConnectorTestRow[];
+  /** Why a row's result is short of decided, where the page's notice does not say it already. */
+  reasonOf?: (row: ConnectorTestRow) => string | null;
+  /** The tests whose missing settings the page's notice names. */
+  settingsNamed?: ReadonlySet<string>;
+};
+
+/** One test as a row, and why its result is short of decided. */
+function useTestRow({ rows, reasonOf, settingsNamed }: TestRowsProps) {
+  const { t } = useTranslation("evidence-connectors");
+  const { t: steps } = useTranslation("security-operations");
+  const findings = useRowFindings(rows);
+
+  /** Why a result is short of decided, and what would settle it. */
+  const gap = (row: ConnectorTestRow): string => {
+    if (!isReady(row)) return "";
+    const isNamed = settingsNamed?.has(row.ruleId) ?? false;
+    const reasons = (row.coverageReasons ?? []).filter((reason) => !isNamed || (reason !== "setting_not_set" && reason !== "overlapping_settings"));
+    if (reasonOf && !reasonOf(row)) return "";
+    const why = reasonOf ? reasonOf(row)
+      : reasons.length > 0 ? reasonText([...reasons], row.unsetSettings, row.overlappingSettings)
+        : enteredSettingsText(row.enteredSettings);
+    const next = row.result === "insufficient_evidence"
+      ? [...new Set(reasons.map((reason) => gapSteps[reason]).filter(Boolean))].map((key) => steps(key)) : [];
+    return [why, ...next].filter(Boolean).map((text) => asSentence(text!)).join(" ");
+  };
+  const row = (item: ConnectorTestRow, isGapShared: boolean) => {
+    const partial = coverageBesideResult(item.result, item.coverage ?? null) && item.coverage ? COVERAGE_FORMS[item.coverage].label : null;
+    const finding = findingText(item, findings);
+    const facts = [finding, ...(item.facts ?? []), !finding && item.summary].filter(Boolean);
+    const why = isGapShared ? "" : gap(item);
+    return (
+      <ProofRow
+        key={item.id ?? item.ruleId}
+        tone={TONES[item.result ?? "not_run"]}
+        title={item.title}
+        href={item.openRecords ? undefined : testHref(item.ruleId)}
+        onOpen={item.openRecords}
+        menu={item.menu}
+        detail={(facts.length > 0 || why !== "") && (
+          <>
+            {facts.length > 0 && <InlineFacts items={facts} />}
+            {why && <InlineFacts items={[why]} />}
+          </>
+        )}
+        state={item.status === "unavailable" ? t("providers.common.notAvailable") : partial}
+        date={isReady(item) ? item.checkedAt : null}
+        dateLink={item.checkId ? { href: evidenceHref(item.checkId), label: item.checkLabel ?? t("providers.common.openCheck") } : undefined}
+      />
+    );
+  };
+  return { row, gap };
+}
+
+/**
+ * A connector's tests by result, the ones that need someone first. The group says the result once; each row opens its
+ * test, and its day opens the check behind the result.
+ */
+export function ConnectorTestGroups({ action, ...props }: TestRowsProps & { action?: ReactNode }) {
+  const { t } = useTranslation("evidence-connectors");
+  const { rows } = props;
+  const { row, gap } = useTestRow(props);
+  if (rows.length === 0) return null;
+  if (!rows.every(isReady)) {
+    return <DecisionGroup title={t("providers.common.tests")} count={rows.length} action={action}>{rows.map((item) => row(item, false))}</DecisionGroup>;
+  }
+  const groups = GROUPS.map((result) => ({ result, items: rows.filter((item) => item.result === result) })).filter(({ items }) => items.length > 0);
+  return groups.map(({ result, items }, index) => {
+    const reason = gap(items[0]!);
+    const isGapShared = reason !== "" && items.length > 1 && items.every((item) => gap(item) === reason);
+    return (
+      <DecisionGroup key={result} title={CHECK_RESULT_FORMS[result].label} count={items.length} preview={PREVIEWS[result]}
+        note={isGapShared ? reason : undefined} action={index === 0 ? action : undefined}>
+        {items.map((item) => row(item, isGapShared))}
+      </DecisionGroup>
+    );
+  });
+}
+
+/** The tests of one target of several (a project, a subscription), the ones that need someone first. */
+export function ConnectorTestList({ label, ...props }: TestRowsProps & { label: string }) {
+  const { row } = useTestRow(props);
+  const order = (item: ConnectorTestRow) => GROUPS.indexOf(item.result ?? "not_run");
+  return <ProofList label={label}>{[...props.rows].sort((a, b) => order(a) - order(b)).map((item) => row(item, false))}</ProofList>;
+}
+
+/** A connection page's body: what its tests say, the tests by result, then what else the page shows. */
+export function ConnectorResults({ name, rows, reasonOf, settingsNamed, connection, gap, children }: ConnectorPageResults & {
+  name: string;
+  children?: ReactNode;
+}) {
+  const { disconnected, running, nextRunAt, latestRun } = connection;
+  return (
+    <>
+      <ConnectorOutcome
+        rows={rows}
+        reads={{ name, disconnected, running, gap, lastRunFailed: Boolean(latestRun?.failure), nextRunAt }}
+      />
+      <OutcomeBody>
+        <ConnectorTestGroups rows={rows} reasonOf={reasonOf} settingsNamed={settingsNamed} />
+        {children}
+      </OutcomeBody>
+    </>
+  );
+}

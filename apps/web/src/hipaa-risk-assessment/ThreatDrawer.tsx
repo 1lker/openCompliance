@@ -21,11 +21,15 @@ import {
 import type { ApiError } from "../shared/apiError";
 import { codePointLength } from "../shared/decoders";
 import { TEXT_MAX } from "../shared/limits";
+import {
+  hasSavedChanges, mergeSavedChanges, saveOverRead, type SavedChange, type SavedField,
+} from "../shared/savedChanges";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Facts } from "../ui/layout";
 import { FieldPair, FormSection } from "../ui/forms/FormSection";
+import { SavedChangesNotice } from "../ui/forms/SavedChangesNotice";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
@@ -36,6 +40,7 @@ import { useAssessmentCacheSync } from "./queries";
 import {
   addThreatToRiskRegister,
   rateThreat,
+  readAssessment,
   type Assessment,
   type Threat,
   type ThreatRating,
@@ -116,6 +121,21 @@ function ThreatPeek({ access, threat, rating, onClose, onAccessChange }: {
   );
 }
 
+type RatingDraft = { applies: boolean; likelihood: string | null; impact: string | null; note: string };
+
+const RATING_FIELDS = ["applies", "likelihood", "impact", "note"] as const satisfies readonly (keyof RatingDraft)[];
+
+type RatedValues = Pick<ThreatRating, "applicable" | "likelihood" | "impact" | "note">;
+
+function ratingDraft(rating: RatedValues | undefined): RatingDraft {
+  return {
+    applies: rating?.applicable ?? true,
+    likelihood: rating?.likelihood == null ? null : String(rating.likelihood),
+    impact: rating?.impact == null ? null : String(rating.impact),
+    note: rating?.note ?? "",
+  };
+}
+
 /**
  * One threat's rating in the open version (DESIGN.md pattern 2, an edit form in a `FormDrawer`): a threat applies
  * unless the reader says it does not, and while it applies the reader picks its likelihood and impact, both required.
@@ -125,7 +145,7 @@ function ThreatPeek({ access, threat, rating, onClose, onAccessChange }: {
  * as the form shows it is saved (the register links only a threat whose saved rating applies), then a risk owned by the
  * reader is recorded from the catalogue's proposal at the picked scores, and the two are linked.
  */
-function ThreatForm({ access, assessment, threat, rating, onClose, onAccessChange, onStale }: {
+function ThreatForm({ access, assessment, threat, rating: current, onClose, onAccessChange, onStale }: {
   access: WorkspaceAccess;
   assessment: Assessment;
   threat: Threat;
@@ -135,18 +155,17 @@ function ThreatForm({ access, assessment, threat, rating, onClose, onAccessChang
   onStale: () => void;
 }) {
   const { t } = useTranslation("privacy");
-  const openedApplies = rating?.applicable ?? true;
-  const openedLikelihood = rating?.likelihood == null ? null : String(rating.likelihood);
-  const openedImpact = rating?.impact == null ? null : String(rating.impact);
-  const [applies, setApplies] = useState(openedApplies);
-  const [likelihood, setLikelihood] = useState(openedLikelihood);
-  const [impact, setImpact] = useState(openedImpact);
-  const [note, setNote] = useState(rating?.note ?? "");
+  // The rating as the form opened it, not as a background refresh has it: a save must not replace a newer one unseen.
+  const [rating, setRating] = useState(current);
+  const [draft, setDraft] = useState<RatingDraft>(() => ratingDraft(rating));
+  const [savedChanges, setSavedChanges] = useState<SavedChange[]>([]);
   const [adding, setAdding] = useState(false);
   const write = useAssessmentWrite(onAccessChange, onStale);
   const sync = useAssessmentCacheSync(access);
   const toast = useActionToast();
 
+  const opened = ratingDraft(rating);
+  const { applies, likelihood, impact, note } = draft;
   const trimmedNote = note.trim();
   const likelihoodScore = scoreOf(likelihood);
   const impactScore = scoreOf(impact);
@@ -154,8 +173,8 @@ function ThreatForm({ access, assessment, threat, rating, onClose, onAccessChang
     ? t("hipaa.chooseRating")
     : codePointLength(trimmedNote) > TEXT_MAX ? t("hipaa.noteLength", { limit: formatNumber(TEXT_MAX) })
       : undefined;
-  const isDirty = applies !== openedApplies || note !== (rating?.note ?? "")
-    || (applies && (likelihood !== openedLikelihood || impact !== openedImpact));
+  const isDirty = applies !== opened.applies || note !== opened.note
+    || (applies && (likelihood !== opened.likelihood || impact !== opened.impact));
   const canAdd = applies && !rating?.riskId;
 
   function input(): ThreatRatingInput | null {
@@ -165,22 +184,58 @@ function ThreatForm({ access, assessment, threat, rating, onClose, onAccessChang
       : { applicable: true, likelihood: likelihoodScore, impact: impactScore, note: trimmedNote };
   }
 
-  function clear() {
+  function patch(next: Partial<RatingDraft>) {
     write.clearError();
+    setDraft((values) => ({ ...values, ...next }));
+  }
+
+  /** Saves the rating over the one the form opened, which it then replaces: the next save starts from it. */
+  async function save(rated: ThreatRatingInput, signal: AbortSignal): Promise<ThreatRating> {
+    const saved = await saveOverRead({
+      opened: rating,
+      save: (read) => rateThreat(access, assessment.id, threat.key, read, rated, signal),
+      reload: async () => (await readAssessment(access, assessment.id, null, signal))
+        .threats.find(({ threatKey }) => threatKey === threat.key),
+      // A rating that already says what was entered is no change to show, such as this save when its reply was lost.
+      changesForm: (latest) => hasSavedChanges(opened, ratingDraft(latest), RATING_FIELDS)
+        && hasSavedChanges(ratingDraft(rated), ratingDraft(latest), RATING_FIELDS),
+    });
+    setRating(saved);
+    return saved;
+  }
+
+  /** Brings the form up to date after a refused save: what the person entered stays, and the changes are named. */
+  function showSavedChanges(saved: ThreatRating | undefined) {
+    const score = (key: "likelihoodScore" | "impactScore", value: string | null) => {
+      const picked = scoreOf(value);
+      return picked === null ? t("hipaa.notSet") : t(`hipaa.${key}.${picked}`);
+    };
+    const fields: SavedField<RatingDraft>[] = [
+      { key: "applies", label: t("hipaa.doesNotApply"), show: (values) => t(values.applies ? "processing.no" : "processing.yes") },
+      { key: "likelihood", label: t("hipaa.likelihood"), show: (values) => score("likelihoodScore", values.likelihood) },
+      { key: "impact", label: t("hipaa.impact"), show: (values) => score("impactScore", values.impact) },
+      { key: "note", label: t("hipaa.note"), show: (values) => values.note || t("processing.notSet") },
+    ];
+    const merged = mergeSavedChanges(opened, ratingDraft(saved), draft, fields);
+    setRating(saved);
+    setDraft(merged.draft);
+    setSavedChanges(merged.changes);
   }
 
   function submit() {
     const rated = input();
     if (missing || !rated) return;
     setAdding(false);
+    setSavedChanges([]);
     void write.run(
-      (_requestId, signal) => rateThreat(access, assessment.id, threat.key, rated, signal),
+      (_requestId, signal) => save(rated, signal),
       (saved) => {
         sync.ratingSaved(assessment, saved);
         toast.done(t("hipaa.ratingSaved"));
         onClose();
       },
       "hipaa.saveRatingFailed",
+      (saved) => showSavedChanges(saved as ThreatRating | undefined),
     );
   }
 
@@ -188,9 +243,10 @@ function ThreatForm({ access, assessment, threat, rating, onClose, onAccessChang
     const rated = input();
     if (missing || !canAdd || !rated) return;
     setAdding(true);
+    setSavedChanges([]);
     void write.run(
       async (requestId, signal) => {
-        const saved = await rateThreat(access, assessment.id, threat.key, rated, signal);
+        const saved = await save(rated, signal);
         sync.ratingSaved(assessment, saved);
         return addThreatToRiskRegister(access, assessment.id, threat, saved, requestId, signal);
       },
@@ -201,6 +257,7 @@ function ThreatForm({ access, assessment, threat, rating, onClose, onAccessChang
         onClose();
       },
       "hipaa.addFailed",
+      (saved) => showSavedChanges(saved as ThreatRating | undefined),
     );
   }
 
@@ -228,11 +285,17 @@ function ThreatForm({ access, assessment, threat, rating, onClose, onAccessChang
         />
       ) : undefined}
     >
+      {savedChanges.length > 0 && (
+        <SavedChangesNotice
+          changes={savedChanges}
+          lastChange={rating ? { by: rating.ratedBy, at: rating.ratedAt } : undefined}
+        />
+      )}
       <FormSection title={t("hipaa.rating")} description={threatText(threat, "description")}>
         <CheckboxInput
           label={t("hipaa.doesNotApply")}
           value={!applies}
-          onChange={(checked) => { clear(); setApplies(!checked); }}
+          onChange={(checked) => patch({ applies: !checked })}
           isDisabled={write.busy}
         />
         {applies && (
@@ -244,7 +307,7 @@ function ThreatForm({ access, assessment, threat, rating, onClose, onAccessChang
                 placeholder={t("hipaa.notSet")}
                 options={RISK_SCORES.map((value) => ({ value: String(value), label: t(`hipaa.likelihoodScore.${value}`) }))}
                 value={likelihood ?? undefined}
-                onChange={(value) => { clear(); setLikelihood(value); }}
+                onChange={(value) => patch({ likelihood: value })}
                 isDisabled={write.busy}
               />
               <Selector
@@ -253,7 +316,7 @@ function ThreatForm({ access, assessment, threat, rating, onClose, onAccessChang
                 placeholder={t("hipaa.notSet")}
                 options={RISK_SCORES.map((value) => ({ value: String(value), label: t(`hipaa.impactScore.${value}`) }))}
                 value={impact ?? undefined}
-                onChange={(value) => { clear(); setImpact(value); }}
+                onChange={(value) => patch({ impact: value })}
                 isDisabled={write.busy}
               />
             </FieldPair>
@@ -270,7 +333,7 @@ function ThreatForm({ access, assessment, threat, rating, onClose, onAccessChang
           isOptional
           rows={3}
           value={note}
-          onChange={(value) => { clear(); setNote(value); }}
+          onChange={(value) => patch({ note: value })}
           isDisabled={write.busy}
         />
         {rating && (

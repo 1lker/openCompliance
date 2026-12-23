@@ -8,6 +8,9 @@ import { sameMemberScope, sessionScopeKey } from "../shared/access";
 import { StatusColumnScope } from "../ui/layout/CompactRegister";
 import { STALE_TIME } from "../shared/queryTiming";
 import { withRequestTimeout } from "../shared/timeouts";
+import { i18n } from "../i18n";
+import { formatCount } from "../ui/format";
+import { connectorText } from "./connectorText";
 import type { ConnectorTestRow } from "./ConnectorTestsTable";
 
 type Finding = Pick<CheckSummary, "title" | "finding" | "explanation">;
@@ -63,4 +66,18 @@ export function useRowFindings(rows: readonly Row[]) {
     }
   }
   return findings;
+}
+
+/** What a row's failed check found: the records it names and how many more there are. */
+export function findingText(row: Pick<ConnectorTestRow, "checkId" | "finding">, findings: ReadonlyMap<string, Finding>): string | undefined {
+  const finding = row.checkId ? findings.get(row.checkId)?.finding : undefined;
+  if (!finding || row.finding) return row.finding;
+  const { failing, total, itemLabels } = finding;
+  const text = connectorText(total == null ? "evidence.finding.rowFailed" : "evidence.finding.row", {
+    failing: formatCount(failing),
+    total: total == null ? undefined : formatCount(total),
+    items: new Intl.ListFormat(i18n.language, { type: "conjunction" }).format(itemLabels),
+  });
+  const remaining = failing - itemLabels.length;
+  return remaining > 0 ? `${text} ${connectorText("evidence.finding.more", { amount: formatCount(remaining) })}` : text;
 }

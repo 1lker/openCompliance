@@ -1,5 +1,3 @@
-import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
-import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { useScheduledActions } from "../connector-screen/useScheduledActions";
 import { connectorText } from "../connectors/connectorText";
@@ -144,18 +142,6 @@ function buildTestRows(connection: Connection): PagerDutyTestRow[] {
   }
 
   return rows;
-}
-
-function PagerDutyTestsTable({ rows, running }: { rows: readonly PagerDutyTestRow[]; running: boolean }) {
-  const { t } = useTranslation("evidence-connectors");
-  return (
-    <ConnectorTestsTable
-      label={t("providers.pagerduty.pagerdutyTests")}
-      rows={rows}
-      running={running}
-      reasonOf={(row) => pagerDutyReasonText(row.coverageReasons) ?? null}
-    />
-  );
 }
 
 function scheduleErrorMessage(error: unknown, enabled: boolean): string {
@@ -307,14 +293,8 @@ export default function PagerDutyConnection({ access }: { access: WorkspaceAcces
       notice={<PagerDutyNotice connection={connection} refreshFailure={refreshFailure} />}
       facts={facts}
       overlays={overlays}
+      results={{ rows: testRows, connection, reasonOf: (row) => pagerDutyReasonText(row.coverageReasons ?? []) ?? null }}
     >
-      <ConnectorTestsRegion
-        running={running}
-        description={t("providers.pagerduty.theFourPagerDutyChecksThatRunOnThis")}
-      >
-        <PagerDutyTestsTable rows={testRows} running={running} />
-      </ConnectorTestsRegion>
-
       <PagerDutyServicesRegion connection={connection} />
 
       <PagerDutyIncidentsRegion connection={connection} />

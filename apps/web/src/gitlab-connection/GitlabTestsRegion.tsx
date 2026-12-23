@@ -1,7 +1,4 @@
-import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
-import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
 import { connectorCount } from "../connectors/connectorText";
-import { useTranslation } from "react-i18next";
 import type { CoverageReason, TestCatalogEntry, TestScopeState } from "../test-catalog/transport";
 import { type CheckResult } from "../ui/status/CheckResultBadge";
 import { type Coverage } from "../ui/status/CoverageText";
@@ -11,6 +8,8 @@ import {
   type GitlabRunSummary,
 } from "./transport";
 import { latestScope, timestampMs } from "../connectors/latestScope";
+import type { ConnectorTestRow } from "../connectors/ConnectorTestsTable";
+import { connectorText } from "../connectors/connectorText";
 
 export type GitlabCatalogState = "disabled" | "loading" | "error" | "ready";
 
@@ -181,50 +180,16 @@ export function buildGitlabTestRows(
   return rows;
 }
 
-export function GitlabTestsRegion({
-  latestRun,
-  catalogEntries,
-  catalogState,
-  running,
-  connected,
-  scheduleEnabled,
-}: {
-  latestRun: GitlabRunSummary | null;
-  catalogEntries: readonly TestCatalogEntry[] | undefined;
-  catalogState: GitlabCatalogState;
-  running: boolean;
-  connected: boolean;
-  scheduleEnabled: boolean;
-}) {
-  const { t } = useTranslation("evidence-connectors");
-  const rows = buildGitlabTestRows(latestRun, catalogEntries, catalogState);
-
-  const description = latestRun === null
-    ? running
-      ? t("providers.gitlab.collectionIsRunningNowResultsAppearHereWhen")
-      : !connected
-        ? t("providers.gitlab.noResultYetReconnectGitLabAndSelectProjects")
-        : scheduleEnabled
-          ? t("providers.gitlab.noResultYetSelectProjectsBelowTheNext")
-          : t("providers.gitlab.noResultYetSelectProjectsBelowAndChoose")
-    : t("providers.gitlab.latestResultsAcrossSelectedGitLabProjectsOpenA");
-
-  return (
-    <ConnectorTestsRegion isDescriptionShown
-      running={running}
-      description={description}
-    >
-      <ConnectorTestsTable
-        label={t("providers.gitlab.gitlabTests")}
-        labels={{ openCheck: t("providers.common.openCheck2") }}
-        rows={rows.map((row) => ({
-          ...row,
-          summary: row.projectCount > 0
-            ? t("providers.gitlab.projectsChecked", { count: row.projectCount, amount: connectorCount(row.projectCount) })
-            : null,
-        }))}
-        running={running}
-      />
-    </ConnectorTestsRegion>
-  );
+/** GitLab's tests over every selected project, each with how many projects it read. */
+export function gitlabTestRows(
+  latestRun: GitlabRunSummary | null,
+  entries: readonly TestCatalogEntry[] | undefined,
+  catalogState: GitlabCatalogState,
+): ConnectorTestRow[] {
+  return buildGitlabTestRows(latestRun, entries, catalogState).map((row) => ({
+    ...row,
+    summary: row.projectCount > 0
+      ? connectorText("providers.gitlab.projectsChecked", { count: row.projectCount, amount: connectorCount(row.projectCount) })
+      : null,
+  }));
 }
