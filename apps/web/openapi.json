@@ -118744,7 +118744,6 @@
           "classification",
           "fileName",
           "version",
-          "digest",
           "linkedAt",
           "linkedBy"
         ],
@@ -118753,7 +118752,8 @@
             "type": "string"
           },
           "digest": {
-            "type": "string"
+            "type": "string",
+            "description": "Absent when the member may not read the document."
           },
           "documentId": {
             "type": "string"

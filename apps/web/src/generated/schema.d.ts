@@ -20221,7 +20221,8 @@ export interface components {
         };
         ChangeEvidenceDocument: {
             classification: string;
-            digest: string;
+            /** @description Absent when the member may not read the document. */
+            digest?: string;
             documentId: string;
             fileName: string;
             /** Format: date-time */
