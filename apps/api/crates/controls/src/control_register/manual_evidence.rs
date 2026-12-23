@@ -20,6 +20,7 @@ use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
     errors::{self, conflict, forbidden, invalid, invalid_code, not_found, unprocessable},
+    evidence_documents::readable_sql,
     evidence_store::validate_digest,
     limits,
     people::{NamesPeople, PersonRef, person_json, profile_display_name_sql},
@@ -27,29 +28,83 @@ use crate::{
     validation::{positive_id, single_line_text, text},
 };
 
-/// SQL select list of a [`ManualEvidence`] from the `control_manual_evidence` row named `evidence`.
+/// SQL select list of a complete [`ManualEvidence`] from the `control_manual_evidence` row named
+/// `evidence`. An answer to a member who reads the control takes [`evidence_fields_for`].
 pub fn evidence_fields(evidence: &str) -> String {
+    evidence_columns(
+        evidence,
+        &format!("{evidence}.document_digest"),
+        &evidence_file_json(evidence, |_| "TRUE".to_owned()),
+    )
+}
+
+/// [`evidence_fields`] as `member` may read them: without the digest and size of a stored
+/// document the member may not read.
+fn evidence_fields_for(member: &Member, evidence: &str) -> String {
+    let readable = evidence_file_readable(
+        member,
+        &format!("{evidence}.workspace_id"),
+        &format!("{evidence}.control_id"),
+        &format!("{evidence}.id"),
+    );
+    evidence_columns(
+        evidence,
+        &format!("CASE WHEN {readable} THEN {evidence}.document_digest END AS document_digest"),
+        &evidence_file_json(evidence, |holder| holder_readable(member, holder)),
+    )
+}
+
+/// SQL: whether `member` may read the document the row named `holder` (with `workspace_id` and
+/// `document_id` columns) carries.
+pub(super) fn holder_readable(member: &Member, holder: &str) -> String {
+    readable_sql(
+        member,
+        &format!("{holder}.workspace_id"),
+        &format!("{holder}.document_id"),
+    )
+}
+
+/// SQL: whether `member` may read the stored file the manual evidence record `id` is; true for a
+/// record without one.
+pub(super) fn evidence_file_readable(
+    member: &Member,
+    workspace: &str,
+    control: &str,
+    id: &str,
+) -> String {
+    format!(
+        "NOT EXISTS (SELECT 1 FROM control_evidence_request_submissions file
+                     WHERE (file.workspace_id,file.control_id,file.manual_evidence_id)
+                         =({workspace},{control},{id})
+                       AND file.document_id IS NOT NULL AND NOT ({}))",
+        holder_readable(member, "file")
+    )
+}
+
+fn evidence_columns(evidence: &str, digest: &str, file: &str) -> String {
     format!(
         "{evidence}.id::text AS id, {evidence}.control_revision, {evidence}.title, {evidence}.document_reference,
-         {evidence}.document_digest, {evidence}.evidence_on, {evidence}.covers_from, {evidence}.covers_to,
+         {digest}, {evidence}.evidence_on, {evidence}.covers_from, {evidence}.covers_to,
          {evidence}.valid_until, {evidence}.recorded_at, {evidence}.submitted_by_member_id,
-         {} AS submitted_by, {} AS acceptance, {} AS document",
+         {} AS submitted_by, {} AS acceptance, {file} AS document",
         person_json(
             &format!("{evidence}.workspace_id"),
             &format!("{evidence}.submitted_by_member_id")
         ),
-        acceptance_json(evidence),
-        evidence_file_json(evidence)
+        acceptance_json(evidence)
     )
 }
 
 /// SQL: the stored document version that the row named `holder` (with `workspace_id`,
-/// `document_id` and `document_version` columns) carries, as JSON.
-pub(crate) fn stored_file_json(holder: &str) -> String {
+/// `document_id` and `document_version` columns) carries, as JSON. Its digest and size are there
+/// only where the SQL condition `readable` holds.
+pub(super) fn stored_file_json(holder: &str, readable: &str) -> String {
     format!(
         "(SELECT jsonb_build_object('documentId',stored.document_id::text,'version',stored.version,
-                'digest','sha256:'||stored.content_digest,'fileName',stored.file_name,
-                'contentType',stored.content_type,'sizeBytes',stored.size_bytes)
+                'fileName',stored.file_name,'contentType',stored.content_type)
+              || CASE WHEN {readable} THEN jsonb_build_object(
+                     'digest','sha256:'||stored.content_digest,'sizeBytes',stored.size_bytes)
+                 ELSE '{{}}'::jsonb END
               || COALESCE((SELECT jsonb_build_object('uploadedThrough',token.name) FROM api_tokens token
                            WHERE (token.workspace_id,token.id)=(stored.workspace_id,stored.api_token_id)),
                           '{{}}'::jsonb)
@@ -61,8 +116,8 @@ pub(crate) fn stored_file_json(holder: &str) -> String {
 
 /// SQL: the stored file the `control_manual_evidence` row named `evidence` is, as JSON: the
 /// document version of the evidence request submission it was accepted from, or JSON null for
-/// a custodian reference.
-fn evidence_file_json(evidence: &str) -> String {
+/// a custodian reference. `readable` gives the condition of [`stored_file_json`] for a holder.
+fn evidence_file_json(evidence: &str, readable: impl Fn(&str) -> String) -> String {
     format!(
         "COALESCE((
             SELECT {} FROM control_evidence_request_submissions holder
@@ -71,7 +126,7 @@ fn evidence_file_json(evidence: &str) -> String {
               AND holder.document_id IS NOT NULL
             ORDER BY holder.evidence_request_id, holder.attempt LIMIT 1
          ),'null'::jsonb)",
-        stored_file_json("holder")
+        stored_file_json("holder", &readable("holder"))
     )
 }
 
@@ -221,6 +276,7 @@ pub struct ManualEvidence {
     pub control_revision: i32,
     pub(super) title: String,
     pub(super) document_reference: String,
+    /// Null when none was given, and when the member may not read the stored document.
     #[schema(required = true)]
     pub document_digest: Option<String>,
     pub(crate) evidence_on: NaiveDate,
@@ -256,11 +312,17 @@ pub struct ManualEvidence {
 pub(crate) struct StoredEvidenceFile {
     pub(crate) document_id: String,
     pub(crate) version: i32,
-    /// SHA-256 the server computed over the stored bytes, prefixed with sha256:.
-    pub(crate) digest: String,
+    /// SHA-256 the server computed over the stored bytes, prefixed with sha256:. Absent when the
+    /// member may not read the document.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub(crate) digest: Option<String>,
     pub(crate) file_name: String,
     pub(crate) content_type: String,
-    pub(crate) size_bytes: i64,
+    /// Absent when the member may not read the document.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub(crate) size_bytes: Option<i64>,
     /// The name of the API token the version was uploaded through; absent when a member
     /// uploaded it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -387,7 +449,7 @@ pub async fn list(
         "SELECT {} FROM control_manual_evidence
          WHERE workspace_id=$1 AND control_id=$2 AND ($3::bigint IS NULL OR id < $3)
          ORDER BY control_manual_evidence.id DESC LIMIT $4",
-        evidence_fields("control_manual_evidence")
+        evidence_fields_for(&member, "control_manual_evidence")
     )))
     .bind(&member.workspace_id)
     .bind(id)

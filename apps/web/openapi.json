@@ -163950,7 +163950,8 @@
                 "type": [
                   "string",
                   "null"
-                ]
+                ],
+                "description": "Null when none was given, and when the member may not read the stored document."
               },
               "documentReference": {
                 "type": "string"
@@ -208992,10 +208993,8 @@
         "required": [
           "documentId",
           "version",
-          "digest",
           "fileName",
-          "contentType",
-          "sizeBytes"
+          "contentType"
         ],
         "properties": {
           "contentType": {
@@ -209003,7 +209002,7 @@
           },
           "digest": {
             "type": "string",
-            "description": "SHA-256 the server computed over the stored bytes, prefixed with sha256:."
+            "description": "SHA-256 the server computed over the stored bytes, prefixed with sha256:. Absent when the\nmember may not read the document."
           },
           "documentId": {
             "type": "string"
@@ -209013,7 +209012,8 @@
           },
           "sizeBytes": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "description": "Absent when the member may not read the document."
           },
           "uploadedThrough": {
             "type": "string",
@@ -209321,7 +209321,8 @@
                 "type": [
                   "string",
                   "null"
-                ]
+                ],
+                "description": "Null when none was given, and when the member may not read the stored document."
               },
               "documentReference": {
                 "type": "string"

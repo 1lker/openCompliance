@@ -141,9 +141,11 @@ export default function ControlManualEvidence({
                   <MetadataListItem label={t("contentType")}>
                     <MachineText as="span">{item.document.contentType}</MachineText>
                   </MetadataListItem>
-                  <MetadataListItem label={t("storedFileSHA256")}>
-                    <Identifier value={item.document.digest} label={t("storedFileSHA256Hash")} />
-                  </MetadataListItem>
+                  {item.document.digest && (
+                    <MetadataListItem label={t("storedFileSHA256")}>
+                      <Identifier value={item.document.digest} label={t("storedFileSHA256Hash")} />
+                    </MetadataListItem>
+                  )}
                 </>
               )}
             </Facts>

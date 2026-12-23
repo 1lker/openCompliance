@@ -10,7 +10,7 @@ use crate::{
     control_register::{
         ControlActivity, date_overdue,
         evidence_schedule::periods::{period_covered, person},
-        manual_evidence::stored_file_json,
+        manual_evidence::{evidence_file_readable, holder_readable, stored_file_json},
         record_activity,
     },
     errors::{self, forbidden, invalid, invalid_code, not_found, unprocessable},
@@ -81,8 +81,16 @@ pub const PINNED_REQUEST_JOINS: &str = "JOIN program_controls control ON (contro
     LEFT JOIN program_control_revisions revision
       ON (revision.workspace_id,revision.control_id,revision.revision)=(request.workspace_id,request.control_id,request.later_control_revision)";
 
-/// SQL: one submission (`submission`) with the evidence it proposes as JSON.
-fn submission_json(submission: &str) -> String {
+/// SQL: one submission (`submission`) with the evidence it proposes as JSON, without the digest
+/// and size of a stored document `member` may not read.
+fn submission_json(member: &Member, submission: &str) -> String {
+    let readable = holder_readable(member, submission);
+    let record_readable = evidence_file_readable(
+        member,
+        &format!("{submission}.workspace_id"),
+        &format!("{submission}.control_id"),
+        &format!("{submission}.manual_evidence_id"),
+    );
     format!(
         "jsonb_build_object('attempt',{submission}.attempt,'submittedAt',{submission}.submitted_at,
             'submittedByMemberId',{submission}.submitted_by_member_id,
@@ -90,7 +98,8 @@ fn submission_json(submission: &str) -> String {
             'manualEvidenceId',{submission}.manual_evidence_id::text,
             'evidence',jsonb_build_object('controlRevision',{submission}.control_revision,
                 'title',{submission}.title,'documentReference',{submission}.document_reference,
-                'documentDigest',{submission}.document_digest,'evidenceOn',{submission}.evidence_on,
+                'documentDigest',CASE WHEN {readable} AND {record_readable} THEN {submission}.document_digest END,
+                'evidenceOn',{submission}.evidence_on,
                 'coversFrom',{submission}.covers_from,'coversTo',{submission}.covers_to,
                 'validUntil',{submission}.valid_until,'recordedAt',COALESCE((
                     SELECT chosen.recorded_at FROM control_manual_evidence chosen
@@ -99,7 +108,7 @@ fn submission_json(submission: &str) -> String {
                  ),{submission}.submitted_at)),
             'document',CASE WHEN {submission}.document_id IS NULL THEN 'null'::jsonb ELSE {stored} END)",
         submitted_by = person(&format!("{submission}.submitted_by_member_id")),
-        stored = stored_file_json(submission),
+        stored = stored_file_json(submission, &readable),
     )
 }
 
@@ -120,7 +129,7 @@ fn review_json(review: &str, submission: &str) -> String {
     )
 }
 
-pub(super) fn request_select_workspace() -> String {
+pub(super) fn request_select_workspace(member: &Member) -> String {
     format!("SELECT {fields},
     CASE WHEN submission.evidence_request_id IS NULL THEN 'open'
          WHEN review.decision='returned' THEN 'returned'
@@ -178,9 +187,9 @@ pub(super) fn request_select_workspace() -> String {
         overdue = date_overdue("request.due_on"),
         assignee = person("request.assignee_member_id"),
         requested_by = person("request.requested_by_member_id"),
-        submission = submission_json("submission"),
+        submission = submission_json(member, "submission"),
         review = review_json("review", "submission"),
-        earlier_submission = submission_json("earlier"),
+        earlier_submission = submission_json(member, "earlier"),
         earlier_review = review_json("earlier_review", "earlier"),
         moved_from = person("moved.from_member_id"),
         moved_to = person("moved.to_member_id"),
@@ -190,8 +199,11 @@ pub(super) fn request_select_workspace() -> String {
     )
 }
 
-pub(super) fn request_select() -> String {
-    format!("{} AND request.control_id=$2", request_select_workspace())
+pub(super) fn request_select(member: &Member) -> String {
+    format!(
+        "{} AND request.control_id=$2",
+        request_select_workspace(member)
+    )
 }
 
 /// The request as the member may open it: an operator opens any request of the workspace; any
@@ -406,7 +418,7 @@ pub(super) async fn issued_request(
 ) -> Result<Option<EvidenceRequest>, AppError> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{} AND request.requested_by_member_id=$3 AND request.request_id=$4",
-        request_select()
+        request_select(member)
     )))
     .bind(&member.workspace_id)
     .bind(id)
@@ -424,7 +436,7 @@ pub(super) async fn issued_requests_by_request_id(
 ) -> Result<Vec<EvidenceRequest>, AppError> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{} AND request.requested_by_member_id=$2 AND request.request_id=$3",
-        request_select_workspace()
+        request_select_workspace(member)
     )))
     .bind(&member.workspace_id)
     .bind(&member.member_id)
@@ -442,7 +454,7 @@ pub(super) async fn by_id(
 ) -> Result<EvidenceRequest, AppError> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{} AND request.id=$3",
-        request_select()
+        request_select(member)
     )))
     .bind(&member.workspace_id)
     .bind(id)
