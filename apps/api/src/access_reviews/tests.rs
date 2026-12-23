@@ -2407,8 +2407,8 @@ async fn system_reviewers_decide_only_their_system(fixture: &Fixture, detail: &V
             "priya",
             review,
             &other,
-            "change",
-            Some("Read access is enough."),
+            "revoke",
+            Some("Access is not needed."),
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{body}");

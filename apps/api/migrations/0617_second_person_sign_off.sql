@@ -16,7 +16,8 @@ ALTER TABLE access_review_accounts ADD COLUMN earlier_deciders text[] NOT NULL D
 CREATE FUNCTION access_review_keep_earlier_decider() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     NEW.earlier_deciders := OLD.earlier_deciders;
-    IF OLD.decided_by_member_id IS DISTINCT FROM NEW.decided_by_member_id
+    IF OLD.decided_by_member_id IS NOT NULL
+        AND OLD.decided_by_member_id IS DISTINCT FROM NEW.decided_by_member_id
         AND OLD.decided_by_member_id <> ALL (OLD.earlier_deciders)
     THEN
         NEW.earlier_deciders := OLD.earlier_deciders || OLD.decided_by_member_id;
