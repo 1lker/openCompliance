@@ -31,6 +31,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   together could leave no database connection for anyone else.
 - The log shortens a slow database statement to its first 1,000 characters. One could take 125 KB and push everything
   else out of a log with a size limit.
+- When you add checks while creating an audit engagement, the form says that unredacted checks can show names and email
+  addresses of people, as the Add evidence panel does. It does not when you limit the engagement to redacted check copies.
 
 ## 0.3.0 (2026-12-24)
 
