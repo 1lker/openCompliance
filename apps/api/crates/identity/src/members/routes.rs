@@ -46,7 +46,7 @@ fn target(member_id: &str) -> Result<&str, AppError> {
 }
 
 /// Example roster members stay as the example defines them.
-pub(crate) fn changeable<'a>(
+pub fn changeable<'a>(
     policy: &AccessPolicy,
     actor: &Member,
     member: &'a str,

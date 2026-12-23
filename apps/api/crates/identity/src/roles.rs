@@ -25,7 +25,7 @@ use crate::{
 };
 
 #[derive(Serialize, ToSchema, sqlx::FromRow)]
-struct CustomRole {
+pub(crate) struct CustomRole {
     id: String,
     name: String,
     #[sqlx(json)]
@@ -184,6 +184,47 @@ fn check_grants(actor: &Member, grants: &[Grant]) -> Result<(), AppError> {
     if !actor.may_delegate(grants) {
         return Err(route_guard::wrong_role_error());
     }
+    Ok(())
+}
+
+/// The custom role `id`, if it still exists, for a member who may give it.
+pub(crate) async fn delegable(
+    connection: &mut PgConnection,
+    actor: &Member,
+    id: &str,
+) -> Result<Option<CustomRole>, AppError> {
+    let role = sqlx::query_as::<_, CustomRole>(
+        "SELECT id,name,grants FROM workspace_custom_roles WHERE workspace_id=$1 AND id=$2",
+    )
+    .bind(&actor.workspace_id)
+    .bind(id)
+    .fetch_optional(connection)
+    .await
+    .map_err(db)?;
+    if let Some(role) = &role {
+        check_grants(actor, &role.grants)?;
+    }
+    Ok(role)
+}
+
+/// Records that a member holds a custom role again, as assigning it does.
+pub(crate) async fn record_assigned(
+    connection: &mut PgConnection,
+    actor: &Member,
+    member: &str,
+    role: &CustomRole,
+) -> Result<(), AppError> {
+    sqlx::query(
+        "INSERT INTO access_events(workspace_id,member_id,actor_member_id,kind,custom_role_change)
+        VALUES($1,$2,$3,'custom_role_assigned',$4)",
+    )
+    .bind(&actor.workspace_id)
+    .bind(member)
+    .bind(&actor.member_id)
+    .bind(sqlx::types::Json(role))
+    .execute(connection)
+    .await
+    .map_err(db)?;
     Ok(())
 }
 

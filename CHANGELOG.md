@@ -251,14 +251,27 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   with the reason that was typed and says what happened. A decision for several accounts drops those that can no longer
   be decided, and the rest can be saved again. The list keys (J, K, X, Enter and Escape) now work on the accounts of a
   review.
+- An audit engagement opens for a custom role that manages the program without contributing to it. The page leaves out
+  what that role cannot read: corrective actions raised from exceptions, the evidence document picker in answers, and
+  the owner picker of a request with the action that raises a corrective action. Checks that it cannot add say why.
+- When the server has no free database connection, starting an access review says to try again. It could name a system
+  such as Okta as unreadable, although nothing was wrong with it. Policy decisions, policy imports, acknowledgements and
+  changes to evidence requests that the busy server refused now say that nothing was saved.
+- **Mark left** asks, already ticked, whether the person's app membership ends too, so somebody who left can no longer
+  sign in. The form names the account by its email. Without the right to manage members, or when a connected directory
+  reports the leaver, My work asks the administrators to close it. The last administrator, the SAML recovery account and
+  your own membership are never closed this way, and the form says so. **Undo departure** puts back a person marked by
+  mistake, and opens the membership that closed with the departure again with the risks and remediation tasks it owned.
+  The dialog names the role it opens with. API tokens and assistant connections that have not expired work again.
+  Notification choices, places on audits and assigned reviews do not come back. A membership that was ended again since,
+  under Members or by the directory, stays closed, and so does one whose email another member has now.
+- While an installation is paused, as after a restore, AI drafts of policies, answers and questionnaires and the AI
+  connection test are refused, and the app says why. Before, a restored copy still sent their text to the AI provider.
 - An audit engagement opens for a custom role that manages the program without contributing to it. It cannot
   attach evidence documents to answers, choose the owner of a request or raise a corrective action there. Internal
   audits, management reviews and corrective actions show as text instead of links, and checks it cannot add say why.
 - An audit engagement offers "Open GitHub connection" only to members who can open that page, and tells other program
   managers whom to ask.
-- When the server has no free database connection, starting an access review says to try again. It could name a system
-  such as Okta as unreadable, although nothing was wrong with it. Policy decisions, policy imports, acknowledgements and
-  changes to evidence requests that the busy server refused now say that nothing was saved.
 
 ## 0.2.0 (2026-12-23)
 

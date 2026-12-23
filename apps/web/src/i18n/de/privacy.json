@@ -161,6 +161,7 @@
     "accept": "Entwurf verwenden",
     "cancel": "Abbrechen",
     "loading": "Ein Entwurf wird aus den Datensätzen des Arbeitsbereichs erstellt…",
+    "paused": "Diese Installation ist pausiert, daher wird nichts an den KI-Anbieter gesendet. Bitten Sie einen Administrator, sie zu bestätigen.",
     "off": "KI-Entwürfe sind deaktiviert oder die Einstellungen wurden geändert. Ihr Text bleibt unverändert.",
     "missing": "Keine Bibliotheksantworten oder Richtlinien passen zu dieser Frage.",
     "failed": "Der KI-Anbieter konnte keinen Entwurf liefern. Ihr Text bleibt unverändert.",
