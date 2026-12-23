@@ -776,7 +776,15 @@ pub(crate) fn firewall_policy_limits(
             facts.push(Fact {
                 key: format!("firewall-policies-not-read-{}", facts.len()),
                 label: "Not read",
-                detail: format!("Firewall policies could not be listed: {}.", gap.describe()),
+                detail: format!(
+                    "Firewall policies could not be listed: {}.",
+                    match gap {
+                        SourceError::PermissionDenied => {
+                            "the service account lacks compute.firewallPolicies.list"
+                        }
+                        other => other.describe(),
+                    }
+                ),
                 source: FIREWALL_POLICY_SOURCE,
             });
             gaps.push(*gap);

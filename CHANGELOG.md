@@ -7,6 +7,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- The Google Cloud firewall tests (no public SSH, RDP or other ports) now look for firewall policies. After the
+  update they can turn from passed to insufficient evidence: where a firewall policy is attached, because the rules
+  inside it are not judged yet, or where the policies cannot be listed. If you made the custom role with the
+  commands shown in the app, add `compute.firewallPolicies.list` to it; Security Reviewer already has it. In
+  organization scope the Compute Engine API must also be on in the service account's own project.
 - Changing the server address of a connector asks for its token or key again: the saved one is kept only for the
   address it was entered for.
 - A file attached to an answer in an open audit is no longer deleted when its retention period ends.
