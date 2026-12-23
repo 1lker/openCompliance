@@ -86,14 +86,14 @@ async fn deliver_one(state: &AppState, mailer: &Mailer) -> Result<bool, AppError
         access::digest_token(&token).ok_or(AppError::internal(ErrorCode::EntropyUnavailable))?;
     // SMTP may accept a message just before the worker loses its connection. Keep every
     // issued digest for the seven bounded attempts so the first email still works.
-    let delivery: Option<Delivery> = sqlx::query_as(
+    let delivery: Option<Delivery> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "WITH due AS (
             SELECT m.id, s.email, s.language, COALESCE(t.title, $1) AS site, u.title, u.body
             FROM trust_center_mail m
             JOIN trust_center_subscribers s ON (s.workspace_id, s.id) = (m.workspace_id, m.subscriber_id)
             LEFT JOIN trust_center_settings t ON t.workspace_id = m.workspace_id
             LEFT JOIN trust_center_updates u ON (u.workspace_id, u.id) = (m.workspace_id, m.update_id)
-            WHERE m.next_attempt <= statement_timestamp() AND COALESCE(t.public_visible, true)
+            WHERE m.next_attempt <= statement_timestamp() AND {}
               AND ((m.update_id IS NOT NULL AND s.confirmed_at IS NOT NULL)
                 OR (m.update_id IS NULL AND s.confirmed_at IS NULL
                     AND s.requested_at > statement_timestamp() - interval '24 hours'))
@@ -105,7 +105,8 @@ async fn deliver_one(state: &AppState, mailer: &Mailer) -> Result<bool, AppError
                  THEN statement_timestamp() + interval '1 minute' * (1 << attempts) END
          FROM due WHERE m.id = due.id
          RETURNING m.id, m.workspace_id, due.language, due.email, due.site, due.title, due.body",
-    )
+        super::is_public_sql("m.workspace_id")
+    )))
     .bind(DEFAULT_TITLE)
     .bind(digest.as_slice())
     .fetch_optional(&mut *tx)

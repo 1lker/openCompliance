@@ -7,6 +7,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- The Trust Center of a new workspace starts closed and opens when you choose **Publish Trust Center**. Migration
+  `0605_trust_center_starts_closed` keeps the page of every workspace in use as it is, so the update closes no page that
+  is public now.
 - When a member account of an AWS Organization lists no IAM Identity Center instance in any Region, the three Identity
   Center tests can now read "Not applicable" for it instead of insufficient evidence. That needs another connected
   account of the same organization that read the organization's instance in full in the same run. It follows AWS's
