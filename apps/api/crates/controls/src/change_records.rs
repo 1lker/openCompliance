@@ -9,6 +9,9 @@ pub mod csv_import;
 pub mod model;
 pub mod routes;
 mod store;
+mod tell;
+
+pub use store::change_open_to;
 
 pub use model::{
     CHECKLIST_LEN, CHECKLIST_STEPS, ChangeCategory, ChangeEvidenceDocument, ChangeHistoryAction,

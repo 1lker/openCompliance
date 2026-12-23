@@ -72,7 +72,7 @@ export const deliveryChannels = ["email", "webhook"] as const;
 export const logChannels = ["email", "webhook", "slack", "teams"] as const;
 export const deliveryStatuses = ["pending", "sent", "failed", "suppressed"] as const;
 export const deliveryFailures = [
-  "unreachable", "rejected", "timeout", "no_contact_address", "member_inactive", "not_configured", "before_setup",
+  "unreachable", "rejected", "timeout", "no_contact_address", "member_inactive", "no_access", "not_configured", "before_setup",
   "blocked_destination", "opted_out",
 ] as const;
 export const channelHealths = ["not_set_up", "needs_attention", "connected"] as const;

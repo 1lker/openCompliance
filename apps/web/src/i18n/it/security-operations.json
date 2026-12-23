@@ -1287,7 +1287,32 @@
     "options": "Opzioni",
     "currentPolicy": "Politica attuale",
     "fixByDays": "Giorni per la correzione",
-    "scans": "Scansioni"
+    "scans": "Scansioni",
+    "opening": {
+      "open": "Questa vulnerabilità è aperta.",
+      "inProgress": "Questa vulnerabilità è in lavorazione.",
+      "openLate": "Questa vulnerabilità è ancora aperta dopo la scadenza.",
+      "due": "La scadenza è il {{date}}.",
+      "wasDue": "La scadenza era il {{date}}.",
+      "acceptanceWaits": "Una proposta di accettazione del rischio attende una decisione.",
+      "falsePositiveWaits": "Una segnalazione di falso positivo attende conferma.",
+      "fixedOnTime": "Questa vulnerabilità è stata corretta in tempo.",
+      "fixedLate": "Questa vulnerabilità è stata corretta dopo la scadenza.",
+      "fixed": "Questa vulnerabilità è stata corretta.",
+      "earlierLate": "Una correzione precedente è arrivata dopo la scadenza.",
+      "acceptedUntil": "Il rischio di questa vulnerabilità è accettato fino al {{date}}.",
+      "accepted": "Il rischio di questa vulnerabilità è accettato.",
+      "notFixed": "Non è corretta.",
+      "falsePositive": "Questa vulnerabilità è stata confermata come falso positivo.",
+      "steps": "Fasi di questa vulnerabilità",
+      "stepNotFixed": "Non ancora corretta",
+      "stepAccepted": "Rischio accettato",
+      "stepAcceptanceEnds": "Fine dell’accettazione",
+      "byScan": "Questa vulnerabilità è stata chiusa perché una scansione completa non la segnalava più.",
+      "closedOnTime": "È stata chiusa entro la scadenza.",
+      "closedLate": "È stata chiusa dopo la scadenza.",
+      "stepFixDue": "Scadenza della correzione"
+    }
   },
   "changes": {
     "hoursRule": "Inserire un numero intero positivo di ore (almeno 1).",

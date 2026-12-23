@@ -17,7 +17,7 @@ const revokedMember = "previous-staff";
 const first: Revision = {
   policyId: "9223372036854775807", revision: 1, title: "Production custody policy",
   content: `  Μυστικό · 封存\n\t<custody-text> & retain evidence\n${"c".repeat(330)}`,
-  createdAt: "2026-12-02T15:00:00Z", createdByMemberId: operator.memberId, createdBy: person(operator.memberId, "Priya Shah"),
+  createdAt: "2026-12-02T15:00:00Z", draftEdits: 0, createdByMemberId: operator.memberId, createdBy: person(operator.memberId, "Priya Shah"),
   state: "superseded", change: null, submission: null,
   review: { decision: "approved", reason: "Approved custody wording.", reviewedAt: "2026-12-02T15:10:00Z", reviewedByMemberId: operator.memberId,
     reviewedBy: person(operator.memberId, "Priya Shah"), singleOperator: false },

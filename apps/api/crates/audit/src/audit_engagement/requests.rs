@@ -530,6 +530,7 @@ async fn request_in_scope(
 struct Locked {
     id: i64,
     state: AuditRequestState,
+    /// What its notices call it, see [`sent_title`].
     title: String,
     owner: Option<String>,
     /// Whether the owner may still answer; one who no longer manages the program may not.
@@ -557,8 +558,9 @@ async fn lock_request(
     let id = positive_id(request_id).map_err(|_| not_found())?;
     let (state, title, owner, owner_answers): (String, String, Option<String>, bool) =
         sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT state, title, owner_member_id, {} FROM audit_engagement_requests
+            "SELECT state, {}, owner_member_id, {} FROM audit_engagement_requests request
          WHERE workspace_id = $1 AND engagement_id = $2 AND id = $3 FOR UPDATE",
+            sent_title("request"),
             may_answer("owner_member_id")
         )))
         .bind(&member.workspace_id)
@@ -577,6 +579,15 @@ async fn lock_request(
         owner,
         owner_answers,
     })
+}
+
+/// SQL: what a message that leaves the app calls the request row `alias`. A sampled request's title
+/// holds what was sampled, often a person's name, so it goes by its number alone.
+pub fn sent_title(alias: &str) -> String {
+    format!(
+        "CASE WHEN {alias}.population_id IS NULL THEN {alias}.title
+              ELSE 'Sample ' || {alias}.sample_ordinal END"
+    )
 }
 
 /// SQL: whether the member `member` of workspace `$1` may open audit requests and answer them now.
@@ -909,13 +920,14 @@ pub async fn create(
         }
     }
     let last = require_room(&mut tx, &member, &engagement, 1).await?;
-    let request_id: i64 = sqlx::query_scalar(
-        "INSERT INTO audit_engagement_requests
+    let (request_id, sent_as): (i64, String) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "INSERT INTO audit_engagement_requests AS request
              (workspace_id, engagement_id, number, title, detail, control_id, population_id,
               sample_ordinal, auditor_due_on, requested_by_member_id, requested_by_role)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-         RETURNING id",
-    )
+         RETURNING id, {}",
+        sent_title("request")
+    )))
     .bind(&member.workspace_id)
     .bind(&engagement.id)
     .bind(last + 1)
@@ -944,7 +956,7 @@ pub async fn create(
         &About {
             engagement: &engagement,
             request: request_id,
-            title: &title,
+            title: &sent_as,
             owner: None,
         },
     )

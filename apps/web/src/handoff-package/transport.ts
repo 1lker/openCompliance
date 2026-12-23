@@ -11,10 +11,11 @@ export type HandoffExports = Pick<components["schemas"]["HandoffExports"], "sign
 export type HandoffPreviewSections = components["schemas"]["HandoffPreviewSections"];
 export type HandoffPreviewOmitted = components["schemas"]["HandoffPreviewOmitted"];
 export type HandoffPreviewBlocking = components["schemas"]["HandoffPreviewBlocking"];
+export type HandoffNotIncluded = components["schemas"]["NotIncluded"];
 export type HandoffPreviewResponse = components["schemas"]["HandoffPreview"];
 export type HandoffPreview = Pick<
   HandoffPreviewResponse,
-  "restrictedExportClasses" | "sections" | "redacted" | "omitted" | "blocking"
+  "restrictedExportClasses" | "sections" | "redacted" | "omitted" | "blocking" | "notIncluded"
 >;
 export type SigningKey = components["schemas"]["SigningKey"];
 export type SigningKeys = Pick<components["schemas"]["SigningKeys"], "configured" | "keys" | "nextAfter">;
@@ -22,6 +23,18 @@ export type EngagementStateAtExport = "completed" | "revoked" | "open";
 
 export const SIGNING_KEYS_PATH = "/api/handoff-signing-keys";
 export const PACKAGE_FILE_NAME = "open-compliance-audit-handoff.zip";
+
+const notIncludedKinds: readonly string[] = [
+  "vendors",
+  "dataSubjectRequests",
+  "incidents",
+  "changes",
+  "vulnerabilities",
+  "processingRecords",
+  "impactAssessments",
+  "transferAssessments",
+  "responsibilityRegister",
+] satisfies HandoffNotIncluded["kind"][];
 
 const states: readonly string[] = ["completed", "revoked", "open"];
 
@@ -130,6 +143,11 @@ function decodePreviewBlocking(value: unknown): HandoffPreviewBlocking | null {
   return { awaitingRedaction: value.awaitingRedaction };
 }
 
+function isNotIncluded(value: unknown): value is HandoffNotIncluded {
+  return isRecord(value) && typeof value.kind === "string" && notIncludedKinds.includes(value.kind)
+    && isNonNegativeSafeInteger(value.count);
+}
+
 /** Read-only preview of what `POST /api/audit-engagements/{id}/export` includes, omits, or blocks on. */
 export async function loadHandoffPreview(
   engagementId: string,
@@ -150,6 +168,8 @@ export async function loadHandoffPreview(
     || !isNonNegativeSafeInteger(payload.redacted)
     || !Array.isArray(restrictedExportClasses)
     || !restrictedExportClasses.every(isRestrictedExportClass)
+    || !Array.isArray(payload.notIncluded)
+    || !payload.notIncluded.every(isNotIncluded)
   ) {
     throw new Error("Invalid export preview");
   }
@@ -160,6 +180,7 @@ export async function loadHandoffPreview(
     redacted: payload.redacted,
     omitted,
     blocking,
+    notIncluded: payload.notIncluded,
   };
 }
 

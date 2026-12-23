@@ -357,7 +357,7 @@ impl CheckResults {
 /// SQL: the tests that check a control, by rule ID without its version: the automated test of
 /// its current definition, the connector tests of the starter entry it was adopted from (as the
 /// entry was offered) and the rule of each active evidence item.
-fn control_test_rules(workspace: &str, control: &str) -> String {
+pub(super) fn control_test_rules(workspace: &str, control: &str) -> String {
     format!(
         "SELECT DISTINCT split_part(named.rule,'@',1) AS rule_id FROM (
              SELECT COALESCE(latest.definition,jsonb_build_object('automatedRule',pc.automated_rule))->>'automatedRule' AS rule
@@ -399,9 +399,9 @@ fn control_test_rules(workspace: &str, control: &str) -> String {
 /// (`live_connector_heads`, imported Prowler findings left out, and a pass that no longer counts,
 /// `result_counts`, left out as no result; a pass while a connected AWS account was never read
 /// counts as insufficient evidence; a failing or insufficient run holds the control back until a
-/// later run on its target replaces it), with that run's `check_id`, `title` and `checked_at`, and the time of
-/// its newest run as `latest_at`, and the test's `rule_id`. A removed check, a run that was not applicable and a test the
-/// workspace does not count (`test_rule_needed`, read once per test) are left out. These are
+/// later run on its target replaces it), with that run's `check_id`, `title` and `checked_at`, the
+/// time of its newest run as `latest_at`, and the test's `rule_id` and `provider`. A removed check, a run
+/// that was not applicable and a test the workspace does not count (`test_rule_needed`, read once per test) are left out. These are
 /// today's results only: a past day's readiness reads the checks attached to the control alone.
 /// A pull request that passed proves nothing about the ones that were not read, so while a
 /// repository's latest scheduled run did not read its whole window the pull requests' passes read
@@ -418,7 +418,7 @@ pub(crate) fn control_test_results(workspace: &str, control: &str) -> String {
         crate::checks::aws_account_unread(workspace, "counted.provider", "counted.rule_id");
     format!(
         "SELECT DISTINCT ON (counted.provider,counted.rule_id)
-                ch.id AS check_id,ch.title,judged.result,ch.checked_at,counted.rule_id,
+                ch.id AS check_id,ch.title,judged.result,ch.checked_at,counted.rule_id,counted.provider,
                 max(ch.checked_at) OVER (PARTITION BY counted.provider,counted.rule_id) AS latest_at
          FROM (
              SELECT listed.provider,listed.rule_id FROM (

@@ -381,6 +381,10 @@
       "title": "Ce lien d’invitation ne fonctionne plus",
       "description": "Il a expiré, a déjà servi ou a été remplacé par un lien plus récent. Demandez un nouveau lien à un administrateur."
     },
+    "not_finished": {
+      "title": "Cette connexion n’a pas abouti",
+      "description": "Réessayez. Si vous êtes arrivé par un lien d’invitation, ouvrez-le à nouveau. Si le problème persiste, contactez un administrateur."
+    },
     "provider_failed": {
       "title": "Cette connexion n’a pas abouti",
       "description": "Rien n’a été modifié. Réessayez ou connectez-vous autrement."
@@ -751,6 +755,8 @@
     "test": "Tester la connexion",
     "testFailed": "Impossible de lancer le test",
     "testRetry": "Vérifiez les paramètres du fournisseur d’identité et réessayez.",
+    "testNotFinished": "Le test n’a pas abouti",
+    "testNotFinishedHint": "La connexion est inchangée. Vérifiez les paramètres du fournisseur d’identité et réessayez.",
     "delete": "Supprimer la connexion",
     "deleteTitle": "Supprimer la connexion SAML ?",
     "deleteWarning": "Cette action ferme toutes les sessions SAML, annule les connexions en attente et lève l’obligation d’utiliser SAML pour les domaines concernés. Les membres peuvent utiliser la méthode de connexion existante du serveur.",
