@@ -15,6 +15,10 @@ use crate::{
 /// What a spreadsheet puts between two columns; which one depends on its language.
 const SEPARATORS: [u8; 3] = [b',', b';', b'\t'];
 
+/// Ends the text that is read. A cell that holds it was opened by a quotation mark and never closed, so
+/// it swallowed the rows below it.
+const END: &str = "\0";
+
 /// The column names read for each field, the first one present before the others. They are compared
 /// as [`column_name`] writes them. Every other column is left out.
 const ACCOUNT_COLUMNS: [&str; 9] = [
@@ -43,6 +47,8 @@ pub enum AccountFileProblem {
     RepeatedColumn,
     /// The file has a first row and nothing under it.
     NoAccounts,
+    /// A quotation mark opens a cell in `row` and no other closes it.
+    UnclosedQuote,
     /// `row` has more or fewer columns than the first row.
     ColumnCount,
     /// `row` names no account.
@@ -127,28 +133,38 @@ fn column_name(header: &str) -> String {
         .collect()
 }
 
-/// Where the field stands in the first row, or the header two columns share.
+/// Where the field stands in the first row, or the header two columns share. A header with a note in
+/// brackets, "Email (secondary)", stands back for the one without.
 fn column(headers: &csv::StringRecord, names: &[&str]) -> Result<Option<usize>, String> {
     for name in names {
-        let mut found = headers
+        let found: Vec<_> = headers
             .iter()
             .enumerate()
-            .filter(|(_, header)| column_name(header) == *name);
-        if let Some((index, header)) = found.next() {
-            return match found.next() {
-                Some(_) => Err(header.to_owned()),
-                None => Ok(Some(index)),
-            };
+            .filter(|(_, header)| column_name(header) == *name)
+            .collect();
+        let plain: Vec<_> = found
+            .iter()
+            .filter(|(_, header)| !header.contains(['[', '(']))
+            .collect();
+        match (found.as_slice(), plain.as_slice()) {
+            ([], _) => {}
+            ([(index, _)], _) | (_, [(index, _)]) => return Ok(Some(*index)),
+            ([(_, header), ..], _) => return Err(header.trim().to_owned()),
         }
     }
     Ok(None)
 }
 
-fn reader(text: &str, separator: u8) -> csv::Reader<&[u8]> {
-    csv::ReaderBuilder::new()
-        .delimiter(separator)
-        .trim(csv::Trim::All)
-        .from_reader(text.as_bytes())
+/// The line breaks inside the cells of one row, which a spreadsheet does not count as rows.
+fn breaks(record: &csv::StringRecord) -> u64 {
+    record
+        .iter()
+        .map(|cell| cell.matches('\n').count() as u64)
+        .sum()
+}
+
+fn is_unclosed(record: &csv::StringRecord) -> bool {
+    record.iter().any(|cell| cell.ends_with(END))
 }
 
 /// One field of a row, or nothing when it is empty.
@@ -178,32 +194,40 @@ fn field(
 pub fn read(text: &str) -> Result<Vec<PastedAccount>, AccessReviewStartRefused> {
     use AccountFileProblem as Problem;
 
-    // One line ending for all, and one at the end, so the reader counts rows as a spreadsheet does.
+    // One line ending for all, so the reader counts lines as a spreadsheet does.
     let mut text = text
         .trim_start_matches('\u{feff}')
         .replace("\r\n", "\n")
         .replace('\r', "\n");
-    text.push('\n');
     if text.contains('\u{fffd}') {
         return Err(AccessReviewStartRefused::new(Problem::NotUtf8));
     }
+    text.push('\n');
+    text.push_str(END);
     let repeated = |column| {
         let mut refused = AccessReviewStartRefused::new(Problem::RepeatedColumn);
         refused.column = Some(column);
         refused
     };
-    let mut found = None;
+    // The separator that splits the first row into the most columns; the first of them when equal.
+    let mut found: Option<(csv::Reader<&[u8]>, csv::StringRecord)> = None;
     for separator in SEPARATORS {
-        let mut rows = reader(&text, separator);
-        let Ok(headers) = rows.headers().cloned() else {
-            continue;
-        };
-        if let Some(account) = column(&headers, &ACCOUNT_COLUMNS).map_err(repeated)? {
-            found = Some((rows, headers, account));
-            break;
+        let mut rows = csv::ReaderBuilder::new()
+            .delimiter(separator)
+            .flexible(true)
+            .from_reader(text.as_bytes());
+        if let Ok(headers) = rows.headers().cloned()
+            && found
+                .as_ref()
+                .is_none_or(|(_, most)| headers.len() > most.len())
+        {
+            found = Some((rows, headers));
         }
     }
-    let Some((mut rows, headers, account_column)) = found else {
+    let Some((mut rows, headers)) = found else {
+        return Err(AccessReviewStartRefused::new(Problem::NoAccountColumn));
+    };
+    let Some(account_column) = column(&headers, &ACCOUNT_COLUMNS).map_err(repeated)? else {
         return Err(AccessReviewStartRefused::new(Problem::NoAccountColumn));
     };
     let name_column = column(&headers, &NAME_COLUMNS).map_err(repeated)?;
@@ -212,23 +236,27 @@ pub fn read(text: &str) -> Result<Vec<PastedAccount>, AccessReviewStartRefused> 
     let mut accounts = Vec::new();
     let mut first_rows = BTreeMap::new();
     let mut record = csv::StringRecord::new();
-    loop {
-        let read = rows.read_record(&mut record);
-        // The reader stands on the line after the record. The record's own line breaks come off, and
-        // empty lines before it, which the reader skips, are already behind.
-        let breaks = record.iter().flat_map(str::chars).filter(|c| *c == '\n');
-        let row = rows
-            .position()
-            .line()
-            .saturating_sub(1 + breaks.count() as u64);
-        match read {
-            Ok(true) => {}
-            Ok(false) => break,
-            Err(_) => return Err(AccessReviewStartRefused::at(Problem::ColumnCount, row)),
+    let mut inside_cells = breaks(&headers);
+    while rows
+        .read_record(&mut record)
+        .map_err(|_| AccessReviewStartRefused::new(Problem::NotUtf8))?
+    {
+        if record.iter().eq([END]) {
+            break;
         }
+        // The reader stands on the line after the row, or still on it when the row reached the end.
+        inside_cells += breaks(&record);
+        let line = rows.position().line().saturating_sub(inside_cells);
+        if is_unclosed(&record) {
+            return Err(AccessReviewStartRefused::at(Problem::UnclosedQuote, line));
+        }
+        let row = line.saturating_sub(1);
         // A spreadsheet can end its file with rows that hold only separators.
-        if record.iter().all(str::is_empty) {
+        if record.iter().all(|cell| cell.trim().is_empty()) {
             continue;
+        }
+        if record.len() != headers.len() {
+            return Err(AccessReviewStartRefused::at(Problem::ColumnCount, row));
         }
         let account = field(
             record.get(account_column),

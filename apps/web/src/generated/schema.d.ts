@@ -16621,7 +16621,7 @@ export interface components {
          * @description Why an uploaded account list was refused.
          * @enum {string}
          */
-        AccountFileProblem: "not_utf8" | "no_account_column" | "repeated_column" | "no_accounts" | "column_count" | "account_missing" | "too_long" | "not_one_line" | "repeated_account";
+        AccountFileProblem: "not_utf8" | "no_account_column" | "repeated_column" | "no_accounts" | "unclosed_quote" | "column_count" | "account_missing" | "too_long" | "not_one_line" | "repeated_account";
         /** @description A member's own sign-in methods, for their account page. */
         AccountSignIn: {
             access: components["schemas"]["Member"];

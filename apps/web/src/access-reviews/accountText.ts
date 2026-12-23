@@ -25,13 +25,13 @@ export function memberRole(role: string): string {
 }
 
 /**
- * Who decides on an account the reader may not decide: its reviewer, or a program manager when the reader or somebody
- * else the account belongs to is that reviewer.
+ * Who decides on an account the reader may not decide: its reviewer, or a program manager when that reviewer left or
+ * the account is theirs too.
  */
 export function ownDecider({ reviewer, systemReviewers }: AccessReviewDetail["review"], account: AccessReviewAccount, memberId: string): string {
   const decides = systemReviewers.find(({ provider }) => provider === account.provider)?.reviewer ?? reviewer;
   const owners = [memberId, account.serviceAccount?.createdBy.id, account.serviceAccount?.responsible.id];
-  return owners.includes(decides.id) ? translate("ownDecidedByManager") : translate("ownDecidedBy", { person: personFact(decides) });
+  return owners.includes(decides.id) || decides.active === false ? translate("ownDecidedByManager") : translate("ownDecidedBy", { person: personFact(decides) });
 }
 
 /** A system by its own name, without the note on what is read from it that `systemLabel` adds. */

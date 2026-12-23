@@ -107,6 +107,7 @@
   "csvNoAccountColumn": "The first row names no account column. Name one \"account\" or \"email\".",
   "csvRepeatedColumn": "The first row names \"{{column}}\" twice. Keep one of the two columns.",
   "csvColumnCount": "Row {{row}} has more or fewer columns than the first row.",
+  "csvUnclosedQuote": "Row {{row}}: a quotation mark opens a cell and is never closed.",
   "csvAccountMissing": "Row {{row}} has no account.",
   "csvNotOneLine": "Row {{row}}: the {{field}} has to fit on one line.",
   "csvRepeatedAccount": "Row {{row}}: {{account}} is already in row {{first}}.",

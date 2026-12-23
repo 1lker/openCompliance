@@ -32,6 +32,7 @@ export function accountFileProblem(failure: ApiError): string | null {
     case "repeated_column": return translate("csvRepeatedColumn", { column: text(refused.column) });
     case "no_accounts": return translate("csvRequired");
     case "column_count": return translate("csvColumnCount", { row });
+    case "unclosed_quote": return translate("csvUnclosedQuote", { row });
     case "account_missing": return translate("csvAccountMissing", { row });
     case "too_long": return translate("rowLimit", { row, field, limit: number(refused.limit) });
     case "not_one_line": return translate("csvNotOneLine", { row, field });

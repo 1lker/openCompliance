@@ -107,6 +107,7 @@
   "csvNoAccountColumn": "1行目にアカウントの列がありません。いずれかの列名を「account」または「email」にしてください。",
   "csvRepeatedColumn": "1行目に「{{column}}」が2回あります。どちらか1列だけにしてください。",
   "csvColumnCount": "{{row}}行目の列数が1行目と異なります。",
+  "csvUnclosedQuote": "{{row}}行目：セルを開く引用符が閉じられていません。",
   "csvAccountMissing": "{{row}}行目にアカウントがありません。",
   "csvNotOneLine": "{{row}}行目：{{field}}は1行に収めてください。",
   "csvRepeatedAccount": "{{row}}行目：{{account}}はすでに{{first}}行目にあります。",

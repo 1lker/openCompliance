@@ -2280,6 +2280,10 @@ async fn failed_sources_never_create_partial_reviews_and_csv_cannot_bypass_self_
             json!({ "problem": "repeated_account", "row": 4, "firstRow": 2, "account": "A" }),
         ),
         (
+            "account,note\r\na,\"x\r\ny\"\r\nb,\"open\r\nc,z\r\n",
+            json!({ "problem": "unclosed_quote", "row": 3 }),
+        ),
+        (
             "account\r\nJos\u{fffd}\r\n",
             json!({ "problem": "not_utf8" }),
         ),
@@ -2302,7 +2306,7 @@ async fn failed_sources_never_create_partial_reviews_and_csv_cannot_bypass_self_
             "sources",
             json!({
                 "source": "csv", "sourceNote": "export.csv",
-                "csv": "\u{feff}Name;E-mail Address [Required];Last seen;Role\r\n\"Dana, D.\";DANA@example.com;today;Owner\r\n;;;\r\n"
+                "csv": "\u{feff}E-mail Address [Required];Name;Last seen;Role\r\nDANA@example.com;\"Dana, D.\";today;Owner\r\n;;;\r\n"
             }),
         )
         .await;

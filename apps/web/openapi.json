@@ -106818,6 +106818,7 @@
           "no_account_column",
           "repeated_column",
           "no_accounts",
+          "unclosed_quote",
           "column_count",
           "account_missing",
           "too_long",

@@ -107,6 +107,7 @@
   "csvNoAccountColumn": "İlk satırda hesap sütunu yok. Bir sütunun adını \"account\" ya da \"email\" yapın.",
   "csvRepeatedColumn": "İlk satırda \"{{column}}\" iki kez geçiyor. İki sütundan birini bırakın.",
   "csvColumnCount": "{{row}}. satırdaki sütun sayısı ilk satırdakinden farklı.",
+  "csvUnclosedQuote": "{{row}}. satır: bir hücreyi açan tırnak işareti kapatılmamış.",
   "csvAccountMissing": "{{row}}. satırda hesap yok.",
   "csvNotOneLine": "{{row}}. satır: {{field}} tek satıra sığmalı.",
   "csvRepeatedAccount": "{{row}}. satır: {{account}} zaten {{first}}. satırda var.",

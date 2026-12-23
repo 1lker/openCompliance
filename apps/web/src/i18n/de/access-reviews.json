@@ -107,6 +107,7 @@
   "csvNoAccountColumn": "Die erste Zeile benennt keine Kontospalte. Nennen Sie eine Spalte „account“ oder „email“.",
   "csvRepeatedColumn": "Die erste Zeile nennt „{{column}}“ zweimal. Behalten Sie eine der beiden Spalten.",
   "csvColumnCount": "Zeile {{row}} hat mehr oder weniger Spalten als die erste Zeile.",
+  "csvUnclosedQuote": "Zeile {{row}}: Ein Anführungszeichen öffnet eine Zelle und wird nicht geschlossen.",
   "csvAccountMissing": "Zeile {{row}} enthält kein Konto.",
   "csvNotOneLine": "Zeile {{row}}: {{field}} muss in eine Zeile passen.",
   "csvRepeatedAccount": "Zeile {{row}}: {{account}} steht bereits in Zeile {{first}}.",
