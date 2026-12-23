@@ -48,7 +48,7 @@ export function ChangeOutcome({ record, hasNoApprover, onSelectTab }: {
     }
     return {
       key: "approval", label, state: record.emergencyApprovalStatus === "overdue" ? "late" : "now",
-      date: record.emergencyApprovalDueAt, note: t("changes.notApproved"), target: approval,
+      date: record.emergencyApprovalDueAt, isDue: true, note: t("changes.notApproved"), target: approval,
     };
   };
   const implemented: OutcomeStep[] = isImplemented

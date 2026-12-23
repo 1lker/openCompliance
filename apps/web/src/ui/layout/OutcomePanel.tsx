@@ -1,7 +1,7 @@
 import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { DateText } from "../DateText";
 import { GroupMark } from "./GroupMark";
 import "./outcome-panel.css";
@@ -37,8 +37,10 @@ export type OutcomeStep = {
    * yet, says so in words under its name; a `note` that says it better ("7 days late") takes their place on screen.
    */
   state: "done" | "now" | "todo" | "late";
-  /** The day it happened, or is due. */
+  /** The day it happened, or the day the step names itself, such as a next review. */
   date?: string | null;
+  /** The `date` of an open step is its deadline, and says so ("Due 14 Dec 2026"): alone it reads as the day it was done. */
+  isDue?: boolean;
   /** Who did it, or what it waits for. */
   note?: ReactNode;
   /** Where the step's name goes: the `id` of a section on this page, an address, or an action. Without one it is text. */
@@ -93,7 +95,13 @@ export function OutcomeSteps({ label, steps, action }: { label: string; steps: r
           {states[step.state] && !(step.state === "todo" && step.date && !step.note) && (step.state === "done" || step.note
             ? <VisuallyHidden>{states[step.state]}</VisuallyHidden>
             : <span className="oc-outcome-step-note">{states[step.state]}</span>)}
-          {step.date && <span className="oc-outcome-step-date"><DateText value={step.date} /></span>}
+          {step.date && (
+            <span className="oc-outcome-step-date">
+              {step.isDue && step.state !== "done"
+                ? <Trans ns="shell-home" i18nKey="stepDue" components={{ date: <DateText value={step.date} /> }} />
+                : <DateText value={step.date} />}
+            </span>
+          )}
           {step.note && <span className="oc-outcome-step-note"><bdi>{step.note}</bdi></span>}
         </li>
       ))}

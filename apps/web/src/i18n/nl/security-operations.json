@@ -1282,7 +1282,8 @@
       "closedOnTime": "Ze is binnen de deadline gesloten.",
       "closedLate": "Ze is na de deadline gesloten.",
       "stepFixDue": "Oplossing uiterlijk"
-    }
+    },
+    "noReferences": "Er zijn geen referenties vastgelegd voor deze kwetsbaarheid."
   },
   "changes": {
     "hoursRule": "Vul een positief geheel aantal uren in (1 of meer).",

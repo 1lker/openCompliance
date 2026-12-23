@@ -1282,7 +1282,8 @@
       "closedOnTime": "It was closed within its deadline.",
       "closedLate": "It was closed after its deadline.",
       "stepFixDue": "Fix due"
-    }
+    },
+    "noReferences": "No references are recorded for this vulnerability."
   },
   "changes": {
     "hoursRule": "Enter a positive whole number of hours (1 or more).",

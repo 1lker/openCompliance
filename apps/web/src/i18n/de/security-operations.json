@@ -1282,7 +1282,8 @@
       "closedOnTime": "Sie wurde innerhalb der Frist geschlossen.",
       "closedLate": "Sie wurde nach Ablauf der Frist geschlossen.",
       "stepFixDue": "Behebung fällig"
-    }
+    },
+    "noReferences": "Für diese Schwachstelle sind keine Referenzen erfasst."
   },
   "changes": {
     "hoursRule": "Geben Sie eine positive ganze Anzahl von Stunden ein (mindestens 1).",

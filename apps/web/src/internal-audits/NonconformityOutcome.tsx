@@ -107,7 +107,7 @@ export function NonconformityOutcome({ nc, reviews, isPinned, onRecordCause, onC
       key: "action",
       label: t("actionOutcome.actionDone"),
       state: !isOpen ? "done" : nc.overdue ? "late" : nc.rootCause ? "now" : "todo",
-      date: isOpen ? nc.dueOn : undefined,
+      date: isOpen ? nc.dueOn : undefined, isDue: true,
       note: isOpen ? (nc.overdue ? t("scheduleOverdue") : t("due")) : undefined,
       target: isOpen ? act(onCompleteAction) : details,
     },

@@ -2077,5 +2077,6 @@
     "kiB": "{{value}} KiB",
     "miB": "{{value}} MiB"
   },
-  "languageFailed": "Kan {{language}} niet laden. Laad de pagina opnieuw om het nog eens te proberen. Niet-opgeslagen wijzigingen gaan verloren."
+  "languageFailed": "Kan {{language}} niet laden. Laad de pagina opnieuw om het nog eens te proberen. Niet-opgeslagen wijzigingen gaan verloren.",
+  "stepDue": "Uiterlijk <date/>"
 }

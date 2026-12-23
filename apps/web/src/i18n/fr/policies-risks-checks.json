@@ -111,7 +111,29 @@
     "classification": "Risque et contrôle",
     "denied": "Vous n’avez pas accès à ces fiches.",
     "revision": "Révision {{number}}",
-    "shared": "Révision partagée"
+    "shared": "Révision partagée",
+    "opening": {
+      "noStatusObligation": "Le statut de cette obligation n’est pas renseigné.",
+      "noStatusSystem": "Le statut de ce système d’IA n’est pas renseigné.",
+      "activeObligation": "Cette obligation est active.",
+      "notApplicable": "Cette obligation est enregistrée comme sans objet.",
+      "noReason": "Aucun motif n’est renseigné.",
+      "retiredObligation": "Cette obligation est retirée.",
+      "planned": "Ce système d’IA est planifié.",
+      "inDevelopment": "Ce système d’IA est en développement.",
+      "inUse": "Ce système d’IA est en service.",
+      "retiredSystem": "Ce système d’IA est retiré.",
+      "reviewLateObligation": "L’examen de cette obligation est en retard.",
+      "reviewLateSystem": "L’examen de ce système d’IA est en retard.",
+      "wasDue": "L’échéance était le {{date}}.",
+      "nextReview": "Le prochain examen est le {{date}}.",
+      "noReview": "Aucun examen n’est planifié.",
+      "noControl": "Aucune mesure n’est associée à cette obligation.",
+      "noControlEither": "Aucune mesure n’y est associée.",
+      "notAssessed": "Son niveau de risque n’est pas évalué.",
+      "noOversight": "Aucune mesure de contrôle humain n’est renseignée.",
+      "steps": "Examens de cet enregistrement"
+    }
   },
   "aiDraft": {
     "action": "Rédiger avec l’IA",

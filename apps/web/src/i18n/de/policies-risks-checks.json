@@ -111,7 +111,29 @@
     "classification": "Risiko und Aufsicht",
     "denied": "Sie haben keinen Zugriff auf diese Datensätze.",
     "revision": "Version {{number}}",
-    "shared": "Freigegebene Version"
+    "shared": "Freigegebene Version",
+    "opening": {
+      "noStatusObligation": "Der Status dieser Verpflichtung ist nicht erfasst.",
+      "noStatusSystem": "Der Status dieses KI-Systems ist nicht erfasst.",
+      "activeObligation": "Diese Verpflichtung ist aktiv.",
+      "notApplicable": "Diese Verpflichtung ist als nicht anwendbar erfasst.",
+      "noReason": "Es ist kein Grund erfasst.",
+      "retiredObligation": "Diese Verpflichtung ist stillgelegt.",
+      "planned": "Dieses KI-System ist geplant.",
+      "inDevelopment": "Dieses KI-System ist in Entwicklung.",
+      "inUse": "Dieses KI-System ist in Verwendung.",
+      "retiredSystem": "Dieses KI-System ist stillgelegt.",
+      "reviewLateObligation": "Die Überprüfung dieser Verpflichtung ist überfällig.",
+      "reviewLateSystem": "Die Überprüfung dieses KI-Systems ist überfällig.",
+      "wasDue": "Sie war am {{date}} fällig.",
+      "nextReview": "Die nächste Überprüfung ist am {{date}}.",
+      "noReview": "Es ist keine Überprüfung geplant.",
+      "noControl": "Mit dieser Verpflichtung ist keine Maßnahme verknüpft.",
+      "noControlEither": "Es ist auch keine Maßnahme verknüpft.",
+      "notAssessed": "Die Risikostufe ist nicht bewertet.",
+      "noOversight": "Es sind keine Maßnahmen der menschlichen Aufsicht erfasst.",
+      "steps": "Überprüfungen dieses Eintrags"
+    }
   },
   "aiDraft": {
     "action": "Mit KI entwerfen",

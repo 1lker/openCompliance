@@ -1309,7 +1309,8 @@
       "closedOnTime": "Elle a été clôturée dans les délais.",
       "closedLate": "Elle a été clôturée après son échéance.",
       "stepFixDue": "Correction attendue"
-    }
+    },
+    "noReferences": "Aucune référence n’est enregistrée pour cette vulnérabilité."
   },
   "changes": {
     "hoursRule": "Entrez un nombre d’heures entier positif (1 ou plus).",
