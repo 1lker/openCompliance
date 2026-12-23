@@ -126,7 +126,7 @@ export default function PublishedDocumentsSection({
               t("document.number", { version: formatCount(item.documentVersion) }),
               <DateText value={item.publishedAt} />,
             ] : [
-              ...(item.access === "on_request" ? [t("document.request")] : []),
+              ...(showAccess ? [item.access === "on_request" ? t("document.request") : t("document.anyone")] : []),
               <bdi>{item.fileName}</bdi>,
               t("document.number", { version: formatCount(item.documentVersion) }),
               <>{t("filter.published")} <DateText value={item.publishedAt} /></>,

@@ -902,7 +902,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
     <Page
       type="register"
       toolbar={filterToolbar}
-      primaryAction={canManage ? <Button label={t("evidence.requestEvidence")} variant="primary" onClick={() => setCreating(true)} /> : undefined}
+      primaryAction={canManage ? <Button data-create-action="true" label={t("evidence.requestEvidence")} variant="primary" onClick={() => setCreating(true)} /> : undefined}
       notice={notice}
       overlays={overlays}
     >
