@@ -183,6 +183,18 @@ function isHidden(element: Element | null, cell: Element): boolean {
   return false;
 }
 
+/** True when an identifier in `root` runs onto a second line: it breaks at its separators, so no word of it does. */
+function identifierWraps(root: Element): boolean {
+  const range = document.createRange();
+  return [...root.querySelectorAll("dd .oc-identifier")].some((identifier) => onSeveralLines(textRects(identifier, root, range)));
+}
+
+/** True when written text in `cell` runs onto a second line of its column. */
+function writtenTextWraps(cell: Element): boolean {
+  const range = document.createRange();
+  return [...cell.querySelectorAll("dd > .oc-written-text")].some((text) => onSeveralLines(textRects(text, cell, range)));
+}
+
 /** The boxes of the visible text under `root`, line by line. */
 function textRects(root: Element, cell: Element, range: Range): DOMRect[] {
   const rects: DOMRect[] = [];
@@ -292,7 +304,7 @@ export function Facts({
   const narrowGrid = narrow && placement !== "peek" && placement !== "stack" && itemCount > 1;
 
   // Each fact of the narrow grid is measured in its own column, whatever it showed before; the facts whose words or
-  // status do not fit there are given the whole row before the browser paints. Measured again when the grid's box or
+  // status do not fit there, and written text that would run on in a half column, are given the whole row before the browser paints. Measured again when the grid's box or
   // its content changes. The attribute is set on the facts' own elements, so no value remounts.
   useLayoutEffect(() => {
     const root = rootRef.current;
@@ -301,7 +313,7 @@ export function Facts({
       if (root.getBoundingClientRect().width <= 0) return;
       const cells = [...root.querySelectorAll(":scope > dl > *")];
       for (const cell of cells) cell.removeAttribute(WIDE_FACT_ATTRIBUTE);
-      const wide = cells.filter((cell) => pairWordDoesNotFit(cell));
+      const wide = cells.filter((cell) => pairWordDoesNotFit(cell) || writtenTextWraps(cell));
       for (const cell of wide) cell.setAttribute(WIDE_FACT_ATTRIBUTE, "true");
     };
     check();
@@ -325,7 +337,7 @@ export function Facts({
       if (root.getBoundingClientRect().width <= 0) return;
       const shown = root.getAttribute(LABELS_TOP_ATTRIBUTE);
       root.removeAttribute(LABELS_TOP_ATTRIBUTE);
-      const misfit = pairWordDoesNotFit(root) || (narrow && labelColumnTooWide(root));
+      const misfit = pairWordDoesNotFit(root) || (narrow && (asPanelCard ? identifierWraps(root) : labelColumnTooWide(root)));
       if (shown !== null) root.setAttribute(LABELS_TOP_ATTRIBUTE, shown);
       setPairsMisfit(misfit);
     };
@@ -340,7 +352,7 @@ export function Facts({
       resized?.disconnect();
       changed?.disconnect();
     };
-  }, [pairs, hasFacts, narrow]);
+  }, [pairs, hasFacts, narrow, asPanelCard]);
 
   // The row is checked before the browser paints, on every resize of the strip and whenever a value's height changes
   // (a late font, an async value). A row that wraps a value becomes pairs; the pairs try the row again only in a

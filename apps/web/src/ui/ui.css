@@ -3610,6 +3610,11 @@ a:has(.oc-break-at-separators) {
 }
 
 /* The person in an entry's supporting line has that line's size. */
+/* A pasted address or a file name breaks anywhere, so one long word never makes the history wider than the page. */
+.oc-timeline-entry .astryx-text {
+  overflow-wrap: anywhere;
+}
+
 .oc-timeline-entry .oc-facts-line .oc-person-text { font-size: inherit; }
 
 .oc-divider-rows > .oc-divider-row:has(> .oc-timeline-entry) {
@@ -3817,6 +3822,12 @@ th[aria-sort] .oc-register-sort > button {
   .oc-register-sort > button span {
     white-space: normal;
     overflow-wrap: anywhere;
+  }
+
+  /* A long label keeps the room after its arrow, and one that still wraps starts where the column does. */
+  th[data-oc-sort-fact] .oc-register-sort > button {
+    padding-inline-end: 0;
+    text-align: start;
   }
 
   .oc-register-sort > button::after {

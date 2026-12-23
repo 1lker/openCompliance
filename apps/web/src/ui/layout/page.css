@@ -1664,8 +1664,8 @@ ol.oc-rows {
 }
 
 /*
- * A list with bulk selection: the checkbox slot sits before the row text, one control wide, centred on the title
- * line. A row that cannot be selected keeps the slot empty, so every title in the list starts at one x.
+ * A list with bulk selection: the checkbox slot sits before the row text, one control wide, at the content edge and
+ * centred on the title's first line. A row that cannot be selected keeps the slot empty, so every title in the list starts at one x.
  */
 .oc-list-row-item[data-has-selection="true"] {
   display: flex;
@@ -1678,9 +1678,18 @@ ol.oc-rows {
   display: inline-flex;
   flex: none;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   inline-size: var(--size-element-sm);
-  block-size: var(--text-body-leading);
+  block-size: var(--oc-text-row-leading);
+}
+
+/* The narrow row's text starts below its top edge, and the checkbox with it. */
+.oc-list-row-item:has(.oc-list-row-summary[data-wrap-facts] .oc-list-row-meta-line) > .oc-list-row-select {
+  margin-block-start: var(--spacing-1);
+}
+
+.oc-list-row-item:has(.oc-list-row-summary[data-wrap-facts]):not(:has(.oc-list-row-column, .oc-list-row-meta-line)) > .oc-list-row-select {
+  margin-block-start: var(--spacing-2);
 }
 
 /* In a peek the rows' checkboxes start on the panel's edge, under the block's own "Select all". */
@@ -1726,7 +1735,7 @@ ol.oc-rows {
   --text-body-leading: var(--oc-text-row-leading);
   flex: 1 1 auto;
   min-inline-size: 0;
-  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
   font-weight: var(--font-weight-medium);
 }
 

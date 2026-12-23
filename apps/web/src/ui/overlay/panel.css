@@ -239,6 +239,18 @@
   }
 }
 
+/* On a phone, so does a panel with a word or an identifier that would break beside its label (`Facts` measures it). */
+@container (inline-size < 30rem) {
+  .oc-panel-properties .oc-facts[data-oc-facts-labels-top="true"] > dl {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--spacing-1);
+  }
+
+  .oc-panel-properties .oc-facts[data-oc-facts-labels-top="true"] > dl > dd:not(:last-child) {
+    margin-block-end: var(--spacing-3);
+  }
+}
+
 /* ── Forms ── */
 
 .oc-panel .oc-form-drawer-content {
