@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { enteredSettingsText, reasonText, testHref } from "../test-catalog/display";
+import { translate } from "../i18n/securityOperations";
 import { gapSteps } from "../test-catalog/gapSteps";
 import { formatCount, formatDate } from "../ui/format";
 import { DecisionGroup } from "../ui/layout/DecisionRows";
@@ -218,7 +219,7 @@ function useTestRow({ rows, reasonOf, settingsNamed, withTime }: TestRowsProps) 
         )}
         state={item.status === "unavailable" ? t("providers.common.notAvailable")
           : isResultNamed && item.result ? [item.result === "not_run" ? notRunLabel([item]) : CHECK_RESULT_FORMS[item.result].label, partial].filter(Boolean).join(" · ") : partial}
-        date={isReady(item) ? item.checkedAt : null}
+        date={item.checkedAt}
         withTime={withTime}
         dateLink={item.checkId ? { href: evidenceHref(item.checkId), label: item.checkLabel ?? t("providers.common.openCheck") } : undefined}
       />
@@ -279,7 +280,8 @@ export function ConnectorTestGroups({ action, ...props }: TestRowsProps & { acti
 export function ConnectorTestList({ label, ...props }: TestRowsProps & { label: string }) {
   const judge = useCountedRow();
   const { row } = useTestRow(props);
-  return <ProofList label={label}>{props.rows.map(judge).sort(byUrgency).map((item) => row(item, false, true))}</ProofList>;
+  return <ProofList label={label}>{props.rows.map(judge).sort(byUrgency).map((item) =>
+    row(item.isUncounted ? { ...item, facts: [...(item.facts ?? []), translate("tests.notCounted")] } : item, false, true))}</ProofList>;
 }
 
 /** A connection page's body: what its tests say, the tests by result, then what else the page shows. */

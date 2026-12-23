@@ -230,6 +230,18 @@ test("lists every connector with its state, and its name opens its own page", as
   await expect(page.getByRole("heading", { name: "Google Cloud", level: 1 })).toBeVisible();
   await expect(page.getByRole("region", { name: "Passed" }).getByRole("link", { name: "No Cloud Storage bucket is open to the public" })).toBeVisible();
 
+  // A project that no run has read yet holds the pass back, as on Tests.
+  const scope = { coverage: "complete", coverageReasons: [], lapsed: false, checkedAt: "2026-12-04T09:00:00Z" };
+  await page.route("**/api/test-catalog", (route) => route.fulfill({ json: { access: operator, unknown: [], entries: [{
+    provider: "google_cloud", ruleId: "google-cloud.bucket-not-public", state: "run", needed: true, scopes: [
+      { ...scope, targetId: "northwind-prod-421", targetName: "Northwind production", result: "passed", checkId: "gcp-bucket-4f1c2a" },
+      { ...scope, targetId: "northwind-data-77", targetName: "Northwind data", result: "insufficient_evidence", checkId: null, coverage: "unknown" },
+    ],
+  }] } }));
+  await page.reload();
+  await expect(page.getByRole("region", { name: "Insufficient evidence" }).getByText("Northwind data")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Passed" })).toHaveCount(0);
+
   // A saved credential stays write-only, and a refused replacement keeps the operator in the form.
   const ocean = "**/api/connectors/digitalocean";
   await page.route(ocean, (route) => route.fulfill({ json: {

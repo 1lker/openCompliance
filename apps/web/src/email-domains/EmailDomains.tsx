@@ -3,6 +3,7 @@ import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import { failingFinding } from "../evidence/checkFinding";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorText } from "../connectors/connectorText";
+import { CountedResult, useCountedRow, worstResult } from "../connectors/countedRows";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -59,21 +60,11 @@ type TestRow = {
   result: EmailDomainResult;
 };
 
-/** The most pressing outcome among a domain's results, so failures surface first. */
-function domainOutcome(results: readonly EmailDomainResult[]): CheckResult {
-  if (results.length === 0) return "not_run";
-  if (results.some((item) => item.outcome === "failed")) return "failed";
-  if (results.some((item) => item.outcome === "insufficient_evidence")) return "insufficient_evidence";
-  if (results.some((item) => item.outcome === "passed")) return "passed";
-  return "not_applicable";
-}
-
-function domainOutcomeSummary(results: readonly EmailDomainResult[]): string | undefined {
-  if (results.length === 0) return undefined;
-  const passed = results.filter((item) => item.outcome === "passed").length;
-  const failed = results.filter((item) => item.outcome === "failed").length;
-  const insufficient = results.filter((item) => item.outcome === "insufficient_evidence").length;
-  if (failed === 0 && insufficient === 0) return connectorText("providers.emailDomains.ofPassed", { v0: passed, v1: results.length });
+function domainOutcomeSummary(rows: readonly ConnectorTestRow[]): string | undefined {
+  if (rows.length === 0) return undefined;
+  const count = (result: CheckResult) => rows.filter((row) => row.result === result).length;
+  const [passed, failed, insufficient] = [count("passed"), count("failed"), count("insufficient_evidence")];
+  if (failed === 0 && insufficient === 0) return connectorText("providers.emailDomains.ofPassed", { v0: passed, v1: rows.length });
   const parts: string[] = [];
   if (failed > 0) parts.push(connectorText("providers.common.failed2", { v0: failed }));
   if (insufficient > 0) parts.push(connectorText("providers.common.insufficient", { v0: insufficient }));
@@ -103,12 +94,26 @@ function DomainDetails({ domain, latestRunAt }: { domain: EmailDomain; latestRun
   );
 }
 
+/** A domain's most pressing result, by the results the rows above still count. */
 function DomainState({ domain }: { domain: EmailDomain }) {
-  const outcome = domainOutcome(domain.results);
-  const summary = domainOutcomeSummary(domain.results);
+  const judge = useCountedRow();
+  const rows = domain.results.map((item) => judge({
+    ruleId: item.ruleId,
+    targetId: domain.name,
+    title: item.title,
+    result: item.outcome as CheckResult,
+    checkedAt: item.checkedAt,
+    checkId: null,
+  }));
+  const needed = rows.filter((row) => !row.isUncounted);
+  const shown = needed.length > 0 ? needed : rows;
+  const withheld = shown.find((row) => row.status !== undefined);
+  const result = worstResult(shown.map((row) => row.result)) ?? "not_run";
+  const lead = withheld ?? shown.find((row) => row.result === result);
+  const summary = withheld ? undefined : domainOutcomeSummary(shown);
   return (
     <TightStack>
-      <CheckResultBadge result={outcome} />
+      {lead ? <CountedResult row={lead} /> : <CheckResultBadge result="not_run" />}
       {summary && <Text type="supporting" color="secondary">{summary}</Text>}
     </TightStack>
   );

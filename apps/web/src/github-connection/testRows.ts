@@ -1,4 +1,3 @@
-import { translate } from "../i18n/securityOperations";
 import type { ConnectorTestRow } from "../connectors/connectorTestRow";
 import { connectorText } from "../connectors/connectorText";
 import { summarizeTargets } from "../connectors/targetResults";
@@ -147,6 +146,6 @@ export function repositoryTestRows(
       const scope = entry.scopes.find((item) => item.targetId === repository.targetId);
       const row = targetRow(entry, scope, read);
       if (!testEntryNotNeeded(entry)) return [row];
-      return scope ? [{ ...row, isUncounted: true, facts: [translate("tests.notCounted")] }] : [];
+      return scope ? [{ ...row, isUncounted: true }] : [];
     });
 }
