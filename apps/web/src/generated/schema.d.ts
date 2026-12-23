@@ -17535,7 +17535,7 @@ export interface components {
             note?: string | null;
             requestId: string;
             /**
-             * @description Required when you made the latest edit to a record the register holds (`editedByYou`);
+             * @description Required when you wrote or edited a record the register holds (`editedByYou`);
              *     rejected when the approver is independent.
              */
             singleOperator?: boolean;
@@ -18031,7 +18031,7 @@ export interface components {
             overdueRemediations: components["schemas"]["AttentionGroup"];
             /** @description Controls whose next review date is before today in UTC. */
             overdueReviews: components["schemas"]["AttentionGroup"];
-            /** @description Latest policy revisions not yet reviewed. */
+            /** @description Latest revisions not yet reviewed of policies that are not retired. */
             policyReviews: components["schemas"]["AttentionGroup"];
             /** @description Applicable controls whose current revision is linked to a scope entry and has no fresh evidence (stale or never provided); one row per control. */
             scopeEvidenceGaps: components["schemas"]["AttentionGroup"];
@@ -30993,8 +30993,8 @@ export interface components {
              */
             sequence: number;
             /**
-             * @description The approver recorded the current revision of a record the approval froze, so no
-             *     independent approver signed the register off.
+             * @description The approver wrote or edited a record the approval froze, so no independent approver signed
+             *     the register off.
              */
             singleOperator: boolean;
         };
@@ -31021,8 +31021,8 @@ export interface components {
              */
             currentDigest: string;
             /**
-             * @description You recorded the current revision of a record the register holds, so you made its latest
-             *     edit: your approval then needs `singleOperator`.
+             * @description You recorded the current revision of a record the register holds, or one since the latest
+             *     approval: your approval then needs `singleOperator`.
              */
             editedByYou: boolean;
             kind: components["schemas"]["IsmsRegisterKind"];
@@ -93346,7 +93346,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Access denied, or an approver who made the latest edit to a record of the register without singleOperator (independent_approver_required); or the route does not admit the member's role */
+            /** @description Access denied, or an approver who wrote or edited a record of the register without singleOperator (independent_approver_required); or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
