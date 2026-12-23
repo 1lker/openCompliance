@@ -25,6 +25,13 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   in that of the members who can assign them, and such assets count as assets without an owner. A corrective
   action leaves its owner's queue once they report it completed, because only someone else may verify it.
 - A message on an audit request that is sent twice, for example after a lost connection, is stored once.
+- A member is told when they become the owner of a control, a risk, a vendor, a vulnerability or an incident they can
+  open, and when an incident's follow-up, a corrective action or an action of a management review is given to them.
+- A check that could not be decided is no longer announced as failed: it has a notice of its own, which says that
+  the evidence was insufficient and opens those checks. Program managers are told when the lead auditor completes
+  an audit. Upgrade applies migration `0596_audit_completed_notice`.
+- An inbox item about a record the member can no longer open says that access ended instead of naming the record. A
+  digest that is sent late, after retries, checks each update again and only counts the work that was due.
 
 ## 0.2.0 (2026-12-23)
 
@@ -261,58 +268,6 @@ anonymous access was never set. Nothing in your systems changed; the new result 
 - The command menu does things as well as finding them: it lists what the open record or page offers, such as a
   status change, a new owner or a test run, and creates a risk, vendor, policy, incident or access review from any
   page. Each action is the screen's own button, so it asks for the same permission, form and confirmation.
-- Access reviews reach the reviewer: an open review is in their My work and work digest, they are told when it is
-  assigned to them and when it is overdue, and a finished review asks the program managers who may sign it off.
-  Upgrade applies migration `0579_access_review_notices`.
-- Access reviews repeat: a review of connected systems or workspace members can start again every month, quarter,
-  half year or year with the same systems and reviewers, and each connected system can have a reviewer of its own.
-  When the accounts of a system cannot be read, no review starts, program managers are told once and the server
-  tries again every hour. A finished review that nobody in the workspace may sign off now says so.
-  Upgrade applies migration `0581_access_review_schedules`.
-- Access reviews are evidence: a signed-off review can be added to a control as a restricted document, with the likely
-  control already chosen. A repeating review that cannot start for any reason now says so and program managers are
-  told once. Upgrade applies migration `0590_access_review_evidence`.
-- Changing how long uploaded documents are kept, running retention on them and erasing them for a data subject request
-  now also need program management. A custom role with only the privacy and contribution capabilities could do this
-  before and no longer can; add program management to it if it should.
-- Audit requests reach the people they wait on: a request is in its owner's My work until it is answered,
-  requests nobody owns and prepared answers are in the program managers', and an answer that was sent is in the
-  auditor's. Each side is told about new requests, answers, returned answers and messages. Only a member who
-  manages the program can own a request; one that already has another owner is listed as needing an owner,
-  and what follows on it goes to the program managers. A sampled request goes by its number ("Sample 7") in
-  every message that leaves the app and for AI assistants, because its title often names a person.
-  Upgrade applies migration `0585_audit_request_notices`.
-- Slack, Microsoft Teams and webhook messages about an overdue leaver no longer name the leaver: they say
-  "Offboarding is overdue" and link to the record. The email to the person responsible still has the name.
-- Notices about assignments and approvals now arrive. A member is told when an evidence request or a task is given
-  to them, when a policy, a change, a risk acceptance, a check exception or a decision on a vulnerability waits for
-  them, and when what they submitted was decided. Items one person hands over in one step arrive as a single
-  notice, and so do the requests the evidence schedule opens together. Settings already listed these notices, but
-  nothing sent them.
-- A notice reaches only a member who can open its record, checked when it is written and again when it is sent. The
-  delivery log says "The member can no longer open it" for one that was held back after it was queued. An
-  administrator whose role cannot open any check is no longer told about failed checks. An auditor invited before
-  their access starts is told the date it opens, without the audit's name.
-  Upgrade applies migration `0589_notification_no_access`.
-- An inbox item about a record the member can no longer open says that access ended instead of naming the record. A
-  digest that is sent late, after retries, checks each update again and only counts the work that was due.
-- My work lists what it left out: evidence submitted for review, changes waiting for an approver, proposed
-  acceptances and false positives of vulnerabilities, unfinished actions of a risk's treatment plan, policies whose
-  periodic review is due, policies approved but not published or sent back for changes, documents that wait for
-  a signature, due reviews of AI systems, obligations, data protection impact assessments and transfer
-  assessments, and open actions of a management review. Each reaches only the people who can act on it. Two
-  evidence requests on one control show what each asks for, and a mention in a request's comments opens in My
-  work, where its assignee can answer.
-- Records whose owner left, or cannot open them, no longer wait on nobody: vendors, vulnerabilities, processing
-  activities, incident follow-ups and breach deadlines are in the program managers' My work, data subject requests
-  in that of the members who can assign them, and such assets count as assets without an owner. A corrective
-  action leaves its owner's queue once they report it completed, because only someone else may verify it.
-- A message on an audit request that is sent twice, for example after a lost connection, is stored once.
-- A member is told when they become the owner of a control, a risk, a vendor, a vulnerability or an incident they can
-  open, and when an incident's follow-up, a corrective action or an action of a management review is given to them.
-- A check that could not be decided is no longer announced as failed: it has a notice of its own, which says that
-  the evidence was insufficient and opens those checks. Program managers are told when the lead auditor completes
-  an audit. Upgrade applies migration `0596_audit_completed_notice`.
 - Offboarding: a leaver's record lists the service accounts the person answered for on their end date that still
   worked then. Each stays open, and becomes overdue like any other access, until the account is revoked,
   its token expires or an administrator hands it to another member.
