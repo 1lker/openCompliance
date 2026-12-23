@@ -3749,7 +3749,6 @@ dependencies = [
  "rustix",
  "serde",
  "serde_json",
- "sha2 0.11.3",
  "sqlx",
  "tokio",
  "tracing",
@@ -3969,7 +3968,6 @@ dependencies = [
  "similar",
  "sqlx",
  "subsetter",
- "tempfile",
  "tokio",
  "tracing",
  "ttf-parser",
@@ -4130,7 +4128,6 @@ dependencies = [
  "reqwest",
  "serde",
  "serde_json",
- "sha2 0.11.3",
  "sqlx",
  "tokio",
  "tracing",
@@ -4152,7 +4149,6 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
- "tracing-subscriber",
  "url",
  "utoipa",
 ]
@@ -4172,7 +4168,6 @@ dependencies = [
  "sha2 0.11.3",
  "sqlx",
  "tar",
- "tempfile",
  "tokio",
  "tracing",
  "utoipa",
@@ -4212,7 +4207,6 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
- "sha2 0.11.3",
  "sqlx",
  "tempfile",
  "tokio",
@@ -4296,7 +4290,6 @@ dependencies = [
  "reqwest",
  "serde",
  "serde_json",
- "sha2 0.11.3",
  "sqlx",
  "tempfile",
  "tokio",
@@ -4683,7 +4676,6 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
- "tracing-subscriber",
  "url",
  "utoipa",
 ]
@@ -4765,7 +4757,6 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
- "tracing-subscriber",
  "url",
  "utoipa",
 ]
@@ -4880,7 +4871,6 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
- "tracing-subscriber",
  "url",
  "utoipa",
 ]
@@ -4900,7 +4890,6 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
- "tracing-subscriber",
  "url",
  "utoipa",
 ]
@@ -4920,7 +4909,6 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
- "tracing-subscriber",
  "url",
  "utoipa",
 ]
@@ -4978,7 +4966,6 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
- "tracing-subscriber",
  "url",
  "utoipa",
 ]
