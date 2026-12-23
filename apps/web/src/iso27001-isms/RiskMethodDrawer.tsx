@@ -220,7 +220,6 @@ export default function RiskMethodDrawer({
       isSubmitting={busy}
       isDirty={isDirty}
       error={error || undefined}
-      disabledReason={submitted && missingReason ? missingReason : undefined}
     >
       {existing && savedChanges.length > 0 && (
         <SavedChangesNotice changes={savedChanges} lastChange={{ by: existing.updatedBy, at: existing.updatedAt }} />

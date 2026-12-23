@@ -42,6 +42,7 @@ use crate::{
     errors,
     evidence_documents::{self, Received, settings::DocumentLimits},
     limits::{TEXT_MAX, TITLE_MAX},
+    notices::{self, Change},
     offboarding,
     people::{self, NamesPeople, PersonRef, person_sql},
     valid_id, validation,
@@ -882,6 +883,105 @@ async fn lock_training(
     .ok_or_else(errors::not_found)
 }
 
+/// Where a change can assign trainings: one training's audience, or what some people belong to.
+#[derive(Clone, Copy)]
+pub(crate) enum AssignedIn<'a> {
+    Training(i64),
+    People(&'a [i64]),
+}
+
+/// A training and the member it is assigned to.
+pub(crate) type Assigned = BTreeSet<(i64, String)>;
+
+const ASSIGNED_SELECT: &str = "SELECT status.training_id, person.member_id, training.title
+     FROM training_person_status status
+     JOIN trainings training
+       ON (training.workspace_id, training.id) = (status.workspace_id, status.training_id)
+     JOIN policy_directory_people person
+       ON (person.workspace_id, person.id) = (status.workspace_id, status.person_id)
+     WHERE status.workspace_id = $1 AND person.member_id IS NOT NULL
+       AND ($2::bigint IS NULL OR status.training_id = $2)
+       AND ($3::bigint[] IS NULL OR status.person_id = ANY($3))";
+
+async fn read_assigned(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    within: AssignedIn<'_>,
+    filter: &str,
+) -> Result<Vec<(i64, String, String)>, AppError> {
+    let (training, people) = match within {
+        AssignedIn::Training(id) => (Some(id), None),
+        AssignedIn::People(ids) => (None, Some(ids)),
+    };
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{ASSIGNED_SELECT}{filter} ORDER BY status.training_id, person.member_id"
+    )))
+    .bind(workspace_id)
+    .bind(training)
+    .bind(people)
+    .fetch_all(connection)
+    .await
+    .map_err(errors::database_unavailable)
+}
+
+/// Who has which training now, to compare with after a change.
+pub(crate) async fn assigned(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    within: AssignedIn<'_>,
+) -> Result<Assigned, AppError> {
+    Ok(read_assigned(connection, workspace_id, within, "")
+        .await?
+        .into_iter()
+        .map(|(training, member, _)| (training, member))
+        .collect())
+}
+
+/// Tells members about the trainings a change assigned to them that they have to complete: those they
+/// did not have `before`.
+pub(crate) async fn tell_assigned(
+    connection: &mut PgConnection,
+    member: &Member,
+    within: AssignedIn<'_>,
+    before: &Assigned,
+) -> Result<(), AppError> {
+    let mut by_training: BTreeMap<i64, (String, Vec<String>)> = BTreeMap::new();
+    for (training, assignee, title) in read_assigned(
+        connection,
+        &member.workspace_id,
+        within,
+        " AND status.state IN ('due', 'overdue')",
+    )
+    .await?
+    {
+        let key = (training, assignee);
+        if !before.contains(&key) {
+            by_training
+                .entry(training)
+                .or_insert_with(|| (title, Vec::new()))
+                .1
+                .push(key.1);
+        }
+    }
+    for (training, (title, members)) in by_training {
+        notices::assigned_to_all(
+            connection,
+            Change {
+                workspace: &member.workspace_id,
+                actor: Some(&member.member_id),
+                kind: "training",
+                id: &training.to_string(),
+                title: &title,
+                link: &format!("/my-work?peek=training%3A{training}"),
+            },
+            members,
+        )
+        .await
+        .map_err(errors::database_unavailable)?;
+    }
+    Ok(())
+}
+
 /// Refuses groups or people that are not this workspace's (active groups, any person).
 async fn check_targets(
     connection: &mut PgConnection,
@@ -1303,6 +1403,7 @@ pub async fn create(
     .await
     .map_err(title_conflict)?;
     replace_audience(&mut tx, &member, id, &valid).await?;
+    tell_assigned(&mut tx, &member, AssignedIn::Training(id), &BTreeSet::new()).await?;
     record_event(&mut tx, &member, id, TrainingEventKind::Created, None).await?;
     let training = read_training(&mut tx, &member, id).await?;
     let people = read_people(&mut tx, &member, id).await?;
@@ -1396,7 +1497,9 @@ pub async fn update(
     .execute(&mut *tx)
     .await
     .map_err(title_conflict)?;
+    let before = assigned(&mut tx, &member.workspace_id, AssignedIn::Training(id)).await?;
     replace_audience(&mut tx, &member, id, &valid).await?;
+    tell_assigned(&mut tx, &member, AssignedIn::Training(id), &before).await?;
     record_event(&mut tx, &member, id, TrainingEventKind::Changed, None).await?;
     let training = read_training(&mut tx, &member, id).await?;
     let people = read_people(&mut tx, &member, id).await?;

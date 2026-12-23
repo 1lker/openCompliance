@@ -9,6 +9,7 @@ import { TextLink } from "../ui/layout/TextLink";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { ControlPicker } from "../ui/pickers/ControlPicker";
 import type { ScopeRegisterEntry } from "./transport";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 export default function LinkScopeControl({ access, entry, busy, error, onAccessError, save, close }: {
   access: WorkspaceAccess;
@@ -22,6 +23,7 @@ export default function LinkScopeControl({ access, entry, busy, error, onAccessE
   const { t } = useTranslation("workspace-admin");
   const risks = t("scope.link.risks");
   const [control, setControl] = useState<Control | null>(null);
+  const { showMissing, missingStatus } = useMissingInput(control ? null : ["control", t("scope.link.choose")]);
   return (
     <FormDrawer
       isFrameless
@@ -32,14 +34,14 @@ export default function LinkScopeControl({ access, entry, busy, error, onAccessE
       cancelLabel={t("cancel")}
       isDirty={Boolean(control)}
       isSubmitting={busy}
-      disabledReason={control ? undefined : t("scope.link.choose")}
+      onMissing={showMissing}
       error={error || undefined}
       onSubmit={() => { if (control) save(control); }}
       onClose={close}
     >
       <ControlPicker
         access={access}
-        label={t("scope.link.control")}
+        label={t("scope.link.control")} status={missingStatus("control")}
         isRequired
         isDisabled={busy}
         value={control}

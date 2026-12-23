@@ -364,7 +364,7 @@ enum CheckResults {
     Reported,
     /// Passed results only. A person's evidence request closes on these alone: incomplete evidence
     /// never passes by default. A pass that a later failure had already replaced when it was linked
-    /// closes none; one that fails later leaves the request it closed as it is.
+    /// closes none; one linked before the failure still settles the requests of its period.
     Passed,
 }
 

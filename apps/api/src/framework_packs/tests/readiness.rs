@@ -760,6 +760,9 @@ async fn a_failure_attached_later_holds_the_days_before_it_was_attached() {
         let health = &read["health"];
         assert_eq!(health["state"], state, "{run}: {health}");
         assert_eq!(health["failedChecks"], failed, "{run}: {health}");
+        let (_, links) = call(&f.app, &path, Some(&f.operator), None).await;
+        let newer = &links["links"][0]["newerResult"];
+        assert_eq!(newer["replacesPass"], failed == 1, "{run}: {newer}");
         let (status, then) = f.read_period(&closed).await;
         assert_eq!(status, StatusCode::OK, "{then}");
         assert_eq!(then["readiness"]["checks"]["met"], 1, "{run}: {then}");

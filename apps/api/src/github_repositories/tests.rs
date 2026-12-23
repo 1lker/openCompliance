@@ -94,7 +94,10 @@ impl Synthetic {
 
     fn router(self) -> Router {
         Router::new()
-            .route("/app/installations/2/access_tokens", post(access_token))
+            .route(
+                "/app/installations/{installation}/access_tokens",
+                post(access_token),
+            )
             .route("/installation/repositories", get(installation_repositories))
             .route("/graphql", post(listing))
             .route("/repos/{owner}/{name}/pulls/{number}", get(detail))
@@ -252,6 +255,7 @@ struct Harness {
     operator: String,
     scope_entry: String,
     server: tokio::task::JoinHandle<()>,
+    api: Url,
 }
 
 fn private_key() -> Vec<u8> {
@@ -332,7 +336,7 @@ async fn harness(bootstrap: Option<(&str, &str)>) -> Harness {
         &private_key(),
     )
     .unwrap();
-    let transport = GitHubTransport::with_api(api).unwrap();
+    let transport = GitHubTransport::with_api(api.clone()).unwrap();
     let connection = match bootstrap {
         Some(repository) => {
             Connection::fixture_for(workspace.clone(), repository, credentials, transport, None)
@@ -367,6 +371,7 @@ async fn harness(bootstrap: Option<(&str, &str)>) -> Harness {
         operator,
         scope_entry,
         server,
+        api,
     }
 }
 
@@ -592,7 +597,7 @@ fn repository_id(item: &Value) -> Option<u64> {
 #[tokio::test]
 #[ignore = "requires openssl and OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL"]
 async fn access_changes_and_renames_show_as_not_covered_and_keep_each_history() {
-    let test = harness(None).await;
+    let mut test = harness(None).await;
     test.verify().await;
     test.select(&[API, WEB, WORKER]).await;
     // Selection alone must make every repository eligible for the next scheduled run.
@@ -765,6 +770,54 @@ async fn access_changes_and_renames_show_as_not_covered_and_keep_each_history() 
         "github_repository_selected".to_owned(),
         "acme/payments".to_owned()
     )));
+
+    // The connection moves to another account: once its repositories are listed, no result of the
+    // former account's counts. Back on that account, the next run brings back what it reads.
+    let acme = test
+        .source
+        .with(|installation| installation.repositories.clone());
+    for (moved, left) in [(true, vec![API, WEB, WORKER]), (false, vec![WORKER])] {
+        let credentials = AppCredentials::new(
+            NonZeroU64::MIN,
+            NonZeroU64::new(INSTALLATION_ID + u64::from(moved)).unwrap(),
+            &private_key(),
+        )
+        .unwrap();
+        test.state.github = Some(Arc::new(Connection::fixture_without_repository(
+            test.workspace.clone(),
+            credentials,
+            GitHubTransport::with_api(test.api.clone()).unwrap(),
+        )));
+        test.router = crate::app(test.state.clone(), FsPath::new("unused"));
+        test.source.with(|installation| {
+            installation.repositories = if moved {
+                [(201, "northwind/api".to_owned())].into()
+            } else {
+                acme.clone()
+            };
+        });
+        test.verify().await;
+        if !moved {
+            test.run_due().await;
+        }
+        let gone: BTreeSet<String> = sqlx::query_scalar(
+            "SELECT repository_id FROM connector_repositories_left
+             WHERE workspace_id = $1 AND provider = 'github' AND returned_at IS NULL",
+        )
+        .bind(&test.workspace)
+        .fetch_all(&test.pool)
+        .await
+        .unwrap()
+        .into_iter()
+        .collect();
+        for repository in [API, WEB, WORKER] {
+            assert_eq!(
+                gone.contains(&repository.to_string()),
+                left.contains(&repository),
+                "{repository} moved: {moved}, {gone:?}"
+            );
+        }
+    }
     test.server.abort();
 }
 

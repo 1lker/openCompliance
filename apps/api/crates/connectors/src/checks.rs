@@ -232,20 +232,21 @@ pub fn self_reported_json(workspace: &str, check: &str) -> String {
 pub struct NewerResult {
     result: CheckStatus,
     checked_at: DateTime<Utc>,
+    /// Whether it is a failure that counts in place of the check's own pass.
+    replaces_pass: bool,
 }
 
 /// SQL: the newest [`NewerResult`] of the check `check` of `workspace` recorded after `checked_at`
 /// (all expressions), as JSON; NULL when the check is the newest itself. A removed result is left
 /// out, and so is an imported Prowler finding, whose scans are compared on their own page. Pull
-/// requests of one repository are told apart, as `live_connector_heads` does. A later failure is
-/// named exactly while it stands ([`standing_failure`]), so a screen that shows one says why the
-/// check's own pass no longer counts.
+/// requests of one repository are told apart, as `live_connector_heads` does. A later failure that
+/// stands ([`standing_failure`]) comes first, marked as replacing the check's own pass.
 pub fn newer_result_json(workspace: &str, check: &str, checked_at: &str) -> String {
     let failure = standing_failure(workspace, check, checked_at, None);
     format!(
-        "COALESCE((SELECT jsonb_build_object('result', 'failed', 'checkedAt', failure.checked_at)
+        "COALESCE((SELECT jsonb_build_object('result', 'failed', 'checkedAt', failure.checked_at, 'replacesPass', TRUE)
           FROM ({failure}) failure),
-         (SELECT jsonb_build_object('result', newest.status, 'checkedAt', newest.checked_at)
+         (SELECT jsonb_build_object('result', newest.status, 'checkedAt', newest.checked_at, 'replacesPass', FALSE)
           FROM (
               SELECT run.id, run.status, run.checked_at
               FROM connector_check_records own
@@ -270,7 +271,7 @@ pub fn newer_result_json(workspace: &str, check: &str, checked_at: &str) -> Stri
                     WHERE (judged.workspace_id, judged.check_id) = (own.workspace_id, own.check_id)
                 )
           ) newest
-          WHERE newest.checked_at > {checked_at} AND newest.status <> 'failed'
+          WHERE newest.checked_at > {checked_at}
           ORDER BY newest.checked_at DESC, newest.id DESC
           LIMIT 1))"
     )
@@ -290,9 +291,10 @@ pub fn standing_failure(
     checked_at: &str,
     before: Option<&str>,
 ) -> String {
-    let (head_known, earlier, at) = before.map_or_else(
+    let (head_known, earlier, received, at) = before.map_or_else(
         || {
             (
+                "TRUE".to_owned(),
                 "TRUE".to_owned(),
                 "TRUE".to_owned(),
                 "statement_timestamp()".to_owned(),
@@ -302,6 +304,7 @@ pub fn standing_failure(
             (
                 format!("({before} IS NULL OR head.checked_at < {before})"),
                 format!("({before} IS NULL OR run.checked_at < {before})"),
+                format!("({before} IS NULL OR other.received_at < {before})"),
                 format!("COALESCE({before}, statement_timestamp())"),
             )
         },
@@ -350,7 +353,7 @@ pub fn standing_failure(
                ON (run.workspace_id, run.id) = (other.workspace_id, other.check_id)
               AND run.tombstoned_at IS NULL
              WHERE (own.workspace_id, own.check_id) = ({workspace}, {check})
-               AND run.status <> 'insufficient_evidence' AND {earlier}
+               AND run.status <> 'insufficient_evidence' AND {earlier} AND {received}
                AND NOT EXISTS (
                    SELECT 1 FROM connector_check_records judged
                    WHERE (judged.workspace_id, judged.check_id) = (own.workspace_id, own.check_id)
@@ -847,8 +850,8 @@ pub fn left_by_aws_account(
 }
 
 /// SQL condition: the result recorded for `target` at `checked_at` is one its source left behind: an
-/// AWS account ([`left_by_aws_account`]), a repository a member took out of scope, or a subscription,
-/// project, email domain or account no longer read ([`note_run_targets`]). Its callers ask
+/// AWS account ([`left_by_aws_account`]), a repository a member took out of scope, or a repository,
+/// subscription, project, email domain or account no longer read ([`note_run_targets`]). Its callers ask
 /// about results that did not pass: back in scope, such a result of a GitHub pull request counts at once and
 /// one of the repository itself from its next run. What is left behind asks nothing of anyone.
 pub fn left_behind(workspace: &str, provider: &str, target: &str, checked_at: &str) -> String {
@@ -976,6 +979,23 @@ pub async fn note_targets_read(
         .map(|_| ())
 }
 
+/// Records that no run reads these targets any more: their results count no more ([`left_behind`]),
+/// and an open task on one can be closed without proof.
+pub async fn note_targets_gone(
+    connection: &mut PgConnection,
+    workspace: &str,
+    provider: Provider,
+    targets: &[String],
+) -> Result<(), sqlx::Error> {
+    sqlx::query("SELECT connector_targets_gone($1, $2, $3)")
+        .bind(workspace)
+        .bind(provider.as_str())
+        .bind(targets)
+        .execute(connection)
+        .await
+        .map(|_| ())
+}
+
 /// Records which subscriptions, projects or accounts a connector reads, at the end of a run that began
 /// at `read_from` and read all of `targets`. The results of one it no longer reads count no more
 /// ([`left_behind`]); one that is back counts from this run. When a run that began later read something
@@ -1030,8 +1050,8 @@ pub const PASS_COUNTS_DAYS: i32 = 8;
 /// of them expressions. The one rule every screen, total and export reads: a failure and insufficient
 /// evidence count until a later run replaces them; a pass counts for [`PASS_COUNTS_DAYS`] and only
 /// while no member has disconnected its source, turned it off, removed its settings or switched it to
-/// another account since. No result counts while its repository is out of scope, or its subscription,
-/// project, email domain or account is no longer read. Back in scope the repository counts from its
+/// another account since. No result counts while its repository is out of scope, or its repository,
+/// subscription, project, email domain or account is no longer read. Back in scope the repository counts from its
 /// next run, and a GitHub pull request that did not pass at once.
 pub fn result_counts(
     workspace: &str,

@@ -16,7 +16,8 @@ use tower::ServiceExt;
 
 use super::{
     WORKSPACE, assets, audit_requests, connectors, demo_pack, evidence_readiness, privacy, program,
-    program_content as text, prowler, public_signals, roster, samples, templates, test_owner,
+    program_content as text, prowler, public_signals, questionnaires, roster, samples, templates,
+    test_owner, trust_center,
 };
 use crate::{AppState, access, limits};
 
@@ -56,6 +57,13 @@ pub(super) struct Pending {
     pub(super) assets: bool,
     /// Imported Prowler scans, which need private document storage for the reports' bytes.
     pub(super) prowler: bool,
+    /// Google Workspace tests whose newest run failed.
+    pub(super) google_failures: bool,
+    /// The Trust Center's documents, which need private document storage for their bytes.
+    pub(super) disclosures: bool,
+    pub(super) trust_center: bool,
+    /// The security questionnaire, which needs private document storage for the customer's file.
+    pub(super) questionnaire: bool,
 }
 
 impl Pending {
@@ -77,6 +85,12 @@ impl Pending {
             signals: !public_signals::seeded(&state.pool).await?,
             assets: !assets::seeded(&state.pool).await?,
             prowler: state.evidence_store.is_some() && !prowler::seeded(&state.pool).await?,
+            google_failures: !connectors::google_failures_seeded(&state.pool).await?,
+            disclosures: state.evidence_store.is_some()
+                && !evidence_readiness::disclosed(&state.pool).await?,
+            trust_center: !trust_center::seeded(&state.pool).await?,
+            questionnaire: state.evidence_store.is_some()
+                && !questionnaires::seeded(&state.pool).await?,
         })
     }
 
@@ -94,7 +108,11 @@ impl Pending {
             || self.operations
             || self.signals
             || self.assets
-            || self.prowler)
+            || self.prowler
+            || self.google_failures
+            || self.disclosures
+            || self.trust_center
+            || self.questionnaire)
     }
 }
 
@@ -181,6 +199,21 @@ pub(super) async fn run_with_pack(
         }
         if pending.prowler {
             prowler::seed(&app, &state.pool, &operator).await?;
+        }
+        // After the connector results, so these runs are the newest.
+        if pending.google_failures {
+            connectors::seed_google_failures(&state.pool).await?;
+        }
+        // After the evidence, which opens the Trust Center.
+        if pending.disclosures {
+            evidence_readiness::disclose(&app, &state.pool, &operator).await?;
+        }
+        if pending.trust_center {
+            trust_center::seed(&app, &state.pool, &operator).await?;
+        }
+        // After the policies, so an open question can be suggested an answer from one.
+        if pending.questionnaire {
+            questionnaires::seed(&app, &state.pool, &operator).await?;
         }
         Ok::<(), Box<dyn Error>>(())
     }

@@ -26,5 +26,5 @@ export function newerResultFact(result: CheckResult, newer: components["schemas"
  * counts itself.
  */
 export function replacingFailure(result: CheckResult, newer: components["schemas"]["NewerResult"] | null | undefined) {
-  return result === "passed" && newer?.result === "failed" ? newer : null;
+  return result === "passed" && newer?.replacesPass ? newer : null;
 }
