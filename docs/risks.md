@@ -16,4 +16,4 @@ Every risk can also have a date for its next review. Set **Next review** when yo
 
 ## Keep the register as it stood
 
-**ISO 27001**, **Risks** freezes the register on a day you choose to keep, such as before an audit. Download a frozen register as PDF or Word to read or print it, or as JSON for other tools. The report is in English.
+In **ISO 27001**, **Risks**, freeze the register as it stands today, for example before an audit. Download a frozen register as PDF or Word to read or print it, or as JSON for other tools. The report is in English.
