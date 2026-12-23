@@ -309,5 +309,13 @@
   "noMember": "No matching workspace member",
   "decidedByPerson": "Decided by {{person}}",
   "highAccess": "High access",
-  "usualAccessHint": "No flag, no high access, and nothing the system left out. Google Workspace names super admins only, so another admin role there does not show."
+  "usualAccessHint": "No flag, no high access, and nothing the system left out. Google Workspace names super admins only, so another admin role there does not show.",
+  "gapMfa_one": "{{systems}} did not report whether an account uses MFA.",
+  "gapMfa_other": "{{systems}} did not report whether an account uses MFA.",
+  "gapActivity_one": "{{systems}} did not report when an account was last used.",
+  "gapActivity_other": "{{systems}} did not report when an account was last used.",
+  "gapRole_one": "{{systems}} did not report the role of an account.",
+  "gapRole_other": "{{systems}} did not report the role of an account.",
+  "gapReach_one": "{{systems}} did not report what its roles or groups can do.",
+  "gapReach_other": "{{systems}} did not report what their roles or groups can do."
 }

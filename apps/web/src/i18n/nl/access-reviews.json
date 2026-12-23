@@ -309,5 +309,13 @@
   "noMember": "Geen overeenkomend lid in de werkruimte",
   "decidedByPerson": "Beslist door {{person}}",
   "highAccess": "Hoge rechten",
-  "usualAccessHint": "Geen signaal, geen hoge rechten en geen ontbrekende gegevens. Google Workspace noemt alleen superbeheerders, dus een andere beheerdersrol is hier niet zichtbaar."
+  "usualAccessHint": "Geen signaal, geen hoge rechten en geen ontbrekende gegevens. Google Workspace noemt alleen superbeheerders, dus een andere beheerdersrol is hier niet zichtbaar.",
+  "gapMfa_one": "{{systems}} heeft niet gemeld of een account MFA gebruikt.",
+  "gapMfa_other": "{{systems}} hebben niet gemeld of een account MFA gebruikt.",
+  "gapActivity_one": "{{systems}} heeft niet gemeld wanneer een account voor het laatst is gebruikt.",
+  "gapActivity_other": "{{systems}} hebben niet gemeld wanneer een account voor het laatst is gebruikt.",
+  "gapRole_one": "{{systems}} heeft de rol van de accounts niet gemeld.",
+  "gapRole_other": "{{systems}} hebben de rol van de accounts niet gemeld.",
+  "gapReach_one": "{{systems}} heeft niet gemeld wat de rollen of groepen mogen.",
+  "gapReach_other": "{{systems}} hebben niet gemeld wat de rollen of groepen mogen."
 }

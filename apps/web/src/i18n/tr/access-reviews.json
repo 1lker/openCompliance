@@ -309,5 +309,13 @@
   "noMember": "Eşleşen çalışma alanı üyesi yok",
   "decidedByPerson": "Karar veren: {{person}}",
   "highAccess": "Yüksek yetki",
-  "usualAccessHint": "Dikkat çeken bir durum, yüksek yetki veya sistemin bildirmediği bir bilgi yok. Google Workspace yalnızca süper yöneticileri bildirir; oradaki başka bir yönetici rolü burada görünmez."
+  "usualAccessHint": "Dikkat çeken bir durum, yüksek yetki veya sistemin bildirmediği bir bilgi yok. Google Workspace yalnızca süper yöneticileri bildirir; oradaki başka bir yönetici rolü burada görünmez.",
+  "gapMfa_one": "{{systems}} bir hesabın MFA kullanıp kullanmadığını bildirmedi.",
+  "gapMfa_other": "{{systems}} bir hesabın MFA kullanıp kullanmadığını bildirmedi.",
+  "gapActivity_one": "{{systems}} bir hesabın en son ne zaman kullanıldığını bildirmedi.",
+  "gapActivity_other": "{{systems}} bir hesabın en son ne zaman kullanıldığını bildirmedi.",
+  "gapRole_one": "{{systems}} hesapların rolünü bildirmedi.",
+  "gapRole_other": "{{systems}} hesapların rolünü bildirmedi.",
+  "gapReach_one": "{{systems}} rollerin veya grupların neler yapabildiğini bildirmedi.",
+  "gapReach_other": "{{systems}} rollerin veya grupların neler yapabildiğini bildirmedi."
 }

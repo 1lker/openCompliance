@@ -2428,6 +2428,8 @@
     "from": "Im Geltungsbereich ab",
     "fromHint": "Wählen Sie den ersten Tag im Geltungsbereich (UTC).",
     "chooseFirstDay": "Wählen Sie den ersten Tag im Geltungsbereich aus.",
+    "tooLong": "Verwenden Sie höchstens {{limit}} Zeichen.",
+    "shorten": "Kürzen Sie den rot markierten Text.",
     "enterBoth": "Geben Sie einen Namen und eine Beschreibung ein.",
     "saveRevision": "Version speichern",
     "saveEntry": "Eintrag zum Geltungsbereich speichern",

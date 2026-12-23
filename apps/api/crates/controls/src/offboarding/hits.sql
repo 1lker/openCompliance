@@ -73,10 +73,20 @@ matched AS (
     SELECT rule_id, target_id, check_id, checked_at, wanted.key, wanted.since
     FROM wanted
     JOIN normalized ON shared_key = wanted.key AND checked_at >= wanted.since
+),
+-- An account that was active again after a removal has not been removed since: a removal counts
+-- from the first run after the last one that found the same person's account active.
+timeline AS (
+    SELECT matched.*,
+           substr(key, 10, 1) IN ('0', '2') AS active,
+           max(checked_at) FILTER (WHERE substr(key, 10, 1) IN ('0', '2'))
+               OVER (PARTITION BY rule_id, target_id, substr(key, 12), since) AS active_until
+    FROM matched
 )
 SELECT rule_id, target_id, key, since,
        min(checked_at) AS first_at,
        (array_agg(check_id ORDER BY checked_at, check_id))[1] AS first_check,
        max(checked_at) AS last_at
-FROM matched
+FROM timeline
+WHERE active OR substr(key, 10, 1) = '1' OR active_until IS NULL OR checked_at > active_until
 GROUP BY rule_id, target_id, key, since

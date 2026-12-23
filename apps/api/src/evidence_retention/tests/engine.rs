@@ -360,6 +360,38 @@ async fn ac2_retention_run_deletes_eligible_removes_blobs_skips_held_and_verifie
         "expected open_engagement blocker on open_eng_doc: {open_doc_status}"
     );
 
+    // A file attached to an answer in that engagement is held too, also when nothing selects it.
+    let answer_doc = upload_document(
+        &app,
+        &workspace,
+        "operator",
+        &operator,
+        "doc-answer",
+        "AnswerDoc",
+        "answer.pdf",
+        "application/pdf",
+        b"%PDF-1.7 unique bytes attached to an audit answer 006",
+    )
+    .await;
+    sqlx::query(
+        "WITH request AS (
+             INSERT INTO audit_engagement_requests
+                 (workspace_id, engagement_id, number, title, detail, requested_by_member_id,
+                  requested_by_role)
+             VALUES ($1, $2, 1, 'Access list', '', 'auditor', 'reviewer')
+             RETURNING workspace_id, id)
+         INSERT INTO audit_engagement_request_answers
+             (workspace_id, request_id, note, attachment_document_id, attachment_document_version,
+              prepared_by_member_id)
+         SELECT workspace_id, id, 'Attached', $3, 1, 'operator' FROM request",
+    )
+    .bind(&workspace)
+    .bind(open_eng["id"].as_str().unwrap())
+    .bind(answer_doc.parse::<i64>().unwrap())
+    .execute(&pool)
+    .await
+    .unwrap();
+
     // --- People records: deactivated member, google admin, hr roster ---
     sqlx::query(
         "INSERT INTO workspace_member_profiles
@@ -502,8 +534,8 @@ async fn ac2_retention_run_deletes_eligible_removes_blobs_skips_held_and_verifie
         "2 checks + 1 doc + 3 people + 1 event: {run_resp}"
     );
     assert_eq!(
-        run_resp["heldCount"], 6,
-        "2 checks + 4 docs held: {run_resp}"
+        run_resp["heldCount"], 7,
+        "2 checks + 5 docs held: {run_resp}"
     );
 
     // Verify stored blobs for eligible doc & eligible captures were removed from EvidenceStore!
@@ -650,7 +682,7 @@ async fn ac2_retention_run_deletes_eligible_removes_blobs_skips_held_and_verifie
     assert_eq!(old_event_still_there, 0);
 
     // Verify all 4 held documents and both held checks are STILL intact & readable.
-    for doc_id in [&pinned_doc, &open_eng_doc, &tc_doc, &held_doc] {
+    for doc_id in [&pinned_doc, &open_eng_doc, &answer_doc, &tc_doc, &held_doc] {
         let (status, _, _) = raw_request(
             &app,
             Method::GET,

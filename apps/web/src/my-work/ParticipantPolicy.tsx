@@ -7,10 +7,14 @@ import type { Assignment } from "../policy-acknowledgements/transport";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { ActionLink, HomeCard, HomeNote, InlineRow, TightStack } from "../ui/layout";
+import { firstSentenceLine, withoutTitleHeading } from "../ui/forms/markdownSource";
 import { WrittenText } from "../ui/WrittenText";
 import { myWorkKeys } from "./queries";
 import { workRowHref } from "./transport";
 import { Why, type QueueRow } from "./WorkTable";
+
+/** Longest preview of a policy on the start card, in characters. */
+const PREVIEW_MAX = 180;
 
 /** Only the leading assignment needs a preview. The full revision and acknowledgement stay on Assigned policies. */
 export function ParticipantPolicy({ access, item, assignment, asOf }: {
@@ -26,9 +30,9 @@ export function ParticipantPolicy({ access, item, assignment, asOf }: {
       const { readAssignedPolicy } = await import("../policy-acknowledgements/transport");
       const detail = await readAssignedPolicy(access, assignment, withRequestTimeout(signal));
       if (detail.assignment.acknowledgedAt || detail.policy.revisionDigest !== assignment.revisionDigest) return null;
-      const line = detail.policy.content.trim().split(/\r?\n/, 1)[0] ?? "";
-      const chars = Array.from(line);
-      return chars.length > 180 ? chars.slice(0, 180).join("").trimEnd() + "…" : line;
+      const text = firstSentenceLine(withoutTitleHeading(detail.policy.content, item.title, { plainTemplateTitle: true }));
+      const chars = Array.from(text);
+      return chars.length > PREVIEW_MAX ? chars.slice(0, PREVIEW_MAX).join("").trimEnd() + "…" : text;
     },
     retry: false,
     refetchOnWindowFocus: false,

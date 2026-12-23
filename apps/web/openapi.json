@@ -33363,7 +33363,7 @@
             }
           },
           "400": {
-            "description": "A value is empty, too long or not one line, or the request is malformed",
+            "description": "A value is empty, too long or not one line, the server address changed without its secret, or the request is malformed",
             "content": {
               "application/json": {
                 "schema": {
@@ -40078,7 +40078,7 @@
             }
           },
           "409": {
-            "description": "Request already closed, or accepted request drops all erasure/rectification/restriction right types (dsr_not_actionable) or removes an affected system with a linked remediation task (dsr_system_has_task)",
+            "description": "Request already closed or changed since it was read, or accepted request drops all erasure/rectification/restriction right types (dsr_not_actionable) or removes an affected system with a linked remediation task (dsr_system_has_task)",
             "content": {
               "application/json": {
                 "schema": {
@@ -41201,7 +41201,7 @@
             }
           },
           "400": {
-            "description": "Invalid response date or missing refusal reason",
+            "description": "Response date before the receipt or after today, or missing refusal reason",
             "content": {
               "application/json": {
                 "schema": {
@@ -49474,7 +49474,7 @@
             }
           },
           "409": {
-            "description": "Incident is closed, breach assessment exists when downgrading to security-only, or request ID conflict",
+            "description": "Incident is closed or changed since it was read, breach assessment exists when downgrading to security-only, or request ID conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -49667,7 +49667,7 @@
             }
           },
           "409": {
-            "description": "Incident is closed or request ID conflict",
+            "description": "Incident is closed, the assessment changed since it was read, or request ID conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -113052,7 +113052,8 @@
           "dataSubjectsExemptionBasis",
           "art33Checklist",
           "art34Checklist",
-          "restrictedFieldsRedacted"
+          "restrictedFieldsRedacted",
+          "updatedAt"
         ],
         "properties": {
           "approximateDataSubjects": {
@@ -113253,6 +113254,14 @@
                 "type": "null"
               }
             ]
+          },
+          "updatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the stored assessment last changed, which a save sends back; null before anything is stored."
           }
         }
       },
@@ -136800,6 +136809,7 @@
           "connector_repository_not_selected",
           "connector_scope_changed",
           "connector_scope_set_by_repository_selection",
+          "connector_secret_required",
           "connector_setting_set_by_environment",
           "connector_unavailable",
           "control_already_linked",
@@ -192208,6 +192218,17 @@
           "requestId": {
             "type": "string"
           },
+          "startedFrom": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StartedFrom",
+                "description": "The draft text the editor started from. An in-place save keeps the revision number, so only this text\nshows that someone else saved the draft in between; the save is then refused with `revision_changed`."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "title": {
             "type": "string",
             "maxLength": 160
@@ -202386,6 +202407,25 @@
           }
         ]
       },
+      "StartedFrom": {
+        "type": "object",
+        "description": "Title and content of a draft as its editor read them.",
+        "required": [
+          "title",
+          "content"
+        ],
+        "properties": {
+          "content": {
+            "type": "string",
+            "maxLength": 16000
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 160
+          }
+        },
+        "additionalProperties": false
+      },
       "StarterLibrary": {
         "type": "object",
         "required": [
@@ -210265,6 +210305,7 @@
         "required": [
           "workspaceId",
           "memberId",
+          "expectedUpdatedAt",
           "intakeChannel",
           "processingRole",
           "requesterType",
@@ -210278,6 +210319,11 @@
             "items": {
               "type": "string"
             }
+          },
+          "expectedUpdatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The request's `updatedAt` as the editor read it. The save is refused when the request changed since."
           },
           "intakeChannel": {
             "$ref": "#/components/schemas/DsrIntakeChannel"
@@ -210637,6 +210683,7 @@
           "workspaceId",
           "memberId",
           "requestId",
+          "expectedUpdatedAt",
           "title",
           "description",
           "kind",
@@ -210670,6 +210717,11 @@
           "detectedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "expectedUpdatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The incident's `updatedAt` as the editor read it. The save is refused when the incident changed since."
           },
           "isExercise": {
             "type": "boolean"
@@ -211974,6 +212026,14 @@
               "string",
               "null"
             ]
+          },
+          "expectedUpdatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The assessment's `updatedAt` as the editor read it, or null when nothing was stored yet. The save is\nrefused when the stored assessment changed since."
           },
           "flagAsBreach": {
             "type": "boolean",

@@ -1263,6 +1263,7 @@
     "invalidMonths": "An extension can add 1 or 2 calendar months.",
     "alreadyExtended": "An extension has already been recorded for this request.",
     "responseBeforeReceipt": "The response date cannot be earlier than the received date.",
+    "dateAfterToday": "The date cannot be after today (UTC).",
     "resumeFirst": "Resume the identity-verification pause before continuing.",
     "alreadyClosed": "This request is already closed.",
     "onlyClosed": "Only closed requests can be anonymized.",

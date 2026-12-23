@@ -309,5 +309,13 @@
   "noMember": "Kein passendes Mitglied im Arbeitsbereich",
   "decidedByPerson": "Entschieden von {{person}}",
   "highAccess": "Weitreichender Zugriff",
-  "usualAccessHint": "Keine Auffälligkeit, kein weitreichender Zugriff und keine fehlende Angabe. Google Workspace nennt nur Super-Admins, andere Administratorrollen dort sind nicht sichtbar."
+  "usualAccessHint": "Keine Auffälligkeit, kein weitreichender Zugriff und keine fehlende Angabe. Google Workspace nennt nur Super-Admins, andere Administratorrollen dort sind nicht sichtbar.",
+  "gapMfa_one": "{{systems}} hat nicht gemeldet, ob ein Konto MFA verwendet.",
+  "gapMfa_other": "{{systems}} haben nicht gemeldet, ob ein Konto MFA verwendet.",
+  "gapActivity_one": "{{systems}} hat nicht gemeldet, wann ein Konto zuletzt verwendet wurde.",
+  "gapActivity_other": "{{systems}} haben nicht gemeldet, wann ein Konto zuletzt verwendet wurde.",
+  "gapRole_one": "{{systems}} hat die Rollen der Konten nicht gemeldet.",
+  "gapRole_other": "{{systems}} haben die Rollen der Konten nicht gemeldet.",
+  "gapReach_one": "{{systems}} hat nicht gemeldet, was die Rollen oder Gruppen dürfen.",
+  "gapReach_other": "{{systems}} haben nicht gemeldet, was die Rollen oder Gruppen dürfen."
 }

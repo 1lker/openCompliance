@@ -14,6 +14,17 @@
     "back": "Indietro non è disponibile finché il salvataggio è rifiutato. {{submit}} riprova e {{cancel}} chiude il pannello.",
     "saving": "Salvataggio"
   },
+  "savedChanges": {
+    "title": "Il record è cambiato da quando lo ha aperto",
+    "keepBoth": "Non è stato ancora salvato nulla. Le sue modifiche sono ancora qui e i valori più recenti riportati sotto sono ora nel modulo. Salvi di nuovo per mantenere entrambi.",
+    "replaces": "Non è stato ancora salvato nulla. Le sue modifiche sono ancora qui. Salvando di nuovo si sostituiscono i valori più recenti elencati per primi.",
+    "alsoYours": "Modificato anche da lei",
+    "updated": "Aggiornato in questo modulo",
+    "savedValue": "Valore salvato",
+    "yourValue": "Il suo valore",
+    "inField": "La sua scelta nel campo qui sotto",
+    "lastChangedBy": "Ultima modifica di"
+  },
   "nav": {
     "operator": "Operatore",
     "reviewer": "Revisore",
@@ -458,6 +469,7 @@
     "everyCheckPasses": "Tutte le verifiche superate",
     "checks": "Verifiche",
     "checked": "Verificato",
+    "oldestResult": "Risultato più vecchio",
     "openEvidence": "Apri Evidenze",
     "frameworkCountsLoaded": "Conteggi dei framework caricati",
     "frameworkCountsNotAvailable": "Conteggi dei framework non disponibili",
@@ -2075,5 +2087,6 @@
     "stay": "Rimani connesso"
   },
   "showMoreRows": "Mostra altri {{value}}",
-  "stepLate": "In ritardo"
+  "stepLate": "In ritardo",
+  "rowDetails": "Dettagli"
 }
