@@ -103,7 +103,7 @@ const googleCloudPage: GoogleCloud = {
     projectName: "Northwind production",
     tests: [{
       ruleId: "google-cloud.bucket-not-public", title: "No Cloud Storage bucket is open to the public", result: "passed",
-      coverage: "complete", coverageReasons: [], checkedAt: "2026-12-04T09:00:00Z", checkId: "gcp-bucket-4f1c2a",
+      coverage: "complete", coverageReasons: [], lapsed: false, checkedAt: "2026-12-04T09:00:00Z", checkId: "gcp-bucket-4f1c2a",
     }],
   }],
 };

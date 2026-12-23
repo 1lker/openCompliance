@@ -192,6 +192,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   one press away.
   On the pages of GitHub, Azure and Google Cloud a test no longer stands under Passed while a selected repository, a
   configured subscription or a configured project has no result for it, so some tests can stop reading "Passed" there.
+  A pass older than eight days, or from before Azure or Google Cloud was disconnected, no longer counts on their pages
+  either, as on Tests.
 - The Trust Center of a new workspace starts closed and opens when you choose **Publish Trust Center**. Migration
   `0605_trust_center_starts_closed` keeps the page of every workspace in use as it is, so the update closes no page that
   is public now.

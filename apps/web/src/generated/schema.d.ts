@@ -19469,6 +19469,8 @@ export interface components {
             checkedAt: string;
             coverage: components["schemas"]["ConnectorCoverage"];
             coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            /** @description The result no longer counts: it is too old, or its source was disconnected since. */
+            lapsed: boolean;
             result: components["schemas"]["CheckStatus"];
             ruleId: string;
             title: string;
@@ -29266,7 +29268,7 @@ export interface components {
              * @description In projects scope only the configured projects; in organization scope the projects the
              *     latest complete walk listed, so a project that was deleted or moved out of the
              *     organization stops showing its last result. Until a walk completes, every project a run
-             *     has recorded.
+             *     has recorded. A project no run has read has its ID for a name and no tests.
              */
             projects: components["schemas"]["GoogleCloudProject"][];
             schedule: components["schemas"]["GoogleCloudSchedule"] | null;
@@ -29337,6 +29339,8 @@ export interface components {
             checkedAt: string;
             coverage: components["schemas"]["ConnectorCoverage"];
             coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            /** @description The result no longer counts: it is too old, or its source was disconnected since. */
+            lapsed: boolean;
             result: components["schemas"]["CheckStatus"];
             ruleId: string;
             title: string;

@@ -170,9 +170,11 @@ export function SettingsTestsDrawer({ repositories }: { repositories: readonly R
  * Dependabot alerts, secret scanning, code scanning) and of the organization, each with its latest result. A repository's
  * tests open in a side panel; a permission the installation has not accepted is named with the step to take.
  */
-export default function SettingsTests({ tests, repositories, blocked = false }: {
+export default function SettingsTests({ tests, repositories, isReadingResults, blocked = false }: {
   tests: SettingsTestsHook;
   repositories: RepositoryResults[];
+  /** Which results count is still being read, so the repositories can't say theirs yet. */
+  isReadingResults: boolean;
   blocked?: boolean;
 }) {
   const { t } = useTranslation("evidence-connectors");
@@ -196,7 +198,7 @@ export default function SettingsTests({ tests, repositories, blocked = false }: 
           />
         )}
       >
-        {state.kind === "loading" && <RegionSkeleton label={t("providers.github.loadingRepositorySettingsTests")} />}
+        {(state.kind === "loading" || (report && isReadingResults && repositories.length > 0)) && <RegionSkeleton label={t("providers.github.loadingRepositorySettingsTests")} />}
         {state.kind === "error" && (
           <PageFailure kind="load" title={t("providers.github.couldNotLoadTheTestResults")} onRetry={reload} />
         )}
@@ -208,7 +210,7 @@ export default function SettingsTests({ tests, repositories, blocked = false }: 
           <PermissionsBanner report={report} missing={report.missingPermissions} />
         )}
         {report && (repositories.length > 0
-          ? (
+          ? !isReadingResults && (
             <RepositoryTests repositories={repositories} onOpen={(item) => setOpen(item.targetId)} />
           )
           : (
