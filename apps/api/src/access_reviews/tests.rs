@@ -2256,13 +2256,53 @@ async fn failed_sources_never_create_partial_reviews_and_csv_cannot_bypass_self_
         assert_eq!(lent.load(SeqCst), allowed.load(SeqCst) + 1);
     }
 
+    // A refused file says what is wrong and in which of its rows.
+    for (csv, problem) in [
+        (
+            "Name,Role\r\nDana,Owner\r\n",
+            json!({ "problem": "no_account_column" }),
+        ),
+        (
+            "email;E-Mail\r\na;b\r\n",
+            json!({ "problem": "repeated_column", "column": "email" }),
+        ),
+        ("account;name\r\n;\r\n", json!({ "problem": "no_accounts" })),
+        (
+            "account,name\r\na,A\r\nb",
+            json!({ "problem": "column_count", "row": 3 }),
+        ),
+        (
+            "account,name\r\n\r\n,B\r\n",
+            json!({ "problem": "account_missing", "row": 3 }),
+        ),
+        (
+            "account,name\r\na,A\r\nb,B\r\nA,C\r\n",
+            json!({ "problem": "repeated_account", "row": 4, "firstRow": 2, "account": "A" }),
+        ),
+        (
+            "account\r\nJos\u{fffd}\r\n",
+            json!({ "problem": "not_utf8" }),
+        ),
+    ] {
+        let (status, mut refused) = fixture
+            .start(
+                "sources",
+                json!({ "source": "csv", "sourceNote": "export.csv", "csv": csv }),
+            )
+            .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{csv:?}: {refused}");
+        assert_eq!(refused["error"], "invalid_csv");
+        refused.as_object_mut().unwrap().remove("error");
+        assert_eq!(refused, problem, "{csv:?}");
+    }
+
     // The failed requests did not consume their ID or create an empty review.
     let (status, detail) = fixture
         .start(
             "sources",
             json!({
                 "source": "csv", "sourceNote": "export.csv",
-                "csv": "account,displayName,role\r\nDANA@example.com,\"Dana, D.\",Owner\r\n"
+                "csv": "\u{feff}Name;E-mail Address [Required];Last seen;Role\r\n\"Dana, D.\";DANA@example.com;today;Owner\r\n;;;\r\n"
             }),
         )
         .await;

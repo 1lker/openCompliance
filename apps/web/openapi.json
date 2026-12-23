@@ -127,11 +127,11 @@
             }
           },
           "400": {
-            "description": "Invalid review, a pasted list with no accounts or a repeated account, a repeat of a list that cannot be read again, or a reviewer who is not an internal member (access_review_reviewer_not_eligible)",
+            "description": "Invalid review, a pasted list with no accounts or a repeated account, a repeat of a list that cannot be read again, a CSV that cannot be read (invalid_csv, with what is wrong and in which row), or a reviewer who is not an internal member (access_review_reviewer_not_eligible)",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "$ref": "#/components/schemas/AccessReviewStartRefused"
                 }
               }
             }
@@ -106684,6 +106684,73 @@
           "csv"
         ]
       },
+      "AccessReviewStartRefused": {
+        "type": "object",
+        "description": "Why a review was not started. A refused account list also says what is wrong and in which row of\nthe file, counted as a spreadsheet counts it, with the column names in row 1.",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "account": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "column": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "error": {
+            "$ref": "#/components/schemas/ErrorCode"
+          },
+          "field": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AccountFileField"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "firstRow": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "problem": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AccountFileProblem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "row": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
       "AccessReviewStatus": {
         "type": "string",
         "description": "Whether a review is still being worked on or signed off.",
@@ -106733,6 +106800,30 @@
             }
           }
         }
+      },
+      "AccountFileField": {
+        "type": "string",
+        "description": "The field a problem is about.",
+        "enum": [
+          "account",
+          "name",
+          "role"
+        ]
+      },
+      "AccountFileProblem": {
+        "type": "string",
+        "description": "Why an uploaded account list was refused.",
+        "enum": [
+          "not_utf8",
+          "no_account_column",
+          "repeated_column",
+          "no_accounts",
+          "column_count",
+          "account_missing",
+          "too_long",
+          "not_one_line",
+          "repeated_account"
+        ]
       },
       "AccountSignIn": {
         "type": "object",
@@ -210474,7 +210565,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "The text of an uploaded CSV; required for one, absent otherwise. Its first row names the\ncolumns: the account (`account`, `email` or another usual name for it), and optionally the\nname and the role. Other columns are left out."
           },
           "dueOn": {
             "type": "string",
