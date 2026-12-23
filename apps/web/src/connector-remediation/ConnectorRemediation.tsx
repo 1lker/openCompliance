@@ -242,7 +242,7 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
     return (
       <ContentStack as="section" aria-labelledby="connector-remediation-heading">
         <InlineRow>
-          <Heading level={3} id="connector-remediation-heading">{t("connectors.remediation")}</Heading>
+          <Heading level={2} id="connector-remediation-heading">{t("connectors.remediation")}</Heading>
           <Text type="supporting" color="secondary">{t("connectors.readOnly")}</Text>
         </InlineRow>
         <Text as="p" color="secondary">{t("connectors.managedByWorkspaceOperators")}</Text>
@@ -253,7 +253,7 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
   return (
     <ContentStack as="section" aria-labelledby="connector-remediation-heading">
       <InlineRow justify="between" wrap={onlyMenuAction ? "nowrap" : "wrap"}>
-        <Heading level={3} id="connector-remediation-heading" tabIndex={-1} ref={headingRef}>{t("connectors.remediation")}</Heading>
+        <Heading level={2} id="connector-remediation-heading" tabIndex={-1} ref={headingRef}>{t("connectors.remediation")}</Heading>
         {hasActions && (
           <Actions align="end" stretchBelow={onlyMenuAction ? undefined : "narrow"}>
             {actionControls}

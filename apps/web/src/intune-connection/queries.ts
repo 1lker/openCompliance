@@ -4,11 +4,12 @@ import { sessionScopeKey } from "../shared/access";
 import { readCatalog } from "../test-catalog/transport";
 import { loadIntuneConnection } from "./transport";
 import { REVALIDATE_INTERVAL_MS } from "../shared/queryTiming";
+import { testCatalogKey } from "../test-catalog/queries";
 
 /** Query keys of the Microsoft Intune connection, all scoped to the signed-in session. */
 export const intuneConnectionKeys = {
   connection: (access: WorkspaceAccess) => ["intune-connection", ...sessionScopeKey(access)] as const,
-  tests: (access: WorkspaceAccess) => ["intune-tests", ...sessionScopeKey(access)] as const,
+  tests: testCatalogKey,
 };
 
 /** The Microsoft Intune connection, read again while a run holds the lease so its result appears when it ends. */

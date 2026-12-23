@@ -7,7 +7,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
 import { workspaceHref } from "../routes/paths";
-import { reasonText, testEntryResult } from "../test-catalog/display";
+import { reasonText, testEntryLapsed, testEntryNotNeeded, testEntryResult } from "../test-catalog/display";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
 import { ActionLink, ContentStack, Facts, MachineText, PageFailure, PageSlot } from "../ui/layout";
@@ -148,6 +148,8 @@ export function ExampleConnectorSummary({ provider, access }: {
         ruleId: entry.ruleId,
         title: titleWithoutProvider(entry.title, display.label),
         result,
+        isLapsed: testEntryLapsed(entry),
+        isUncounted: testEntryNotNeeded(entry),
         checkedAt,
         checkId: scope?.checkId ?? null,
         coverageReasons: scope?.coverageReasons,

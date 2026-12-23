@@ -217,7 +217,7 @@ function SubscriptionResults({ subscription }: { subscription: AzureSubscription
         && <MachineText type="supporting" color="secondary">{subscription.subscriptionId}</MachineText>}
     >
       {subscription.tests.length > 0
-        ? <ConnectorTestList label={t("providers.azure.testsIn", { v0: subscription.subscriptionName })} rows={subscriptionRows(subscription)} />
+        ? <ConnectorTestList label={t("providers.azure.testsIn", { v0: subscription.subscriptionName })} rows={subscriptionRows(subscription).map((row) => ({ ...row, targetId: subscription.subscriptionId }))} />
         : <Text as="p" color="secondary">{t("providers.common.notRunYet")}</Text>}
     </Region>
   );

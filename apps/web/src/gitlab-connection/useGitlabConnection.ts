@@ -197,7 +197,7 @@ export function useGitlabConnection(access: WorkspaceAccess) {
           return { ...previous, projects };
         },
       );
-      void queryClient.invalidateQueries({ queryKey: gitlabConnectionKeys.connection(access), exact: true });
+      refreshConnection();
     },
   });
 
