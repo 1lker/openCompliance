@@ -41,7 +41,7 @@
   },
   "file": {
     "missing": "Elija un archivo CSV.",
-    "unreadable": "Este archivo no es un CSV en UTF-8. Guárdalo como «CSV UTF-8» en la hoja de cálculo y elígelo de nuevo.",
+    "unreadable": "Este archivo no es un CSV en UTF-8. Guárdelo como «CSV UTF-8» en la hoja de cálculo y elíjalo de nuevo.",
     "tooLarge": "Elija un archivo de {{limit}} MB como máximo.",
     "empty": "El archivo no tiene filas debajo del encabezado.",
     "unclosed_quote": "Al texto entre comillas que empieza en la línea {{line}} le faltan las comillas de cierre.",

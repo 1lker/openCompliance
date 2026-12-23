@@ -3906,7 +3906,7 @@
       "checkTheProjectMergeRequestIIDApproverUsername": "Projeyi, birleştirme isteği IID değerini, onaylayan kullanıcı adını ve gerekçeyi kontrol edin.",
       "checkTheProjectSelectionDetailsAndTryAgain": "Proje seçimi ayrıntılarını kontrol edip tekrar deneyin.",
       "chooseAGitLabProject": "Bir GitLab projesi seçin.",
-      "chooseConnectGitLabAboveToVerifyTheServer": "read_api belirtecini doğrulamak ve erişilebilir grup ve projeleri keşfetmek için yukarıdaki GitLab bağla seçeneğini kullanın.",
+      "chooseConnectGitLabAboveToVerifyTheServer": "read_api belirtecini doğrulamak ve erişilebilir grup ve projeleri keşfetmek için yukarıdaki “GitLab bağlantısını kur” düğmesini seçin.",
       "chooseWhetherThisProjectIsSelectedOrOut": "Bu projenin seçileceğini veya kapsam dışında bırakılacağını belirtin.",
       "chooseWhichDiscoveredGitLabProjectsAreInScope": "Keşfedilen GitLab projelerinden hangilerinin kapsama gireceğini ve hangi dalın üretim dalı olarak kontrol edileceğini seçin. Kapsam dışındaki projeler için gerekçe kaydedilir ve veri toplamada bu projeler atlanır.",
       "collectMergeRequestApprovalAndBranchRuleEvidence": "Bu proje için birleştirme isteği onayı ve dal kuralı kanıtlarını toplayın.",
