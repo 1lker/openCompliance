@@ -30,7 +30,7 @@ use utoipa::ToSchema;
 use super::{
     VendorStatus,
     signal_changes::{self, Known, VendorSignalChange},
-    signal_schedule::{SignalSchedule, settle_domain},
+    signal_schedule::{CONFIRM_SECONDS, SignalSchedule, settle_domain},
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
