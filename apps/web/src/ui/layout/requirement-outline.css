@@ -231,7 +231,8 @@
 
 @container (inline-size >= 40rem) {
   .oc-outline .oc-outline-list {
-    grid-template-columns: max-content minmax(0, 1fr) minmax(max-content, 25%);
+    /* 18rem holds the longest state and reason, so the states of every section start on one line. */
+    grid-template-columns: max-content minmax(0, 1fr) minmax(max-content, max(25%, 18rem));
   }
   .oc-outline .oc-outline-line .oc-outline-status {
     justify-self: start;

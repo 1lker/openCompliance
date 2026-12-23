@@ -47043,7 +47043,7 @@
             }
           },
           "409": {
-            "description": "Pack inactive or requirement is a section",
+            "description": "Pack inactive",
             "content": {
               "application/json": {
                 "schema": {
@@ -197186,7 +197186,8 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/MappedControl"
-            }
+            },
+            "description": "The controls mapped to it. On a section, the ones mapped before a release divided it, which\ncount for none of the requirements inside it until the team maps them there."
           },
           "description": {
             "type": [
@@ -218935,7 +218936,7 @@
               "string",
               "null"
             ],
-            "description": "The pack requirement whose identifier matches the citation, if any."
+            "description": "The pack requirement whose identifier matches the citation, if any; none for a section,\nwhich controls are not mapped to."
           }
         }
       },

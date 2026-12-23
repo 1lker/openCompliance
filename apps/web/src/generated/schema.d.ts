@@ -42668,6 +42668,10 @@ export interface components {
          */
         RequiredPolicyStatus: "missing" | "in_force" | "due_for_review";
         Requirement: {
+            /**
+             * @description The controls mapped to it. On a section, the ones mapped before a release divided it, which
+             *     count for none of the requirements inside it until the team maps them there.
+             */
             controls: components["schemas"]["MappedControl"][];
             description: string | null;
             /** @description What the pack's source says about the requirement, when it says anything. */
@@ -49069,7 +49073,10 @@ export interface components {
             controlTitle: string;
             edition: string;
             referenceCode: string;
-            /** @description The pack requirement whose identifier matches the citation, if any. */
+            /**
+             * @description The pack requirement whose identifier matches the citation, if any; none for a section,
+             *     which controls are not mapped to.
+             */
             requirementIdentifier: string | null;
         };
         /** @description An account with no unique active directory match. An account may have no enrollments. */
@@ -89518,7 +89525,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Pack inactive or requirement is a section */
+            /** @description Pack inactive */
             409: {
                 headers: {
                     [name: string]: unknown;
