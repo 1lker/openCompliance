@@ -197,6 +197,8 @@ export function controlSourceSetup(access: WorkspaceAccess, provider: string | n
  */
 export function controlNextAction(control: Control, access?: WorkspaceAccess): ControlNextAction | null {
   if (control.retirement) return null;
+  // An excluded control asks for no review and no evidence.
+  if (control.applicability === "excluded") return { kind: "edit", label: translate("editControl") };
   if (control.reviewState === "overdue" || control.reviewState === "due_soon") {
     return { kind: "review", label: translate("recordReview") };
   }

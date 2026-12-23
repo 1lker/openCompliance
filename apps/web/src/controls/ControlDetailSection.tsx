@@ -106,7 +106,7 @@ export function ControlFactsStrip({ control }: { control: Control }) {
             date ? <DateText value={date} /> : t("noReviewDate"),
             // An excluded control still says that its date has passed, but not as something to catch up on.
             late && (control.applicability === "excluded" ? late : <LateFact>{late}</LateFact>),
-            control.reviewState === "due_soon" && <StatusMark form="plain" icon="clock" label={t("dueSoon")} size="supporting" />,
+            control.reviewState === "due_soon" && control.applicability !== "excluded" && <StatusMark form="plain" icon="clock" label={t("dueSoon")} size="supporting" />,
             formatReviewInterval(control.reviewIntervalMonths),
           ]} />
         </MetadataListItem>
