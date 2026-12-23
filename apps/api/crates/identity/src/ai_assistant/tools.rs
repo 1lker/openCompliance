@@ -309,11 +309,13 @@ pub(crate) fn limit_fields(
                             | "vendor_signal_changed"
                             | "audit_requests_added"
                             | "trust_center_proof_expiring"
-                            | "trust_center_proof_expired",
+                            | "trust_center_proof_expired"
+                            | "requested_task_finished",
                         ) => continue,
                         Some("offboarding_overdue") => "Offboarding is overdue",
                         Some("new_hire_overdue") => "A new hire step is overdue",
                         Some("mention") => "You were mentioned in a comment",
+                        Some("comment_reply") => "There is a reply in your comment thread",
                         Some("break_glass_sign_in") => {
                             "An administrator signed in using break-glass access"
                         }

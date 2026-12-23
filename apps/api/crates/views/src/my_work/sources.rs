@@ -88,6 +88,7 @@ pub const SOURCES: &[&Source] = &[
     &vulnerabilities::SOURCE,
     &change_records::SOURCE,
     &incidents::BREACHES,
+    &incidents::STUCK,
     &incidents::FOLLOW_UPS,
     &policy_acknowledgement_follow_ups::OVERDUE,
     &policy_acknowledgement_follow_ups::RENEWALS,
@@ -143,6 +144,18 @@ fn current_owner(column: &str) -> String {
                    AND current_owner.member_id = {column}
                    AND {})",
         ANY_INTERNAL_MEMBER.member_sql("current_owner"),
+    )
+}
+
+/// SQL filter of work its owner finishes whatever their permissions are: each owner sees their own,
+/// and members who manage the program also see the work of an owner who has left.
+fn owned_or_left(column: &str) -> String {
+    let manages = MANAGE_PROGRAM.member_sql("viewer");
+    format!(
+        "({column} = $2 OR (NOT ({}) AND EXISTS (
+             SELECT 1 FROM workspace_members viewer
+             WHERE viewer.workspace_id = $1 AND viewer.member_id = $2 AND {manages})))",
+        current_owner(column)
     )
 }
 

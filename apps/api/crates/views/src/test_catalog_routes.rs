@@ -28,7 +28,9 @@ use crate::{
     pagerduty_connector, people, personio, qualys_vmdr, render_connector, rippling, sentinelone,
     snowflake, snyk, sophos_central, supabase, tailscale, tenable_vm,
     test_catalog::{SHIPPED, direct},
-    test_catalog_view::{self as view, Catalog, DetailError, RuleDetail, Sources, Viewer},
+    test_catalog_view::{
+        self as view, Catalog, CatalogOutcomes, DetailError, RuleDetail, Sources, Viewer,
+    },
     test_owners, vercel,
 };
 use crate::{
@@ -1774,6 +1776,56 @@ pub async fn list(
     tx.commit().await.map_err(errors::database_unavailable)?;
     catalog.access = Some(member);
     Ok(Json(catalog))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/test-catalog/outcomes",
+    operation_id = "listTestOutcomes",
+    tag = OPENAPI_TAG,
+    responses(
+        (status = 200, description = "The entries of /api/test-catalog with only what counts them by result: whether each runs and is followed, and the different latest results it has", body = CatalogOutcomes),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Operator or reviewer access is required", body = ApiError),
+        (status = 404, description = "Unavailable in the public demo", body = ApiError),
+        (status = 500, description = "The catalog could not be read", body = ApiError)
+    )
+)]
+#[allow(clippy::too_many_arguments)]
+pub async fn outcomes(
+    State(state): State<AppState>,
+    google_cloud: GoogleCloudConfig,
+    azure: AzureConfig,
+    aws: AwsConfig,
+    entra: EntraConfig,
+    okta: OktaConfig,
+    rippling: RipplingConfig,
+    jumpcloud: JumpcloudConfig,
+    platforms: PlatformConfigs,
+    headers: HeaderMap,
+) -> Result<Json<CatalogOutcomes>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    crate::skip_query_compilation(&mut tx).await?;
+    let direct = direct::shipped()?;
+    let sources = sources(
+        &state,
+        &google_cloud,
+        azure,
+        &aws,
+        entra,
+        &okta,
+        &rippling,
+        &jumpcloud,
+        &platforms,
+        &mut tx,
+        &member.workspace_id,
+    )
+    .await?;
+    let catalog = view::catalog(&mut tx, viewer(&member), &sources, SHIPPED, direct)
+        .await
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(CatalogOutcomes::of(catalog, member)))
 }
 
 #[utoipa::path(

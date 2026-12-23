@@ -1,6 +1,6 @@
 import { site } from "../site.config.mjs";
 import { faq, icon, markup } from "./html.mjs";
-import { breadcrumbSchema, ctaBand } from "./layout.mjs";
+import { breadcrumbSchema, ctaBand, faqSchema } from "./layout.mjs";
 import { facts, namedFrameworks } from "./facts.mjs";
 
 // An honest comparison page for people searching for an alternative to a hosted compliance tool.
@@ -29,15 +29,7 @@ export function alternative({ file, slug, vendor, checked, vendorFacts, strength
         ["Why open source", "/open-source-compliance-software"],
         [`${vendor} alternative`, path],
       ]),
-      {
-        "@context": "https://schema.org",
-        "@type": "FAQPage",
-        mainEntity: questions.map(([q, a]) => ({
-          "@type": "Question",
-          name: q,
-          acceptedAnswer: { "@type": "Answer", text: stripTags(String(a)) },
-        })),
-      },
+      faqSchema(questions),
     ],
     body: markup`
 <section class="page-head">
@@ -113,15 +105,4 @@ function moving(vendor, importer) {
 
 function longDate(iso) {
   return new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
-}
-
-/** Plain text of an answer for structured data: removes tags until none is left, so a tag split
- * around another (`<<b>i>`) cannot survive one pass. */
-function stripTags(text) {
-  let previous;
-  do {
-    previous = text;
-    text = text.replace(/<[^>]*>/g, "");
-  } while (text !== previous);
-  return text;
 }

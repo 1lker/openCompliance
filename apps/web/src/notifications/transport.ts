@@ -69,6 +69,8 @@ export const deliveryEvents = [
   "trust_center_proof_expiring",
   "trust_center_proof_expired",
   "mention",
+  "comment_reply",
+  "requested_task_finished",
   "test",
 ] as const;
 /** The server's own channels. */

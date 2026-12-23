@@ -539,6 +539,7 @@ define_error_codes! {
     OauthRedirectUnregistered => "oauth_redirect_unregistered",
     OffboardingAlreadyConfirmed => "offboarding_already_confirmed",
     OffboardingPeriodInvalid => "offboarding_period_invalid",
+    OffboardingRemovalBeforeStart => "offboarding_removal_before_start",
     OffboardingRemovalDateInvalid => "offboarding_removal_date_invalid",
     OffboardingRemovalDaysInvalid => "offboarding_removal_days_invalid",
     OffboardingSelfConfirmation => "offboarding_self_confirmation",

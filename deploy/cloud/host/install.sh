@@ -21,6 +21,9 @@ DOCKER_KEY_FINGERPRINT=9DC858229FC7DD38854AE2D88D81803C0EBFCD88
 GITHUB_CLI_SIGNER=2C6106201985B60E6C7AC87323F3D4EA75716059
 # Docker's default address pools: only the bundled proxy reaches the app on these networks.
 TRUSTED_PROXY_IPS=172.16.0.0/12,192.168.0.0/16
+# How long a start may take, in seconds: the app answers only after its migrations. The same as the
+# health check's start period in the Dockerfile. An app that exits ends the wait at once.
+START_WAIT_SECONDS=1800
 
 log() { printf '[opencompliance] %s\n' "$*" >&2; }
 fail() { log "ERROR: $*"; exit 1; }
@@ -664,7 +667,7 @@ start_stack() {
     refuse_unfinished_restore
     log "starting Open Compliance"
     block_metadata_from_containers
-    compose up -d --remove-orphans --wait --wait-timeout 600 \
+    compose up -d --remove-orphans --wait --wait-timeout "$START_WAIT_SECONDS" \
         || { compose ps; compose logs --tail 80; log "the stack did not become healthy"; return 1; }
 }
 

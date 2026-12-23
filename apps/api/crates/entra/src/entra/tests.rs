@@ -218,8 +218,13 @@ async fn a_tenant_without_the_licence_gets_insufficient_evidence_that_names_it_n
     assert_eq!(failed.outcome(), Outcome::Failed);
     assert_eq!(
         failed.failing_resources(),
-        [PRIYA, MARCUS]
-            .map(|id| crate::connector_contract::FailingResource::new(format!("user/{id}"), id))
+        [
+            (PRIYA, "priya.shah@northwind.example"),
+            (MARCUS, "marcus.lee@northwind.example")
+        ]
+        .map(|(id, name)| {
+            crate::connector_contract::FailingResource::new(format!("user/{id}"), name)
+        })
     );
     for id in [PRIYA, LENA] {
         fetch.refuse(collect::registration_url(id));
