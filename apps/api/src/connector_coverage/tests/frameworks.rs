@@ -116,7 +116,12 @@ fn listed_rules(view: &Value) -> Vec<&str> {
 }
 
 /// A control definition as the register takes it, with `extra` added.
-fn control_definition(workspace: &str, request: &str, title: &str, extra: Value) -> Value {
+pub(super) fn control_definition(
+    workspace: &str,
+    request: &str,
+    title: &str,
+    extra: Value,
+) -> Value {
     let mut body = json!({
         "workspaceId": workspace, "memberId": "operator", "requestId": request, "title": title,
         "objective": "Changes reach production only once approved.", "scope": "Production repositories",
@@ -129,7 +134,7 @@ fn control_definition(workspace: &str, request: &str, title: &str, extra: Value)
 }
 
 /// Maps `control` to a requirement of the pack at `pack` (`origin/framework/edition`).
-async fn map_control(
+pub(super) async fn map_control(
     app: &axum::Router,
     cookie: &str,
     workspace: &str,

@@ -144,6 +144,15 @@ export function scopeReason(scope: TestScopeState, ruleId?: string) {
   return translate("tests.incompleteCoverage");
 }
 
+/** The target ID the API gives the one row that stands for AWS accounts an auditor is not shown. */
+const UNSHARED_ACCOUNTS = "not-shared";
+
+/** Whether only accounts an auditor is not shown hold the test back: no cause or step can be told then. */
+export function heldBackByUnsharedAccounts(entry: TestCatalogEntry) {
+  const gaps = entry.scopes.filter((scope) => scope.result === "insufficient_evidence");
+  return gaps.length > 0 && gaps.every((scope) => scope.targetId === UNSHARED_ACCOUNTS);
+}
+
 /**
  * The outcome of one scope's latest run, with the reason when it could not see enough. A rule
  * this release does not describe is said once by its caller, so its version is not repeated.
@@ -162,7 +171,9 @@ export function ScopeResult({ scope, showTarget, ruleKnown = true, ruleId, resul
       {(!resultInHeading || showTarget) && (
         <InlineRow>
           {!resultInHeading && <CheckResultBadge result={scope.result} />}
-          {showTarget && <MachineText type="supporting">{scope.targetName}</MachineText>}
+          {showTarget && (scope.targetId === UNSHARED_ACCOUNTS
+            ? <Text type="supporting">{translate("tests.unsharedAwsAccounts")}</Text>
+            : <MachineText type="supporting">{scope.targetName}</MachineText>)}
         </InlineRow>
       )}
       {reason && <Text color="secondary">{reason}</Text>}

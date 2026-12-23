@@ -72,7 +72,7 @@ const notificationSettings = {
 };
 
 const awsTests = [
-  { ruleId: "aws-root-mfa", title: "The root user has MFA", statement: "The root user has MFA in every selected Region.", latest: null },
+  { ruleId: "aws-root-mfa", title: "The root user has MFA", statement: "The root user has MFA in every selected Region.", latest: null, result: null, accounts: [] },
 ];
 
 const googleCloudTests = [
@@ -110,7 +110,7 @@ export const connections = {
     path: "**/api/connectors/aws",
     notSetUp: {
       access: operator, configured: false, accountId: null, roleName: null, regions: [], health: "not_configured",
-      disconnected: false, running: false, schedule: null, latestRun: null, tests: awsTests,
+      disconnected: false, running: false, schedule: null, latestRun: null, accounts: [], tests: awsTests,
     },
     connected: {
       access: operator, configured: true, accountId: "111122223333", roleName: "OpenComplianceReadOnly",
@@ -119,6 +119,10 @@ export const connections = {
         trigger: "manual", startedAt: "2026-12-04T08:59:30Z", finishedAt: "2026-12-04T09:00:00Z", complete: true,
         regions: ["eu-west-1"], unreadRegions: [], failure: null,
       },
+      accounts: [{
+        accountId: "111122223333", name: null, roleName: "OpenComplianceReadOnly", regions: ["eu-west-1"], addedAt: null,
+        latestRun: null,
+      }],
       tests: awsTests,
     },
   },

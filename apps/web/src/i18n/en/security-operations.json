@@ -556,6 +556,7 @@
     "codeScanningOff": "Code scanning is off",
     "secretScanningOff": "Secret scanning is off",
     "incompleteCoverage": "Coverage incomplete",
+    "unsharedAwsAccounts": "AWS accounts not shared with you",
     "disconnected": "{{provider}} is not connected",
     "disconnectedSince": "Since <date/>",
     "sharedEvidence": "Shared evidence",

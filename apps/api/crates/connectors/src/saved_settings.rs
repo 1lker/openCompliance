@@ -104,6 +104,42 @@ pub struct Applied {
     pub unreadable: Vec<String>,
 }
 
+/// Deletes the installation's row that names the workspace a connection serves once nothing else of
+/// that connection is saved. Otherwise a removed connection would keep reading as one that still
+/// needs its settings. The row stays when the environment sets a field of the connection, and for a
+/// connection whose every field may be empty: that one can work with the server's own identity.
+async fn remove_leftovers<'e>(
+    executor: impl PgExecutor<'e>,
+    connections: &[&'static Connection],
+) -> Result<(), sqlx::Error> {
+    let (providers, settings): (Vec<&str>, Vec<&str>) = connections
+        .iter()
+        .filter(|connection| {
+            let mut fields = connection.fields.iter();
+            fields
+                .clone()
+                .any(|field| !field.optional && !field.alternative)
+                && !fields.any(|field| config::set_in_environment(field.key))
+        })
+        .map(|connection| (connection.provider.as_str(), connection.workspace))
+        .unzip();
+    sqlx::query(
+        "DELETE FROM connector_settings leftover
+          USING unnest($1::text[], $2::text[]) AS removed(provider, setting)
+          WHERE leftover.provider = removed.provider AND leftover.setting = removed.setting
+            AND leftover.workspace_id IS NULL
+            AND NOT EXISTS (
+                SELECT 1 FROM connector_settings other
+                 WHERE other.provider = leftover.provider AND other.setting <> leftover.setting
+                   AND other.workspace_id IS NULL)",
+    )
+    .bind(providers)
+    .bind(settings)
+    .execute(executor)
+    .await
+    .map(|_| ())
+}
+
 /// Reads the installation's saved settings and switches and installs them for `config::setting`.
 /// Returns which saved secrets could not be opened; their connectors then read the setting as
 /// unset. A workspace's own settings are never installed for the whole server.
@@ -111,6 +147,8 @@ pub async fn apply(
     executor: &sqlx::PgPool,
     secret: Option<&EncryptionSecret>,
 ) -> Result<Applied, sqlx::Error> {
+    // A connection removed before the last setting took its row along left one behind.
+    remove_leftovers(executor, &CONNECTIONS.iter().collect::<Vec<_>>()).await?;
     let rows: Vec<Row> = sqlx::query_as(
         "SELECT provider, setting, value, sealed_value FROM connector_settings
           WHERE workspace_id IS NULL ORDER BY provider, setting",
@@ -958,6 +996,9 @@ pub async fn save(
             )
             .await?;
         }
+    }
+    if scope == Scope::Installation {
+        remove_leftovers(&mut *tx, &[connection]).await?;
     }
     // Account identities still follow the installation's settings alone.
     if scope == Scope::Installation && crate::account_identity::tracked(connection.provider) {

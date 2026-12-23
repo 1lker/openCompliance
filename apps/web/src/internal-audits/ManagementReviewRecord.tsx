@@ -378,6 +378,13 @@ export default function ManagementReviewRecord({
           });
           return;
         }
+        if (failure.code === "review_date_in_future") {
+          setCompleteError({
+            title: t("cannotMarkManagementReviewComplete"),
+            description: t("dateAfterToday"),
+          });
+          return;
+        }
         if (failure.code === "stale_revision") {
           setCompleteError({
             title: t("managementReviewChanged"),
