@@ -354,11 +354,14 @@ async fn approved_fixture_passes_replays_offline_and_uses_read_only_metadata_que
         if outcome == Outcome::Passed {
             // An approval and a reassignment in one history entry leave an issue undecided only
             // once it is judged: not before it is deployed, nor after its deployment leaves the
-            // audit period.
-            for (state, moved_back, sampled) in [
-                ("Approved", ChronoDuration::zero(), 1),
-                ("Deployed", ChronoDuration::days(60), 1),
-                ("Deployed", ChronoDuration::zero(), 2),
+            // audit period. Assignments that do not lead to the current assignee mean that an entry
+            // is missing, perhaps the deployment, so that issue is always undecided.
+            for (state, moved_back, is_broken, sampled) in [
+                ("Approved", ChronoDuration::zero(), false, 1),
+                ("Deployed", ChronoDuration::days(60), false, 1),
+                ("Deployed", ChronoDuration::zero(), false, 2),
+                ("Approved", ChronoDuration::zero(), true, 2),
+                ("Deployed", ChronoDuration::days(60), true, 2),
             ] {
                 let mut inputs = receipt.inputs.clone();
                 let mut tied = inputs.tickets[0].clone();
@@ -380,14 +383,25 @@ async fn approved_fixture_passes_replays_offline_and_uses_read_only_metadata_que
                 for change in transitions.iter_mut() {
                     change.created_at -= moved_back;
                 }
-                *assignments = Some(vec![rules::AssignmentChange {
-                    created_at: transitions[0].created_at,
-                    from: None,
-                    to: tied.assignee.clone(),
+                *assignments = Some(vec![if is_broken {
+                    rules::AssignmentChange {
+                        created_at: transitions[0].created_at - ChronoDuration::minutes(1),
+                        from: tied.assignee.clone(),
+                        to: None,
+                    }
+                } else {
+                    rules::AssignmentChange {
+                        created_at: transitions[0].created_at,
+                        from: None,
+                        to: tied.assignee.clone(),
+                    }
                 }]);
                 inputs.tickets.push(tied);
                 let assessment = rules::assess(&inputs, &settings);
-                assert_eq!(assessment.sampled_tickets, sampled, "{state} {moved_back}");
+                assert_eq!(
+                    assessment.sampled_tickets, sampled,
+                    "{state} {moved_back} {is_broken}"
+                );
                 assert_eq!(assessment.undecided, sampled - 1);
                 assert_eq!(
                     assessment.outcome,

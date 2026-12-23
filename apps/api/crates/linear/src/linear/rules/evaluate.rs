@@ -87,8 +87,9 @@ const LINEAR_ASSIGNEE_WORKFLOW_COPY: WorkflowCopy = WorkflowCopy {
     ..LINEAR_WORKFLOW_COPY
 };
 
-/// Walk backwards from the listing. Each change must end where the next one starts.
-/// Ties cannot establish whether the approval preceded or followed a reassignment.
+/// Walk backwards from the listing. Each change must end where the next one starts: one Linear entry
+/// can hold a state change and an assignment, so a gap may hide the entry that recorded the
+/// implementation.
 fn verified_assignments<'a>(
     ticket: &'a ObservedTicket,
     approved: &BTreeSet<String>,
@@ -130,10 +131,7 @@ fn verified_assignments<'a>(
         if transition.to_state.as_deref().is_some_and(|state| {
             let state = normalize_token(state);
             approved.contains(&state) || implemented.contains(&state)
-        }) && (changes
-            .binary_search_by_key(&transition.created_at, |change| change.created_at)
-            .is_ok()
-            || transition.created_at > observed_at
+        }) && (transition.created_at > observed_at
             || ticket
                 .created_at
                 .is_some_and(|created| transition.created_at < created))
@@ -142,6 +140,24 @@ fn verified_assignments<'a>(
         }
     }
     Ok(changes)
+}
+
+/// Whether an approval or implementation has the timestamp of a reassignment. Nothing then says who
+/// held the issue at that moment, but no entry is missing.
+fn has_assignment_tie(
+    transitions: &[StateTransition],
+    changes: &[AssignmentChange],
+    approved: &BTreeSet<String>,
+    implemented: &BTreeSet<String>,
+) -> bool {
+    transitions.iter().any(|transition| {
+        transition.to_state.as_deref().is_some_and(|state| {
+            let state = normalize_token(state);
+            approved.contains(&state) || implemented.contains(&state)
+        }) && changes
+            .iter()
+            .any(|change| change.created_at == transition.created_at)
+    })
 }
 
 fn assignee_at<'a>(
@@ -437,8 +453,19 @@ fn evaluate_domain(
             (Vec::new(), None)
         };
 
-        let transitions = match &ticket.history {
+        let history = match &ticket.history {
+            HistoryFetch::Error { error } => Err(*error),
             HistoryFetch::Ok { transitions, .. } => {
+                let changes = if spec.use_assignment_history {
+                    verified_assignments(ticket, &approved_set, &target_set, inputs.observed_at)
+                } else {
+                    Ok(&[][..])
+                };
+                changes.map(|changes| (transitions, changes))
+            }
+        };
+        let (transitions, changes) = match history {
+            Ok((transitions, changes)) => {
                 let mut sorted = transitions.clone();
                 sorted.sort_by(|a, b| {
                     (a.created_at, &a.from_state, &a.to_state).cmp(&(
@@ -447,10 +474,10 @@ fn evaluate_domain(
                         &b.to_state,
                     ))
                 });
-                sorted
+                (sorted, changes)
             }
-            HistoryFetch::Error { error } => {
-                coverage = coverage.and(true, coverage_reason(*error));
+            Err(error) => {
+                coverage = coverage.and(true, coverage_reason(error));
                 if let Some(att_error) = attachments_error {
                     coverage = coverage.and(true, coverage_reason(att_error));
                 }
@@ -459,7 +486,7 @@ fn evaluate_domain(
                     ticket,
                     emergency_label_matched,
                     linked_pull_requests,
-                    *error,
+                    error,
                 ));
                 continue;
             }
@@ -548,29 +575,23 @@ fn evaluate_domain(
             continue;
         };
 
-        // Only a judged issue needs to know who held it. One that is not implemented yet, or was
-        // implemented before the window, is left out above whatever its assignments look like.
-        let changes = if spec.use_assignment_history {
-            match verified_assignments(ticket, &approved_set, &target_set, inputs.observed_at) {
-                Ok(changes) => changes,
-                Err(error) => {
-                    coverage = coverage.and(true, coverage_reason(error));
-                    if let Some(att_error) = attachments_error {
-                        coverage = coverage.and(true, coverage_reason(att_error));
-                    }
-                    counts.record_undecided()?;
-                    ticket_results.push(unreadable_history(
-                        ticket,
-                        emergency_label_matched,
-                        linked_pull_requests,
-                        error,
-                    ));
-                    continue;
-                }
+        // Only a judged issue needs to know who held it. A tie does not matter for one that was left
+        // out above, because it is not implemented yet or was implemented before the window.
+        if has_assignment_tie(&transitions, changes, &approved_set, &target_set) {
+            let error = SourceError::PaginationGap;
+            coverage = coverage.and(true, coverage_reason(error));
+            if let Some(att_error) = attachments_error {
+                coverage = coverage.and(true, coverage_reason(att_error));
             }
-        } else {
-            &[]
-        };
+            counts.record_undecided()?;
+            ticket_results.push(unreadable_history(
+                ticket,
+                emergency_label_matched,
+                linked_pull_requests,
+                error,
+            ));
+            continue;
+        }
 
         let creator = trimmed_actor_id(ticket.requester.as_ref());
         let current = trimmed_actor_id(ticket.assignee.as_ref());
