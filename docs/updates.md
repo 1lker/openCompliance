@@ -26,9 +26,34 @@ Pin a release such as `0.1.5` when you want to choose when to update, and `lates
 | Install | Command |
 | --- | --- |
 | [Cloud install](../deploy/cloud/README.md#updates) | `sudo opencompliance update`. It takes a backup first. `sudo opencompliance update 0.1.6` moves to another release |
-| Docker Compose with the published image | `docker compose -f compose.yaml -f compose.image.yaml pull` and then `up -d` with the same files |
+| Docker Compose with the published image | [Three steps](#docker-compose-by-hand): the files of the new release, its number, and a new start |
 | Docker Compose built from source | `git pull` and then `docker compose up --build -d` |
 | [Kubernetes with Helm](helm.md#upgrade) | Download the new chart and run `helm upgrade` |
+
+### Docker Compose by hand
+
+An install from the quick start stays on the release it was installed with until you name another one. For example, to move to 0.2.0:
+
+1. Get the Compose files of that release. New settings only work with the files that know them.
+
+   ```sh
+   git fetch --depth 1 origin tag v0.2.0
+   git checkout v0.2.0
+   ```
+
+2. Set the number in `.env`: `OPEN_COMPLIANCE_VERSION=0.2.0`.
+3. Download the image and start it:
+
+   ```sh
+   docker compose pull app
+   docker compose up -d --wait
+   ```
+
+If you installed 0.1.5 or earlier from the README, the password and the version are not in `.env`, and the commands need `-f compose.yaml -f compose.image.yaml`. After step 1, with the server still running, [`scripts/setup.sh`](install.md#add-storage-to-a-server-you-already-have) saves them for you, and also turns on document uploads and saved connector credentials. Then go on with step 3.
+
+In step 2 name a release, `latest` or `0.2`, whichever you want to follow. With `latest` or `0.2`, step 3 alone moves you to the newest image, but do step 1 too from time to time.
+
+The database image is not part of an update. `compose.yaml` pins PostgreSQL 16, which gets fixes [until November 2028](https://www.postgresql.org/support/versioning/). Do not change its major version there: PostgreSQL 17 or 18 cannot read the data files of 16 and will not start. To use a newer one, restore a backup into [your own PostgreSQL](self-hosting.md#use-external-postgresql).
 
 ## Update automatically
 
@@ -39,6 +64,8 @@ Set `auto_update` when you install, and the server takes a backup and updates ev
 ### Docker Compose
 
 [`deploy/compose/auto-update.yaml`](../deploy/compose/auto-update.yaml) adds [Watchtower](https://github.com/nicholas-fedor/watchtower), which pulls the newest image of your tag every Sunday at 04:00 UTC and restarts the app on it. The app applies the new migrations when it starts. Watchtower changes only the app: PostgreSQL stays on the image `compose.yaml` pins.
+
+Add `:deploy/compose/auto-update.yaml` to the end of the `COMPOSE_FILE` line in `.env` and run `docker compose up -d`. Without that line, name the files instead:
 
 ```sh
 docker compose -f compose.yaml -f compose.image.yaml -f deploy/compose/auto-update.yaml up -d
