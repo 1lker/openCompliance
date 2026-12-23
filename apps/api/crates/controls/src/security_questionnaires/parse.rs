@@ -749,6 +749,17 @@ fn is_short(cell: &str) -> bool {
     }
 }
 
+/// The letters in a row that make a word of them.
+const WORD_LETTERS_MIN: usize = 3;
+
+/// Whether a cell is a number such as "1" or "A.12", and not a name such as "Evidence 1".
+fn is_number(cell: &str) -> bool {
+    cell.chars().any(char::is_numeric)
+        && !cell
+            .split(|character: char| !character.is_alphabetic())
+            .any(|word| word.chars().count() >= WORD_LETTERS_MIN)
+}
+
 /// What a lower row that is no known header does to the answer column in use.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Doubt {
@@ -823,8 +834,7 @@ fn doubt(
     }
     // A header with no word for an answer: "Requirement, Guidance", or a row of several names such
     // as "Requirement, Expected evidence, Comments". "Vendor name, Acme" is an answer.
-    let is_all_names =
-        row.len() > 2 && all_short && !row.values().any(|cell| cell.chars().any(char::is_numeric));
+    let is_all_names = row.len() > 2 && all_short && !row.values().any(|cell| is_number(cell));
     let is_other = !is_same(answer)
         && row.get(&question).is_some_and(|cell| is_short(cell))
         && (row.contains_key(&answer) && is_all_names && !is_kind(answer)
