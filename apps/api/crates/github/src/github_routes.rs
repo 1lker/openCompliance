@@ -20,6 +20,7 @@ use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, AccessPolicy, Member},
     config::{Lookup, invalid_setting, setting},
+    connection_wait,
     connector_contract::health::HealthState,
     connector_inventory::SecretProblem,
     errors,
@@ -605,9 +606,7 @@ pub(crate) async fn connection_for<'a>(
         .filter(|item| item.workspace == member.workspace_id)
         .ok_or_else(errors::not_found)?;
     if connection.key_unreadable() {
-        let mut database = state
-            .pool
-            .acquire()
+        let mut database = connection_wait::acquire(&state.pool)
             .await
             .map_err(errors::database_unavailable)?;
         reload_unreadable_key(&mut database, connection)
@@ -1112,7 +1111,7 @@ pub async fn capture(
     let (captured, full_name) = match upstream {
         Ok(result) => result,
         Err(Some(CaptureError::PullRequestNotFound)) => {
-            return Err(source_error(SourceError::ScopeDenied));
+            return Err(AppError::bad_gateway(ErrorCode::PullRequestNotFound));
         }
         Err(Some(CaptureError::Source(error))) => {
             github_inventory::record_health(

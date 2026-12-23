@@ -587,6 +587,109 @@ async fn a_failure_attached_later_holds_the_days_before_it_was_attached() {
         .await;
     f.delete_result("unreplaced").await;
     assert_eq!(f.met_by_day().await, [None, None, None, Some(0)]);
+
+    // The link keeps the failure it was made with and names the later run on the same target only.
+    f.connector_run("elsewhere", RULE, "insufficient_evidence", 0)
+        .await;
+    f.connector_run("later", RULE, "passed", 0).await;
+    for sql in [
+        "DELETE FROM live_connector_heads WHERE workspace_id=$1 AND target_id='run'",
+        "WITH heads AS (UPDATE live_connector_heads SET target_id='run'
+                        WHERE workspace_id=$1 AND check_id='later')
+         UPDATE connector_check_records SET target_id='run' WHERE workspace_id=$1 AND check_id='later'",
+    ] {
+        sqlx::query(sql)
+            .bind(&f.workspace)
+            .execute(&f.pool)
+            .await
+            .unwrap();
+    }
+    let path = format!("/api/controls/{control}/evidence-links");
+    let (status, links) = call(&f.app, &path, Some(&f.operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{links}");
+    assert_eq!(links["links"][0]["result"], "failed", "{links}");
+    assert_eq!(
+        links["links"][0]["newerResult"]["result"], "passed",
+        "{links}"
+    );
+    // A reviewer granted only the linked run is not told about the later one.
+    let reviewer = sign_in(&f.pool, &f.app, &f.workspace, "reviewer", Role::Reviewer).await;
+    sqlx::query("INSERT INTO review_grants (workspace_id, member_id, check_id) VALUES ($1, 'reviewer', 'run')")
+        .bind(&f.workspace)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    for (cookie, newer) in [(&f.operator, json!("passed")), (&reviewer, Value::Null)] {
+        let path = "/api/check-summaries?newerResults=true&limit=100";
+        let (status, page) = call(&f.app, path, Some(cookie), None).await;
+        assert_eq!(status, StatusCode::OK, "{page}");
+        let checks = page["checks"].as_array().unwrap();
+        let run = checks.iter().find(|check| check["id"] == "run").unwrap();
+        assert_eq!(run["newerResult"]["result"], newer, "{run}");
+    }
+
+    // A failure does not count on the days its repository was out of scope. Once it is back, the
+    // test has no answer until a run reads the repository again, whatever it says elsewhere.
+    let f = fixture().await;
+    f.evidenced_control(RULE).await;
+    f.connector_run("old", RULE, "failed", OLD_RUN_DAYS_AGO)
+        .await;
+    for (sql, met) in [
+        (
+            "WITH heads AS (UPDATE live_connector_heads SET provider='gitlab',target_id='old'
+                            WHERE workspace_id=$1)
+             UPDATE connector_check_records SET provider='gitlab',target_id='old'
+             WHERE workspace_id=$1",
+            [Some(0); 4],
+        ),
+        (
+            "INSERT INTO connector_repositories_left (workspace_id,provider,repository_id,left_at)
+             VALUES ($1,'gitlab','old',statement_timestamp()-interval '2 days')",
+            [Some(0), Some(1), Some(1), Some(1)],
+        ),
+        (
+            "UPDATE connector_repositories_left SET returned_at=statement_timestamp()-interval '1 day'
+             WHERE workspace_id=$1",
+            [Some(0), Some(1), Some(0), Some(0)],
+        ),
+    ] {
+        sqlx::query(sql)
+            .bind(&f.workspace)
+            .execute(&f.pool)
+            .await
+            .unwrap();
+        assert_eq!(f.met_by_day().await, met, "{sql}");
+    }
+    for (run, days_ago, target, today) in
+        [("other", RUN_DAYS_AGO, "other", 0), ("again", 0, "old", 1)]
+    {
+        f.connector_run(run, RULE, "passed", days_ago).await;
+        // A run replaces the latest one of its target.
+        sqlx::query("DELETE FROM live_connector_heads WHERE workspace_id=$1 AND target_id=$2 AND check_id<>$3")
+            .bind(&f.workspace)
+            .bind(target)
+            .bind(run)
+            .execute(&f.pool)
+            .await
+            .unwrap();
+        sqlx::query(
+            "WITH heads AS (UPDATE live_connector_heads SET provider='gitlab',target_id=$3
+                            WHERE workspace_id=$1 AND check_id=$2)
+             UPDATE connector_check_records SET provider='gitlab',target_id=$3
+             WHERE workspace_id=$1 AND check_id=$2",
+        )
+        .bind(&f.workspace)
+        .bind(run)
+        .bind(target)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            f.met_by_day().await,
+            [Some(0), Some(1), Some(0), Some(today)],
+            "{run}"
+        );
+    }
 }
 
 /// A custom test somebody maps to a control today did not check it on the days before.

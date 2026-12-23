@@ -57,7 +57,7 @@ import ReassignEvidenceRequestDialog from "./ReassignEvidenceRequestDialog";
 import { submissionFailure } from "./RequestSubmissionDrawer";
 import { ControlScopeError, listControlRevisions, type Control } from "./transport";
 import { invalidateControlData } from "./useControlRegister";
-import { changesControl, MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
+import { changesControl, MANAGE_CONTROL_REQUIRES, meets, reachesSection } from "../workspace-session/capabilities";
 
 type Loaded = { control: Control; request: EvidenceRequest };
 type Action = { kind: "submit" } | { kind: "reassign" } | { kind: "due" } | { kind: "review"; source: EvidenceRequest };
@@ -626,6 +626,8 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
           action={<Button label={t("cancelReview")} variant="ghost" onClick={close} />}
         />
       ) : undefined}
+      plainFacts
+      leadFacts={[t("status"), t("assignee")]}
       facts={<RequestFacts control={control} request={request} />}
       overlays={overlays}
     >
@@ -635,7 +637,7 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
             <Heading level={3}>{request.submission.evidence.title}</Heading>
             <SubmittedBy submission={request.submission} />
             <ManualEvidenceDetails evidence={request.submission.evidence} file={request.submission.document}
-              canDownload={access.role === "operator"} hideControlRevision />
+              canDownload={reachesSection(access, "evidenceDocuments")} hideControlRevision />
           </TightStack>
         </Region>
       )}
@@ -664,7 +666,7 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
       )}
       <RecordComments key={`comments:${request.id}`} access={access} kind="evidence_request" recordId={request.id}
         onAccessError={rejectReadScope} />
-      <RequestHistory request={request} canDownload={access.role === "operator"} level={2} />
+      <RequestHistory request={request} canDownload={reachesSection(access, "evidenceDocuments")} level={2} />
     </Page>
   );
 }

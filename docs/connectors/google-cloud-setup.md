@@ -65,7 +65,7 @@ If the script stops because Google does not allow key creation, your organizatio
 **5. Check that it works**
 
 1. On the **Google Cloud** page, choose **Verify connection**. It lists each project and any permission or API a project is missing. Fix those and verify again.
-2. The server reads every project right after the save and then every 24 hours. Choose **Run now** to read again at once, and change the schedule on the same page.
+2. The server reads every project right after the save and then every 24 hours. Choose **Run now** to read again at once, and change the schedule on the same page. A project you take off the list, or one that a complete read of the organization no longer finds, stops counting on Tests, Home and the controls, its failures included; its recorded results stay readable. Once it is read again, it counts from that run.
 3. Connected looks like this: the **Google Cloud** row on **Connectors** reads **Connected**, and each test on the page has one result per project. A result reads insufficient evidence when a project, API or permission could not be read; it never passes by default.
 
 | What you see | What to do |
@@ -190,7 +190,7 @@ The deployment script and manual commands below use eight predefined roles and o
   - `roles/cloudfunctions.viewer` — `cloudfunctions.functions.list`, `cloudfunctions.functions.getIamPolicy`, and `resourcemanager.projects.get` (`run.services.get` is not used by the connector).
   - `roles/appengine.appViewer` — `appengine.services.list` and `appengine.versions.list`.
   - `roles/container.clusterViewer` — `container.clusters.list`.
-  - `roles/bigquery.metadataViewer` — grants `bigquery.datasets.get` (and `resourcemanager.projects.list`) to inspect BigQuery dataset metadata and ACLs for `google-cloud.bq-dataset-not-public` without table data access (`roles/iam.securityReviewer` does not include `bigquery.datasets.get`).
+  - `roles/bigquery.metadataViewer` — grants `bigquery.datasets.get` (and `resourcemanager.projects.list`) to inspect BigQuery dataset metadata and ACLs for `google-cloud.bq-dataset-not-public` without table data access (`roles/iam.securityReviewer` does not include `bigquery.datasets.get`). Where dataset access checks are [enforced](https://docs.cloud.google.com/bigquery/docs/dataset-access-control), Google also requires `bigquery.datasets.getIamPolicy` to show who can read a dataset. If the test reports a dataset without its access list, add this role.
 - **Custom role `openComplianceReadOnly` (9 read-only list permissions that overlap with Security Reviewer):**
   - `backupdr.backupVaults.list`, `backupdr.backupPlans.list`, `backupdr.backupPlanAssociations.list`, `backupdr.locations.list`, `backupdr.operations.list` — `roles/backupdr.viewer` includes backup object access and is flagged as a restricted backup role by `google-cloud.backupdr-vault-iam-controls`.
   - `cloudsecurityscanner.scans.list`, `cloudsecurityscanner.scanruns.list` — Web Security Scanner has no read-only predefined viewer role (`roles/cloudsecurityscanner.runner` can start and stop scans).

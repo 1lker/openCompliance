@@ -1,13 +1,12 @@
-import english from "../i18n/en/policies-risks-checks.json";
 import type { WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
 import { isRevisionNumber } from "../controls/controlChoices";
 import { ControlScopeError, isControlDate, requestControlResponse } from "../controls/transport";
 import type { components, paths } from "../generated/schema";
-import { peopleOf, personOf, type OptionalPeople } from "../people/personRecord";
+import { isClosedRole } from "../members/transport";
+import { isPersonOf, peopleOf, personOf, type OptionalPeople } from "../people/personRecord";
 import {
   decodeRosterCounts,
-  isPolicyRecipientState,
   normalizePolicyDraft,
   parseContentDispositionFilename,
   type DownloadedExport,
@@ -16,6 +15,7 @@ import {
   type PolicyRosterCounts,
   type PolicyRosterSourceKind,
 } from "../policies/transport";
+import { isPolicyRecipientState } from "../policies/recipientState";
 import { isProgramRecordId, listProgramRecords } from "../program-scope/transport";
 import { ALLOW_MISSING_CHARACTERS } from "../pdf-characters/missingCharacters";
 import { sameMemberScope } from "../shared/access";
@@ -25,6 +25,7 @@ import {
   isNonNegativeSafeInteger,
   isNullableString,
   isNullableTimestamp,
+  isOneOf,
   isPositiveSafeInteger,
   isRecord,
   isTimestamp,
@@ -33,7 +34,6 @@ import {
 import { TITLE_MAX } from "../shared/limits";
 
 type Schemas = components["schemas"];
-type Assign = paths["/api/program/policies/{id}/revisions/{revision}/acknowledgements"]["post"]["requestBody"]["content"]["application/json"];
 type Acknowledge = paths["/api/policy-acknowledgements/{id}/acknowledge"]["post"]["requestBody"]["content"]["application/json"];
 type AcknowledgeAll = paths["/api/policy-acknowledgements/acknowledge-all"]["post"]["requestBody"]["content"]["application/json"];
 export type AcknowledgementSkipReason = Schemas["AcknowledgementSkipReason"];
@@ -99,7 +99,8 @@ export type CreateAudiencePersonInput = Omit<Schemas["CreatePolicyDirectoryPerso
 export type MarkPersonLeftInput = Omit<Schemas["MarkPolicyPersonLeft"], "workspaceId" | "memberId" | "requestId">;
 export type CreateDirectoryExclusionInput = Omit<Schemas["CreatePolicyDirectoryExclusion"], "workspaceId" | "memberId" | "requestId">;
 
-export const DEFAULT_AGREEMENT_STATEMENT = english.ack.agreementStatement;
+/** What the server asks people to confirm when a workspace sets no words of its own; shown in the reader's language. */
+export const DEFAULT_AGREEMENT_STATEMENT = "I have read and understood this policy.";
 const SHA256_PATTERN = /^sha256:[0-9a-f]{64}$/;
 
 const PARTICIPANT_STATES: ReadonlySet<string> = new Set<ParticipantAcknowledgementState>([
@@ -135,6 +136,9 @@ const ROLES: ReadonlySet<string> = new Set<Schemas["Role"]>([
   "tester",
   "participant",
 ]);
+const APP_MEMBERSHIPS = ["open", "last_administrator", "recovery_account", "closed_with_departure",
+  "closed_since", "several_accounts"] as const satisfies
+  readonly Schemas["AppMembership"][];
 const HR_CONFLICT_KINDS: ReadonlySet<string> = new Set<HrPersonConflictKind>([
   "conflicting_status",
   "unmapped_status",
@@ -271,32 +275,6 @@ export function listPolicyAssignments(
     before,
     signal,
   );
-}
-
-export async function assignAcknowledgement(
-  access: WorkspaceAccess,
-  revision: PolicyRevision,
-  recipientMemberId: string,
-  requestId: string,
-  signal: AbortSignal,
-) {
-  const body: Assign = { workspaceId: access.workspaceId, memberId: access.memberId, requestId, recipientMemberId };
-  const { payload, status } = await requestControlResponse(assignPath(revision), access, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-    signal,
-  });
-  const assignment = decodeAssignment(payload.assignment);
-  if (
-    (status !== 200 && status !== 201) ||
-    !assignmentMatchesRevision(assignment, revision) ||
-    assignment.recipientMemberId !== recipientMemberId ||
-    (status === 201 && (!assignment.active || assignment.acknowledgedAt !== null))
-  ) {
-    throw new ControlScopeError();
-  }
-  return assignment;
 }
 
 async function assignedPolicyRequest(
@@ -552,6 +530,10 @@ function decodeDirectoryPerson(value: unknown): PolicyDirectoryPerson {
     joinedOn,
     leftOn,
     leftAt,
+    appMembership,
+    appAccount,
+    appAccountEmail,
+    closedRole,
     groups,
     activeWorkspaceExclusion,
   } = raw;
@@ -568,6 +550,10 @@ function decodeDirectoryPerson(value: unknown): PolicyDirectoryPerson {
     !isControlDate(joinedOn) ||
     !isNullableDate(leftOn) ||
     (leftAt !== null && !isTimestamp(leftAt)) ||
+    (appMembership !== null && !isOneOf(APP_MEMBERSHIPS, appMembership)) ||
+    (appAccount !== null && !(isRecord(appAccount) && isValidMemberId(appAccount.id) && isPersonOf(appAccount, appAccount.id))) ||
+    !isNullableString(appAccountEmail) ||
+    (closedRole !== null && !isClosedRole(closedRole)) ||
     !Array.isArray(groups)
   ) {
     throw new ControlScopeError();
@@ -584,6 +570,10 @@ function decodeDirectoryPerson(value: unknown): PolicyDirectoryPerson {
     joinedOn,
     leftOn,
     leftAt,
+    appMembership,
+    appAccount,
+    appAccountEmail,
+    closedRole,
     groups: groups.map(decodeGroupRef),
     activeWorkspaceExclusion:
       activeWorkspaceExclusion === null ? null : decodeExclusionSummary(activeWorkspaceExclusion),
@@ -834,10 +824,12 @@ export async function markAudiencePersonLeft(
       signal,
     },
   );
-  if (status !== 200 || !isNonNegativeSafeInteger(payload.closedRecipientsCount)) throw new ControlScopeError();
+  if (status !== 200 || !isNonNegativeSafeInteger(payload.closedRecipientsCount)
+    || typeof payload.membershipClosed !== "boolean") throw new ControlScopeError();
   return {
     access,
     closedRecipientsCount: payload.closedRecipientsCount,
+    membershipClosed: payload.membershipClosed,
     person: decodeDirectoryPerson(payload.person),
   };
 }

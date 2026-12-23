@@ -728,9 +728,8 @@ pub fn invalid_token() -> AppError {
     unauthorized_bearer(ErrorCode::ApiTokenInvalid)
 }
 
-fn token_unavailable(_: sqlx::Error) -> AppError {
-    tracing::error!("API token database operation failed");
-    AppError::internal(ErrorCode::AccessUnavailable)
+fn token_unavailable(error: sqlx::Error) -> AppError {
+    AppError::database_unavailable(error, ErrorCode::AccessUnavailable)
 }
 
 fn token_rate_limited(retry_after: i32) -> AppError {
@@ -896,7 +895,9 @@ pub(crate) async fn admit(
 ) -> Result<ApiToken, AppError> {
     state.access.require_private_mode()?;
     let presented = presented(headers)?;
-    let mut connection = state.pool.acquire().await.map_err(token_unavailable)?;
+    let mut connection = crate::connection_wait::acquire(&state.pool)
+        .await
+        .map_err(token_unavailable)?;
     let (stored, creator) = found(&mut connection, &presented, false).await?;
     let counted = count(&mut connection, &stored).await?;
     let token = stored.token(creator);
@@ -1005,7 +1006,9 @@ async fn guarded(
         .map_err(|_| undeclared())?;
     state.access.require_private_mode()?;
     let presented = presented(headers)?;
-    let mut tx = state.pool.begin().await.map_err(token_unavailable)?;
+    let mut tx = crate::connection_wait::begin(&state.pool)
+        .await
+        .map_err(token_unavailable)?;
     let (stored, creator) = found(&mut tx, &presented, admission.write).await?;
     let lapse = stored.lapse();
     let expired = stored.expired;
@@ -1097,6 +1100,44 @@ pub fn mint_recoverable(
         },
         salt,
     ))
+}
+
+/// The access token and refresh token an AI assistant connection's refresh token is traded for.
+pub struct Successors {
+    pub access: Minted,
+    pub refresh: Drawn,
+}
+
+/// Derives the pair a refresh token is traded for from the token itself, the server's key and
+/// `salt`, so the same trade can be answered again without keeping either value. The public parts
+/// are the caller's: drawn for a new trade, read back for a repeated one.
+pub fn successors(
+    used_public_id: &str,
+    used_secret: &str,
+    salt: &str,
+    access_public_id: String,
+    refresh_public_id: String,
+) -> Result<Successors, AppError> {
+    let server = rotation_key().map_err(|_| AppError::internal(ErrorCode::TokenUnavailable))?;
+    let binding = hmac::sign(server, used_secret.as_bytes());
+    let key = hmac::Key::new(hmac::HMAC_SHA256, binding.as_ref());
+    let derive = |part: &str| {
+        let message = format!("open-compliance/oauth-refresh/v1/{part}/{used_public_id}/{salt}");
+        crate::canonical_json::hex_lower(hmac::sign(&key, message.as_bytes()))
+    };
+    let (access, refresh) = (derive("access"), derive("refresh"));
+    Ok(Successors {
+        access: Minted {
+            value: format!("{VALUE_PREFIX}{access_public_id}_{access}"),
+            secret_digest: secret_digest(&access),
+            public_id: access_public_id,
+        },
+        refresh: Drawn {
+            secret_digest: secret_digest(&refresh),
+            public_id: refresh_public_id,
+            secret: refresh,
+        },
+    })
 }
 
 async fn recover_rotation(

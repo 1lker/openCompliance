@@ -1,4 +1,4 @@
-//! Keeping several accounts of a review at once, all or none.
+//! Deciding several accounts of a review at once, all or none.
 
 use std::collections::HashSet;
 
@@ -8,13 +8,17 @@ use axum::{
     http::HeaderMap,
 };
 use serde::Deserialize;
+use sqlx::{Postgres, Transaction};
 use utoipa::ToSchema;
 
-use super::{AccessReviewDetail, bound_to_session, lock_open_review, read_detail, reviewer_scope};
-use crate::{ApiError, AppError, AppState, ErrorCode, access, errors, validation};
+use super::{
+    AccessDecision, AccessReviewDetail, TEXT_MAX, bound_to_session, lock_open_review, read_detail,
+    reviewer_scope, work,
+};
+use crate::{ApiError, AppError, AppState, ErrorCode, access, access::Member, errors, validation};
 
-/// The most accounts one call keeps; their IDs fit the route's body limit.
-const KEEP_ACCOUNTS_MAX: usize = 1000;
+/// The most accounts one call decides; their IDs fit the routes' body limit.
+const DECIDE_ACCOUNTS_MAX: usize = 1000;
 
 /// Keeps the access of several undecided accounts.
 #[derive(Deserialize, ToSchema)]
@@ -25,6 +29,21 @@ pub struct KeepAccessAccounts {
     /// Each account once, at most 1,000.
     #[schema(min_items = 1, max_items = 1000)]
     pub account_ids: Vec<String>,
+}
+
+/// One decision, with one reason, for several undecided accounts. Changes and revocations require a reason.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DecideAccessAccounts {
+    pub workspace_id: String,
+    pub member_id: String,
+    /// Each account once, at most 1,000.
+    #[schema(min_items = 1, max_items = 1000)]
+    pub account_ids: Vec<String>,
+    pub decision: AccessDecision,
+    #[serde(default)]
+    #[schema(required = false)]
+    pub reason: Option<String>,
 }
 
 #[utoipa::path(
@@ -49,25 +68,84 @@ pub async fn keep(
     headers: HeaderMap,
     payload: Result<Json<KeepAccessAccounts>, JsonRejection>,
 ) -> Result<Json<AccessReviewDetail>, AppError> {
-    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let (tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| errors::invalid())?;
     let id = validation::positive_id(&id)?;
     bound_to_session(&input.workspace_id, &input.member_id, &member)?;
-    if input.account_ids.is_empty() || input.account_ids.len() > KEEP_ACCOUNTS_MAX {
+    decide_undecided(
+        tx,
+        &member,
+        id,
+        &input.account_ids,
+        AccessDecision::Keep,
+        None,
+    )
+    .await
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/access-reviews/{id}/decisions/several",
+    operation_id = "decideAccessReviewAccounts",
+    description = "Records one decision and one reason on several undecided accounts, all or none; each account keeps them as its own. \
+        The web app offers this only for accounts without a warning. The server does not judge an account's risk and does not refuse one that has a warning.",
+    params(("id" = String, Path, description = "Access review ID")),
+    request_body = DecideAccessAccounts,
+    responses(
+        (status = 200, description = "Every account is decided; the review as it stands now", body = AccessReviewDetail),
+        (status = 400, description = "No account, more than 1,000, an account named twice, or a change or revoke without a reason", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "One is the viewer's own account (access_review_own_account), or the session does not match; nothing is decided", body = ApiError),
+        (status = 404, description = "Access review or an account unavailable in this scope; nothing is decided", body = ApiError),
+        (status = 409, description = "The review is signed off (access_review_completed), or an account is already decided (access_review_account_decided); nothing is decided", body = ApiError),
+        (status = 500, description = "Decisions could not be stored", body = ApiError)
+    )
+)]
+pub async fn several(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<DecideAccessAccounts>, JsonRejection>,
+) -> Result<Json<AccessReviewDetail>, AppError> {
+    let (tx, member) = access::guard(&state, &headers).await?;
+    let Json(input) = payload.map_err(|_| errors::invalid())?;
+    let id = validation::positive_id(&id)?;
+    bound_to_session(&input.workspace_id, &input.member_id, &member)?;
+    let reason = validation::optional_text(input.reason.as_deref(), TEXT_MAX)?;
+    if input.decision != AccessDecision::Keep && reason.is_none() {
         return Err(errors::invalid());
     }
-    let accounts = input
-        .account_ids
+    decide_undecided(tx, &member, id, &input.account_ids, input.decision, reason).await
+}
+
+/// Records the same decision on every account named, or on none when one of them can't take it.
+async fn decide_undecided(
+    mut tx: Transaction<'_, Postgres>,
+    member: &Member,
+    id: i64,
+    account_ids: &[String],
+    decision: AccessDecision,
+    reason: Option<String>,
+) -> Result<Json<AccessReviewDetail>, AppError> {
+    if account_ids.is_empty() || account_ids.len() > DECIDE_ACCOUNTS_MAX {
+        return Err(errors::invalid());
+    }
+    let accounts = account_ids
         .iter()
         .map(|account| validation::positive_id(account))
         .collect::<Result<Vec<i64>, _>>()?;
     if accounts.iter().collect::<HashSet<_>>().len() != accounts.len() {
         return Err(errors::invalid());
     }
-    lock_open_review(&mut tx, &member, id).await?;
+    lock_open_review(&mut tx, member, id).await?;
+    // An account that needs a second person counts as undecided for everybody but who decided it.
+    let again = work::read_decide_again(&mut tx, &member.workspace_id, id)
+        .await
+        .map_err(errors::database_unavailable)?;
     let found: Vec<(bool, bool)> = sqlx::query_as(
         "SELECT (account.member_id IS NOT DISTINCT FROM $4 OR $4 = ANY(account.linked_members)),
                 account.decision IS NOT NULL
+                    AND (account.decided_by_member_id = $4 OR account.id <> ALL($6))
          FROM access_review_accounts account
          JOIN access_reviews review
            ON (review.workspace_id, review.id) = (account.workspace_id, account.review_id)
@@ -81,7 +159,8 @@ pub async fn keep(
     .bind(id)
     .bind(&accounts)
     .bind(&member.member_id)
-    .bind(reviewer_scope(&member))
+    .bind(reviewer_scope(member))
+    .bind(&again)
     .fetch_all(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
@@ -96,7 +175,7 @@ pub async fn keep(
     }
     sqlx::query(
         "UPDATE access_review_accounts
-         SET decision = 'keep', reason = NULL, decided_by_member_id = $4,
+         SET decision = $5, reason = $6, decided_by_member_id = $4,
              decided_at = statement_timestamp()
          WHERE workspace_id = $1 AND review_id = $2 AND id = ANY($3)",
     )
@@ -104,10 +183,12 @@ pub async fn keep(
     .bind(id)
     .bind(&accounts)
     .bind(&member.member_id)
+    .bind(decision)
+    .bind(&reason)
     .execute(&mut *tx)
     .await
     .map_err(errors::database_input)?;
-    let detail = read_detail(&mut tx, &member, id).await?;
+    let detail = read_detail(&mut tx, member, id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(detail))
 }

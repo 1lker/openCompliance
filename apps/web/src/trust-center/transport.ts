@@ -1,5 +1,5 @@
 import type { WorkspaceAccess } from "../api";
-import { ControlScopeError } from "../controls/transport";
+import { ControlScopeError, isControlDate } from "../controls/transport";
 import { isPersonOf } from "../people/personRecord";
 import { sameMemberScope } from "../shared/access";
 import { ApiError, errorCodeFromPayload } from "../shared/apiError";
@@ -26,6 +26,7 @@ import type {
   UpdateTrustCenterDocumentBody,
   UpdateTrustCenterSettingsBody,
   CheckCustomDomainBody,
+  UnprovenStatus,
   WithdrawTrustCenterDocumentBody,
 } from "./types";
 
@@ -154,6 +155,8 @@ function isTrustCenterDocument(value: unknown): value is TrustCenterDocument {
     && typeof value.publicTitle === "string"
     && (value.publicSummary === null || typeof value.publicSummary === "string")
     && isDocumentAccess(value.access)
+    && (value.validUntil === null || isControlDate(value.validUntil))
+    && typeof value.expired === "boolean"
     && isDocumentStatus(value.status)
     && isTimestamp(value.publishedAt)
     && isPerson(value.publishedBy)
@@ -336,6 +339,7 @@ export async function publishTrustCenterDocument(
     ...(input.confirmNonPublicDisclosure ? { confirmNonPublicDisclosure: true } : {}),
     ...(input.allowUnstamped ? { allowUnstamped: true } : {}),
     ...(input.access && input.access !== "public" ? { access: input.access } : {}),
+    ...(input.validUntil ? { validUntil: input.validUntil } : {}),
   };
   const payload = await requestJson(`${TRUST_CENTER_PATH}/documents`, access, {
     method: "POST",
@@ -362,6 +366,7 @@ export async function updateTrustCenterDocument(
     ...(input.confirmNonPublicDisclosure ? { confirmNonPublicDisclosure: true } : {}),
     ...(input.allowUnstamped ? { allowUnstamped: true } : {}),
     ...(input.access !== undefined ? { access: input.access } : {}),
+    ...(input.validUntil !== undefined ? { validUntil: input.validUntil } : {}),
     expectedUpdatedAt: input.expectedUpdatedAt,
   };
   const payload = await requestJson(`${TRUST_CENTER_PATH}/documents/${encodeURIComponent(input.id)}`, access, {
@@ -376,13 +381,18 @@ export async function updateTrustCenterDocument(
   return payload.document;
 }
 
-/** Withdraws a published document from the public Trust Center immediately. */
+/**
+ * Withdraws a published document from the public Trust Center immediately. `frameworkStatus` is what the frameworks
+ * shown as compliant with it as their proof read from now on, and is required while there is one.
+ */
 export async function withdrawTrustCenterDocument(
   access: WorkspaceAccess,
   id: string,
+  frameworkStatus: UnprovenStatus | undefined,
   signal: AbortSignal,
 ): Promise<TrustCenterDocument> {
   const body: WithdrawTrustCenterDocumentBody = {
+    frameworkStatus,
     workspaceId: access.workspaceId,
     memberId: access.memberId,
   };

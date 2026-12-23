@@ -33,6 +33,7 @@ import ReassignEvidenceRequestDialog from "../controls/ReassignEvidenceRequestDi
 import { submissionFailure } from "../controls/RequestSubmissionDrawer";
 import { ControlScopeError } from "../controls/transport";
 import { invalidateControlData } from "../controls/useControlRegister";
+import { PrecheckNotes, useSubmissionPrecheck } from "../evidence-documents/PrecheckNote";
 import { evidenceRequestHref } from "../overdue-evidence/transport";
 import { MemberPerson } from "../people/useMemberPeople";
 import { ScopeRecordTime } from "../program-scope/ScopeRecords";
@@ -47,7 +48,7 @@ import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { Person } from "../ui/Person";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
-import { MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
+import { MANAGE_CONTROL_REQUIRES, meets, reachesSection } from "../workspace-session/capabilities";
 import DueDateDialog from "./DueDateDialog";
 import { groupRequirements } from "./requirements";
 import type { RegisterPeekTarget } from "./route";
@@ -134,6 +135,7 @@ export default function EvidenceRequestPeek({
   }, [detail.error, onAccessChange]);
 
   const request = detail.data;
+  const precheck = useSubmissionPrecheck(access, request);
   const unavailable = detail.isError && (
     detail.error instanceof ControlScopeError
     || (detail.error instanceof ApiError && (detail.error.status === 400 || detail.error.status === 404))
@@ -502,10 +504,16 @@ export default function EvidenceRequestPeek({
                   <ManualEvidenceDetails
                     evidence={request.submission.evidence}
                     file={request.submission.document}
-                    canDownload={access.role === "operator"}
+                    canDownload={reachesSection(access, "evidenceDocuments")}
                     hideControlRevision
                   />
                 </TightStack>
+              </PeekBlock>
+            )}
+
+            {(precheck.notes.length > 0 || precheck.isFailed) && (
+              <PeekBlock title={t("evidence.precheck.title")}>
+                <PrecheckNotes {...precheck} />
               </PeekBlock>
             )}
 
@@ -536,7 +544,7 @@ export default function EvidenceRequestPeek({
 
             {hasRequestHistory(request) && (
               <PeekBlock title={t("evidence.history")}>
-                <RequestHistory request={request} canDownload={access.role === "operator"} bare />
+                <RequestHistory request={request} canDownload={reachesSection(access, "evidenceDocuments")} bare />
               </PeekBlock>
             )}
           </>

@@ -146,6 +146,9 @@ pub struct DigestLine {
     /// Whether the title is a new hire's name.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     new_hire: bool,
+    /// Whether nothing reads what the task is about any more, so it can be closed without proof.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    source_gone: bool,
 }
 
 impl DigestLine {
@@ -167,6 +170,9 @@ impl DigestLine {
     }
 }
 
+/// What a digest adds to a task on a source that is disconnected or no longer read.
+const SOURCE_GONE: &str = ". Its source is no longer read, so it can be closed without proof";
+
 /// How a message about an overdue leaver starts; the leaver's name follows.
 pub(crate) const OFFBOARDING_OVERDUE: &str = "Offboarding is overdue";
 
@@ -182,6 +188,29 @@ fn without_name(text: &str) -> &str {
                 .is_some_and(|name| name.starts_with(" for "))
         })
         .unwrap_or(text)
+}
+
+/// What follows from an event, for one whose headline alone does not say it: a sentence of its own, so the
+/// headline stays short enough for a subject line.
+fn consequence(kind: NotificationEventKind) -> Option<&'static str> {
+    match kind {
+        NotificationEventKind::TrustCenterProofExpiring => Some(
+            "After that day your Trust Center shows only the framework's name, without \"Compliant\"",
+        ),
+        NotificationEventKind::TrustCenterProofExpired => {
+            Some("Your Trust Center now shows only the framework's name, without \"Compliant\"")
+        }
+        _ => None,
+    }
+}
+
+/// The headline of an event with what follows from it, without the last full stop. A title may bring its own.
+fn full_line(kind: NotificationEventKind, headline: &str) -> String {
+    let headline = headline.trim_end_matches('.');
+    match consequence(kind) {
+        Some(sentence) => format!("{headline}. {sentence}"),
+        None => headline.to_owned(),
+    }
 }
 
 /// One update a member chose to get in their digest: what happened, and where to see it.
@@ -300,6 +329,7 @@ impl Message {
                     overdue: item.overdue,
                     leaver: Some(item.leaver),
                     new_hire: item.new_hire,
+                    source_gone: item.source_gone,
                 })
                 .collect(),
             more: work.more,
@@ -351,7 +381,7 @@ impl Message {
     /// The line a digest lists for this message when the member chose to get it there.
     pub(crate) fn digest_line(&self) -> String {
         match self {
-            Self::Update { headline, .. } => headline.clone(),
+            Self::Update { kind, headline, .. } => full_line(*kind, headline),
             _ => self.summary(),
         }
     }
@@ -522,13 +552,14 @@ impl Message {
             }
             Self::Mention { .. } => self.mention_line(),
             Self::Update {
+                kind,
                 headline,
                 items,
                 more,
                 ..
             } => {
                 if items.is_empty() {
-                    format!("{headline}.")
+                    format!("{}.", full_line(*kind, headline))
                 } else {
                     let mut listed = items.join(", ");
                     if *more > 0 {
@@ -581,8 +612,9 @@ impl Message {
                     body.push_str("Work assigned to you that is due soon or overdue:\n\n");
                     for line in lines {
                         let state = if line.overdue { "Overdue" } else { "Due soon" };
+                        let gone = if line.source_gone { SOURCE_GONE } else { "" };
                         body.push_str(&format!(
-                            "- {} ({state}, due {})\n",
+                            "- {} ({state}, due {}){gone}\n",
                             line.title,
                             format_date(line.due_on)
                         ));
@@ -633,12 +665,13 @@ impl Message {
                 body.push('\n');
             }
             Self::Update {
+                kind,
                 headline,
                 items,
                 more,
                 ..
             } => {
-                body.push_str(&format!("{headline}.\n"));
+                body.push_str(&format!("{}.\n", full_line(*kind, headline)));
                 if !items.is_empty() {
                     body.push('\n');
                     for item in items {
@@ -712,11 +745,15 @@ impl Message {
                 payload["items"] = lines
                     .iter()
                     .map(|line| {
-                        json!({
+                        let mut item = json!({
                             "title": line.title,
                             "dueOn": line.due_on,
                             "overdue": line.overdue,
-                        })
+                        });
+                        if line.source_gone {
+                            item["sourceGone"] = json!(true);
+                        }
+                        item
                     })
                     .collect();
                 payload["more"] = json!(more);
@@ -949,7 +986,7 @@ fn plural(count: i64, noun: &str) -> String {
 }
 
 /// `3 Dec 2026`, the format the web uses for dates.
-fn format_date(date: NaiveDate) -> String {
+pub(super) fn format_date(date: NaiveDate) -> String {
     date.format("%-d %b %Y").to_string()
 }
 

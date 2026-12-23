@@ -37,14 +37,15 @@ import { Person, personFact } from "../ui/Person";
 import { personName } from "../ui/personName";
 import { Region } from "../ui/Region";
 import { PageSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
+import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { DueText } from "../ui/status/DueText";
 import { WrittenText } from "../ui/WrittenText";
 import {
   DECISION_CATEGORY_LABELS,
   MANAGEMENT_REVIEW_INPUT_BY_KEY,
   MANAGEMENT_REVIEW_INPUTS,
-  SEVERITY_LABELS,
 } from "./constants";
+import { SeverityFact } from "./rowFacts";
 import {
   governanceKeys,
   managementReviewDetailQuery,
@@ -55,7 +56,6 @@ import { reachesSection } from "../workspace-session/capabilities";
 import { engagementBackLink } from "./EngagementBackLink";
 import { ManagementReviewRevisionItem } from "./RevisionHistoryEntries";
 import {
-  governanceHref,
   internalAuditHref,
   managementReviewHref,
   nonconformityHref,
@@ -298,7 +298,9 @@ export default function ManagementReviewRecord({
   const canMutate = operator && !isPinned;
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [completing, setCompleting] = useState(false);
-  const [completeError, setCompleteError] = useState<{ title: string; description?: string } | null>(null);
+  const [completeError, setCompleteError] = useState<{ title: string; description?: string; isUnexplained?: boolean } | null>(null);
+  const [actionError, setActionError] = useState<{ title: string; description: string } | null>(null);
+  const [confirmingComplete, setConfirmingComplete] = useState(false);
   const [completingActionId, setCompletingActionId] = useState<string | null>(null);
   const completeRequestId = useRef(createRequestId("mcomp"));
   const mutationControllerRef = useRef<AbortController | null>(null);
@@ -311,17 +313,20 @@ export default function ManagementReviewRecord({
   useRecordTitle(review?.title);
   const { tabId, panelId } = useTabPanelIds<ReviewRecordTab>();
 
+  // Completing the review removes the button that had the focus, so the heading takes it again.
   useEffect(() => {
     if (review?.id) headingRef.current?.focus();
-  }, [review?.id]);
+  }, [review?.id, review?.status]);
 
   useEffect(() => {
     setCompleteError(null);
+    setActionError(null);
+    // The question was about the earlier revision; somebody else may have completed or changed it meanwhile.
+    setConfirmingComplete(false);
   }, [review?.revision]);
 
   const crumbs = (
     <Breadcrumbs label={t("managementReviewNavigation")}>
-      <BreadcrumbItem href={governanceHref({ section: "audits" })}>{t("internalAudits")}</BreadcrumbItem>
       <BreadcrumbItem
         href={listHref}
         onClick={(event) => {
@@ -351,6 +356,7 @@ export default function ManagementReviewRecord({
       );
       if (controller.signal.aborted) return;
       completeRequestId.current = createRequestId("mcomp");
+      setConfirmingComplete(false);
       onChanged(t("managementReviewMarkedComplete"));
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
@@ -386,6 +392,14 @@ export default function ManagementReviewRecord({
           });
           return;
         }
+        if (failure.code === "management_review_completed") {
+          setCompleteError({
+            title: t("managementReviewChanged"),
+            description: t("thisManagementReviewIsAlreadyCompletedAndCannot"),
+          });
+          void detailQuery.refetch();
+          return;
+        }
         if (failure.code === "stale_revision") {
           setCompleteError({
             title: t("managementReviewChanged"),
@@ -397,6 +411,7 @@ export default function ManagementReviewRecord({
       setCompleteError({
         title: t("couldNotMarkManagementReviewComplete"),
         description: t("tryAgain"),
+        isUnexplained: true,
       });
     } finally {
       if (!controller.signal.aborted) setCompleting(false);
@@ -408,6 +423,7 @@ export default function ManagementReviewRecord({
     const controller = new AbortController();
     mutationControllerRef.current = controller;
     setCompletingActionId(actionId);
+    setActionError(null);
     try {
       await completeManagementReviewAction(
         access,
@@ -423,7 +439,7 @@ export default function ManagementReviewRecord({
         onAccessChange(failure);
         return;
       }
-      setCompleteError({ title: t("couldNotUpdateReviewAction"), description: t("tryAgain") });
+      setActionError({ title: t("couldNotUpdateReviewAction"), description: t("tryAgain") });
     } finally {
       if (!controller.signal.aborted) setCompletingActionId(null);
     }
@@ -471,13 +487,22 @@ export default function ManagementReviewRecord({
         </Link>
       </InlineRow>
     ) : null,
-    completeError ? (
+    completeError && !confirmingComplete ? (
       <Banner
         key="complete-error"
         status="error"
         role="alert"
         title={completeError.title}
         description={completeError.description}
+      />
+    ) : null,
+    actionError ? (
+      <Banner
+        key="action-error"
+        status="error"
+        role="alert"
+        title={actionError.title}
+        description={actionError.description}
       />
     ) : null,
     detailQuery.isError ? (
@@ -561,8 +586,10 @@ export default function ManagementReviewRecord({
           <Button
             label={t("markComplete")}
             variant="primary"
-            isLoading={completing}
-            onClick={() => void handleComplete(detail)}
+            onClick={() => {
+              setCompleteError(null);
+              setConfirmingComplete(true);
+            }}
           />
         ) : (
           <Button label={t("editDraft")} variant="primary" onClick={() => onEdit(detail)} />
@@ -589,7 +616,26 @@ export default function ManagementReviewRecord({
       facts={facts}
       plainFacts
       leadFacts={[t("meetingDate"), t("attendees")]}
-      overlays={overlays}
+      overlays={(
+        <>
+          {overlays}
+          <ConfirmDialog
+            isOpen={confirmingComplete && canMutate && readyToComplete}
+            title={t("completeReviewQuestion", { title: review.title })}
+            description={review.decisions.length === 0 ? t("completeReviewWithoutDecisions") : t("completeReviewConsequence")}
+            actionLabel={t("markComplete")}
+            actionVariant="primary"
+            isBusy={completing}
+            error={completeError?.isUnexplained ? completeError.title : completeError?.description}
+            returnFocusFallbackRef={headingRef}
+            onClose={() => {
+              setConfirmingComplete(false);
+              setCompleteError(null);
+            }}
+            onConfirm={() => void handleComplete(detail)}
+          />
+        </>
+      )}
     >
       {tab === "inputs" && (
         <>
@@ -701,7 +747,7 @@ export default function ManagementReviewRecord({
                     description={(
                       <InlineFacts>
                         <InlineFact>{t("actionId", { id: nc.id })}</InlineFact>
-                        <InlineFact>{SEVERITY_LABELS[nc.severity]}</InlineFact>
+                        <InlineFact><SeverityFact severity={nc.severity} isLabelled /></InlineFact>
                         <InlineFact><Trans ns="audit-review" i18nKey="dueOn" components={{ date: <DateText value={nc.dueOn} /> }} /></InlineFact>
                       </InlineFacts>
                     )}

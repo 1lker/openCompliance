@@ -41,8 +41,10 @@ pub trait Inventory: Send + Sync {
 
 pub type Target<'a> =
     std::pin::Pin<Box<dyn Future<Output = Result<Option<String>, sqlx::Error>> + Send + 'a>>;
-pub type Read<'a> =
-    std::pin::Pin<Box<dyn Future<Output = Option<Vec<ReviewIdentity>>> + Send + 'a>>;
+/// `None` when the provider could not be read, an error when our own database could not.
+pub type Read<'a> = std::pin::Pin<
+    Box<dyn Future<Output = Result<Option<Vec<ReviewIdentity>>, sqlx::Error>> + Send + 'a>,
+>;
 pub type Registry = fn(&axum::http::Extensions) -> Box<dyn Inventory>;
 
 pub const READERS: &[Provider] = &[
@@ -85,6 +87,21 @@ pub struct AccountSource {
     #[schema(required = true)]
     pub expires_at: Option<DateTime<Utc>>,
     pub expired: bool,
+}
+
+impl AccountSource {
+    /// A connected source whose stored rows cannot be read: listed as failing, so nobody takes it
+    /// for a system that is not connected.
+    pub fn unreadable(provider: Provider) -> Self {
+        Self {
+            provider,
+            health: Health::Failing,
+            coverage: Some(RunCoverage::Incomplete),
+            collected_at: None,
+            expires_at: None,
+            expired: false,
+        }
+    }
 }
 
 pub struct Reader {
@@ -131,7 +148,8 @@ impl Reader {
         };
         let stored = receipt::supported(provider);
         let (health, coverage, collected_at) = if example {
-            let item = example::connector(db, workspace, provider).await?;
+            let runs = example::recorded_runs(db, workspace, &[provider]).await?;
+            let item = example::connector(db, workspace, provider, &runs).await?;
             (
                 item.health,
                 item.last_run_coverage,

@@ -57,6 +57,7 @@ import {
 } from "./transport";
 import { TextLink } from "../ui/layout/TextLink";
 import { ActionLink } from "../ui/layout/ActionLink";
+import { CountedRows } from "../connectors/countedRows";
 
 const scheduleSubtitleText = () => connectorText("providers.aws.scheduledRunsReadTheAccountAtThisInterval");
 type Load = { kind: "loading" } | { kind: "error" } | { kind: "ready"; connection: Connection };
@@ -600,8 +601,9 @@ export default function AwsConnection({ access }: {
       plainFacts
       overlays={overlays}
     >
+      <CountedRows rows={testRows} disconnected={disconnected}>{(rows) => (<>
       <ConnectorOutcome
-        rows={testRows}
+        rows={rows}
         reads={{
           name: providerDisplay.aws.label,
           disconnected,
@@ -618,7 +620,7 @@ export default function AwsConnection({ access }: {
       {!isEveryAccountRead || latestRun === null ? accountsRegion : null}
 
       <ConnectorTestGroups
-        rows={testRows}
+        rows={rows}
         // When no account could be read, the opening sentence says why once for every test.
         reasonOf={lastRunFailed ? () => null : undefined}
       />
@@ -679,6 +681,7 @@ export default function AwsConnection({ access }: {
 
       <OptionalAppControlPolicyRegion roleName={connection.roleName} />
       </OutcomeBody>
+      </>)}</CountedRows>
     </ConnectorScreen>
   );
 }

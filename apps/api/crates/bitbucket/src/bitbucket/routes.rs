@@ -886,6 +886,7 @@ pub async fn run_now(
         RunError::Busy => errors::conflict(ErrorCode::BitbucketRunInProgress),
         RunError::Refused(status, code) => AppError::new(status, code),
         RunError::Database => AppError::internal(ErrorCode::BitbucketRunUnavailable),
+        RunError::ServerBusy => errors::server_busy_error(),
     })?;
 
     let mut tx = state

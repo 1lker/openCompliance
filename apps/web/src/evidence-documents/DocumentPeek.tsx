@@ -9,7 +9,7 @@ import type { WorkspaceAccess } from "../api";
 import { useInfinitePageNumber } from "../data/useInfinitePageNumber";
 import { PlaceLegalHoldDrawer } from "../evidence-retention/PlaceLegalHoldDrawer";
 import { useRecordRetentionStatus } from "../evidence-retention/queries";
-import { blockerLabel, blockerReason } from "../evidence-retention/types";
+import { blockerLabel, blockerReason } from "../evidence-retention/blockerText";
 import { RetentionScopeError } from "../evidence-retention/transport";
 import { MemberPerson } from "../people/useMemberPeople";
 import { personInSentence } from "../program-scope/ScopeRecords";
@@ -30,11 +30,12 @@ import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { PeekSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { meets, reachesSection } from "../workspace-session/capabilities";
-import { canPinDocumentToControl } from "./controlPinning";
+import { canPinDocumentToControl } from "./pinAccess";
 import { CreateDocumentRedactionDrawer } from "./CreateDocumentRedactionDrawer";
 import { DocumentPreviewBand, DocumentPreviewDialog } from "./DocumentPreview";
 import { retentionHolderHref } from "./holderLinks";
 import { documentRecordHref, opensDocumentRecord } from "./route";
+import { PrecheckNotes, usePrechecks } from "./PrecheckNote";
 import { PinToControlDrawer } from "./PinToControlDrawer";
 import { ThroughApiToken } from "./ThroughApiToken";
 import {
@@ -306,11 +307,17 @@ export function DocumentParts({
   // The preview shows the newest version whose file is still stored: the current one unless retention deleted it.
   const current = document.currentVersion;
   const previewVersion = isStored(current) ? current : defaultTargetVersion;
+  const precheck = usePrechecks(access, document.id);
 
   return (
     <>
       {access && isStorageSetUp && previewVersion && (
         <DocumentPreviewBand isPage={isPage} access={access} documentId={document.id} version={previewVersion} onOpenFull={onPreview} />
+      )}
+      {(precheck.notes.length > 0 || precheck.isFailed) && (
+        <DocumentBand isPage={isPage} title={t("evidence.precheck.title")}>
+          <PrecheckNotes {...precheck} currentVersion={current.version} />
+        </DocumentBand>
       )}
       <DocumentBand isPage={isPage} title={t("evidence.versions")}>
         <Rows aria-label={t("evidence.versions")}>

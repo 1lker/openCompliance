@@ -21,7 +21,7 @@ fn items() -> String {
             person.display_name AS title,
             CASE WHEN count(*) = 1 THEN left(min(item.item_name), 80)
                  ELSE count(*)::text || ' overdue' END AS detail,
-            min(item.deadline_on) AS due_on,NULL::date AS waiting_since,
+            min(item.deadline_on) AS due_on,NULL::timestamptz AS waiting_since,
             NULL::text AS owner_member_id,NULL::boolean AS owner_active,
             FALSE AS can_move_due_date
      FROM offboarding_overdue_items item
@@ -29,7 +29,7 @@ fn items() -> String {
        ON (departure.workspace_id,departure.id)=(item.workspace_id,item.departure_id)
      JOIN policy_directory_people person
        ON (person.workspace_id,person.id)=(departure.workspace_id,departure.person_id)
-     WHERE item.workspace_id=$1
+     WHERE item.workspace_id=$1 AND departure.undone_at IS NULL
      GROUP BY item.departure_id,person.display_name"
         .to_owned()
 }

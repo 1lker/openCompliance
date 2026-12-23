@@ -6,7 +6,7 @@ import { FileInput } from "@astryxdesign/core/FileInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { allowedTypesText } from "../evidence-documents/DocumentUploadDrawer";
+import { allowedTypesText } from "../evidence-documents/uploadText";
 import { acceptedFiles, formatBytes, type DocumentLimits } from "../evidence-documents/transport";
 import { TEXT_MAX } from "../shared/limits";
 import { DateField } from "../ui/DateField";
@@ -85,7 +85,6 @@ export function RecordReportDrawer({
       onSubmit={() => void onSubmit()}
       submitLabel={heading}
       isSubmitting={busy}
-      disabledReason={validation.missing}
       isDirty={(isRetest && retestOutcome !== null) || assessedOn !== "" || file !== null
         || documentReference !== "" || documentDigest !== "" || summary !== ""}
       error={error || undefined}
@@ -93,7 +92,7 @@ export function RecordReportDrawer({
       <FormSection title={t("assessment")}>
         {isRetest && (
           <RadioList
-            label={t("retestOutcome")}
+            label={t("retestOutcome")} status={submitted && validation.retestOutcomeError ? { type: "error", message: validation.retestOutcomeError } : undefined}
             value={retestOutcome ?? ""}
             onChange={(value) => onRetestOutcomeChange(value as RetestOutcome)}
             isDisabled={busy}

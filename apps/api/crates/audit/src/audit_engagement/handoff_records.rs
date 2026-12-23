@@ -174,7 +174,7 @@ pub(super) async fn files(
                 return false;
             };
             linked.file_name.clone_from(&held.file_name);
-            linked.digest.clone_from(&held.digest);
+            linked.digest = Some(held.digest.clone());
             true
         });
         change.change.evidence_document_count = change.evidence_documents.len() as i64;

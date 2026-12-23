@@ -3,6 +3,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { person } from "./support/people";
 import { expectOneToastOnly } from "./support/toast";
+import { expectPressNamesMissingField, fieldErrors } from "./support/submitReason";
 
 type Revision = components["schemas"]["PolicyRevision"];
 type Policy = components["schemas"]["PolicySummary"];
@@ -149,40 +150,36 @@ test("approving another author's revision skips self-approval confirmation and D
   const drawer = page.getByRole("dialog", { name: "Review revision" });
   const approve = drawer.getByRole("radio", { name: /^Approve/ });
   const requestChanges = drawer.getByRole("radio", { name: /^Request changes/ });
-  const effectiveFrom = drawer.getByLabel("Effective from", { exact: true });
+  const effectiveFrom = drawer.getByLabel("Effective from (UTC)", { exact: true });
   const nextReview = drawer.getByRole("combobox", { name: "Next review" });
   const submit = drawer.getByRole("button", { name: "Record review", exact: true });
-  const status = drawer.getByRole("status").filter({ hasText: /\S/ });
 
   await approve.check();
   await drawer.getByLabel(/^Review reason/i).fill("Reviewed independently.");
   await effectiveFrom.fill("4 Jan 2027");
   await effectiveFrom.press("Enter");
-  await expect(submit).toBeEnabled();
-  await expect(status).toHaveCount(0);
+  await expect(fieldErrors(drawer)).toHaveCount(0);
 
   await nextReview.fill("not a date");
   await nextReview.press("Enter");
-  await expect(submit).toBeDisabled();
-  await expect(status).toContainText(/\S/);
+  await expectPressNamesMissingField(drawer, submit);
+  expect(reviews).toHaveLength(0);
 
   await requestChanges.check();
   await approve.check();
   await expect(nextReview).toHaveValue("");
   await expect(effectiveFrom).toHaveValue("4 Jan 2027");
-  await expect(submit).toBeEnabled();
-  await expect(status).toHaveCount(0);
+  await expect(fieldErrors(drawer)).toHaveCount(0);
 
   await effectiveFrom.fill("not a date");
   await effectiveFrom.press("Enter");
-  await expect(submit).toBeDisabled();
-  await expect(status).toContainText(/\S/);
+  await expectPressNamesMissingField(drawer, submit);
+  expect(reviews).toHaveLength(0);
 
   await requestChanges.check();
   await approve.check();
   await expect(effectiveFrom).toHaveValue("4 Jan 2027");
-  await expect(submit).toBeEnabled();
-  await expect(status).toHaveCount(0);
+  await expect(fieldErrors(drawer)).toHaveCount(0);
 
   expect(reviews).toEqual([]);
   await submit.press("Enter");
@@ -201,7 +198,7 @@ test("approving another author's revision skips self-approval confirmation and D
   expect(reviews[1]).toMatchObject({ expectedDraftEdits: 2, decision: "approved", singleOperator: false });
 });
 
-test("a new policy drawer explains disabled Save draft, restores focus on cancel, and confirms save with one toast", async ({ page }) => {
+test("a new policy drawer names what is missing, restores focus on cancel, and confirms save with one toast", async ({ page }) => {
   const created: Revision = { ...inForce, policyId: "77", revision: 1, title: "Vendor access policy", state: "draft",
     content: "Purpose.\n\nVendors get access only for the work they are contracted for.", change: null, submission: null,
     review: null, publication: null, createdAt: "2026-12-04T08:00:00Z", createdByMemberId: actor.memberId,
@@ -234,28 +231,24 @@ test("a new policy drawer explains disabled Save draft, restores focus on cancel
   await create.press("Enter");
   const drawer = page.getByRole("dialog", { name: "New policy" });
   const save = drawer.getByRole("button", { name: "Save draft", exact: true });
-  const status = drawer.getByRole("status").filter({ hasText: /\S/ });
   await expect(drawer.getByLabel(/^Policy title/i)).toBeVisible();
-  await expect(save).toBeDisabled();
-  await expect(status).toContainText(/\S/);
+  await expectPressNamesMissingField(drawer, save);
   await drawer.getByRole("button", { name: "Cancel", exact: true }).press("Enter");
   await expect(drawer).toHaveCount(0);
   await expect(create).toBeFocused();
 
   await create.press("Enter");
-  await expect(save).toBeDisabled();
-  const titleReason = (await status.textContent())?.trim();
-  expect(titleReason).toBeTruthy();
+  await expect(fieldErrors(drawer)).toHaveCount(0);
+  await expectPressNamesMissingField(drawer, save);
+  const titleReason = await fieldErrors(drawer).first().textContent();
 
   await drawer.getByLabel(/^Policy title/i).fill(created.title);
-  await expect(save).toBeDisabled();
-  const textReason = (await status.textContent())?.trim();
-  expect(textReason).toBeTruthy();
-  expect(textReason).not.toBe(titleReason);
+  await expectPressNamesMissingField(drawer, save);
+  expect(await fieldErrors(drawer).first().textContent()).not.toBe(titleReason);
+  expect(creates).toHaveLength(0);
 
   await drawer.getByLabel(/^Policy text/i).fill(created.content);
-  await expect(save).toBeEnabled();
-  await expect(status).toHaveCount(0);
+  await expect(fieldErrors(drawer)).toHaveCount(0);
 
   await save.press("Enter");
   await expect(drawer).toHaveCount(0);

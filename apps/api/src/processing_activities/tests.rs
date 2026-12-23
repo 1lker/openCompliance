@@ -665,6 +665,60 @@ async fn dpia_self_approval_refused_for_override_and_record_and_second_operator_
         "{work}"
     );
 
+    // A waiting "not required" screening without a reason leaves the approver's work once the activity
+    // needs that reason: approving it is refused, so it has to be screened again.
+    let mut body = f.activity_body("grown-create", "Newsletter sign-up", "controller");
+    let (st, created) = call(&f.app, ACTIVITIES, Some(&f.operator), Some(body.clone())).await;
+    assert_eq!(st, StatusCode::CREATED, "{created}");
+    let grown = format!(
+        "{ACTIVITIES}/{}",
+        created["activity"]["id"].as_str().unwrap()
+    );
+    let mut answers = high_risk_answers.clone();
+    answers["sensitiveOrSpecialCategoryData"] = json!(false);
+    answers["largeScaleProcessing"] = json!(false);
+    let (st, screened) = call(
+        &f.app,
+        &format!("{grown}/dpia/screenings"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace, "memberId": "priya", "requestId": "grown-scr",
+            "answers": answers, "outcome": "not_required", "approverMemberId": "daniel"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{screened}");
+    let screening_id = screened["screening"]["id"].as_str().unwrap();
+    let item = format!("screening:{screening_id}");
+    let (_, detail) = call(&f.app, &grown, Some(&f.operator), None).await;
+    assert_eq!(detail["waitingScreening"]["id"], screening_id, "{detail}");
+    let (_, work) = call(&f.app, "/api/my-work", Some(&second), None).await;
+    assert!(work.to_string().contains(&item), "{work}");
+    body["requestId"] = json!("grown-revise");
+    body["expectedRevision"] = json!(1);
+    body["specialCategories"] = json!(true);
+    body["largeScale"] = json!(true);
+    let revisions = format!("{grown}/revisions");
+    let (st, revised) = call(&f.app, &revisions, Some(&f.operator), Some(body)).await;
+    assert_eq!(st, StatusCode::CREATED, "{revised}");
+    let (_, detail) = call(&f.app, &grown, Some(&f.operator), None).await;
+    assert_eq!(detail["activity"]["dpiaStatus"], "unscreened");
+    assert_eq!(detail["waitingScreening"], Value::Null);
+    let (_, work) = call(&f.app, "/api/my-work", Some(&second), None).await;
+    assert!(!work.to_string().contains(&item), "{work}");
+    let (st, err) = approve(
+        second.clone(),
+        approval("daniel", "grown-ok", "screening", screening_id),
+    )
+    .await;
+    assert_eq!(
+        (st, err["error"].as_str()),
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            Some("dpia_override_requires_reason_and_approver")
+        )
+    );
+
     // 5. The full form follows the same rule: nobody records a decision in another person's name.
     let vendor = f.create_vendor("self-vendor", "Fernhill Analytics").await;
     let mut transfer = json!({

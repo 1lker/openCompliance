@@ -25,7 +25,7 @@ use super::{
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    checks::CheckStatus,
+    checks::{CheckStatus, result_counts},
     connector_contract::{
         CoverageReason, CoverageState, Provider,
         health::{self, HealthChange, HealthState},
@@ -84,6 +84,9 @@ pub(crate) struct TestResult {
     coverage: CoverageState,
     coverage_reasons: Vec<CoverageReason>,
     checked_at: DateTime<Utc>,
+    /// The result no longer counts: it is too old, or since it was read a member disconnected the
+    /// source, turned it off or removed its settings.
+    lapsed: bool,
     check_id: String,
 }
 
@@ -153,6 +156,7 @@ struct ResultRow {
     coverage: String,
     coverage_reasons: Vec<String>,
     checked_at: DateTime<Utc>,
+    lapsed: bool,
     check_id: String,
 }
 
@@ -272,15 +276,27 @@ async fn describe(
         HealthState::NotConfigured => HealthState::Configured,
         recorded => recorded,
     };
-    let rows = sqlx::query_as::<_, ResultRow>(
-        "SELECT DISTINCT ON (record.target_id, record.rule_id)
+    // Asked of the newest results only: a long history would run the rule over every stored one.
+    let counts = result_counts(
+        "newest.workspace_id",
+        "newest.provider",
+        "newest.target_id",
+        "newest.result::text",
+        "newest.checked_at",
+    );
+    let rows = sqlx::query_as::<_, ResultRow>(sqlx::AssertSqlSafe(format!(
+        "SELECT newest.*, NOT {counts} AS lapsed FROM (
+         SELECT DISTINCT ON (record.target_id, record.rule_id)
+                record.workspace_id, record.provider,
                 record.target_id, record.rule_id, checks.status AS result,
                 record.coverage, record.coverage_reasons, checks.checked_at, record.check_id
          FROM connector_check_records record
          JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
          WHERE record.workspace_id = $1 AND record.provider = $2 AND record.target_id = ANY($3)
-         ORDER BY record.target_id, record.rule_id, checks.checked_at DESC, record.check_id DESC",
-    )
+         ORDER BY record.target_id, record.rule_id, checks.checked_at DESC, record.check_id DESC
+         ) newest
+         ORDER BY newest.target_id, newest.rule_id",
+    )))
     .bind(workspace)
     .bind(Provider::Azure.as_str())
     .bind(&config.subscriptions)
@@ -331,6 +347,7 @@ async fn describe(
                 .filter_map(|reason| CoverageReason::parse(reason))
                 .collect(),
             checked_at: row.checked_at,
+            lapsed: row.lapsed,
             check_id: row.check_id,
         });
     }

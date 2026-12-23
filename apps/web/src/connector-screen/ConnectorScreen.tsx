@@ -3,7 +3,7 @@ import { ConnectorOutcome, ConnectorResults, ConnectorTestGroups, type Connector
 import { connectorActions, type ConnectorActions } from "./ConnectorActions";
 import { formatInlineCount, translate } from "../i18n/workspaceAdmin";
 import { grantLabel, grantPurpose } from "./grants";
-import type { ConnectorTestRow } from "../connectors/ConnectorTestsTable";
+import type { ConnectorTestRow } from "../connectors/connectorTestRow";
 import { useTranslation } from "react-i18next";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { ListItem } from "@astryxdesign/core/List";
@@ -60,6 +60,7 @@ import {
 } from "./definition";
 import { REVALIDATE_INTERVAL_MS } from "../shared/queryTiming";
 import { latestScope, timestampMs } from "../connectors/latestScope";
+import { CountedRows } from "../connectors/countedRows";
 
 type ScheduleChange = { intervalHours: number; enabled: boolean };
 type CatalogLoadState = "loading" | "error" | "ready";
@@ -148,7 +149,8 @@ function buildTestRows<C extends BaseConnection>(
       rows.push(toRow(entry.ruleId, entry.title));
     }
   }
-  return rows;
+  const targetId = definition.exactTarget ? definition.targetId(connection) : null;
+  return targetId === null ? rows : rows.map((row) => ({ ...row, targetId }));
 }
 
 /** Reasons a source gap explains; the page's notice says that gap in the server's own words. */
@@ -660,8 +662,9 @@ function DefinedConnection<C extends BaseConnection>({ access, definition }: Def
       plainFacts
       overlays={overlays}
     >
+      <CountedRows rows={testRows} disconnected={disconnected}>{(rows) => (<>
       <ConnectorOutcome
-        rows={testRows}
+        rows={rows}
         reads={{
           name: label,
           disconnected,
@@ -672,7 +675,7 @@ function DefinedConnection<C extends BaseConnection>({ access, definition }: Def
       />
       <OutcomeBody>
       <ConnectorTestGroups
-        rows={testRows}
+        rows={rows}
         reasonOf={(row) => rowReason(row as ScreenTestRow, settingsNamedFor.has(row.ruleId), sourceNamed)}
       />
       {Details && (
@@ -691,6 +694,7 @@ function DefinedConnection<C extends BaseConnection>({ access, definition }: Def
         />
       )}
       </OutcomeBody>
+      </>)}</CountedRows>
     </ConnectorScreen>
   );
 }

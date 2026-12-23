@@ -37,7 +37,7 @@ fn open(filter: &str) -> String {
                 person.display_name AS title,
                 CASE WHEN count(*) = 1 THEN left(min(step.step_name), 80)
                      ELSE count(*)::text || ' steps' END AS detail,
-                min(step.deadline_on) AS due_on,NULL::date AS waiting_since,
+                min(step.deadline_on) AS due_on,NULL::timestamptz AS waiting_since,
                 CASE WHEN {single} THEN min(step.owner_member_id) END AS owner_member_id,
                 CASE WHEN {single} THEN TRUE END AS owner_active,
                 FALSE AS can_move_due_date

@@ -17,6 +17,7 @@ pub(super) mod exception_decisions;
 mod expired_exceptions;
 mod findings;
 pub(crate) mod governance;
+mod leaver_memberships;
 mod missing_owners;
 mod new_hires;
 mod offboarding;
@@ -35,6 +36,7 @@ mod treatment_items;
 mod vendor_agreements;
 mod vendor_certificates;
 mod vendor_reviews;
+mod vendor_signals;
 
 mod change_records;
 mod data_subject_requests;
@@ -59,6 +61,7 @@ pub const SOURCES: &[&Source] = &[
     &vendor_reviews::SOURCE,
     &vendor_agreements::SOURCE,
     &vendor_certificates::SOURCE,
+    &vendor_signals::SOURCE,
     &check_results::FAILED,
     &check_results::INSUFFICIENT_EVIDENCE,
     &policy_approvals::SOURCE,
@@ -93,6 +96,7 @@ pub const SOURCES: &[&Source] = &[
     &ad_hoc_tasks::SOURCE,
     &ad_hoc_tasks::MISSING_OWNERS,
     &offboarding::SOURCE,
+    &leaver_memberships::SOURCE,
     &new_hires::SOURCE,
     &access_reviews::SOURCE,
     &access_reviews::SIGN_OFFS,

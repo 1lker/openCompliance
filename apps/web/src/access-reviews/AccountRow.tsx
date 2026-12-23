@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { DateText } from "../ui/DateText";
 import { InlineFacts } from "../ui/layout";
-import { DecisionDone, DecisionFlags, DecisionLines, DecisionRow, DecisionValue } from "../ui/layout/DecisionRows";
+import { DecisionDone, DecisionFlags, DecisionLines, DecisionRow, DecisionValue, type DecisionSelection } from "../ui/layout/DecisionRows";
 import { Mark } from "../ui/marks/Mark";
 import { personFact } from "../ui/Person";
 import { accountRisk, lastActivityLabel, type SystemGaps } from "./accountRisk";
@@ -17,7 +17,7 @@ import type { AccessReviewAccount, AccessReviewDetail } from "./transport";
  * the row's buttons (`end`) and opens the decision from the name (`onOpen`); its dialog holds the other facts, so only
  * a row that opens none keeps them behind its arrow.
  */
-export function AccountRow({ account, detail, gaps, end, likelyKept, isBusy, rowId, openHref, onOpen }: {
+export function AccountRow({ account, detail, gaps, end, likelyKept, selection, isBusy, rowId, openHref, onOpen }: {
   account: AccessReviewAccount;
   detail: AccessReviewDetail;
   /** What the note over the row's group already says its system left out; without it the row names every gap itself. */
@@ -25,6 +25,8 @@ export function AccountRow({ account, detail, gaps, end, likelyKept, isBusy, row
   end?: ReactNode;
   /** Nothing speaks against keeping the access, so the last of the row's buttons, Keep, stands out. */
   likelyKept?: boolean;
+  /** Lets the account join a decision on several. */
+  selection?: DecisionSelection;
   isBusy?: boolean;
   rowId?: string;
   /** The page's own address, for the name's link while `onOpen` opens the decision over it. */
@@ -68,6 +70,7 @@ export function AccountRow({ account, detail, gaps, end, likelyKept, isBusy, row
       person={account.serviceAccount ? undefined : account.displayName ?? undefined}
       isService={Boolean(account.serviceAccount)}
       isBusy={isBusy}
+      selection={selection}
       title={onOpen && openHref ? (
         <Link href={openHref} onClick={(event) => {
           event.preventDefault();
@@ -114,7 +117,7 @@ export function AccountRow({ account, detail, gaps, end, likelyKept, isBusy, row
           <DecisionFlags reasons={risk.isHighAccess && risk.flags.length > 0 ? [t("highAccess")] : []} />
           {account.mfa === false ? <DecisionFlags reasons={[t("noMfa")]} /> : <DecisionLines lines={[mfa]} />}
           {risk.isIdle ? <DecisionFlags reasons={risk.flags.slice(-1)} /> : <DecisionLines lines={[unknown("activity") ?? lastUse]} />}
-          <DecisionLines lines={[unknown("role"), account.own && t(account.serviceAccount ? "ownService" : "own")]} />
+          <DecisionLines lines={[account.decidedBy && t("secondDecision", { person: personFact(account.decidedBy) }), unknown("role"), account.own && t(account.serviceAccount ? "ownService" : "own")]} />
         </>
       ) : (
         <>

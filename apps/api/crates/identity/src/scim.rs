@@ -15,7 +15,9 @@ use serde_json::{Value, json};
 use sqlx::PgConnection;
 
 mod directory;
+mod reopening;
 mod routes;
+pub use reopening::*;
 pub use routes::*;
 
 mod settings;

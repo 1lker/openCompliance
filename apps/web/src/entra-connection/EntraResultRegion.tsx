@@ -7,7 +7,7 @@ import { type CheckResult } from "../ui/status/CheckResultBadge";
 import { type Coverage } from "../ui/status/CoverageText";
 import type { EntraConnection, EntraEvidence, EntraResult } from "./transport";
 import { timestampMs } from "../connectors/latestScope";
-import type { ConnectorTestRow } from "../connectors/ConnectorTestsTable";
+import type { ConnectorTestRow } from "../connectors/connectorTestRow";
 
 const coverageKinds: Record<EntraResult["coverage"], Coverage> = {
   complete: "covered",
@@ -101,7 +101,7 @@ export function EntraAccountCounts({ evidence }: { evidence: EntraEvidence }) {
 /** The Microsoft Entra ID and Microsoft 365 tests as the page shows them; the catalogue's follow once it has loaded. */
 export function entraTestRows(connection: EntraConnection, catalogEntries?: readonly TestCatalogEntry[]): ConnectorTestRow[] {
   return buildTestRows(connection, catalogEntries).map(({ ruleId, title, outcome }) => ({
-    ruleId, title, result: outcome?.result ?? "not_run",
+    ruleId, title, targetId: connection.tenantId ?? undefined, result: outcome?.result ?? "not_run",
     checkedAt: outcome?.checkedAt ?? null, checkId: outcome?.checkId ?? null,
     coverage: outcome?.coverage, coverageReasons: outcome?.coverageReasons, unsetSettings: outcome?.unsetSettings,
   }));

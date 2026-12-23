@@ -139,8 +139,18 @@ export function runReason(run: TestRun, ruleId?: string): string | undefined {
   return run.coverage === "complete" && ruleId ? featureOffReason(ruleId) : undefined;
 }
 
+/**
+ * Whether no run has read the target since it was added, selected or put back in scope. The API gives it no check and
+ * no run reason: a run that found the source unavailable has one of them.
+ */
+export function isUnreadTarget(scope: TestScopeState) {
+  return scope.checkId === null && scope.runReason === null && scope.coverage === "unknown"
+    && scope.coverageReasons.length === 1 && scope.coverageReasons[0] === "source_unavailable";
+}
+
 /** Why a scope's latest run could not decide, in the same words as the GitHub schedule. */
 export function scopeReason(scope: TestScopeState, ruleId?: string) {
+  if (isUnreadTarget(scope)) return translate("tests.notReadYet");
   const reason = partialReadReason(scope.runReason, scope.coverageReasons, scope.unsetSettings, scope.overlappingSettings);
   if (reason) return reason;
   if (scope.coverage === "complete") {
@@ -151,11 +161,32 @@ export function scopeReason(scope: TestScopeState, ruleId?: string) {
 
 /** The target ID the API gives the one row that stands for AWS accounts an auditor is not shown. */
 const UNSHARED_ACCOUNTS = "not-shared";
+/** The same for selected repositories that no run has read. */
+const UNSHARED_RESOURCES = "not-shared-resources";
 
-/** Whether only accounts an auditor is not shown hold the test back: no cause or step can be told then. */
+/** Whether the row stands for accounts or repositories an auditor is not shown, without naming them. */
+export const isUnshared = (scope: TestScopeState) => scope.targetId === UNSHARED_ACCOUNTS || scope.targetId === UNSHARED_RESOURCES;
+
+/** What such a row stands for. */
+export function unsharedLabel(scope: TestScopeState): string {
+  return translate(scope.targetId === UNSHARED_RESOURCES ? "tests.unsharedResources" : "tests.unsharedAwsAccounts");
+}
+
+/** When a run read the target, or null where its date is not a run's (not read yet, or not shared with an auditor). */
+export function readDate(scope: TestScopeState): string | null {
+  return isUnreadTarget(scope) || isUnshared(scope) ? null : scope.checkedAt;
+}
+
+/** Whether only accounts or repositories an auditor is not shown hold the test back: no cause or step can be told then. */
 export function heldBackByUnsharedAccounts(entry: TestCatalogEntry) {
-  const gaps = entry.scopes.filter((scope) => scope.result === "insufficient_evidence");
-  return gaps.length > 0 && gaps.every((scope) => scope.targetId === UNSHARED_ACCOUNTS);
+  const gaps = entry.scopes.filter((scope) => !scope.lapsed && scope.result === "insufficient_evidence");
+  return gaps.length > 0 && gaps.every(isUnshared);
+}
+
+/** That unshared accounts or repositories hold the test back, by what the auditor's row stands for. */
+export function unsharedReason(entry: TestCatalogEntry): string {
+  return translate(entry.scopes.some((scope) => scope.targetId === UNSHARED_RESOURCES)
+    ? "tests.say.unsharedResources" : "tests.say.unshared");
 }
 
 /**
@@ -180,8 +211,8 @@ export function ScopeResult({ scope, showTarget, ruleKnown = true, ruleId, resul
           {!headingSays && (scope.lapsed
             ? <Text color="secondary">{translate("tests.noCurrentResult")}</Text>
             : <CheckResultBadge result={scope.result} />)}
-          {showTarget && (scope.targetId === UNSHARED_ACCOUNTS
-            ? <Text type="supporting">{translate("tests.unsharedAwsAccounts")}</Text>
+          {showTarget && (isUnshared(scope)
+            ? <Text type="supporting">{unsharedLabel(scope)}</Text>
             : <MachineText type="supporting">{scope.targetName}</MachineText>)}
         </InlineRow>
       )}
@@ -225,7 +256,7 @@ export function resultReason(entry: TestCatalogEntry): string | undefined {
   }
   if (result !== "insufficient_evidence") return undefined;
   for (const scope of entry.scopes) {
-    if (scope.result !== "insufficient_evidence") continue;
+    if (scope.lapsed || scope.result !== "insufficient_evidence") continue;
     const reason = scopeReason(scope, entry.ruleId);
     if (reason) return reason;
   }
@@ -278,7 +309,7 @@ export function EntryState({
       ))}
       {/* The peek's result card says this in its own words. */}
       {!singleResultInHeading && testEntryLapsed(entry) && (
-        <Text>{t("tests.resultLapsed", { provider: providerDisplay[entry.provider].label })}</Text>
+        <Text>{lapsedText(entry.provider)}</Text>
       )}
     </TightStack>
   );
@@ -327,6 +358,15 @@ export function testEntryResult(entry: TestCatalogEntry): CheckResult | null {
   const worst = RESULT_PRIORITY.find((candidate) => counted.some((scope) => scope.result === candidate)) ?? "not_run";
   if (disabled && worst !== "failed" && worst !== "insufficient_evidence") return null;
   return worst;
+}
+
+/** The connectors whose tests read repositories, which a member can take out of scope. */
+const REPOSITORY_PROVIDERS: ReadonlySet<TestCatalogEntry["provider"]> = new Set(["github", "gitlab", "bitbucket", "azure_devops"]);
+
+/** Why a connected test's last result no longer counts. */
+export function lapsedText(provider: TestCatalogEntry["provider"]): string {
+  const key = REPOSITORY_PROVIDERS.has(provider) ? "tests.repositoryResultLapsed" : "tests.sourceResultLapsed";
+  return translate(key, { provider: providerDisplay[provider].label });
 }
 
 /** Whether a connected test has only results that no longer count, so it needs a new run. */
@@ -388,7 +428,7 @@ export function oldestCountedRun(entries: readonly TestCatalogEntry[], reviewer 
   return entries
     .filter((entry) => !testEntryNotNeeded(entry, reviewer) && COUNTED_RESULTS.some((result) =>
       result !== "not_run" && result === testEntryResult(entry)))
-    .flatMap((entry) => entry.scopes.filter((scope) => !scope.lapsed).map((scope) => scope.checkedAt))
+    .flatMap((entry) => entry.scopes.filter((scope) => !scope.lapsed && !isUnreadTarget(scope)).map((scope) => scope.checkedAt))
     .sort((a, b) => Date.parse(a) - Date.parse(b))[0];
 }
 

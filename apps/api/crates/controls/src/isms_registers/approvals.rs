@@ -317,8 +317,10 @@ fn in_register(records: &[FrozenRecord]) -> Vec<FrozenRecord> {
 }
 
 /// Whether `member`, themselves or through a service account they issued, recorded the current
-/// revision of a record the register holds, or any revision of one since the latest approval.
-/// Retiring a record that approval holds counts too. Their approval is then not independent.
+/// revision of a record the register holds, or any revision of one since the latest independent
+/// approval: a single-operator approval signs nothing off, so what its approver wrote stays theirs.
+/// Retiring a record that either that approval or the latest one holds counts too. Their approval
+/// is then not independent.
 async fn edited_by(
     db: &mut PgConnection,
     member: &Member,
@@ -332,11 +334,19 @@ async fn edited_by(
              FROM isms_register_revisions
              WHERE workspace_id = $1 AND kind = $2
              ORDER BY record_id, revision DESC
+         ), latest AS (
+             SELECT (record ->> 'id')::bigint AS record_id
+             FROM jsonb_array_elements((
+                 SELECT records FROM isms_register_approvals
+                 WHERE workspace_id = $1 AND kind = $2
+                 ORDER BY sequence DESC
+                 LIMIT 1
+             )) record
          ), approved AS (
              SELECT (record ->> 'id')::bigint AS record_id, (record ->> 'revision')::int AS revision
              FROM jsonb_array_elements((
                  SELECT records FROM isms_register_approvals
-                 WHERE workspace_id = $1 AND kind = $2
+                 WHERE workspace_id = $1 AND kind = $2 AND NOT single_operator
                  ORDER BY sequence DESC
                  LIMIT 1
              )) record
@@ -347,7 +357,8 @@ async fn edited_by(
              JOIN isms_register_revisions written
                ON written.workspace_id = $1 AND written.record_id = current.record_id
              LEFT JOIN approved ON approved.record_id = current.record_id
-             WHERE (current.status <> 'retired' OR approved.record_id IS NOT NULL)
+             WHERE (current.status <> 'retired' OR approved.record_id IS NOT NULL
+                    OR current.record_id IN (SELECT record_id FROM latest))
                AND (written.revision = current.revision
                     OR written.revision > COALESCE(approved.revision, 0))
                AND NOT {independent}
@@ -418,7 +429,7 @@ pub struct IsmsRegisterApprovalState {
     /// Records the register holds now, retired ones left out. An approval needs at least one.
     record_count: i32,
     /// You recorded the current revision of a record the register holds, or one since the latest
-    /// approval: your approval then needs `singleOperator`.
+    /// independent approval: your approval then needs `singleOperator`.
     edited_by_you: bool,
     /// SHA-256 of the register's canonical JSON as it is now. An approval sends it back as
     /// `expectedDigest`, so it approves exactly what was read.
@@ -737,11 +748,13 @@ pub async fn export(
     bind(&member, &input.workspace_id, &input.member_id)?;
     let approval_id = input.approval_id.as_deref().map(positive_id).transpose()?;
     let kind = input.kind;
+    let mut overtaken = None;
     let (approval, records) = match approval_id {
         Some(id) => {
             let (approval, records) = read_approval(&mut tx, &member, kind, Some(id))
                 .await?
                 .ok_or_else(not_found)?;
+            overtaken = overtaken_by(&mut tx, &member, kind, &approval, &records).await?;
             (Some(approval), records)
         }
         None => (
@@ -767,7 +780,14 @@ pub async fn export(
     // The document is written with no transaction open: the sign-in policy row is held again
     // only to record the export once the file exists.
     tx.commit().await.map_err(database_unavailable)?;
-    let document = register_document(kind, &records, &named, approval.as_ref(), as_of);
+    let document = register_document(
+        kind,
+        &records,
+        &named,
+        approval.as_ref(),
+        overtaken.as_ref(),
+        as_of,
+    );
     let format = input.format;
     let allow_missing_characters = input.allow_missing_characters;
     let bytes = tokio::task::spawn_blocking(move || {
@@ -811,7 +831,9 @@ pub async fn export(
             None,
         ),
     };
-    let mut tx = state.pool.begin().await.map_err(database_unavailable)?;
+    let mut tx = open_compliance_core::connection_wait::begin(&state.pool)
+        .await
+        .map_err(database_unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
     record_event(&mut tx, &member, "isms_register_exported", &item).await?;
     tx.commit().await.map_err(database_unavailable)?;
@@ -821,6 +843,36 @@ pub async fn export(
         bytes,
         digest.map(|digest| (CONTENT_DIGEST_HEADER, digest)),
     ))
+}
+
+/// Why an approval no longer describes its register.
+enum Overtaken {
+    /// A later approval of the register, by its sequence.
+    Approved { sequence: i32, at: DateTime<Utc> },
+    /// The register's records changed since this approval, the latest.
+    Changed,
+}
+
+/// Whether the register moved on since `approval` of the `approved` records: a later approval, or
+/// changes the register's own page lists.
+async fn overtaken_by(
+    db: &mut PgConnection,
+    member: &Member,
+    kind: IsmsRegisterKind,
+    approval: &IsmsRegisterApproval,
+    approved: &[FrozenRecord],
+) -> Result<Option<Overtaken>, AppError> {
+    if let Some((latest, _)) = read_approval(db, member, kind, None).await?
+        && latest.sequence > approval.sequence
+    {
+        return Ok(Some(Overtaken::Approved {
+            sequence: latest.sequence,
+            at: latest.approved_at,
+        }));
+    }
+    let current = current_records(db, &member.workspace_id, kind).await?;
+    let changes = changes_since(approved, &current);
+    Ok((!changes.is_empty()).then_some(Overtaken::Changed))
 }
 
 /// Each member's display name in the workspace, with a note when they left it.
@@ -917,6 +969,7 @@ fn register_document(
     records: &[FrozenRecord],
     names: &HashMap<String, String>,
     approval: Option<&IsmsRegisterApproval>,
+    overtaken: Option<&Overtaken>,
     as_of: DateTime<Utc>,
 ) -> Document {
     let labels = labels(kind);
@@ -947,6 +1000,22 @@ fn register_document(
                 "Approval",
                 format!("Approval {} of this register", approval.sequence),
             ));
+            if let Some(overtaken) = overtaken {
+                blocks.push(field(
+                    "Since this approval",
+                    match overtaken {
+                        Overtaken::Approved { sequence, at } => format!(
+                            "Replaced by approval {sequence} of {}. Checked on {}",
+                            instant(*at),
+                            instant(as_of)
+                        ),
+                        Overtaken::Changed => format!(
+                            "The register's records changed and are not approved again. Checked on {}",
+                            instant(as_of)
+                        ),
+                    },
+                ));
+            }
             if let Some(note) = &approval.note {
                 blocks.push(field("Approval note", note.clone()));
             }

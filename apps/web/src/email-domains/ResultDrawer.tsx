@@ -4,7 +4,8 @@ import { DateText } from "../ui/DateText";
 import { ContentStack, MachineText, TightStack } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
-import { CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { CountedResult, useCountedRow } from "../connectors/countedRows";
+import { domainResultRow } from "./domainResultRow";
 import type { EmailDomainResult } from "./transport";
 
 /** True when an observation detail is a raw DNS record value rather than plain-English prose. */
@@ -21,6 +22,7 @@ export default function ResultDrawer({ domain, result, exampleNoteShownInList, o
   onClose: () => void;
 }) {
   const { t } = useTranslation("evidence-connectors");
+  const judge = useCountedRow();
   const needsFix = result?.outcome === "failed" || result?.outcome === "insufficient_evidence";
   return (
     <InfoDrawer isOpen={result !== undefined} title={result?.title ?? ""} subtitle={domain} onClose={onClose}>
@@ -29,7 +31,7 @@ export default function ResultDrawer({ domain, result, exampleNoteShownInList, o
           <PeekBlock title={t("providers.common.result")}>
             <Text color="secondary">{result.statement}</Text>
             <TightStack>
-              <CheckResultBadge result={result.outcome as Parameters<typeof CheckResultBadge>[0]["result"]} />
+              <CountedResult row={judge(domainResultRow(domain ?? "", result))} />
               {!exampleNoteShownInList && <Text>{result.description}</Text>}
               <Text type="supporting" color="secondary">{t("providers.common.checked")} <DateText value={result.checkedAt} withTime /></Text>
             </TightStack>

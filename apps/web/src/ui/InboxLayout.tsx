@@ -1,7 +1,8 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import {
-  AtSign, Bell, CalendarClock, CircleAlert, CircleCheck, ClipboardCheck, ClipboardList, FileText, KeyRound, ListChecks,
+  AtSign, Bell, Building2, CalendarClock, CircleAlert, CircleCheck, ClipboardCheck, ClipboardList, FileText, KeyRound,
+  ListChecks,
   MessageCircleQuestion, MessageCircleReply, Plug, ShieldQuestion, Stamp, UserMinus, UserPlus, UserRoundCheck, type LucideIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
@@ -27,6 +28,7 @@ const EVENT_TILES: Record<string, { glyph: LucideIcon; tint?: Tint }> = {
   policy_acknowledgement_reminder: { glyph: FileText, tint: "teal" },
   offboarding_overdue: { glyph: UserMinus, tint: "pink" },
   new_hire_overdue: { glyph: UserPlus, tint: "pink" },
+  vendor_signal_changed: { glyph: Building2, tint: "teal" },
   auditor_follow_up: { glyph: MessageCircleQuestion, tint: "blue" },
   auditor_reply: { glyph: MessageCircleReply, tint: "blue" },
   audit_request_asked: { glyph: MessageCircleQuestion, tint: "blue" },
@@ -35,6 +37,8 @@ const EVENT_TILES: Record<string, { glyph: LucideIcon; tint?: Tint }> = {
   audit_request_returned: { glyph: MessageCircleReply, tint: "blue" },
   audit_request_message: { glyph: MessageCircleReply, tint: "blue" },
   audit_completed: { glyph: ClipboardCheck, tint: "blue" },
+  trust_center_proof_expiring: { glyph: FileText, tint: "teal" },
+  trust_center_proof_expired: { glyph: FileText, tint: "teal" },
   auditor_resolved: { glyph: CircleCheck, tint: "blue" },
   engagement_access: { glyph: KeyRound, tint: "pink" },
   work_digest: { glyph: ListChecks, tint: "teal" },

@@ -15,6 +15,7 @@ fn base_report() -> Report {
         github: OptionalConfiguration::Disabled,
         prowler: OptionalConfiguration::Disabled,
         due_soon_window: OptionalConfiguration::Disabled,
+        database_connections: OptionalConfiguration::Disabled,
         notifications: OptionalConfiguration::Disabled,
         google_workspace: OptionalConfiguration::Disabled,
         google_cloud: OptionalConfiguration::Disabled,

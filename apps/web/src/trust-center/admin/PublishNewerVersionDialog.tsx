@@ -8,6 +8,7 @@ import type { ApiError, WorkspaceAccess } from "../../api";
 import { classificationLabels, type Classification, type DocumentVersion } from "../../evidence-documents/transport";
 import { workspaceHref } from "../../routes/paths";
 import { useServerError } from "../../ui/feedback";
+import { DateField, toDateValue } from "../../ui/DateField";
 import { formatCount, formatDate } from "../../ui/format";
 import { PageFailure } from "../../ui/layout";
 import { ConfirmDialog, FormDialog } from "../../ui/overlay/Dialogs";
@@ -17,11 +18,13 @@ import { reachesSection } from "../../workspace-session/capabilities";
 import { trustCenterKeys } from "../queries";
 import { TrustCenterScopeError } from "../transport";
 import type { TrustCenterDocument } from "../types";
+import { endedDayStatus } from "./endedDay";
 import {
   disclosureConfirmDescription,
   loadAllDocumentVersions,
   requiresDisclosureConfirm,
 } from "./disclosureConfirm";
+import { useMissingInput } from "../../ui/forms/useMissingInput";
 
 type PendingVersionConfirm = {
   documentTitle: string;
@@ -51,11 +54,12 @@ export default function PublishNewerVersionDialog({
   returnFocusFallbackRef?: RefObject<HTMLElement | null>;
   onAccessChange: (error?: ApiError) => void;
   onClose: () => void;
-  onSubmit: (input: { version: number; confirmNonPublicDisclosure?: boolean }) => void;
+  onSubmit: (input: { version: number; validUntil?: string | null; confirmNonPublicDisclosure?: boolean }) => void;
 }) {
   const { t } = useTranslation("trust-center");
   const canReadDocuments = reachesSection(access, "evidenceDocuments");
   const [selectedVersion, setSelectedVersion] = useState<number>();
+  const [validUntil, setValidUntil] = useState(publishedDoc.validUntil ?? "");
   const [pendingConfirm, setPendingConfirm] = useState<PendingVersionConfirm | null>(null);
   const wasBusyRef = useRef(busy);
   const latestOnAccessChangeRef = useRef(onAccessChange);
@@ -104,9 +108,10 @@ export default function PublishNewerVersionDialog({
         ? t("publish.retry")
         : alternativeVersions.length === 0
           ? t("publish.new")
-          : !chosenVersion
-            ? t("publish.which")
-            : undefined;
+          : undefined;
+
+  /** Sent only when it changed, so an end nobody touched stays. */
+  const changedEnd = validUntil !== (publishedDoc.validUntil ?? "") ? { validUntil: validUntil || null } : {};
 
   function submit() {
     if (busy || disabledReason || !chosenVersion) return;
@@ -121,9 +126,10 @@ export default function PublishNewerVersionDialog({
       return;
     }
     serverError.submitted();
-    onSubmit({ version: chosenVersion.version });
+    onSubmit({ version: chosenVersion.version, ...changedEnd });
   }
 
+  const { showMissing, missingStatus } = useMissingInput(chosenVersion ? null : ["version", t("publish.which")]);
   return (
     <>
       <FormDialog
@@ -133,6 +139,7 @@ export default function PublishNewerVersionDialog({
         subtitle={t("publish.current", { title: publishedDoc.publicTitle, version: formatCount(publishedDoc.documentVersion) })}
         submitLabel={t("publish.version")}
         isSubmitting={busy}
+        onMissing={showMissing}
         disabledReason={disabledReason}
         error={serverError.shown || undefined}
         returnFocusFallbackRef={returnFocusFallbackRef}
@@ -171,22 +178,34 @@ export default function PublishNewerVersionDialog({
             )}
           />
         ) : (
-          <Selector
-            label={t("document.version")}
-            placeholder={t("publish.chooseVersion")}
-            value={selectedVersion === undefined ? "" : String(selectedVersion)}
-            onChange={(value) => {
-              if (value) {
-                setSelectedVersion(Number(value));
-                serverError.edited();
-              }
-            }}
-            options={alternativeVersions.map((item) => ({
-              value: String(item.version),
-              label: t("publish.option", { version: formatCount(item.version), date: formatDate(item.uploadedAt), file: item.fileName }),
-            }))}
-            isDisabled={busy}
-          />
+          <>
+            <Selector
+              label={t("document.version")} status={missingStatus("version")}
+              placeholder={t("publish.chooseVersion")}
+              value={selectedVersion === undefined ? "" : String(selectedVersion)}
+              onChange={(value) => {
+                if (value) {
+                  setSelectedVersion(Number(value));
+                  serverError.edited();
+                }
+              }}
+              options={alternativeVersions.map((item) => ({
+                value: String(item.version),
+                label: t("publish.option", { version: formatCount(item.version), date: formatDate(item.uploadedAt), file: item.fileName }),
+              }))}
+              isDisabled={busy}
+            />
+            <DateField
+              label={t("document.validUntil")}
+              description={t("document.validUntilHint")}
+              value={toDateValue(validUntil)}
+              status={endedDayStatus(validUntil, t)}
+              onChange={(value) => { setValidUntil(value ?? ""); serverError.edited(); }}
+              hasClear
+              isOptional
+              isDisabled={busy}
+            />
+          </>
         )}
       </FormDialog>
       <OverlayPresence value={pendingConfirm}>
@@ -216,6 +235,7 @@ export default function PublishNewerVersionDialog({
                 serverError.submitted();
                 onSubmit({
                   version: pending.version.version,
+                  ...changedEnd,
                   confirmNonPublicDisclosure: true,
                 });
               }}

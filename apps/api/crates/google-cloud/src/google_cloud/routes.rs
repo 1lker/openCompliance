@@ -25,7 +25,7 @@ use super::{
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    checks::CheckStatus,
+    checks::{CheckStatus, result_counts},
     connector_contract::{
         CoverageReason, CoverageState, Provider,
         health::{self, HealthChange, HealthState},
@@ -71,6 +71,9 @@ pub(crate) struct TestResult {
     coverage: CoverageState,
     coverage_reasons: Vec<CoverageReason>,
     checked_at: DateTime<Utc>,
+    /// The result no longer counts: it is too old, or since it was read a member disconnected the
+    /// source, turned it off or removed its settings.
+    lapsed: bool,
     check_id: String,
 }
 
@@ -120,7 +123,7 @@ pub struct Connection {
     /// In projects scope only the configured projects; in organization scope the projects the
     /// latest complete walk listed, so a project that was deleted or moved out of the
     /// organization stops showing its last result. Until a walk completes, every project a run
-    /// has recorded.
+    /// has recorded. A project no run has read has its ID for a name and no tests.
     projects: Vec<ProjectResults>,
 }
 
@@ -142,6 +145,7 @@ struct ResultRow {
     coverage: String,
     coverage_reasons: Vec<String>,
     checked_at: DateTime<Utc>,
+    lapsed: bool,
     check_id: String,
 }
 
@@ -260,19 +264,31 @@ async fn read_connection(
             .await?
         }
     };
-    let rows = sqlx::query_as::<_, ResultRow>(
-        "SELECT DISTINCT ON (record.target_id, record.rule_id)
+    // Asked of the newest results only: a long history would run the rule over every stored one.
+    let counts = result_counts(
+        "newest.workspace_id",
+        "newest.provider",
+        "newest.target_id",
+        "newest.result::text",
+        "newest.checked_at",
+    );
+    let rows = sqlx::query_as::<_, ResultRow>(sqlx::AssertSqlSafe(format!(
+        "SELECT newest.*, NOT {counts} AS lapsed FROM (
+         SELECT DISTINCT ON (record.target_id, record.rule_id)
+                record.workspace_id, record.provider,
                 record.target_id, record.target_name, record.rule_id, checks.status AS result,
                 record.coverage, record.coverage_reasons, checks.checked_at, record.check_id
          FROM connector_check_records record
          JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
          WHERE record.workspace_id = $1 AND record.provider = $2
            AND ($3::text[] IS NULL OR record.target_id = ANY($3))
-         ORDER BY record.target_id, record.rule_id, checks.checked_at DESC, record.check_id DESC",
-    )
+         ORDER BY record.target_id, record.rule_id, checks.checked_at DESC, record.check_id DESC
+         ) newest
+         ORDER BY newest.target_id, newest.rule_id",
+    )))
     .bind(workspace)
     .bind(Provider::GoogleCloud.as_str())
-    .bind(in_scope)
+    .bind(&in_scope)
     .fetch_all(&mut *tx)
     .await?;
     let mut projects: BTreeMap<String, ProjectResults> = BTreeMap::new();
@@ -316,9 +332,20 @@ async fn read_connection(
                     .filter_map(|reason| CoverageReason::parse(reason))
                     .collect(),
                 checked_at: row.checked_at,
+                lapsed: row.lapsed,
                 check_id: row.check_id,
             },
         );
+    }
+    // A project without a result keeps a test from passing, so it is named by its ID too.
+    for id in in_scope.into_iter().flatten() {
+        projects
+            .entry(id.clone())
+            .or_insert_with(|| ProjectResults {
+                project_id: id.clone(),
+                project_name: id,
+                tests: Vec::new(),
+            });
     }
     let (scope_kind, scope) = match &config.scope {
         Scope::Projects(ids) => (ScopeKind::Projects, ids.clone()),

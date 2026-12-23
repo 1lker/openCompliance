@@ -11,6 +11,7 @@ export type UpdateTrustCenterSettingsBody = components["schemas"]["UpdateTrustCe
 export type TrustCenterSettingsResponse = components["schemas"]["TrustCenterSettingsResponse"];
 export type PublishTrustCenterDocumentBody = components["schemas"]["PublishTrustCenterDocument"];
 export type TrustCenterDocumentResponse = components["schemas"]["TrustCenterDocumentResponse"];
+export type UnprovenStatus = components["schemas"]["UnprovenStatus"];
 export type WithdrawTrustCenterDocumentBody = components["schemas"]["WithdrawTrustCenterDocument"];
 
 export type UpdateTrustCenterDocumentBody = components["schemas"]["UpdateTrustCenterDocument"];
@@ -89,6 +90,8 @@ export interface PublishDocumentInput {
   /** Accepts that an encrypted PDF shared on request is sent as uploaded, without the line that names its requester. */
   allowUnstamped?: true;
   access?: TrustCenterDocumentAccess;
+  /** The last day the document is valid (`YYYY-MM-DD`). */
+  validUntil?: string;
 }
 
 /** Input accepted by `updateTrustCenterDocument` (scope is added by the transport). */
@@ -101,6 +104,8 @@ export interface UpdatePublishedDocumentInput {
   /** Accepts that an encrypted PDF shared on request is sent as uploaded, without the line that names its requester. */
   allowUnstamped?: true;
   access?: TrustCenterDocumentAccess;
+  /** The last day the document is valid; null clears it, omitted keeps it. */
+  validUntil?: string | null;
   /** When the publication last changed as the operator read it; the server refuses the update if it changed since. */
   expectedUpdatedAt: string;
 }
@@ -142,11 +147,6 @@ export interface AccessRequestDecisionResult {
   request: TrustCenterAccessRequest;
   accessUrl?: string;
 }
-
-export const documentAccessLabels: Record<TrustCenterDocumentAccess, string> = {
-  public: "document.anyone",
-  on_request: "document.request",
-};
 
 export const TRUST_CENTER_NDA_MAX_CHARS = 10_000;
 export const TRUST_CENTER_ACCESS_DAYS_MAX = 365;

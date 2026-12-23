@@ -25,6 +25,11 @@ auth:
     clientSecretKey: oidc-client-secret
 
 # Kubernetes EnvVar, EnvFromSource and KeyToPath lists for the app.
+# The server reads vendors' public signals over the internet every day. To turn that off, for
+# example on a closed network, or to read less often ("weekly"):
+#   extraEnv:
+#     - name: OPEN_COMPLIANCE_VENDOR_SIGNAL_READS
+#       value: "off"
 extraEnv: []
 extraEnvFrom: []
 # Additional keys from existingSecret mounted under /run/secrets.

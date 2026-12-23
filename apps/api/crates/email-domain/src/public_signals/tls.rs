@@ -19,6 +19,9 @@ use super::{Lookup, SignalState, TlsSignal, guard_problem};
 /// How long the connection and handshake may take together.
 const HANDSHAKE_BUDGET: Duration = Duration::from_secs(10);
 
+/// The problem of an expired certificate; the comparison of two reads tells it from other losses.
+pub const EXPIRED: &str = "The certificate has expired.";
+
 const UNREACHABLE: &str = "The website on port 443 could not be reached.";
 
 pub(super) async fn read(domain: &str, lookup: &Lookup) -> TlsSignal {
@@ -129,9 +132,7 @@ fn failure(error: &io::Error) -> TlsSignal {
         .and_then(|inner| inner.downcast_ref::<TlsError>());
     match tls {
         Some(TlsError::InvalidCertificate(reason)) => not_met(match reason {
-            CertificateError::Expired | CertificateError::ExpiredContext { .. } => {
-                "The certificate has expired."
-            }
+            CertificateError::Expired | CertificateError::ExpiredContext { .. } => EXPIRED,
             CertificateError::NotValidYet | CertificateError::NotValidYetContext { .. } => {
                 "The certificate is not valid yet."
             }

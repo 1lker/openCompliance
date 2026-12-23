@@ -10,12 +10,9 @@ import {
   processingActivityRecordHref,
   viewSearchForLocation,
 } from "../routes/paths";
-import { sameAccess } from "../shared/access";
 import { ApiError } from "../shared/apiError";
 import { lacksViewCapability, reachesSection } from "./capabilities";
 import type { ProtectedView, VerifiedReview404, WorkspaceState, WorkspaceView } from "./types";
-
-export { sameAccess };
 
 export const SETTINGS_SECTION_VIEWS = [
   "setup-check",
@@ -376,7 +373,11 @@ export function selectWorkspaceChecks(
     const reviewed = reviewedByCheckId[entry.id];
     return reviewed ? summarize(reviewed, entry) : entry;
   });
-  const opened = evidence?.selected && (reviewedByCheckId[evidence.selected.id] ?? evidence.selected);
+  const reviewedCheck = evidence?.selected && reviewedByCheckId[evidence.selected.id];
+  // A review answers with the check alone; the scope decision comes only with the check's own read.
+  const opened = evidence?.selected && reviewedCheck
+    ? { ...reviewedCheck, outOfScope: evidence.selected.outOfScope }
+    : evidence?.selected;
   const detailRead = evidence !== undefined && (requestedId === null || evidence.openedId === requestedId);
   const detailFailed = detailRead && evidence.detailFailed === true;
   const requested = requestedId !== null && detailRead ? opened : undefined;

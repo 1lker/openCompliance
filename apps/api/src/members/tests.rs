@@ -1765,6 +1765,7 @@ async fn identity_mode_invites_a_member_without_a_subject_and_never_one_already_
         row["codeExpiresAt"].is_string(),
         "the directory shows the pending invitation: {row}"
     );
+    assert_eq!(row["invitationIssued"], true, "{row}");
     // A new invitation replaces the first.
     let second = store::issue_identity_invitation(&mut tx, &workspace, "noor", "owner")
         .await

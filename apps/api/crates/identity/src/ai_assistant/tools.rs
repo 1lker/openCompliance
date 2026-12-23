@@ -223,7 +223,7 @@ pub(crate) fn limit_fields(
                             continue;
                         }
                         let field = match item["kind"].as_str() {
-                            Some("offboarding_overdue") => "title",
+                            Some("offboarding_overdue" | "leaver_membership") => "title",
                             // A sampled request's second line holds the sampled person's name. A
                             // row for a whole engagement counts its requests there.
                             Some("audit_request")
@@ -306,7 +306,10 @@ pub(crate) fn limit_fields(
                             | "access_review_assigned"
                             | "access_review_overdue"
                             | "access_review_not_started"
-                            | "audit_requests_added",
+                            | "vendor_signal_changed"
+                            | "audit_requests_added"
+                            | "trust_center_proof_expiring"
+                            | "trust_center_proof_expired",
                         ) => continue,
                         Some("offboarding_overdue") => "Offboarding is overdue",
                         Some("new_hire_overdue") => "A new hire step is overdue",

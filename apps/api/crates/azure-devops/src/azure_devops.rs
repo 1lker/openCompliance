@@ -54,10 +54,11 @@ use self::{
 };
 use crate::{
     access::{self, AccessPolicy},
+    checks,
     config::{self, invalid_setting},
     connector_contract::{
         CheckResult, Coverage, CoverageReason, Observation, Outcome, Provider, Target, health,
-        schedule::{LEASE_SECONDS, POLL_INTERVAL},
+        schedule::{LEASE_SECONDS, POLL_INTERVAL, release_unrecorded},
         store::{self as contract_store, StoreError},
     },
     connector_inventory, hr_roster, secret_file,
@@ -1763,8 +1764,17 @@ pub async fn run(
     }
 
     // Rule 7: ado-public-projects-approved (per project, or org-level gap if projects failed)
+    let project_list = rules::project_list_target(&stored.organization);
     match &observed.projects {
         Ok(projects) => {
+            // The list was read, so a gap an earlier run recorded says nothing any more.
+            checks::note_targets_gone(
+                &mut tx,
+                &claim.workspace_id,
+                Provider::AzureDevops,
+                std::slice::from_ref(&project_list),
+            )
+            .await?;
             for project in projects {
                 let judged = JudgedProjectVisibility {
                     project_id: project.id.clone(),
@@ -1788,6 +1798,14 @@ pub async fn run(
             }
         }
         Err(err) => {
+            checks::note_targets_read(
+                &mut tx,
+                &claim.workspace_id,
+                Provider::AzureDevops,
+                std::slice::from_ref(&project_list),
+                started_at,
+            )
+            .await?;
             let cov = note_source_error(err, &mut health_issues, &mut all_complete);
             let judged = JudgedProjectVisibility {
                 project_id: stored.organization.clone(),
@@ -1798,7 +1816,10 @@ pub async fn run(
                 serde_json::to_value(&judged).expect("JudgedProjectVisibility serializes");
             let res = attach_permission_observation(
                 rules::public_project_check(
-                    org_target.clone(),
+                    Target {
+                        id: project_list,
+                        name: stored.organization.clone(),
+                    },
                     &judged,
                     &settings.public_projects,
                     cov,
@@ -2330,9 +2351,13 @@ pub(crate) async fn run_logged(
                 error = %err,
                 "azure devops check storage failed"
             );
-            if let Ok(mut conn) = pool.acquire().await {
-                let _ = store::release_lease(&mut conn, claim).await;
-            }
+            release_unrecorded(
+                pool,
+                Provider::AzureDevops,
+                &claim.workspace_id,
+                claim.claim_fence,
+            )
+            .await;
         }
         Err(RunError::Database(err)) => {
             error!(
@@ -2340,9 +2365,13 @@ pub(crate) async fn run_logged(
                 error = %err,
                 "azure devops database error during collection run"
             );
-            if let Ok(mut conn) = pool.acquire().await {
-                let _ = store::release_lease(&mut conn, claim).await;
-            }
+            release_unrecorded(
+                pool,
+                Provider::AzureDevops,
+                &claim.workspace_id,
+                claim.claim_fence,
+            )
+            .await;
         }
     }
 }
@@ -2380,17 +2409,26 @@ pub async fn schedule(pool: PgPool, config: Arc<Config>) {
 }
 
 /// Read only the same user entitlements as a collection, with the stored organization's credential.
+/// `None` when Azure DevOps could not be read, an error when our own database could not.
 pub async fn review_accounts(
     config: &Config,
     pool: &PgPool,
+) -> Result<Option<Vec<open_compliance_connectors::ReviewIdentity>>, sqlx::Error> {
+    let stored = {
+        let mut db = pool.acquire().await?;
+        store::connection(&mut db, config.workspace(), false).await?
+    };
+    Ok(match stored {
+        Some(stored) => organization_accounts(config, stored).await,
+        None => None,
+    })
+}
+
+async fn organization_accounts(
+    config: &Config,
+    stored: store::StoredConnection,
 ) -> Option<Vec<open_compliance_connectors::ReviewIdentity>> {
     use open_compliance_connectors::ReviewIdentity;
-    let stored = {
-        let mut db = pool.acquire().await.ok()?;
-        store::connection(&mut db, config.workspace(), false)
-            .await
-            .ok()??
-    };
     if stored.is_disconnected() {
         return None;
     }

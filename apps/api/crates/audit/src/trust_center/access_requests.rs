@@ -955,9 +955,14 @@ pub async fn create(
     .execute(&mut *tx)
     .await
     .map_err(errors::database_input)?;
+    // A restored copy that nobody confirmed yet approves nothing on its own and mails no link to
+    // the documents: the request waits for a member.
+    let paused = open_compliance_core::installation_identity::is_paused_held(&mut tx)
+        .await
+        .map_err(errors::database_unavailable)?;
     let approval = match &mailer {
-        Some(_) => approve_by_domain(&mut tx, &slug, &request_id, &email).await?,
-        None => None,
+        Some(_) if !paused => approve_by_domain(&mut tx, &slug, &request_id, &email).await?,
+        _ => None,
     };
     if is_new && approval.is_none() {
         tell_managers(&mut tx, &slug, &request_id).await?;

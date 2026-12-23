@@ -210,7 +210,7 @@ export function TightStack({
 }) {
   const inWideRegister = useInWideRegister();
   return (
-    <VStack as={as} id={id} gap={1} aria-label={ariaLabel}>
+    <VStack as={as} id={id} gap={1} aria-label={ariaLabel} className="oc-tight-stack">
       {inWideRegister ? keepWholeUnitsInNode(children) : children}
     </VStack>
   );
@@ -292,10 +292,13 @@ export function SelectionToolbarFrame({
   selection,
   label,
   clearLabel,
+  hasChoices,
   renderSelectionLabel,
   startContent,
 }: {
   "aria-label"?: string;
+  /** The buttons are answers to choose from, soft as on the rows (`DecisionRow`), and on a phone stand under the count. */
+  hasChoices?: boolean;
   selection: { selectedCount: number; clearSelection: () => void };
   label: string;
   clearLabel: string;
@@ -303,7 +306,7 @@ export function SelectionToolbarFrame({
   startContent: ReactNode;
 }) {
   return (
-    <div role={ariaLabel ? "region" : undefined} aria-label={ariaLabel} className="oc-selection-toolbar">
+    <div role={ariaLabel ? "region" : undefined} aria-label={ariaLabel} className="oc-selection-toolbar" data-choices={hasChoices || undefined}>
       <Toolbar
         label={label}
         size="sm"

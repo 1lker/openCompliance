@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { sessionScopeKey } from "../shared/access";
-import { ApiError, isAuthError } from "../shared/apiError";
+import { ApiError, isAuthError, isServerBusyError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import {
   decideCheckDraft,
@@ -17,13 +17,15 @@ export type DraftLoad =
   | { kind: "ready"; state: CheckDraftState }
   | { kind: "failed"; last?: CheckDraftState };
 
-export type DraftFailure = "unavailable" | "timed_out" | "changed" | "unverified" | "failed";
+export type DraftFailure = "unavailable" | "timed_out" | "changed" | "paused" | "unverified" | "failed";
 
 function failureOf(error: unknown): DraftFailure {
   if (!(error instanceof ApiError)) return "failed";
-  if (error.status === 502 || error.status === 503) return "unavailable";
-  if (error.status === 504) return "timed_out";
+  if (error.status === 502 || (error.status === 503 && !isServerBusyError(error))) return "unavailable";
+  // The server also answers 504 when its database connection was lost, which says nothing about the model.
+  if (error.status === 504 && (!error.code || error.code === "drafting_timed_out")) return "timed_out";
   if (error.code === "draft_citations_unverified") return "unverified";
+  if (error.code === "collection_paused") return "paused";
   if (error.status === 409) return "changed";
   return "failed";
 }

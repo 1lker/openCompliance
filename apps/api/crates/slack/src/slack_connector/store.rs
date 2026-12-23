@@ -7,7 +7,10 @@ use utoipa::ToSchema;
 
 use super::client::Identity;
 use crate::{
-    connector_contract::{Outcome, schedule::LEASE_SECONDS},
+    connector_contract::{
+        Outcome,
+        schedule::{LEASE_SECONDS, UNRECORDED_RETRY_HOURS},
+    },
     people::{PersonRef, person_sql},
 };
 
@@ -195,17 +198,23 @@ pub(crate) async fn connect(
         sealed_token,
     });
     // As for every other connector (`connector_inventory::store::set_connected`): what was read
-    // before the disconnect counts no more.
+    // before the disconnect counts no more. Neither does what was read from another team.
     sqlx::query(
         "INSERT INTO connector_settings_removals
              (workspace_id, provider, removed_at, removed_by_member_id, restored_at)
          SELECT $1, 'slack', stopped_at, $2, statement_timestamp()
-         FROM connector_disconnected_at($1, 'slack') AS stopped(stopped_at)
+         FROM (SELECT COALESCE(connector_disconnected_at($1, 'slack'),
+                               CASE WHEN $3 THEN statement_timestamp() END) AS stopped_at) stopped
          WHERE stopped_at IS NOT NULL
          ON CONFLICT (workspace_id, provider, removed_at) DO NOTHING",
     )
     .bind(&member.workspace_id)
     .bind(&member.member_id)
+    .bind(
+        replaced
+            .as_ref()
+            .is_some_and(|replaced| replaced.team_id != new.team_id),
+    )
     .execute(&mut *connection)
     .await?;
     sqlx::query(
@@ -352,6 +361,26 @@ pub(crate) async fn claim_run(
     .bind(only_due)
     .fetch_optional(connection)
     .await
+}
+
+/// Ends the lease of a run that could not be recorded, and no later one, and makes the next read due
+/// within [`UNRECORDED_RETRY_HOURS`]: the claim had moved it a whole interval ahead.
+pub(crate) async fn release_unrecorded(
+    connection: &mut PgConnection,
+    workspace: &str,
+    lease: DateTime<Utc>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE slack_connections SET lease_until = NULL,
+             next_due_at = LEAST(next_due_at, statement_timestamp() + make_interval(hours => $3))
+         WHERE workspace_id = $1 AND lease_until = $2",
+    )
+    .bind(workspace)
+    .bind(lease)
+    .bind(UNRECORDED_RETRY_HOURS)
+    .execute(connection)
+    .await?;
+    Ok(())
 }
 
 /// Ends the lease this claim took, and no later one.

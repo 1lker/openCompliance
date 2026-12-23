@@ -107,6 +107,8 @@ pub enum NotificationEventKind {
     AccessReviewOverdue,
     /// A scheduled access review did not start because accounts could not be read.
     AccessReviewNotStarted,
+    /// A scheduled read found that public signals of a vendor changed.
+    VendorSignalChanged,
     /// The audit team asked the organization for something.
     AuditRequestAsked,
     /// The audit team added several requests at once, with a list or a sample.
@@ -119,10 +121,14 @@ pub enum NotificationEventKind {
     AuditRequestMessage,
     /// The lead auditor completed the engagement.
     AuditCompleted,
+    /// The document that proves a framework on the public Trust Center soon reaches its last valid day.
+    TrustCenterProofExpiring,
+    /// It passed that day, so the framework no longer reads as compliant there.
+    TrustCenterProofExpired,
 }
 
 impl NotificationEventKind {
-    pub const ALL: [Self; 24] = [
+    pub const ALL: [Self; 27] = [
         Self::WorkDigest,
         Self::CollectionIncomplete,
         Self::ConnectorAttention,
@@ -141,12 +147,15 @@ impl NotificationEventKind {
         Self::AccessReviewAssigned,
         Self::AccessReviewOverdue,
         Self::AccessReviewNotStarted,
+        Self::VendorSignalChanged,
         Self::AuditRequestAsked,
         Self::AuditRequestsAdded,
         Self::AuditRequestAnswered,
         Self::AuditRequestReturned,
         Self::AuditRequestMessage,
         Self::AuditCompleted,
+        Self::TrustCenterProofExpiring,
+        Self::TrustCenterProofExpired,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -169,12 +178,15 @@ impl NotificationEventKind {
             Self::AccessReviewAssigned => "access_review_assigned",
             Self::AccessReviewOverdue => "access_review_overdue",
             Self::AccessReviewNotStarted => "access_review_not_started",
+            Self::VendorSignalChanged => "vendor_signal_changed",
             Self::AuditRequestAsked => "audit_request_asked",
             Self::AuditRequestsAdded => "audit_requests_added",
             Self::AuditRequestAnswered => "audit_request_answered",
             Self::AuditRequestReturned => "audit_request_returned",
             Self::AuditRequestMessage => "audit_request_message",
             Self::AuditCompleted => "audit_completed",
+            Self::TrustCenterProofExpiring => "trust_center_proof_expiring",
+            Self::TrustCenterProofExpired => "trust_center_proof_expired",
         }
     }
 
@@ -198,12 +210,15 @@ impl NotificationEventKind {
             "access_review_assigned" => Some(Self::AccessReviewAssigned),
             "access_review_overdue" => Some(Self::AccessReviewOverdue),
             "access_review_not_started" => Some(Self::AccessReviewNotStarted),
+            "vendor_signal_changed" => Some(Self::VendorSignalChanged),
             "audit_request_asked" => Some(Self::AuditRequestAsked),
             "audit_requests_added" => Some(Self::AuditRequestsAdded),
             "audit_request_answered" => Some(Self::AuditRequestAnswered),
             "audit_request_returned" => Some(Self::AuditRequestReturned),
             "audit_request_message" => Some(Self::AuditRequestMessage),
             "audit_completed" => Some(Self::AuditCompleted),
+            "trust_center_proof_expiring" => Some(Self::TrustCenterProofExpiring),
+            "trust_center_proof_expired" => Some(Self::TrustCenterProofExpired),
             _ => None,
         }
     }
@@ -220,7 +235,10 @@ impl NotificationEventKind {
             | Self::OffboardingOverdue
             | Self::NewHireOverdue
             | Self::AccessReviewOverdue
-            | Self::AccessReviewNotStarted => NotificationCategory::DueReminders,
+            | Self::AccessReviewNotStarted
+            | Self::TrustCenterProofExpiring
+            | Self::TrustCenterProofExpired
+            | Self::VendorSignalChanged => NotificationCategory::DueReminders,
             Self::PolicyApprovalRequested | Self::ApprovalRequested | Self::ApprovalDecided => {
                 NotificationCategory::Approvals
             }
@@ -381,7 +399,8 @@ pub async fn emit(
 ///
 /// Use [`emit`] when holding a [`Transaction`]; use this helper only from store paths that
 /// already execute inside a caller's transaction on `&mut PgConnection` (for example bulk
-/// imported scanner findings).
+/// imported scanner findings), or where the event is the whole write (a sweep that announces
+/// what is overdue).
 pub async fn emit_in_connection(
     connection: &mut PgConnection,
     event: NewNotificationEvent,

@@ -1985,6 +1985,30 @@ async fn linked_evidence_document_visibility_enforced_for_participant_and_review
         2
     );
     assert_eq!(op_detail.body["change"]["evidenceDocumentCount"], 2);
+    assert_eq!(op_detail.text.matches("\"digest\"").count(), 2);
+
+    // An approver who cannot open documents reads their names, never their digests.
+    let approver = sign_in_member(
+        &pool,
+        &app,
+        &workspace,
+        "approver",
+        "Ada Approver",
+        Role::Operator,
+        &[Preset::Approver],
+    )
+    .await;
+    let named = send(
+        &app,
+        Method::GET,
+        &format!("{CHANGES}/{change_id}"),
+        Auth::Session(&approver),
+        None,
+    )
+    .await;
+    assert_eq!(named.status, StatusCode::OK, "{}", named.text);
+    assert!(named.text.contains("Restricted Firewall Export"));
+    assert!(!named.text.contains("digest"), "{}", named.text);
 
     // Participant NEVER receives linked evidence document metadata.
     let part_detail = send(

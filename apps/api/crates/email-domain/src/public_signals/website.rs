@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use html5gum::{DefaultEmitter, Token, Tokenizer};
 use open_compliance_core::net_guard::{self, HttpGuardPolicy};
-use reqwest::{Url, header};
+use reqwest::{StatusCode, Url, header};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -36,15 +36,26 @@ pub struct WebsiteFinding {
     pub url: String,
 }
 
+/// Whether the address lies on the domain or below it.
+fn is_on(domain: &str, url: &Url) -> bool {
+    let root = domain.strip_prefix("www.").unwrap_or(domain);
+    url.domain().is_some_and(|host| {
+        host == root || host.strip_suffix(root).is_some_and(|s| s.ends_with('.'))
+    })
+}
+
+/// Whether `page` lies on the domain or below it, so a read of the domain should cover it.
+pub fn covers(domain: &str, page: &str) -> bool {
+    Url::parse(page).is_ok_and(|url| is_on(domain, &url))
+}
+
 fn link(domain: &str, base: &Url, raw: &str) -> Option<Url> {
     if raw.len() > 1024 || raw.trim().starts_with('#') || raw.trim().is_empty() {
         return None;
     }
     let mut url = base.join(raw).ok()?;
     url.set_fragment(None);
-    let host = url.domain()?;
-    let root = domain.strip_prefix("www.").unwrap_or(domain);
-    if !(host == root || host.strip_suffix(root).is_some_and(|s| s.ends_with('.')))
+    if !is_on(domain, &url)
         || url.port().is_some()
         || url.query().is_some()
         || url.as_str().len() > 1024
@@ -101,6 +112,51 @@ async fn fetch(domain: &str, mut url: Url, lookup: &Lookup) -> Option<(Url, Stri
             }
         }
         return Some((url, String::from_utf8_lossy(&bytes).into_owned()));
+    }
+    None
+}
+
+/// How long one page may take to say whether it exists.
+const PAGE_BUDGET: Duration = Duration::from_secs(4);
+
+/// Whether the page is there, on the domain or below it. A redirect is followed like any read; one
+/// that leaves the domain, and any answer but a success or "not found", says nothing.
+pub(super) async fn exists(domain: &str, page: &str, lookup: &Lookup) -> Option<bool> {
+    tokio::time::timeout(PAGE_BUDGET, answers(domain, page, lookup))
+        .await
+        .ok()?
+}
+
+async fn answers(domain: &str, page: &str, lookup: &Lookup) -> Option<bool> {
+    let mut url = link(domain, &Url::parse(page).ok()?, page)?;
+    for _ in 0..=2 {
+        let target = net_guard::resolve_and_validate_http_url_with_lookup(
+            url.as_str(),
+            HttpGuardPolicy::default(),
+            |host, port| lookup(host, port),
+        )
+        .await
+        .ok()?;
+        let response = target
+            .build_client()
+            .ok()?
+            .get(target.url().clone())
+            .header(header::ACCEPT, "text/html")
+            .send()
+            .await
+            .ok()?;
+        match response.status() {
+            StatusCode::NOT_FOUND | StatusCode::GONE => return Some(false),
+            status if status.is_success() => return Some(true),
+            status if status.is_redirection() => {
+                url = link(
+                    domain,
+                    &url,
+                    response.headers().get(header::LOCATION)?.to_str().ok()?,
+                )?;
+            }
+            _ => return None,
+        }
     }
     None
 }

@@ -15,7 +15,11 @@ use open_compliance_github::{
 };
 use open_compliance_google::google_routes;
 use open_compliance_okta::okta_connector;
+use sqlx::Connection as _;
 use std::{sync::Arc, time::Duration};
+
+/// How long one source may take to list its accounts.
+const SOURCE_WAIT: Duration = Duration::from_secs(60);
 
 pub struct Connections {
     inventory: Box<dyn accounts::Inventory>,
@@ -36,6 +40,43 @@ impl FromRequestParts<AppState> for Connections {
             axum::Extension::<accounts::Registry>::from_request_parts(parts, state).await?;
         Ok(Self::of(registry, &parts.extensions))
     }
+}
+
+/// The SQLSTATE classes of an error in the stored data: data exceptions and integrity constraint
+/// violations.
+const DATA_ERRORS: [&str; 2] = ["22", "23"];
+
+/// Whether an error comes from what is stored for one source, which must not keep the other sources
+/// from being reviewed. Every other error is our own database's and says nothing about a source.
+fn source_data_failed(error: &sqlx::Error) -> bool {
+    match error {
+        sqlx::Error::ColumnDecode { .. } | sqlx::Error::Decode(_) => true,
+        sqlx::Error::Database(database) => database.code().is_some_and(|code| {
+            code.get(..2)
+                .is_some_and(|class| DATA_ERRORS.contains(&class))
+        }),
+        _ => false,
+    }
+}
+
+/// What the log may say about a database error: its SQLSTATE or its kind. Never its text, which can
+/// hold SQL or stored values.
+fn error_kind(error: &sqlx::Error) -> String {
+    match error {
+        sqlx::Error::Database(database) => {
+            return database
+                .code()
+                .map_or_else(|| "database".to_owned(), |code| format!("SQLSTATE {code}"));
+        }
+        sqlx::Error::ColumnDecode { .. } | sqlx::Error::Decode(_) => "decoding",
+        sqlx::Error::PoolTimedOut => "no free connection",
+        sqlx::Error::PoolClosed => "pool closed",
+        sqlx::Error::Io(_) => "connection lost",
+        sqlx::Error::Tls(_) => "TLS",
+        sqlx::Error::Protocol(_) => "protocol",
+        _ => "other",
+    }
+    .to_owned()
 }
 
 impl Connections {
@@ -150,53 +191,86 @@ impl Connections {
         .await
     }
 
-    async fn read(&self, state: &AppState, workspace: &str, source: Provider) -> Option<Snapshot> {
-        let reader = {
-            let mut db = state.pool.acquire().await.ok()?;
-            self.open(&mut db, state, workspace, source).await.ok()??
+    /// The source as the list of sources shows it, `None` when it is not connected. A source whose
+    /// stored data cannot be read is listed as failing and does not hide the others. The savepoint
+    /// keeps the transaction usable after PostgreSQL refused that data.
+    pub(super) async fn listed(
+        &self,
+        db: &mut PgConnection,
+        state: &AppState,
+        workspace: &str,
+        provider: Provider,
+    ) -> Result<Option<accounts::AccountSource>, sqlx::Error> {
+        let mut savepoint = db.begin().await?;
+        match self.open(&mut savepoint, state, workspace, provider).await {
+            Ok(reader) => {
+                savepoint.commit().await?;
+                Ok(reader.map(|reader| reader.source))
+            }
+            Err(error) if source_data_failed(&error) => {
+                savepoint.rollback().await?;
+                tracing::error!(
+                    source = provider.as_str(),
+                    kind = error_kind(&error),
+                    "An access review source could not be read from the database"
+                );
+                Ok(Some(accounts::AccountSource::unreadable(provider)))
+            }
+            Err(error) => Err(error),
+        }
+    }
+
+    /// The source's accounts now: `None` when the source could not be read, an error when the
+    /// database could not ([`source_data_failed`] tells whether the source's stored data is why).
+    async fn read(
+        &self,
+        state: &AppState,
+        workspace: &str,
+        source: Provider,
+    ) -> Result<Option<Snapshot>, sqlx::Error> {
+        let opened = {
+            let mut db = state.pool.acquire().await?;
+            self.open(&mut db, state, workspace, source).await?
+        };
+        let Some(reader) = opened else {
+            return Ok(None);
         };
         let mut fetched_at = reader.source.collected_at;
         let rows = if reader.example {
-            reader.example_accounts()?
+            reader.example_accounts()
         } else {
             match source {
-                Provider::Github => github(state, workspace).await?,
-                Provider::Aws => {
-                    aws_connector::review_accounts(
-                        &state.pool,
-                        self.aws.as_ref().filter(|c| c.workspace() == workspace)?,
-                    )
-                    .await?
-                }
+                Provider::Github => github(state, workspace).await,
+                Provider::Aws => match self.aws.as_ref().filter(|c| c.workspace() == workspace) {
+                    Some(config) => aws_connector::review_accounts(&state.pool, config).await?,
+                    None => None,
+                },
                 Provider::GoogleWorkspace => {
-                    google_routes::review_accounts(
-                        self.google
-                            .as_ref()
-                            .filter(|c| c.workspace() == workspace)?,
-                        &state.pool,
-                    )
-                    .await?
+                    match self.google.as_ref().filter(|c| c.workspace() == workspace) {
+                        Some(config) => google_routes::review_accounts(config, &state.pool).await?,
+                        None => None,
+                    }
                 }
-                Provider::Okta => {
-                    okta_connector::review_accounts(
-                        self.okta.as_ref().filter(|c| c.workspace() == workspace)?,
-                    )
-                    .await?
-                }
-                Provider::Entra => {
-                    entra::review_accounts(
-                        self.entra.as_ref().filter(|c| c.workspace == workspace)?,
-                    )
-                    .await?
-                }
+                Provider::Okta => match self.okta.as_ref().filter(|c| c.workspace() == workspace) {
+                    Some(config) => okta_connector::review_accounts(config).await,
+                    None => None,
+                },
+                Provider::Entra => match self.entra.as_ref().filter(|c| c.workspace == workspace) {
+                    Some(config) => entra::review_accounts(config).await,
+                    None => None,
+                },
                 _ if reader.recorded() => {
-                    let mut db = state.pool.acquire().await.ok()?;
-                    let stored = reader.receipt(&mut db, workspace).await.ok()??;
-                    fetched_at = Some(stored.fetched_at);
-                    stored.rows
+                    let mut db = state.pool.acquire().await?;
+                    reader.receipt(&mut db, workspace).await?.map(|stored| {
+                        fetched_at = Some(stored.fetched_at);
+                        stored.rows
+                    })
                 }
                 _ => self.inventory.read(&state.pool, workspace, source).await?,
             }
+        };
+        let Some(rows) = rows else {
+            return Ok(None);
         };
         let mut seen = BTreeSet::new();
         if rows.is_empty()
@@ -213,31 +287,48 @@ impl Connections {
                         .any(|v| validation::single_line_text(v, TEXT_MAX).is_none())
             })
         {
-            return None;
+            return Ok(None);
         }
-        Some(Snapshot {
+        Ok(Some(Snapshot {
             provider: source,
             reader,
             fetched_at: fetched_at.unwrap_or_else(Utc::now),
             rows,
-        })
+        }))
     }
 
+    /// Reads every source at once: the snapshots, and the keys of the sources that could not be
+    /// read. When our own database fails the whole read ends in an error, which names no source
+    /// ([`source_data_failed`]). A source not read within [`SOURCE_WAIT`] counts as unreadable, whatever
+    /// it waited for.
     pub(super) async fn fetch(
         &self,
         state: &AppState,
         workspace: &str,
         keys: &[String],
-    ) -> (Vec<Snapshot>, Vec<String>) {
-        let results = futures_util::future::join_all(keys.iter().map(|key| async move {
-            tokio::time::timeout(
-                Duration::from_secs(60),
-                self.read(state, workspace, accounts::provider(key)?),
-            )
-            .await
-            .ok()?
+    ) -> Result<(Vec<Snapshot>, Vec<String>), AppError> {
+        let results = futures_util::future::try_join_all(keys.iter().map(|key| async move {
+            let Some(source) = accounts::provider(key) else {
+                return Ok(None);
+            };
+            let read = tokio::time::timeout(SOURCE_WAIT, self.read(state, workspace, source));
+            match read.await {
+                Ok(Err(error)) if source_data_failed(&error) => {
+                    tracing::error!(source = %key, kind = error_kind(&error), "An access review source could not be read from the database");
+                    Ok(None)
+                }
+                Ok(read) => read,
+                Err(_) => {
+                    tracing::warn!(source = %key, "An access review source was not read in time");
+                    Ok(None)
+                }
+            }
         }))
-        .await;
+        .await
+        .map_err(|error| {
+            tracing::error!(kind = error_kind(&error), "The database failed while access review sources were read");
+            errors::database_unavailable(error)
+        })?;
         let mut snapshots = Vec::new();
         let mut failed = Vec::new();
         for (key, result) in keys.iter().zip(results) {
@@ -247,7 +338,7 @@ impl Connections {
                 failed.push(key.clone())
             }
         }
-        (snapshots, failed)
+        Ok((snapshots, failed))
     }
 }
 

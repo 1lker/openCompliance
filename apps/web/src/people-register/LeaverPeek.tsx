@@ -29,7 +29,10 @@ import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { personFact } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { isRouteRestricted } from "../workspace-session/selectors";
+import { meets } from "../workspace-session/capabilities";
 import { PeopleStatus } from "./PeopleStatus";
+import UndoDepartureDialog from "./UndoDepartureDialog";
+import { undoDepartureItem } from "./undoDepartureItem";
 import {
   confirmRemoval,
   removalText,
@@ -41,6 +44,7 @@ import { rememberLeaver } from "./queries";
 import { REFERENCE_MAX } from "./constants";
 import { todayUtc } from "./today";
 import { useProofDocument } from "./useProofDocument";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 type Opened = { kind: "confirm"; item: OffboardingItem } | { kind: "withdraw"; item: OffboardingItem };
 
@@ -148,6 +152,7 @@ export default function LeaverPeek({
   const [removedOn, setRemovedOn] = useState<ISODateString | undefined>(todayUtc());
   const [reference, setReference] = useState("");
   const [error, setError] = useState("");
+  const [undoing, setUndoing] = useState(false);
   const proofFile = useProofDocument(access, { isAsking: opened?.kind === "confirm", isAllowed: !readOnly });
   const { file, limits } = proofFile;
   const close = () => { setOpened(null); setError(""); proofFile.reset(); };
@@ -215,8 +220,14 @@ export default function LeaverPeek({
   const unverified = items.filter((item) => item.kind === "connector" && item.evidence === "not_verified" && !item.confirmation);
   const sharedReason = unverified.length > 1;
   // A service account is handed over or revoked where tokens are, by a member who may change them.
+  const canManageMembers = !readOnly && meets(access, "workspace_administration:workspace");
   const canOpenTokens = !readOnly && !isRouteRestricted(access, "api-tokens", false);
 
+  const { showMissing, missingStatus } = useMissingInput(opened?.kind !== "confirm" ? null
+    : !removedOn ? ["day", opened.item.kind === "checklist" ? t("leaverPeek.enterTheCompletionDate") : t("leaverPeek.enterTheDayAccessWasRemoved")]
+      : (opened.item.kind !== "checklist" || opened.item.evidenceRequired) && !reference.trim() ? ["reference", t("leaverPeek.referenceRequired")]
+        : reference.trim().length > REFERENCE_MAX ? ["reference", t("leaverPeek.keepTheReferenceTo300Characters")]
+          : fileProblem ? ["file", fileProblem] : null, opened);
   return (
     <>
       <PeekPanel
@@ -229,6 +240,10 @@ export default function LeaverPeek({
         onNext={onNext}
         hasNavigation={hasNavigation}
         focusKey={record?.id}
+        headerEndContent={record?.undoable && !readOnly && (
+          <MoreMenu label={t("leaverPeek.actions", { name: record.person.displayName })} alignment="end"
+            items={[undoDepartureItem(access, record.appMembership, () => setUndoing(true))]} />
+        )}
       >
         {loading ? (
           <RegionSkeleton label={t("leaverPeek.loadingLeaver")} rows={4} />
@@ -245,6 +260,13 @@ export default function LeaverPeek({
                 <MetadataListItem label={t("leaverPeek.left")}>
                   <DateText value={record.leftOn} />
                 </MetadataListItem>
+                {record.appMembership && <MetadataListItem label={t("undoDeparture.appMembership")}>
+                  {record.appMembership === "closed_with_departure" ? <Text>{t("undoDeparture.closed")}</Text>
+                    : record.appMembership === "closed_since" ? <Text>{t("undoDeparture.closedSince")}</Text>
+                    : canManageMembers
+                      ? <Link href={workspaceHref("members", { q: record.person.email ?? record.person.displayName })} color="inherit">{t("undoDeparture.stillOpen")}</Link>
+                      : <Text>{t("undoDeparture.stillOpen")}</Text>}
+                </MetadataListItem>}
                 {items.some((item) => item.kind !== "checklist") && <MetadataListItem label={t("leaverPeek.removeAccessBy")}>
                   <Text>
                     <DateText value={record.deadlineOn} />
@@ -341,19 +363,16 @@ export default function LeaverPeek({
             submitLabel={confirmLabel(item)}
             isSubmitting={confirm.isPending}
             isDirty={Boolean(reference.trim() || file)}
-            disabledReason={!removedOn ? item.kind === "checklist" ? t("leaverPeek.enterTheCompletionDate") : t("leaverPeek.enterTheDayAccessWasRemoved")
-              : (item.kind !== "checklist" || item.evidenceRequired) && !reference.trim() ? t("leaverPeek.referenceRequired")
-                : reference.trim().length > REFERENCE_MAX ? t("leaverPeek.keepTheReferenceTo300Characters")
-                  : fileProblem ? t("leaverPeek.chooseASmallerFile") : undefined}
+            onMissing={showMissing}
             error={error || undefined}
           >
-            <DateField
+            <DateField status={missingStatus("day")}
               label={item.kind === "checklist" ? t("leaverPeek.completedOn") : item.kind === "shared_account" ? t("leaverPeek.rotatedOn") : t("leaverPeek.removedOn")}
               value={removedOn}
               onChange={setRemovedOn}
               isDisabled={confirm.isPending}
             />
-            <TextInput
+            <TextInput status={missingStatus("reference")}
               label={item.kind === "checklist" && !item.evidenceRequired ? t("leaverPeek.referenceOptional") : t("leaverPeek.reference")}
               labelTooltip={t("leaverPeek.referenceHint")}
               placeholder={t("leaverPeek.forExampleIT1042")}
@@ -368,11 +387,18 @@ export default function LeaverPeek({
                 value={file}
                 onChange={(next) => proofFile.setFile(Array.isArray(next) ? next[0] ?? null : next)}
                 accept={acceptedFiles(limits)}
-                status={fileProblem ? { type: "error", message: fileProblem } : undefined}
+                status={missingStatus("file") ?? (fileProblem ? { type: "error", message: fileProblem } : undefined)}
                 isDisabled={confirm.isPending}
               />
             )}
           </FormDrawer>
+        )}
+      </OverlayPresence>
+
+      <OverlayPresence value={undoing ? record ?? null : null}>
+        {({ person, appMembership, closedRole }) => (
+          <UndoDepartureDialog access={access} person={person} membership={appMembership} closedRole={closedRole}
+            onClose={() => setUndoing(false)} onUndone={onClose} onScopeError={onScopeError} />
         )}
       </OverlayPresence>
 

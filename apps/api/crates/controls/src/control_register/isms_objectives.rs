@@ -14,7 +14,7 @@ use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
-use super::{ControlQuery, PAGE_SIZE};
+use super::{ControlQuery, PAGE_SIZE, date_overdue};
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member, Role},
@@ -25,6 +25,7 @@ use crate::{
     validation::{positive_id, text},
 };
 
+/// The columns of [`IsmsObjective`], without `overdue`, which [`objective_fields`] adds.
 const FIELDS: &str = concat!(
     "o.id::text AS id, o.title, o.description, o.measurement_method, o.target_on,
      o.owner_member_id, ",
@@ -46,6 +47,14 @@ const FIELDS: &str = concat!(
     " AS updated_by"
 );
 
+/// Every column of [`IsmsObjective`]. Only an active objective can be overdue.
+fn objective_fields() -> String {
+    format!(
+        "{FIELDS}, (o.status = 'active' AND {overdue}) AS overdue",
+        overdue = date_overdue("o.target_on"),
+    )
+}
+
 #[derive(
     Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize, sqlx::Type, ToSchema,
 )]
@@ -66,6 +75,8 @@ pub struct IsmsObjective {
     pub description: String,
     pub measurement_method: String,
     pub target_on: NaiveDate,
+    /// Active, with a target date before today in UTC.
+    pub overdue: bool,
     pub owner_member_id: String,
     #[sqlx(json)]
     pub owner: PersonRef,
@@ -222,7 +233,8 @@ async fn read_one(
     id: i64,
 ) -> Result<IsmsObjective, AppError> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT {FIELDS} FROM isms_objectives o WHERE o.workspace_id = $1 AND o.id = $2"
+        "SELECT {fields} FROM isms_objectives o WHERE o.workspace_id = $1 AND o.id = $2",
+        fields = objective_fields(),
     )))
     .bind(workspace_id)
     .bind(id)
@@ -263,8 +275,9 @@ async fn by_request(
     request_id: &str,
 ) -> Result<Option<RequestObjectiveRow>, AppError> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT {FIELDS}, o.request_digest FROM isms_objectives o
-         WHERE o.workspace_id = $1 AND o.created_by_member_id = $2 AND o.request_id = $3"
+        "SELECT {fields}, o.request_digest FROM isms_objectives o
+         WHERE o.workspace_id = $1 AND o.created_by_member_id = $2 AND o.request_id = $3",
+        fields = objective_fields(),
     )))
     .bind(&member.workspace_id)
     .bind(&member.member_id)
@@ -316,10 +329,11 @@ pub async fn list(
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
     let mut objectives = sqlx::query_as::<_, IsmsObjective>(sqlx::AssertSqlSafe(format!(
-        "SELECT {FIELDS} FROM isms_objectives o
+        "SELECT {fields} FROM isms_objectives o
          WHERE o.workspace_id = $1 AND ($2::bigint IS NULL OR o.id < $2)
          ORDER BY o.id DESC
-         LIMIT $3"
+         LIMIT $3",
+        fields = objective_fields(),
     )))
     .bind(&member.workspace_id)
     .bind(before)

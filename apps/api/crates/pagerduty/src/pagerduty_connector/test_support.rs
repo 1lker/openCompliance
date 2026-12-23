@@ -52,7 +52,6 @@ pub struct Page {
     pub status: StatusCode,
     pub body: PageBody,
     pub headers: Vec<(String, String)>,
-    pub delay: Option<std::time::Duration>,
 }
 
 /// Response payload: structured JSON or raw text (for malformed non-JSON tests).
@@ -68,7 +67,6 @@ impl Page {
             status: StatusCode::OK,
             body: PageBody::Json(body),
             headers: Vec::new(),
-            delay: None,
         }
     }
 
@@ -77,7 +75,6 @@ impl Page {
             status,
             body: PageBody::Json(body),
             headers: Vec::new(),
-            delay: None,
         }
     }
 
@@ -99,17 +96,11 @@ impl Page {
             status,
             body: PageBody::Raw(body.into()),
             headers: Vec::new(),
-            delay: None,
         }
     }
 
     pub fn header(mut self, name: &str, value: &str) -> Self {
         self.headers.push((name.to_owned(), value.to_owned()));
-        self
-    }
-
-    pub fn with_delay(mut self, delay: std::time::Duration) -> Self {
-        self.delay = Some(delay);
         self
     }
 
@@ -378,7 +369,6 @@ struct OncallHandoff {
 
 #[derive(Default)]
 struct Inner {
-    token_pages: Vec<Page>,
     core_token_pages: Vec<Page>,
     reviews_token_pages: Vec<Page>,
     audit_token_pages: Vec<Page>,
@@ -416,10 +406,6 @@ impl FakePagerduty {
                 .unwrap();
         });
         Self { inner, origin }
-    }
-
-    pub fn set_token_pages(&self, pages: Vec<Page>) {
-        self.inner.lock().unwrap().token_pages = pages;
     }
 
     pub fn deny_reviews_scope(&self) {
@@ -700,7 +686,6 @@ fn resolve_page(
     let mut inner = inner.lock().unwrap();
     if method == Method::POST && uri.path() == "/oauth/token" {
         inner.token_hits += 1;
-        let hit = inner.token_hits;
         let form: HashMap<String, String> =
             url::form_urlencoded::parse(&body).into_owned().collect();
         if let Some(secret) = form.get("client_secret")
@@ -759,9 +744,6 @@ fn resolve_page(
                 let index = (core_hit - 1).min(inner.core_token_pages.len() - 1);
                 return inner.core_token_pages[index].clone();
             }
-        }
-        if !inner.token_pages.is_empty() {
-            return inner.token_pages[(hit - 1).min(inner.token_pages.len() - 1)].clone();
         }
         let content_ok = headers
             .get(header::CONTENT_TYPE)
@@ -913,8 +895,5 @@ async fn handle(
     body: Bytes,
 ) -> Response {
     let page = resolve_page(&inner, method, uri, headers, body);
-    if let Some(delay) = page.delay {
-        tokio::time::sleep(delay).await;
-    }
     page.into_response()
 }

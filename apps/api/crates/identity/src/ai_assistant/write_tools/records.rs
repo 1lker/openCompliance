@@ -2567,7 +2567,7 @@ pub(super) const EXTENDED: &[WriteTool] = &[
     WriteTool {
         name: "create_questionnaire",
         title: "Create questionnaire",
-        description: "Create a questionnaire from a base64 CSV or XLSX file. Maximum 60 KiB of base64 (45 KiB decoded). The entire JSON-RPC request must fit in 64 KiB.",
+        description: "Create a questionnaire from a base64 CSV or XLSX file or PDF form. Maximum 60 KiB of base64 (45 KiB decoded). The entire JSON-RPC request must fit in 64 KiB.",
         put: false,
         record_change: true,
         extended: true,
@@ -2575,6 +2575,7 @@ pub(super) const EXTENDED: &[WriteTool] = &[
         arguments: &[
             optional("due_on", "dueOn", Date),
             required("file", "file", Line(60 * 1024)),
+            optional("file_name", "fileName", Line(LINE_MAX)),
             required("requester", "requester", Text(TEXT_MAX)),
             required("title", "title", Line(TITLE_MAX)),
         ],
@@ -2594,6 +2595,7 @@ pub(super) const EXTENDED: &[WriteTool] = &[
             path("questionnaire_id"),
             path("position"),
             optional("answer", "answer", Text(TEXT_MAX)),
+            optional("choice", "choice", Line(LINE_MAX)),
             optional("clear_source", "clearSource", Flag),
             optional("library_answer_id", "libraryAnswerId", Line(LINE_MAX)),
             required("revision", "revision", Integer),

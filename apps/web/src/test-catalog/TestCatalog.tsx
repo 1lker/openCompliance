@@ -1,3 +1,4 @@
+import { personOption } from "../ui/people/personOption";
 import { CodeTags, PersonCell } from "../ui/layout/RowFacts";
 import { SortMenu } from "../ui/SortMenu";
 import { visibleProperties } from "../ui/listDisplay";
@@ -80,6 +81,7 @@ import {
   testEntryDisabled,
   testEntryLapsed,
   testEntryNotNeeded,
+  isUnreadTarget,
   testEntryResult,
   testEntryWaitsForSource,
   resultReason,
@@ -207,7 +209,7 @@ function UnknownRules({ rules }: { rules: UnknownTestRule[] }) {
       {rule.scopes.map((scope) => (
         <TightStack key={scope.targetId}>
           <ScopeResult scope={scope} showTarget ruleKnown={false} />
-          <Text type="supporting" color="secondary"><DateText value={scope.checkedAt} withTime /></Text>
+          {!isUnreadTarget(scope) && <Text type="supporting" color="secondary"><DateText value={scope.checkedAt} withTime /></Text>}
         </TightStack>
       ))}
     </TightStack>
@@ -342,7 +344,7 @@ function CatalogList({
       if (entry.owner) byId.set(entry.owner.person.id, personName(entry.owner.person));
     }
     const list = [...byId.entries()]
-      .map(([value, label]) => ({ value, label }))
+      .map(([value, label]) => personOption(value, label))
       .sort((left, right) => left.label.localeCompare(right.label));
     if (filters.owner && !byId.has(filters.owner)) {
       list.unshift({ value: filters.owner, label: filters.owner === access.memberId ? t("tests.yourTests") : t("tests.selectedOwner") });
@@ -716,6 +718,7 @@ function CatalogList({
               <RegisterTable
                 kind="records"
                 factHeaders={groupHeaders(section, listed, inResultGroup)}
+                factNames={headersFor(listed, inResultGroup)}
                 aria-label={sectionLabel(section)}
                 data={listed}
                 idKey="ruleId"

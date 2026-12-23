@@ -53,6 +53,16 @@ export async function loadOwnSignInWays(signal?: AbortSignal): Promise<OwnSignIn
   };
 }
 
+/** The ways this server signs members in by themselves, for a signed-in member's settings. */
+export function ownSignInWaysQuery(access: WorkspaceAccess) {
+  return queryOptions({
+    queryKey: ["own-sign-in-ways", ...sessionScopeKey(access)] as const,
+    queryFn: ({ signal }) => loadOwnSignInWays(signal),
+    retry: false,
+    staleTime: STALE_TIME.standard,
+  });
+}
+
 /**
  * Starts a sign-in at a connected provider and sends the browser to it. The provider sends the browser back to the
  * server, which opens the session or returns to this page with the reason. The promise settles only on a refusal.

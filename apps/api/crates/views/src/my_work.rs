@@ -51,6 +51,8 @@ pub enum WorkKind {
     VendorReview,
     VendorCertificate,
     VendorAgreementRenewal,
+    /// Public signals of a vendor that changed and that nobody has seen yet.
+    VendorSignalChange,
     FailedCheck,
     InsufficientEvidence,
     PolicyApproval,
@@ -82,6 +84,8 @@ pub enum WorkKind {
     AdHocTask,
     /// A leaver whose access removal or offboarding task is past its deadline.
     OffboardingOverdue,
+    /// A person who left and whose app membership is still open.
+    LeaverMembership,
     /// Open steps of a new hire's checklist the member owns, or overdue ones nobody owns.
     NewHireStep,
     /// An access review with accounts to finish, or that waits for its sign-off.
@@ -119,7 +123,7 @@ pub enum WorkKind {
 }
 
 impl WorkKind {
-    const ALL: [Self; 56] = [
+    const ALL: [Self; 58] = [
         Self::ControlReview,
         Self::EvidenceRequest,
         Self::RemediationTask,
@@ -131,6 +135,7 @@ impl WorkKind {
         Self::VendorReview,
         Self::VendorCertificate,
         Self::VendorAgreementRenewal,
+        Self::VendorSignalChange,
         Self::FailedCheck,
         Self::InsufficientEvidence,
         Self::PolicyApproval,
@@ -159,6 +164,7 @@ impl WorkKind {
         Self::Mention,
         Self::AdHocTask,
         Self::OffboardingOverdue,
+        Self::LeaverMembership,
         Self::NewHireStep,
         Self::AccessReview,
         Self::AuditRequest,
@@ -191,6 +197,7 @@ impl WorkKind {
             Self::VendorReview => "vendor_review",
             Self::VendorCertificate => "vendor_certificate",
             Self::VendorAgreementRenewal => "vendor_agreement_renewal",
+            Self::VendorSignalChange => "vendor_signal_change",
             Self::FailedCheck => "failed_check",
             Self::InsufficientEvidence => "insufficient_evidence",
             Self::PolicyApproval => "policy_approval",
@@ -219,6 +226,7 @@ impl WorkKind {
             Self::Mention => "mention",
             Self::AdHocTask => "ad_hoc_task",
             Self::OffboardingOverdue => "offboarding_overdue",
+            Self::LeaverMembership => "leaver_membership",
             Self::NewHireStep => "new_hire_step",
             Self::AccessReview => "access_review",
             Self::AuditRequest => "audit_request",
@@ -274,6 +282,8 @@ pub(crate) enum WorkAction {
     ReviewAudit,
     RecordVendorReview,
     RenewVendorAgreement,
+    /// Look at what changed in a vendor's public signals and mark it as seen.
+    ReviewVendorSignals,
     ReviewPolicy,
     AssignOwner,
     OpenConnection,
@@ -302,6 +312,8 @@ pub(crate) enum WorkAction {
     CompleteTask,
     /// Open the leaver's offboarding record and confirm what was removed.
     OpenOffboarding,
+    /// Deactivate the leaver on the Members page.
+    CloseMembership,
     /// Open the new hire's checklist and confirm what is done.
     OpenNewHire,
     /// Decide the accounts of an access review and record what was removed or changed.
@@ -342,6 +354,7 @@ impl WorkAction {
             Self::ReviewAudit => "review_audit",
             Self::RecordVendorReview => "record_vendor_review",
             Self::RenewVendorAgreement => "renew_vendor_agreement",
+            Self::ReviewVendorSignals => "review_vendor_signals",
             Self::ReviewPolicy => "review_policy",
             Self::AssignOwner => "assign_owner",
             Self::OpenConnection => "open_connection",
@@ -367,6 +380,7 @@ impl WorkAction {
             Self::CompleteTraining => "complete_training",
             Self::CompleteTask => "complete_task",
             Self::OpenOffboarding => "open_offboarding",
+            Self::CloseMembership => "close_membership",
             Self::OpenNewHire => "open_new_hire",
             Self::ReviewAccess => "review_access",
             Self::SignOffAccessReview => "sign_off_access_review",
@@ -412,8 +426,8 @@ pub struct Source {
     /// `can_move_due_date`, plus an optional `state_override` text column for timestamp-clock
     /// sources (`change_record` and `security_incident`) whose UTC instant or workspace hour
     /// window overrides date-based state classification. `due_on` is a deadline; `waiting_since`
-    /// is the day the member was asked, for work that has no deadline. A source sets at most one
-    /// of the two and returns `NULL::date` for the other. Items that are done or withdrawn are
+    /// is the instant the member was asked, for work that has no deadline. A source sets at most one
+    /// of the two and returns `NULL::date` or `NULL::timestamptz` for the other. Items that are done or withdrawn are
     /// not returned.
     pub items: fn() -> String,
     /// Open items across the workspace for `scope=everyone`, or `None` when a source stays
@@ -481,6 +495,10 @@ struct WorkItem {
     /// UTC date the member was asked, for work that waits on them without a deadline; null otherwise.
     #[schema(required = true)]
     waiting_since: Option<NaiveDate>,
+    /// The instant behind `waiting_since`, so a reader sees the day it was in their own time zone; left out with it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    waiting_since_at: Option<DateTime<Utc>>,
     /// Records this row stands for. Above one, the row is every item of its kind in its group, and
     /// the other fields describe the first of them in the group's order.
     count: i64,
@@ -536,7 +554,8 @@ fn kind_assigns_owner(kind: WorkKind, action: WorkAction) -> bool {
         | WorkKind::RiskOwner
         | WorkKind::VendorReview
         | WorkKind::VendorCertificate
-        | WorkKind::VendorAgreementRenewal => true,
+        | WorkKind::VendorAgreementRenewal
+        | WorkKind::VendorSignalChange => true,
         WorkKind::RemediationTask => !matches!(action, WorkAction::VerifyFix),
         _ => false,
     }
@@ -792,7 +811,7 @@ pub enum Rows {
 
 const EMPTY_ITEMS: &str = "SELECT NULL::text AS kind,NULL::text AS action,NULL::text AS id,NULL::text AS parent_id,NULL::int AS revision,
     NULL::text AS check_id,NULL::text AS evidence_revision_digest,NULL::text AS title,NULL::text AS detail,
-    NULL::date AS due_on,NULL::date AS waiting_since,NULL::boolean AS self_reported,
+    NULL::date AS due_on,NULL::timestamptz AS waiting_since,NULL::boolean AS self_reported,
     NULL::timestamptz AS connector_disconnected_at,NULL::text AS owner_member_id,
     NULL::boolean AS owner_active,NULL::boolean AS can_move_due_date,NULL::text AS state_override,
     NULL::jsonb AS check_account
@@ -802,12 +821,15 @@ const EMPTY_ITEMS: &str = "SELECT NULL::text AS kind,NULL::text AS action,NULL::
       AND $16::text[] IS NULL AND $17::text[] IS NULL AND $18::boolean[] IS NULL
       AND $19::text[] IS NULL";
 
+/// SQL: the UTC day of an item's `waiting_since`, which orders the queue and its pages.
+const WAITING_SINCE_DAY: &str = "(waiting_since AT TIME ZONE 'UTC')::date";
+
 fn item_json() -> String {
     format!(
         "jsonb_build_object('kind',kind,'primaryAction',action,'id',id,'parentId',parent_id,'revision',revision,
             'checkAccount',CASE WHEN NOT self_reported THEN check_account END,
             'checkId',check_id,'evidenceRevisionDigest',evidence_revision_digest,'title',title,'detail',detail,
-            'dueOn',due_on,'waitingSince',waiting_since,'count',count,'selfReported',self_reported,
+            'dueOn',due_on,'waitingSince',{WAITING_SINCE_DAY},'waitingSinceAt',waiting_since,'count',count,'selfReported',self_reported,
             'connectorDisconnected',connector_disconnected_at IS NOT NULL,'connectorDisconnectedAt',connector_disconnected_at,
             'owner',{owner},'ownerActive',owner_active,'canMoveDueDate',COALESCE(can_move_due_date,false))",
         owner = person_json("$1", "ranked.owner_member_id"),
@@ -829,7 +851,7 @@ const REMEDIATION_CONNECTOR_DISCONNECTED_AT: &str =
          WHEN task.source_kind='github_scheduled_check'
            OR (task.source_kind='connector_check' AND task.failure_run_id IS NOT NULL)
          THEN 'github' END),
-    CASE WHEN task.source_kind='connector_check' AND task.failure_run_id IS NULL
+    CASE WHEN task.source_kind IN ('connector_check','github_scheduled_check')
          THEN (SELECT removed.removed_at FROM removed_connector_check_records removed
                WHERE (removed.workspace_id,removed.check_id)=(task.workspace_id,task.failure_check_id)) END)
     FROM remediation_tasks task
@@ -939,7 +961,7 @@ pub(crate) fn queue_sql_for(
     format!(
         "WITH items AS ({items}), classified AS (
              SELECT items.*,
-                    COALESCE(due_on,waiting_since,'infinity'::date) AS sort_on,
+                    COALESCE(due_on,{WAITING_SINCE_DAY},'infinity'::date) AS sort_on,
                     CASE WHEN state_override IS NOT NULL THEN state_override
                          WHEN due_on IS NULL AND waiting_since IS NULL THEN 'no_date'
                          WHEN due_on IS NULL THEN 'waiting'
@@ -1042,6 +1064,8 @@ pub struct DueItem {
     pub leaver: bool,
     /// Whether the title is a new hire's name.
     pub new_hire: bool,
+    /// Whether nothing reads what the task is about any more, so it can be closed without proof.
+    pub source_gone: bool,
 }
 
 /// The first page of a member's overdue and due soon work, and how many items did not fit.
@@ -1069,8 +1093,12 @@ impl DueWork {
                     title: item.title,
                     due_on: item.due_on?,
                     overdue,
-                    leaver: item.kind == WorkKind::OffboardingOverdue,
+                    leaver: matches!(
+                        item.kind,
+                        WorkKind::OffboardingOverdue | WorkKind::LeaverMembership
+                    ),
                     new_hire: item.kind == WorkKind::NewHireStep,
+                    source_gone: item.connector_disconnected,
                 })
             }));
         }
