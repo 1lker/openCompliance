@@ -24,7 +24,8 @@ export function catalogueRow(entry: TestCatalogEntry, providerName: string): Con
     .sort((a, b) => b.checkedAt.localeCompare(a.checkedAt));
   const scope = deciding[0];
   // The day opens the newest check only, so the row says that other targets need someone too.
-  const isOneOfSeveral = deciding.length > 1 && (result === "failed" || result === "insufficient_evidence");
+  const counted = entry.scopes.filter((item) => !item.lapsed).map((item) => item.result);
+  const isOneOfSeveral = counted.filter((item) => item === "failed" || item === "insufficient_evidence").length > 1;
   return {
     ruleId: entry.ruleId,
     title: titleWithoutProvider(entry.title, providerName),
@@ -35,7 +36,7 @@ export function catalogueRow(entry: TestCatalogEntry, providerName: string): Con
     checkedAt: scope?.checkedAt ?? latestCheckedAt([entry]),
     checkId: scope?.checkId ?? null,
     ...(scope && isOneOfSeveral && {
-      facts: [targetCountsText(entry.scopes.filter((item) => !item.lapsed).map((item) => item.result))],
+      facts: [targetCountsText(counted)],
       checkLabel: `${connectorText("providers.common.openCheck")} · ${scope.targetName}`,
     }),
     coverageReasons: [...new Set(deciding.flatMap((item) => item.coverageReasons))],

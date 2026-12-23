@@ -88,7 +88,10 @@ function undecidedReasons(latest: NarrowedGoogleRecordedRun | null, status: Goog
 const isRefusedAs = (refusals: readonly GoogleReadRefusal[], kind: GoogleReadRefusal["kind"]) =>
   refusals.some((refusal) => refusal.kind === kind);
 
-/** The reasons `PageNotice` says, so that the tests under it do not repeat them. Follows the order of its notices. */
+/**
+ * The reasons `PageNotice` gives together with their step, so that the tests under it do not repeat them. Follows the
+ * order of its notices. Only a refused read is one cause for every test: other reasons differ from test to test.
+ */
 function reasonsInNotice({ refreshFailed, connector, revoked, status, latest, refusals }: {
   refreshFailed: boolean;
   connector: Connector | undefined;
@@ -96,16 +99,15 @@ function reasonsInNotice({ refreshFailed, connector, revoked, status, latest, re
   status: GoogleWorkspaceStatus | null;
   latest: NarrowedGoogleRecordedRun | null;
   refusals: readonly GoogleReadRefusal[];
-}): ReadonlySet<GoogleAdminCoverageReason> {
-  if (refreshFailed || collectionBlock(connector)) return new Set();
-  if (revoked) return new Set(["credential_refused"]);
-  if (status?.grant && status.missingScopes.length > 0) return new Set(["missing_permission"]);
-  const reasons = undecidedReasons(latest, status);
-  if (reasons.includes("missing_permission") && (isRefusedAs(refusals, "api_disabled") || isRefusedAs(refusals, "not_authorized"))) {
-    return new Set(["missing_permission"]);
+}): readonly GoogleAdminCoverageReason[] {
+  if (refreshFailed || collectionBlock(connector)) return [];
+  // Some tests record refused access as a missing permission.
+  if (revoked) return ["credential_refused", "missing_permission"];
+  if (status?.grant && status.missingScopes.length > 0) {
+    // The notice names the scopes only, so a second cause stays on the tests.
+    return isRefusedAs(refusals, "api_disabled") || isRefusedAs(refusals, "not_authorized") ? [] : ["missing_permission"];
   }
-  // Only a test's own row names the settings it misses.
-  return new Set(reasons.filter((reason) => reason !== "setting_not_set" && reason !== "overlapping_settings"));
+  return undecidedReasons(latest, status).includes("missing_permission") ? ["missing_permission"] : [];
 }
 
 /** The one notice the page shows (DESIGN.md pattern 18), most pressing first. */
@@ -531,7 +533,7 @@ export default function GoogleWorkspaceConnector({
       results={{
         rows: googleTestRows(viewState.latest),
         completeFor: "google_workspace",
-        isReasonNamed: (row, reason) => row.ruleId !== ALERT_CENTER_RULE_ID && named.has(reason),
+        isReasonNamed: (row, reason) => row.ruleId !== ALERT_CENTER_RULE_ID && named.includes(reason),
         connection: { disconnected: blocked, running: runRequested, nextRunAt: scheduleEnabled ? schedule?.nextRunAt ?? null : null, latestRun: null },
       }}
     >
