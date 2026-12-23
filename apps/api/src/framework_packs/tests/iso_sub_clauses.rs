@@ -8,11 +8,12 @@ const MIGRATION: &str = "iso 27001 sub clauses";
 /// Requirements of the framework before and after its clauses were divided.
 const REQUIREMENTS_BEFORE: i64 = 100;
 const REQUIREMENTS_AFTER: i64 = 118;
-/// The database ID of the control adopted from the starter library, then of the team's own.
+/// The database IDs of two controls adopted from the starter library: the library mapped the first
+/// to its clause, the team mapped the second.
 type Controls = [i64; 2];
 
 /// Migrates to just before the upgrade and gives the shipped copy of workspace `legacy` its
-/// requirements of that time, a starter control and a control of the team's own mapped to clauses,
+/// requirements of that time, a starter control mapped by the library and one mapped by the team,
 /// evidence for both, and an audit whose period has ended.
 pub(super) async fn seed(pool: &PgPool) -> Controls {
     let full = &open_compliance_migrations::MIGRATOR;
@@ -94,13 +95,14 @@ pub(super) async fn seed(pool: &PgPool) -> Controls {
             "INSERT INTO framework_requirement_mappings
                 (workspace_id, requirement_id, control_id, control_revision, mapped_by_member_id,
                  mapped_at, request_id)
-             SELECT 'legacy', id, $1, 1, 'operator', now() - interval '40 days', 'map-' || $2
+             SELECT 'legacy', id, $1, 1, 'operator', now() - interval '40 days', $4
              FROM framework_pack_requirements
              WHERE workspace_id = 'legacy' AND pack_id = $3 AND identifier = $2",
         )
         .bind(controls[index])
         .bind(clause)
         .bind(pack)
+        .bind(["adopt-scope:4", "map-by-hand"][index])
         .execute(pool)
         .await
         .unwrap();
@@ -129,11 +131,14 @@ pub(super) async fn seed(pool: &PgPool) -> Controls {
          )
          INSERT INTO control_adoption_entries
              (workspace_id, adoption_id, position, library_entry_id, library_entry, control_id)
-         SELECT 'legacy', id, 0, 'program-scope-and-context',
-                '{\"id\": \"program-scope-and-context\"}', $1
-         FROM adoption",
+         SELECT 'legacy', adoption.id, entry.position, entry.id, jsonb_build_object('id', entry.id),
+                entry.control
+         FROM adoption
+         CROSS JOIN (VALUES (0, 'program-scope-and-context', $1), (1, 'corrective-action', $2))
+              AS entry(position, id, control)",
     )
     .bind(controls[0])
+    .bind(controls[1])
     .execute(pool)
     .await
     .unwrap();
@@ -151,12 +156,13 @@ pub(super) async fn seed(pool: &PgPool) -> Controls {
     controls
 }
 
-/// The starter control moved, the team's own stayed on its clause, and the closed audit still
+/// The library's mapping moved, the team's stayed on its clause, and the closed audit still
 /// reads the framework it was judged against.
 pub(super) async fn check(app: &axum::Router, operator: &str, [starter, own]: Controls) {
     let (status, view) = call(app, &format!("{ISO}/requirements"), Some(operator), None).await;
     assert_eq!(status, StatusCode::OK, "{view}");
     let holders = |control: i64| -> Vec<&str> {
+        let control = control.to_string();
         view["requirements"]
             .as_array()
             .unwrap()
@@ -166,7 +172,7 @@ pub(super) async fn check(app: &axum::Router, operator: &str, [starter, own]: Co
                     .as_array()
                     .unwrap()
                     .iter()
-                    .any(|mapped| mapped["controlId"] == control.to_string())
+                    .any(|mapped| mapped["controlId"] == control)
             })
             .map(|requirement| requirement["identifier"].as_str().unwrap())
             .collect()
@@ -174,6 +180,13 @@ pub(super) async fn check(app: &axum::Router, operator: &str, [starter, own]: Co
     assert_eq!(holders(starter), ["4.1", "4.2", "4.3"]);
     assert_eq!(holders(own), ["10"]);
     assert_eq!(requirement(&view, "10")["state"], "section");
+    for (clause, summed_up) in [("4", "not_met"), ("4.1", "met"), ("10", "not_met")] {
+        assert_eq!(
+            requirement(&view, clause)["readiness"],
+            summed_up,
+            "{clause}"
+        );
+    }
 
     // The control left on the clause counts for none of its sub-clauses today, but both clauses
     // stay met on the closed audit's last day.

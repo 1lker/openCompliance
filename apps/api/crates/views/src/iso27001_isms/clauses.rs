@@ -22,23 +22,17 @@ pub(super) struct ClauseInputs<'a> {
     pub(super) mitigate_risk_count: usize,
 }
 
-/// Where a clause stands: not met while one of its sub-clauses is not, and not applicable only when
-/// every one is.
+/// Where a clause stands: its sub-clauses summed up.
 fn clause_state(
     requirements: &HashMap<String, RequirementReadiness>,
     clause: &str,
 ) -> Option<RequirementReadiness> {
-    let rank = |state: &RequirementReadiness| match state {
-        RequirementReadiness::NotApplicable => 0,
-        RequirementReadiness::Met => 1,
-        RequirementReadiness::DueSoon => 2,
-        RequirementReadiness::NotMet => 3,
-    };
-    requirements
-        .iter()
-        .filter(|(identifier, _)| in_clause(identifier, clause))
-        .map(|(_, state)| *state)
-        .max_by_key(rank)
+    RequirementReadiness::of_group(
+        requirements
+            .iter()
+            .filter(|(identifier, _)| in_clause(identifier, clause))
+            .map(|(_, state)| *state),
+    )
 }
 
 pub(super) fn build_clauses(input: ClauseInputs<'_>) -> Vec<IsmsClauseStatus> {

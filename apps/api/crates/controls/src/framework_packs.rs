@@ -43,6 +43,14 @@ pub(crate) fn requirement_was_section(before: &str) -> String {
     )
 }
 
+/// Whether section `identifier` of a pack shows where the requirements inside it stand together. The
+/// clauses of ISO/IEC 27001 were judged themselves before a release divided them.
+fn section_sums_up(path: &PackPath, identifier: &str) -> bool {
+    path.origin == Origin::Shipped
+        && path.framework == "iso-iec-27001"
+        && !identifier.starts_with('A')
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "framework_pack_origin", rename_all = "snake_case")]

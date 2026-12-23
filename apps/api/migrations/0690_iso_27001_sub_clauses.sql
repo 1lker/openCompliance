@@ -1,14 +1,15 @@
 -- ISO/IEC 27001:2022 clauses 4 to 10 are divided into their sub-clauses, the level an auditor works
 -- at. Workspaces that activated the framework before hold a copy with the seven clauses only. This
 -- divides every unchanged shipped copy and keeps what the team linked to a clause:
---   * a control adopted from the starter library moves to the sub-clauses the library names for it;
---   * any other control stays mapped to the clause, for the team to choose its sub-clauses;
+--   * a mapping the starter library made moves to the sub-clauses the library names for the control;
+--   * a mapping the team made, of a starter control too, stays on the clause, for the team to choose
+--     its sub-clauses;
 --   * days before this migration keep the seven clauses and their mappings, so an audit whose
 --     period has ended reads as it did.
 
 -- NULL on a requirement recorded with its pack. A requirement a later release divided out of
 -- another carries the time, and does not exist for the days before.
-ALTER TABLE framework_pack_requirements ADD COLUMN added_at timestamptz;
+ALTER TABLE framework_pack_requirements ADD COLUMN IF NOT EXISTS added_at timestamptz;
 
 -- An ended mapping without a member was moved by a release, not removed by a person.
 ALTER TABLE framework_requirement_mappings
@@ -40,6 +41,14 @@ WHERE (req.workspace_id, req.pack_id) = (pack.workspace_id, pack.id)
   AND pack.origin = 'shipped' AND pack.framework = 'iso-iec-27001' AND pack.edition = '2022'
   AND pack.content_digest = 'aadb7c2d7925c218c6d3171285cfbbfd901923cbb10c529e65ca88e2c62fb83d';
 
+UPDATE framework_pack_requirements AS req
+SET title = 'Context of the organization'
+FROM framework_packs AS pack
+WHERE (req.workspace_id, req.pack_id) = (pack.workspace_id, pack.id)
+  AND req.identifier = '4'
+  AND pack.origin = 'shipped' AND pack.framework = 'iso-iec-27001' AND pack.edition = '2022'
+  AND pack.content_digest = 'aadb7c2d7925c218c6d3171285cfbbfd901923cbb10c529e65ca88e2c62fb83d';
+
 INSERT INTO framework_pack_requirements
     (workspace_id, pack_id, position, identifier, title, parent_identifier, description, added_at)
 SELECT pack.workspace_id, pack.id, added.position, added.identifier, added.title, added.parent,
@@ -47,29 +56,29 @@ SELECT pack.workspace_id, pack.id, added.position, added.identifier, added.title
 FROM framework_packs AS pack
 CROSS JOIN (
     VALUES
-        (1, '4.1', 'Internal and external issues', '4',
+        (1, '4.1', 'Understanding the organization and its context', '4',
          'List the issues inside and outside the organisation that can affect what the ISMS is meant to achieve, such as laws, market, technology and culture. Decide whether climate change is one of them, and keep the list current.'),
-        (2, '4.2', 'Interested parties and their needs', '4',
+        (2, '4.2', 'Understanding the needs and expectations of interested parties', '4',
          'Name the parties with a stake in your security, such as customers, regulators, staff and suppliers, note what each expects, and decide which of those expectations the ISMS will meet.'),
-        (3, '4.3', 'ISMS scope', '4',
+        (3, '4.3', 'Determining the scope of the information security management system', '4',
          'Set the boundaries of the ISMS in writing: which parts of the business, locations, systems and services are in, and where they meet what others do for you.'),
-        (4, '4.4', 'Running the ISMS', '4',
+        (4, '4.4', 'Information security management system', '4',
          'Set up the ISMS with the processes it needs and how they work together, then keep it running and improving instead of treating it as a one-off project.'),
         (6, '5.1', 'Leadership and commitment', '5',
          'Top management shows that it stands behind the ISMS: security goals fit the business strategy, security is part of everyday processes, and people get the resources and support they need.'),
-        (7, '5.2', 'Information security policy', '5',
+        (7, '5.2', 'Policy', '5',
          'Top management sets a written security policy that suits the organisation, gives direction for objectives and commits to meeting requirements and improving. Staff know it, and outside parties can get it where that makes sense.'),
-        (8, '5.3', 'Roles, responsibilities and authorities', '5',
+        (8, '5.3', 'Organizational roles, responsibilities and authorities', '5',
          'Give named people the responsibility and authority to keep the ISMS in line with the standard and to report to top management on how it performs.'),
-        (10, '6.1', 'Risks and opportunities', '6',
+        (10, '6.1', 'Actions to address risks and opportunities', '6',
          'Everything about planning for risk: how the ISMS deals with risks and opportunities in general, how information security risks are assessed, and how they are treated.'),
-        (11, '6.1.1', 'Planning for risks and opportunities', '6.1',
+        (11, '6.1.1', 'General', '6.1',
          'Use the issues and expectations you found under clause 4 to decide which risks and opportunities the ISMS has to deal with, plan the actions, build them into daily work and check later whether they helped.'),
         (12, '6.1.2', 'Information security risk assessment', '6.1',
          'Define a written method with criteria for accepting risk, so that repeated assessments give comparable results. Use it to find risks to confidentiality, integrity and availability, name an owner for each, rate them and put them in order.'),
         (13, '6.1.3', 'Information security risk treatment', '6.1',
          'Choose how to treat each risk and which controls that takes, compare them with Annex A so none is overlooked, write the Statement of Applicability and a treatment plan, and have the risk owners approve the plan and what risk remains.'),
-        (14, '6.2', 'Security objectives and plans', '6',
+        (14, '6.2', 'Information security objectives and planning to achieve them', '6',
          'Set security objectives that fit the policy and can be measured where possible. For each, write down what will be done, by whom, by when, with what resources and how the result is judged, and follow it up.'),
         (15, '6.3', 'Planning of changes', '6',
          'When the ISMS itself needs to change, plan the change before carrying it out.'),
@@ -85,11 +94,11 @@ CROSS JOIN (
          'Keep the documents and records that the standard and your ISMS need. Identify, review and approve them, make them available where needed, protect them, track versions and decide how long they are kept.'),
         (23, '8.1', 'Operational planning and control', '8',
          'Set criteria for the processes that carry out your plans and run them that way, with records that show it. Control planned changes, deal with the effects of unplanned ones, and keep relevant outside processes, products and services under control.'),
-        (24, '8.2', 'Carrying out risk assessments', '8',
+        (24, '8.2', 'Information security risk assessment', '8',
          'Repeat the risk assessment at planned intervals and when a significant change is proposed or happens, using the method you defined, and keep the results.'),
-        (25, '8.3', 'Carrying out risk treatment', '8',
+        (25, '8.3', 'Information security risk treatment', '8',
          'Put the risk treatment plan into practice and keep records of the results.'),
-        (27, '9.1', 'Monitoring, measurement and evaluation', '9',
+        (27, '9.1', 'Monitoring, measurement, analysis and evaluation', '9',
          'Decide what to monitor and measure, how, when and by whom, and who judges the results. Keep the evidence and use it to assess how well security and the ISMS work.'),
         (28, '9.2', 'Internal audit', '9',
          'Audit the ISMS at planned intervals against your own rules and the standard. Run a programme with frequency, methods and scope, use auditors who are objective and impartial, report to the managers concerned and keep the records.'),
@@ -136,6 +145,11 @@ moved AS (
     JOIN framework_requirement_mappings AS mapping
       ON (mapping.workspace_id, mapping.requirement_id) = (clause.workspace_id, clause.id)
      AND mapping.unmapped_at IS NULL
+     -- The starter library ends the request ID of each mapping it makes with the clause. The editor
+     -- and Prowler suggestions end theirs with a number too, but those are a person's choice.
+     AND mapping.request_id LIKE '%:' || clause.identifier
+     AND mapping.request_id NOT LIKE 'editor:%'
+     AND mapping.request_id NOT LIKE 'prowler-suggestion:%'
     JOIN control_adoption_entries AS entry
       ON (entry.workspace_id, entry.control_id) = (mapping.workspace_id, mapping.control_id)
     JOIN moves ON (moves.entry, moves.clause) = (entry.library_entry_id, clause.identifier)
@@ -177,7 +191,7 @@ WHERE (mapping.workspace_id, mapping.id) = (done.workspace_id, done.id);
 
 UPDATE framework_packs AS pack
 SET source_note =
-        'Identifiers follow ISO/IEC 27001:2022 (sub-clauses of the management system clauses 4 to 10, with the climate action change of Amendment 1:2024 noted at 4.1, and Annex A). Clauses 4 to 10 and the group 6.1 are headings; their sub-clauses are the requirements. Several titles are shortened or reworded by this project. Each description is a short plain-language summary written for this project to help people find their way; it is not the text of the standard and does not replace it. Consult the official source for the requirement wording.',
-    content_digest = 'f6294393d3932358598ee280c70a1c4c8ff37c1a2c419c3d17bd6d7500a8f14b'
+        'Identifiers and headings follow ISO/IEC 27001:2022 (sub-clauses of the management system clauses 4 to 10, with the climate action change of Amendment 1:2024 noted at 4.1, and Annex A). Clauses 4 to 10 and the group 6.1 are headings; their sub-clauses are the requirements. Each description is a short plain-language summary written for this project to help people find their way; it is not the text of the standard and does not replace it. Consult the official source for the requirement wording.',
+    content_digest = 'efc309407348e1ab9db66e7d5ca8b0a2e7470503bf7eda314d0350b95ada1884'
 WHERE pack.origin = 'shipped' AND pack.framework = 'iso-iec-27001' AND pack.edition = '2022'
   AND pack.content_digest = 'aadb7c2d7925c218c6d3171285cfbbfd901923cbb10c529e65ca88e2c62fb83d';

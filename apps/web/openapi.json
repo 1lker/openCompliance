@@ -197559,7 +197559,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/RequirementReadiness",
-                "description": "Where the requirement stands under the readiness rule; absent on a section."
+                "description": "Where the requirement stands under the readiness rule. A section has none, except an ISO/IEC\n27001 clause, which sums up the sub-clauses inside it."
               },
               {
                 "type": "null"

@@ -963,7 +963,7 @@ async fn framework_pack_notes_migration_updates_unchanged_shipped_copies_only() 
                 old_source_note: "Identifiers follow ISO/IEC 27001:2022 (management system clauses 4 to 10 and Annex A). Titles are short paraphrases written for this project and are not the official text. Consult the official source for the requirement wording.",
                 old_licence_note: "The standard is copyrighted by ISO and IEC. This pack contains identifiers and project-written titles only.",
                 old_digest: "679b9b2cb6a58a03fa9cf6f10f67f8a18d598bcfe6c46849b1b2c827a2d21fc9",
-                new_digest: "f6294393d3932358598ee280c70a1c4c8ff37c1a2c419c3d17bd6d7500a8f14b",
+                new_digest: "efc309407348e1ab9db66e7d5ca8b0a2e7470503bf7eda314d0350b95ada1884",
             },
             ShippedNoteCopy {
                 framework: "eu-gdpr",

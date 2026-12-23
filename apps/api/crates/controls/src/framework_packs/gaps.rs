@@ -20,6 +20,7 @@ use super::{
     format::RequirementDetails,
     packs,
     readiness::{self, ControlEvidence, PreloadedPack, RequirementReadiness},
+    section_sums_up,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -112,7 +113,8 @@ pub(crate) struct Requirement {
     #[schema(required = false)]
     details: RequirementDetails,
     state: RequirementState,
-    /// Where the requirement stands under the readiness rule; absent on a section.
+    /// Where the requirement stands under the readiness rule. A section has none, except an ISO/IEC
+    /// 27001 clause, which sums up the sub-clauses inside it.
     #[serde(skip_serializing_if = "Option::is_none")]
     readiness: Option<RequirementReadiness>,
     /// The controls mapped to it. On a section, the ones mapped before a release divided it, which
@@ -409,7 +411,16 @@ pub async fn requirements(
                 .map(|details| details.0.clone())
                 .unwrap_or_default(),
             state,
-            readiness: judged.requirements.get(&row.id).copied(),
+            readiness: if row.section && section_sums_up(&path, &row.identifier) {
+                subtree(&rows, &row.identifier).and_then(|inside| {
+                    RequirementReadiness::of_group(rows.iter().filter_map(|other| {
+                        let state = judged.requirements.get(&other.id).copied()?;
+                        inside.contains(other.identifier.as_str()).then_some(state)
+                    }))
+                })
+            } else {
+                judged.requirements.get(&row.id).copied()
+            },
             controls,
             retired_control_count,
             not_adopted: not_adopted.remove(&row.identifier).unwrap_or_default(),

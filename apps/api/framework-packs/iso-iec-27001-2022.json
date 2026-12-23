@@ -4,35 +4,35 @@
   "name": "ISO/IEC 27001",
   "edition": "2022",
   "legacyFramework": "iso27001",
-  "sourceNote": "Identifiers follow ISO/IEC 27001:2022 (sub-clauses of the management system clauses 4 to 10, with the climate action change of Amendment 1:2024 noted at 4.1, and Annex A). Clauses 4 to 10 and the group 6.1 are headings; their sub-clauses are the requirements. Several titles are shortened or reworded by this project. Each description is a short plain-language summary written for this project to help people find their way; it is not the text of the standard and does not replace it. Consult the official source for the requirement wording.",
+  "sourceNote": "Identifiers and headings follow ISO/IEC 27001:2022 (sub-clauses of the management system clauses 4 to 10, with the climate action change of Amendment 1:2024 noted at 4.1, and Annex A). Clauses 4 to 10 and the group 6.1 are headings; their sub-clauses are the requirements. Each description is a short plain-language summary written for this project to help people find their way; it is not the text of the standard and does not replace it. Consult the official source for the requirement wording.",
   "licenceNote": "The standard is copyrighted by ISO and IEC. This pack reproduces none of its text: the descriptions are summaries in this project's own words.",
   "requirements": [
     {
       "identifier": "4",
-      "title": "Organizational context",
+      "title": "Context of the organization",
       "description": "Work out what shapes your security programme: the internal and external issues that matter, who your interested parties are and what they expect from you, and where the boundaries of your ISMS lie. Write the scope down and set the management system up so it is kept running and improved."
     },
     {
       "identifier": "4.1",
-      "title": "Internal and external issues",
+      "title": "Understanding the organization and its context",
       "parent": "4",
       "description": "List the issues inside and outside the organisation that can affect what the ISMS is meant to achieve, such as laws, market, technology and culture. Decide whether climate change is one of them, and keep the list current."
     },
     {
       "identifier": "4.2",
-      "title": "Interested parties and their needs",
+      "title": "Understanding the needs and expectations of interested parties",
       "parent": "4",
       "description": "Name the parties with a stake in your security, such as customers, regulators, staff and suppliers, note what each expects, and decide which of those expectations the ISMS will meet."
     },
     {
       "identifier": "4.3",
-      "title": "ISMS scope",
+      "title": "Determining the scope of the information security management system",
       "parent": "4",
       "description": "Set the boundaries of the ISMS in writing: which parts of the business, locations, systems and services are in, and where they meet what others do for you."
     },
     {
       "identifier": "4.4",
-      "title": "Running the ISMS",
+      "title": "Information security management system",
       "parent": "4",
       "description": "Set up the ISMS with the processes it needs and how they work together, then keep it running and improving instead of treating it as a one-off project."
     },
@@ -49,13 +49,13 @@
     },
     {
       "identifier": "5.2",
-      "title": "Information security policy",
+      "title": "Policy",
       "parent": "5",
       "description": "Top management sets a written security policy that suits the organisation, gives direction for objectives and commits to meeting requirements and improving. Staff know it, and outside parties can get it where that makes sense."
     },
     {
       "identifier": "5.3",
-      "title": "Roles, responsibilities and authorities",
+      "title": "Organizational roles, responsibilities and authorities",
       "parent": "5",
       "description": "Give named people the responsibility and authority to keep the ISMS in line with the standard and to report to top management on how it performs."
     },
@@ -66,13 +66,13 @@
     },
     {
       "identifier": "6.1",
-      "title": "Risks and opportunities",
+      "title": "Actions to address risks and opportunities",
       "parent": "6",
       "description": "Everything about planning for risk: how the ISMS deals with risks and opportunities in general, how information security risks are assessed, and how they are treated."
     },
     {
       "identifier": "6.1.1",
-      "title": "Planning for risks and opportunities",
+      "title": "General",
       "parent": "6.1",
       "description": "Use the issues and expectations you found under clause 4 to decide which risks and opportunities the ISMS has to deal with, plan the actions, build them into daily work and check later whether they helped."
     },
@@ -90,7 +90,7 @@
     },
     {
       "identifier": "6.2",
-      "title": "Security objectives and plans",
+      "title": "Information security objectives and planning to achieve them",
       "parent": "6",
       "description": "Set security objectives that fit the policy and can be measured where possible. For each, write down what will be done, by whom, by when, with what resources and how the result is judged, and follow it up."
     },
@@ -148,13 +148,13 @@
     },
     {
       "identifier": "8.2",
-      "title": "Carrying out risk assessments",
+      "title": "Information security risk assessment",
       "parent": "8",
       "description": "Repeat the risk assessment at planned intervals and when a significant change is proposed or happens, using the method you defined, and keep the results."
     },
     {
       "identifier": "8.3",
-      "title": "Carrying out risk treatment",
+      "title": "Information security risk treatment",
       "parent": "8",
       "description": "Put the risk treatment plan into practice and keep records of the results."
     },
@@ -165,7 +165,7 @@
     },
     {
       "identifier": "9.1",
-      "title": "Monitoring, measurement and evaluation",
+      "title": "Monitoring, measurement, analysis and evaluation",
       "parent": "9",
       "description": "Decide what to monitor and measure, how, when and by whom, and who judges the results. Keep the evidence and use it to assess how well security and the ISMS work."
     },

@@ -208,8 +208,11 @@ function buildTree(requirements: Requirement[], keep: Set<string>, selected: str
     const nested = children.get(requirement.identifier);
     const controlCount = requirement.controls.length;
     const controlCountLabel = translate("controlCount", { count: controlCount, value: formatInlineCount(controlCount) });
+    const toPlaceLabel = translate("controlsToPlace", { count: controlCount, value: formatInlineCount(controlCount) });
     const status = requirement.state === "no_control"
       ? <CoverageText coverage="no_control" />
+      : requirement.state === "section" && requirement.readiness
+        ? <ReadinessText state={requirement.readiness} detail={controlCount > 0 && !narrow ? toPlaceLabel : undefined} />
       : requirement.state === "mapped" && requirement.readiness
         ? (
           <ReadinessText
@@ -224,7 +227,7 @@ function buildTree(requirements: Requirement[], keep: Set<string>, selected: str
         : requirement.state === "mapped"
           ? <Text type="supporting" hasTabularNumbers>{controlCountLabel}</Text>
           : controlCount > 0
-            ? <StatusMark form="attention" label={translate("controlsToPlace", { count: controlCount, value: formatInlineCount(controlCount) })} size="supporting" />
+            ? <StatusMark form="attention" label={toPlaceLabel} size="supporting" />
             : undefined;
     return {
       id: requirement.identifier,
@@ -849,6 +852,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
             <MappedControls requirement={selected} canOpenControls={canOpenControls} narrow={narrow} peekedControlId={peekedControlId}
               onMap={view.superseded ? undefined : () => setPlacingSection(selected.identifier)} mapLabel={t("chooseSubClauses")}
               onOpenControl={(controlId) => openControlPeek(controlId)} />
+            <RequirementPolicies requirement={selected} />
           </>
         )
         : selected.state === "section"
@@ -870,7 +874,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
         <RequirementConnectors access={access} framework={pack.framework} edition={pack.edition}
           identifier={selected.identifier} onAccessChange={onAccessChange} />
       )}
-      {selected.state !== "section" && (
+      {(selected.state !== "section" || selected.controls.length > 0) && (
         <RequirementControlTests access={access} pack={pack} identifier={selected.identifier}
           controlIds={selected.controls.map((control) => control.controlId)}
           frameworkLoadedAt={gaps.data?.loadedAt.getTime() ?? 0} onAccessChange={onAccessChange}
@@ -895,7 +899,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
         status={selected?.readiness && (
           <ReadinessText
             state={selected.readiness}
-            detail={selected.readiness === "not_met" ? panelNotMetDetail(selected, policyGaps) : undefined}
+            detail={selected.readiness === "not_met" && selected.state !== "section" ? panelNotMetDetail(selected, policyGaps) : undefined}
           />
         )}
         focusKey={selectedId}

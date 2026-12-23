@@ -104,6 +104,19 @@ pub enum RequirementReadiness {
     NotApplicable,
 }
 
+impl RequirementReadiness {
+    /// Where a group of requirements stands: not met while one of them is not, and not applicable
+    /// only when every one is. `None` for an empty group.
+    pub fn of_group(states: impl IntoIterator<Item = Self>) -> Option<Self> {
+        states.into_iter().max_by_key(|state| match state {
+            Self::NotApplicable => 0,
+            Self::Met => 1,
+            Self::DueSoon => 2,
+            Self::NotMet => 3,
+        })
+    }
+}
+
 /// The one readiness figure of a framework: requirements met out of those that apply.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]

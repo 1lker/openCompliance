@@ -423,7 +423,7 @@ mod tests {
                 (
                     "iso-iec-27001",
                     "2022",
-                    "f6294393d3932358598ee280c70a1c4c8ff37c1a2c419c3d17bd6d7500a8f14b",
+                    "efc309407348e1ab9db66e7d5ca8b0a2e7470503bf7eda314d0350b95ada1884",
                     118
                 ),
                 (
