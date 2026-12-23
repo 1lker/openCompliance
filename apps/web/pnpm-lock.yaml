@@ -6,7 +6,7 @@ settings:
 
 overrides:
   css-what@^8.0.0: ^8.1.0
-  domutils: ^4.1.2
+  domutils@^4.0.0: ^4.1.2
   linkedom>htmlparser2: ^12.0.0
 
 importers:
