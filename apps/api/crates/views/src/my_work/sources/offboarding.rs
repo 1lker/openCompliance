@@ -29,7 +29,7 @@ fn items() -> String {
        ON (departure.workspace_id,departure.id)=(item.workspace_id,item.departure_id)
      JOIN policy_directory_people person
        ON (person.workspace_id,person.id)=(departure.workspace_id,departure.person_id)
-     WHERE item.workspace_id=$1
+     WHERE item.workspace_id=$1 AND departure.undone_at IS NULL
      GROUP BY item.departure_id,person.display_name"
         .to_owned()
 }

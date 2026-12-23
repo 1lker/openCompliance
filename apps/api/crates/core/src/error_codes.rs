@@ -281,6 +281,7 @@ define_error_codes! {
     PeopleSourceChanged => "people_source_changed",
     PeopleSourceNotConnected => "people_source_not_connected",
     PersonChanged => "person_changed",
+    PersonAccountChanged => "person_account_changed",
     PersonEmailTaken => "person_email_taken",
     PersonManagedElsewhere => "person_managed_elsewhere",
     PersonioRunInProgress => "personio_run_in_progress",

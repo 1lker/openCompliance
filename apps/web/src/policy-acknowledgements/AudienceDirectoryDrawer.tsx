@@ -84,6 +84,12 @@ function todayUtcIso(): ISODateString {
   return new Date().toISOString().slice(0, 10) as ISODateString;
 }
 
+/** The account a person signs in with, by name and email. */
+function accountName(person: PolicyDirectoryPerson) {
+  const name = person.appAccount?.displayName ?? person.displayName;
+  return person.appAccountEmail ? `${name} (${person.appAccountEmail})` : name;
+}
+
 export default function AudienceDirectoryDrawer({
   access,
   policyId,
@@ -850,7 +856,9 @@ export default function AudienceDirectoryDrawer({
         const input = {
           leftOn: leftOn ?? null,
           reason: leaveReason.trim() || null,
-          ...(canCloseMembership(dialog.person) && { closeMembership: closesMembership }),
+          ...(canCloseMembership(dialog.person) && {
+            closeMembership: closesMembership, accountMemberId: dialog.person.appAccount?.id,
+          }),
         };
         const requestId = dialogRequestId(JSON.stringify(["mark_left", dialog.person.id, input]));
         const res = await markAudiencePersonLeft(
@@ -915,6 +923,10 @@ export default function AudienceDirectoryDrawer({
         setDialogErrorKey("ack.personEmailTaken");
       } else if (code === "last_operator") {
         setDialogErrorKey("ack.membershipStays");
+        reloadAll();
+      } else if (code === "person_account_changed") {
+        setDialogErrorKey("ack.accountChanged");
+        reloadAll();
       } else if (code === "example_roster_member") {
         setDialogErrorKey("ack.exampleAccountStays");
       } else if (code === "policy_exclusion_already_active") {
@@ -1641,7 +1653,7 @@ export default function AudienceDirectoryDrawer({
               <CheckboxInput
                 label={t("ack.closeMembership")}
                 description={closesMembership
-                  ? t("ack.closeMembershipHint", { account: activePerson.appAccount?.displayName ?? activePerson.displayName })
+                  ? t("ack.closeMembershipHint", { account: accountName(activePerson) })
                   : t("ack.keepMembershipHint")}
                 value={closesMembership}
                 isDisabled={dialogSubmitting}
@@ -1651,6 +1663,7 @@ export default function AudienceDirectoryDrawer({
               <Text color="secondary">
                 {t(activePerson.appMembership === "last_administrator" ? "ack.membershipLastAdministrator"
                   : activePerson.appMembership === "recovery_account" ? "ack.membershipRecoveryAccount"
+                    : activePerson.appMembership === "several_accounts" ? "ack.membershipSeveralAccounts"
                     : activePerson.appAccount?.id === access.memberId ? "ack.membershipOwn" : "ack.membershipForAdministrator")}
               </Text>
             )}
@@ -1662,7 +1675,9 @@ export default function AudienceDirectoryDrawer({
         {(person) => (
           <UndoDepartureDialog
             access={access}
-            person={{ ...person, opensMembership: person.appMembership === "closed_with_departure" }}
+            person={person}
+            membership={person.appMembership}
+            closedRole={person.closedRole}
             onClose={closeDialog}
             onUndone={() => { reloadAll(); onChanged(); }}
             onScopeError={onScopeError}

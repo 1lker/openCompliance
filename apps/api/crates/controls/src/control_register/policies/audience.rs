@@ -26,7 +26,8 @@ use super::{
     validate_calendar_date,
 };
 use crate::people_register::departures::{
-    AppMembership, membership_sql, open_membership_sql, settle_membership,
+    AppMembership, ClosedRole, closed_role_sql, membership_sql, open_membership_sql,
+    settle_membership,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -90,6 +91,14 @@ pub struct PolicyDirectoryPerson {
     #[serde(default)]
     #[schema(required = true)]
     pub app_account: Option<PersonRef>,
+    /// The email of that member.
+    #[serde(default)]
+    #[schema(required = true)]
+    pub app_account_email: Option<String>,
+    /// The role the membership opens again with when the departure is undone, or null when it does not.
+    #[serde(default)]
+    #[schema(required = true)]
+    pub closed_role: Option<ClosedRole>,
     pub groups: Vec<PolicyAudienceGroupRef>,
     #[schema(required = true)]
     pub active_workspace_exclusion: Option<PolicyDirectoryExclusionSummary>,
@@ -184,6 +193,9 @@ pub struct MarkPolicyPersonLeft {
     /// Left out, the membership stays open and My work asks the administrators to close it.
     #[serde(default)]
     pub close_membership: Option<bool>,
+    /// The member whose membership ends (`appAccount`), required with `closeMembership`.
+    #[serde(default)]
+    pub account_member_id: Option<String>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -382,6 +394,9 @@ struct PersonRow {
     app_membership: Option<AppMembership>,
     #[sqlx(json(nullable))]
     app_account: Option<PersonRef>,
+    app_account_email: Option<String>,
+    #[sqlx(json(nullable))]
+    closed_role: Option<ClosedRole>,
 }
 
 /// SQL: the columns of a [`PersonRow`]; a condition on `p` follows.
@@ -390,13 +405,18 @@ fn person_select() -> String {
         "SELECT p.id, p.member_id, wm.role AS member_role, p.external_ref,
                 p.display_name, p.email, p.department, p.active,
                 p.joined_on, p.left_on, p.left_at, {} AS app_membership,
-                {} AS app_account
+                {} AS app_account,
+                (SELECT profile.contact_email FROM workspace_member_profiles profile
+                 WHERE (profile.workspace_id, profile.member_id)
+                       = (p.workspace_id, account.member_id)) AS app_account_email,
+                {} AS closed_role
          FROM policy_directory_people p
          LEFT JOIN workspace_members wm
            ON (wm.workspace_id, wm.member_id) = (p.workspace_id, p.member_id)
          LEFT JOIN LATERAL (SELECT {} AS member_id) account ON TRUE",
         membership_sql("p"),
         person_sql!("p.workspace_id", "account.member_id"),
+        closed_role_sql("p"),
         open_membership_sql("p"),
     )
 }
@@ -473,6 +493,8 @@ struct MarkPersonLeftFingerprint<'a> {
     reason: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
     close_membership: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    account_member_id: Option<&'a str>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -945,6 +967,8 @@ async fn hydrate_people(
             left_at: row.left_at,
             app_membership: row.app_membership,
             app_account: row.app_account,
+            app_account_email: row.app_account_email,
+            closed_role: row.closed_role,
             groups: groups_by_person.remove(&row.id).unwrap_or_default(),
             active_workspace_exclusion: excl_by_person.remove(&row.id),
         })
@@ -1936,7 +1960,7 @@ pub async fn sync_people(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin or actor binding refused, or closeMembership sent by a member who may not manage members (role_not_allowed)", body = ApiError),
         (status = 404, description = "Directory person unavailable in this scope", body = ApiError),
-        (status = 409, description = "requestId reused with a different payload, or the membership belongs to the last administrator or the SAML recovery account (last_operator)", body = ApiError),
+        (status = 409, description = "requestId reused with a different payload, the person has another account than accountMemberId by now (person_account_changed), or the membership belongs to the last administrator or the SAML recovery account (last_operator)", body = ApiError),
         (status = 500, description = "Leaver update could not be saved", body = ApiError)
     )
 )]
@@ -1987,6 +2011,7 @@ pub async fn mark_person_left(
             left_on: input_left_on,
             reason: &reason,
             close_membership: input.close_membership,
+            account_member_id: input.account_member_id.as_deref(),
         },
     )?;
 
@@ -2027,8 +2052,13 @@ pub async fn mark_person_left(
         0
     };
     let membership_closed = match input.close_membership {
-        Some(close) => {
-            settle_membership(&mut tx, &state, &headers, &member, person_id, close).await?
+        Some(closes) => {
+            let account = if closes {
+                Some(input.account_member_id.as_deref().ok_or_else(invalid)?)
+            } else {
+                None
+            };
+            settle_membership(&mut tx, &state, &headers, &member, person_id, account).await?
         }
         None => false,
     };

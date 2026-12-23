@@ -72,7 +72,7 @@ use crate::{
         self, NewNotificationEvent, NotificationEventKind, NotificationTarget, RecipientScope,
     },
     people::{NamesPeople, PersonRef, person_sql},
-    people_register::departures::{AppMembership, membership_sql},
+    people_register::departures::{AppMembership, ClosedRole, closed_role_sql, membership_sql},
     route_guard::MANAGE_PROGRAM,
     test_catalog, validation,
 };
@@ -346,6 +346,9 @@ pub struct OffboardingRecord {
     /// from, and for an audit team's sample.
     #[schema(required = true)]
     pub app_membership: Option<AppMembership>,
+    /// The role the membership opens again with when the departure is undone, or null when it does not.
+    #[schema(required = true)]
+    pub closed_role: Option<ClosedRole>,
 }
 
 impl NamesPeople for OffboardingRecord {
@@ -757,6 +760,8 @@ struct DepartureRow {
     reason: String,
     undoable: bool,
     app_membership: Option<AppMembership>,
+    #[sqlx(json(nullable))]
+    closed_role: Option<ClosedRole>,
 }
 
 fn departure_select() -> String {
@@ -779,12 +784,14 @@ fn departure_select() -> String {
                  ) AS account_ids,
             departure.left_on, departure.left_at, departure.reason,
             departure.rejoined_at IS NULL AS undoable,
-            CASE WHEN departure.rejoined_at IS NULL THEN {} END AS app_membership
+            CASE WHEN departure.rejoined_at IS NULL THEN {} END AS app_membership,
+            CASE WHEN departure.rejoined_at IS NULL THEN {} END AS closed_role
      FROM policy_directory_person_departures departure
      JOIN policy_directory_people person
        ON (person.workspace_id, person.id) = (departure.workspace_id, departure.person_id)
      WHERE departure.workspace_id = $1",
         membership_sql("person"),
+        closed_role_sql("person"),
     )
 }
 
@@ -845,7 +852,7 @@ async fn departure(
     id: i64,
 ) -> Result<Option<DepartureRow>, AppError> {
     sqlx::query_as::<_, DepartureRow>(sqlx::AssertSqlSafe(format!(
-        "{} AND departure.id = $2",
+        "{} AND departure.id = $2 AND departure.undone_at IS NULL",
         departure_select()
     )))
     .bind(workspace)
@@ -1469,6 +1476,7 @@ fn build(evidence: &Evidence, departure: &DepartureRow) -> OffboardingRecord {
             .collect(),
         undoable: departure.undoable,
         app_membership: departure.app_membership,
+        closed_role: departure.closed_role.clone(),
     }
 }
 
@@ -2072,6 +2080,7 @@ pub async fn sampled_record(
 ) -> Result<Option<OffboardingRecord>, AppError> {
     let row = sqlx::query_as::<_, DepartureRow>(sqlx::AssertSqlSafe(format!(
         "{} AND departure.person_id = $2 AND departure.left_on = $3
+           AND departure.undone_at IS NULL
          ORDER BY departure.id DESC LIMIT 1",
         departure_select()
     )))
@@ -2100,6 +2109,7 @@ pub async fn sampled_record(
         record.reason = String::new();
         record.undoable = false;
         record.app_membership = None;
+        record.closed_role = None;
         record
             .samples
             .retain(|sample| sample.engagement_id == engagement);

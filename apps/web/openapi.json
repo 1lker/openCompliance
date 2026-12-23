@@ -67178,7 +67178,7 @@
         },
         "responses": {
           "200": {
-            "description": "The person works here again. A membership that was closed with the departure is open again with its old role, and owns the risks and remediation tasks it owned, except those somebody else took over. Sign-in methods, notification choices, places on audits and assigned reviews are not restored. A person who stands in the directory twice is put back in both places. Repeating the request changes nothing.",
+            "description": "The person works here again. A membership that was closed with the departure, and not opened or ended again since, is open again with its old role, or the one its directory groups give now, and owns the risks and remediation tasks it owned, except those somebody else took over. Sign-in methods, notification choices, places on audits and assigned reviews are not restored. A person who stands in the directory twice is put back in both places. Repeating the request changes nothing.",
             "content": {
               "application/json": {
                 "schema": {
@@ -67228,7 +67228,7 @@
             }
           },
           "409": {
-            "description": "Somebody else has this person's email now (person_email_taken), or the custom role holds more than the member may give (custom_role_beyond_member)",
+            "description": "Somebody else has this person's email now, in People (person_email_taken) or as a member (member_exists), or the custom role holds more than the member may give (custom_role_beyond_member)",
             "content": {
               "application/json": {
                 "schema": {
@@ -72969,7 +72969,7 @@
             }
           },
           "409": {
-            "description": "requestId reused with a different payload, or the membership belongs to the last administrator or the SAML recovery account (last_operator)",
+            "description": "requestId reused with a different payload, the person has another account than accountMemberId by now (person_account_changed), or the membership belongs to the last administrator or the SAML recovery account (last_operator)",
             "content": {
               "application/json": {
                 "schema": {
@@ -109403,7 +109403,9 @@
           "open",
           "last_administrator",
           "recovery_account",
-          "closed_with_departure"
+          "closed_with_departure",
+          "closed_since",
+          "several_accounts"
         ]
       },
       "AppendTimelineEntry": {
@@ -121414,6 +121416,32 @@
           "effectiveness_review",
           "without_proof"
         ]
+      },
+      "ClosedRole": {
+        "type": "object",
+        "description": "The role a membership closed with a departure opens again with.",
+        "required": [
+          "role",
+          "presets",
+          "customRoleName"
+        ],
+        "properties": {
+          "customRoleName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "presets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Preset"
+            }
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          }
+        }
       },
       "ClosedTimeliness": {
         "type": "string",
@@ -141636,6 +141664,7 @@
           "people_source_changed",
           "people_source_not_connected",
           "person_changed",
+          "person_account_changed",
           "person_email_taken",
           "person_managed_elsewhere",
           "personio_run_in_progress",
@@ -164831,6 +164860,13 @@
           "requestId"
         ],
         "properties": {
+          "accountMemberId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The member whose membership ends (`appAccount`), required with `closeMembership`."
+          },
           "closeMembership": {
             "type": [
               "boolean",
@@ -173116,7 +173152,8 @@
           "items",
           "samples",
           "undoable",
-          "appMembership"
+          "appMembership",
+          "closedRole"
         ],
         "properties": {
           "appMembership": {
@@ -173124,6 +173161,17 @@
               {
                 "$ref": "#/components/schemas/AppMembership",
                 "description": "The person's app membership. Null when they have none, for a departure they came back\nfrom, and for an audit team's sample."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "closedRole": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ClosedRole",
+                "description": "The role the membership opens again with when the departure is undone, or null when it does not."
               },
               {
                 "type": "null"
@@ -182109,6 +182157,8 @@
           "leftAt",
           "appMembership",
           "appAccount",
+          "appAccountEmail",
+          "closedRole",
           "groups",
           "activeWorkspaceExclusion"
         ],
@@ -182137,11 +182187,29 @@
               }
             ]
           },
+          "appAccountEmail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The email of that member."
+          },
           "appMembership": {
             "oneOf": [
               {
                 "$ref": "#/components/schemas/AppMembership",
                 "description": "The person's app membership, or null when they have none."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "closedRole": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ClosedRole",
+                "description": "The role the membership opens again with when the departure is undone, or null when it does not."
               },
               {
                 "type": "null"
@@ -217579,7 +217647,7 @@
         "properties": {
           "membershipLost": {
             "type": "boolean",
-            "description": "Whether that membership could not be opened again: its custom role is gone or its details\nwere erased."
+            "description": "Whether that membership stays closed: its custom role is gone, its details were erased, or\nit was ended again since, under Members or by the directory."
           },
           "membershipOpened": {
             "type": "boolean",

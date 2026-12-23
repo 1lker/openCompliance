@@ -256,6 +256,7 @@ export default function LeaverPeek({
                 </MetadataListItem>
                 {record.appMembership && <MetadataListItem label={t("undoDeparture.appMembership")}>
                   {record.appMembership === "closed_with_departure" ? <Text>{t("undoDeparture.closed")}</Text>
+                    : record.appMembership === "closed_since" ? <Text>{t("undoDeparture.closedSince")}</Text>
                     : canManageMembers
                       ? <Link href={workspaceHref("members", { q: record.person.email ?? record.person.displayName })} color="inherit">{t("undoDeparture.stillOpen")}</Link>
                       : <Text>{t("undoDeparture.stillOpen")}</Text>}
@@ -392,8 +393,8 @@ export default function LeaverPeek({
       </OverlayPresence>
 
       <OverlayPresence value={undoing ? record ?? null : null}>
-        {({ person, appMembership }) => (
-          <UndoDepartureDialog access={access} person={{ ...person, opensMembership: appMembership === "closed_with_departure" }}
+        {({ person, appMembership, closedRole }) => (
+          <UndoDepartureDialog access={access} person={person} membership={appMembership} closedRole={closedRole}
             onClose={() => setUndoing(false)} onUndone={onClose} onScopeError={onScopeError} />
         )}
       </OverlayPresence>

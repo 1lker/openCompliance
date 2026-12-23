@@ -1265,8 +1265,10 @@
     "undoDeparture": "Vertrek ongedaan maken",
     "question": "Vertrek van {{name}} ongedaan maken?",
     "consequence": "Gebruik dit als {{name}} per ongeluk als vertrokken is gemarkeerd. Deze persoon telt weer als werkzaam en het beleid dat op bevestiging wachtte, gaat weer open.",
-    "consequenceWithMembership": "Gebruik dit als {{name}} per ongeluk als vertrokken is gemarkeerd. Deze persoon telt weer als werkzaam en het beleid dat op bevestiging wachtte, gaat weer open. Het app-lidmaatschap gaat weer open met de oude rol, en deze persoon is weer verantwoordelijk voor dezelfde risico’s en hersteltaken, behalve wat iemand anders heeft overgenomen. API-tokens en assistentverbindingen die niet zijn verlopen, werken weer. Plaatsen in audits, toegewezen beoordelingen en meldingsvoorkeuren komen niet terug. Stuur onder Leden een nieuwe aanmeldlink om in te loggen.",
+    "consequenceWithMembership": "Gebruik dit als {{name}} per ongeluk als vertrokken is gemarkeerd. Deze persoon telt weer als werkzaam en het beleid dat op bevestiging wachtte, gaat weer open. Het app-lidmaatschap gaat weer open met deze rol: {{role}}, en deze persoon is weer verantwoordelijk voor dezelfde risico’s en hersteltaken, behalve wat iemand anders heeft overgenomen. API-tokens en assistentverbindingen die niet zijn verlopen, werken weer. Plaatsen in audits, toegewezen beoordelingen en meldingsvoorkeuren komen niet terug. Stuur onder Leden een nieuwe aanmeldlink om in te loggen.",
+    "consequenceMembershipStays": "Gebruik dit als {{name}} per ongeluk als vertrokken is gemarkeerd. Deze persoon telt weer als werkzaam en het beleid dat op bevestiging wachtte, gaat weer open. Het app-lidmaatschap is sindsdien apart beëindigd en blijft gesloten. Voeg deze persoon toe onder Leden als toegang nodig is.",
     "emailTaken": "Iemand anders in Personen heeft nu dit e-mailadres. Corrigeer eerst een van de twee.",
+    "memberExists": "Een ander lid heeft nu dit e-mailadres. Wijzig het eerst onder Leden.",
     "administratorOnly": "Het app-lidmaatschap is met dit vertrek gesloten. Een beheerder kan het ongedaan maken.",
     "roleBeyondYours": "De aangepaste rol van deze persoon staat meer toe dan u mag geven. Een beheerder met die rechten kan het vertrek ongedaan maken.",
     "directOnly": "Het app-lidmaatschap is met dit vertrek gesloten. Log in bij de app zelf om het ongedaan te maken.",
@@ -1276,6 +1278,7 @@
     "membershipLost": "{{name}} telt weer als werkzaam. Het app-lidmaatschap kon niet opnieuw worden geopend. Voeg deze persoon toe onder Leden.",
     "appMembership": "App-lidmaatschap",
     "closed": "Gesloten met het vertrek",
+    "closedSince": "Gesloten",
     "stillOpen": "Nog open"
   },
   "personRecord": {
