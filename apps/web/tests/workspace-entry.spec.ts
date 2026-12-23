@@ -68,7 +68,7 @@ test("keeps evidence private until sign-in and opens the real workspace sidebar"
 
   await expect(heading("Home")).toBeVisible();
   await expect(signIn).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "Summary", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Coverage", exact: true })).toBeVisible();
 
   const navigation = async () => {
     if ((page.viewportSize()?.width ?? 1440) < 1024) {
