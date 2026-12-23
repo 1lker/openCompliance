@@ -1627,6 +1627,21 @@ textarea::placeholder {
   white-space: nowrap;
 }
 
+/* A workspace may name its own levels at length (an incident's severity): the words wrap in the chip and are never cut. */
+.oc-status-text .oc-status-badge-level {
+  flex-shrink: 1;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.oc-status-text:has(> .oc-status-badge-level) {
+  max-inline-size: 100%;
+}
+.oc-status-badge-level,
+.oc-status-badge-level span {
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
 /*
  * Insufficient evidence has its own loud chip (product owner, 18 Dec 2026): the blue scale's fill and text
  * (steps 3 and 11) with a document-and-question icon, so it never reads as the amber Needs attention.

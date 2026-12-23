@@ -13,7 +13,7 @@ import { WrittenText } from "../ui/WrittenText";
 import {
   BreachClockText,
   INCIDENT_KIND_LABELS,
-  IncidentSeverityText,
+  IncidentSeverityMark,
   IncidentStateText,
   NOTIFICATION_DECISION_LABELS,
 } from "./display";
@@ -174,7 +174,7 @@ export default function IncidentPeek({
             items={[
               {
                 label: t("severity"),
-                value: <IncidentSeverityText severity={record.severity} settings={settings} />,
+                value: <IncidentSeverityMark severity={record.severity} settings={settings} />,
               },
               {
                 label: t("owner"),
