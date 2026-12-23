@@ -1,16 +1,20 @@
 -- Marking a person as left can close their app membership with it. The departure keeps what was closed, so undoing
--- a wrong mark puts the same membership back, and who chose to leave the membership open. An undone departure is
--- also closed with rejoined_at, as a return is; undone_at tells the two apart: the person never left.
+-- a wrong mark puts the same membership back with the risks and remediation tasks it owned, and it keeps who chose
+-- to leave the membership open. An undone departure is also closed with rejoined_at, as a return is; undone_at tells
+-- the two apart: the person never left.
 ALTER TABLE policy_directory_person_departures
     ADD COLUMN closed_member_id text,
     ADD COLUMN closed_role workspace_role,
     ADD COLUMN closed_presets member_preset[],
     ADD COLUMN closed_custom_role_id text,
+    ADD COLUMN closed_risk_ids bigint[],
+    ADD COLUMN closed_remediation_task_ids bigint[],
     ADD COLUMN membership_kept_by_member_id text,
     ADD COLUMN undone_at timestamptz,
     ADD COLUMN undone_by_member_id text,
     ADD CONSTRAINT policy_directory_person_departures_closed_membership_check CHECK (
-        num_nonnulls(closed_member_id, closed_role, closed_presets) IN (0, 3)
+        num_nonnulls(closed_member_id, closed_role, closed_presets, closed_risk_ids,
+                     closed_remediation_task_ids) IN (0, 5)
         AND (closed_custom_role_id IS NULL OR closed_member_id IS NOT NULL)
         AND (closed_member_id IS NULL OR membership_kept_by_member_id IS NULL)
     ),

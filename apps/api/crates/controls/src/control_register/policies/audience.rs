@@ -25,7 +25,9 @@ use super::{
     MAX_BATCH_IDS, bind_actor, distribution, record_optional_policy_event, require_policy,
     validate_calendar_date,
 };
-use crate::people_register::departures::{AppMembership, membership_sql, settle_membership};
+use crate::people_register::departures::{
+    AppMembership, membership_sql, open_membership_sql, settle_membership,
+};
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{Member, Role},
@@ -83,6 +85,11 @@ pub struct PolicyDirectoryPerson {
     #[serde(default)]
     #[schema(required = true)]
     pub app_membership: Option<AppMembership>,
+    /// The member who holds that membership while it is open, which a person not linked to a
+    /// member has through their email.
+    #[serde(default)]
+    #[schema(required = true)]
+    pub app_account: Option<PersonRef>,
     pub groups: Vec<PolicyAudienceGroupRef>,
     #[schema(required = true)]
     pub active_workspace_exclusion: Option<PolicyDirectoryExclusionSummary>,
@@ -373,6 +380,8 @@ struct PersonRow {
     left_on: Option<NaiveDate>,
     left_at: Option<DateTime<Utc>>,
     app_membership: Option<AppMembership>,
+    #[sqlx(json(nullable))]
+    app_account: Option<PersonRef>,
 }
 
 /// SQL: the columns of a [`PersonRow`]; a condition on `p` follows.
@@ -380,11 +389,15 @@ fn person_select() -> String {
     format!(
         "SELECT p.id, p.member_id, wm.role AS member_role, p.external_ref,
                 p.display_name, p.email, p.department, p.active,
-                p.joined_on, p.left_on, p.left_at, {} AS app_membership
+                p.joined_on, p.left_on, p.left_at, {} AS app_membership,
+                {} AS app_account
          FROM policy_directory_people p
          LEFT JOIN workspace_members wm
-           ON (wm.workspace_id, wm.member_id) = (p.workspace_id, p.member_id)",
+           ON (wm.workspace_id, wm.member_id) = (p.workspace_id, p.member_id)
+         LEFT JOIN LATERAL (SELECT {} AS member_id) account ON TRUE",
         membership_sql("p"),
+        person_sql!("p.workspace_id", "account.member_id"),
+        open_membership_sql("p"),
     )
 }
 
@@ -931,6 +944,7 @@ async fn hydrate_people(
             left_on: row.left_on,
             left_at: row.left_at,
             app_membership: row.app_membership,
+            app_account: row.app_account,
             groups: groups_by_person.remove(&row.id).unwrap_or_default(),
             active_workspace_exclusion: excl_by_person.remove(&row.id),
         })
@@ -1351,7 +1365,7 @@ pub async fn create_person(
     crate::people_register::details::require_free_email(
         &mut tx,
         &member.workspace_id,
-        None,
+        &[],
         email.as_deref(),
     )
     .await?;
@@ -1595,6 +1609,7 @@ pub(crate) async fn apply_roster_people_in_tx(
                              source_start_on = CASE WHEN $9::date IS NOT NULL AND NOT EXISTS (
                                  SELECT 1 FROM policy_directory_person_departures departure
                                  WHERE (departure.workspace_id, departure.person_id) = ($1, $2)
+                                   AND departure.undone_at IS NULL
                              ) THEN $9 ELSE source_start_on END,
                              joined_on_known = joined_on_known OR COALESCE($9::date = joined_on, false)
                                  OR COALESCE($10::date = joined_on, false),

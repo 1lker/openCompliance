@@ -8,7 +8,7 @@ use super::types::{
     member_id_search_prefix, suffixed_member_id,
 };
 use crate::{
-    AppError,
+    AppError, ErrorCode,
     access::{self, Member, Role},
     capabilities::Preset,
     errors, oidc_store,
@@ -721,10 +721,20 @@ pub async fn deactivate(
     Ok(())
 }
 
+/// What came of opening a closed membership again.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Reopened {
+    Opened,
+    /// Somebody added the member again meanwhile.
+    AlreadyOpen,
+    /// It cannot be opened as it was: the custom role is gone, which would leave the member with
+    /// more access than before, or the member's details were erased.
+    Lost,
+}
+
 /// Opens again a membership that was closed by mistake, with the role it had. The sign-in methods
-/// ended with it, so the member signs in again with a new invitation. Returns false when it cannot
-/// be opened as it was: the custom role is gone, which would leave the member with more access
-/// than before, or the member's details were erased. Call after `lock_workspace` in the same
+/// ended with it, so the member signs in again with a new invitation. Refuses an actor who may not
+/// give the custom role it had. Call after `lock_workspace` in the same
 /// transaction.
 pub async fn reopen(
     connection: &mut PgConnection,
@@ -733,13 +743,28 @@ pub async fn reopen(
     role: Role,
     presets: &[Preset],
     custom_role: Option<&str>,
-) -> Result<bool, AppError> {
+) -> Result<Reopened, AppError> {
     let workspace = actor.workspace_id.as_str();
+    let is_open: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM workspace_members WHERE workspace_id = $1 AND member_id = $2)",
+    )
+    .bind(workspace)
+    .bind(member)
+    .fetch_one(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if is_open {
+        return Ok(Reopened::AlreadyOpen);
+    }
     let custom_role = match custom_role {
         None => None,
-        Some(id) => match roles::delegable(connection, actor, id).await? {
-            Some(role) => Some((id, role)),
-            None => return Ok(false),
+        Some(id) => match roles::delegable(connection, actor, id).await {
+            Ok(Some(role)) => Some((id, role)),
+            Ok(None) => return Ok(Reopened::Lost),
+            Err(refusal) if refusal.code() == ErrorCode::RoleNotAllowed => {
+                return Err(errors::conflict(ErrorCode::CustomRoleBeyondMember));
+            }
+            Err(failure) => return Err(failure),
         },
     };
     let kept: bool = sqlx::query_scalar(
@@ -752,24 +777,20 @@ pub async fn reopen(
     .await
     .map_err(errors::database_unavailable)?;
     if !kept {
-        return Ok(false);
+        return Ok(Reopened::Lost);
     }
-    let presets: Option<Vec<Preset>> = sqlx::query_scalar(
+    let presets: Vec<Preset> = sqlx::query_scalar(
         "INSERT INTO workspace_members (workspace_id, member_id, role, presets, custom_role_id)
-         VALUES ($1, $2, $3, $4, $5)
-         ON CONFLICT DO NOTHING RETURNING presets",
+         VALUES ($1, $2, $3, $4, $5) RETURNING presets",
     )
     .bind(workspace)
     .bind(member)
     .bind(role)
     .bind(presets)
     .bind(custom_role.as_ref().map(|(id, _)| *id))
-    .fetch_optional(&mut *connection)
+    .fetch_one(&mut *connection)
     .await
     .map_err(errors::database_unavailable)?;
-    let Some(presets) = presets else {
-        return Ok(false);
-    };
     sqlx::query(
         "UPDATE workspace_member_profiles
          SET deactivated_by_member_id = NULL, deactivated_at = NULL, retention_due_at = NULL
@@ -799,7 +820,7 @@ pub async fn reopen(
     if let Some((_, role)) = custom_role {
         roles::record_assigned(connection, actor, member, &role).await?;
     }
-    Ok(true)
+    Ok(Reopened::Opened)
 }
 
 // The trigger records the same actor when this write also clears a custom role.

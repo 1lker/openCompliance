@@ -4,7 +4,7 @@ import { isValidMemberId } from "../assignment-members/transport";
 import { isRevisionNumber } from "../controls/controlChoices";
 import { ControlScopeError, isControlDate, requestControlResponse } from "../controls/transport";
 import type { components, paths } from "../generated/schema";
-import { peopleOf, personOf, type OptionalPeople } from "../people/personRecord";
+import { isPersonOf, peopleOf, personOf, type OptionalPeople } from "../people/personRecord";
 import {
   decodeRosterCounts,
   isPolicyRecipientState,
@@ -556,6 +556,7 @@ function decodeDirectoryPerson(value: unknown): PolicyDirectoryPerson {
     leftOn,
     leftAt,
     appMembership,
+    appAccount,
     groups,
     activeWorkspaceExclusion,
   } = raw;
@@ -573,6 +574,7 @@ function decodeDirectoryPerson(value: unknown): PolicyDirectoryPerson {
     !isNullableDate(leftOn) ||
     (leftAt !== null && !isTimestamp(leftAt)) ||
     (appMembership !== null && !isOneOf(APP_MEMBERSHIPS, appMembership)) ||
+    (appAccount !== null && !(isRecord(appAccount) && isValidMemberId(appAccount.id) && isPersonOf(appAccount, appAccount.id))) ||
     !Array.isArray(groups)
   ) {
     throw new ControlScopeError();
@@ -590,6 +592,7 @@ function decodeDirectoryPerson(value: unknown): PolicyDirectoryPerson {
     leftOn,
     leftAt,
     appMembership,
+    appAccount,
     groups: groups.map(decodeGroupRef),
     activeWorkspaceExclusion:
       activeWorkspaceExclusion === null ? null : decodeExclusionSummary(activeWorkspaceExclusion),

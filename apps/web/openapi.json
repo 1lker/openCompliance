@@ -181870,6 +181870,7 @@
           "leftOn",
           "leftAt",
           "appMembership",
+          "appAccount",
           "groups",
           "activeWorkspaceExclusion"
         ],
@@ -181881,6 +181882,17 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/PolicyDirectoryExclusionSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "appAccount": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "The member who holds that membership while it is open, which a person not linked to a\nmember has through their email."
               },
               {
                 "type": "null"

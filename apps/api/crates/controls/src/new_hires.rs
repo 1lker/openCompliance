@@ -692,11 +692,12 @@ impl HireRow {
 }
 
 /// SQL: whether `departure` ended a stay for good: they are still away, or came back later than a
-/// gap that a mistaken read or a short break explains.
+/// gap that a mistaken read or a short break explains. An undone departure ended nothing.
 fn left_for_good_sql(departure: &str) -> String {
     format!(
-        "({departure}.rejoined_at IS NULL
-          OR {departure}.rejoined_on - {departure}.left_on > {RETURN_GAP_DAYS})"
+        "({departure}.undone_at IS NULL
+          AND ({departure}.rejoined_at IS NULL
+               OR {departure}.rejoined_on - {departure}.left_on > {RETURN_GAP_DAYS}))"
     )
 }
 
@@ -867,6 +868,7 @@ async fn correct_start_dates(
                    SELECT 1 FROM policy_directory_person_departures departure
                    WHERE (departure.workspace_id, departure.person_id)
                          = (person.workspace_id, person.id)
+                     AND departure.undone_at IS NULL
                )
                AND NOT EXISTS (
                    SELECT 1 FROM new_hires other

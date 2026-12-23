@@ -45,7 +45,8 @@ export default function UndoDepartureDialog({ access, person, onClose, onUndone,
       isBusy={undo.isPending}
       error={!undo.error ? undefined
         : code === "person_email_taken" ? t("undoDeparture.emailTaken")
-          : code === "role_not_allowed" ? t("undoDeparture.administratorOnly") : t("undoDeparture.failed")}
+          : code === "custom_role_beyond_member" ? t("undoDeparture.roleBeyondYours")
+            : code === "role_not_allowed" ? t("undoDeparture.administratorOnly") : t("undoDeparture.failed")}
       onClose={onClose}
       onConfirm={() => undo.mutate()}
     />

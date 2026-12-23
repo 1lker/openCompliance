@@ -370,6 +370,11 @@ export const sectionRequirements = {
 
 export type Section = keyof typeof sectionRequirements;
 
+/** Whether the member may add, change or close memberships, which a page embedded in another site never does. */
+export function canChangeMembers(access: WorkspaceAccess): boolean {
+  return !access.embeddedOrigin && meets(access, "workspace_administration:workspace");
+}
+
 /**
  * Whether an internal member's capabilities, as the session serves them, meet a requirement
  * the contract names: any of its ` | ` alternatives, where each alternative may require every

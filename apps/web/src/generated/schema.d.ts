@@ -38306,6 +38306,7 @@ export interface components {
         PolicyDirectoryPerson: {
             active: boolean;
             activeWorkspaceExclusion: components["schemas"]["PolicyDirectoryExclusionSummary"] | null;
+            appAccount: components["schemas"]["PersonRef"] | null;
             appMembership: components["schemas"]["AppMembership"] | null;
             department: string | null;
             displayName: string;

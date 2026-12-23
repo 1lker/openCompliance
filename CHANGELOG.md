@@ -11,7 +11,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   sign in. Without the right to manage members, or when a connected directory reports the leaver, My work asks the
   administrators to close it. The last administrator, the SAML recovery account and your own membership are never closed
   this way, and the form says so. **Undo departure** puts back a person marked by mistake, and opens the membership that
-  closed with the departure again with its old role.
+  closed with the departure again with its old role and the risks and remediation tasks it owned. Notification choices,
+  places on audits and assigned reviews do not come back, and both forms say so.
 - When a member account of an AWS Organization lists no IAM Identity Center instance in any Region, the three Identity
   Center tests can now read "Not applicable" for it instead of insufficient evidence. That needs another connected
   account of the same organization that read the organization's instance in full in the same run. It follows AWS's

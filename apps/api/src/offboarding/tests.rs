@@ -653,12 +653,37 @@ async fn a_departure_closes_a_membership_only_for_who_manages_members(
     assert!(asked(&ada).await);
     assert!(!asked(&fixture.priya).await);
 
-    // Undone, nothing is asked, and the administrator's own mark closes the membership at once.
+    // A session embedded in another site neither closes nor opens a membership.
+    let embedded = embedded_session(pool, workspace, "ada").await;
+    let (status, body) = fixture
+        .post(&leave, &embedded, "ada", mark("left-embedded", json!(true)))
+        .await;
+    assert_eq!(
+        (status, body["error"].as_str()),
+        (StatusCode::FORBIDDEN, Some("role_not_allowed"))
+    );
+
+    // Undone, nothing is asked, and the administrator's own mark closes the membership, also after
+    // another tab chose to keep it.
+    let risk: i64 = sqlx::query_scalar(
+        "INSERT INTO program_risks (workspace_id, title, risk_statement, owner_member_id,
+             active_owner_member_id, created_by_member_id, request_id)
+         VALUES ($1, 'Lost laptop', 'A laptop is lost.', 'kim', 'kim', 'priya', 'kim-risk')
+         RETURNING id",
+    )
+    .bind(workspace)
+    .fetch_one(pool)
+    .await
+    .unwrap();
     let (status, body) = fixture
         .post(&undo, &fixture.priya, "priya", json!({}))
         .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert!(!asked(&ada).await);
+    let (status, body) = fixture
+        .post(&leave, &ada, "ada", mark("left-kept", json!(false)))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
     let (status, body) = fixture
         .post(&leave, &ada, "ada", mark("left-3", json!(true)))
         .await;
@@ -675,6 +700,8 @@ async fn a_departure_closes_a_membership_only_for_who_manages_members(
     let (status, _) = fixture
         .post(&undo, &fixture.priya, "priya", json!({}))
         .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = fixture.post(&undo, &embedded, "ada", json!({})).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
     let (status, _) = other.post(&undo, &other.priya, "priya", json!({})).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
@@ -694,6 +721,71 @@ async fn a_departure_closes_a_membership_only_for_who_manages_members(
         StatusCode::UNAUTHORIZED
     );
 
+    let owns_risk = async || {
+        sqlx::query_scalar::<_, Option<String>>(
+            "SELECT active_owner_member_id FROM program_risks WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(workspace)
+        .bind(risk)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+        .as_deref()
+            == Some("kim")
+    };
+    assert!(owns_risk().await);
+
+    // The source lists the same person a second time. Closing the membership from there makes both
+    // rows leavers, undoing either puts both back, and nobody who never left is a new hire.
+    let listed: i64 = sqlx::query_scalar(
+        "INSERT INTO policy_directory_people
+             (workspace_id, external_ref, display_name, email, joined_on, joined_on_known)
+         VALUES ($1, 'rippling:kim', 'Kim Reyes', 'kim@example.com', $2, true) RETURNING id",
+    )
+    .bind(workspace)
+    .bind(today() - Days::new(400))
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    let mut left = mark("left-listed", json!(true));
+    left["leftOn"] = json!(today() - Days::new(60));
+    let (status, body) = fixture
+        .post(
+            &format!("/api/program/policy-audience/people/{listed}/leave"),
+            &ada,
+            "ada",
+            left,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["membershipClosed"], true);
+    assert!(!owns_risk().await);
+    let (status, body) = fixture
+        .post(
+            "/api/program/policy-audience/people/sync",
+            &ada,
+            "ada",
+            json!({ "requestId": "sync-both" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, body) = fixture.post(&undo, &ada, "ada", json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["membershipOpened"], true);
+    assert!(owns_risk().await);
+    let working: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM policy_directory_people
+         WHERE workspace_id = $1 AND email = 'kim@example.com' AND active",
+    )
+    .bind(workspace)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    assert_eq!(working, 2);
+    let (status, hires) = fixture.get(NEW_HIRES, &fixture.priya).await;
+    assert_eq!(status, StatusCode::OK, "{hires}");
+    assert!(!hires.to_string().contains("Kim Reyes"), "{hires}");
+
     // Nobody closes their own membership this way.
     let own = person("ada")["id"].as_str().unwrap().to_owned();
     let (status, _) = fixture
@@ -705,6 +797,46 @@ async fn a_departure_closes_a_membership_only_for_who_manages_members(
         )
         .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+/// The cookie of a session of `member` in a page embedded in another site.
+async fn embedded_session(pool: &PgPool, workspace: &str, member: &str) -> String {
+    const SITE: &str = "https://intranet.example.org";
+    sqlx::query("UPDATE workspaces SET frame_origins = ARRAY[$2::text] WHERE id = $1")
+        .bind(workspace)
+        .bind(SITE)
+        .execute(pool)
+        .await
+        .unwrap();
+    let token = open_compliance_core::api_tokens::mint().unwrap();
+    let id: i64 = sqlx::query_scalar(
+        "INSERT INTO api_tokens (workspace_id, public_id, secret_digest, name, scopes,
+             created_by_member_id, expires_at, request_id)
+         VALUES ($1, $2, $3, 'Embedded pages', ARRAY['embed_sign_in'], $4,
+                 now() + interval '1 hour', 'embedded') RETURNING id",
+    )
+    .bind(workspace)
+    .bind(token.public_id)
+    .bind(token.secret_digest)
+    .bind(member)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    let value = access::random_token().unwrap();
+    sqlx::query(
+        "INSERT INTO sessions (digest, workspace_id, member_id, embedded_origin,
+             embedded_token_id, embedded_grantor)
+         VALUES ($1, $2, $3, $4, $5, $3)",
+    )
+    .bind(access::digest_token(&value).unwrap().as_slice())
+    .bind(workspace)
+    .bind(member)
+    .bind(SITE)
+    .bind(id)
+    .execute(pool)
+    .await
+    .unwrap();
+    format!("__Host-oc_embed={value}")
 }
 
 /// Part of `participants_and_auditors_cannot_read_leavers_and_other_workspaces_read_as_missing`:

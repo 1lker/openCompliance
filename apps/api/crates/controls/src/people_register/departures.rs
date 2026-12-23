@@ -6,13 +6,16 @@
 //! membership open, and My work asks the administrators to close it. The last administrator, the
 //! account that opens the workspace when SAML sign-in fails and the member who records the
 //! departure are never closed with it.
+//!
+//! A person can stand in the directory twice, once from its source and once as a member. Closing
+//! the membership makes both of them leavers, so undoing either departure undoes both.
 
 use axum::{
     Json,
     extract::{Path, State, rejection::JsonRejection},
     http::HeaderMap,
 };
-use open_compliance_identity::members::store as members;
+use open_compliance_identity::members::store::{self as members, Reopened};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
@@ -60,7 +63,9 @@ pub fn open_membership_sql(person: &str) -> String {
                 WHERE profile.workspace_id = {person}.workspace_id
                   AND profile.deactivated_at IS NULL
                   AND lower(btrim(profile.contact_email)) = lower(btrim({person}.email))
-                  AND profile.created_at <= COALESCE({person}.left_at, statement_timestamp())
+                  -- A profile older than its creation time holds none.
+                  AND (profile.created_at IS NULL
+                       OR profile.created_at <= COALESCE({person}.left_at, statement_timestamp()))
                 ORDER BY member.member_id LIMIT 1) END)"
     )
 }
@@ -85,21 +90,23 @@ pub(crate) fn membership_sql(person: &str) -> String {
               FROM workspace_members held
               WHERE held.workspace_id = {person}.workspace_id AND held.member_id = {open}),
              (SELECT 'closed_with_departure' FROM policy_directory_person_departures closed
-              WHERE closed.workspace_id = {person}.workspace_id AND closed.person_id = {person}.id
-                AND closed.rejoined_at IS NULL AND closed.closed_member_id IS NOT NULL))",
+              WHERE closed.workspace_id = {person}.workspace_id AND closed.rejoined_at IS NULL
+                AND closed.closed_member_id IS NOT NULL
+                AND (closed.person_id = {person}.id
+                     OR closed.closed_member_id = {person}.member_id) LIMIT 1))",
         open = open_membership_sql(person),
     )
 }
 
-/// Refuses whoever may not close or open a membership: the same members, in their own browser
-/// session, as on the Members page.
+/// Refuses whoever may not close or open a membership: the same members, signed in directly in
+/// their own browser session, as on the Members page. A session embedded in another site may not.
 fn require_member_manager(
     state: &AppState,
     headers: &HeaderMap,
     actor: &Member,
 ) -> Result<(), AppError> {
     access::personal_session(state, headers)?;
-    if ADMINISTER.admits(actor) {
+    if actor.embedded_origin.is_none() && ADMINISTER.admits(actor) {
         Ok(())
     } else {
         Err(route_guard::wrong_role_error())
@@ -132,8 +139,12 @@ pub(crate) async fn settle_membership(
         return Ok(false);
     };
     if !close {
+        // A membership closed with this departure and open again since is no longer one to reopen.
         sqlx::query(
-            "UPDATE policy_directory_person_departures SET membership_kept_by_member_id = $3
+            "UPDATE policy_directory_person_departures
+             SET membership_kept_by_member_id = $3, closed_member_id = NULL, closed_role = NULL,
+                 closed_presets = NULL, closed_custom_role_id = NULL, closed_risk_ids = NULL,
+                 closed_remediation_task_ids = NULL
              WHERE workspace_id = $1 AND person_id = $2 AND rejoined_at IS NULL",
         )
         .bind(workspace)
@@ -165,7 +176,17 @@ pub(crate) async fn settle_membership(
     sqlx::query(
         "UPDATE policy_directory_person_departures departure
          SET closed_member_id = member.member_id, closed_role = member.role,
-             closed_presets = member.presets, closed_custom_role_id = member.custom_role_id
+             closed_presets = member.presets, closed_custom_role_id = member.custom_role_id,
+             closed_risk_ids = ARRAY(
+                 SELECT risk.id FROM program_risks risk
+                 WHERE risk.workspace_id = $1 AND risk.active_owner_member_id = $3
+                 UNION
+                 SELECT revision.risk_id FROM program_risk_revisions revision
+                 WHERE revision.workspace_id = $1 AND revision.active_owner_member_id = $3),
+             closed_remediation_task_ids = ARRAY(
+                 SELECT task.id FROM remediation_tasks task
+                 WHERE task.workspace_id = $1 AND task.owner_member_id = $3),
+             membership_kept_by_member_id = NULL
          FROM workspace_members member
          WHERE departure.workspace_id = $1 AND departure.person_id = $2
            AND departure.rejoined_at IS NULL
@@ -181,13 +202,89 @@ pub(crate) async fn settle_membership(
     Ok(true)
 }
 
+/// The open departure of one directory row of the person whose departure is undone.
 #[derive(FromRow)]
 struct OpenDeparture {
     id: i64,
+    person_id: i64,
     closed_member_id: Option<String>,
     closed_role: Option<Role>,
     closed_presets: Option<Vec<Preset>>,
     closed_custom_role_id: Option<String>,
+    closed_risk_ids: Option<Vec<i64>>,
+    closed_remediation_task_ids: Option<Vec<i64>>,
+}
+
+/// The directory rows of the person `id`: itself, and the others tied to a membership that an open
+/// departure of theirs closed.
+async fn rows_of_person(
+    connection: &mut PgConnection,
+    workspace: &str,
+    id: i64,
+) -> Result<Vec<i64>, AppError> {
+    sqlx::query_scalar(
+        "WITH closed AS (
+             SELECT departure.closed_member_id AS member_id
+             FROM policy_directory_person_departures departure
+             JOIN policy_directory_people person
+               ON (person.workspace_id, person.id) = (departure.workspace_id, $2)
+             WHERE departure.workspace_id = $1 AND departure.rejoined_at IS NULL
+               AND departure.closed_member_id IS NOT NULL
+               AND (departure.person_id = $2 OR departure.closed_member_id = person.member_id)
+         )
+         SELECT person.id FROM policy_directory_people person
+         WHERE person.workspace_id = $1
+           AND (person.id = $2
+                OR person.member_id IN (SELECT member_id FROM closed)
+                OR EXISTS (SELECT 1 FROM policy_directory_person_departures departure
+                           WHERE (departure.workspace_id, departure.person_id)
+                                 = (person.workspace_id, person.id)
+                             AND departure.rejoined_at IS NULL
+                             AND departure.closed_member_id IN (SELECT member_id FROM closed)))
+         ORDER BY person.id
+         FOR NO KEY UPDATE OF person",
+    )
+    .bind(workspace)
+    .bind(id)
+    .fetch_all(connection)
+    .await
+    .map_err(errors::database_unavailable)
+}
+
+/// Gives a membership that is open again the risks and remediation tasks it owned when it closed,
+/// but not what somebody else has taken over since.
+async fn restore_ownership(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+    risks: &[i64],
+    tasks: &[i64],
+) -> Result<(), AppError> {
+    for statement in [
+        "UPDATE program_risks SET active_owner_member_id = owner_member_id
+         WHERE workspace_id = $1 AND owner_member_id = $2 AND id = ANY($3)",
+        "UPDATE program_risk_revisions SET active_owner_member_id = owner_member_id
+         WHERE workspace_id = $1 AND owner_member_id = $2 AND risk_id = ANY($3)",
+    ] {
+        sqlx::query(statement)
+            .bind(workspace)
+            .bind(member)
+            .bind(risks)
+            .execute(&mut *connection)
+            .await
+            .map_err(errors::database_unavailable)?;
+    }
+    sqlx::query(
+        "UPDATE remediation_tasks SET owner_member_id = $2
+         WHERE workspace_id = $1 AND owner_member_id IS NULL AND id = ANY($3)",
+    )
+    .bind(workspace)
+    .bind(member)
+    .bind(tasks)
+    .execute(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    Ok(())
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -215,12 +312,12 @@ pub struct UndonePersonDeparture {
     params(("id" = String, Path, description = "Directory person")),
     request_body = UndoPersonDeparture,
     responses(
-        (status = 200, description = "The person works here again as if they had never been marked as left. A membership that was closed with the departure is open again with its old role. Repeating the request changes nothing.", body = UndonePersonDeparture),
+        (status = 200, description = "The person works here again. A membership that was closed with the departure is open again with its old role, and owns the risks and remediation tasks it owned, except those somebody else took over. Sign-in methods, notification choices, places on audits and assigned reviews are not restored. A person who stands in the directory twice is put back in both places. Repeating the request changes nothing.", body = UndonePersonDeparture),
         (status = 400, description = "Invalid request", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Program management or matching session required, and member management when the departure closed a membership", body = ApiError),
         (status = 404, description = "Person unavailable in this scope", body = ApiError),
-        (status = 409, description = "Somebody else has this person's email now (person_email_taken)", body = ApiError),
+        (status = 409, description = "Somebody else has this person's email now (person_email_taken), or the custom role holds more than the member may give (custom_role_beyond_member)", body = ApiError),
         (status = 500, description = "Departure could not be undone", body = ApiError)
     )
 )]
@@ -250,16 +347,6 @@ pub async fn undo(
     .await
     .map_err(errors::database_unavailable)?
     .ok_or_else(errors::not_found)?;
-    let departure = sqlx::query_as::<_, OpenDeparture>(
-        "SELECT id, closed_member_id, closed_role, closed_presets, closed_custom_role_id
-         FROM policy_directory_person_departures
-         WHERE workspace_id = $1 AND person_id = $2 AND rejoined_at IS NULL FOR UPDATE",
-    )
-    .bind(workspace)
-    .bind(id)
-    .fetch_optional(&mut *tx)
-    .await
-    .map_err(errors::database_unavailable)?;
     let mut undone = UndonePersonDeparture {
         membership_opened: false,
         membership_lost: false,
@@ -268,49 +355,83 @@ pub async fn undo(
         tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok(Json(undone));
     }
-    details::require_free_email(&mut tx, workspace, Some(id), email.as_deref()).await?;
-    if let Some(departure) = departure {
-        if departure.closed_member_id.is_some() {
-            require_member_manager(&state, &headers, &actor)?;
-        }
-        // Closed first, so opening the membership does not count as a return.
-        sqlx::query(
-            "UPDATE policy_directory_person_departures
-             SET rejoined_at = GREATEST(left_at, statement_timestamp()),
-                 rejoined_on = (GREATEST(left_at, statement_timestamp()) AT TIME ZONE 'UTC')::date,
-                 undone_at = statement_timestamp(), undone_by_member_id = $3
-             WHERE workspace_id = $1 AND id = $2",
-        )
-        .bind(workspace)
-        .bind(departure.id)
-        .bind(&actor.member_id)
-        .execute(&mut *tx)
-        .await
-        .map_err(errors::database_unavailable)?;
-        sqlx::query(
-            "DELETE FROM offboarding_overdue_items WHERE workspace_id = $1 AND departure_id = $2",
-        )
-        .bind(workspace)
-        .bind(departure.id)
-        .execute(&mut *tx)
-        .await
-        .map_err(errors::database_unavailable)?;
-        if let (Some(member), Some(role), Some(presets)) = (
-            departure.closed_member_id,
+    let rows = rows_of_person(&mut tx, workspace, id).await?;
+    details::require_free_email(&mut tx, workspace, &rows, email.as_deref()).await?;
+    let departures = sqlx::query_as::<_, OpenDeparture>(
+        "SELECT id, person_id, closed_member_id, closed_role, closed_presets,
+                closed_custom_role_id, closed_risk_ids, closed_remediation_task_ids
+         FROM policy_directory_person_departures
+         WHERE workspace_id = $1 AND person_id = ANY($2) AND rejoined_at IS NULL
+         ORDER BY id DESC FOR UPDATE",
+    )
+    .bind(workspace)
+    .bind(&rows)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if departures
+        .iter()
+        .any(|departure| departure.closed_member_id.is_some())
+    {
+        require_member_manager(&state, &headers, &actor)?;
+    }
+    let ids: Vec<i64> = departures.iter().map(|departure| departure.id).collect();
+    // Closed first, so opening the membership does not count as a return.
+    sqlx::query(
+        "UPDATE policy_directory_person_departures
+         SET rejoined_at = GREATEST(left_at, statement_timestamp()),
+             rejoined_on = (GREATEST(left_at, statement_timestamp()) AT TIME ZONE 'UTC')::date,
+             undone_at = statement_timestamp(), undone_by_member_id = $3
+         WHERE workspace_id = $1 AND id = ANY($2)",
+    )
+    .bind(workspace)
+    .bind(&ids)
+    .bind(&actor.member_id)
+    .execute(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    sqlx::query(
+        "DELETE FROM offboarding_overdue_items WHERE workspace_id = $1 AND departure_id = ANY($2)",
+    )
+    .bind(workspace)
+    .bind(&ids)
+    .execute(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    for departure in &departures {
+        let (Some(member), Some(role), Some(presets)) = (
+            &departure.closed_member_id,
             departure.closed_role,
-            departure.closed_presets,
-        ) {
-            undone.membership_opened = members::reopen(
-                &mut tx,
-                &actor,
-                &member,
-                role,
-                &presets,
-                departure.closed_custom_role_id.as_deref(),
-            )
-            .await?;
-            undone.membership_lost = !undone.membership_opened;
+            &departure.closed_presets,
+        ) else {
+            continue;
+        };
+        let custom_role = departure.closed_custom_role_id.as_deref();
+        match members::reopen(&mut tx, &actor, member, role, presets, custom_role).await? {
+            Reopened::Opened => {
+                undone.membership_opened = true;
+                restore_ownership(
+                    &mut tx,
+                    workspace,
+                    member,
+                    departure.closed_risk_ids.as_deref().unwrap_or_default(),
+                    departure
+                        .closed_remediation_task_ids
+                        .as_deref()
+                        .unwrap_or_default(),
+                )
+                .await?;
+            }
+            Reopened::AlreadyOpen => {}
+            Reopened::Lost => undone.membership_lost = true,
         }
+    }
+    let mut put_back: Vec<i64> = departures
+        .iter()
+        .map(|departure| departure.person_id)
+        .collect();
+    if !put_back.contains(&id) {
+        put_back.push(id);
     }
     // Without a membership the person is no longer a former member, or the next sync would take
     // them for a leaver again.
@@ -320,25 +441,27 @@ pub async fn undo(
              member_id = (SELECT member.member_id FROM workspace_members member
                           WHERE (member.workspace_id, member.member_id)
                                 = (person.workspace_id, person.member_id))
-         WHERE person.workspace_id = $1 AND person.id = $2",
+         WHERE person.workspace_id = $1 AND person.id = ANY($2)",
     )
     .bind(workspace)
-    .bind(id)
+    .bind(&put_back)
     .execute(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
-    people_source::record_person_stayed(&mut tx, workspace, id, &actor.member_id).await?;
+    for &person in &put_back {
+        people_source::record_person_stayed(&mut tx, workspace, person, &actor.member_id).await?;
+        program_activity::program_record(
+            &mut tx,
+            &actor,
+            "people_departure_undone",
+            ProgramRecord::person(person),
+        )
+        .await?;
+    }
     distribution::reopen_active_rejoiners_in_open_rounds_in_tx(
         &mut tx,
         workspace,
         &actor.member_id,
-    )
-    .await?;
-    program_activity::program_record(
-        &mut tx,
-        &actor,
-        "people_departure_undone",
-        ProgramRecord::person(id),
     )
     .await?;
     tx.commit().await.map_err(errors::database_unavailable)?;

@@ -50,7 +50,7 @@ import { Person } from "../ui/Person";
 import { Pager } from "../ui/states";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
-import { meets } from "../workspace-session/capabilities";
+import { canChangeMembers } from "../workspace-session/capabilities";
 import {
   addAudienceGroupMembers,
   createAudienceGroup,
@@ -168,10 +168,10 @@ export default function AudienceDirectoryDrawer({
   const [leftOnRejected, setLeftOnRejected] = useState(false);
   const [leaveReason, setLeaveReason] = useState("");
   const [closesMembership, setClosesMembership] = useState(true);
-  const canManageMembers = meets(access, "workspace_administration:workspace");
+  const canManageMembers = canChangeMembers(access);
   /** Whether marking the person as left can close their app membership here and now. */
   const canCloseMembership = (person: PolicyDirectoryPerson) =>
-    canManageMembers && person.appMembership === "open" && person.memberId !== access.memberId;
+    canManageMembers && person.appMembership === "open" && person.appAccount?.id !== access.memberId;
 
   const [excludePersonId, setExcludePersonId] = useState<string | null>(null);
   const defaultExcludeScope = policyId ? "policy" : "workspace";
@@ -862,7 +862,11 @@ export default function AudienceDirectoryDrawer({
         );
         if (controller.signal.aborted) return;
         toast.done(
-          res.membershipClosed ? t("ack.leftMembershipClosed", { name: dialog.person.displayName }) : res.closedRecipientsCount > 0
+          res.membershipClosed ? [
+            t("ack.leftMembershipClosed", { name: dialog.person.displayName }),
+            res.closedRecipientsCount > 0
+              && t("ack.entriesClosed", { count: res.closedRecipientsCount, value: formatInlineCount(res.closedRecipientsCount) }),
+          ].filter(Boolean).join(" ") : res.closedRecipientsCount > 0
             ? t("ack.leftAndClosed", {
                 count: res.closedRecipientsCount,
                 value: formatInlineCount(res.closedRecipientsCount),
@@ -911,6 +915,8 @@ export default function AudienceDirectoryDrawer({
         setDialogErrorKey("ack.personEmailTaken");
       } else if (code === "last_operator") {
         setDialogErrorKey("ack.membershipStays");
+      } else if (code === "example_roster_member") {
+        setDialogErrorKey("ack.exampleAccountStays");
       } else if (code === "policy_exclusion_already_active") {
         setDialogErrorKey("ack.duplicateExclusion");
       } else if (code === "request_id_reused") {
@@ -1634,7 +1640,9 @@ export default function AudienceDirectoryDrawer({
             {canCloseMembership(activePerson) ? (
               <CheckboxInput
                 label={t("ack.closeMembership")}
-                description={t(closesMembership ? "ack.closeMembershipHint" : "ack.keepMembershipHint")}
+                description={closesMembership
+                  ? t("ack.closeMembershipHint", { account: activePerson.appAccount?.displayName ?? activePerson.displayName })
+                  : t("ack.keepMembershipHint")}
                 value={closesMembership}
                 isDisabled={dialogSubmitting}
                 onChange={setClosesMembership}
@@ -1643,7 +1651,7 @@ export default function AudienceDirectoryDrawer({
               <Text color="secondary">
                 {t(activePerson.appMembership === "last_administrator" ? "ack.membershipLastAdministrator"
                   : activePerson.appMembership === "recovery_account" ? "ack.membershipRecoveryAccount"
-                    : activePerson.memberId === access.memberId ? "ack.membershipOwn" : "ack.membershipForAdministrator")}
+                    : activePerson.appAccount?.id === access.memberId ? "ack.membershipOwn" : "ack.membershipForAdministrator")}
               </Text>
             )}
           </FormDialog>
