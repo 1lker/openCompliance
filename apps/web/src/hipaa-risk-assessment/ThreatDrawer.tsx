@@ -18,7 +18,7 @@ import {
   RISK_SCORES,
   type RiskScore,
 } from "../risk-register/transport";
-import type { ApiError } from "../shared/apiError";
+import { ApiError } from "../shared/apiError";
 import { codePointLength } from "../shared/decoders";
 import { TEXT_MAX } from "../shared/limits";
 import {
@@ -245,14 +245,20 @@ function ThreatForm({ access, assessment, threat, rating: current, onClose, onAc
       async (requestId, signal) => {
         const saved = await save(rated, signal);
         sync.ratingSaved(assessment, saved);
-        // Someone else may have added this threat since the form opened: a second risk would replace their link.
-        if (saved.riskId) return saved;
-        return addThreatToRiskRegister(access, assessment.id, threat, saved, requestId, signal);
+        // Someone else may have added this threat since the form opened: it keeps the risk it has.
+        if (saved.riskId) return { linked: saved, added: false };
+        try {
+          return { linked: await addThreatToRiskRegister(access, assessment.id, threat, saved, requestId, signal), added: true };
+        } catch (failure: unknown) {
+          // The register has this person's risk, although the threat was linked to someone else's in the meantime.
+          if (failure instanceof ApiError && failure.code === "threat_already_linked") sync.riskAdded();
+          throw failure;
+        }
       },
-      (linked) => {
+      ({ linked, added }) => {
         sync.ratingSaved(assessment, linked);
-        sync.riskAdded();
-        toast.done(t("hipaa.added"));
+        if (added) sync.riskAdded();
+        toast.done(t(added ? "hipaa.added" : "hipaa.alreadyAdded"));
         onClose();
       },
       "hipaa.addFailed",

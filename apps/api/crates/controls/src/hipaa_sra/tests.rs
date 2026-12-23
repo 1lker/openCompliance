@@ -251,6 +251,21 @@ async fn a_risk_link_and_an_assessment_read_only_within_the_workspace() {
 
     let linked = call!(pool, |db| store::link(db, &priya, id, LAPTOP, &link(&own))).unwrap();
     assert_eq!(linked.risk_id.as_deref(), Some(own.as_str()));
+    // Someone who adds the same threat a moment later keeps the first link; a repeat of the first one is answered.
+    let second = risk(&pool, &priya.workspace_id).await;
+    let late = call!(pool, |db| store::link(
+        db,
+        &priya,
+        id,
+        LAPTOP,
+        &link(&second)
+    ));
+    assert_eq!(
+        refused(late),
+        (StatusCode::CONFLICT, ErrorCode::ThreatAlreadyLinked)
+    );
+    let kept = call!(pool, |db| store::read(db, &priya, id, None)).unwrap();
+    assert_eq!(kept.threats[0].risk_id.as_deref(), Some(own.as_str()));
     assert_eq!(
         events(&pool, &priya.workspace_id, "hipaa_sra_risk_linked").await,
         1

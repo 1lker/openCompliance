@@ -1725,6 +1725,8 @@
     "ratingSaved": "Niveau enregistré",
     "saveRatingFailed": "Impossible d’enregistrer le niveau. Réessayez.",
     "added": "Risque ajouté au registre",
+    "alreadyAdded": "Niveau enregistré. Cette menace a déjà un risque dans le registre.",
+    "alreadyLinked": "Une autre personne a déjà lié un risque à cette menace. Votre risque figure aussi dans le registre, mais sans lien avec la menace.",
     "addFailed": "Impossible d’ajouter le risque. Réessayez.",
     "saveRating": "Enregistrer le niveau",
     "saveRisk": "Enregistrer dans le registre des risques",

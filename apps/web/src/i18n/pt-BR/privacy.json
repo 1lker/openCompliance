@@ -1727,6 +1727,8 @@
     "ratingSaved": "Classificação salva",
     "saveRatingFailed": "A classificação não pôde ser salva. Tente novamente.",
     "added": "Risco adicionado ao registro",
+    "alreadyAdded": "Classificação salva. Esta ameaça já tem um risco no registro.",
+    "alreadyLinked": "Outra pessoa já vinculou um risco a esta ameaça. Seu risco também está no registro, mas sem vínculo com a ameaça.",
     "addFailed": "O risco não pôde ser adicionado. Tente novamente.",
     "saveRating": "Salvar a classificação",
     "saveRisk": "Salvar no registro de riscos",
