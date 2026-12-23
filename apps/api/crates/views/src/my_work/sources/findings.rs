@@ -28,10 +28,11 @@ pub(super) const RETESTS: Source = Source {
     no_owner_items: None,
 };
 
-/// Confirmed findings that are not resolved and have no remediation task yet, for their
+/// Confirmed findings that are not resolved and have no remediation task under way, also when a
+/// retest after the last verified fix found them still open, for their
 /// remediation owner to assign one when the owner may open a remediation task, and otherwise for
 /// every member who may, naming the owner (`owner_active` false). They have no due date: each
-/// waits on those members from the day its original report confirmed it. Each member's own queue
+/// waits on those members from the day a report said it needs a fix. Each member's own queue
 /// only: the workspace queue already lists the finding for its tester.
 pub(super) const REMEDIATIONS: Source = Source {
     kind: WorkKind::Finding,
@@ -63,11 +64,18 @@ fn tester_query(member_filter: &str, latest: &str) -> String {
     )
 }
 
-/// SQL: the UTC day the original report of the finding aliased `finding` was recorded.
-const CONFIRMED_ON: &str = "(SELECT (report.recorded_at AT TIME ZONE 'UTC')::date
+/// SQL: the UTC day of the first report that says the finding aliased `finding` needs a fix, after
+/// its last verified fix when it had one.
+const NEEDS_FIX_SINCE: &str = "(SELECT (min(report.recorded_at) AT TIME ZONE 'UTC')::date
      FROM external_finding_reports report
      WHERE (report.workspace_id,report.finding_id)=(finding.workspace_id,finding.id)
-       AND report.outcome='finding_confirmed')";
+       AND report.outcome<>'resolved'
+       AND NOT EXISTS (
+           SELECT 1 FROM remediation_tasks task
+           WHERE (task.workspace_id,task.source_kind,task.source_id)
+               =(finding.workspace_id,'external_finding',finding.id)
+             AND task.verified_at>=report.recorded_at
+       ))";
 
 const MINE: &str = " AND assignment.member_id=$2";
 const NO_REPORT: &str = "IS NULL";
@@ -93,7 +101,7 @@ fn remediation_query() -> String {
     format!(
         "SELECT finding.id AS id,NULL::text AS parent_id,NULL::int AS revision,NULL::text AS check_id,
                 NULL::text AS evidence_revision_digest,finding.title AS title,finding.scope AS detail,
-                NULL::date AS due_on,{CONFIRMED_ON} AS waiting_since,
+                NULL::date AS due_on,{NEEDS_FIX_SINCE} AS waiting_since,
                 finding.remediation_owner_member_id AS owner_member_id,
                 {owner_may_assign} AS owner_active,FALSE AS can_move_due_date
          FROM external_findings finding
@@ -104,6 +112,11 @@ fn remediation_query() -> String {
                SELECT 1 FROM remediation_tasks task
                WHERE (task.workspace_id,task.source_kind,task.source_id)
                    =(finding.workspace_id,'external_finding',finding.id)
+                 AND (task.verified_at IS NULL OR NOT EXISTS (
+                     SELECT 1 FROM external_finding_reports report
+                     WHERE (report.workspace_id,report.finding_id)=(finding.workspace_id,finding.id)
+                       AND report.recorded_at>task.verified_at
+                 ))
            )",
         owner_may_assign = format_args!(
             "EXISTS (SELECT 1 FROM workspace_members member

@@ -163,14 +163,18 @@ export function useFindingRemediation({
   const blockedBySod = Boolean(task && isFixed && manages && isFixer && !task.fixerMayVerify);
   const canSendBack = Boolean(task && isFixed && manages);
   const canRecordFix = Boolean(task && (isOpen || isFixed) && isAssignee);
-  const canOpenOrReassign = Boolean(canAssign && (!task ? !isResolved : isOpen));
-  const canAssignButton = Boolean(canOpenOrReassign && (!task || task.unowned));
-  const canChangeOwner = Boolean(canOpenOrReassign && task && !task.unowned);
+  // A retest recorded after the verified fix that finds the problem still open needs a new task.
+  const failedRetest = Boolean(isVerified && !isResolved && task?.verifiedAt && latestReport
+    && Date.parse(latestReport.recordedAt) > Date.parse(task.verifiedAt));
+  const needsTask = !task || failedRetest;
+  const canOpenOrReassign = Boolean(canAssign && (needsTask ? !isResolved : isOpen));
+  const canAssignButton = Boolean(canOpenOrReassign && (needsTask || task?.unowned));
+  const canChangeOwner = Boolean(canOpenOrReassign && !needsTask && !task?.unowned);
 
   const handleAssigned = useCallback((saved: RemediationTaskRecord) => {
     updateTask(saved);
-    toast.done(task ? auditText("ownerChanged") : auditText("remediationAssignedToast"));
-  }, [task, toast, updateTask]);
+    toast.done(task && !needsTask ? auditText("ownerChanged") : auditText("remediationAssignedToast"));
+  }, [needsTask, task, toast, updateTask]);
 
   async function handleVerify() {
     const mountedSignal = mountedControllerRef.current?.signal;
@@ -286,7 +290,7 @@ export function useFindingRemediation({
     <Button label={t("recordFix")} variant="primary" onClick={openFix} />
   ) : canAssignButton ? (
     <Button
-      label={task ? t("assignOwner") : t("assignRemediation")}
+      label={task && !needsTask ? t("assignOwner") : t("assignRemediation")}
       variant="primary"
       onClick={() => setAssignOpen(true)}
     />
