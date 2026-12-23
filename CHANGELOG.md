@@ -23,14 +23,19 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   `null`, or gets a 400, and a new timeline entry or a completed follow-up now changes the incident's `updatedAt`.
 - A control's page opens with a sentence that says where the control stands, then lists what needs work before what is
   in place, with the control's own tests among them. Owner, review date and frameworks stay in view on the right.
-- A passing test whose source was disconnected no longer counts as current evidence. After the update a control, the
-  progress of its frameworks, the Statement of Applicability and an evidence request it covered can go down until the
-  source is connected and read again.
 - One workspace can read several AWS accounts, each through its own read-only role. A test passes only when every
   connected account was read and passed, an account that could not be read is named, and each check says which
   account it came from. Custom tests and access reviews cover every account. A workspace with one account keeps
   working as before ([Several accounts in one workspace](docs/connectors/aws-account-setup.md#several-accounts-in-one-workspace)).
   Upgrade applies migration `0588_aws_accounts`.
+- A passed result stops counting on every page, total and export once its source is disconnected, turned off or
+  loses its settings, and connecting it again does not bring the old pass back. A pass older than eight days also
+  leaves Home, as it already left controls. The Tests page shows such a test as "No current result" and says why;
+  the next run gives it a result again. Failures and insufficient evidence keep counting, so after the update the
+  number of passed tests, a control, the progress of its frameworks, the Statement of Applicability and an evidence
+  request it covered can go down where a source is disconnected, until it is connected and read again. Settings
+  removed before the update left no record, so their passes count for up to eight more days. Upgrade applies migration
+  `0593_connector_settings_removals`.
 - A GitHub or Slack connection saved with the wrong key can be removed from its page and set up again.
 - A connector reads again as soon as its credentials are changed, instead of showing the old refusal until the next
   scheduled run.

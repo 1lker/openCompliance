@@ -194,6 +194,20 @@ pub(crate) async fn connect(
         team_id,
         sealed_token,
     });
+    // As for every other connector (`connector_inventory::store::set_connected`): what was read
+    // before the disconnect counts no more.
+    sqlx::query(
+        "INSERT INTO connector_settings_removals
+             (workspace_id, provider, removed_at, removed_by_member_id, restored_at)
+         SELECT $1, 'slack', stopped_at, $2, statement_timestamp()
+         FROM connector_disconnected_at($1, 'slack') AS stopped(stopped_at)
+         WHERE stopped_at IS NOT NULL
+         ON CONFLICT (workspace_id, provider, removed_at) DO NOTHING",
+    )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .execute(&mut *connection)
+    .await?;
     sqlx::query(
         "INSERT INTO slack_connections
              (workspace_id, team_id, read_team_id, enterprise_id, team_name, plan, sealed_token,

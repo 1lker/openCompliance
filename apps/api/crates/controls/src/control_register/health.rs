@@ -129,12 +129,13 @@ pub(crate) fn rule_provider_sql(rule_expr: &str) -> String {
 }
 
 /// SQL: whether `provider` (an expression) is connected in `workspace`, as a control's health judges
-/// its automated source in [`health_join`]: no member disconnected it, and its newest health event,
-/// or without one its inventory, says it is set up. False without a provider.
+/// its automated source in [`health_join`]: no member has it stopped (disconnected, turned off or
+/// without its settings), and its newest health event, or without one its inventory, says it is set
+/// up. False without a provider.
 pub(crate) fn source_connected(workspace: &str, provider: &str) -> String {
     format!(
         "({provider} IS NOT NULL
-          AND connector_disconnected_at({workspace}, {provider}) IS NULL
+          AND connector_stopped_at({workspace}, {provider}) IS NULL
           AND COALESCE(
               (SELECT event.state NOT IN ('not_configured', 'revoked')
                FROM connector_health_events event
@@ -327,7 +328,7 @@ pub(crate) fn health_join(
                 FROM (
                     SELECT mapped.provider,
                            CASE WHEN mapped.provider IS NOT NULL
-                                THEN connector_disconnected_at({workspace}, mapped.provider)
+                                THEN connector_stopped_at({workspace}, mapped.provider)
                            END AS disconnected_at,
                            CASE WHEN mapped.provider IS NOT NULL
                                 THEN (
