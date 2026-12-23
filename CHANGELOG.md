@@ -396,7 +396,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   open task on one offers "Close by decision". Upgrade applies migration `0618_connector_accounts_left_behind`.
 - A person whose earlier certificate had already lapsed when a training was assigned gets the training's full time,
   instead of being overdue the same day. A lapsed completion shows its date and can be withdrawn. Upgrade
-  applies migration `0620_training_due_from_assignment`.
+  applies migration `0622_training_due_from_assignment`.
 - Connector pages name what failed and say why. Cloudflare and Okta tests name failing members, zones and
   administrators by email or domain instead of their provider ID, and an Okta administrator the last run could not
   read keeps the login an earlier run saw, or shows its Okta ID. The Cloudflare zone tests say why an account without
