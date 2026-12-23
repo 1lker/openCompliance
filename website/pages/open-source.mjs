@@ -35,11 +35,12 @@ export default {
   body: markup`
 <section class="page-head">
   <div class="wrap">
+    <p class="eyebrow">Why open source</p>
     <h1>Open-source compliance software</h1>
     <p class="lead">Compliance automation does not have to be a subscription. Open Compliance is a self-hosted, open-source alternative to hosted tools such as Vanta, Drata and Secureframe. Here is an honest comparison.</p>
   </div>
 </section>
-<section class="wrap prose os-body">
+<section class="wrap narrow prose os-body">
   <h2>Open Compliance compared with hosted compliance tools</h2>
   <div class="table-scroll">
   <table class="compare">

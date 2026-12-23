@@ -26,6 +26,7 @@ export default {
   body: markup`
 <section class="page-head">
   <div class="wrap">
+    <p class="eyebrow">Frameworks</p>
     <h1>${frameworks.length} frameworks, one program</h1>
     <p class="lead">Every framework is a versioned pack of requirements. Activate the ones that apply to you, map each control once, and see your progress per framework. ${total.toLocaleString("en-US")} requirements in total.</p>
   </div>
