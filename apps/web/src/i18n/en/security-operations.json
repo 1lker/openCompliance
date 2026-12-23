@@ -1940,6 +1940,7 @@
       "setup": "Set up Prowler imports",
       "setAccountTitle": "Set an AWS account to import scans",
       "setAccountHint": "Save your 12-digit AWS account ID or connect AWS to import JSON-OCSF reports.",
+      "storageNeeded": "Scan reports can be imported once private storage is set up.",
       "setAccount": "Set AWS account",
       "openConnector": "Open AWS connector",
       "imported": "Imported scans",
