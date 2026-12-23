@@ -216,6 +216,10 @@ function IncidentLinksDrawerBody({
       undefined,
       (failure) => {
         if (refusesOwner(failure)) {
+          // An owner who left while the drawer was open: the picker, with the message, has to show.
+          setIncident((current) => (
+            current.ownerMemberId === draft.ownerMemberId ? { ...current, ownerActive: false } : current
+          ));
           setProblem({ field: "owner", message: ownerRefusedLabel() });
           setFocusCount((count) => count + 1);
           return true;
