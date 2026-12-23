@@ -29,7 +29,7 @@ use super::{
         valid_entra_os_currency_override_entry, valid_entra_os_override_entry,
         valid_supported_os_release,
     },
-    rules::{GROUP_MEMBERS, PIM_LICENCE, ROLE_ELIGIBILITY, ROLE_MANAGEMENT},
+    rules::{GROUP_ELIGIBILITY, GROUP_MEMBERS, PIM_LICENCE, ROLE_ELIGIBILITY, ROLE_MANAGEMENT},
     source::SourceError,
     valid_guid,
 };
@@ -78,7 +78,12 @@ const fn rule(
 pub const BACKUP_ROLE_ASSIGNMENT_CONTROLS: RuleIdentity = rule(
     "microsoft-entra-id-backup-role-assignment-controls",
     "microsoft-entra-id-backup-role-assignment-controls@1",
-    &[ROLE_MANAGEMENT, ROLE_ELIGIBILITY, GROUP_MEMBERS],
+    &[
+        ROLE_MANAGEMENT,
+        ROLE_ELIGIBILITY,
+        GROUP_MEMBERS,
+        GROUP_ELIGIBILITY,
+    ],
     "Backup role assignments restricted",
     "Only approved backup administrator principals hold active or eligible Microsoft Entra directory roles capable of accessing, modifying, or deleting Microsoft 365 or Entra backups.",
 );
@@ -143,7 +148,7 @@ pub const CATALOG_BACKUP_ROLE_ASSIGNMENT_CONTROLS: CatalogRule = CatalogRule {
         checks: "Reads active role assignments, PIM eligible assignments, role definitions, and members of role-holding groups, then compares every holder of a backup-capable directory role against the approved backup admin principals list.",
         passes_when: "Every role and group listing was read in full, the approved backup admin principals setting is set, and every holder of a backup-capable role is in that allowlist.",
         fails_when: "Any principal outside the approved backup admin principals list holds an active, PIM-eligible, or group-inherited backup-capable directory role.",
-        insufficient_when: "Approved backup admin principals is not set, PIM eligibility could not be read (missing RoleEligibilitySchedule.Read.Directory or Entra ID P2/Governance licence), or any role or group listing failed or truncated.",
+        insufficient_when: "Approved backup admin principals is not set, PIM eligibility could not be read (missing RoleEligibilitySchedule.Read.Directory, PrivilegedEligibilitySchedule.Read.AzureADGroup or Entra ID P2/Governance licence), or any role or group listing failed or truncated.",
         ..RuleVersion::BASE
     }],
 };
@@ -742,11 +747,8 @@ fn evaluate_backup_roles(
     started_at: DateTime<Utc>,
     finished_at: DateTime<Utc>,
 ) -> CheckResult {
-    let holdings: Vec<_> = [&snapshot.active, &snapshot.eligible, &snapshot.via_groups]
-        .into_iter()
-        .filter_map(|read| read.value.as_ref().ok())
-        .flatten()
-        .chain(&snapshot.unfinished)
+    let holdings: Vec<_> = snapshot
+        .holdings()
         .filter(|holding| holding.kind != PrincipalKind::Group)
         .collect();
 
@@ -761,6 +763,7 @@ fn evaluate_backup_roles(
         (snapshot.active.value.as_ref().err(), false),
         (snapshot.eligible.value.as_ref().err(), true),
         (snapshot.via_groups.value.as_ref().err(), false),
+        (snapshot.eligible_via_groups.value.as_ref().err(), true),
     ] {
         if let Some(&error) = err {
             coverage = add_gap(coverage, observed, error, licensed);
@@ -769,7 +772,8 @@ fn evaluate_backup_roles(
     let listings_complete = snapshot.roles.value.is_ok()
         && snapshot.active.value.is_ok()
         && snapshot.eligible.value.is_ok()
-        && snapshot.via_groups.value.is_ok();
+        && snapshot.via_groups.value.is_ok()
+        && snapshot.eligible_via_groups.value.is_ok();
 
     let mut holders: BTreeMap<String, (BTreeSet<&'static str>, bool)> = BTreeMap::new();
     for holding in &holdings {
@@ -797,6 +801,7 @@ fn evaluate_backup_roles(
         .observed_at
         .max(snapshot.eligible.observed_at)
         .max(snapshot.via_groups.observed_at)
+        .max(snapshot.eligible_via_groups.observed_at)
         .max(snapshot.roles.observed_at);
     let mut fixed_facts = vec![
         obs(
@@ -837,6 +842,16 @@ fn evaluate_backup_roles(
                 Err(err) => read_error_text(*err, GROUP_MEMBERS, None),
             },
             snapshot.via_groups.observed_at,
+            finished_at,
+        ),
+        obs(
+            "group-role-eligible-members",
+            "Eligible members of role-holding groups",
+            match &snapshot.eligible_via_groups.value {
+                Ok(items) => format!("Read ({} expanded holdings)", items.len()),
+                Err(err) => read_error_text(*err, GROUP_ELIGIBILITY, Some(PIM_LICENCE)),
+            },
+            snapshot.eligible_via_groups.observed_at,
             finished_at,
         ),
         obs(

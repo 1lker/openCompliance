@@ -295,6 +295,10 @@ pub struct UpdateRequest {
     description: Option<String>,
     /// Manual assets only, and required for them.
     review_due_on: Option<NaiveDate>,
+    /// The asset's `changedAt` as it was read; an asset that changed since is refused.
+    #[schema(required = true, value_type = DateTime<Utc>)]
+    #[serde(default)]
+    expected_changed_at: Option<DateTime<Utc>>,
 }
 
 /// Whether the asset is a GitHub repository, whose scope the GitHub repositories screen decides:
@@ -850,11 +854,11 @@ pub async fn record(
     request_body = UpdateRequest,
     responses(
         (status = 200, description = "The asset with its owner, scope entry and classification as sent; each change is in its history", body = Detail),
-        (status = 400, description = "A field is too long or malformed, a tag is not allowed, a provider asset was given a description or review date, or a manual one none", body = ApiError),
+        (status = 400, description = "A field is too long or malformed, a tag is not allowed, a provider asset was given a description or review date, a manual one none, or no version was named (`expected_changed_at_required`)", body = ApiError),
         (status = 401, description = "A session is required", body = ApiError),
         (status = 403, description = "Program management or administrator access or request origin was refused", body = ApiError),
         (status = 404, description = "No such asset, or an owner or scope entry the request changes to is not an internal member or not an active entry of this workspace; an owner who left or a scope entry that ended stays until the request changes it", body = ApiError),
-        (status = 409, description = "The asset is retired, or a GitHub repository was sent a scope entry other than the one its decision on the GitHub repositories screen gives it (`connector_scope_set_by_repository_selection`)", body = ApiError)
+        (status = 409, description = "The asset is retired, changed since it was read (`revision_changed`), or a GitHub repository was sent a scope entry other than the one its decision on the GitHub repositories screen gives it (`connector_scope_set_by_repository_selection`)", body = ApiError)
     )
 )]
 pub async fn update(
@@ -869,6 +873,12 @@ pub async fn update(
     let current = asset(&mut tx, &member.workspace_id, id, true).await?;
     if current.state == "retired" {
         return Err(errors::conflict(ErrorCode::InvalidStateTransition));
+    }
+    let expected_changed_at = payload
+        .expected_changed_at
+        .ok_or_else(|| errors::invalid_code(ErrorCode::ExpectedChangedAtRequired))?;
+    if expected_changed_at != current.changed_at {
+        return Err(errors::conflict(ErrorCode::RevisionChanged));
     }
     let manual = current.provider.is_none();
     if manual != payload.review_due_on.is_some() || (!manual && payload.description.is_some()) {

@@ -31,6 +31,7 @@ use crate::{
     },
     errors::{self, conflict, invalid, invalid_code, not_found},
     limits::{TEXT_MAX, TITLE_MAX},
+    notices::{self, Change},
     people::{self, NamesPeople, PersonRef, person_json},
     remediation_tasks::{
         REMEDIATION_OWNERS, Severity,
@@ -962,6 +963,14 @@ async fn create_atomic(
             Some(nc_id),
         )
         .await?;
+        tell_owner(
+            tx,
+            member,
+            nc_id,
+            &normalized.title,
+            &normalized.owner_member_id,
+        )
+        .await?;
         (StatusCode::CREATED, nc_id)
     };
 
@@ -976,6 +985,30 @@ async fn create_atomic(
     .await?
     .ok_or_else(|| errors::database_unavailable(sqlx::Error::RowNotFound))?;
     Ok((status, detail))
+}
+
+/// Tells the member who has to correct the nonconformity.
+async fn tell_owner(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+    title: &str,
+    owner: &str,
+) -> Result<(), AppError> {
+    notices::assigned(
+        connection,
+        Change {
+            workspace: &member.workspace_id,
+            actor: Some(&member.member_id),
+            kind: "nonconformity",
+            id: &id.to_string(),
+            title,
+            link: &format!("/corrective-actions?nonconformity={id}"),
+        },
+        owner,
+    )
+    .await
+    .map_err(errors::database_unavailable)
 }
 
 #[derive(FromRow)]
@@ -2589,6 +2622,9 @@ pub async fn revise(
             Some(nc_id),
         )
         .await?;
+        if current.owner_member_id != input.owner_member_id {
+            tell_owner(tx, member, nc_id, &title, &input.owner_member_id).await?;
+        }
         StatusCode::CREATED
     };
 

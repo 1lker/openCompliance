@@ -1369,7 +1369,7 @@ async fn run_scheduled_claim(
             let Some(stored) = store::connection(&mut conn, workspace, false).await? else {
                 return Err(RunError::NotConnected);
             };
-            let roster = hr_roster::latest(&mut conn, workspace).await?;
+            let roster = hr_roster::latest_for_checks(&mut conn, workspace, Utc::now()).await?;
             (stored, roster)
         };
         let collected = observe_stored(config, workspace, &stored, roster, deadline).await;

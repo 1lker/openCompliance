@@ -564,7 +564,8 @@ export function DocumentVersionPickerFields({ picker, containerRef, isDisabled =
   const searchSource = useMemo<SearchSource<SearchableItem>>(() => ({
     bootstrap: async () => {
       const current = pickerRef.current;
-      if (current.documents) {
+      // After a search the documents on hand are only its matches, so an emptied field reads the first page again.
+      if (current.documents && current.search === "") {
         return current.documentOptions.map((option) => ({ id: option.value, label: option.label ?? option.value }));
       }
       const docs = await current.searchDocuments("");

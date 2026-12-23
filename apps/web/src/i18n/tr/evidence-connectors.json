@@ -3494,6 +3494,7 @@
       "coverageStaysPartialUntilEachDifferenceIsDecided": "Her fark karara bağlanana kadar kapsam kısmi kalır. Kararlar sonraki çalıştırmadan itibaren uygulanır.",
       "disconnectMicrosoftEntraID": "Microsoft Entra ID bağlantısı kesilsin mi?",
       "eachFactShowsWhenItWasReadRegistration": "Her bilginin okunma zamanı gösterilir. Microsoft belgelerine göre kayıt ayrıntıları {{v0}} saate kadar gecikebilir. Bu nedenle yakın zamandaki değişiklikler henüz görünmeyebilir.",
+      "eligibleGroupMembers": "Rolü olan grupların uygun üyeleri",
       "eligibleRoleAssignments": "Uygun rol atamaları",
       "eligibleThroughPIM": "PIM üzerinden uygun",
       "eligibleThroughPIM2": "PIM üzerinden uygun",

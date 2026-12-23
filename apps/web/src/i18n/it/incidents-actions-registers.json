@@ -332,12 +332,14 @@
   "itRecordsWhatTheAuditTeamWas": "Documenta ciò che è stato mostrato al gruppo di audit. Non contiene decisioni sulla certificazione né pareri di audit.",
   "selectedNotInPackage": "Selezionati, non nel pacchetto",
   "selectedNotInPackageHelp": "Questo pacchetto non contiene questi tipi di record.",
-  "notInPackage": {
+  "packageRecords": {
     "vendors": "Fornitori",
-    "dataSubjectRequests": "Richieste degli interessati",
     "incidents": "Incidenti",
     "changes": "Record delle modifiche",
-    "vulnerabilities": "Vulnerabilità",
+    "vulnerabilities": "Vulnerabilità"
+  },
+  "notInPackage": {
+    "dataSubjectRequests": "Richieste degli interessati",
     "processingRecords": "Registri delle attività di trattamento",
     "impactAssessments": "Valutazioni d’impatto sulla protezione dei dati",
     "transferAssessments": "Valutazioni dei trasferimenti",

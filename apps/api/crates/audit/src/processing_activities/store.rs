@@ -2014,15 +2014,25 @@ pub async fn record_dpia(
     .await?;
     require_risks(&mut *connection, &member.workspace_id, &risk_ids).await?;
 
-    let current_version: i32 = sqlx::query_scalar(
-        "SELECT COALESCE(max(version), 0) FROM processing_activity_dpias
+    // Versions count through the activity; a reader sees the latest one of the latest screening.
+    let (current_version, shown_version): (i32, i32) = sqlx::query_as(
+        "SELECT COALESCE(max(version), 0),
+                COALESCE(max(version) FILTER (WHERE screening_id = $3 AND decision IS NOT NULL), 0)
+         FROM processing_activity_dpias
          WHERE workspace_id = $1 AND activity_id = $2",
     )
     .bind(&member.workspace_id)
     .bind(activity_id)
+    .bind(screening_id)
     .fetch_one(&mut *connection)
     .await
     .map_err(errors::database_unavailable)?;
+    let read_version = input
+        .expected_version
+        .ok_or_else(|| invalid_code(ErrorCode::ExpectedVersionRequired))?;
+    if read_version != shown_version {
+        return Err(conflict(ErrorCode::RevisionChanged));
+    }
     let next_version = current_version
         .checked_add(1)
         .ok_or_else(|| conflict(ErrorCode::RevisionLimitReached))?;

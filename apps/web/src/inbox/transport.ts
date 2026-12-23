@@ -13,6 +13,8 @@ export type InboxItem = {
   linkPath: string;
   createdAt: string;
   readAt: string | null;
+  /** The member may no longer open the record: the title is empty. */
+  accessEnded: boolean;
 };
 
 export type InboxPage = { items: InboxItem[]; unread: number; nextBefore: number | null };
@@ -45,7 +47,7 @@ function isItem(value: unknown): value is InboxItem {
   return isRecord(value) && typeof value.id === "number" && typeof value.category === "string"
     && typeof value.event === "string" && typeof value.title === "string"
     && typeof value.linkPath === "string" && value.linkPath.startsWith("/") && !value.linkPath.startsWith("//")
-    && typeof value.createdAt === "string" && (value.readAt === null || typeof value.readAt === "string");
+    && typeof value.accessEnded === "boolean" && typeof value.createdAt === "string" && (value.readAt === null || typeof value.readAt === "string");
 }
 
 export async function readInbox(access: WorkspaceAccess, before: number | null, signal: AbortSignal): Promise<InboxPage> {

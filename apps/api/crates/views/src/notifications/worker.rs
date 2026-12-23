@@ -700,7 +700,7 @@ async fn attempt(
     test_hooks: Option<&DestinationTestHooks>,
 ) -> AttemptOutcome {
     // A message stored before names were kept off shared channels still carries them.
-    let message = &if claimed.channel == EMAIL {
+    let mut message = if claimed.channel == EMAIL {
         claimed.message.0.clone()
     } else {
         claimed.message.0.shared()
@@ -718,11 +718,17 @@ async fn attempt(
                     Ok(None) => return AttemptOutcome::err(Failure::MemberInactive, None),
                     Err(_) => return AttemptOutcome::err(Failure::Unreachable, None),
                 };
-            match still_open::may_be_told(&mut connection, &reader, message).await {
+            match still_open::may_be_told(&mut connection, &reader, &message).await {
                 Ok(true) => {}
                 Ok(false) => return AttemptOutcome::err(Failure::NoAccess, None),
                 Err(_) => return AttemptOutcome::err(Failure::Unreachable, None),
             }
+            message =
+                match still_open::digest_now(&mut connection, &reader, message, Utc::now()).await {
+                    Ok(Some(message)) => message,
+                    Ok(None) => return AttemptOutcome::err(Failure::NoAccess, None),
+                    Err(_) => return AttemptOutcome::err(Failure::Unreachable, None),
+                };
             match store::contact(&mut connection, &claimed.workspace_id, member).await {
                 Ok(Some(address)) => address,
                 Ok(None) => return AttemptOutcome::err(Failure::MemberInactive, None),

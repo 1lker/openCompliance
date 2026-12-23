@@ -2161,6 +2161,14 @@ async fn accept_opens_system_tasks_syncs_my_work_blocks_closure_until_all_tasks_
         people::without_status(&rev_events["events"])
     );
     assert_no_requester_pii(&rev_events, "reviewer dsr events endpoint post-closure");
+    // Which engagements select the request stays with those who manage it.
+    let selections = |page: &Value| {
+        let events = page["events"].as_array().unwrap().iter();
+        events
+            .filter(|ev| ev["detail"].get("engagementId").is_some())
+            .count()
+    };
+    assert_eq!((selections(&events_page), selections(&rev_events)), (1, 0));
 }
 
 #[tokio::test]

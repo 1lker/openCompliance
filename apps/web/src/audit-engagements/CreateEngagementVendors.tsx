@@ -55,7 +55,7 @@ export function CreateEngagementVendors({ id, access, selected, disabled, canFit
         id={id}
         label={auditT("vendors")}
         labelTooltip={auditT("theAuditTeamReadsEachVendorSRecordReviews")}
-        placeholder={loading ? auditT("loadingVendors") : options.length > 0 ? auditT("pickFromTheVendorRegister") : auditT("noVendorsInTheRegisterYet")}
+        placeholder={loading ? auditT("loadingVendors") : vendors.page && options.length === 0 ? auditT("noVendorsInTheRegisterYet") : auditT("pickFromTheVendorRegister")}
         options={options}
         value={selectedIds}
         onChange={(nextIds) => {

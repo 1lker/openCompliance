@@ -838,7 +838,8 @@ pub(crate) async fn collect_run(
         EssentialEightSettings::resolve(&mut connection, &config.workspace).await?;
     let identity_center =
         IdentityCenterSettings::resolve(&mut connection, &config.workspace).await?;
-    let hr_roster = hr_roster::latest(&mut connection, &config.workspace).await?;
+    let hr_roster =
+        hr_roster::latest_for_checks(&mut connection, &config.workspace, Utc::now()).await?;
     let configs = accounts::configs(&mut connection, config).await?;
     drop(connection);
     let started_at = Utc::now();
