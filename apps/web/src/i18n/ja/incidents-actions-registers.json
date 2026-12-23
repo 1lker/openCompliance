@@ -2142,6 +2142,7 @@
   },
   "reporting": {
     "tab": "当局への報告",
+    "nationalRules": "国ごとの規則は異なる場合があります。これは法的助言ではありません。",
     "countReports": "{{law}}の報告",
     "doesItApply": "{{law}}の報告義務は適用されますか？",
     "decide": "{{law}}について判断",

@@ -2187,6 +2187,7 @@
   },
   "reporting": {
     "tab": "Segnalazioni alle autorità",
+    "nationalRules": "Le norme nazionali possono essere diverse. Questa non è una consulenza legale.",
     "countReports": "Segnalazioni {{law}}",
     "doesItApply": "La segnalazione {{law}} si applica?",
     "decide": "Decidi su {{law}}",

@@ -2187,6 +2187,7 @@
   },
   "reporting": {
     "tab": "Informes a las autoridades",
+    "nationalRules": "Las normas nacionales pueden ser distintas. Esto no es asesoramiento jurídico.",
     "countReports": "Informes de {{law}}",
     "doesItApply": "¿Se aplica la notificación de {{law}}?",
     "decide": "Decidir sobre {{law}}",

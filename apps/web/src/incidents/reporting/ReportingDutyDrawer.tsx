@@ -128,7 +128,7 @@ export function ReportingDutyDrawer({ access, incident: current, law, onClose, o
       {applies && (
         <DateTimeField
           label={t("reporting.becameAware")}
-          description={t("reporting.awareMeans")}
+          description={law === "nis2" ? t("reporting.awareMeans") : undefined}
           value={draft.awareAt}
           onChange={(awareAt) => form.patch({ awareAt })}
           isDisabled={write.busy}

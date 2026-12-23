@@ -23,15 +23,21 @@ export function ReportingTab({ incident, canManage, onDecide, onRecord }: {
   onDecide: (law: ReportingLaw) => void;
   onRecord: (law: ReportingLaw, report: AuthorityReportKind) => void;
 }) {
-  return incident.reporting.filter(isDutyShown).map((duty) => (
-    <DutyRegion
-      key={duty.law}
-      duty={duty}
-      canManage={canManage}
-      onDecide={() => onDecide(duty.law)}
-      onRecord={(report) => onRecord(duty.law, report)}
-    />
-  ));
+  const { t } = useTranslation("incidents-actions-registers");
+  return (
+    <>
+      {incident.reporting.filter(isDutyShown).map((duty) => (
+        <DutyRegion
+          key={duty.law}
+          duty={duty}
+          canManage={canManage}
+          onDecide={() => onDecide(duty.law)}
+          onRecord={(report) => onRecord(duty.law, report)}
+        />
+      ))}
+      <Text type="supporting" color="secondary">{t("reporting.nationalRules")}</Text>
+    </>
+  );
 }
 
 function DutyRegion({ duty, canManage, onDecide, onRecord }: {

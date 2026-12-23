@@ -2142,6 +2142,7 @@
   },
   "reporting": {
     "tab": "Authority reports",
+    "nationalRules": "National rules can differ. This is not legal advice.",
     "countReports": "{{law}} reporting",
     "doesItApply": "Does {{law}} reporting apply?",
     "decide": "Decide on {{law}}",

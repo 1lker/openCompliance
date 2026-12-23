@@ -2142,6 +2142,7 @@
   },
   "reporting": {
     "tab": "Behördenmeldungen",
+    "nationalRules": "Nationale Regeln können abweichen. Dies ist keine Rechtsberatung.",
     "countReports": "{{law}}-Meldungen",
     "doesItApply": "Gilt die {{law}}-Meldepflicht?",
     "decide": "Über {{law}} entscheiden",

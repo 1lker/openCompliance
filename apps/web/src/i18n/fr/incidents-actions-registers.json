@@ -2187,6 +2187,7 @@
   },
   "reporting": {
     "tab": "Rapports aux autorités",
+    "nationalRules": "Les règles nationales peuvent différer. Ceci n’est pas un avis juridique.",
     "countReports": "Rapports {{law}}",
     "doesItApply": "Le signalement {{law}} s’applique-t-il ?",
     "decide": "Décider pour {{law}}",

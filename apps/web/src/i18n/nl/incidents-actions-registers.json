@@ -2142,6 +2142,7 @@
   },
   "reporting": {
     "tab": "Meldingen aan autoriteiten",
+    "nationalRules": "Nationale regels kunnen afwijken. Dit is geen juridisch advies.",
     "countReports": "{{law}}-meldingen",
     "doesItApply": "Geldt de {{law}}-meldplicht?",
     "decide": "Beslissen over {{law}}",

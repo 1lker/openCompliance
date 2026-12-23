@@ -2142,6 +2142,7 @@
   },
   "reporting": {
     "tab": "Resmî bildirimler",
+    "nationalRules": "Ülkelerin kuralları farklı olabilir. Bu bilgi hukuki danışmanlık değildir.",
     "countReports": "{{law}} bildirimleri",
     "doesItApply": "{{law}} bildirimi gerekiyor mu?",
     "decide": "{{law}} için karar ver",
