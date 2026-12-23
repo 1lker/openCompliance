@@ -39,7 +39,7 @@
     "checkModel": "Controleer het eindpunt, netwerk, model en de sleutel. Openbare eindpunten vereisen HTTPS.",
     "save": "Wijzigingen opslaan",
     "enable": "Concepten met AI inschakelen",
-    "disclosure": "Het model ontvangt werkruimtegegevens, sjablonen, vragen en overeenkomende records.",
+    "disclosure": "Het model ontvangt werkruimtegegevens, sjablonen, vragen, overeenkomende records en, bij een vervolgvraag over een controle, de samenvatting van het bewijs van die controle.",
     "readEvidence": "Nieuw bewijs lezen met AI",
     "readEvidenceDisclosure": "Wanneer een bestand als bewijs wordt toegevoegd, stuurt uw server de tekst, titel en bestandsnaam, met wat de maatregel of het verzoek vraagt, naar {{address}}. Het model schrijft een notitie voor de beoordelaar die fout kan zijn en niets beslist. Beperkt toegankelijke documenten worden nooit verstuurd en er worden hoogstens {{limit}} bestanden per 24 uur gelezen.",
     "addressBelow": "het adres hieronder",
@@ -964,9 +964,9 @@
     "confluenceRefused": "De test voor anonieme toegang legt onvoldoende bewijs vast totdat het account spaces en hun rechten kan bekijken.",
     "confluenceRequired": "De controle op anonieme toegang kan pas worden uitgevoerd nadat een beheerder een Confluence Cloud-site met een API-token verbindt.",
     "zendeskRule": "Tweestapsverificatie van Zendesk-teamleden",
-    "zendeskSetup": "Maak in het Beheercentrum een API-token voor een beheerder. Zendesk toont de tweestapsstatus van teamleden alleen aan beheerders; de connector leest alleen beheerders en agenten.",
-    "zendeskRefused": "De tweestapstest legt onvoldoende bewijs vast totdat het token van een beheerder is.",
-    "zendeskRequired": "De tweestapscontrole van teamleden kan pas worden uitgevoerd nadat een beheerder een Zendesk-account met het API-token van een beheerder verbindt.",
+    "zendeskSetup": "Gebruik een door een beheerder gemaakte vertrouwelijke OAuth-client met alleen users:read, of een bestaand API-token van een beheerder.",
+    "zendeskRefused": "Gebruik beheerderstoegang om de status van tweefactorauthenticatie van teamleden te lezen.",
+    "zendeskRequired": "Maak verbinding met Zendesk via OAuth of een bestaand API-token van een beheerder om de tweefactorauthenticatie van teamleden te controleren.",
     "zendeskAccess": "De connector leest beheerders en agents met users:read of een bestaand API-token van een beheerder.",
     "zendeskUnreadable": "Het Zendesk-credentialbestand kon niet worden gelezen",
     "zendeskRetry": "Controleer het OAuth-clientgeheim en de scope users:read of het bestaande API-token van een beheerder. Kies Credentials wijzigen om het actieve geheim te vervangen.",
@@ -1865,6 +1865,7 @@
     "accessReviewLeft_other": "Nog {{value}} accounts",
     "accessReviewReady": "Klaar om af te tekenen",
     "accessReviewNoSigner": "Andere manager nodig om af te tekenen",
+    "vendorRelationshipToEnd": "Relatie te beëindigen",
     "accessReviewSoleDecider": "Iemand anders moet over een account beslissen",
     "overdueAcknowledgements": "{{value}} te laat",
     "auditRequestsUnassigned_one": "{{value}} verzoek toe te wijzen",
@@ -2268,7 +2269,7 @@
         "asset_one": "{{value}} bedrijfsmiddel",
         "asset_other": "{{value}} bedrijfsmiddelen"
       },
-      "otherWork": "Ook op naam van dit lid: {{list}}. Deze worden hier niet overgedragen. Kies in elk record een nieuwe eigenaar."
+      "otherWork": "Ook op naam van dit lid: {{list}}. Kies in elk record een nieuwe eigenaar."
     },
     "moreActions": "Meer acties voor {{name}}",
     "self": "{{name}} (jij)",
