@@ -474,9 +474,7 @@ impl<'f> Composer<'f> {
         self.rule(MARGIN, MARGIN + CONTENT_WIDTH, y);
         self.y -= FACT_GAP;
         let blocks = markdown::blocks(&document.content);
-        for block in &blocks {
-            self.block(block);
-        }
+        self.blocks(&blocks);
     }
 
     fn facts(&mut self, facts: &[(&'static str, String)]) {
@@ -513,6 +511,37 @@ impl<'f> Composer<'f> {
                 self.y -= height;
             }
         }
+    }
+
+    fn blocks(&mut self, blocks: &[Block]) {
+        for (index, block) in blocks.iter().enumerate() {
+            self.keep_with_table(&blocks[index..]);
+            self.block(block);
+        }
+    }
+
+    /// Moves a heading to a new page with the table it introduces, and the one paragraph between
+    /// them, when the page has no room for them and the table's first rows.
+    fn keep_with_table(&mut self, blocks: &[Block]) {
+        let (level, spans, introduction) = match blocks {
+            [Block::Heading { level, spans }, Block::Table { .. }, ..] => (level, spans, None),
+            [
+                Block::Heading { level, spans },
+                Block::Paragraph { spans: text, .. },
+                Block::Table { .. },
+                ..,
+            ] => (level, spans, Some(text)),
+            _ => return,
+        };
+        let size = HEADING_SIZES[usize::from(level.saturating_sub(1)).min(5)];
+        let heading = wrap(self.fonts, spans, size, CONTENT_WIDTH).len() as f32 * line_height(size);
+        let introduction = introduction.map_or(0.0, |spans| {
+            wrap(self.fonts, spans, BODY_SIZE, CONTENT_WIDTH).len() as f32 * line_height(BODY_SIZE)
+                + PARAGRAPH_GAP
+        });
+        let rows = 2.0 * (line_height(TABLE_SIZE) + 2.0 * CELL_PADDING);
+        // The gaps `block` leaves above and under a heading.
+        self.ensure(size * 1.1 + heading + introduction + rows);
     }
 
     fn block(&mut self, block: &Block) {
@@ -662,6 +691,21 @@ impl<'f> Composer<'f> {
         let body: Vec<Vec<Vec<Line>>> = rows.iter().map(|row| cells(row.as_slice())).collect();
         let x = MARGIN + offset;
         if let Some(head) = &header_cells {
+            // Keep the header with the first row under it, or with its first line when the row is taller than a page.
+            let row_height = |cells: &[Vec<Line>]| {
+                let lines = cells.iter().map(Vec::len).max().unwrap_or(1).max(1);
+                lines as f32 * line_height(TABLE_SIZE) + 2.0 * CELL_PADDING
+            };
+            let first = body.first().map_or(0.0, |row| row_height(row));
+            let room = TOP - self.bottom - row_height(head);
+            self.ensure(
+                row_height(head)
+                    + if first <= room {
+                        first
+                    } else {
+                        row_height(&[])
+                    },
+            );
             self.row(x, &widths, head, true, None);
         }
         for row in &body {
@@ -761,9 +805,7 @@ pub(crate) fn flow(
         y,
         bottom,
     };
-    for block in blocks {
-        composer.block(block);
-    }
+    composer.blocks(blocks);
     *pages = composer.pages;
     composer.y
 }
