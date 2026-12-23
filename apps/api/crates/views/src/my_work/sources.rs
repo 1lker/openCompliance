@@ -1,5 +1,5 @@
 use super::Source;
-use crate::route_guard::MANAGE_PROGRAM;
+use crate::route_guard::{ANY_INTERNAL_MEMBER, MANAGE_PROGRAM};
 
 mod access_reviews;
 mod ad_hoc_tasks;
@@ -123,6 +123,18 @@ fn program_member(column: &str) -> String {
                    AND program_member.member_id = {column}
                    AND {})",
         MANAGE_PROGRAM.member_sql("program_member"),
+    )
+}
+
+/// SQL predicate: the owner named by `column` still works here. An owner who does, but cannot open the
+/// record, keeps it: assigning the record to them must not leave it under No owner.
+fn current_owner(column: &str) -> String {
+    format!(
+        "EXISTS (SELECT 1 FROM workspace_members current_owner
+                 WHERE current_owner.workspace_id = $1
+                   AND current_owner.member_id = {column}
+                   AND {})",
+        ANY_INTERNAL_MEMBER.member_sql("current_owner"),
     )
 }
 

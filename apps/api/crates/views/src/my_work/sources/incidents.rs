@@ -2,7 +2,7 @@ use open_compliance_audit::incidents::constants::GDPR_AUTHORITY_DEADLINE_HOURS;
 
 use super::{
     super::{Source, WorkAction, WorkKind},
-    owned_or_stuck, program_member,
+    current_owner, owned_or_stuck, program_member,
 };
 use crate::route_guard::MANAGE_PROGRAM;
 
@@ -44,7 +44,7 @@ pub(super) const FOLLOW_UPS: Source = Source {
 fn breaches_where(extra: &str) -> String {
     let deadline_hours = GDPR_AUTHORITY_DEADLINE_HOURS;
     let max_due_soon_hours = deadline_hours - 1;
-    let active = program_member("i.owner_member_id");
+    let active = current_owner("i.owner_member_id");
     format!(
         "SELECT i.id::text AS id, NULL::text AS parent_id, NULL::int AS revision,
                 NULL::text AS check_id, NULL::text AS evidence_revision_digest,
@@ -92,12 +92,12 @@ fn everyone_breaches() -> String {
 fn no_owner_breaches() -> String {
     breaches_where(&format!(
         "\n           AND NOT ({})",
-        program_member("i.owner_member_id")
+        current_owner("i.owner_member_id")
     ))
 }
 
 fn follow_ups_where(extra: &str) -> String {
-    let active = program_member("f.owner_member_id");
+    let active = current_owner("f.owner_member_id");
     format!(
         "SELECT f.id::text AS id, f.incident_id::text AS parent_id, NULL::int AS revision,
                 NULL::text AS check_id, NULL::text AS evidence_revision_digest,
@@ -125,6 +125,6 @@ fn everyone_follow_ups() -> String {
 fn no_owner_follow_ups() -> String {
     follow_ups_where(&format!(
         "\n           AND NOT ({})",
-        program_member("f.owner_member_id")
+        current_owner("f.owner_member_id")
     ))
 }

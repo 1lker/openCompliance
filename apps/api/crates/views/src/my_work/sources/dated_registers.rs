@@ -1,6 +1,6 @@
 use super::{
     super::{Source, WorkAction, WorkKind},
-    owned_or_stuck, program_member,
+    current_owner, owned_or_stuck,
 };
 use crate::route_guard::MANAGE_PROGRAM;
 
@@ -60,13 +60,13 @@ pub(super) const MANAGEMENT_REVIEW_ACTIONS: Source = Source {
 };
 
 fn stuck(column: &str) -> String {
-    format!(" AND NOT ({})", program_member(column))
+    format!(" AND NOT ({})", current_owner(column))
 }
 
 /// One row for each record of `latest`, which selects id, parent_id, title, detail, due_on and
 /// owner_member_id.
 fn dated(latest: &str, filter: &str) -> String {
-    let active = program_member("latest.owner_member_id");
+    let active = current_owner("latest.owner_member_id");
     format!(
         "SELECT latest.id::text AS id,latest.parent_id,NULL::int AS revision,
                 NULL::text AS check_id,NULL::text AS evidence_revision_digest,latest.title AS title,

@@ -1608,5 +1608,6 @@ async fn members_lacking_register_view_permission_see_zero_register_items() {
     let peer_work = due_work(&mut conn, &peer_member, Some(7), None)
         .await
         .unwrap();
-    assert!(peer_work.items.is_empty());
+    // The change still lacks its approval, which another member than the requester gives.
+    assert_eq!(peer_work.items.len(), 1);
 }

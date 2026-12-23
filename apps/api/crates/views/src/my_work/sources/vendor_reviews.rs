@@ -1,6 +1,6 @@
 use super::{
     super::{Source, WorkAction, WorkKind},
-    owned_or_stuck, program_member,
+    current_owner, owned_or_stuck,
 };
 use crate::{route_guard::MANAGE_PROGRAM, vendors::attention::review_due_on};
 
@@ -16,7 +16,7 @@ pub(super) const SOURCE: Source = Source {
 };
 
 fn query(extra: &str) -> String {
-    let active = program_member("v.owner_member_id");
+    let active = current_owner("v.owner_member_id");
     let due_on = review_due_on("v");
     format!(
         "SELECT v.vendor_id::text AS id,NULL::text AS parent_id,NULL::int AS revision,
@@ -40,6 +40,6 @@ fn everyone() -> String {
 fn no_owner() -> String {
     query(&format!(
         " AND NOT ({})",
-        program_member("v.owner_member_id")
+        current_owner("v.owner_member_id")
     ))
 }

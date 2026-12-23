@@ -2,7 +2,7 @@ use open_compliance_controls::vulnerabilities::store::EFFECTIVE_STATUS_SQL;
 
 use super::{
     super::{Source, WorkAction, WorkKind},
-    owned_or_stuck, program_member,
+    current_owner, owned_or_stuck,
 };
 use crate::route_guard::{APPROVE, MANAGE_PROGRAM};
 
@@ -21,7 +21,7 @@ pub(super) const SOURCE: Source = Source {
 };
 
 fn query(extra: &str) -> String {
-    let active = program_member("v.owner_member_id");
+    let active = current_owner("v.owner_member_id");
     format!(
         "SELECT v.id::text AS id, NULL::text AS parent_id, NULL::int AS revision,
                 NULL::text AS check_id, NULL::text AS evidence_revision_digest,
@@ -48,7 +48,7 @@ fn everyone() -> String {
 fn no_owner() -> String {
     query(&format!(
         "\n            AND NOT ({})",
-        program_member("v.owner_member_id")
+        current_owner("v.owner_member_id")
     ))
 }
 
