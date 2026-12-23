@@ -758,6 +758,7 @@
     "groupItems": "{{group}} items"
   },
   "assignment": {
+    "noEligibleMatch": "Nobody with the permission this needs matches this name",
     "noOwner": "No owner",
     "updated": "{{label}} updated.",
     "changed": "The record changed since you opened it.",

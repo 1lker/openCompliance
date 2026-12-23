@@ -758,6 +758,7 @@
     "groupItems": "Einträge für {{group}}"
   },
   "assignment": {
+    "noEligibleMatch": "Niemand mit der nötigen Berechtigung hat diesen Namen",
     "noOwner": "Niemand verantwortlich",
     "updated": "{{label}} aktualisiert.",
     "changed": "Der Datensatz hat sich seit dem Öffnen geändert.",
