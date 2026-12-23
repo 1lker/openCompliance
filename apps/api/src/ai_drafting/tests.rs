@@ -4,7 +4,9 @@ use axum::{
     http::{Request, StatusCode, header},
 };
 use open_compliance_controls::evidence_prechecks;
-use open_compliance_core::evidence_store::EvidenceStore;
+use open_compliance_core::{
+    evidence_store::EvidenceStore, installation_identity, scratch_database::ScratchDatabase,
+};
 use serde_json::Value;
 use serde_json::json;
 use std::path::Path;
@@ -16,7 +18,19 @@ const ORIGIN: &str = "http://127.0.0.1:3000";
 #[tokio::test]
 #[ignore = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
 async fn disabled_calls_are_logged_and_sources_are_workspace_scoped() {
-    let pool = crate::test_support::connect_and_migrate_env(DATABASE).await;
+    // Its own database: it pauses the installation, which every other test shares.
+    let url = std::env::var(DATABASE).unwrap();
+    ScratchDatabase::run(&url, "oc_ai_drafting", |pool| async move {
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
+        drafting_and_prechecks(pool).await;
+    })
+    .await;
+}
+
+async fn drafting_and_prechecks(pool: sqlx::PgPool) {
     let app = crate::app(
         AppState {
             pool: pool.clone(),
@@ -477,9 +491,45 @@ async fn disabled_calls_are_logged_and_sources_are_workspace_scoped() {
         .unwrap();
         String::from_utf8(body).unwrap()
     });
-    let restricted = give("restricted", "restricted", "Restricted salary list").await;
     let words = "Quarterly access review\nSigned 5 October 2026\nPeriod 1 July to 31 August 2026";
-    let dated = give("dated", "internal", words).await;
+    let dated = give("dated", "internal", &format!("{words}\u{e0041}\u{3164}")).await;
+    // A restored copy sends nothing, also when it is paused after it took a file.
+    let run_sql = async |statement: &'static str| {
+        sqlx::raw_sql(statement).execute(&pool).await.unwrap();
+    };
+    let mut db = pool.acquire().await.unwrap();
+    installation_identity::mark_restored(&mut db, chrono::Utc::now(), None)
+        .await
+        .unwrap();
+    drop(db);
+    assert!(
+        !evidence_prechecks::check_next(&state, &store)
+            .await
+            .unwrap()
+    );
+    run_sql(
+        "CREATE FUNCTION pause_on_claim() RETURNS trigger LANGUAGE plpgsql AS $$
+         BEGIN UPDATE installation_identity SET mode = 'unconfirmed'; RETURN NULL; END $$;
+         CREATE TRIGGER pause_on_claim AFTER INSERT ON evidence_prechecks
+             FOR EACH ROW EXECUTE FUNCTION pause_on_claim();
+         UPDATE installation_identity SET mode = 'production'",
+    )
+    .await;
+    assert!(
+        evidence_prechecks::check_next(&state, &store)
+            .await
+            .unwrap()
+    );
+    assert_eq!(
+        notes(&cookie, dated).await.1["prechecks"][0]["state"],
+        "waiting"
+    );
+    run_sql(
+        "DROP TRIGGER pause_on_claim ON evidence_prechecks;
+         UPDATE installation_identity SET mode = 'production'",
+    )
+    .await;
+    let restricted = give("restricted", "restricted", "Restricted salary list").await;
     let steered = give(
         "steered",
         "internal",
@@ -493,6 +543,7 @@ async fn disabled_calls_are_logged_and_sources_are_workspace_scoped() {
     drain().await;
     let sent = server.join().unwrap();
     assert!(sent.contains("Signed 5 October 2026") && !sent.contains("salary"));
+    assert!(!sent.contains(['\u{e0041}', '\u{3164}']));
     assert_eq!(notes(&cookie, before).await.1["prechecks"], json!([]));
     assert_eq!(
         notes(&cookie, restricted).await.1["prechecks"][0]["state"],

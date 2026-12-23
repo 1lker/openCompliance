@@ -43849,7 +43849,8 @@ export interface components {
             enabled: boolean;
             /**
              * @description Omit to keep the current choice on the same endpoint. On another endpoint it turns off,
-             *     so files never go to an address nobody turned it on for. Removing the key turns it off too.
+             *     so files never go to an address nobody turned it on for. Removing the key turns it off too,
+             *     and one request cannot remove the key and turn it on.
              */
             evidencePrechecks?: boolean | null;
             memberId: string;

@@ -1,5 +1,5 @@
 import { Text } from "@astryxdesign/core/Text";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { Trans, useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
 import type { EvidenceRequest } from "../controls/evidenceRequestTransport";
@@ -24,14 +24,19 @@ const TONES: Record<PrecheckFinding["outcome"], GroupTone> = {
 };
 const ORDER: PrecheckFinding["outcome"][] = ["look_closer", "cannot_tell", "seems_to_fit"];
 
+/** A retry of a read that never succeeded counts as failed until it ends, so the failure and its Retry keep their place. */
+const hasFailed = ({ data, isError, errorUpdateCount }: UseQueryResult) =>
+  isError || (data === undefined && errorUpdateCount > 0);
+
 /**
  * What the AI model noted about a document; empty while it is read, where the pre-check is off, and for who may not open
- * documents. A failure counts only where the pre-check is on: elsewhere there is no note to miss.
+ * documents. A failure counts where the pre-check is on, or where that could not be read either: elsewhere there is no
+ * note to miss.
  */
 export function usePrechecks(access: WorkspaceAccess | undefined, documentId: string | undefined) {
   const enabled = access !== undefined && access.workspaceId !== "demo" && access.role === "operator"
     && reachesSection(access, "evidenceDocuments") && documentId !== undefined;
-  const { data, isError, isFetching, refetch } = useQuery({
+  const notes = useQuery({
     queryKey: enabled ? precheckKey(access, documentId) : ["evidence-prechecks", "idle"],
     enabled,
     queryFn: ({ signal }) => {
@@ -40,7 +45,7 @@ export function usePrechecks(access: WorkspaceAccess | undefined, documentId: st
     },
     refetchInterval: ({ state }) => state.data?.some((note) => note.state === "waiting") ? REVALIDATE_INTERVAL_MS : false,
   });
-  const isAsking = enabled && isError;
+  const isAsking = enabled && hasFailed(notes);
   const availability = useQuery({
     queryKey: isAsking ? precheckAvailabilityKey(access) : ["evidence-precheck-availability", "idle"],
     enabled: isAsking,
@@ -50,10 +55,13 @@ export function usePrechecks(access: WorkspaceAccess | undefined, documentId: st
     },
   });
   return {
-    notes: data ?? [],
-    isFailed: isError && availability.data === true,
-    isRetrying: isFetching,
-    onRetry: () => void refetch(),
+    notes: notes.data ?? [],
+    isFailed: isAsking && (availability.data ?? hasFailed(availability)),
+    isRetrying: notes.isFetching || availability.isFetching,
+    onRetry: () => {
+      void notes.refetch();
+      if (availability.data === undefined) void availability.refetch();
+    },
   };
 }
 

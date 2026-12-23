@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use chrono::{DateTime, Days, NaiveDate, Utc};
-use open_compliance_core::evidence_store::EvidenceStore;
+use open_compliance_core::{evidence_store::EvidenceStore, installation_identity};
 use sqlx::{FromRow, types::Json};
 
 use super::{
@@ -47,7 +47,7 @@ enum Ended {
     NotSent,
     /// Without a result, and the model that was asked, if one was.
     Failed(Option<String>),
-    /// The pre-check was turned off, or the file was deleted, while it was read.
+    /// The pre-check was turned off, the file deleted or the installation paused, while it was read.
     Withdrawn,
 }
 
@@ -99,6 +99,13 @@ async fn claim(state: &AppState) -> Result<Option<Claimed>, AppError> {
     .await
     .map_err(database_unavailable)?;
     let mut tx = state.pool.begin().await.map_err(database_unavailable)?;
+    // A restored or drill copy holds the evidence and the settings of the original, and sends nothing.
+    if installation_identity::is_paused_held(&mut tx)
+        .await
+        .map_err(database_unavailable)?
+    {
+        return Ok(None);
+    }
     // One claim at a time, so that servers that share a database stay within the day's limit.
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('evidence_prechecks', 0))")
         .execute(&mut *tx)
@@ -223,6 +230,12 @@ async fn check(
     // Read just before sending: the file may be gone or restricted by now, or the check off or turned
     // on again for another address. The settings stay as they are until the model is chosen.
     let mut tx = state.pool.begin().await.map_err(database_unavailable)?;
+    if installation_identity::is_paused_held(&mut tx)
+        .await
+        .map_err(database_unavailable)?
+    {
+        return Ok(Ended::Withdrawn);
+    }
     let may_send = sqlx::query_scalar::<_, bool>(
         "SELECT d.classification <> 'restricted' FROM evidence_prechecks note
          JOIN evidence_documents d ON (d.workspace_id, d.id) = (note.workspace_id, note.document_id)

@@ -172,8 +172,9 @@ pub(super) fn without_text(reason: NoText) -> Option<Vec<Finding>> {
 /// The model's input. It never names the days asked for, so the model cannot repeat them as the
 /// file's own.
 pub(super) fn input(asked: &Asked, title: &str, file_name: &str, text: &FileText) -> String {
-    let cut = |text: &str| text.chars().take(ASKED_CHARS).collect::<String>();
-    let parts: Vec<&str> = text.parts.iter().map(|part| part.text.as_str()).collect();
+    // Characters that are never shown are not sent either, because they can spell out hidden words.
+    let cut = |text: &str| seen(text).chars().take(ASKED_CHARS).collect::<String>();
+    let parts: Vec<String> = text.parts.iter().map(|part| seen(&part.text)).collect();
     json!({
         "asked": {
             "controlTitle": cut(&asked.control_title),
@@ -183,8 +184,8 @@ pub(super) fn input(asked: &Asked, title: &str, file_name: &str, text: &FileText
             "request": asked.prompt.as_deref().map(cut),
         },
         "file": {
-            "title": title,
-            "fileName": file_name,
+            "title": seen(title),
+            "fileName": seen(file_name),
             "text": parts.join("\n"),
             "textIsCut": text.is_partial,
         },
@@ -223,16 +224,37 @@ struct Period {
 
 /// Whether the character only changes how text is shown, or is not shown at all.
 fn is_unseen(character: char) -> bool {
-    matches!(character, '\u{ad}' | '\u{61c}' | '\u{180e}' | '\u{e0000}'..='\u{e007f}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}')
+    matches!(character,
+        // Joiners, direction marks and other format characters.
+        '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{180b}'..='\u{180f}' | '\u{200b}'..='\u{200f}'
+        | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}' | '\u{fff9}'..='\u{fffb}'
+        // Khmer vowels without a shape, and controls of shorthand and music.
+        | '\u{17b4}' | '\u{17b5}' | '\u{1bca0}'..='\u{1bca3}' | '\u{1d173}'..='\u{1d17a}'
+        // Variation selectors, and tag characters, which spell out text that nobody sees.
+        | '\u{fe00}'..='\u{fe0f}' | '\u{e0000}'..='\u{e0fff}')
+}
+
+/// Whether the character is a letter that shows as a blank: the Hangul fillers.
+fn is_blank(character: char) -> bool {
+    matches!(character, '\u{115f}' | '\u{1160}' | '\u{3164}' | '\u{ffa0}')
+}
+
+/// The text without what is never shown, and with a space for a letter that shows as one.
+fn seen(text: &str) -> String {
+    text.chars()
+        .filter(|character| !is_unseen(*character))
+        .map(|character| if is_blank(character) { ' ' } else { character })
+        .collect()
 }
 
 /// Characters that only change how text is shown could make a quote read as something else.
 pub(super) fn shown(text: &str) -> String {
-    text.split_whitespace()
+    seen(text)
+        .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
         .chars()
-        .filter(|character| !character.is_control() && !is_unseen(*character))
+        .filter(|character| !character.is_control())
         .take(QUOTE_CHARS)
         .collect::<String>()
         .trim()
@@ -275,7 +297,7 @@ impl Words {
             if is_unseen(character) {
                 continue;
             }
-            if !character.is_alphanumeric() {
+            if !character.is_alphanumeric() || is_blank(character) {
                 is_apart = !words.plain.is_empty();
                 continue;
             }
@@ -459,7 +481,7 @@ pub(super) fn findings(
     let is_fiscal = [title, file_name]
         .into_iter()
         .chain(text.parts.iter().map(|part| part.text.as_str()))
-        .any(dates::has_fiscal_year);
+        .any(|text| dates::has_fiscal_year(&seen(text)));
     found.push(period_finding(
         reply.period.as_ref(),
         &pages,
@@ -512,7 +534,7 @@ fn date_finding(dated: Option<&Dated>, pages: &Pages, today: NaiveDate) -> Findi
                 .text
                 .parts
                 .iter()
-                .any(|part| dates::has_date(&part.text)) =>
+                .any(|part| dates::has_date(&seen(&part.text))) =>
         {
             Finding::new(Aspect::Date, Outcome::LookCloser, Reason::DateNotFound)
         }

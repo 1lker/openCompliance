@@ -201229,7 +201229,7 @@
               "boolean",
               "null"
             ],
-            "description": "Omit to keep the current choice on the same endpoint. On another endpoint it turns off,\nso files never go to an address nobody turned it on for. Removing the key turns it off too."
+            "description": "Omit to keep the current choice on the same endpoint. On another endpoint it turns off,\nso files never go to an address nobody turned it on for. Removing the key turns it off too,\nand one request cannot remove the key and turn it on."
           },
           "memberId": {
             "type": "string"
