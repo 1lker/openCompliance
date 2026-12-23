@@ -357,7 +357,7 @@ impl CheckResults {
 /// SQL: the tests that check a control, by rule ID without its version: the automated test of
 /// its current definition, the connector tests of the starter entry it was adopted from (as the
 /// entry was offered) and the rule of each active evidence item.
-fn control_test_rules(workspace: &str, control: &str) -> String {
+pub(super) fn control_test_rules(workspace: &str, control: &str) -> String {
     format!(
         "SELECT DISTINCT split_part(named.rule,'@',1) AS rule_id FROM (
              SELECT COALESCE(latest.definition,jsonb_build_object('automatedRule',pc.automated_rule))->>'automatedRule' AS rule
@@ -394,37 +394,31 @@ fn control_test_rules(workspace: &str, control: &str) -> String {
     )
 }
 
-/// Days a target's latest passing run of a control's own test keeps counting as evidence. Every
-/// enabled connector schedule runs at least every 168 hours, so an older pass means the connector
-/// stopped running (disconnected, paused or removed) or the target is never read again (a merged
-/// pull request): it no longer evidences the control. A failing or insufficient run keeps holding
-/// the control back until a later run on its target replaces it, as the Tests page shows it.
-pub(crate) const OWN_TEST_RESULT_DAYS: i32 = 8;
-
 /// SQL: the current result of each of the control's own tests ([`control_test_rules`]), read as
 /// the Tests page reads a test: its worst result across the latest run on each of its targets
-/// (`live_connector_heads`, imported Prowler findings left out, and a pass older than
-/// [`OWN_TEST_RESULT_DAYS`], or a custom test's pass whose source is disconnected, left out as no
-/// result; a pass while a connected AWS account was never read counts as insufficient evidence),
-/// with that run's `check_id`, `title` and `checked_at`, and the time of
-/// its newest run as `latest_at`, and the test's `rule_id`. A removed check, a run that was not applicable and a test the
-/// workspace does not count (`test_rule_needed`, read once per test) are left out. These are
+/// (`live_connector_heads`, imported Prowler findings left out, and a pass that no longer counts,
+/// `result_counts`, left out as no result; a pass while a connected AWS account was never read
+/// counts as insufficient evidence; a failing or insufficient run holds the control back until a
+/// later run on its target replaces it), with that run's `check_id`, `title` and `checked_at`, the
+/// time of its newest run as `latest_at`, and the test's `rule_id` and `provider`. A removed check, a run
+/// that was not applicable and a test the workspace does not count (`test_rule_needed`, read once per test) are left out. These are
 /// today's results only: a past day's readiness reads the checks attached to the control alone.
 /// A pull request that passed proves nothing about the ones that were not read, so while a
 /// repository's latest scheduled run did not read its whole window the pull requests' passes read
 /// as insufficient evidence ([`unread_github_window`]).
 pub(crate) fn control_test_results(workspace: &str, control: &str) -> String {
     let rules = control_test_rules(workspace, control);
-    let disconnected = crate::custom_rules::source_disconnected_at(
+    let counts = crate::checks::result_counts(
         workspace,
         "counted.provider",
-        "statement_timestamp()",
+        "ch.status::text",
+        "ch.checked_at",
     );
     let unread =
         crate::checks::aws_account_unread(workspace, "counted.provider", "counted.rule_id");
     format!(
         "SELECT DISTINCT ON (counted.provider,counted.rule_id)
-                ch.id AS check_id,ch.title,judged.result,ch.checked_at,counted.rule_id,
+                ch.id AS check_id,ch.title,judged.result,ch.checked_at,counted.rule_id,counted.provider,
                 max(ch.checked_at) OVER (PARTITION BY counted.provider,counted.rule_id) AS latest_at
          FROM (
              SELECT listed.provider,listed.rule_id FROM (
@@ -449,12 +443,7 @@ pub(crate) fn control_test_results(workspace: &str, control: &str) -> String {
                          THEN 'insufficient_evidence' ELSE ch.status::text END AS result
          ) judged
          WHERE ch.tombstoned_at IS NULL AND ch.status::text<>'not_applicable'
-           AND NOT (ch.status::text='passed'
-                    AND ch.checked_at<statement_timestamp()-make_interval(days=>{OWN_TEST_RESULT_DAYS}))
-           AND NOT (ch.status::text='passed' AND EXISTS (
-                        SELECT 1 FROM custom_rule_results custom
-                        WHERE (custom.workspace_id,custom.check_id)=(ch.workspace_id,ch.id))
-                    AND {disconnected})
+           AND {counts}
          ORDER BY counted.provider,counted.rule_id,
                   CASE judged.result WHEN 'failed' THEN 0 WHEN 'insufficient_evidence' THEN 1 ELSE 2 END,
                   ch.checked_at DESC,ch.id",
@@ -476,7 +465,7 @@ pub fn own_tests_not_passing(workspace: &str, control: &str) -> String {
 }
 
 /// SQL: whether the latest scheduled GitHub run of any repository, among those of the last
-/// [`OWN_TEST_RESULT_DAYS`] days, stopped before it read its whole window. The Tests page shows
+/// [`PASS_COUNTS_DAYS`](crate::checks::PASS_COUNTS_DAYS) days, stopped before it read its whole window. The Tests page shows
 /// that repository as insufficient evidence.
 fn unread_github_window(workspace: &str) -> String {
     format!(
@@ -485,11 +474,12 @@ fn unread_github_window(workspace: &str) -> String {
                  SELECT DISTINCT ON (run.repository_id) run.complete
                  FROM github_scheduled_check_runs run
                  WHERE run.workspace_id={workspace}
-                   AND run.recorded_at>=statement_timestamp()-make_interval(days=>{OWN_TEST_RESULT_DAYS})
+                   AND run.recorded_at>=statement_timestamp()-make_interval(days=>{days})
                  ORDER BY run.repository_id,run.id DESC
              ) latest_run
              WHERE NOT latest_run.complete
-         )"
+         )",
+        days = crate::checks::PASS_COUNTS_DAYS,
     )
 }
 

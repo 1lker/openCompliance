@@ -20,8 +20,9 @@ use utoipa::ToSchema;
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
+    checks::PASS_COUNTS_DAYS,
     checks::{CheckStatus, REMEDIATION_OWNERS},
-    control_register::{PAGE_SIZE, TEXT_MAX, TITLE_MAX, evidence_schedule::OWN_TEST_RESULT_DAYS},
+    control_register::{PAGE_SIZE, TEXT_MAX, TITLE_MAX},
     custom_rules::{
         RULE_ID_MAX, SavedCustomRule, bounded, lock_rule, rule_event, rule_path, saved,
     },
@@ -42,7 +43,7 @@ pub const RULE_ID_PREFIX: &str = "custom.";
 /// The most characters of the title an identifier keeps, leaving room for a number.
 const SLUG_MAX: usize = RULE_ID_MAX / 2;
 /// Hours a result counts for: as long as a connector's own test.
-const CADENCE_HOURS: i32 = OWN_TEST_RESULT_DAYS * 24;
+const CADENCE_HOURS: i32 = PASS_COUNTS_DAYS * 24;
 
 /// A fact a condition may read, and how it may be compared.
 #[derive(Serialize, ToSchema)]

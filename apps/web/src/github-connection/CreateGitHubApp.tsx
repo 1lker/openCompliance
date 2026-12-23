@@ -17,6 +17,7 @@ import {
   type ConnectorSettings,
 } from "../connectors/connectorSettings";
 import { connectorText } from "../connectors/connectorText";
+import { NoEncryptionSecretBanner } from "../connectors/NoEncryptionSecretBanner";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { apiErrorCode } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -356,6 +357,7 @@ export function useCreateGitHubApp(
         <FormDrawer title={t("providers.github.createGitHubApp")}
           onClose={close} onSubmit={() => void submit()} submitLabel={t("providers.github.continueToGitHub")}
           isSubmitting={busy} isDirty={trimmedOwner !== "" || nameEdited} disabledReason={missing} error={error}>
+          {settings.data?.canSaveSecrets === false && <NoEncryptionSecretBanner />}
           <FormSection title={t("providers.common.app")} description={t("providers.github.githubOpensWithThePermissionsFilledInReview")}>
           <TextInput label={t("providers.common.organization")} isOptional value={owner} onChange={setOwner} isDisabled={busy}
             labelTooltip={t("providers.github.theOrganizationLoginFromGithubComOrganizationLeave")} />

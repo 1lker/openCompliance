@@ -14,8 +14,8 @@ use sqlx::{FromRow, Postgres, Transaction};
 use utoipa::ToSchema;
 
 use super::{
-    AuditEngagement, AuditTarget, EngagementActor, MAX_SELECTIONS, engagement_in_scope, event,
-    selected_check,
+    AuditEngagement, AuditTarget, EngagementActor, MAX_ENGAGEMENT_RECORDS, engagement_in_scope,
+    event, selected_check,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -298,7 +298,7 @@ pub(super) async fn pin(
     engagement: &AuditEngagement,
     input: PinGitHubWindowSample,
 ) -> Result<GitHubWindowSample, AppError> {
-    if super::pinned_records(tx, engagement).await? >= MAX_SELECTIONS {
+    if super::pinned_records(tx, engagement).await? >= MAX_ENGAGEMENT_RECORDS {
         return Err(conflict(ErrorCode::AuditSelectionLimit));
     }
     let run_id = positive_id(&input.collection_run_id)?;

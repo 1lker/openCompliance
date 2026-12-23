@@ -684,6 +684,7 @@
     "settingsCount_other": "{{count}}\u00a0instellingen",
     "unsetNames": "Niet ingesteld: {{names}}",
     "noPeopleRoster": "Geen personeelslijst uit een HR-systeem",
+    "notStated": "De bron gaf niet genoeg informatie om te beslissen",
     "noCompleteRun": "Geen volledige uitvoering",
     "lastRunIncomplete": "Laatste uitvoering onvolledig",
     "theSecretFileCannotBeRead": "Het bestand met het geheim kan niet worden gelezen.",

@@ -3,7 +3,7 @@ use sqlx::{FromRow, PgConnection, types::Json};
 use utoipa::ToSchema;
 
 use super::{
-    AuditEngagement, MAX_SELECTIONS,
+    AuditEngagement, MAX_ENGAGEMENT_RECORDS,
     period::{Governing, GoverningDateKind},
     selection_unavailable,
 };
@@ -128,7 +128,7 @@ pub(super) async fn selected(
     )
     .bind(&engagement.workspace_id)
     .bind(&engagement.id)
-    .bind((MAX_SELECTIONS + 1) as i64)
+    .bind((MAX_ENGAGEMENT_RECORDS + 1) as i64)
     .fetch_all(connection)
     .await
     .map_err(errors::database_unavailable)
@@ -151,7 +151,7 @@ pub(super) async fn named(
     ))
     .bind(&engagement.workspace_id)
     .bind(&engagement.id)
-    .bind((MAX_SELECTIONS + 1) as i64)
+    .bind((MAX_ENGAGEMENT_RECORDS + 1) as i64)
     .fetch_all(connection)
     .await
     .map_err(errors::database_unavailable)

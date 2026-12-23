@@ -16,6 +16,7 @@ import { WrittenText } from "../ui/WrittenText";
 import { dueDateChanged } from "./controlEventLabels";
 import {
   eventPerson,
+  namesAffectedMember,
   exceptionDecisionRule,
   formatThrottleWindow,
   idTargets,
@@ -655,7 +656,7 @@ export function ActivityRecordDetails({
     || oidcText !== null
     || drillText !== null
     || responsibilityText !== null
-    || event.actorMemberId !== null
+    || namesAffectedMember(event)
     || event.previousMemberId !== null
     || hasReviewer
     || event.githubRepositoryName !== null
@@ -761,7 +762,7 @@ export function ActivityRecordDetails({
     }
 
     const peopleTargets: Array<{ key: string; member: PersonRecord | string; relationship: string }> = [];
-    if (event.actorMemberId !== null) {
+    if (namesAffectedMember(event)) {
       peopleTargets.push({ key: "member", member: eventPerson(event.member, event.memberId), relationship: t("member") });
     }
     if (event.previousMemberId !== null) {
@@ -955,7 +956,7 @@ export function ActivityRecordDetails({
           </MachineText>
         </Text>
       )}
-      {event.actorMemberId !== null && renderPerson(eventPerson(event.member, event.memberId), t("member"))}
+      {namesAffectedMember(event) && renderPerson(eventPerson(event.member, event.memberId), t("member"))}
       {event.previousMemberId !== null && renderPerson(eventPerson(event.previousMember, event.previousMemberId), t("switchedFrom"))}
       {hasReviewer && renderPerson(eventPerson(event.reviewer, event.auditItemId!), t("reviewer"))}
       {event.exceptionDecision !== null && (

@@ -595,6 +595,7 @@ export default function PublishDocumentDrawer({
       <OverlayPresence value={pendingConfirm}>
         {(pending) => {
           const classificationLabel = classificationLabels[pending.document.classification];
+          const access = pending.input.access ?? "public";
           return (
             <ConfirmDialog
               cancelLabel={t("cancel")}
@@ -602,15 +603,16 @@ export default function PublishDocumentDrawer({
               onClose={() => {
                 if (!busy) setPendingConfirm(null);
               }}
-              title={t("publish.confirm", { classification: classificationLabel })}
+              title={t(access === "on_request" ? "publish.onRequest.confirm" : "publish.confirm", { classification: classificationLabel })}
               description={disclosureConfirmDescription({
                 documentTitle: pending.document.title,
                 classification: pending.document.classification,
                 version: pending.version.version,
                 fileName: pending.version.fileName,
                 publicTitle: pending.input.publicTitle,
+                access,
               })}
-              actionLabel={t("publish.public")}
+              actionLabel={t(access === "on_request" ? "publish.onRequest.action" : "publish.public")}
               actionVariant="primary"
               isBusy={busy}
               onConfirm={() => {

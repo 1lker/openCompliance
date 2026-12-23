@@ -48,6 +48,7 @@
     "asked": "Richiesta",
     "approve": "Approva",
     "approveFor": "Approva richiesta di {{name}}",
+    "withdrawn": "Tutti i documenti richiesti sono stati ritirati. La richiesta può solo essere rifiutata.",
     "more": "Altre azioni per {{name}}",
     "decline": "Rifiuta",
     "actions": "Azioni per {{name}}",
@@ -300,7 +301,13 @@
     "replace": "Caricare una nuova versione del documento in Evidenze per sostituire la copia pubblicata mantenendone la posizione.",
     "openEvidence": "Apri in Evidenze",
     "renamed": "«{{documentTitle}}» (versione {{version}}, {{fileName}}) ha classificazione {{classificationLabel}} e sarà pubblicato come «{{publicTitle}}». Chiunque disponga del link al Trust Center potrà scaricarlo. Sarà possibile ritirarlo in seguito.",
-    "disclosure": "«{{documentTitle}}» (versione {{version}}, {{fileName}}) ha classificazione {{classificationLabel}}. Chiunque disponga del link al Trust Center potrà scaricarlo. Sarà possibile ritirarlo in seguito."
+    "disclosure": "«{{documentTitle}}» (versione {{version}}, {{fileName}}) ha classificazione {{classificationLabel}}. Chiunque disponga del link al Trust Center potrà scaricarlo. Sarà possibile ritirarlo in seguito.",
+    "onRequest": {
+      "confirm": "Pubblicare su richiesta il documento {{classification}}?",
+      "action": "Pubblica su richiesta",
+      "renamed": "«{{documentTitle}}» (versione {{version}}, {{fileName}}) ha classificazione {{classificationLabel}} e sarà pubblicato come «{{publicTitle}}». Il Trust Center lo elenca e solo le persone la cui richiesta è approvata potranno scaricarlo. Sarà possibile ritirarlo in seguito.",
+      "disclosure": "«{{documentTitle}}» (versione {{version}}, {{fileName}}) ha classificazione {{classificationLabel}}. Il Trust Center lo elenca e solo le persone la cui richiesta è approvata potranno scaricarlo. Sarà possibile ritirarlo in seguito."
+    }
   },
   "filter": {
     "all": "Tutti",
@@ -443,6 +450,7 @@
     "updates": "Aggiornamenti"
   },
   "failure": {
+    "changedSince": "Questo documento è cambiato dopo l’apertura. Non è stato salvato nulla. Controllarlo e riprovare.",
     "decided": "È già stata presa una decisione sulla richiesta. Viene mostrato l’elenco aggiornato.",
     "ended": "Accesso terminato. Approvare una nuova richiesta.",
     "changed": "Richiesta modificata. Viene mostrato l’elenco aggiornato.",

@@ -1867,6 +1867,7 @@ async fn accept_opens_system_tasks_syncs_my_work_blocks_closure_until_all_tasks_
         Some(json!({
             "workspaceId": workspace,
             "memberId": "mona",
+            "expectedFixedAt": fixed["fixedAt"],
         })),
     )
     .await;
@@ -2021,6 +2022,7 @@ async fn accept_opens_system_tasks_syncs_my_work_blocks_closure_until_all_tasks_
         Some(json!({
             "workspaceId": workspace,
             "memberId": "mona",
+            "expectedFixedAt": billing_fixed["fixedAt"],
             "reason": "Close by written decision after ledger purge confirmation",
         })),
     )
