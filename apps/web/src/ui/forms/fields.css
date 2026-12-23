@@ -168,10 +168,11 @@
     display: block;
   }
 
-  /* The counter lies over the text area's last line, so it covers the text that runs under it. */
+  /* The counter lies over the text area's last line, so it covers the text that runs under it, in the field's own fill. */
   .astryx-text-area-counter {
     padding-inline-start: var(--spacing-1);
-    background: inherit;
+    background: linear-gradient(var(--oc-field-fill), var(--oc-field-fill)) var(--color-background-surface);
+    box-shadow: 0 var(--spacing-1) 0 var(--color-background-surface);
   }
 
   /* A label names its field more quietly than the section's title and the value: 13 px medium in secondary ink. */

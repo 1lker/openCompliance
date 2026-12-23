@@ -1108,11 +1108,9 @@ form:has(.oc-selection-footer) input[type="checkbox"] {
   min-block-size: var(--spacing-6);
 }
 
-/* A row that holds several lines keeps its checkbox beside the title, not in the middle of the row. */
-@media (width < 64rem) {
-  .oc-register-table tbody .oc-selection-cell {
-    vertical-align: top;
-  }
+/* A row that holds several lines keeps its checkbox beside the title's first line, not in the middle of the row. */
+.oc-register-table tbody .oc-selection-cell {
+  vertical-align: top;
 }
 
 @media (width < 40rem), (pointer: coarse) {
@@ -1122,6 +1120,11 @@ form:has(.oc-selection-footer) input[type="checkbox"] {
 
   .oc-selection-cell:has(input[type="checkbox"]) > div {
     min-block-size: var(--spacing-11);
+  }
+
+  /* The 44 px target centres on the title's first line, which starts at the cell's top edge. */
+  .oc-register-table tbody .oc-selection-cell:has(input[type="checkbox"]) > div {
+    margin-block-start: calc((1lh - var(--spacing-11)) / 2);
   }
 
   .oc-selection-cell input[type="checkbox"] {
