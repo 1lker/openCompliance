@@ -430,6 +430,40 @@ async fn snowflake_role_boundaries_fixtures_coverage_and_offline_replay() {
         assert_eq!(verified.outcome, crate::connector_contract::Outcome::Failed);
     }
 
+    // A person's account without an email address could be the leaver's: nothing is proven.
+    fake.set_users(ScriptedResult::ok_table(
+        &cols,
+        vec![user_row(
+            "SOMEBODY",
+            None,
+            "PERSON",
+            false,
+            true,
+            true,
+            Some(Utc::now() - ChronoDuration::hours(1)),
+        )],
+    ));
+    let (st, _) = post(
+        &deployment,
+        "/api/connectors/snowflake/runs",
+        &operator,
+        json!({ "workspaceId": workspace, "memberId": "priya" }),
+    )
+    .await;
+    assert_eq!(st, StatusCode::ACCEPTED);
+    wait_for_runs(&pool, &workspace, 3).await;
+    let (_, unproven) = get(&deployment, "/api/connectors/snowflake", &operator).await;
+    let cid = unproven["latestRun"]["leaversCheckId"].as_str().unwrap();
+    let raw = export_check(&deployment, &operator, &workspace, cid).await;
+    let bundle: portable::Bundle = serde_json::from_slice(&raw).unwrap();
+    let verified = bundle
+        .replay_judged(replayable_rules(), &replay_judges())
+        .unwrap();
+    assert_eq!(
+        verified.outcome,
+        crate::connector_contract::Outcome::InsufficientEvidence
+    );
+
     // 5. Fixture C: Unreadable view -> insufficient_evidence, health degraded.
     fake.set_users(ScriptedResult::sql_error(
         StatusCode::UNPROCESSABLE_ENTITY,
@@ -445,7 +479,7 @@ async fn snowflake_role_boundaries_fixtures_coverage_and_offline_replay() {
     )
     .await;
     assert_eq!(st, StatusCode::ACCEPTED);
-    wait_for_runs(&pool, &workspace, 3).await;
+    wait_for_runs(&pool, &workspace, 4).await;
     let (_, after_unreadable) = get(&deployment, "/api/connectors/snowflake", &operator).await;
     assert_eq!(after_unreadable["health"], "degraded");
     assert_eq!(
