@@ -8,7 +8,7 @@ import { isOutcomeUnknown } from "../data/queryClient";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { ConfirmDialog, ReasonDialog } from "../ui/overlay/Dialogs";
-import { localTodayIso, validatePolicyDecisionDates } from "./dateHelpers";
+import { utcTodayIso } from "./dateHelpers";
 import { batchTitle, skippedNotice, type BatchNotice } from "./batchNotice";
 import {
   decidePolicyRevision,
@@ -250,10 +250,9 @@ export default function PolicyBatchDecisionDialog({
           setReasonError(t("policies.giveTheReasonForThisApproval"));
           return;
         }
-        const { serverEffective } = validatePolicyDecisionDates(localTodayIso(), undefined);
-        if (!serverEffective) return;
+        const effectiveFrom = utcTodayIso();
         void run((target) => ({
-          kind: "approve", reason: given, effectiveFrom: serverEffective, singleOperator: own.has(target.id),
+          kind: "approve", reason: given, effectiveFrom, singleOperator: own.has(target.id),
           expectedDraftEdits: draftEdits.get(target.id),
         }));
       }}

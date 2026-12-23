@@ -276,21 +276,10 @@ pub const CATALOG_BQ_DATASET_NOT_PUBLIC: CatalogRule = CatalogRule {
         checks: "Lists all BigQuery datasets in the project (including hidden datasets with all=true), reads each dataset's access controls at accessPolicyVersion=3, and checks every access entry for allUsers or allAuthenticatedUsers in specialGroup or iamMember.",
         passes_when: "All BigQuery datasets and their access controls were read in full and none grants access to allUsers or allAuthenticatedUsers.",
         fails_when: "At least one BigQuery dataset grants access to allUsers or allAuthenticatedUsers via specialGroup or iamMember; each dataset and public access entry is listed.",
-        insufficient_when: "The BigQuery API is not enabled, the service account lacks bigquery.datasets.get (roles/bigquery.metadataViewer), Google limited requests, or a dataset listing or get request was incomplete.",
+        insufficient_when: "The BigQuery API is not enabled, the service account lacks bigquery.datasets.get (roles/bigquery.metadataViewer), Google limited requests, a dataset listing or get request was incomplete, or Google returned a dataset without its access list (bigquery.datasets.getIamPolicy can be required).",
         ..RuleVersion::BASE
     }],
 };
-
-pub const CRITICAL_TESTS_CATALOG: &[CatalogRule] = &[
-    CATALOG_AUDIT_LOGS_DATA_ACCESS,
-    CATALOG_IAM_SA_NO_ADMIN_ROLES,
-    CATALOG_FW_NO_PUBLIC_ALL_PORTS,
-    CATALOG_RUN_NO_PUBLIC_INVOKER,
-    CATALOG_FUNCTIONS_NO_PUBLIC_INVOKER,
-    CATALOG_SQL_AUTOMATED_BACKUPS,
-    CATALOG_KMS_KEY_NOT_PUBLIC,
-    CATALOG_BQ_DATASET_NOT_PUBLIC,
-];
 
 // =========================================================================
 // Shared evaluation helpers
@@ -2745,8 +2734,24 @@ fn bq_dataset_not_public(snapshot: &Snapshot) -> Evaluation {
                 });
             }
             Some(Ok(body)) => {
+                // BigQuery gives every dataset default access entries, so an answer without the
+                // list does not show who can read the dataset.
+                // Reference: https://docs.cloud.google.com/bigquery/docs/dataset-access-control
+                let Some(access_entries) = body["access"].as_array() else {
+                    push_unique_gap(&mut gaps, SourceError::PermissionDenied);
+                    facts.push(Fact {
+                        key: format!("bq-dataset-access-{index}"),
+                        label: "BigQuery dataset access not shown",
+                        detail: format!(
+                            "Google returned BigQuery dataset {dataset_id} in project {} without its access list (it can require bigquery.datasets.getIamPolicy).",
+                            snapshot.project.id
+                        ),
+                        source: BIGQUERY_SOURCE,
+                    });
+                    continue;
+                };
                 let mut public_entries = Vec::new();
-                for access in body["access"].as_array().into_iter().flatten() {
+                for access in access_entries {
                     let role = access["role"]
                         .as_str()
                         .map(str::trim)

@@ -38,7 +38,7 @@ use crate::{
     connector_contract::{
         CheckResult, CoverageReason, CoverageState, Provider,
         health::{self, HealthChange, HealthState},
-        schedule::{LEASE_SECONDS, POLL_INTERVAL},
+        schedule::{LEASE_SECONDS, POLL_INTERVAL, release_unrecorded},
         store,
     },
     connector_inventory::{self, CollectionState, SecretReference},
@@ -370,34 +370,6 @@ impl Config {
                 client_secret_file,
             },
             client: PagerdutyClient::new(api_origin, token_origin).unwrap(),
-        })
-    }
-
-    /// A Scoped OAuth fixture connector with custom retry backoff for fast rate-limit tests.
-    #[cfg(any(test, feature = "test-support"))]
-    #[allow(clippy::too_many_arguments)]
-    pub fn fixture_oauth_with_backoff(
-        workspace: &str,
-        region: Region,
-        subdomain: &str,
-        api_origin: Url,
-        token_origin: Url,
-        client_id: &str,
-        client_secret_file: PathBuf,
-        backoff_unit: Duration,
-    ) -> Arc<Self> {
-        Arc::new(Self {
-            workspace: workspace.to_owned(),
-            region,
-            subdomain: Some(subdomain.to_owned()),
-            credentials: Credentials::OauthApp {
-                subdomain: subdomain.to_owned(),
-                client_id: client_id.to_owned(),
-                client_secret_file,
-            },
-            client: PagerdutyClient::new(api_origin, token_origin)
-                .unwrap()
-                .with_backoff_unit(backoff_unit),
         })
     }
 }
@@ -970,8 +942,8 @@ pub fn deadline() -> tokio::time::Instant {
 /// A run's hold on the workspace's schedule row; only the newest claim may record.
 #[derive(Clone, Debug)]
 pub struct Claim {
-    workspace: String,
-    fence: i64,
+    pub(crate) workspace: String,
+    pub(crate) fence: i64,
 }
 
 /// Whether one check's coverage reflects no connection/permission gap (complete, or only
@@ -1170,13 +1142,7 @@ pub async fn run(
     }
     .await;
     if recorded.is_err() {
-        let released = match pool.acquire().await {
-            Ok(mut connection) => release(&mut connection, claim).await,
-            Err(error) => Err(error),
-        };
-        if released.is_err() {
-            tracing::error!("PagerDuty run lease could not be released");
-        }
+        release_unrecorded(pool, PROVIDER, &claim.workspace, claim.fence).await;
     }
     recorded
 }
@@ -1198,16 +1164,6 @@ pub async fn run_now(
         Some(member),
     )
     .await
-}
-
-/// Executes a claimed scheduled run.
-pub async fn run_scheduled(
-    pool: &PgPool,
-    config: &Config,
-    claim: &Claim,
-    deadline: tokio::time::Instant,
-) -> Result<RunSummary, RunError> {
-    run(pool, config, claim, deadline, RunTrigger::Scheduled, None).await
 }
 
 /// Runs a claimed collection with failures logged; a failed run is recorded and the schedule

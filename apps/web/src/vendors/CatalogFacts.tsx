@@ -88,21 +88,19 @@ export function CatalogFacts({
   vendor,
   context = "form",
   showDivider = true,
-  defaultOpen = false,
 }: {
   access: WorkspaceAccess;
   vendor: CatalogVendor;
   /** `"form"` shows Add-vendor instructions; `"record"` shows read-only reference copy on saved vendor Details. */
   context?: "form" | "record";
   showDivider?: boolean;
-  defaultOpen?: boolean;
 }) {
   const { t: tVendor } = useTranslation("vendors");
   const catalog = useQuery({ ...catalogQuery(access), enabled: vendor.parent !== null });
   const parent = parentName(vendor.parent, catalog.data?.vendors ?? []);
   const mark = catalogMark(vendor);
   const headingId = useId();
-  const [open, setOpen] = useState(defaultOpen);
+  const [open, setOpen] = useState(false);
   const heading = <Heading level={3} accessibilityLevel={2} id={headingId}>{vendor.name}</Heading>;
   const typicalDataText = vendor.typicalDataAccess.map(sentenceFromToken).join(", ");
   const factItems: FactItem[] = [
