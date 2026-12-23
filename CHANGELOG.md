@@ -7,6 +7,14 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- The signed-in app opens faster: its code comes in a few files that load side by side instead of more than a hundred
+  that waited for each other, about a quarter less to download.
+- Controls and Risks read long lists in pages of 300 instead of 30, so the groups and the risk matrix of a register
+  with thousands of records appear in about 3 seconds instead of up to half a minute. The API takes `pageSize` on both
+  lists, at most 300; without it a page still holds 30.
+- Opening a page no longer works out the readiness of every framework only to decide whether the menu shows Privacy.
+  `GET /api/framework-packs?readiness=false` answers without those figures. The job that opens tasks for failing tests
+  asks the database for less too.
 - When a member account of an AWS Organization lists no IAM Identity Center instance in any Region, the three Identity
   Center tests can now read "Not applicable" for it instead of insufficient evidence. That needs another connected
   account of the same organization that read the organization's instance in full in the same run. It follows AWS's

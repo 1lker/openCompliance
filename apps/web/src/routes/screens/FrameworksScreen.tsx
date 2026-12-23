@@ -118,7 +118,7 @@ function FrameworksScreenContent() {
               next[index] = pack;
               return next;
             });
-            void queryClient.invalidateQueries({ queryKey: packKeys.list(access), exact: true });
+            void queryClient.invalidateQueries({ queryKey: packKeys.list(access) });
             setPackImportOpen(false);
             onNavigateSearch(packSearch(pack));
           }}

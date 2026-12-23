@@ -243,7 +243,7 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
       return updated;
     },
     onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: packKeys.list(access), exact: true });
+      void queryClient.invalidateQueries({ queryKey: packKeys.list(access) });
       void queryClient.invalidateQueries({ queryKey: starterKeys.library(access), exact: true });
       void queryClient.invalidateQueries({ queryKey: connectorCoverageKeys.view(access), exact: true });
       void queryClient.invalidateQueries({ queryKey: testSelectionKeys.read(access), exact: true });

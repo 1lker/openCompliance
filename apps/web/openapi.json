@@ -33935,6 +33935,17 @@
             }
           },
           {
+            "name": "pageSize",
+            "in": "query",
+            "description": "Controls in one page; 30 when omitted",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 300,
+              "minimum": 1
+            }
+          },
+          {
             "name": "includeRetired",
             "in": "query",
             "description": "Include retired controls; omitted or false returns active controls only",
@@ -33946,7 +33957,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Current definitions for up to 30 controls in the active operator workspace, ordered by sort (newest first by default)",
+            "description": "Current definitions for up to pageSize controls in the active operator workspace, ordered by sort (newest first by default)",
             "content": {
               "application/json": {
                 "schema": {
@@ -33956,7 +33967,7 @@
             }
           },
           "400": {
-            "description": "Invalid page cursor, search, applicability, evidence type, evidence state, framework, owner, review state, sort or page",
+            "description": "Invalid page cursor, search, applicability, evidence type, evidence state, framework, owner, review state, sort, page or page size",
             "content": {
               "application/json": {
                 "schema": {
@@ -45930,6 +45941,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "readiness",
+            "in": "query",
+            "description": "false leaves out readiness and evidenceProgress, which take most of the time; true when omitted",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -45944,7 +45964,7 @@
             }
           },
           "400": {
-            "description": "Invalid page cursor",
+            "description": "Invalid page cursor or readiness",
             "content": {
               "application/json": {
                 "schema": {
@@ -73202,11 +73222,22 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "description": "Risks in one page; 30 when omitted",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 300,
+              "minimum": 1
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Up to 30 retained risks readable by the active member, ordered by sort (newest first by default)",
+            "description": "Up to pageSize retained risks readable by the active member, ordered by sort (newest first by default)",
             "content": {
               "application/json": {
                 "schema": {
@@ -73216,7 +73247,7 @@
             }
           },
           "400": {
-            "description": "Invalid page cursor, search, filter, sort or page",
+            "description": "Invalid page cursor, search, filter, sort, page or page size",
             "content": {
               "application/json": {
                 "schema": {
