@@ -41,7 +41,8 @@ digest=$(verify_image "$version") || exit 1
 
 cd "$root"
 image="$version@$digest"
-OPEN_COMPLIANCE_VERSION=$image docker compose config --images | grep -qxF "$OC_IMAGE:$image" \
+images=$(OPEN_COMPLIANCE_VERSION=$image docker compose config --images)
+grep -qxF "$OC_IMAGE:$image" <<<"$images" \
     || fail "This server does not run $OC_IMAGE: COMPOSE_FILE in .env needs compose.image.yaml. Nothing was changed."
 docker pull -q "$OC_IMAGE:$image" >/dev/null
 umask 077
