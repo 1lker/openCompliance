@@ -47,11 +47,11 @@
     "unclosed_quote": "Al texto entre comillas que empieza en la línea {{line}} le faltan las comillas de cierre.",
     "malformed_quote": "Hay texto después de unas comillas de cierre en la línea {{line}}. Escriba dos veces las comillas que van dentro del texto.",
     "repeated_column": "Dos columnas se leen como la misma. Quite «{{columns}}» o cámbiele el nombre.",
-    "too_many_rows": "El archivo tiene más de {{limit}} filas. Divídelo en archivos más pequeños.",
+    "too_many_rows": "El archivo tiene más de {{limit}} filas. Divídalo en archivos más pequeños.",
     "missing_columns_one": "Falta la columna {{columns}} en el archivo. La primera línea debe nombrar las columnas.",
     "missing_columns_other": "Faltan las columnas {{columns}} en el archivo. La primera línea debe nombrar las columnas.",
     "missing_columns_many": "Faltan las columnas {{columns}} en el archivo. La primera línea debe nombrar las columnas.",
-    "refusedSize": "Este archivo es demasiado grande para importarlo. Divídelo en archivos más pequeños."
+    "refusedSize": "Este archivo es demasiado grande para importarlo. Divídalo en archivos más pequeños."
   },
   "issue": {
     "required": "{{column}} está vacío.",
