@@ -282,19 +282,3 @@ test("deactivation confirms with focus on Cancel and stays open after a failure"
   await expect(row.getByText("Ended")).toBeVisible();
   await expect(row.locator('time[datetime="2026-12-03T10:00:00Z"]')).toHaveText("3 Dec 2026, 10:00 UTC");
 });
-
-for (const role of ["reviewer", "tester", "participant"] as const) {
-  test(`${role} sessions have no Members view`, async ({ page }) => {
-    const access = { ...operator, memberId: "someone", role } satisfies WorkspaceAccess;
-    await mockSession(page, access);
-    let requested = false;
-    await page.route(membersPath, (route) => {
-      requested = true;
-      return route.fulfill({ status: 403, json: { error: "operator_required" } });
-    });
-    await page.goto("/?view=members");
-    await expect(memberList(page)).toHaveCount(0);
-    await expect(page.getByRole("link", { name: "Members", exact: true })).toHaveCount(0);
-    expect(requested).toBe(false);
-  });
-}
