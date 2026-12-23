@@ -580,6 +580,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   document and its access requests say so. Upgrade applies migration `0631_trust_document_unstamped`.
 - Google Cloud accepts a service account key file only with one of Google's own token addresses in it. Key files
   downloaded from Google have one, so nothing needs to be done for them.
+- Scheduled retention runs every 10 minutes instead of every 30 seconds. It no longer looks again at every record of a
+  class on legal hold, which kept a server with a long history busy without end, and it deletes in steps of 5,000
+  records, so a first run over a long history keeps its progress when the server restarts. What is deleted, and how
+  long it is kept, does not change.
 
 ## 0.2.0 (2026-12-23)
 

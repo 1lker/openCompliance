@@ -145866,7 +145866,7 @@
           "pollIntervalSeconds": {
             "type": "integer",
             "format": "int64",
-            "description": "Shared scheduler polling interval in seconds (`30`).",
+            "description": "Pause between two scheduled retention passes in seconds (`600`).",
             "minimum": 0
           },
           "protectedCheckFields": {
@@ -227380,7 +227380,7 @@
     "maxRecordIdLen": 256,
     "minRetentionDays": 1,
     "pageSize": 30,
-    "pollIntervalSeconds": 30,
+    "pollIntervalSeconds": 600,
     "protectedCheckFields": [
       "id",
       "status",

@@ -27924,7 +27924,7 @@ export interface components {
             pageSize: number;
             /**
              * Format: int64
-             * @description Shared scheduler polling interval in seconds (`30`).
+             * @description Pause between two scheduled retention passes in seconds (`600`).
              */
             pollIntervalSeconds: number;
             /** @description Root check fields that redaction always preserves (`["id", "status", "rule", "checkedAt"]`). */
