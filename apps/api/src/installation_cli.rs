@@ -159,6 +159,7 @@ async fn confirm_identity(
     let options = database_options()
         .map_err(|_| "DATABASE_URL (or DATABASE_URL_FILE) is not validly configured".to_owned())?;
     let pool = database_pool()
+        .map_err(|error| error.to_string())?
         .connect_with(options)
         .await
         .map_err(|_| "Could not connect to the configured PostgreSQL database".to_owned())?;

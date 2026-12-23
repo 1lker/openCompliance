@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { sessionScopeKey } from "../shared/access";
-import { ApiError, isAuthError } from "../shared/apiError";
+import { ApiError, isAuthError, isServerBusyError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import {
   decideCheckDraft,
@@ -21,7 +21,7 @@ export type DraftFailure = "unavailable" | "timed_out" | "changed" | "unverified
 
 function failureOf(error: unknown): DraftFailure {
   if (!(error instanceof ApiError)) return "failed";
-  if (error.status === 502 || error.status === 503) return "unavailable";
+  if (error.status === 502 || (error.status === 503 && !isServerBusyError(error))) return "unavailable";
   if (error.status === 504) return "timed_out";
   if (error.code === "draft_citations_unverified") return "unverified";
   if (error.status === 409) return "changed";

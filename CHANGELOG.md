@@ -111,10 +111,6 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   The assistant tool `update_training` takes the same value as `expected_updated_at`.
 - An open access review lists the accounts to look at first, then those with high access, those a system left something
   out about, and those with nothing unusual. Each is decided on its row, and the last group can be kept in one press.
-- In an open access review several accounts can be selected and decided together, with one reason that is recorded on
-  each of them. In the app, service accounts, members with a custom role, and accounts with a warning, with high access
-  or with a role whose name reads like it are still decided on their own. For scripts:
-  `POST /api/access-reviews/{id}/decisions/several`, which does not check for such accounts.
 - On a finished access review, an AWS account kept without a console sign-in for more than 90 days is flagged.
 - Two people who change the Trust Center at the same time no longer undo each other. A form that was open while someone
   else saved the same part keeps what was typed and shows both values. Scripts that change it with
@@ -223,6 +219,17 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   one press away.
   On the pages of GitHub, Azure and Google Cloud a test no longer stands under Passed while a selected repository, a
   configured subscription or a configured project has no result for it, so some tests can stop reading "Passed" there.
+- More people can open Home at the same time. The server opens up to 20 database connections instead of 5, and a
+  request that still gets none after about 8 seconds answers `503 server_busy` instead of `500 access_unavailable`. In a
+  large workspace that can still happen when many people open Home at the same moment. A database that admits fewer
+  than 40 connections gets half of them used, and never fewer than 5. If other applications share your database, set
+  `OPEN_COMPLIANCE_DATABASE_MAX_CONNECTIONS` ([Database connections](docs/self-hosting.md#database-connections)).
+- A "No DPIA needed" screening that waits for approval without a reason leaves My work once its activity becomes large
+  scale with special categories, because nobody can approve it any more. The activity then asks to be screened again.
+- In an open access review several accounts can be selected and decided together, with one reason that is recorded on
+  each of them. In the app, service accounts, members with a custom role, and accounts with a warning, with high access
+  or with a role whose name reads like it are still decided on their own. For scripts:
+  `POST /api/access-reviews/{id}/decisions/several`, which does not check for such accounts.
 
 ## 0.2.0 (2026-12-23)
 
