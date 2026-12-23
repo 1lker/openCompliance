@@ -424,7 +424,7 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
             (
                 "INSERT INTO connector_inventory (workspace_id, provider, resources,
                      updated_by_member_id, disconnected_by_member_id, disconnected_at)
-                 VALUES ($1, 'aws', '{}', 'operator', 'operator', now())",
+                 VALUES ($1, 'aws', '{account}', 'operator', 'operator', now())",
                 "DELETE FROM connector_inventory WHERE workspace_id = $1",
             ),
             (
