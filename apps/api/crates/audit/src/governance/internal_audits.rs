@@ -17,7 +17,7 @@ use utoipa::ToSchema;
 use super::{
     PinTarget, ReadRecordQuery, ReadScope, Reader, RevisionQuery, WriteBinding, cadence,
     governance_member, normalize_framework_codes, normalize_id_list, record_event, request_digest,
-    resolve_detail_read, reviewed_by, valid_date, valid_opt_date,
+    require_done_by_today, resolve_detail_read, reviewed_by, valid_date, valid_opt_date,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -1391,6 +1391,7 @@ pub async fn create(
         if normalized.status == InternalAuditStatus::Completed
             && let Some(audit_date) = normalized.audit_date
         {
+            require_done_by_today(&mut tx, audit_date, ErrorCode::ReviewDateInFuture).await?;
             cadence::advance_internal_audit_next_due(
                 &mut tx,
                 &member.workspace_id,
@@ -1687,6 +1688,7 @@ pub async fn append_revision(
         if normalized.status == InternalAuditStatus::Completed
             && let Some(audit_date) = normalized.audit_date
         {
+            require_done_by_today(&mut tx, audit_date, ErrorCode::ReviewDateInFuture).await?;
             cadence::advance_internal_audit_next_due(
                 &mut tx,
                 &member.workspace_id,

@@ -667,6 +667,7 @@
   "managementReviewNavigation": "Navigation für Managementbewertung",
   "managementReview": "Managementbewertung",
   "managementReviewMarkedComplete": "Managementbewertung als abgeschlossen markiert.",
+  "dateAfterToday": "Das Datum darf nicht nach dem heutigen Tag liegen (UTC).",
   "completeRequiredReviewTopicsFirst": "Zuerst Pflichtthemen abschließen",
   "addressEachRequiredTopicOrMarkItNot": "Behandeln Sie vor dem Abschluss jedes Pflichtthema oder markieren Sie es mit Begründung als nicht anwendbar.",
   "cannotMarkManagementReviewComplete": "Managementbewertung kann nicht als abgeschlossen markiert werden",
