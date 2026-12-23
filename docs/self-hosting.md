@@ -107,6 +107,25 @@ A new external database reports `empty` until the app applies its first migratio
 
 The overlay mounts the URL as a read-only Compose secret and leaves the bundled database inactive. Run it under a separate Compose project. The external host must be reachable from the app container. Behind PgBouncer, set `ignore_startup_parameters = extra_float_digits` in its configuration, because the app always sends that parameter when it connects. For direct binary or custom container deployments, configure exactly one of `DATABASE_URL` and `DATABASE_URL_FILE`. `scripts/workspace-recovery.sh` supports external PostgreSQL major versions 15, 16, 17, and 18 via `deploy/compose/external-postgres.yaml` or `--database-url-file`, alongside your provider's own backup tooling. [Recovery procedures](workspace-recovery.md)
 
+## Database connections
+
+Each server process opens PostgreSQL connections as requests need them, up to 20, and closes the ones that stay idle. At startup it reads how many connections PostgreSQL admits for its role and database, and opens half of them when they are fewer than 40, but at least 5 when the database admits that many. The log then says how many it uses.
+
+Set `OPEN_COMPLIANCE_DATABASE_MAX_CONNECTIONS` to a whole number of at least 5 to choose the number yourself. Any other value stops startup, and `check-deployment` reports it as `databaseConnections: invalid`. The server keeps your number even when PostgreSQL admits fewer, and logs a warning.
+
+A request waits about 8 seconds for its connections; a few that need a further one can wait longer. One that gets none answers `503` with `{"error":"server_busy"}` and a `Retry-After` header. The app repeats a read once by itself. A PostgreSQL that refuses connections gives the same answer, so check first that it runs. Then look at its log:
+
+- It says `too many clients already` or `too many connections`: **lower** the setting. PostgreSQL refuses connections the server still expects to open, and a higher number makes that worse.
+- It says neither: raise the setting. A server with few processor cores gains little from more than the default, because the queries then wait for each other.
+
+The bundled PostgreSQL accepts 100 connections, which leaves room for backups and commands. A shared or managed database has a limit of its own, which can be far lower on a small plan, and other applications use part of it without the server knowing. Keep this sum below the database's `max_connections`:
+
+- the setting, for every server process that uses the database, and twice during an update that starts the new server before the old one stops
+- about 5 for backups, `docker compose run` commands and your own tools
+- what other applications on the same database use
+
+With PgBouncer in between, count against its pool size instead. The metrics `open_compliance_db_pool_connections` and `open_compliance_db_pool_max_connections` show how much is in use ([Operations](operations.md)).
+
 ## Run shared deployments over HTTPS
 
 Use the HTTPS Compose reference to publish a non-root TLS proxy (UID/GID `101`, `nginx`) on the `frontend` network while keeping the app off host ports and PostgreSQL isolated on the internal `backend` network. Supply the certificate chain and its matching unencrypted private key as PEM files. Keep the key outside the checkout, restrict host access to it, and give UID/GID `101` read access. Compose mounts both files read-only.

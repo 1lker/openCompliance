@@ -90109,6 +90109,16 @@
               }
             }
           },
+          "409": {
+            "description": "A framework shown as compliant names this document as its proof, and frameworkStatus does not say what it reads from now on (framework_status_undecided)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Document could not be withdrawn",
             "content": {
@@ -141625,6 +141635,7 @@
           "follow_up_resolved",
           "framework_id_taken",
           "framework_pack_not_active",
+          "framework_status_undecided",
           "github_code_refused",
           "github_window_incomplete",
           "github_window_outside_engagement_period",
@@ -142039,6 +142050,7 @@
           "kubernetes_run_in_progress",
           "sentry_run_in_progress",
           "posthog_run_in_progress",
+          "server_busy",
           "service_account_responsible_not_eligible",
           "session_binding_mismatch",
           "session_changed",
@@ -217648,6 +217660,15 @@
           }
         }
       },
+      "UnprovenStatus": {
+        "type": "string",
+        "description": "What a framework shown as compliant reads once its proof is withdrawn.",
+        "enum": [
+          "keep",
+          "in_progress",
+          "unset"
+        ]
+      },
       "Unsubscribe": {
         "type": "object",
         "description": "The kind of email an unsubscribe link turns off.",
@@ -223348,6 +223369,17 @@
           "memberId"
         ],
         "properties": {
+          "frameworkStatus": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UnprovenStatus",
+                "description": "What the frameworks shown as compliant with this document as their proof read from now on.\nRequired while there is one."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "memberId": {
             "type": "string"
           },

@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { formatBytes } from "../evidence-documents/transport";
 import { useMemberPeople } from "../people/useMemberPeople";
-import { ApiError } from "../shared/apiError";
+import { ApiError, isServerBusyError } from "../shared/apiError";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
@@ -109,7 +109,7 @@ export function ProwlerSourceRegion({
           return;
         }
         if (
-          error.status === 503
+          (error.status === 503 && !isServerBusyError(error))
           || error.code === "prowler_storage_unavailable"
         ) {
           setStorageUnavailable(true);

@@ -1631,7 +1631,8 @@ pub async fn latest_screening(
     .map_err(errors::database_unavailable)
 }
 
-/// The newest screening while it waits for its approver.
+/// The newest screening while its approver can approve it. Once the activity became large scale with special
+/// categories, a screening without a reason has to be made again.
 pub async fn waiting_screening(
     connection: &mut PgConnection,
     workspace_id: &str,
@@ -1641,15 +1642,24 @@ pub async fn waiting_screening(
     sqlx::query_as::<_, DpiaScreening>(sqlx::AssertSqlSafe(format!(
         "SELECT {fields}
          FROM processing_activity_dpia_screenings s
-         WHERE s.workspace_id = $1 AND s.activity_id = $2
-         ORDER BY s.id DESC LIMIT 1"
+         JOIN LATERAL (
+             SELECT special_categories AND large_scale AS needs_reason
+             FROM processing_activity_revisions
+             WHERE (workspace_id, activity_id) = (s.workspace_id, s.activity_id)
+             ORDER BY revision DESC LIMIT 1
+         ) activity ON TRUE
+         WHERE s.workspace_id = $1 AND s.activity_id = $2 AND s.awaiting_approval
+           AND (s.reason IS NOT NULL OR NOT activity.needs_reason)
+           AND NOT EXISTS (
+               SELECT 1 FROM processing_activity_dpia_screenings later
+               WHERE (later.workspace_id, later.activity_id) = (s.workspace_id, s.activity_id)
+                 AND later.id > s.id)"
     )))
     .bind(workspace_id)
     .bind(activity_id)
     .fetch_optional(connection)
     .await
     .map_err(errors::database_unavailable)
-    .map(|screening| screening.filter(|screening| screening.awaiting_approval))
 }
 
 /// The newest DPIA version while its approver can approve it.

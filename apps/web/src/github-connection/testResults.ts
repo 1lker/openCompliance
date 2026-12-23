@@ -129,10 +129,3 @@ export function installationUrl(report: SettingsReport): string {
     ? `https://github.com/organizations/${encodeURIComponent(owner)}/settings/installations/${report.installationId}`
     : `https://github.com/settings/installations/${report.installationId}`;
 }
-
-/** Counts of each outcome, in the order the summary reads them. */
-export function tally(tests: SettingsTest[]): { outcome: TestOutcome; count: number }[] {
-  return (["failed", "insufficient_evidence", "passed", "not_applicable"] as const)
-    .map((outcome) => ({ outcome, count: tests.filter((test) => test.outcome === outcome).length }))
-    .filter((item) => item.count > 0);
-}
