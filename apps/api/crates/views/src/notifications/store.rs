@@ -8,11 +8,13 @@ use super::{
     config::DEFAULT_WEEKLY_DIGEST_DAY,
     destinations::{EVENT_DELIVERY_RETRIED, EVENT_SETTINGS_UPDATED},
     message::{Message, UpdateLine},
+    still_open::still_open,
     transport::{AttemptOutcome, Failure},
 };
 use crate::{
     access::{self, DEMO_WORKSPACE, Member},
     control_register::TODAY_UTC,
+    notification_events::NotificationCategory,
     people::profile_display_name_sql,
     route_guard::ADMINISTER,
 };
@@ -104,33 +106,49 @@ pub(crate) async fn add_digest_item(
     Ok(inserted.is_some())
 }
 
+/// An update that waited for a member's digest.
+#[derive(FromRow)]
+struct DigestItem {
+    category: String,
+    title: String,
+    link_path: String,
+}
+
 /// Takes every update waiting for a member's digest, oldest first: up to `limit` lines and the
-/// count of the rest. All of them are marked as digested, the ones only counted included.
+/// count of the rest. All of them are marked as digested, the ones only counted included. An
+/// update on something the member may no longer open is left out.
 pub(crate) async fn take_digest_items(
     connection: &mut PgConnection,
-    workspace: &str,
-    member: &str,
+    member: &Member,
     limit: usize,
 ) -> Result<(Vec<UpdateLine>, i64), sqlx::Error> {
-    let rows: Vec<(String, String)> = sqlx::query_as(
+    let rows: Vec<DigestItem> = sqlx::query_as(
         "WITH taken AS (
              UPDATE notification_digest_items
              SET digested_at = statement_timestamp()
              WHERE workspace_id = $1 AND member_id = $2 AND digested_at IS NULL
-             RETURNING id, title, link_path)
-         SELECT title, link_path FROM taken ORDER BY id",
+             RETURNING id, category, title, link_path)
+         SELECT category, title, link_path FROM taken ORDER BY id",
     )
-    .bind(workspace)
-    .bind(member)
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
     .fetch_all(&mut *connection)
     .await?;
-    let more = rows.len().saturating_sub(limit) as i64;
-    let lines = rows
+    let mut open = Vec::with_capacity(rows.len());
+    for row in rows {
+        if let Some(category) = NotificationCategory::parse(&row.category)
+            && still_open(connection, member, category, &row.link_path).await?
+        {
+            open.push(row);
+        }
+    }
+    let more = open.len().saturating_sub(limit) as i64;
+    let lines = open
         .into_iter()
         .take(limit)
-        .map(|(text, link_path)| UpdateLine {
-            text,
-            link_path: super::message::notification_path(&link_path).to_owned(),
+        .map(|item| UpdateLine {
+            text: item.title,
+            link_path: super::message::notification_path(&item.link_path).to_owned(),
         })
         .collect();
     Ok((lines, more))
@@ -186,6 +204,9 @@ pub(crate) async fn enqueue(
     connection: &mut PgConnection,
     delivery: NewDelivery<'_>,
 ) -> Result<Option<i64>, sqlx::Error> {
+    // Only an email is read by its recipient alone.
+    let shared = (delivery.channel != EMAIL).then(|| delivery.message.shared());
+    let message = shared.as_ref().unwrap_or(delivery.message);
     sqlx::query_scalar(
         "INSERT INTO notification_deliveries
              (workspace_id, event, channel, recipient_member_id, destination_id,
@@ -199,14 +220,14 @@ pub(crate) async fn enqueue(
          RETURNING id",
     )
     .bind(delivery.workspace)
-    .bind(delivery.message.event())
+    .bind(message.event())
     .bind(delivery.channel)
     .bind(delivery.recipient)
     .bind(delivery.destination_id)
     .bind(delivery.destination_name_snapshot)
     .bind(delivery.retried_from_delivery_id)
     .bind(&delivery.dedupe_key)
-    .bind(DbJson(delivery.message))
+    .bind(DbJson(message))
     .bind(delivery.suppressed.map(Failure::as_str))
     .bind(delivery.choice.map(|(choice, _)| choice.as_str()))
     .bind(delivery.choice.map(|(_, source)| source.as_str()))
@@ -224,6 +245,24 @@ pub(crate) async fn contact(
     sqlx::query_scalar(
         "SELECT p.contact_email
          FROM workspace_members m
+         LEFT JOIN workspace_member_profiles p USING (workspace_id, member_id)
+         WHERE m.workspace_id = $1 AND m.member_id = $2 AND p.deactivated_at IS NULL",
+    )
+    .bind(workspace)
+    .bind(member)
+    .fetch_optional(connection)
+    .await
+}
+
+/// The member as their permissions stand now, or nothing when they are not active any more.
+pub(crate) async fn active_member(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+) -> Result<Option<Member>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT m.*
+         FROM effective_workspace_members m
          LEFT JOIN workspace_member_profiles p USING (workspace_id, member_id)
          WHERE m.workspace_id = $1 AND m.member_id = $2 AND p.deactivated_at IS NULL",
     )

@@ -7,6 +7,7 @@ use utoipa::ToSchema;
 use super::exercise::{
     ExerciseRecord, ExerciseScheduleSetting, ExerciseScheduleStatus, ExerciseType,
 };
+use crate::data_subject_requests::types::stated;
 use crate::{
     access::Member,
     evidence_documents::Classification,
@@ -880,7 +881,9 @@ pub struct UpdateIncident {
     #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
     pub request_id: String,
     /// The incident's `updatedAt` as the editor read it. The save is refused when the incident changed since.
-    pub expected_updated_at: DateTime<Utc>,
+    #[schema(required = true, value_type = DateTime<Utc>)]
+    #[serde(default)]
+    pub expected_updated_at: Option<DateTime<Utc>>,
     pub title: String,
     pub description: String,
     pub kind: IncidentKind,
@@ -965,8 +968,9 @@ pub struct UpsertBreachAssessment {
     pub request_id: String,
     /// The assessment's `updatedAt` as the editor read it, or null when nothing was stored yet. The save is
     /// refused when the stored assessment changed since.
-    #[serde(default)]
-    pub expected_updated_at: Option<DateTime<Utc>>,
+    #[schema(required = true, value_type = Option<DateTime<Utc>>)]
+    #[serde(default, deserialize_with = "stated")]
+    pub expected_updated_at: Option<Option<DateTime<Utc>>>,
     /// When true on a `security` incident, upgrades the incident's kind to `both`.
     #[serde(default)]
     pub flag_as_breach: bool,

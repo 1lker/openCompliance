@@ -1138,8 +1138,8 @@ async fn update_published_document_preserves_publisher_and_post_idempotency_acro
             "workspaceId": fx.workspace,
             "memberId": "omar",
             "version": 2,
-            "expectedUpdatedAt": pub_a["document"]["publishedAt"],
             "access": "on_request",
+            "expectedUpdatedAt": pub_a["document"]["publishedAt"],
             "confirmNonPublicDisclosure": true
         })),
     )

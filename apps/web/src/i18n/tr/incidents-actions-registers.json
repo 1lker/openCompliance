@@ -1267,7 +1267,6 @@
   "edited": "Düzenlendi · {{value}}",
   "registerApproved": "Kayıt listesi onaylandı",
   "youMadeTheLatestEditToA": "Bu listedeki bir kaydı en son siz düzenlediniz. Başka bir onaylayandan onay isteyin veya aşağıda tek yöneticiyle onayı doğrulayın.",
-  "theRegisterChangedSinceYouOpenedThis": "Bu liste siz açtıktan sonra değişti. Değişiklikleri kontrol edip yeniden onaylayın.",
   "addARecordBeforeApprovingTheRegister": "Listeyi onaylamadan önce bir kayıt ekleyin.",
   "couldNotApproveTheRegisterTryAgain": "Kayıt listesi onaylanamadı. Tekrar deneyin.",
   "recordCount_one": "{{recordCount}} kayıt",

@@ -10,6 +10,20 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - The Activity page opens again after somebody changes who can download a published Trust Center document, sends a
   document for signature or signs in through an embedded link. When the browser cannot read the details of a record,
   the page now lists it with its label, person and time and says so, instead of not opening.
+- A decision is recorded only on the version that was read. If a policy, a change, an access review, an incident
+  exercise, a risk, an ISO 27001 register, the Statement of Applicability, a processing activity or a control changed
+  after the approver opened it, the decision is refused and the newer version can be read before deciding again.
+  Scripts that decide through `/api` must send the version they read, or get a 400 that names the missing field:
+  `expectedUpdatedAt` to approve or reject a change and to approve an exercise, `expectedLatestDecisionAt` to sign
+  off an access review, and `expectedDraftEdits` to review a policy whose draft was saved again before it was
+  submitted.
+- Two changes in the incident API: the first breach assessment of an incident must also send `expectedUpdatedAt`, as
+  `null`, or gets a 400, and a new timeline entry or a completed follow-up now changes the incident's `updatedAt`.
+- A control's page opens with a sentence that says where the control stands, then lists what needs work before what is
+  in place, with the control's own tests among them. Owner, review date and frameworks stay in view on the right.
+- A passing test whose source was disconnected no longer counts as current evidence. After the update a control, the
+  progress of its frameworks, the Statement of Applicability and an evidence request it covered can go down until the
+  source is connected and read again.
 - One workspace can read several AWS accounts, each through its own read-only role. A test passes only when every
   connected account was read and passed, an account that could not be read is named, and each check says which
   account it came from. Custom tests and access reviews cover every account. A workspace with one account keeps
@@ -126,13 +140,31 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   When the accounts of a system cannot be read, no review starts, program managers are told once and the server
   tries again every hour. A finished review that nobody in the workspace may sign off now says so.
   Upgrade applies migration `0581_access_review_schedules`.
+- Access reviews are evidence: a signed-off review can be added to a control as a restricted document, with the likely
+  control already chosen. A repeating review that cannot start for any reason now says so and program managers are
+  told once. Upgrade applies migration `0590_access_review_evidence`.
+- Changing how long uploaded documents are kept, running retention on them and erasing them for a data subject request
+  now also need program management. A custom role with only the privacy and contribution capabilities could do this
+  before and no longer can; add program management to it if it should.
 - Audit requests reach the people they wait on: a request is in its owner's My work until it is answered,
   requests nobody owns and prepared answers are in the program managers', and an answer that was sent is in the
   auditor's. Each side is told about new requests, answers, returned answers and messages. Only a member who
   manages the program can own a request; one that already has another owner is listed as needing an owner,
-  and what follows on it goes to the program managers. AI assistants see these requests without their titles,
-  because a sampled request's title names a person.
+  and what follows on it goes to the program managers. A sampled request goes by its number ("Sample 7") in
+  every message that leaves the app and for AI assistants, because its title often names a person.
   Upgrade applies migration `0585_audit_request_notices`.
+- Slack, Microsoft Teams and webhook messages about an overdue leaver no longer name the leaver: they say
+  "Offboarding is overdue" and link to the record. The email to the person responsible still has the name.
+- Notices about assignments and approvals now arrive. A member is told when an evidence request or a task is given
+  to them, when a policy, a change, a risk acceptance, a check exception or a decision on a vulnerability waits for
+  them, and when what they submitted was decided. Items one person hands over in one step arrive as a single
+  notice, and so do the requests the evidence schedule opens together. Settings already listed these notices, but
+  nothing sent them.
+- A notice reaches only a member who can open its record, checked when it is written and again when it is sent. The
+  delivery log says "The member can no longer open it" for one that was held back after it was queued. An
+  administrator whose role cannot open any check is no longer told about failed checks. An auditor invited before
+  their access starts is told the date it opens, without the audit's name.
+  Upgrade applies migration `0589_notification_no_access`.
 - Offboarding: a leaver's record lists the service accounts the person answered for on their end date that still
   worked then. Each stays open, and becomes overdue like any other access, until the account is revoked,
   its token expires or an administrator hands it to another member.
@@ -160,7 +192,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   the server refuses. Changing a non-public document from on request to anyone asks for the same confirmation as
   publishing it, and Activity records who gave it. A change to a published document is refused when someone else
   changed it after the dialog opened; API clients send `expectedUpdatedAt` with a confirmed disclosure. Upgrade
-  applies migration `0596_trust_document_access_confirmation`.
+  applies migration `0591_trust_document_access_confirmation`.
 
 ## 0.1.5 (2026-12-20)
 

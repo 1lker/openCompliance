@@ -1291,7 +1291,6 @@
   "edited": "Modificato · {{value}}",
   "registerApproved": "Registro approvato",
   "youMadeTheLatestEditToA": "L’ultima modifica a un record del registro è dell’utente corrente. Chiedere a un altro approvatore di approvarlo o confermare di seguito l’approvazione con un solo operatore.",
-  "theRegisterChangedSinceYouOpenedThis": "Il registro è cambiato dall’apertura. Verificare le modifiche e approvare di nuovo.",
   "addARecordBeforeApprovingTheRegister": "Aggiungere un record prima di approvare il registro.",
   "couldNotApproveTheRegisterTryAgain": "Impossibile approvare il registro. Riprovare.",
   "recordCount_one": "{{recordCount}} record",

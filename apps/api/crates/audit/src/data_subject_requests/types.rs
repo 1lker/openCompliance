@@ -48,7 +48,7 @@ pub const ACCEPT_BODY_LIMIT: usize = BODY_LIMIT + MAX_AFFECTED_SYSTEMS * 128;
 
 /// Distinguishes an omitted JSON field (`None`) from an explicit `null` (`Some(None)`) or value
 /// (`Some(Some(T))`) so optional fields can be cleared explicitly without `COALESCE` traps.
-fn stated<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+pub(crate) fn stated<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
 where
     T: Deserialize<'de>,
     D: serde::Deserializer<'de>,
@@ -904,7 +904,9 @@ pub struct UpdateDataSubjectRequest {
     pub workspace_id: String,
     pub member_id: String,
     /// The request's `updatedAt` as the editor read it. The save is refused when the request changed since.
-    pub expected_updated_at: DateTime<Utc>,
+    #[schema(required = true, value_type = DateTime<Utc>)]
+    #[serde(default)]
+    pub expected_updated_at: Option<DateTime<Utc>>,
     pub intake_channel: DsrIntakeChannel,
     pub processing_role: DsrProcessingRole,
     pub requester_type: DsrRequesterType,
