@@ -271,7 +271,12 @@ export default function AnswerQuestionDrawer({
             placeholder={t("questionnaires.chooseChoice")}
             status={choiceMissing && choice === null ? { type: "error", message: t("questionnaires.choiceRequired") } : undefined}
             isDisabled={busy}
-            onChange={(option) => { setPickedChoice(option); setChoiceByHand(true); }}
+            onChange={(option) => {
+              // Text that is only the choice before it does not stay beside another one.
+              if (option !== null && typed === choice) setAnswer("");
+              setPickedChoice(option);
+              setChoiceByHand(true);
+            }}
           />
         )}
         <TextArea
