@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { ConfirmDialog, FormDialog } from "../../ui/overlay/Dialogs";
 import type { TrustCenterDocument, TrustCenterFramework, UnprovenStatus } from "../types";
 import { groupTrustFrameworks } from "./frameworkGroups";
+import { useMissingInput } from "../../ui/forms/useMissingInput";
 
 const CHOICES: readonly UnprovenStatus[] = ["in_progress", "unset", "keep"];
 
@@ -22,6 +23,7 @@ export function WithdrawDocumentDialog({ document, frameworks, error, isBusy, on
 }) {
   const { t } = useTranslation("trust-center");
   const [choice, setChoice] = useState<UnprovenStatus>();
+  const { showMissing, missingStatus } = useMissingInput(choice ? null : ["choice", t("confirm.proofChoose")]);
   const title = t("confirm.withdraw", { title: document.publicTitle });
   const actionLabel = error ? t("retry") : t("document.withdraw");
   const proven = new Set(frameworks
@@ -59,13 +61,12 @@ export function WithdrawDocumentDialog({ document, frameworks, error, isBusy, on
       submitVariant="destructive"
       autoFocusCancel
       isSubmitting={isBusy}
-      isSubmitDisabled={!choice}
-      disabledReason={choice ? undefined : t("confirm.proofChoose")}
+      onMissing={showMissing}
       onSubmit={() => { if (!isBusy && choice) onWithdraw(choice); }}
     >
       <Text>{t("confirm.withdrawHint")}</Text>
       <RadioList
-        label={t("confirm.proofQuestion")}
+        label={t("confirm.proofQuestion")} status={missingStatus("choice")}
         description={t("confirm.proofHint", { names: names.join(", ") })}
         value={choice ?? ""}
         onChange={(value) => setChoice(value as UnprovenStatus)}

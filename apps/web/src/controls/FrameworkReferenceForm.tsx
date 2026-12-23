@@ -31,7 +31,10 @@ export default function FrameworkReferenceForm({
   function submit() {
     if (busy) return;
     const citation = checkFrameworkCitation(framework, edition, referenceCode);
-    setProblem("error" in citation ? citation.error : null);
+    setProblem(!framework ? { field: "framework", message: t("chooseAFramework") }
+      : !edition.trim() ? { field: "edition", message: t("enterAnEdition") }
+        : !referenceCode.trim() ? { field: "referenceCode", message: t("enterAReferenceCode") }
+          : "error" in citation ? citation.error : null);
     if ("value" in citation) {
       serverError.submitted();
       onSave(citation.value);
@@ -39,13 +42,6 @@ export default function FrameworkReferenceForm({
   }
 
   const isDirty = Boolean(framework || edition || referenceCode);
-  const missing = !framework
-    ? t("chooseAFramework")
-    : !edition.trim()
-      ? t("enterAnEdition")
-      : !referenceCode.trim()
-        ? t("enterAReferenceCode")
-        : undefined;
   return (
     <FormDrawer
       title={t("addExternalReference")}
@@ -55,7 +51,6 @@ export default function FrameworkReferenceForm({
       onSubmit={submit}
       submitLabel={t("saveExternalReference")}
       isSubmitting={busy}
-      disabledReason={missing}
       isDirty={isDirty}
       error={serverError.shown || undefined}
       onFormChange={serverError.edited}

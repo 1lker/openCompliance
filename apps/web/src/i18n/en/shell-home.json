@@ -596,7 +596,7 @@
     "setUpEmailOrAWebhook": "Set up email or a webhook on the server first.",
     "testQueueFailure": "The test message could not be queued. Try again.",
     "assignedToMe": "Assigned to me",
-    "assignedHelp": "Evidence requests, tasks and policies given to you, and comments that mention you.",
+    "assignedHelp": "Evidence requests, tasks, trainings and policies given to you, comments that mention you, replies to your comments, and finished tasks you asked for.",
     "approvals": "Approvals",
     "approvalsHelp": "When your approval is asked for, and when a decision is recorded.",
     "remindersAboutWorkDueOrOverdue": "Reminders about work due or overdue, such as a policy to acknowledge.",
@@ -754,6 +754,9 @@
       "portStarttls": "{{port}} (STARTTLS)",
       "from": "Sender",
       "fromExample": "Open Compliance <compliance@yourcompany.com>",
+      "hostNeeded": "Enter the SMTP host.",
+      "fromNeeded": "Enter the sender.",
+      "passwordNeeded": "Enter the password or key.",
       "fromHelp": "The address people see mail from. Use a domain you verified with the provider.",
       "username": "User name",
       "passwordKept": "The saved password is kept. Type a new one to replace it.",
@@ -770,7 +773,9 @@
     "auditRequestMessage": "Audit request message",
     "auditCompleted": "Audit completed",
     "trustCenterProofExpiring": "Trust Center proof ends soon",
-    "trustCenterProofExpired": "Trust Center proof expired"
+    "trustCenterProofExpired": "Trust Center proof expired",
+    "commentReply": "Reply to a comment",
+    "requestedTaskFinished": "Requested task finished"
   },
   "inbox": {
     "accessEnded": "You no longer have access to this record",
@@ -804,12 +809,15 @@
     "failed_other": "{{value}} checks failed",
     "providerFailed_one": "{{value}} checks failed in {{provider}}",
     "providerFailed_other": "{{value}} checks failed in {{provider}}",
-    "digest": "{{value}} items due soon or overdue in your workspace.",
+    "digest_one": "{{value}} item due soon or overdue in your workspace.",
+    "digest_other": "{{value}} items due soon or overdue in your workspace.",
     "assigned": "You were assigned {{value}} items",
     "vendorSignals": "Public signals changed for {{value}} vendors",
     "approvals": "Your approval is asked for {{value}} items",
     "updates_one": "{{value}} items due soon or overdue and {{updates}} update in your workspace.",
-    "updates_other": "{{value}} items due soon or overdue and {{updates}} updates in your workspace."
+    "updates_other": "{{value}} items due soon or overdue and {{updates}} updates in your workspace.",
+    "oneItemAndUpdates_one": "{{value}} item due soon or overdue and {{updates}} update in your workspace.",
+    "oneItemAndUpdates_other": "{{value}} item due soon or overdue and {{updates}} updates in your workspace."
   },
   "states": {
     "showingDataFrom": "Showing data from",
@@ -1958,7 +1966,8 @@
     "audit_request_message": "There is a new message on the audit request {{title}}",
     "audit_completed": "The auditor completed the audit {{title}}",
     "trust_center_proof_expiring": "{{title}} is valid until {{date}}. After that day your Trust Center shows only the framework’s name, without “Compliant”.",
-    "trust_center_proof_expired": "{{title}} was valid until {{date}}. Your Trust Center now shows only the framework’s name, without “Compliant”."
+    "trust_center_proof_expired": "{{title}} was valid until {{date}}. Your Trust Center now shows only the framework’s name, without “Compliant”.",
+    "requested_task_finished": "The task you asked for is done: {{title}}"
   },
   "mention": {
     "control": "{{author}} mentioned you in a comment on the control {{title}}.",
@@ -1968,6 +1977,15 @@
     "vendor": "{{author}} mentioned you in a comment on the vendor {{title}}.",
     "test": "{{author}} mentioned you in a comment on the test {{title}}.",
     "record": "{{author}} mentioned you in a comment on the record {{title}}."
+  },
+  "reply": {
+    "control": "{{author}} replied in your comment thread on the control {{title}}.",
+    "evidence_request_for": "{{author}} replied in your comment thread on the evidence request for {{title}}.",
+    "policy": "{{author}} replied in your comment thread on the policy {{title}}.",
+    "risk": "{{author}} replied in your comment thread on the risk {{title}}.",
+    "vendor": "{{author}} replied in your comment thread on the vendor {{title}}.",
+    "test": "{{author}} replied in your comment thread on the test {{title}}.",
+    "record": "{{author}} replied in your comment thread on the record {{title}}."
   },
   "destinations": {
     "searchDestinations": "Search destinations",
@@ -2008,7 +2026,7 @@
     "signedWebhook": "Signed webhook",
     "endpoint": "Endpoint URL",
     "webhookHelp": "An HTTPS endpoint of yours. Each request is signed with a secret you get once it is added.",
-    "assignmentsHelp": "Evidence requests, tasks and policies given to someone.",
+    "assignmentsHelp": "Evidence requests, tasks, trainings and policies given to someone.",
     "approvalsHelp": "An approval that is asked for, and the decision.",
     "dueHelp": "Work that is due or overdue.",
     "accessHelp": "When someone is given access to an audit.",

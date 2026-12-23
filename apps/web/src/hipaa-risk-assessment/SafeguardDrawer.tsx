@@ -32,6 +32,7 @@ import {
   type SafeguardStatus,
 } from "./transport";
 import { useAssessmentWrite } from "./useAssessmentWrite";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 /** Whether the rule requires the safeguard and its reference: the drawer's subtitle, the line under its title. */
 function RequirementLine({ safeguard }: { safeguard: Safeguard }) {
@@ -105,9 +106,6 @@ function SafeguardForm({ access, assessment, safeguard, answer: current, onClose
   const opened = answerDraft(answer);
   const { status, note } = draft;
   const trimmedNote = note.trim();
-  const missing = status === null ? t("hipaa.chooseAnswer")
-    : codePointLength(trimmedNote) > TEXT_MAX ? t("hipaa.noteLength", { limit: formatNumber(TEXT_MAX) })
-      : undefined;
   const isDirty = hasSavedChanges(opened, draft, ANSWER_FIELDS);
 
   /** Brings the form up to date after a refused save: what the person entered stays, and the changes are named. */
@@ -123,7 +121,7 @@ function SafeguardForm({ access, assessment, safeguard, answer: current, onClose
   }
 
   function submit() {
-    if (status === null || missing) return;
+    if (status === null) return;
     setSavedChanges([]);
     const entered = { status, note: trimmedNote };
     void write.run(
@@ -146,6 +144,8 @@ function SafeguardForm({ access, assessment, safeguard, answer: current, onClose
     );
   }
 
+  const { showMissing, missingStatus } = useMissingInput(status === null ? ["answer", t("hipaa.chooseAnswer")]
+    : codePointLength(trimmedNote) > TEXT_MAX ? ["note", t("hipaa.noteLength", { limit: formatNumber(TEXT_MAX) })] : null);
   return (
     <FormDrawer
       title={safeguardText(safeguard, "name")}
@@ -157,8 +157,7 @@ function SafeguardForm({ access, assessment, safeguard, answer: current, onClose
       isSubmitting={write.busy}
       isDirty={isDirty}
       error={write.error || undefined}
-      disabledReason={missing}
-      isSubmitDisabled={Boolean(missing)}
+      onMissing={showMissing}
     >
       {savedChanges.length > 0 && (
         <SavedChangesNotice
@@ -168,7 +167,7 @@ function SafeguardForm({ access, assessment, safeguard, answer: current, onClose
       )}
       <Text color="secondary">{safeguardText(safeguard, "summary")}</Text>
       <RadioList
-        label={t("hipaa.answer")}
+        label={t("hipaa.answer")} status={missingStatus("answer")}
         value={status ?? ""}
         onChange={(value) => {
           write.clearError();
@@ -182,7 +181,7 @@ function SafeguardForm({ access, assessment, safeguard, answer: current, onClose
         ))}
       </RadioList>
       <TextArea
-        label={t("hipaa.note")}
+        label={t("hipaa.note")} status={missingStatus("note")}
         isOptional
         rows={3}
         value={note}

@@ -250,6 +250,7 @@ export default function UploadQuestionnaireDrawer({
     t("questionnaires.sheetQuestions", { count: questionCount, value: formatInlineCount(questionCount) }),
     !unfillable && withoutField > 0 && t("questionnaires.formWithoutField", { count: withoutField, value: formatInlineCount(withoutField) }),
     unnamedFields > 0 && t("questionnaires.formUnnamed", { count: unnamedFields, value: formatInlineCount(unnamedFields) }),
+    t("questionnaires.formAsks"),
   ].filter(Boolean).join(" ");
   const columnOptions = (preview: SheetPreview) => preview.columns.map(({ column, header, sample }) => ({
     value: column.toString(),

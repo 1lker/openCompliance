@@ -1353,7 +1353,6 @@ export function EngagementDetailSheet({
         submitVariant="destructive"
         autoFocusCancel
         isSubmitting={withdrawBusy}
-        disabledReason={withdrawReasonError}
         error={withdrawError || undefined}
         onSubmit={() => void confirmWithdrawSelection()}
       >

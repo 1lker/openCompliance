@@ -398,9 +398,17 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   Workspace, AWS, Slack, Jira and the other connectors that read one account). Before, the last failures of the old one
   stayed on Tests, Home and the controls for good. The old account's results stop counting when the first run on the new
   one is stored, also when that run could not read everything; until then they stay. A custom test keeps its result.
-  Results of an old GitHub, GitLab, Bitbucket or Azure DevOps account and its repositories stay as before. After the
-  update the number of failed tests can go down, a control held back only by such a failure can read differently, and an
-  open task on one offers "Close by decision". Upgrade applies migration `0618_connector_accounts_left_behind`.
+  After the update the number of failed tests can go down, a control held back only by such a failure can read
+  differently, and an open task on one offers "Close by decision". Upgrade applies migration
+  `0618_connector_accounts_left_behind`.
+- The same now holds for code hosts. When a GitLab, Bitbucket or Azure DevOps connection is moved to another host,
+  workspace or organization, no result of the old one counts, its repositories included; for GitHub, that starts when
+  the new account's repositories are listed, by a member or by the next scheduled run. A repository that a listing of
+  the same account leaves out keeps its results, because lost access looks the same. An Azure DevOps project list that
+  could not be read once holds its test back only until the list is read again. When an account, subscription, project,
+  domain or repository is read again and still fails, people are told again. The digest email says when a due task is
+  on a source nothing reads any more, so that it can be closed without proof. After the update the number of failed
+  tests can go down. Upgrade applies migration `0623_code_hosts_left_behind`.
 - Connector pages name what failed and say why. Cloudflare and Okta tests name failing members, zones and
   administrators by email or domain instead of their provider ID, and an Okta administrator the last run could not
   read keeps the login an earlier run saw, or shows its Okta ID. The Cloudflare zone tests say why an account without
@@ -488,6 +496,15 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   answered, a Trust Center with the project's name, two documents about it and the status of SOC 2 (three parts),
   ISO/IEC 27001 and GDPR, and two failing Google Workspace tests. An example that is already running gets them at its
   next start; its two earlier Trust Center documents are withdrawn and stay under Evidence.
+- When the server cannot save a scheduled read of GitHub, GitLab, Google Workspace or an email domain, it waits an hour
+  before it reads the source again. It used to read it again every few minutes for as long as saving failed.
+- A person whose earlier certificate had already lapsed when a training was assigned gets the training's full time,
+  instead of being overdue the same day. A lapsed completion shows its date and can be withdrawn. Upgrade
+  applies migration `0624_training_due_from_assignment`.
+- Members are told when a training is assigned to them, by a change to its audience or because they joined a group that
+  has it, when somebody replies in a comment thread they wrote in, and when the owner of a task they asked for finishes
+  it. Each follows the member's own choice for **Assigned to me**. My work also lists open incidents whose owner left or
+  cannot open them for the members who manage the program. Upgrade applies migration `0625_member_notices`.
 
 ## 0.2.0 (2026-12-23)
 

@@ -17,6 +17,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { useActionToast } from "../ui/feedback";
 import { formatDate } from "../ui/format";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { canChangeMembers } from "../workspace-session/capabilities";
 import { peopleKeys } from "./queries";
@@ -62,6 +63,9 @@ export default function MarkLeftDialog({ access, person, onClose, onMarked, onSt
     && person.appAccount?.id !== access.memberId;
   const isFuture = leftOn !== undefined && leftOn > todayUtc();
   const isBeforeStart = leftOn !== undefined && person.firstDay !== null && leftOn < person.firstDay;
+  const { showMissing, missingStatus } = useMissingInput(
+    isRejected ? ["leftOn", t("ack.invalidLeave")] : isFuture ? ["leftOn", t("ack.futureLeave")] : null,
+  );
 
   const save = useMutation({
     mutationFn: () => {
@@ -107,7 +111,7 @@ export default function MarkLeftDialog({ access, person, onClose, onMarked, onSt
       submitLabel={t("ack.markAsLeft")}
       submitVariant="destructive"
       isSubmitting={save.isPending}
-      disabledReason={isRejected ? t("ack.invalidLeave") : isFuture ? t("ack.futureLeave") : undefined}
+      onMissing={showMissing}
       error={save.error ? t((code && ERROR_KEYS[code]) ?? "ack.saveDirectoryFailed") : undefined}
     >
       <Text color="secondary">{t("ack.markLeftHint")}</Text>
@@ -118,9 +122,9 @@ export default function MarkLeftDialog({ access, person, onClose, onMarked, onSt
         isDisabled={save.isPending}
         onChange={setLeftOn}
         onEntryErrorChange={(entry) => setIsRejected(entry !== null)}
-        status={isBeforeStart && person.firstDay
+        status={missingStatus("leftOn") ?? (isBeforeStart && person.firstDay
           ? { type: "warning", message: t("ack.leaveBeforeStart", { date: formatDate(person.firstDay) }) }
-          : undefined}
+          : undefined)}
       />
       <TextInput
         label={t("ack.reason")}

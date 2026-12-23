@@ -21,6 +21,7 @@ import {
 import { useStableRequestId } from "./useStableRequestId";
 import { TEXT_MAX } from "../shared/limits";
 import { codePointLength } from "../shared/decoders";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 export type FeedbackDrawerKind = "disposition" | "follow_up" | null;
 
@@ -258,6 +259,12 @@ export function ReviewerFeedbackDrawers({
     ? auditT("askTheOperatorForClarificationOnSelectionLabel", { selectionLabel })
     : auditT("requestClarificationFromTheOperatorOnThisSelectedItem");
 
+  const { showMissing: showMissingPrompt, missingStatus: promptStatus } = useMissingInput(
+    codePointLength(prompt.trim()) > TEXT_MAX ? ["prompt", auditT("upToLimitCharacters", { limit: formatCount(TEXT_MAX) })]
+      : !isValidFeedbackText(prompt) ? ["prompt", auditT("enterAQuestionBeforeOpeningAFollowUp")] : null, activeDrawer);
+  const { showMissing: showMissingDisposition, missingStatus } = useMissingInput(disposition === null ? ["disposition", auditT("chooseADisposition")]
+    : codePointLength(rationale.trim()) > TEXT_MAX ? ["rationale", auditT("upToLimitCharacters", { limit: formatCount(TEXT_MAX) })]
+      : !isValidFeedbackText(rationale) ? ["rationale", auditT("addARationaleBeforeRecordingADisposition")] : null, activeDrawer);
   return (
     <>
       <FormDrawer
@@ -270,15 +277,11 @@ export function ReviewerFeedbackDrawers({
         submitLabel={auditT("recordDisposition")}
         isSubmitting={dispositionBusy}
         isDirty={disposition !== null || rationale.trim().length > 0}
-        disabledReason={disposition === null
-          ? auditT("chooseADisposition")
-          : codePointLength(rationale.trim()) > TEXT_MAX
-            ? auditT("upToLimitCharacters", { limit: formatCount(TEXT_MAX) })
-            : !isValidFeedbackText(rationale) ? auditT("addARationaleBeforeRecordingADisposition") : undefined}
+        onMissing={showMissingDisposition}
         error={dispositionError || undefined}
       >
         <RadioList
-          label={auditT("disposition")}
+          label={auditT("disposition")} status={missingStatus("disposition")}
           labelTooltip={selectionLabel ? undefined : dispositionSubtitle}
           value={disposition ?? ""}
           onChange={(value) => {
@@ -294,7 +297,7 @@ export function ReviewerFeedbackDrawers({
           <RadioListItem label={auditT("exceptionNoted")} value="exception_noted" />
         </RadioList>
         <TextArea
-          label={auditT("dispositionRationale")}
+          label={auditT("dispositionRationale")} status={missingStatus("rationale")}
           labelTooltip={auditT("upToLimitCharacters", { limit: formatCount(TEXT_MAX) })}
           value={rationale}
           onChange={setRationale}
@@ -314,13 +317,11 @@ export function ReviewerFeedbackDrawers({
         submitLabel={auditT("openFollowUp")}
         isSubmitting={followUpBusy}
         isDirty={prompt.trim().length > 0}
-        disabledReason={codePointLength(prompt.trim()) > TEXT_MAX
-          ? auditT("upToLimitCharacters", { limit: formatCount(TEXT_MAX) })
-          : !isValidFeedbackText(prompt) ? auditT("enterAQuestionBeforeOpeningAFollowUp") : undefined}
+        onMissing={showMissingPrompt}
         error={followUpError || undefined}
       >
         <TextArea
-          label={auditT("followUpPrompt")}
+          label={auditT("followUpPrompt")} status={promptStatus("prompt")}
           labelTooltip={followUpSubtitle}
           value={prompt}
           onChange={setPrompt}

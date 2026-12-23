@@ -47,6 +47,7 @@ import {
   type CreatedApp,
 } from "./appManifest";
 import type { RepositoryScope } from "./repositories";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 const DEFAULT_NAME = "Open Compliance";
 const APP_ID = "OPEN_COMPLIANCE_GITHUB_APP_ID";
@@ -313,9 +314,6 @@ export function useCreateGitHubApp(
   // GitHub App names are unique across GitHub, so the organization goes in front of the suggested one.
   const suggestedName = validOwner(trimmedOwner) && trimmedOwner !== "" ? `${trimmedOwner} ${DEFAULT_NAME}` : DEFAULT_NAME;
   const trimmedName = nameEdited ? name.trim() : suggestedName;
-  const missing = !validOwner(trimmedOwner)
-    ? t("providers.github.enterTheOrganizationAsItAppearsInIts")
-    : trimmedName === "" ? t("providers.github.enterANameForTheApp") : undefined;
 
   /** Closing the drawer leaves nothing behind: it opens again as it did the first time. */
   function close() {
@@ -360,17 +358,19 @@ export function useCreateGitHubApp(
         />
       )
       : undefined;
+  const { showMissing, missingStatus } = useMissingInput(!validOwner(trimmedOwner) ? ["owner", t("providers.github.enterTheOrganizationAsItAppearsInIts")]
+    : trimmedName === "" ? ["name", t("providers.github.enterANameForTheApp")] : null, editing);
   const overlays = (
     <>
       <OverlayPresence value={editing}>
         <FormDrawer title={t("providers.github.createGitHubApp")}
           onClose={close} onSubmit={() => void submit()} submitLabel={t("providers.github.continueToGitHub")}
-          isSubmitting={busy} isDirty={trimmedOwner !== "" || nameEdited} disabledReason={missing} error={error}>
+          isSubmitting={busy} isDirty={trimmedOwner !== "" || nameEdited} onMissing={showMissing} error={error}>
           {settings.data?.canSaveSecrets === false && <NoEncryptionSecretBanner />}
           <FormSection title={t("providers.common.app")} description={t("providers.github.githubOpensWithThePermissionsFilledInReview")}>
-          <TextInput label={t("providers.common.organization")} isOptional value={owner} onChange={setOwner} isDisabled={busy}
+          <TextInput label={t("providers.common.organization")} status={missingStatus("owner")} isOptional value={owner} onChange={setOwner} isDisabled={busy}
             labelTooltip={t("providers.github.theOrganizationLoginFromGithubComOrganizationLeave")} />
-          <TextInput label={t("providers.github.appName")} value={nameEdited ? name : suggestedName}
+          <TextInput label={t("providers.github.appName")} status={missingStatus("name")} value={nameEdited ? name : suggestedName}
             onChange={(next) => { setNameEdited(true); setName(next); }} isDisabled={busy}
             labelTooltip={t("providers.github.namesAreUniqueOnGitHubSoAddYour")} />
           </FormSection>

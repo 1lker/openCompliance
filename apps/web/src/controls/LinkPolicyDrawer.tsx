@@ -15,6 +15,7 @@ import { personName } from "../ui/Person";
 import {
   RecordPicker, SelectionTray, usePickerSelection, type PickerRecord, type TrayItem,
 } from "../ui/pickers/RecordPicker";
+import { MissingNote, useMissingInput } from "../ui/forms/useMissingInput";
 
 /**
  * Links one or more workspace policies to a control in place, through the same policy-control
@@ -148,14 +149,11 @@ export default function LinkPolicyDrawer({
   const loadError = policies.status === "error" ? t("couldNotLoadPolicies") : undefined;
   const hasAnyActivePolicy = (policies.data ?? []).some((policy) => policy.retiredAt === null);
   const submitLabel = selectedIds.length > 1 ? t("link1Policies", { value: formatCount(selectedIds.length) }) : t("linkPolicy");
-  const missing = selectedIds.length === 0
-    ? !loading && !loadError && policies.data && availablePolicies.length === 0
-      ? hasAnyActivePolicy
-        ? t("allActivePoliciesAreAlreadyLinkedToThis")
-        : t("noPoliciesYet")
-      : t("chooseAtLeastOnePolicy")
-    : "";
+  const blocked = selectedIds.length === 0 && !loading && !loadError && policies.data && availablePolicies.length === 0
+    ? hasAnyActivePolicy ? t("allActivePoliciesAreAlreadyLinkedToThis") : t("noPoliciesYet")
+    : undefined;
 
+  const { showMissing, missingStatus } = useMissingInput(selectedIds.length === 0 ? ["policies", t("chooseAtLeastOnePolicy")] : null, isOpen);
   return (
     <FormDrawer
       isOpen={isOpen}
@@ -166,8 +164,8 @@ export default function LinkPolicyDrawer({
       onSubmit={() => void submit()}
       submitLabel={submitLabel}
       isSubmitting={busy}
-      isSubmitDisabled={loading || selectedIds.length === 0}
-      disabledReason={missing || undefined}
+      isSubmitDisabled={loading}
+      onMissing={showMissing} disabledReason={blocked}
       isDirty={selectedIds.length > 0}
       error={error || undefined}
     >
@@ -195,6 +193,7 @@ export default function LinkPolicyDrawer({
           : t("noPoliciesYetCreateAPolicyInPolicies")}
         noMatchText={t("noPoliciesMatchThisSearch")}
       />
+      <MissingNote status={missingStatus("policies")} />
       <FormDrawerFooterContent>
         <SelectionTray items={trayItems} count={selectedIds.length} isDisabled={busy} />
       </FormDrawerFooterContent>
