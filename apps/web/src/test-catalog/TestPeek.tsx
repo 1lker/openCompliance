@@ -33,6 +33,7 @@ import { testRecordHref, type CatalogFilters } from "./route";
 import { changesSettings } from "./TestSettings";
 import { changesTestOwner } from "./TestOwnerFact";
 import { changeTestOwner, readRule, type TestCatalogEntry, type TestRuleDetail } from "./transport";
+import { TASK_OWNER } from "../shared/ownerEligibility";
 
 /** Distinct controls (for operators) plus mapped requirements, matching the Mappings tab count. */
 export function testMappingsCount(detail: TestRuleDetail, reviewer: boolean): number {
@@ -174,6 +175,7 @@ export default function TestPeek({
               owner={owner}
               canChange={canChange}
               emptyAction={t("tests.peekSetOwner")}
+              eligible={TASK_OWNER}
               onSave={async (memberId) => {
                 await changeTestOwner(access, test.ruleId, memberId);
                 reload();

@@ -276,6 +276,11 @@ export function HomeHeadline({ lead, rest }: { lead?: string; rest?: string }) {
   );
 }
 
+/** The page's work rows, with the first drawn as its lead surface (`HomeLeadAction`): under the tabs, or alone. */
+export function HomeGroup({ children }: { children?: ReactNode }) {
+  return <div className="oc-home-group">{children}</div>;
+}
+
 export type HomeTab = { key: string; label: string; count?: ReactNode; tone?: HomeTone };
 
 /**
@@ -307,7 +312,7 @@ export function HomeTabs({ label, tabs, current, onSelect, footer, children }: {
           </button>
         ))}
       </div>
-      <div className="oc-home-group">{children}</div>
+      <HomeGroup>{children}</HomeGroup>
       {footer && <div className="oc-home-tab-foot">{footer}</div>}
     </div>
   );
@@ -455,8 +460,8 @@ export function HomeStack({ title, headingId, meta, actions, children }: {
 }
 
 /** A card with no title bar: a state that stands where a stack's cards would (loading, empty), or folded groups. */
-export function HomePanel({ isFlush = false, children }: { isFlush?: boolean; children?: ReactNode }) {
-  return <div className="oc-home-panel" data-flush={isFlush ? "true" : undefined}>{children}</div>;
+export function HomePanel({ children }: { children?: ReactNode }) {
+  return <div className="oc-home-panel">{children}</div>;
 }
 
 /**
