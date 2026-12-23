@@ -501,8 +501,8 @@ secret_files_problem() {
 compose() { (cd "$SRC" && docker compose "$@"); }
 
 # A tag such as main moves to the new image on every update and leaves the old one on the disk without a tag.
-# Called only once the new image runs, so a failed update removes nothing. The newest untagged image stays: it
-# is the one the server ran before.
+# Called only once the new image runs, so a failed update removes nothing. The newest untagged image stays:
+# usually the version before, or after a failed update the one that never started. Any version can be pulled again.
 remove_replaced_images() {
     local id
     docker image ls -q --no-trunc --filter dangling=true \
