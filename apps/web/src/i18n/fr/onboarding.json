@@ -114,7 +114,6 @@
     "finish": "Terminer la configuration"
   },
   "saving": {
-    "title": "Configuration de {{name}}",
     "failed": "Configuration interrompue",
     "failedDetail": "Les données enregistrées sont conservées. Réessayez pour terminer.",
     "readOnly": "Cet espace de démonstration est en lecture seule. Aucune donnée n’a été enregistrée.",

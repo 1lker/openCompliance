@@ -175,7 +175,7 @@ A stepped drawer keeps every step's input when moving back, validates a step on 
 
 | The action | What happens | Examples |
 | --- | --- | --- |
-| Destructive or hard to undo | `AlertDialog`. Title names the record. Description states the consequence and what stays. The action button repeats the verb. Focus starts on `Cancel`. The dialog stays open with a busy button until the work settles. | Revoke engagement access, retire a control / risk / policy / scope entry, deactivate a framework, remove or deactivate a member, withdraw document access, delete a document, approve your own revision |
+| Destructive or hard to undo | `AlertDialog`. Title names the record. Description states the consequence and what stays. The action button repeats the verb. Focus starts on `Cancel`. The dialog stays open with a busy button until the work settles. | Revoke engagement access, retire a control / risk / policy / scope entry, deactivate a framework, remove or deactivate a member, withdraw document access, delete a document, approve your own revision, mark a management review complete |
 | Destructive and a reason is recorded | `Dialog purpose="form"` with the one reason field, an error `Banner` on failure, destructive button | Retire scope entry |
 | Reversible | Runs at once. Toast with `Undo` in `endContent`. The user stays where they were. | Activate a framework, map or unmap a control, pin or unpin a selection, dismiss a queue item |
 | A recorded act the screen exists for | Runs at once from the primary button. One line of supporting text beside the button says what is recorded. Toast after. No confirm. | `Acknowledge revision`, `Submit evidence`, `Record disposition` |
