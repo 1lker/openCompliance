@@ -108480,6 +108480,9 @@
               "sheet",
               "cell",
               "commentCell",
+              "header",
+              "commentHeader",
+              "hidden",
               "replaces",
               "kind"
             ],
@@ -108493,6 +108496,23 @@
                   "string",
                   "null"
                 ]
+              },
+              "commentHeader": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "header": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The header above the cell, so that a person sees which column was found."
+              },
+              "hidden": {
+                "type": "boolean",
+                "description": "Whether the workbook hides the sheet."
               },
               "kind": {
                 "type": "string",
@@ -189724,6 +189744,7 @@
           "sectionColumn",
           "answerColumn",
           "commentColumn",
+          "hidden",
           "columns",
           "questionCount",
           "problem",
@@ -189762,6 +189783,10 @@
             "format": "int32",
             "description": "The header row's number (from 1), found or suggested. Null reads every row.",
             "minimum": 0
+          },
+          "hidden": {
+            "type": "boolean",
+            "description": "Whether the workbook hides the sheet."
           },
           "name": {
             "type": "string",

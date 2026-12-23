@@ -17159,6 +17159,11 @@ export interface components {
             /** @description The cell, such as D5. */
             cell: string;
             commentCell: string | null;
+            commentHeader: string | null;
+            /** @description The header above the cell, so that a person sees which column was found. */
+            header: string | null;
+            /** @description Whether the workbook hides the sheet. */
+            hidden: boolean;
             /** @enum {string} */
             kind: "cell";
             /** @description The start of the text the cell already has, which the answer replaces. */
@@ -40570,6 +40575,8 @@ export interface components {
              * @description The header row's number (from 1), found or suggested. Null reads every row.
              */
             headerRow: number | null;
+            /** @description Whether the workbook hides the sheet. */
+            hidden: boolean;
             /** @description The sheet's name; empty for CSV text. */
             name: string;
             problem: components["schemas"]["QuestionnaireSheetProblem"] | null;
