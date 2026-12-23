@@ -852,7 +852,10 @@ async fn a_result_marked_incomplete_or_without_coverage_never_shows_as_passed() 
     .fetch_one(&pool)
     .await
     .unwrap();
-    assert_eq!(told, 1, "the owner is told about the task the server opened");
+    assert_eq!(
+        told, 1,
+        "the owner is told about the task the server opened"
+    );
     let retired = retire(&app, &cookie, "custom.repositories-are-private", "retire").await;
     assert_eq!(retired.status, StatusCode::OK, "{}", retired.text);
     assert_eq!(open().await.unwrap(), 0);
