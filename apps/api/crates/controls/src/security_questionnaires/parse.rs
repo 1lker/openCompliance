@@ -858,7 +858,9 @@ const SHARED_ANSWERS_MIN: usize = 3;
 /// The fewest rows that share a look before it is one of the answer cells' own, as in a sheet whose
 /// rows change colour.
 const SHARED_LOOK_MIN: usize = 3;
-/// The same for the question cells.
+/// The fewest rows the looks are learned from, across empty rows if need be.
+const BLOCK_ROWS_MIN: usize = 6;
+/// The same as `SHARED_LOOK_MIN` for the question cells.
 const QUESTION_LOOK_MIN: usize = 2;
 
 /// The looks of the cells in one column, by how many of `rows` have each: the most common one, and
@@ -902,7 +904,7 @@ struct AnswerCells<'a> {
     /// The cells of the header above, folded. One too long for a name is left out.
     names: HashMap<u32, String>,
     /// The looks of the answer cells, when the header above has another one. They are learned from
-    /// the rows up to the first empty one, as another table may stand below it.
+    /// the rows up to an empty one, as another table may stand below it.
     looks: Vec<u32>,
     question_looks: Vec<u32>,
     /// Whether most question cells look different from the header above them. A row that looks like
@@ -914,6 +916,8 @@ struct AnswerCells<'a> {
     filled: usize,
     /// For each row from `first` on.
     above: Vec<Above>,
+    /// The index of the first question with text in each column.
+    starts: HashMap<u32, usize>,
 }
 
 impl<'a> AnswerCells<'a> {
@@ -945,7 +949,7 @@ impl<'a> AnswerCells<'a> {
         };
         let mut block: Vec<u32> = Vec::new();
         for row in rows[first..end].iter() {
-            if block.last().is_some_and(|last| last + 1 < row.0) && block.len() > 1 {
+            if block.last().is_some_and(|last| last + 1 < row.0) && block.len() >= BLOCK_ROWS_MIN {
                 break;
             }
             if is_question(row) || !block.is_empty() {
@@ -969,13 +973,17 @@ impl<'a> AnswerCells<'a> {
         let mut known = HashSet::new();
         let mut so_far = Above::default();
         let mut above = Vec::with_capacity(end - first);
-        for item in &rows[first..end] {
+        let mut starts = HashMap::new();
+        for (index, item) in rows.iter().enumerate().take(end).skip(first) {
             above.push(so_far);
             if !is_question(item) {
                 continue;
             }
             let (number, row) = item;
             so_far.questions += 1;
+            for column in row.keys() {
+                starts.entry(*column).or_insert(index);
+            }
             so_far.sure += usize::from(
                 look(*number, question).is_none_or(|look| question_looks.contains(&look)),
             );
@@ -1005,6 +1013,7 @@ impl<'a> AnswerCells<'a> {
             questions: so_far.questions,
             filled: so_far.filled,
             above,
+            starts,
         })
     }
 
@@ -1053,28 +1062,50 @@ impl<'a> AnswerCells<'a> {
         let title = (index > self.first)
             .then(|| &rows[index - 1])
             .filter(|(_, above)| above.len() < 2);
+        let is_own_title = title
+            .is_some_and(|(before, _)| self.question_look(*before) != self.question_look(*number));
+        let others = neighbours(rows, index, self.question);
+        // Another column has the name it has in the header above.
+        let is_repeated = asked.is_some()
+            && row.iter().any(|(column, cell)| {
+                ![self.question, self.answer].contains(column)
+                    && self.is_name(*column, cell)
+                    && !is_shared(row, &others, *column)
+            });
+        if is_repeated {
+            return true;
+        }
         let Some(cell) = row.get(&self.answer) else {
             // The other table may have fewer columns. A title has one name, with a number or a code
             // beside it at most.
-            let is_repeated = asked.is_some()
-                && row.iter().any(|(column, cell)| {
-                    *column != self.question
-                        && self.is_name(*column, cell)
-                        && !is_shared(rows, index, self.question, *column)
-                });
-            let names = row
+            let names: Vec<u32> = row
                 .iter()
                 .filter(|(column, cell)| {
                     !is_number(cell) && (**column >= self.question || !is_code(cell))
                 })
+                .map(|(column, _)| *column)
+                .collect();
+            if names.len() < 2 {
+                return false;
+            }
+            if self.is_like_header(*number) {
+                return true;
+            }
+            if is_question || self.above[index - self.first].sure == 0 {
+                return false;
+            }
+            // Columns that no question above has text in.
+            let new = names
+                .iter()
+                .filter(|column| **column != self.question)
+                .filter(|column| self.starts.get(column).is_none_or(|start| *start >= index))
                 .count();
-            let is_new_look = !is_question
-                && (is_after_gap(index) || title.is_some())
-                && self.above[index - self.first].sure > 0
-                && self
-                    .question_look(*number)
-                    .is_some_and(|look| !self.question_looks.contains(&look));
-            return is_repeated || names > 1 && (is_new_look || self.is_like_header(*number));
+            let is_new_look = self
+                .question_look(*number)
+                .is_some_and(|look| !self.question_looks.contains(&look));
+            return new > 1
+                || new > 0 && (is_new_look || is_after_gap(index) || is_own_title)
+                || is_new_look && (is_after_gap(index) || title.is_some());
         };
         // Right below a header, a row without a question says how to answer: "Yes/No/NA".
         if asked.is_none() && index == self.first {
@@ -1083,8 +1114,7 @@ impl<'a> AnswerCells<'a> {
         if self.is_like_header(*number) {
             return true;
         }
-        if is_question || self.is_prompt(cell) || is_shared(rows, index, self.question, self.answer)
-        {
+        if is_question || self.is_prompt(cell) || is_shared(row, &others, self.answer) {
             return false;
         }
         let Some(formats) = self.formats.filter(|_| !self.looks.is_empty()) else {
@@ -1100,11 +1130,9 @@ impl<'a> AnswerCells<'a> {
         // That one stands below the questions, after an empty row or a title, or has the only text
         // in the column.
         let above = self.above[index - self.first];
-        if above.sure == 0 || !is_short(cell) || asked.is_some_and(|asked| is_sentence(asked)) {
+        if above.sure == 0 || is_sentence(cell) || asked.is_some_and(|asked| is_sentence(asked)) {
             return false;
         }
-        let is_own_title = title
-            .is_some_and(|(before, _)| self.question_look(*before) != self.question_look(*number));
         let is_first =
             is_after_gap(index) || title.is_some() && (is_own_title || is_after_gap(index - 1));
         // Below a title that looks like one, where most questions above have an answer already,
@@ -1120,10 +1148,14 @@ impl<'a> AnswerCells<'a> {
 /// The most letters of a code such as "IAM" or "A&A" before the name of a section.
 const CODE_LETTERS_MAX: usize = 4;
 
-/// Whether a cell holds a number or a code rather than a name.
+/// Whether a cell holds a number or a code rather than a name, such as "IAM" or "Section 1".
 fn is_code(cell: &str) -> bool {
     let cell = cell.trim();
+    let is_counted = cell.split_once(' ').is_some_and(|(_, count)| {
+        count.chars().count() == 1 || count.starts_with(char::is_numeric) && is_number(count)
+    });
     is_number(cell)
+        || is_counted
         || cell.is_ascii()
             && cell.len() <= CODE_LETTERS_MAX
             && !cell.contains(|character: char| character.is_ascii_lowercase())
@@ -1138,20 +1170,29 @@ fn is_figure(cell: &str) -> bool {
             .all(|character| character.is_numeric() || matches!(character, '.' | ',' | '%' | '-'))
 }
 
-/// Whether the next row or the one before has the same text in `column` beside another question. A
-/// header that stands twice in a row has the same question cell too.
-fn is_shared(rows: &[(u32, Row)], index: usize, question: u32, column: u32) -> bool {
-    let row = &rows[index].1;
-    let same = |other: &Row, column: u32| {
-        row.get(&column)
-            .zip(other.get(&column))
-            .map(|(one, other)| fold(one) == fold(other))
+/// The next row and the one before, where they have another question. A header that stands twice in
+/// a row has the same question cell.
+fn neighbours(rows: &[(u32, Row)], index: usize, question: u32) -> Vec<&Row> {
+    let Some(asked) = rows[index].1.get(&question).map(|cell| fold(cell)) else {
+        return Vec::new();
     };
     [index.checked_sub(1), Some(index + 1)]
         .into_iter()
         .flatten()
         .filter_map(|near| rows.get(near))
-        .any(|(_, near)| same(near, column) == Some(true) && same(near, question) == Some(false))
+        .map(|(_, near)| near)
+        .filter(|near| near.get(&question).is_some_and(|near| fold(near) != asked))
+        .collect()
+}
+
+/// Whether one of the `neighbours` has the same text as `row` in `column`.
+fn is_shared(row: &Row, neighbours: &[&Row], column: u32) -> bool {
+    row.get(&column).is_some_and(|cell| {
+        neighbours
+            .iter()
+            .filter_map(|near| near.get(&column))
+            .any(|near| fold(near) == fold(cell))
+    })
 }
 
 /// Whether the row at `index`, below `header`, may be a header that is not known as one.
@@ -1179,9 +1220,10 @@ fn doubt_by_name(
     let words = &*WORDS;
     let row = &rows[index].1;
     let (question, answer) = (cells.question, cells.answer);
+    let others = neighbours(rows, index, question);
     // The same text beside other questions says what kind of answer is wanted.
     let is_kind = |column: u32| {
-        is_shared(rows, index, question, column)
+        is_shared(row, &others, column)
             || column == answer && row.get(&answer).is_some_and(|cell| cells.is_prompt(cell))
     };
     // What the header above says already is no news.
@@ -1800,6 +1842,13 @@ mod tests {
         let topics =
             "Question,Topic,Answer\nMFA is on,Access,\nLogs are kept,Logs,\nBackups run,Backups,\n";
         assert_eq!(formatted(topics, &[3]), [true; 3]);
+        assert_eq!(formatted(codes, &[1]), [true, true, false, false]);
+        let long =
+            "Question,Answer\nA?,\nB?,\n,\nSubprocessor,Country where the data is stored\nAWS,\n";
+        assert_eq!(formatted(long, &[1]), [true, true, false, false]);
+        let numbered =
+            "No.,Question,Answer\nSection 1,Access control,\n1.1,A?,\nSection 2,Logs,\n2.1,B?,\n";
+        assert_eq!(formatted(numbered, &[1, 2, 4]), [true; 4]);
         let hint = "Question,Answer\n,Yes/No/NA\nLogs are kept,\n";
         assert_eq!(formatted(hint, &[1, 2]), [true]);
         let narrow =
