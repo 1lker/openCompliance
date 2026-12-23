@@ -79,8 +79,11 @@ const FINDING_PROVIDERS: ReadonlySet<string> = new Set(["email_domain", "entra",
 /** Single rules of other connectors that do the same, by the start of their check IDs. */
 const FINDING_CHECK_IDS = ["github-approval-", "slack-owner-admin-count-"];
 
-/** Okta's administrator rule names who it looked at, so it is left out of its connector's rules. */
-const OKTA_ADMIN_MFA_CHECK_ID = "okta-admin-mfa-";
+/**
+ * Rules left out of their connector's: Okta's administrator rule names who it looked at, and its super administrator
+ * count can fail with a count inside the allowed range, because too few of them can sign in.
+ */
+const NEUTRAL_CHECK_IDS = ["okta-admin-mfa-", "okta-super-admin-count-"];
 
 /**
  * Whether a failed check's summary is known to state its finding. Most connectors describe the test there, which reads
@@ -89,7 +92,7 @@ const OKTA_ADMIN_MFA_CHECK_ID = "okta-admin-mfa-";
 function summaryStatesFinding(check: Check): boolean {
   const rule = check.rule?.trim();
   if (isImportedCheck(check) || (rule && check.description?.includes(rule))) return false;
-  if (check.id.startsWith(OKTA_ADMIN_MFA_CHECK_ID)) return false;
+  if (NEUTRAL_CHECK_IDS.some((prefix) => check.id.startsWith(prefix))) return false;
   return FINDING_CHECK_IDS.some((prefix) => check.id.startsWith(prefix))
     || (check.source != null && FINDING_PROVIDERS.has(check.source.provider));
 }
