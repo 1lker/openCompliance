@@ -25637,6 +25637,12 @@ export interface components {
              *     stored notices were kept.
              */
             breachesReadAt?: string | null;
+            /**
+             * Format: int32
+             * @description How many breaches the catalogue lists for the domain that could not be read, so they are
+             *     not among `breaches`. Absent when there are none.
+             */
+            breachesUnreadable?: number | null;
             email: components["schemas"]["EmailSignal"];
             /** Format: date-time */
             readAt: string;
@@ -123678,7 +123684,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Another workspace already uses this custom domain, or the settings changed since they were read */
+            /** @description Another workspace already uses this custom domain, the settings changed since they were read, or a framework stays compliant while its document past the last valid day is removed (framework_status_undecided) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -129146,7 +129152,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The vendor has ended, or already lists five domains */
+            /** @description The vendor has ended, or already lists five domains; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -129297,7 +129303,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The vendor has ended */
+            /** @description The vendor has ended; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -129738,7 +129744,7 @@ export interface operations {
                     "application/json": components["schemas"]["VendorReviewResponse"];
                 };
             };
-            /** @description VendorReview recorded; the vendor's next review date moves by its tier's interval. The vendor's listed domains not read in the last minute are read again first, and the review keeps what their signals showed */
+            /** @description VendorReview recorded; the vendor's next review date moves by its tier's interval. The vendor's listed domains not read in the last minute are read again first, except on a restored or drill copy whose collection is paused, and the review keeps what their signals showed */
             201: {
                 headers: {
                     [name: string]: unknown;

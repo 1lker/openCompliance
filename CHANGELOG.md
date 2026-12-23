@@ -289,12 +289,16 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   is entered. Withdrawing a document past its day covers every part of the framework and can no longer leave
   "Compliant" behind. Documents published before have no such day and stay as they are. API clients set it as
   `validUntil`. Activity also records what a member chose for the public page when they withdrew such a proof.
-- The same goes for an Azure subscription or Google Cloud project that the connector no longer reads, because it was
-  taken out of the settings or a complete run of the Google Cloud organization no longer lists it. Before, its last
-  failure stayed on Tests, Home and the controls for good, while the connector's own page had dropped it. The change
-  counts from the server's start with the new settings, or from that complete run. A subscription or project that is
-  read again counts from its next run. After the update the number of failed tests can go down. Upgrade applies
-  migration `0613_cloud_targets_left_behind`.
+- **Edit framework status** no longer saves "Compliant" for a framework whose document is taken off after its last valid
+  day. Choose a valid document or another status.
+- On a restored or drill copy whose collection is paused, **Add domain**, **Read again** and **Check website** on a
+  vendor are refused, so the copy contacts no vendor. Reviews are still recorded, with the signals read before.
+- No result counts any more for an Azure subscription or Google Cloud project that the connector no longer reads, as for
+  a repository out of scope: it was taken out of the settings, or a complete run of the Google Cloud organization no
+  longer lists it. Before, its last failure stayed on Tests, Home and the controls for good, while the connector's own
+  page had dropped it. The change counts from the server's start with the new settings, or from that complete run. A
+  subscription or project that is read again counts from that run. After the update the number of failed tests can go
+  down. Upgrade applies migration `0614_cloud_targets_left_behind`.
 
 ## 0.2.0 (2026-12-23)
 
