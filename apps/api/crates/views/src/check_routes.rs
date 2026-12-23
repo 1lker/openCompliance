@@ -297,6 +297,9 @@ pub async fn check_detail(
     let retention_due_at = checks::read_retention_due_at(&mut tx, member.as_ref(), &id)
         .await
         .map_err(errors::database_unavailable)?;
+    let out_of_scope = checks::read_out_of_scope(&mut tx, member.as_ref(), &id)
+        .await
+        .map_err(errors::database_unavailable)?;
     let blockers = match member.as_ref() {
         Some(member) if READ_RETENTION.admits(member) => Some(
             evaluate_blockers(
@@ -315,6 +318,7 @@ pub async fn check_detail(
         check,
         access: member,
         retention_due_at,
+        out_of_scope,
         blockers,
     }))
 }
@@ -328,6 +332,10 @@ pub struct CheckDetail {
     /// Scheduled deletion date under the `connector_receipts` retention rule, when configured.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub retention_due_at: Option<DateTime<Utc>>,
+    /// The decision that keeps the check's repository out of scope, while it does. Its result then
+    /// counts nowhere.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub out_of_scope: Option<checks::OutOfScope>,
     /// Active holders blocking deletion of this check's receipts; present only for members who
     /// may read record retention status.
     #[serde(skip_serializing_if = "Option::is_none")]

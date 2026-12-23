@@ -163,7 +163,7 @@
     "accept": "Usa bozza",
     "cancel": "Annulla",
     "loading": "Preparazione di una bozza dai record dell’area di lavoro…",
-    "paused": "Questa installazione è una copia ripristinata, quindi non viene inviato nulla al provider di IA.",
+    "paused": "Questa installazione è sospesa, quindi non viene inviato nulla al provider di IA. Chiedere a un amministratore di confermarla.",
     "off": "La creazione di bozze con IA è disattivata o le sue impostazioni sono cambiate. Il testo è invariato.",
     "missing": "Nessuna risposta della libreria o politica corrisponde a questa domanda.",
     "failed": "Il provider di IA non ha restituito una bozza. Il testo è invariato.",

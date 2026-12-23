@@ -163,7 +163,7 @@
     "accept": "Utiliser le brouillon",
     "cancel": "Annuler",
     "loading": "Préparation d’un brouillon à partir des fiches de l’espace de travail…",
-    "paused": "Cette installation est une copie restaurée : rien n’est envoyé au fournisseur d’IA.",
+    "paused": "Cette installation est suspendue : rien n’est envoyé au fournisseur d’IA. Demandez à un administrateur de la confirmer.",
     "off": "La rédaction par IA est désactivée ou ses paramètres ont changé. Votre texte est inchangé.",
     "missing": "Aucune réponse de la bibliothèque ni politique ne correspond à cette question.",
     "failed": "Le fournisseur d’IA n’a pas pu renvoyer de brouillon. Votre texte est inchangé.",

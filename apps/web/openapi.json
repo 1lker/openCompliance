@@ -90526,7 +90526,7 @@
             }
           },
           "409": {
-            "description": "A framework shown as compliant names this document as its proof, and frameworkStatus does not say what it reads from now on (framework_status_undecided)",
+            "description": "A framework shown as compliant names this document as its proof, and frameworkStatus does not say what it reads from now on, or keeps it for a document past its last valid day (framework_status_undecided)",
             "content": {
               "application/json": {
                 "schema": {
@@ -107724,6 +107724,13 @@
               }
             ]
           },
+          "trustCenterUnprovenStatus": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What visitors read about the frameworks a withdrawn Trust Center document proved: still compliant (`keep`),\n`in_progress`, or the name only (`unset`). Absent when it proved none."
+          },
           "typedName": {
             "type": [
               "string",
@@ -108049,7 +108056,7 @@
             "items": {
               "$ref": "#/components/schemas/TrustCenterDocumentChangedField"
             },
-            "description": "Which fields changed in the in-place update (`title`, `summary`, `version`, or `access`)."
+            "description": "Which fields changed in the in-place update (`title`, `summary`, `version`, `access` or\n`valid_until`)."
           },
           "previousDocumentVersion": {
             "type": [
@@ -116343,6 +116350,7 @@
           "coverage",
           "coverageReasons",
           "checkedAt",
+          "lapsed",
           "checkId"
         ],
         "properties": {
@@ -116361,6 +116369,10 @@
             "items": {
               "$ref": "#/components/schemas/ConnectorCoverageReason"
             }
+          },
+          "lapsed": {
+            "type": "boolean",
+            "description": "The result no longer counts: it is too old, or its source was disconnected since."
           },
           "result": {
             "$ref": "#/components/schemas/CheckStatus"
@@ -120525,6 +120537,17 @@
           },
           "check": {
             "$ref": "#/components/schemas/Check"
+          },
+          "outOfScope": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RepositoryOutOfScope",
+                "description": "The decision that keeps the check's repository out of scope, while it does. Its result then\ncounts nowhere."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "retentionDueAt": {
             "type": [
@@ -150355,7 +150378,7 @@
             "items": {
               "$ref": "#/components/schemas/GoogleCloudProject"
             },
-            "description": "In projects scope only the configured projects; in organization scope the projects the\nlatest complete walk listed, so a project that was deleted or moved out of the\norganization stops showing its last result. Until a walk completes, every project a run\nhas recorded."
+            "description": "In projects scope only the configured projects; in organization scope the projects the\nlatest complete walk listed, so a project that was deleted or moved out of the\norganization stops showing its last result. Until a walk completes, every project a run\nhas recorded. A project no run has read has its ID for a name and no tests."
           },
           "schedule": {
             "oneOf": [
@@ -150596,6 +150619,7 @@
           "coverage",
           "coverageReasons",
           "checkedAt",
+          "lapsed",
           "checkId"
         ],
         "properties": {
@@ -150614,6 +150638,10 @@
             "items": {
               "$ref": "#/components/schemas/ConnectorCoverageReason"
             }
+          },
+          "lapsed": {
+            "type": "boolean",
+            "description": "The result no longer counts: it is too old, or its source was disconnected since."
           },
           "result": {
             "$ref": "#/components/schemas/CheckStatus"
@@ -189377,6 +189405,14 @@
             "minLength": 1,
             "pattern": "^[a-z0-9_-]+$"
           },
+          "validUntil": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The last day the document is valid, such as the end of a certificate; omitted for no end."
+          },
           "version": {
             "type": [
               "integer",
@@ -196587,6 +196623,30 @@
           "pass",
           "fail"
         ]
+      },
+      "RepositoryOutOfScope": {
+        "type": "object",
+        "description": "The decision that keeps a repository out of scope.",
+        "required": [
+          "since",
+          "decidedBy"
+        ],
+        "properties": {
+          "decidedBy": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
       },
       "RequestPeriod": {
         "type": "object",
@@ -214127,7 +214187,7 @@
           },
           "lapsed": {
             "type": "boolean",
-            "description": "Present and true when the result no longer counts: it is not a failure, and it is too old or\nits source was disconnected, turned off or set up again since. It counts under no result."
+            "description": "Present and true when the result no longer counts: it passed and is too old or its source was\ndisconnected, turned off or set up again since, or, whatever it says, its repository was taken\nout of scope. It counts under no result."
           },
           "lastCompleteRunAt": {
             "type": [
@@ -218070,6 +218130,8 @@
           "publicTitle",
           "publicSummary",
           "access",
+          "validUntil",
+          "expired",
           "downloadCount",
           "status",
           "publishedAt",
@@ -218102,6 +218164,10 @@
             "type": "integer",
             "format": "int64",
             "description": "Downloads recorded since publication, anonymous and through access requests."
+          },
+          "expired": {
+            "type": "boolean",
+            "description": "`validUntil` has passed, in UTC."
           },
           "fileName": {
             "type": "string"
@@ -218149,6 +218215,14 @@
               }
             ]
           },
+          "validUntil": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The last day the document is valid; null when it has no end. After it, a framework that\nnames the document as its proof is listed by name only on the public page."
+          },
           "withdrawnAt": {
             "type": [
               "string",
@@ -218182,7 +218256,8 @@
           "title",
           "summary",
           "version",
-          "access"
+          "access",
+          "valid_until"
         ]
       },
       "TrustCenterDocumentResponse": {
@@ -220164,6 +220239,14 @@
               "null"
             ],
             "description": "Public display title, up to 160 characters; omitted preserves the current title."
+          },
+          "validUntil": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The last day the document is valid; null clears it, omitted preserves it."
           },
           "version": {
             "type": [
@@ -224556,7 +224639,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/UnprovenStatus",
-                "description": "What the frameworks shown as compliant with this document as their proof read from now on.\nRequired while there is one."
+                "description": "What the frameworks shown as compliant with this document as their proof read from now on.\nRequired while there is one. `keep` is refused once the document's last valid day has passed.\nFrom then on the answer covers every part of such a framework, not only the part this document proves."
               },
               {
                 "type": "null"

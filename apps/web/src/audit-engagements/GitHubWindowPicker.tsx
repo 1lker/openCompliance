@@ -150,7 +150,7 @@ function WindowPreview({ window, access, periodFrom, periodUntil, existingChecks
         {candidates && window.populationCount > 0 && !options.length && (
           <Text as="p" color="secondary">{auditT("noneOfTheWindowSChecksWereSelectedIn")}</Text>
         )}
-        {options.length > 0 && !opensChecks && <Text as="p" color="secondary">{auditT("yourRoleCannotOpenChecksSoItCannotAdd")}</Text>}
+        {options.length > 0 && !opensChecks && <Text as="p" id="window-checks-unavailable" color="secondary">{auditT("yourRoleCannotOpenChecksSoItCannotAdd")}</Text>}
         {options.length > 0 && (
           <Rows kind="log" aria-label={auditT("windowSampleCandidates")}>
             {options.map(({ candidate, check }) => {
@@ -163,6 +163,7 @@ function WindowPreview({ window, access, periodFrom, periodUntil, existingChecks
                     <Actions stretchBelow="narrow">
                       <Button type="button" label={action} variant="secondary"
                         isLoading={resolving === candidate.checkId} isDisabled={disabled || !opensChecks || !withinPeriod || Boolean(resolving)}
+                        aria-describedby={opensChecks ? undefined : "window-checks-unavailable"}
                         onClick={() => {
                           if (picked) setSamples((previous) => previous.filter((sample) => sample.checkId !== candidate.checkId));
                           else void select(candidate, check);
@@ -176,6 +177,7 @@ function WindowPreview({ window, access, periodFrom, periodUntil, existingChecks
         {sampleError && <Banner status="error" role="alert" title={sampleError} />}
         <Actions stretchBelow="narrow">
           <Button type="button" label={pinLabel} variant="secondary" isDisabled={!canConfirm}
+            aria-describedby={options.length > 0 && !opensChecks ? "window-checks-unavailable" : undefined}
             onClick={() => { if (canConfirm) onPin({ window, samples }); }} />
         </Actions>
       </ContentStack>

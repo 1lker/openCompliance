@@ -444,7 +444,8 @@ export default function RemediationTaskDrawer({
   const isAssignee = !task.unowned && task.owner?.id === access.memberId;
   const takesFix = byFix && open && !task.fixDocument && isAssignee;
   const canReplace = byFix && task.status === "fixed" && isAssignee;
-  const canCloseByDecision = retrospective && open && !task.fixDocument && access.role === "operator"
+  // No run can close a task whose source is gone, so a decision with a note does.
+  const canCloseByDecision = (retrospective || task.connectorDisconnected === true) && open && !task.fixDocument && access.role === "operator"
     && reachesSection(access, "assignRemediation");
   // Only sources that close by decision and are not a check may be closed as not relevant.
   const canMarkNotRelevant = open && !task.fixDocument && reachesSection(access, "verifyRemediation")
@@ -780,7 +781,7 @@ export default function RemediationTaskDrawer({
               <TaskActor person={task.verifiedBy} at={task.verifiedAt} selfVerified={task.selfVerified} />
             </MetadataListItem>
           )}
-          {verified && (task.closedBy === "decision" || task.closedBy === "not_relevant") && (
+          {(task.closedBy === "without_proof" || (verified && (task.closedBy === "decision" || task.closedBy === "not_relevant"))) && (
             <>
               <MetadataListItem label={t("remediation.closedBy")}>
                 <TaskActor person={task.verifiedBy} at={task.verifiedAt} />

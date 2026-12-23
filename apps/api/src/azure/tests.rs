@@ -2726,6 +2726,19 @@ mod routes {
             assert_eq!(test["partialReasons"], serde_json::json!([]), "{test}");
             assert!(test["lastCompleteRunAt"].is_string(), "{test}");
         }
+
+        // Its passes stop counting once the connector is disconnected, and keep their day.
+        for (connected, lapsed) in [(true, false), (false, true)] {
+            set_connected(&pool, &workspace, connected).await;
+            let seen = view(&state, &first, &operator).await;
+            let tests = seen["results"][0]["tests"].as_array().unwrap();
+            assert!(!tests.is_empty());
+            for test in tests {
+                assert_eq!(test["result"], "passed", "{test}");
+                assert_eq!(test["lapsed"], lapsed, "{test}");
+                assert!(test["checkedAt"].is_string(), "{test}");
+            }
+        }
     }
 
     #[tokio::test]

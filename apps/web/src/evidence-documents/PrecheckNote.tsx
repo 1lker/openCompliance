@@ -4,6 +4,7 @@ import { Trans, useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
 import type { EvidenceRequest } from "../controls/evidenceRequestTransport";
 import { controlHref } from "../controls/links";
+import { isAuthError } from "../shared/apiError";
 import { REVALIDATE_INTERVAL_MS } from "../shared/queryTiming";
 import { DateText } from "../ui/DateText";
 import { formatCount, formatDate } from "../ui/format";
@@ -49,8 +50,8 @@ export function usePrechecks(access: WorkspaceAccess | undefined, documentId: st
       if (!isAsking) throw new Error("No failure to explain");
       return readPrecheckAvailability(access, signal);
     },
-    // Until it is known, nothing is shown, so nobody could retry it.
-    refetchInterval: ({ state }) => state.data === undefined ? REVALIDATE_INTERVAL_MS : false,
+    // Until it is known, nothing is shown, so nobody could retry it. A refused session is not asked again.
+    refetchInterval: ({ state }) => state.data === undefined && !isAuthError(state.error) ? REVALIDATE_INTERVAL_MS : false,
   });
   return {
     notes: notes.data ?? [],
