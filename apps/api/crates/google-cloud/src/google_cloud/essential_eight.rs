@@ -1417,10 +1417,6 @@ impl EssentialEightSettings {
         self
     }
 
-    pub fn with_no_approved_backup_admins(self) -> Self {
-        self.with_approved_backup_admins(&[])
-    }
-
     pub fn with_app_control_policy_assignment_ids(mut self, ids: &[&str]) -> Self {
         self.osconfig_app_control = self.osconfig_app_control.with_for(
             PARAMETERS[1].parameters,
@@ -1430,36 +1426,6 @@ impl EssentialEightSettings {
             },
         );
         self
-    }
-
-    pub fn with_vm_os_support_date_overrides(mut self, overrides: &[&str]) -> Self {
-        self.vm_os_version_and_eol = self.vm_os_version_and_eol.with_for(
-            PARAMETERS[2].parameters,
-            VM_OS_SUPPORT_DATE_OVERRIDES.key,
-            SettingValue::Names {
-                names: overrides.iter().map(|entry| (*entry).to_owned()).collect(),
-            },
-        );
-        self
-    }
-
-    pub fn with_no_vm_os_support_date_overrides(self) -> Self {
-        self.with_vm_os_support_date_overrides(&[])
-    }
-
-    pub fn with_vm_os_release_currency_overrides(mut self, overrides: &[&str]) -> Self {
-        self.vm_os_release_currency = self.vm_os_release_currency.with_for(
-            PARAMETERS[10].parameters,
-            VM_OS_RELEASE_CURRENCY_OVERRIDES.key,
-            SettingValue::Names {
-                names: overrides.iter().map(|entry| (*entry).to_owned()).collect(),
-            },
-        );
-        self
-    }
-
-    pub fn with_no_vm_os_release_currency_overrides(self) -> Self {
-        self.with_vm_os_release_currency_overrides(&[])
     }
 
     pub fn with_plan_min_backup_retention_days(mut self, days: u16) -> Self {
@@ -1551,22 +1517,6 @@ impl EssentialEightSettings {
             SettingValue::Days { days },
         );
         self
-    }
-
-    pub fn with_runtime_support_date_overrides(mut self, overrides: &[&str]) -> Self {
-        self.unsupported_online_service_runtimes =
-            self.unsupported_online_service_runtimes.with_for(
-                PARAMETERS[9].parameters,
-                RUNTIME_SUPPORT_DATE_OVERRIDES.key,
-                SettingValue::Names {
-                    names: overrides.iter().map(|entry| (*entry).to_owned()).collect(),
-                },
-            );
-        self
-    }
-
-    pub fn with_no_runtime_support_date_overrides(self) -> Self {
-        self.with_runtime_support_date_overrides(&[])
     }
 
     fn with_scc_threat_triage_label(mut self, key: &str, label: String) -> Self {
