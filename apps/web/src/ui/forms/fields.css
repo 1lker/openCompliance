@@ -121,6 +121,23 @@
   }
 
   /*
+   * The calendar button is 44 wide there for touch. It reaches into the field's padding and the gap after it, so the icon
+   * and the date keep the inset the other fields have. Every other field is as wide as the column there, a date too, so
+   * a date and its time stand under each other at one width.
+   */
+  @media (width < 40rem) {
+    .astryx-date-input:not(.oc-filter-bar *, .astryx-form-layout[data-direction="horizontal"] *) {
+      max-inline-size: none;
+    }
+  }
+
+  @media (width < 40rem), (pointer: coarse) {
+    .astryx-date-input > button:first-child {
+      margin-inline: calc(-1 * var(--spacing-3)) calc(-1 * var(--spacing-3));
+    }
+  }
+
+  /*
    * The text in a field is at least 16 px on a phone so the browser does not zoom in when the field is focused. Astryx
    * already draws it at 16 when the pointer is coarse and at 14 otherwise; `--font-size-lg` is the 17 px step.
    */
