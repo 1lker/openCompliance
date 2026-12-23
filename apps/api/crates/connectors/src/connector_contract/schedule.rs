@@ -141,6 +141,35 @@ pub async fn read_after_save(
         .map(|_| ())
 }
 
+/// Makes the reads that a stopped server left unfinished due again; returns how many. A claim
+/// moves the next read a whole interval ahead before it starts, and a run that ends clears its
+/// lease, so a lease still there when the server starts is of a run that a restart, an upgrade or
+/// a saved setting cut off. It is due once that lease ends, so a run another server still holds is
+/// not taken from it.
+pub async fn resume_interrupted(pool: &sqlx::PgPool) -> Result<u64, sqlx::Error> {
+    // Most connectors' schedules hold both columns, in a schedule table or beside the connection.
+    // Google Cloud, Azure and Entra keep the lease with each run and resume it in their own task;
+    // GitHub, Google Workspace and the email domains move the due time only when a run ends.
+    let scheduled: Vec<String> = sqlx::query_scalar(
+        "SELECT quote_ident(table_name) FROM information_schema.columns
+         WHERE table_schema = current_schema() AND column_name IN ('lease_until', 'next_due_at')
+         GROUP BY table_name HAVING count(*) = 2 ORDER BY table_name",
+    )
+    .fetch_all(pool)
+    .await?;
+    let mut resumed = 0;
+    for table in scheduled {
+        resumed += sqlx::query(sqlx::AssertSqlSafe(format!(
+            "UPDATE {table} SET next_due_at = lease_until
+             WHERE lease_until IS NOT NULL AND next_due_at > lease_until"
+        )))
+        .execute(pool)
+        .await?
+        .rows_affected();
+    }
+    Ok(resumed)
+}
+
 /// A manual collection also satisfies a read that is already due (including the
 /// first read after setup). Advance it in the lease claim, so a competing poll
 /// cannot claim it after release. Leave future and disabled schedules alone.

@@ -125,6 +125,9 @@ fn url(kind: &str) -> String {
         "buckets" => format!("{STORAGE}/b?project={PROJECT}&projection=full"),
         "networks" => format!("{COMPUTE}/projects/{PROJECT}/global/networks"),
         "firewalls" => format!("{COMPUTE}/projects/{PROJECT}/global/firewalls"),
+        "firewall-policies" => format!(
+            "{COMPUTE}/projects/{PROJECT}/aggregated/firewallPolicies?returnPartialSuccess=true"
+        ),
         "sql" => format!("{SQL}/projects/{PROJECT}/instances"),
         other => panic!("unknown fixture {other}"),
     }
@@ -241,6 +244,7 @@ fn compliant_at(reference: chrono::DateTime<Utc>) -> Recorded {
               "sourceRanges": ["0.0.0.0/0"], "allowed": [{ "IPProtocol": "tcp", "ports": ["443"] }] }
         ] })),
     );
+    source.set(url("firewall-policies"), Ok(json!({})));
     source.set(
         url("sql"),
         Ok(json!({ "items": [{
@@ -740,6 +744,12 @@ fn organization(source: &mut Recorded) {
     // Neither the organization nor the folder routes logs anywhere of its own.
     source.set(format!("{LOGGING}/organizations/1234/sinks"), Ok(json!({})));
     source.set(format!("{LOGGING}/folders/77/sinks"), Ok(json!({})));
+    for parent in ["organizations/1234", "folders/77"] {
+        source.set(
+            format!("{COMPUTE}/locations/global/firewallPolicies?parentId={parent}"),
+            Ok(json!({})),
+        );
+    }
 }
 
 /// Every read of project `id` is refused: the service account has no permission on it.
@@ -750,6 +760,7 @@ fn unreadable(source: &mut Recorded, id: &str) {
         format!("{STORAGE}/b?project={id}&projection=full"),
         format!("{COMPUTE}/projects/{id}/global/networks"),
         format!("{COMPUTE}/projects/{id}/global/firewalls"),
+        format!("{COMPUTE}/projects/{id}/aggregated/firewallPolicies?returnPartialSuccess=true"),
         format!("{SQL}/projects/{id}/instances"),
         format!("{BACKUP_DR}/projects/{id}/locations/-/backupVaults"),
         format!("{BACKUP_DR}/projects/{id}/locations/-/backupPlans"),
@@ -966,6 +977,47 @@ async fn disabled_egress_and_private_rules_do_not_fail_and_ranges_are_a_paramete
         ..Parameters::default()
     };
     assert!(failed(&run(&ipv6, &both).await, rules::NO_PUBLIC_SSH));
+
+    // The rules inside a firewall policy are not judged, so an attached policy, or a policy
+    // listing that is refused, keeps the firewall tests from passing. An unattached one does not.
+    let policy = |associations: Value| {
+        Ok(json!({ "items": { "global": { "firewallPolicies": [
+            { "name": "baseline", "associations": associations }
+        ] } } }))
+    };
+    for (listing, passes) in [
+        (policy(json!([])), true),
+        (
+            policy(json!([{ "attachmentTarget": "global/networks/production" }])),
+            false,
+        ),
+        (Err(SourceError::PermissionDenied), false),
+    ] {
+        let mut source = compliant();
+        source.set(url("firewall-policies"), listing);
+        let results = run(&source, &Parameters::default()).await;
+        for rule in [rules::NO_PUBLIC_SSH, rules::FW_NO_PUBLIC_ALL_PORTS] {
+            assert_eq!(passed(&results, rule), passes);
+            assert!(!failed(&results, rule));
+        }
+    }
+    // With an organization walk, a hierarchical policy attached above the project does the same.
+    let mut source = compliant();
+    organization(&mut source);
+    source.set(
+        // Owned by a folder, attached to the organization above the project.
+        format!("{COMPUTE}/locations/global/firewallPolicies?parentId=folders/77"),
+        Ok(json!({ "items": [{ "shortName": "org-baseline", "associations": [{ "attachmentTarget": "organizations/1234" }] }] })),
+    );
+    let project = Project {
+        id: PROJECT.into(),
+        name: PROJECT.into(),
+        number: None,
+        ancestors: Some(vec!["folders/77".into(), "organizations/1234".into()]),
+    };
+    let results = read_project(&source, &project).await;
+    assert!(!passed(&results, rules::NO_PUBLIC_SSH));
+    assert!(!failed(&results, rules::NO_PUBLIC_SSH));
 }
 
 #[tokio::test]

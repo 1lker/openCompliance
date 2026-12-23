@@ -2009,11 +2009,8 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
                 );
                 let removed = state().await;
                 assert!(removed[0].is_null());
-                assert!(
-                    removed[3].as_array().is_some_and(|fields| fields
-                        .iter()
-                        .all(|row| row["sealed_value"].is_null()))
-                );
+                // No row is left, not even the one that names the workspace it served.
+                assert!(removed[3].is_null());
             }
 
             use open_compliance_gitlab::gitlab::{

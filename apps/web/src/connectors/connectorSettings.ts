@@ -51,6 +51,12 @@ export function onConnectorsReloaded(listener: () => void): () => void {
   return () => { reloadListeners.delete(listener); };
 }
 
+/** Reads the workspace again once the server has loaded its connectors: the query cache and the screens above. */
+export function readAgainNow(queryClient: QueryClient): void {
+  void queryClient.invalidateQueries();
+  for (const listener of [...reloadListeners]) listener();
+}
+
 /**
  * Call after a connector's settings or switch changed. Every read of the workspace is made again once the server has
  * loaded its connectors: the query cache is invalidated and the screens above are told. The timers belong to the page,
@@ -58,10 +64,7 @@ export function onConnectorsReloaded(listener: () => void): () => void {
  */
 export function readAgainAfterConnectorReload(queryClient: QueryClient): void {
   for (const wait of CONNECTOR_RELOAD_READS_MS) {
-    window.setTimeout(() => {
-      void queryClient.invalidateQueries();
-      for (const listener of [...reloadListeners]) listener();
-    }, wait);
+    window.setTimeout(() => readAgainNow(queryClient), wait);
   }
 }
 

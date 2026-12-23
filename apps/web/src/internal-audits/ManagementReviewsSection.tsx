@@ -412,7 +412,7 @@ export default function ManagementReviewsSection({
             ) : list.loaded ? (
               <EmptyState
                 headingLevel={2}
-                title={t("noManagementReviewsRecorded")}
+                title={operator ? t("noManagementReviewsRecorded") : t("noManagementReviewsShared")}
                 description={operator
                   ? t("recordAManagementReviewWithAttendeesRequiredReview")
                   : t("managementReviewsSelectedInYourAuditEngagementsAppear")}

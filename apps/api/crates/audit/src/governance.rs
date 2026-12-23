@@ -209,6 +209,19 @@ pub(crate) async fn today_utc(connection: &mut PgConnection) -> Result<NaiveDate
         .map_err(errors::database_unavailable)
 }
 
+/// Refuses `date`, the day something was done, when that day is still to come: recorded early, it
+/// would end the reminder and move the next due date before the work is done.
+pub(crate) async fn require_done_by_today(
+    connection: &mut PgConnection,
+    date: NaiveDate,
+    code: ErrorCode,
+) -> Result<(), AppError> {
+    if date > today_utc(connection).await? {
+        return Err(errors::invalid_code(code));
+    }
+    Ok(())
+}
+
 /// SQL predicate: the engagement of row `source` (its `workspace_id` and `engagement_id`) is open
 /// to its audit team and the member at `reviewer` is an active reviewer on that team.
 pub(crate) fn reviewed_by(source: &str, reviewer: &str) -> String {

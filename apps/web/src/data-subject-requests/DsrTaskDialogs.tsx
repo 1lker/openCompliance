@@ -18,6 +18,7 @@ import {
 import { formatDate, DSR_TEXT_MAX } from "./format";
 import type { DataSubjectRequestDetail, DsrAffectedSystem } from "./types";
 import { focusFirstInvalidNextFrame } from "../shared/formFocus";
+import { TASK_OWNER } from "../shared/ownerEligibility";
 
 function initialAssignees(
   access: WorkspaceAccess,
@@ -139,7 +140,7 @@ function AcceptRequestDialogBody({
         placeholder={t("actions.searchByName")}
         key={system.scopeEntryId}
         access={access}
-        role="operator"
+        role="operator" {...TASK_OWNER}
         label={t("dsr.systemAssignee", { name: system.name })}
         value={ownerId}
         onChange={(value) => {
@@ -285,7 +286,7 @@ function ReassignSystemTaskOwnerDialogBody({
       <PersonPicker
         placeholder={t("actions.searchByName")}
         access={access}
-        role="operator"
+        role="operator" {...TASK_OWNER}
         label={t("dsr.assignee")}
         labelTooltip={t("dsr.chooseOperator")}
         value={ownerMemberId}

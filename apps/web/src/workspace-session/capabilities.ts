@@ -395,8 +395,13 @@ export function lacksViewCapability(access: WorkspaceAccess, view: WorkspaceView
  */
 export function changesControl(access: WorkspaceAccess, control: { ownerMemberId: string }): boolean {
   if (!meets(access, CHANGE_CONTROL_REQUIRES)) return false;
+  return changesEveryControl(access) || control.ownerMemberId === access.memberId;
+}
+
+/** Whether the member may change every control of the workspace, not only the ones they own. */
+export function changesEveryControl(access: WorkspaceAccess): boolean {
   const [capability] = CHANGE_CONTROL_REQUIRES.split(":");
-  return meets(access, `${capability}:workspace`) || control.ownerMemberId === access.memberId;
+  return meets(access, `${capability}:workspace`);
 }
 
 /**

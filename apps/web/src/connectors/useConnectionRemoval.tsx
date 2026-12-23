@@ -9,7 +9,7 @@ import { useActionToast } from "../ui/feedback";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { isRoleRestricted } from "../workspace-session/selectors";
-import { ConnectionSetOnServerError, connectorSettingsQueryOptions, removeConnection } from "./connectorSettings";
+import { ConnectionSetOnServerError, connectorSettingsQueryOptions, readAgainNow, removeConnection } from "./connectorSettings";
 import { providerDisplay } from "./providerDisplay";
 import type { ConnectorProvider } from "./transport";
 
@@ -39,7 +39,7 @@ export function useConnectionRemoval(access: WorkspaceAccess, provider: Connecto
     onSuccess: () => {
       setConfirmation(null);
       toast.done(t("connections.removed", { label }));
-      void client.invalidateQueries();
+      readAgainNow(client);
     },
   });
 
