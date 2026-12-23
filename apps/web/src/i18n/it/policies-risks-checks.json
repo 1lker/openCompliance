@@ -127,7 +127,8 @@
       "notAssessed": "Il livello di rischio non è valutato.",
       "noOversight": "Nessuna misura di sorveglianza umana è registrata.",
       "steps": "Riesami di questo record",
-      "nextReviewShared": "In questa revisione del record, il prossimo riesame è fissato per il {{date}}."
+      "nextReviewShared": "In questa revisione del record, il prossimo riesame è fissato per il {{date}}.",
+      "reviewToday": "Il riesame è previsto per oggi."
     }
   },
   "aiDraft": {
