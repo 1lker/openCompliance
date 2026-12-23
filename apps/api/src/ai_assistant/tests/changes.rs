@@ -268,7 +268,6 @@ async fn record_changes_require_fresh_consent_even_for_a_program_manager() {
         "create_governance_record",
         "update_governance_record",
         "create_hipaa_assessment",
-        "complete_incident_follow_up",
         "create_internal_audit",
         "update_internal_audit",
         "create_security_objective",

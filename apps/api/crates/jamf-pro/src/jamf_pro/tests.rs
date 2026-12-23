@@ -140,7 +140,7 @@ async fn all_managed_macs_encrypted_and_with_approved_app_pass() {
         let resources = check.failing_resources();
         assert_eq!(resources.len(), 2);
         assert_eq!(resources[0].id, "computer/101");
-        assert_eq!(resources[0].name, MAC_ENCRYPTED);
+        assert_eq!(resources[0].name, "Ana's MacBook Pro");
         assert_eq!(resources[1].id, "computer/202");
     }
     inputs.computers.last_mut().unwrap().report_date = None;

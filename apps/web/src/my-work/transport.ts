@@ -32,6 +32,7 @@ import { isNonNegativeSafeInteger, isRecord, isTimestamp } from "../shared/decod
 import { vendorHref } from "../vendors/route";
 import { vulnerabilityFullRecordHref } from "../vulnerabilities/route";
 import { views } from "../workspace-nav";
+import { MANAGE_INCIDENTS_REQUIRES, meets, reachesSection } from "../workspace-session/capabilities";
 import { isRoleRestricted } from "../workspace-session/selectors";
 
 type Schemas = components["schemas"];
@@ -639,8 +640,19 @@ function mentionHref(parentId: string | null): string {
 /** How the API names an auditor's follow-up on an engagement record: `engagement:<follow-up ID>`. */
 const ENGAGEMENT_FOLLOW_UP = "engagement:";
 
+/**
+ * The owner of an incident follow-up or of a risk's treatment action who does not manage the incident or the risk
+ * completes it over My work: neither record offers them a way to do it.
+ */
+export function opensOwnAction(item: WorkItem, access: WorkspaceAccess): boolean {
+  if (!item.parentId || item.owner?.id !== access.memberId) return false;
+  if (item.kind === "incident_follow_up") return !meets(access, MANAGE_INCIDENTS_REQUIRES);
+  return item.kind === "risk_treatment_item" && !reachesSection(access, "manageRisks");
+}
+
 /** URL of the place where the item is done. */
 export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
+  if (access && opensOwnAction(item, access)) return views["my-work"].href;
   switch (item.kind) {
     case "control_review":
       return scopedControlHref(item.id, item.revision ?? 1);

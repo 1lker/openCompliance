@@ -35,10 +35,10 @@ export function otherDecisionText({ accounts }: AccessReviewDetail): string {
 /**
  * What a signed-off review came to, in one or two sentences drawn from the accounts the reader may see: who decided,
  * how many accounts, where, and what happened to their access. It counts only those accounts, says when they are not
- * the whole list, and says so when the record does not name who decided. It names a signer who also took part, because
+ * the whole list, and says so when the record does not name who decided. `note` names a signer who also took part, because
  * a reader takes the sign-off for independent otherwise.
  */
-export function reviewSentence(detail: AccessReviewDetail): { lead: string; rest?: string } {
+export function reviewSentence(detail: AccessReviewDetail): { lead: string; rest?: string; note?: string } {
   const { review, accounts, allAccounts } = detail;
   const part = allAccounts ? null : translate("sentencePart");
   if (accounts.length === 0) return { lead: translate("sentenceNoAccounts") };
@@ -61,7 +61,8 @@ export function reviewSentence(detail: AccessReviewDetail): { lead: string; rest
   });
   // Some languages open a part with a small word ("bei 2 wurde…"), which starts the sentence when it comes first.
   const outcome = text.slice(0, 1).toLocaleUpperCase(i18n.language) + text.slice(1);
-  return { lead, rest: [outcome, part, signerPart(), formerManagersText(detail)].filter(Boolean).join(" ") };
+  const note = [signerPart(), formerManagersText(detail)].filter(Boolean).join(" ");
+  return { lead, rest: [outcome, part].filter(Boolean).join(" "), ...(note && { note }) };
 
   function signerPart(): string | null {
     const signer = review.signedOffBy;

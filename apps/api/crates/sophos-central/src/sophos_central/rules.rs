@@ -1388,19 +1388,21 @@ pub fn result(
         workspace,
         result,
         assessment.undecided == 0 && assessment.missing_parameters.is_empty(),
-        assessment
-            .computers
-            .iter()
-            .filter_map(|computer| match computer.standing {
-                Standing::Unhealthy | Standing::Stale => Some((
+        assessment.computers.iter().filter_map(|computer| {
+            let resource = match computer.standing {
+                Standing::Unhealthy | Standing::Stale => (
                     "endpoint",
                     computer.matched_endpoint_id.as_deref().unwrap_or_default(),
-                )),
-                Standing::Unmatched => {
-                    Some(rule_support::roster_device(inputs, &computer.device_id))
-                }
-                _ => None,
-            }),
+                ),
+                Standing::Unmatched => rule_support::roster_device(inputs, &computer.device_id),
+                _ => return None,
+            };
+            let name = computer
+                .hostname
+                .as_deref()
+                .or(computer.serial_number.as_deref());
+            Some((resource, name))
+        }),
     )
 }
 
