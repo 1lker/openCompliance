@@ -657,7 +657,8 @@ pub struct ControlFramework {
     pub origin: Origin,
 }
 
-/// The newest non-tombstoned check receipt pinned to a control's current revision.
+/// The newest non-tombstoned check receipt pinned to a control's current revision, with the result
+/// it counts with: a pass that a later failure replaced reads failed, at that failure's time.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ControlLatestCheck {

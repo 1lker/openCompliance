@@ -50,7 +50,8 @@ use crate::{
 /// before anyone answered it, and that evidence is fresh. Any other request, whether it still
 /// waits, waits for review or was rejected, is due soon while its control is due soon. Otherwise it
 /// is not accepted while evidence was submitted for it that no reviewer accepted, and never
-/// provided when none was.
+/// provided when none was, or when the control was revised after the evidence was accepted and has
+/// none on its current revision.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum RegisterState {

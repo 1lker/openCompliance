@@ -296,6 +296,8 @@ pub struct EvidenceItem {
     latest_document: Option<LinkedEvidenceDocument>,
     /// Document versions linked to the item.
     document_count: i64,
+    /// The newest linked check, with the result and time it counts with: a pass that a later failure
+    /// replaced reads failed, at that failure's time.
     #[schema(required = true)]
     latest_check: Option<LinkedEvidenceCheck>,
     /// For an automated item, the worst of today's results of the control's own connector tests

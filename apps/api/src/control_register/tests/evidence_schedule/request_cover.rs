@@ -146,6 +146,30 @@ async fn a_failed_or_insufficient_check_leaves_the_request_waiting_and_a_passing
     assert_eq!(row["state"], "overdue");
     assert_eq!(open_count().await, 1);
 
+    // Nor does a pass that a later run on its target had already failed when it was linked.
+    link_check(&fixture, control, "e", "passed", last.1).await;
+    sqlx::query(
+        "WITH linked AS (
+             SELECT id,checked_at FROM checks WHERE workspace_id=$1 AND id LIKE '%-ee%'
+         ), later AS (
+             INSERT INTO checks (workspace_id,id,title,description,repository,checked_at,status,rule)
+             SELECT $1,'later','Later run','Synthetic','northwind',checked_at+interval '1 hour','failed','Fixture'
+             FROM linked RETURNING id
+         )
+         INSERT INTO connector_check_records
+             (workspace_id,check_id,provider,rule_id,rule_version,target_id,target_name,coverage,
+              coverage_reasons,record)
+         SELECT $1,run.id,'aws',$2,$2||'@1','target','target','complete','{}','{}'
+         FROM (SELECT id FROM linked UNION ALL SELECT id FROM later) run",
+    )
+    .bind(&fixture.workspace)
+    .bind("aws-identity-center-leavers-deactivated")
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
+    let period = period_starting(&fixture.periods(control, "").await, last.0);
+    assert_eq!(period["request"]["covered"], false, "{period}");
+
     // A passing check for the period closes the request, whoever linked it.
     link_check(&fixture, control, "c", "passed", last.1).await;
     let period = period_starting(&fixture.periods(control, "").await, last.0);

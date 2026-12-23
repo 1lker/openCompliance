@@ -281,7 +281,8 @@ pub fn newer_result_json(workspace: &str, check: &str, checked_at: &str) -> Stri
 /// on the same target ([`NewerResult`]) that gives an answer, when that answer is a failure. An
 /// insufficient result gives none, so it never brings back a pass that a failure replaced. A
 /// failure stands only while it counts itself ([`result_counts`]): not while its repository is out
-/// of scope or its account is no longer read. With `before` (a `timestamptz` expression) the
+/// of scope, its account is no longer read or the workspace does not count its test
+/// (`test_rule_needed`). With `before` (a `timestamptz` expression) the
 /// answer is the one of that moment; a null value is now.
 pub fn standing_failure(
     workspace: &str,
@@ -316,7 +317,7 @@ pub fn standing_failure(
     format!(
         "SELECT answer.check_id, answer.checked_at
          FROM (
-             SELECT later.id AS check_id, later.status, later.checked_at, own.provider, own.target_id
+             SELECT later.id AS check_id, later.status, later.checked_at, own.provider, own.rule_id, own.target_id
              FROM connector_check_records own
              JOIN live_connector_heads head
                ON (head.workspace_id, head.provider, head.rule_id, head.target_id, head.scope)
@@ -340,7 +341,7 @@ pub fn standing_failure(
              WHERE (own.workspace_id, own.check_id) = ({workspace}, {check})
                AND own.target_id NOT LIKE 'prowler:%'
              UNION ALL
-             SELECT run.id, run.status, run.checked_at, NULL, NULL
+             SELECT run.id, run.status, run.checked_at, NULL, NULL, NULL
              FROM custom_rule_results own
              JOIN custom_rule_results other
                ON (other.workspace_id, other.rule_id, other.subject)
@@ -357,7 +358,8 @@ pub fn standing_failure(
              ORDER BY 3 DESC, 1 DESC LIMIT 1
          ) answer
          WHERE answer.checked_at > {checked_at} AND answer.status = 'failed'
-           AND (answer.provider IS NULL OR {counts})"
+           AND (answer.provider IS NULL
+                OR ({counts} AND test_rule_needed({workspace}, answer.provider, answer.rule_id)))"
     )
 }
 
