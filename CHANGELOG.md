@@ -61,6 +61,16 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   status or organization roles of a MongoDB Atlas user, the severity of an Azure DevOps security alert, and the rules
   of an Azure network security group. A
   Cloudflare zone listed without a status is now checked like any other active zone.
+- More connector tests say "The source didn't state enough to decide" where the source answered without the needed
+  detail: GitHub, Google Workspace, Okta, Render, Supabase, MongoDB Atlas, Vercel, Snowflake, PagerDuty, Netlify,
+  JumpCloud, Jira, Linear, Bitbucket, 1Password, KnowBe4, DigitalOcean, Doppler, Anthropic and the people joins.
+  Earlier results keep their recorded reason.
+- More connector tests read insufficient evidence, or judge the item, when the source leaves out a fact: the admin
+  role of an active Slack member, the status of a Google Workspace device, the type of a Chrome app, a
+  Conditional Access condition in Microsoft Entra ID that this release does not know, the kind of an Entra group
+  member, the platform of an AWS managed server, a GuardDuty finding or an EMR primary node that AWS lists nowhere,
+  the state of the AWS root user's access keys, and the status of a Google Cloud VM or App Engine version or the
+  operating system of a VM.
 - The Google Cloud firewall tests (no public SSH, RDP or other ports) now look for firewall policies. After the
   update they can turn from passed to insufficient evidence: where a firewall policy is attached, because the rules
   inside it are not judged yet, or where the policies cannot be listed. If you made the custom role with the

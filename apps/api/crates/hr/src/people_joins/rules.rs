@@ -1261,7 +1261,7 @@ pub fn evaluate_background_check(
                         observed_at: finished_at,
                     }];
                     return build_unevaluated(
-                        Coverage::interrupted(true, CoverageReason::SourceUnavailable),
+                        Coverage::interrupted(true, CoverageReason::NotStated),
                         Vec::new(),
                         obs,
                         "Pre-employment screening could not be judged because the screening import is empty."
@@ -2517,7 +2517,7 @@ pub fn evaluate_training_on_hire(
                     observed_at: finished_at,
                 }];
                 return build_unevaluated(
-                    Coverage::interrupted(true, CoverageReason::SourceUnavailable),
+                    Coverage::interrupted(true, CoverageReason::NotStated),
                     Vec::new(),
                     obs,
                     "Onboarding training could not be judged because the training export is empty."

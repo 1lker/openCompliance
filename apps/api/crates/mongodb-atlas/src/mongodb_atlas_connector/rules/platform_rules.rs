@@ -200,7 +200,7 @@ pub(super) fn eval_tls_min_version_and_ciphers(ctx: &EvalCtx<'_>) -> CheckResult
                 continue;
             }
             if cluster.is_unknown_tier() {
-                coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                coverage = coverage.and(true, CoverageReason::NotStated);
                 facts.push_gap(
                     format!("tier-unknown-{}-{}", slug(&group.id), slug(&cluster.name)),
                     "Cluster tier unknown",
@@ -242,7 +242,7 @@ pub(super) fn eval_tls_min_version_and_ciphers(ctx: &EvalCtx<'_>) -> CheckResult
                 continue;
             }
             let Some(args) = &cluster.process_args else {
-                coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                coverage = coverage.and(true, CoverageReason::NotStated);
                 facts.push_gap(
                     format!(
                         "missing-procargs-{}-{}",
@@ -264,7 +264,7 @@ pub(super) fn eval_tls_min_version_and_ciphers(ctx: &EvalCtx<'_>) -> CheckResult
             // (<https://www.mongodb.com/docs/api/doc/atlas-admin-api-v2.json>): optional enum
             // `["TLS1_2", "TLS1_3"]` (`TLS1_0`/`TLS1_1` remain recognized defensively in
             // `tls_rank` for legacy or unexpected payloads). Absent or unrecognized/future
-            // versions emit `SourceUnavailable` rather than falsely failing or passing.
+            // versions emit `NotStated` rather than falsely failing or passing.
             let actual_tls = args
                 .minimum_enabled_tls_protocol
                 .as_deref()
@@ -300,7 +300,7 @@ pub(super) fn eval_tls_min_version_and_ciphers(ctx: &EvalCtx<'_>) -> CheckResult
                     );
                 }
                 None => {
-                    coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                    coverage = coverage.and(true, CoverageReason::NotStated);
                     facts.push_gap(
                         format!("tls-version-unknown-{}-{}", slug(&group.id), slug(&cluster.name)),
                         "TLS minimum version omitted or unrecognized",
@@ -336,7 +336,7 @@ pub(super) fn eval_tls_min_version_and_ciphers(ctx: &EvalCtx<'_>) -> CheckResult
             let effective_mode = match raw_mode.as_deref() {
                 Some("DEFAULT") if !has_custom_lists => Some("DEFAULT"),
                 Some("DEFAULT") => {
-                    coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                    coverage = coverage.and(true, CoverageReason::NotStated);
                     facts.push_gap(
                         format!("tls-cipher-conflict-{}-{}", slug(&group.id), slug(&cluster.name)),
                         "Contradictory TLS cipher configuration",
@@ -351,7 +351,7 @@ pub(super) fn eval_tls_min_version_and_ciphers(ctx: &EvalCtx<'_>) -> CheckResult
                 Some("CUSTOM") => Some("CUSTOM"),
                 None if has_custom_lists => Some("CUSTOM"),
                 None => {
-                    coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                    coverage = coverage.and(true, CoverageReason::NotStated);
                     facts.push_gap(
                         format!(
                             "tls-cipher-missing-{}-{}",
@@ -368,7 +368,7 @@ pub(super) fn eval_tls_min_version_and_ciphers(ctx: &EvalCtx<'_>) -> CheckResult
                     None
                 }
                 Some(other) => {
-                    coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                    coverage = coverage.and(true, CoverageReason::NotStated);
                     facts.push_gap(
                         format!("tls-cipher-unknown-{}-{}", slug(&group.id), slug(&cluster.name)),
                         "Unrecognized TLS cipher mode",
@@ -399,7 +399,7 @@ pub(super) fn eval_tls_min_version_and_ciphers(ctx: &EvalCtx<'_>) -> CheckResult
                     }
                     Some(true) => {
                         if !has_custom_lists {
-                            coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                            coverage = coverage.and(true, CoverageReason::NotStated);
                             facts.push_gap(
                                 format!(
                                     "tls-cipher-empty-{}-{}",
@@ -568,7 +568,7 @@ pub(super) fn eval_cloud_backups_enabled(ctx: &EvalCtx<'_>, v1: bool) -> CheckRe
     for group in &ctx.inputs.groups {
         for cluster in &group.clusters {
             if cluster.is_unknown_tier() {
-                coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                coverage = coverage.and(true, CoverageReason::NotStated);
                 facts.push_gap(
                     format!("tier-unknown-{}-{}", slug(&group.id), slug(&cluster.name)),
                     "Cluster tier unknown",
@@ -707,7 +707,7 @@ pub(super) fn eval_cloud_backups_enabled(ctx: &EvalCtx<'_>, v1: bool) -> CheckRe
                     continue;
                 }
                 None => {
-                    coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                    coverage = coverage.and(true, CoverageReason::NotStated);
                     facts.push_gap(
                         format!("backup-missing-{}-{}", slug(&group.id), slug(&cluster.name)),
                         "Cluster backupEnabled omitted",
@@ -787,7 +787,7 @@ pub(super) fn eval_cloud_backups_enabled(ctx: &EvalCtx<'_>, v1: bool) -> CheckRe
                     continue;
                 }
                 None => {
-                    coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                    coverage = coverage.and(true, CoverageReason::NotStated);
                     facts.push_gap(
                         format!(
                             "flex-backup-missing-{}-{}",
@@ -1024,7 +1024,7 @@ pub(super) fn eval_supported_mongodb_version(ctx: &EvalCtx<'_>) -> CheckResult {
                     );
                 }
                 _ => {
-                    coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                    coverage = coverage.and(true, CoverageReason::NotStated);
                     facts.push_gap(
                         format!("ver-unknown-{}-{}", slug(&group.id), slug(&cluster.name)),
                         "MongoDB version missing",
@@ -1084,7 +1084,7 @@ pub(super) fn eval_supported_mongodb_version(ctx: &EvalCtx<'_>) -> CheckResult {
                     );
                 }
                 _ => {
-                    coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                    coverage = coverage.and(true, CoverageReason::NotStated);
                     facts.push_gap(
                         format!("ver-flex-unknown-{}-{}", slug(&group.id), slug(&flex.name)),
                         "Flex MongoDB version missing",
@@ -1150,7 +1150,7 @@ pub(super) fn eval_private_connectivity(ctx: &EvalCtx<'_>, v1: bool) -> CheckRes
             .filter(|cluster| cluster.is_unknown_tier())
             .count();
         if unknown_tier_count > 0 {
-            coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+            coverage = coverage.and(true, CoverageReason::NotStated);
             facts.push_gap(
                 format!("tier-unknown-{}", slug(&group.id)),
                 "Cluster tier unknown",
@@ -1382,7 +1382,7 @@ pub(super) fn eval_cmk_encryption_at_rest(ctx: &EvalCtx<'_>) -> CheckResult {
             .iter()
             .filter(|cluster| !cluster.paused && cluster.is_unknown_tier())
         {
-            coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+            coverage = coverage.and(true, CoverageReason::NotStated);
             facts.push_gap(
                 format!("tier-unknown-{}-{}", slug(&group.id), slug(&cluster.name)),
                 "Cluster tier unknown",
@@ -1439,10 +1439,10 @@ pub(super) fn eval_cmk_encryption_at_rest(ctx: &EvalCtx<'_>) -> CheckResult {
         // Atlas OpenAPI v2 `EncryptionAtRest`
         // (<https://www.mongodb.com/docs/api/doc/atlas-admin-api-v2.json>): missing `ear`,
         // omitted `encryptionAtRestProvider`, omitted KMS `enabled`/`valid`, or omitted
-        // `enabledForSearchNodes` (when required) emit `SourceUnavailable` rather than passing or
+        // `enabledForSearchNodes` (when required) emit `NotStated` rather than passing or
         // failing without evidence.
         let Some(ear) = group.encryption_at_rest.as_ref() else {
-            coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+            coverage = coverage.and(true, CoverageReason::NotStated);
             facts.push_gap(
                 format!("missing-ear-{}", slug(&group.id)),
                 "Encryption at Rest configuration missing",
@@ -1464,7 +1464,7 @@ pub(super) fn eval_cmk_encryption_at_rest(ctx: &EvalCtx<'_>) -> CheckResult {
                 .filter(|value| !value.is_empty())
                 .map(str::to_ascii_uppercase);
             let Some(provider) = provider else {
-                coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                coverage = coverage.and(true, CoverageReason::NotStated);
                 facts.push_gap(
                     format!("cmk-missing-{}-{}", slug(&group.id), slug(&cluster.name)),
                     "Cluster encryptionAtRestProvider omitted",
@@ -1501,7 +1501,7 @@ pub(super) fn eval_cmk_encryption_at_rest(ctx: &EvalCtx<'_>) -> CheckResult {
                     .as_ref()
                     .map(|kms| (kms.enabled, kms.valid)),
                 _ => {
-                    coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                    coverage = coverage.and(true, CoverageReason::NotStated);
                     facts.push_gap(
                         format!("cmk-unknown-{}-{}", slug(&group.id), slug(&cluster.name)),
                         "Unrecognized encryptionAtRestProvider",
@@ -1540,7 +1540,7 @@ pub(super) fn eval_cmk_encryption_at_rest(ctx: &EvalCtx<'_>) -> CheckResult {
                     );
                 }
                 _ => {
-                    coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                    coverage = coverage.and(true, CoverageReason::NotStated);
                     facts.push_gap(
                         format!("cmk-undecided-{}-{}", slug(&group.id), slug(&cluster.name)),
                         "CMK KMS status omitted",
@@ -1579,7 +1579,7 @@ pub(super) fn eval_cmk_encryption_at_rest(ctx: &EvalCtx<'_>) -> CheckResult {
                     );
                 }
                 None => {
-                    coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                    coverage = coverage.and(true, CoverageReason::NotStated);
                     facts.push_gap(
                         format!("cmk-search-missing-{}", slug(&group.id)),
                         "Search node CMK flag omitted",
@@ -1698,7 +1698,7 @@ pub(super) fn eval_backup_pitr_and_retention(ctx: &EvalCtx<'_>, v1: bool) -> Che
                 continue;
             }
             if cluster.is_unknown_tier() {
-                coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                coverage = coverage.and(true, CoverageReason::NotStated);
                 facts.push_gap(
                     format!("tier-unknown-{}-{}", slug(&group.id), slug(&cluster.name)),
                     "Cluster tier unknown",
@@ -1787,7 +1787,7 @@ pub(super) fn eval_backup_pitr_and_retention(ctx: &EvalCtx<'_>, v1: bool) -> Che
                             }
                         }
                         None => {
-                            coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                            coverage = coverage.and(true, CoverageReason::NotStated);
                             facts.push_gap(
                                 format!(
                                     "restore-win-missing-{}-{}",
@@ -1826,7 +1826,7 @@ pub(super) fn eval_backup_pitr_and_retention(ctx: &EvalCtx<'_>, v1: bool) -> Che
                     };
                     if effective_retention < u64::from(min_retention_days) {
                         if has_unknown_unit {
-                            coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                            coverage = coverage.and(true, CoverageReason::NotStated);
                             facts.push_gap(
                                 format!(
                                     "retention-unit-{}-{}",
@@ -1908,7 +1908,7 @@ pub(super) fn eval_backup_pitr_and_retention(ctx: &EvalCtx<'_>, v1: bool) -> Che
                         }
                     }
                 } else {
-                    coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                    coverage = coverage.and(true, CoverageReason::NotStated);
                     facts.push_gap(
                         format!(
                             "missing-schedule-{}-{}",
@@ -1960,7 +1960,7 @@ pub(super) fn eval_backup_pitr_and_retention(ctx: &EvalCtx<'_>, v1: bool) -> Che
                     continue;
                 }
                 None => {
-                    coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                    coverage = coverage.and(true, CoverageReason::NotStated);
                     facts.push_gap(
                         format!(
                             "pitr-backup-missing-{}-{}",
@@ -1994,7 +1994,7 @@ pub(super) fn eval_backup_pitr_and_retention(ctx: &EvalCtx<'_>, v1: bool) -> Che
                         );
                     }
                     None => {
-                        coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                        coverage = coverage.and(true, CoverageReason::NotStated);
                         facts.push_gap(
                             format!("pitr-missing-{}-{}", slug(&group.id), slug(&cluster.name)),
                             "Cluster pitEnabled omitted",
@@ -2025,7 +2025,7 @@ pub(super) fn eval_backup_pitr_and_retention(ctx: &EvalCtx<'_>, v1: bool) -> Che
                 continue;
             }
             let Some(schedule) = &cluster.backup_schedule else {
-                coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                coverage = coverage.and(true, CoverageReason::NotStated);
                 facts.push_gap(
                     format!(
                         "missing-schedule-{}-{}",
@@ -2058,7 +2058,7 @@ pub(super) fn eval_backup_pitr_and_retention(ctx: &EvalCtx<'_>, v1: bool) -> Che
                 }
                 Some(_) => {}
                 None => {
-                    coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                    coverage = coverage.and(true, CoverageReason::NotStated);
                     facts.push_gap(
                         format!("restore-win-missing-{}-{}", slug(&group.id), slug(&cluster.name)),
                         "Backup schedule restoreWindowDays omitted",
@@ -2085,7 +2085,7 @@ pub(super) fn eval_backup_pitr_and_retention(ctx: &EvalCtx<'_>, v1: bool) -> Che
             }
             if max_retention < u64::from(min_retention_days) {
                 if has_unknown_unit {
-                    coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                    coverage = coverage.and(true, CoverageReason::NotStated);
                     facts.push_gap(
                         format!("retention-unit-{}-{}", slug(&group.id), slug(&cluster.name)),
                         "Unrecognized backup retention unit",
@@ -2137,7 +2137,7 @@ pub(super) fn eval_backup_pitr_and_retention(ctx: &EvalCtx<'_>, v1: bool) -> Che
                         .filter(|region| !region.is_empty())
                         .collect();
                     if primary_regions.is_empty() {
-                        coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                        coverage = coverage.and(true, CoverageReason::NotStated);
                         facts.push_gap(
                             format!(
                                 "copy-region-unknown-{}-{}",
@@ -2183,7 +2183,7 @@ pub(super) fn eval_backup_pitr_and_retention(ctx: &EvalCtx<'_>, v1: bool) -> Che
                         if raw_zones.is_empty()
                             || raw_zones.iter().any(|(_, primaries)| primaries.is_empty())
                         {
-                            coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                            coverage = coverage.and(true, CoverageReason::NotStated);
                             facts.push_gap(
                                 format!(
                                     "copy-region-zone-missing-{}-{}",
@@ -2208,7 +2208,7 @@ pub(super) fn eval_backup_pitr_and_retention(ctx: &EvalCtx<'_>, v1: bool) -> Che
                                     .is_none()
                             });
                             if missing_spec_zone_id || missing_copy_zone_id {
-                                coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                                coverage = coverage.and(true, CoverageReason::NotStated);
                                 facts.push_gap(
                                     format!(
                                         "copy-region-zone-id-missing-{}-{}",
@@ -2253,8 +2253,8 @@ pub(super) fn eval_backup_pitr_and_retention(ctx: &EvalCtx<'_>, v1: bool) -> Che
                                             violations = violations.saturating_add(1);
                                         }
                                         ZoneCopyOutcome::SourceUnavailable => {
-                                            coverage = coverage
-                                                .and(true, CoverageReason::SourceUnavailable);
+                                            coverage =
+                                                coverage.and(true, CoverageReason::NotStated);
                                         }
                                     }
                                 }
@@ -2288,8 +2288,7 @@ pub(super) fn eval_backup_pitr_and_retention(ctx: &EvalCtx<'_>, v1: bool) -> Che
                                     violations = violations.saturating_add(1);
                                 }
                                 ZoneCopyOutcome::SourceUnavailable => {
-                                    coverage =
-                                        coverage.and(true, CoverageReason::SourceUnavailable);
+                                    coverage = coverage.and(true, CoverageReason::NotStated);
                                 }
                             }
                         }
@@ -2681,7 +2680,7 @@ pub(super) fn eval_security_alerts(ctx: &EvalCtx<'_>) -> CheckResult {
                             );
                         }
                     } else if has_unknown_tier {
-                        coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                        coverage = coverage.and(true, CoverageReason::NotStated);
                         facts.push_gap(
                             format!("tier-unknown-alert-{}-{}", slug(&group.id), slug(event_type)),
                             "Cluster tier unknown for M10+-only alert",
@@ -3034,7 +3033,7 @@ pub(super) fn eval_backup_restore_tested(ctx: &EvalCtx<'_>) -> CheckResult {
             }
             if cluster.is_unknown_tier() {
                 project_fully_readable = false;
-                coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                coverage = coverage.and(true, CoverageReason::NotStated);
                 facts.push_gap(
                     format!("tier-unknown-{}-{}", slug(&group.id), slug(&cluster.name)),
                     "Cluster tier unknown",
@@ -3316,7 +3315,7 @@ pub(super) fn eval_cluster_hardening_process_args(ctx: &EvalCtx<'_>) -> CheckRes
                 continue;
             }
             if cluster.is_unknown_tier() {
-                coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                coverage = coverage.and(true, CoverageReason::NotStated);
                 facts.push_gap(
                     format!("tier-unknown-{}-{}", slug(&group.id), slug(&cluster.name)),
                     "Cluster tier unknown",
@@ -3376,7 +3375,7 @@ pub(super) fn eval_cluster_hardening_process_args(ctx: &EvalCtx<'_>) -> CheckRes
                         );
                     }
                     None => {
-                        coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                        coverage = coverage.and(true, CoverageReason::NotStated);
                         facts.push_gap(
                             format!("log-redact-missing-{}-{}", slug(&group.id), slug(&cluster.name)),
                             "Client log redaction flag omitted",
@@ -3409,7 +3408,7 @@ pub(super) fn eval_cluster_hardening_process_args(ctx: &EvalCtx<'_>) -> CheckRes
             }
 
             let Some(args) = &cluster.process_args else {
-                coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                coverage = coverage.and(true, CoverageReason::NotStated);
                 facts.push_gap(
                     format!(
                         "missing-procargs-{}-{}",
@@ -3460,7 +3459,7 @@ pub(super) fn eval_cluster_hardening_process_args(ctx: &EvalCtx<'_>) -> CheckRes
                     );
                 }
                 None => {
-                    coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                    coverage = coverage.and(true, CoverageReason::NotStated);
                     facts.push_gap(
                         format!("js-missing-{}-{}", slug(&group.id), slug(&cluster.name)),
                         "Server-side JavaScript setting omitted",
@@ -3506,7 +3505,7 @@ pub(super) fn eval_cluster_hardening_process_args(ctx: &EvalCtx<'_>) -> CheckRes
                             );
                         }
                         None => {
-                            coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                            coverage = coverage.and(true, CoverageReason::NotStated);
                             facts.push_gap(
                                 format!(
                                     "notablescan-missing-{}-{}",
@@ -3599,7 +3598,7 @@ pub(super) fn eval_cmk_private_networking(ctx: &EvalCtx<'_>) -> CheckResult {
             continue;
         }
         let Some(ear) = &group.encryption_at_rest else {
-            coverage = coverage.and(observed_any, CoverageReason::SourceUnavailable);
+            coverage = coverage.and(observed_any, CoverageReason::NotStated);
             facts.push_gap(
                 format!("missing-ear-{}", slug(&group.id)),
                 "Encryption at Rest configuration missing",
@@ -3640,7 +3639,7 @@ pub(super) fn eval_cmk_private_networking(ctx: &EvalCtx<'_>) -> CheckResult {
                             );
                         }
                         None => {
-                            coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                            coverage = coverage.and(true, CoverageReason::NotStated);
                             facts.push_gap(
                                 format!("aws-kms-privnet-missing-{}", slug(&group.id)),
                                 "AWS KMS requirePrivateNetworking omitted",
@@ -3655,7 +3654,7 @@ pub(super) fn eval_cmk_private_networking(ctx: &EvalCtx<'_>) -> CheckResult {
                 }
                 Some(false) => {}
                 None => {
-                    coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                    coverage = coverage.and(true, CoverageReason::NotStated);
                     facts.push_gap(
                         format!("aws-kms-enabled-missing-{}", slug(&group.id)),
                         "AWS KMS enabled flag omitted",
@@ -3697,7 +3696,7 @@ pub(super) fn eval_cmk_private_networking(ctx: &EvalCtx<'_>) -> CheckResult {
                             );
                         }
                         None => {
-                            coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                            coverage = coverage.and(true, CoverageReason::NotStated);
                             facts.push_gap(
                                 format!("azure-kv-privnet-missing-{}", slug(&group.id)),
                                 "Azure Key Vault requirePrivateNetworking omitted",
@@ -3712,7 +3711,7 @@ pub(super) fn eval_cmk_private_networking(ctx: &EvalCtx<'_>) -> CheckResult {
                 }
                 Some(false) => {}
                 None => {
-                    coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                    coverage = coverage.and(true, CoverageReason::NotStated);
                     facts.push_gap(
                         format!("azure-kv-enabled-missing-{}", slug(&group.id)),
                         "Azure Key Vault enabled flag omitted",
@@ -3835,7 +3834,7 @@ pub(super) fn eval_project_ai_and_data_explorer_settings(ctx: &EvalCtx<'_>) -> C
             continue;
         }
         let Some(settings) = &group.settings else {
-            coverage = coverage.and(observed_any, CoverageReason::SourceUnavailable);
+            coverage = coverage.and(observed_any, CoverageReason::NotStated);
             facts.push_gap(
                 format!("missing-group-settings-{}", slug(&group.id)),
                 "Project settings missing",
@@ -3870,7 +3869,7 @@ pub(super) fn eval_project_ai_and_data_explorer_settings(ctx: &EvalCtx<'_>) -> C
             }
             None => {
                 group_undecided = true;
-                coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                coverage = coverage.and(true, CoverageReason::NotStated);
                 facts.push_gap(
                     format!("genai-sample-missing-{}", slug(&group.id)),
                     "Data Explorer GenAI sample document passing flag omitted",
@@ -3919,7 +3918,7 @@ pub(super) fn eval_project_ai_and_data_explorer_settings(ctx: &EvalCtx<'_>) -> C
                     }
                     None => {
                         group_undecided = true;
-                        coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                        coverage = coverage.and(true, CoverageReason::NotStated);
                         facts.push_gap(
                             format!("{flag_key}-missing-{}", slug(&group.id)),
                             "Project GenAI feature flag omitted",
@@ -3953,7 +3952,7 @@ pub(super) fn eval_project_ai_and_data_explorer_settings(ctx: &EvalCtx<'_>) -> C
                 }
                 None => {
                     group_undecided = true;
-                    coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                    coverage = coverage.and(true, CoverageReason::NotStated);
                     facts.push_gap(
                         format!("data-explorer-missing-{}", slug(&group.id)),
                         "Data Explorer flag omitted",

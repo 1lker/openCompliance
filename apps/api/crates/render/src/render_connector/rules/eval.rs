@@ -952,7 +952,7 @@ fn eval_admins_mfa(ctx: &Context<'_>) -> CheckResult {
                 );
                 ctx.finish(
                     ADMINS_MFA,
-                    Coverage::interrupted(true, CoverageReason::SourceUnavailable),
+                    Coverage::interrupted(true, CoverageReason::NotStated),
                     Outcome::InsufficientEvidence,
                     facts,
                     format!(
@@ -972,7 +972,7 @@ fn eval_admins_mfa(ctx: &Context<'_>) -> CheckResult {
         );
         return ctx.finish(
             ADMINS_MFA,
-            Coverage::interrupted(true, CoverageReason::SourceUnavailable),
+            Coverage::interrupted(true, CoverageReason::NotStated),
             Outcome::InsufficientEvidence,
             facts,
             format!("Unrecognised workspace type for {}.", owner.name),
@@ -1016,10 +1016,7 @@ fn eval_admins_mfa(ctx: &Context<'_>) -> CheckResult {
         );
         return ctx.finish(
             ADMINS_MFA,
-            Coverage::interrupted(
-                !ctx.inputs.members.is_empty(),
-                CoverageReason::SourceUnavailable,
-            ),
+            Coverage::interrupted(!ctx.inputs.members.is_empty(), CoverageReason::NotStated),
             Outcome::InsufficientEvidence,
             facts,
             format!("No active ADMIN members were found in {}.", owner.name),
@@ -1031,7 +1028,7 @@ fn eval_admins_mfa(ctx: &Context<'_>) -> CheckResult {
     let mut unknown_status: usize = 0;
     for admin in &unknown_status_admins {
         unknown_status = unknown_status.saturating_add(1);
-        coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+        coverage = coverage.and(true, CoverageReason::NotStated);
         facts.push_undecided(
             format!("admin-{}", admin.user_id),
             "ADMIN member status absent or unknown",
@@ -1062,7 +1059,7 @@ fn eval_admins_mfa(ctx: &Context<'_>) -> CheckResult {
             }
             None => {
                 unknown_mfa = unknown_mfa.saturating_add(1);
-                coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                coverage = coverage.and(true, CoverageReason::NotStated);
                 facts.push_undecided(
                     format!("admin-{}", admin.user_id),
                     "Active ADMIN MFA absent",
@@ -1177,7 +1174,7 @@ fn eval_all_members_mfa(ctx: &Context<'_>) -> CheckResult {
                 );
                 ctx.finish(
                     ALL_MEMBERS_MFA,
-                    Coverage::interrupted(true, CoverageReason::SourceUnavailable),
+                    Coverage::interrupted(true, CoverageReason::NotStated),
                     Outcome::InsufficientEvidence,
                     facts,
                     format!(
@@ -1197,7 +1194,7 @@ fn eval_all_members_mfa(ctx: &Context<'_>) -> CheckResult {
         );
         return ctx.finish(
             ALL_MEMBERS_MFA,
-            Coverage::interrupted(true, CoverageReason::SourceUnavailable),
+            Coverage::interrupted(true, CoverageReason::NotStated),
             Outcome::InsufficientEvidence,
             facts,
             format!("Unrecognised workspace type for {}.", owner.name),
@@ -1239,7 +1236,7 @@ fn eval_all_members_mfa(ctx: &Context<'_>) -> CheckResult {
         );
         return ctx.finish(
             ALL_MEMBERS_MFA,
-            Coverage::interrupted(false, CoverageReason::SourceUnavailable),
+            Coverage::interrupted(false, CoverageReason::NotStated),
             Outcome::InsufficientEvidence,
             facts,
             format!("No active members were returned for {}.", owner.name),
@@ -1251,7 +1248,7 @@ fn eval_all_members_mfa(ctx: &Context<'_>) -> CheckResult {
     let mut unknown_status: usize = 0;
     for member in &unknown_status_members {
         unknown_status = unknown_status.saturating_add(1);
-        coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+        coverage = coverage.and(true, CoverageReason::NotStated);
         facts.push_undecided(
             format!("member-{}", member.user_id),
             "Member status absent or unknown",
@@ -1288,7 +1285,7 @@ fn eval_all_members_mfa(ctx: &Context<'_>) -> CheckResult {
             }
             None => {
                 unknown_mfa = unknown_mfa.saturating_add(1);
-                coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                coverage = coverage.and(true, CoverageReason::NotStated);
                 facts.push_undecided(
                     format!("member-{}", member.user_id),
                     "Active member MFA absent",
@@ -1425,7 +1422,7 @@ fn eval_leavers_removed(ctx: &Context<'_>, v1: bool) -> CheckResult {
         );
         return ctx.finish(
             rule,
-            Coverage::interrupted(false, CoverageReason::SourceUnavailable),
+            Coverage::interrupted(false, CoverageReason::NotStated),
             Outcome::InsufficientEvidence,
             facts,
             format!("Render workspace {} returned no members.", owner.name),
@@ -1606,7 +1603,7 @@ fn eval_leavers_removed(ctx: &Context<'_>, v1: bool) -> CheckResult {
             }
             [member] if !is_active_member(member) => {
                 undecided = undecided.saturating_add(1);
-                coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                coverage = coverage.and(true, CoverageReason::NotStated);
                 let detail = if is_multi_hr {
                     format!(
                         "{email} (from {person_source}) matches Render member {} with absent or unknown status.",
@@ -2165,7 +2162,7 @@ fn eval_admin_count(ctx: &Context<'_>, v1: bool) -> CheckResult {
         );
         return ctx.finish(
             rule,
-            Coverage::interrupted(false, CoverageReason::SourceUnavailable),
+            Coverage::interrupted(false, CoverageReason::NotStated),
             Outcome::InsufficientEvidence,
             facts,
             format!("Render workspace {} returned no members.", owner.name),
@@ -2269,7 +2266,7 @@ fn eval_admin_count(ctx: &Context<'_>, v1: bool) -> CheckResult {
         "Render GET /v1/owners/{ownerId}/members",
     );
     let coverage = if unknown > 0 {
-        Coverage::interrupted(true, CoverageReason::SourceUnavailable)
+        Coverage::interrupted(true, CoverageReason::NotStated)
     } else {
         Coverage::complete()
     };
@@ -2395,7 +2392,7 @@ fn eval_members_linked_to_people(ctx: &Context<'_>, v1: bool) -> CheckResult {
         );
         return ctx.finish(
             rule,
-            Coverage::interrupted(false, CoverageReason::SourceUnavailable),
+            Coverage::interrupted(false, CoverageReason::NotStated),
             Outcome::InsufficientEvidence,
             facts,
             format!(
@@ -2552,7 +2549,7 @@ fn eval_members_linked_to_people(ctx: &Context<'_>, v1: bool) -> CheckResult {
     }
     let unknown_status = unknown_status_members.len();
     for member in &unknown_status_members {
-        coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+        coverage = coverage.and(true, CoverageReason::NotStated);
         facts.push_undecided(
             format!("member-status-{}", member.user_id),
             "Member status absent",
@@ -2724,7 +2721,7 @@ fn eval_members_allowed_domains(ctx: &Context<'_>, v1: bool) -> CheckResult {
         );
         return ctx.finish(
             rule,
-            Coverage::interrupted(false, CoverageReason::SourceUnavailable),
+            Coverage::interrupted(false, CoverageReason::NotStated),
             Outcome::InsufficientEvidence,
             facts,
             format!("No active Render members returned for {}.", owner.name),
@@ -2788,7 +2785,7 @@ fn eval_members_allowed_domains(ctx: &Context<'_>, v1: bool) -> CheckResult {
     }
     let unknown_status = unknown_status_members.len();
     for member in &unknown_status_members {
-        coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+        coverage = coverage.and(true, CoverageReason::NotStated);
         facts.push_undecided(
             format!("member-status-{}", member.user_id),
             "Member status absent",
@@ -2920,7 +2917,7 @@ fn eval_no_inactive_members(ctx: &Context<'_>, v1: bool) -> CheckResult {
         );
         return ctx.finish(
             rule,
-            Coverage::interrupted(false, CoverageReason::SourceUnavailable),
+            Coverage::interrupted(false, CoverageReason::NotStated),
             Outcome::InsufficientEvidence,
             facts,
             format!("Render workspace {} returned no members.", owner.name),
@@ -2965,7 +2962,7 @@ fn eval_no_inactive_members(ctx: &Context<'_>, v1: bool) -> CheckResult {
         "Render GET /v1/owners/{ownerId}/members",
     );
     let coverage = if unknown_status > 0 {
-        Coverage::interrupted(true, CoverageReason::SourceUnavailable)
+        Coverage::interrupted(true, CoverageReason::NotStated)
     } else {
         Coverage::complete()
     };
@@ -3081,7 +3078,7 @@ fn eval_postgres_ip_allowlist(ctx: &Context<'_>) -> CheckResult {
         "Render GET /v1/postgres",
     );
     let coverage = if missing_field > 0 {
-        Coverage::interrupted(true, CoverageReason::SourceUnavailable)
+        Coverage::interrupted(true, CoverageReason::NotStated)
     } else {
         Coverage::complete()
     };
@@ -3186,7 +3183,7 @@ fn eval_key_value_ip_allowlist(ctx: &Context<'_>) -> CheckResult {
         "Render GET /v1/key-value",
     );
     let coverage = if missing_field > 0 {
-        Coverage::interrupted(true, CoverageReason::SourceUnavailable)
+        Coverage::interrupted(true, CoverageReason::NotStated)
     } else {
         Coverage::complete()
     };
@@ -3311,7 +3308,7 @@ fn eval_postgres_pitr(ctx: &Context<'_>) -> CheckResult {
         }
         let Some(recovery) = &read.recovery else {
             undecided = undecided.saturating_add(1);
-            coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+            coverage = coverage.and(true, CoverageReason::NotStated);
             facts.push_undecided(
                 format!("pg-{}", pg.id),
                 "Recovery status absent",
@@ -3327,7 +3324,7 @@ fn eval_postgres_pitr(ctx: &Context<'_>) -> CheckResult {
         if status.eq_ignore_ascii_case("AVAILABLE") {
             let Some(starts_at) = recovery.starts_at else {
                 undecided = undecided.saturating_add(1);
-                coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                coverage = coverage.and(true, CoverageReason::NotStated);
                 facts.push_undecided(
                     format!("pg-{}", pg.id),
                     "PITR startsAt absent",
@@ -3362,7 +3359,7 @@ fn eval_postgres_pitr(ctx: &Context<'_>) -> CheckResult {
                     match pg.created_at {
                         None => {
                             undecided = undecided.saturating_add(1);
-                            coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                            coverage = coverage.and(true, CoverageReason::NotStated);
                             facts.push_undecided(
                                 format!("pg-{}", pg.id),
                                 "PITR window unconfirmed (createdAt absent)",
@@ -3398,7 +3395,7 @@ fn eval_postgres_pitr(ctx: &Context<'_>) -> CheckResult {
                         }
                         Some(_) => {
                             undecided = undecided.saturating_add(1);
-                            coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                            coverage = coverage.and(true, CoverageReason::NotStated);
                             facts.push_undecided(
                                 format!("pg-{}", pg.id),
                                 "PITR window still accumulating",
@@ -3432,7 +3429,7 @@ fn eval_postgres_pitr(ctx: &Context<'_>) -> CheckResult {
                         .is_none_or(|delta| elapsed_less_than(created, ctx.finished_at, delta)) =>
                 {
                     undecided = undecided.saturating_add(1);
-                    coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                    coverage = coverage.and(true, CoverageReason::NotStated);
                     facts.push_undecided(
                         format!("pg-{}", pg.id),
                         "PITR initial backup in grace period",
@@ -3445,7 +3442,7 @@ fn eval_postgres_pitr(ctx: &Context<'_>) -> CheckResult {
                 }
                 (Some(_), None) => {
                     undecided = undecided.saturating_add(1);
-                    coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                    coverage = coverage.and(true, CoverageReason::NotStated);
                     facts.push_undecided(
                         format!("pg-{}", pg.id),
                         "PITR initial backup grace unconfirmed (createdAt absent)",
@@ -3483,7 +3480,7 @@ fn eval_postgres_pitr(ctx: &Context<'_>) -> CheckResult {
             // Source: https://api-docs.render.com/openapi/render-public-api-1.json
             // (recoveryStatus enum: AVAILABLE, BACKUP_NOT_READY, NOT_AVAILABLE)
             undecided = undecided.saturating_add(1);
-            coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+            coverage = coverage.and(true, CoverageReason::NotStated);
             facts.push_undecided(
                 format!("pg-{}", pg.id),
                 "PITR recoveryStatus unknown",
@@ -3603,7 +3600,7 @@ fn eval_postgres_supported_version(ctx: &Context<'_>) -> CheckResult {
         "Render GET /v1/postgres",
     );
     let coverage = if unknown > 0 {
-        Coverage::interrupted(true, CoverageReason::SourceUnavailable)
+        Coverage::interrupted(true, CoverageReason::NotStated)
     } else {
         Coverage::complete()
     };
@@ -3655,7 +3652,7 @@ fn eval_production_environments_protected(ctx: &Context<'_>) -> CheckResult {
         );
         return ctx.finish(
             PRODUCTION_ENVIRONMENTS_PROTECTED,
-            Coverage::interrupted(false, CoverageReason::SourceUnavailable),
+            Coverage::interrupted(false, CoverageReason::NotStated),
             Outcome::InsufficientEvidence,
             facts,
             "No Render project environments exist to evaluate production protection.".to_owned(),
@@ -3761,7 +3758,7 @@ fn eval_production_environments_protected(ctx: &Context<'_>) -> CheckResult {
             }
             other => {
                 unknown = unknown.saturating_add(1);
-                coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                coverage = coverage.and(true, CoverageReason::NotStated);
                 facts.push_undecided(
                     format!("env-{}", env.id),
                     "Environment protection status absent",
@@ -4049,7 +4046,7 @@ fn eval_environment_network_isolation(ctx: &Context<'_>) -> CheckResult {
         );
         return ctx.finish(
             ENVIRONMENT_NETWORK_ISOLATION,
-            Coverage::interrupted(false, CoverageReason::SourceUnavailable),
+            Coverage::interrupted(false, CoverageReason::NotStated),
             Outcome::InsufficientEvidence,
             facts,
             "No Render project environments exist.".to_owned(),
@@ -4212,7 +4209,7 @@ fn eval_environment_network_isolation(ctx: &Context<'_>) -> CheckResult {
             }
             None => {
                 unknown = unknown.saturating_add(1);
-                coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                coverage = coverage.and(true, CoverageReason::NotStated);
                 facts.push_undecided(
                     format!("env-{}", env.id),
                     "Network isolation absent",
@@ -4458,7 +4455,7 @@ fn eval_custom_domains_verified(ctx: &Context<'_>) -> CheckResult {
                 }
                 other => {
                     undecided = undecided.saturating_add(1);
-                    coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                    coverage = coverage.and(true, CoverageReason::NotStated);
                     facts.push_undecided(
                         format!("domain-{}-{}", svc.id, domain.id),
                         "Custom domain verification status absent",
@@ -4602,7 +4599,7 @@ fn eval_postgres_high_availability(ctx: &Context<'_>) -> CheckResult {
                 }
                 _ => {
                     unknown = unknown.saturating_add(1);
-                    coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                    coverage = coverage.and(true, CoverageReason::NotStated);
                     facts.push_undecided(
                         format!("pg-{}", pg.id),
                         "High Availability status absent",
@@ -4800,7 +4797,7 @@ fn eval_disks_snapshots_recent(ctx: &Context<'_>) -> CheckResult {
                 // Source: https://api-docs.render.com/openapi/render-public-api-1.json
                 // (DiskSnapshot has no required properties; absent createdAt leaves age undecided)
                 undecided = undecided.saturating_add(1);
-                coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                coverage = coverage.and(true, CoverageReason::NotStated);
                 facts.push_undecided(
                     format!("disk-{}", disk.id),
                     "Disk snapshot timestamp absent",
@@ -4813,7 +4810,7 @@ fn eval_disks_snapshots_recent(ctx: &Context<'_>) -> CheckResult {
             }
             _ if young_disk => {
                 undecided = undecided.saturating_add(1);
-                coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                coverage = coverage.and(true, CoverageReason::NotStated);
                 facts.push_undecided(
                     format!("disk-{}", disk.id),
                     "New disk awaiting first snapshot",
@@ -4926,7 +4923,7 @@ fn eval_env_groups_scoped(ctx: &Context<'_>) -> CheckResult {
         );
         return ctx.finish(
             ENV_GROUPS_SCOPED_TO_ENVIRONMENTS,
-            Coverage::interrupted(false, CoverageReason::SourceUnavailable),
+            Coverage::interrupted(false, CoverageReason::NotStated),
             Outcome::InsufficientEvidence,
             facts,
             "Workspace has zero project environments to scope environment groups to.".to_owned(),
@@ -5098,7 +5095,7 @@ fn eval_key_value_supported_engine(ctx: &Context<'_>) -> CheckResult {
         "Render GET /v1/key-value",
     );
     let coverage = if unknown > 0 {
-        Coverage::interrupted(true, CoverageReason::SourceUnavailable)
+        Coverage::interrupted(true, CoverageReason::NotStated)
     } else {
         Coverage::complete()
     };
@@ -5307,7 +5304,7 @@ fn eval_services_deploy_after_ci(ctx: &Context<'_>) -> CheckResult {
         "Render GET /v1/services",
     );
     let coverage = if unknown > 0 {
-        Coverage::interrupted(true, CoverageReason::SourceUnavailable)
+        Coverage::interrupted(true, CoverageReason::NotStated)
     } else {
         Coverage::complete()
     };
@@ -5773,7 +5770,7 @@ fn eval_web_services_ip_allowlist(ctx: &Context<'_>, v1: bool) -> CheckResult {
         );
     }
     let coverage = if undecided > 0 {
-        Coverage::interrupted(true, CoverageReason::SourceUnavailable)
+        Coverage::interrupted(true, CoverageReason::NotStated)
     } else {
         Coverage::complete()
     };
@@ -5913,7 +5910,7 @@ fn eval_custom_domain_subdomain_disabled(ctx: &Context<'_>) -> CheckResult {
             }
             other => {
                 undecided = undecided.saturating_add(1);
-                coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                coverage = coverage.and(true, CoverageReason::NotStated);
                 facts.push_undecided(
                     format!("svc-{}", svc.id),
                     "Subdomain policy absent",
@@ -6190,7 +6187,7 @@ fn eval_key_value_persistence(ctx: &Context<'_>) -> CheckResult {
     for id in persistent_ids {
         let Some(kv) = kv_map.get(id.as_str()) else {
             undecided = undecided.saturating_add(1);
-            coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+            coverage = coverage.and(true, CoverageReason::NotStated);
             facts.push_undecided(
                 format!("kv-{id}"),
                 "Designated Key Value instance missing",
@@ -6250,7 +6247,7 @@ fn eval_key_value_persistence(ctx: &Context<'_>) -> CheckResult {
             }
             None => {
                 undecided = undecided.saturating_add(1);
-                coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                coverage = coverage.and(true, CoverageReason::NotStated);
                 facts.push_undecided(
                     format!("kv-{}", kv.id),
                     "Key Value persistenceMode absent",
@@ -6368,7 +6365,7 @@ fn eval_postgres_storage_autoscaling(ctx: &Context<'_>, v1: bool) -> CheckResult
                 }
                 _ => {
                     unknown = unknown.saturating_add(1);
-                    coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                    coverage = coverage.and(true, CoverageReason::NotStated);
                     facts.push_undecided(
                         format!("pg-{}", pg.id),
                         "Storage autoscaling field absent",
@@ -6499,7 +6496,7 @@ fn eval_postgres_credential_rotation(ctx: &Context<'_>) -> CheckResult {
         let default_cred = read.credentials.iter().find(|c| c.is_default);
         let Some(default_cred) = default_cred else {
             undecided = undecided.saturating_add(1);
-            coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+            coverage = coverage.and(true, CoverageReason::NotStated);
             facts.push_undecided(
                 format!("pg-creds-{}", pg.id),
                 "Default credential missing",
@@ -6513,7 +6510,7 @@ fn eval_postgres_credential_rotation(ctx: &Context<'_>) -> CheckResult {
         };
         let Some(default_created) = default_cred.created_at else {
             undecided = undecided.saturating_add(1);
-            coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+            coverage = coverage.and(true, CoverageReason::NotStated);
             facts.push_undecided(
                 format!("pg-creds-{}", pg.id),
                 "Default credential createdAt absent",
@@ -6605,7 +6602,7 @@ fn eval_postgres_credential_rotation(ctx: &Context<'_>) -> CheckResult {
                 Some(_) => {}
                 None => {
                     undecided = undecided.saturating_add(1);
-                    coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                    coverage = coverage.and(true, CoverageReason::NotStated);
                     facts.push_undecided(
                         format!("pg-cred-{}-{}", pg.id, cred.username),
                         "Non-default credential openConnections absent",

@@ -345,6 +345,9 @@ pub fn unread(gap: &Gap) -> String {
         }
         (None, Some(answer), _) => format!("Not read: {answer}."),
         (None, None, Some(detail)) => format!("Not read: {}.", detail.trim_end_matches('.')),
+        (None, None, None) if gap.reason == CoverageReason::NotStated => {
+            "GitHub answered, but its answer did not state enough to decide.".to_owned()
+        }
         (None, None, None) => format!("Not read: {}.", gap.reason.as_str().replace('_', " ")),
     }
 }
@@ -607,7 +610,7 @@ pub fn secret_scanning(facts: &RepositoryFacts) -> Evaluation {
         Ok((scanning, push)) => match (scanning.as_deref(), push.as_deref()) {
             (Some("enabled"), Some("enabled")) => Ok(true),
             (Some("disabled"), _) | (_, Some("disabled")) => Ok(false),
-            _ => Err(Gap::because(CoverageReason::SourceUnavailable)),
+            _ => Err(Gap::because(CoverageReason::NotStated)),
         },
     };
     let shown = |value: Option<&String>| value.map_or("not shown", String::as_str).to_owned();
@@ -629,7 +632,7 @@ pub fn organization_two_factor(facts: &OrganizationFacts) -> Evaluation {
         (Ok(Some(required)), _) => Ok(*required),
         (Ok(None), Some(Ok(Some(true)))) => Ok(true),
         (Err(gap), _) | (Ok(None), Some(Err(gap))) => Err(*gap),
-        (Ok(None), _) => Err(Gap::because(CoverageReason::SourceUnavailable)),
+        (Ok(None), _) => Err(Gap::because(CoverageReason::NotStated)),
     };
     let detail = vec![fact(
         "two-factor-requirement",

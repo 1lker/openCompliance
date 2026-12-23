@@ -457,7 +457,7 @@ pub fn result(
         }
         Ok(accounts) => match prepare(accounts) {
             None => {
-                gaps.push(Gap::because(CoverageReason::SourceUnavailable));
+                gaps.push(Gap::because(CoverageReason::NotStated));
                 detail.push(fact(
                     "owners-listing",
                     "Organization owners",
@@ -467,7 +467,7 @@ pub fn result(
             }
             Some(listed_owners) if listed_owners.is_empty() => {
                 gaps.push(Gap::answered(
-                    CoverageReason::SourceUnavailable,
+                    CoverageReason::NotStated,
                     "GitHub returned no organization owners; concealed memberships may hide owners from an installation token",
                 ));
                 detail.push(fact(

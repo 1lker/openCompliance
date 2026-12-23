@@ -2021,11 +2021,11 @@ fn active_vaults(snapshot: &Snapshot) -> Vec<&Value> {
 pub(crate) fn running_vms(snapshot: &Snapshot) -> Vec<&Value> {
     listed(&snapshot.compute_instances)
         .filter(|instance| {
+            // A VM whose status is not stated may be running, so it is judged.
             instance["status"]
                 .as_str()
                 .and_then(normalize_enum_upper)
-                .as_deref()
-                == Some("RUNNING")
+                .is_none_or(|status| status == "RUNNING")
         })
         .collect()
 }
@@ -3509,12 +3509,27 @@ fn osconfig_windows_inventory(snapshot: &Snapshot) -> Evaluation {
             });
             continue;
         };
-        let is_windows = ["shortName", "longName"].iter().any(|field| {
-            inventory["osInfo"][*field]
-                .as_str()
-                .is_some_and(|val| val.to_ascii_lowercase().contains("windows"))
-        });
-        if !is_windows {
+        let os_names: Vec<&str> = ["shortName", "longName"]
+            .iter()
+            .filter_map(|field| inventory["osInfo"][*field].as_str())
+            .filter(|name| !name.trim().is_empty())
+            .collect();
+        if os_names.is_empty() {
+            undecided = true;
+            facts.push(Fact {
+                key: format!("unstated-os-{vm_index}"),
+                label: "Operating system not stated",
+                detail: format!(
+                    "The OS inventory of running VM {vm_name} does not state its operating system, so it may run Windows."
+                ),
+                source: OS_CONFIG_INVENTORY_SOURCE,
+            });
+            continue;
+        }
+        if !os_names
+            .iter()
+            .any(|name| name.to_ascii_lowercase().contains("windows"))
+        {
             continue;
         }
         let Some(items) = inventory["items"].as_object() else {
@@ -7232,11 +7247,11 @@ fn unsupported_online_service_runtimes(
     }
 
     for (index, version) in listed(&snapshot.app_engine_versions).enumerate() {
+        // A version whose serving status is not stated may be serving, so it is judged.
         if version["servingStatus"]
             .as_str()
             .and_then(normalize_enum_upper)
-            .as_deref()
-            != Some("SERVING")
+            .is_some_and(|status| status != "SERVING")
         {
             continue;
         }

@@ -129,7 +129,7 @@ pub fn result(
     let (gaps, shown) = match (facts, inputs.visibility.as_deref()) {
         (Err(gap), _) => (vec![gap], unread(&gap)),
         (Ok(_), None) => {
-            let gap = Gap::because(CoverageReason::SourceUnavailable);
+            let gap = Gap::because(CoverageReason::NotStated);
             (vec![gap], unread(&gap))
         }
         (Ok(_), Some(visibility)) => (Vec::new(), format!("The repository is {visibility}.")),

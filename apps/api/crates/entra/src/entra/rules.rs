@@ -583,7 +583,19 @@ fn set(value: &Value) -> bool {
     }
 }
 
-/// Conditions that narrow which sign-ins a policy covers.
+/// The conditions `narrowed` and `applies` read one by one.
+const READ_CONDITIONS: &[&str] = &[
+    "applications",
+    "clientAppTypes",
+    "locations",
+    "platforms",
+    "signInRiskLevels",
+    "userRiskLevels",
+    "users",
+];
+
+/// Conditions that narrow which sign-ins a policy covers. A condition this release does not know
+/// narrows it too, so a policy never counts for more sign-ins than it states.
 fn narrowed(conditions: &Value) -> bool {
     let all = |values: Vec<&str>| values.iter().any(|value| value.eq_ignore_ascii_case("all"));
     let locations = &conditions["locations"];
@@ -597,9 +609,11 @@ fn narrowed(conditions: &Value) -> bool {
         || (!client_apps.is_empty() && !all(client_apps))
         || !strings(&conditions["applications"]["excludeApplications"]).is_empty()
         || set(&conditions["applications"]["applicationFilter"])
-        || set(&conditions["devices"])
-        || set(&conditions["authenticationFlows"])
-        || set(&conditions["insiderRiskLevels"])
+        || conditions.as_object().is_some_and(|fields| {
+            fields.iter().any(|(key, value)| {
+                !key.contains('@') && !READ_CONDITIONS.contains(&key.as_str()) && set(value)
+            })
+        })
 }
 
 /// The templates of the roles an account holds: every role it holds, those held for the whole

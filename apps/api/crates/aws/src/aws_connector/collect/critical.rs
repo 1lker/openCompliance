@@ -1062,6 +1062,16 @@ pub(crate) async fn emr_primary_node_no_public_ip<S: Source>(
                             continue;
                         }
                     };
+                    // A running or waiting cluster has a primary node, so an empty listing is
+                    // no evidence about its address.
+                    if instances.is_empty() {
+                        gaps.push(Gap::unreadable_for(
+                            EMR_LIST_INSTANCES_CALL,
+                            format!(
+                                "{EMR_LIST_INSTANCES_CALL} named no primary node of EMR {cluster_label}."
+                            ),
+                        ));
+                    }
                     for inst in instances {
                         if inst
                             .state

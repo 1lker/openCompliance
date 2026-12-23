@@ -113,7 +113,7 @@ pub(super) fn eval_org_mfa_required(ctx: &EvalCtx<'_>, v1: bool) -> CheckResult 
         .and_then(|settings| settings.multi_factor_auth_required);
 
     let Some(mfa_required) = mfa_required else {
-        coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+        coverage = coverage.and(true, CoverageReason::NotStated);
         facts.push_gap(
             "gap-mfa-flag",
             "MFA setting omitted",
@@ -1119,7 +1119,7 @@ pub(super) fn eval_org_api_access_list_required(ctx: &EvalCtx<'_>) -> CheckResul
                 );
             }
             None => {
-                coverage = coverage.and(observed_any, CoverageReason::SourceUnavailable);
+                coverage = coverage.and(observed_any, CoverageReason::NotStated);
                 facts.push_gap(
                     "gap-api-access-list-flag",
                     "API IP access list flag omitted",
@@ -2058,7 +2058,7 @@ pub(super) fn eval_service_account_secret_hygiene(ctx: &EvalCtx<'_>) -> CheckRes
                     }
                     Some(_) => {}
                     None => {
-                        coverage = coverage.and(observed_any, CoverageReason::SourceUnavailable);
+                        coverage = coverage.and(observed_any, CoverageReason::NotStated);
                         facts.push_gap(
                             format!("missing-apikey-ts-{}", slug(&key.id)),
                             "Legacy API key access list entry missing timestamps",
@@ -2140,7 +2140,7 @@ fn evaluate_sa_secrets(
             None => {
                 *coverage = coverage
                     .clone()
-                    .and(observed_any, CoverageReason::SourceUnavailable);
+                    .and(observed_any, CoverageReason::NotStated);
                 facts.push_gap(
                     format!(
                         "missing-expires-{scope_prefix}-{}-{}",
@@ -2178,7 +2178,7 @@ fn evaluate_sa_secrets(
             None => {
                 *coverage = coverage
                     .clone()
-                    .and(observed_any, CoverageReason::SourceUnavailable);
+                    .and(observed_any, CoverageReason::NotStated);
                 facts.push_gap(
                     format!(
                         "missing-created-{scope_prefix}-{}-{}",
@@ -2220,7 +2220,7 @@ fn evaluate_sa_secrets(
                 None => {
                     *coverage = coverage
                         .clone()
-                        .and(observed_any, CoverageReason::SourceUnavailable);
+                        .and(observed_any, CoverageReason::NotStated);
                     facts.push_gap(
                         format!(
                             "missing-lastused-{scope_prefix}-{}-{}",
@@ -2411,7 +2411,7 @@ pub(super) fn eval_database_users_auth_method(ctx: &EvalCtx<'_>, v1: bool) -> Ch
                         }
                         Some(_) => {}
                         None => {
-                            coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                            coverage = coverage.and(true, CoverageReason::NotStated);
                             facts.push_gap(
                                 format!(
                                     "unknown-cert-expiry-{}-{}-{}",
@@ -2450,7 +2450,7 @@ pub(super) fn eval_database_users_auth_method(ctx: &EvalCtx<'_>, v1: bool) -> Ch
 
             if !has_eligible_cluster {
                 if has_unknown_tier {
-                    coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                    coverage = coverage.and(true, CoverageReason::NotStated);
                     facts.push_gap(
                         format!("unknown-tier-{}", slug(&group.id)),
                         "Cluster tier unknown",
@@ -2753,7 +2753,7 @@ pub(super) fn eval_org_session_timeouts_and_support_access(
                 );
             }
             None => {
-                coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                coverage = coverage.and(true, CoverageReason::NotStated);
                 facts.push_gap(
                     "restrict-employee-access",
                     "MongoDB Support access restriction omitted",

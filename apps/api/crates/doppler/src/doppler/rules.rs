@@ -557,7 +557,7 @@ fn evaluate_tokens(inputs: &Inputs) -> Evaluation {
                 }
             }
             if facts.future {
-                coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                coverage = coverage.and(true, CoverageReason::NotStated);
             }
             summary = format!(
                 "{} live service account tokens: {} without an expiry date, {} outside policy.",

@@ -1569,7 +1569,7 @@ pub fn result<'a>(
         malformed.push(("invitations", "Pending invitations read"));
     }
     if !malformed.is_empty() {
-        let gap = Gap::because(CoverageReason::SourceUnavailable);
+        let gap = Gap::because(CoverageReason::NotStated);
         let mut facts: Vec<(String, String, String)> = malformed
             .into_iter()
             .map(|(key, label)| {

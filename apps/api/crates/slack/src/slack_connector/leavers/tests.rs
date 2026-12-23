@@ -48,9 +48,11 @@ fn member(id: &str, name: &str, email: Option<&str>, deleted: bool) -> Member {
         is_app_user: false,
         is_workflow_bot: false,
         is_stranger: false,
-        is_admin: false,
-        is_owner: false,
-        is_primary_owner: false,
+        is_admin: Some(false),
+        is_owner: Some(false),
+        is_primary_owner: Some(false),
+        is_restricted: false,
+        is_ultra_restricted: false,
         has_2fa: Some(true),
         profile: Some(Profile {
             email: email.map(str::to_owned),
@@ -270,7 +272,7 @@ fn missing_email_scope_or_unreadable_emails_is_insufficient_evidence_never_a_pas
     assert_eq!(replayed(&complete), Outcome::Failed);
 
     // Two-factor exceptions must be confined to the failing members of each rule.
-    listing.members[0].is_admin = true;
+    listing.members[0].is_admin = Some(true);
     for user in &mut listing.members {
         user.has_2fa = Some(false);
     }

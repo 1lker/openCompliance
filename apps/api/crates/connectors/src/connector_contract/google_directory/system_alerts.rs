@@ -484,7 +484,7 @@ pub fn system_alert_notifications_result(
             .iter()
             .any(|assessment| assessment.issues.contains(&RuleFindingKind::Unreadable));
     if any_policy_unreadable {
-        coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+        coverage = coverage.and(true, CoverageReason::NotStated);
     }
 
     if evaluation.required_rules_unset {
