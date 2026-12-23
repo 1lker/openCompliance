@@ -31,6 +31,8 @@
   "breaches": "公表されたデータ漏えい情報",
   "breachesNone": "このドメインのデータ漏えいは登録されていません。",
   "breachesUnread": "データ漏えいカタログを読み取っていません。",
+  "breachesUnreadable_one": "登録されているデータ漏えい{{number}}件を読み取れませんでした。",
+  "breachesUnreadable_other": "登録されているデータ漏えい{{number}}件を読み取れませんでした。",
   "breachAccounts_one": "アカウント{{number}}件",
   "breachAccounts_other": "アカウント{{number}}件",
   "breachUnverified": "取得元による確認なし"
