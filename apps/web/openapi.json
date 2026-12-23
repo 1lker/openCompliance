@@ -196401,7 +196401,7 @@
       },
       "RepositoryOutOfScope": {
         "type": "object",
-        "description": "What keeps a repository out of scope: a member's decision. Without one, a cloud connector no longer\nreads the subscription or project.",
+        "description": "What keeps a repository out of scope: a member's decision. Without one, the subscription, project,\nemail domain or account is no longer read.",
         "required": [
           "since",
           "decidedBy"

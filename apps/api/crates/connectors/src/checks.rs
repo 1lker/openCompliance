@@ -251,8 +251,8 @@ pub(crate) struct CheckSource {
     health: Option<HealthState>,
 }
 
-/// What keeps a repository out of scope: a member's decision. Without one, a cloud connector no longer
-/// reads the subscription or project.
+/// What keeps a repository out of scope: a member's decision. Without one, the subscription, project,
+/// email domain or account is no longer read.
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = RepositoryOutOfScope)]
@@ -704,8 +704,8 @@ pub fn left_by_aws_account(
 }
 
 /// SQL condition: the result recorded for `target` at `checked_at` is one its source left behind: an
-/// AWS account ([`left_by_aws_account`]), a repository a member took out of scope, or a subscription or
-/// project a cloud connector no longer reads ([`note_targets`]). Its callers ask
+/// AWS account ([`left_by_aws_account`]), a repository a member took out of scope, or a subscription,
+/// project, email domain or account no longer read ([`note_targets`]). Its callers ask
 /// about results that did not pass: back in scope, such a result of a GitHub pull request counts at once and
 /// one of the repository itself from its next run. What is left behind asks nothing of anyone.
 pub fn left_behind(workspace: &str, provider: &str, target: &str, checked_at: &str) -> String {
@@ -827,7 +827,7 @@ pub async fn note_targets_read(
 }
 
 /// [`note_targets`] at the end of a run that began at `read_from` and read all of `targets`. When
-/// something else was read since, the settings changed under the run, and it ends nothing.
+/// something else was read since, the settings changed under the run, and it says nothing.
 pub async fn note_run_targets(
     connection: &mut PgConnection,
     workspace: &str,

@@ -29,7 +29,9 @@ END
 $$;
 
 -- The same at the end of a run that began at `read_from` and read all of `targets`. When another one
--- was read since, the settings changed under the run, so it ends nothing.
+-- was read since, the settings changed under the run, so it says nothing. What the run ends has left
+-- since the run began, by the clock that times the runs: the next run on it then began later, however
+-- the server's clock and the database's differ.
 CREATE FUNCTION note_connector_run_targets(
     workspace text, provider_name text, targets text[], read_from timestamptz
 ) RETURNS void LANGUAGE plpgsql AS $$
@@ -40,10 +42,14 @@ BEGIN
           AND NOT head.target_id = ANY(targets) AND head.target_id NOT LIKE 'prowler:%'
           AND head.rule_id NOT LIKE 'custom.%' AND head.checked_at > read_from
     ) THEN
-        PERFORM connector_targets_back(workspace, provider_name, targets, read_from);
-    ELSE
-        PERFORM note_connector_targets(workspace, provider_name, targets, read_from);
+        RETURN;
     END IF;
+    PERFORM note_connector_targets(workspace, provider_name, targets, read_from);
+    UPDATE connector_repositories_left known
+    SET left_at = LEAST(read_from, known.left_at)
+    WHERE (known.workspace_id, known.provider) = (workspace, provider_name)
+      AND known.returned_at IS NULL AND known.left_at = statement_timestamp()
+      AND NOT known.repository_id = ANY(targets);
 END
 $$;
 

@@ -307,8 +307,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   Workspace, AWS, Slack, Jira and the other connectors that read one account). Before, the last failures of the old one
   stayed on Tests, Home and the controls for good. The old account's results stop counting when the first run on the new
   one is stored, also when that run could not read everything; until then they stay. A custom test keeps its result.
-  Results of an old GitHub, GitLab, Bitbucket or Azure DevOps account's repositories stay as before. After the update the
-  number of failed tests can go down, a control held back only by such a failure can read differently, and an open task on
+  Results of an old GitHub, GitLab, Bitbucket or Azure DevOps account and its repositories stay as before. After the
+  update the number of failed tests can go down, a control held back only by such a failure can read differently, and an open task on
   one offers "Close by decision". Upgrade applies migration `0616_connector_accounts_left_behind`.
 - A restored copy waits for an administrator to confirm it before it approves Trust Center requests automatically or
   creates workspaces from confirmed company sign-ups. The newest sign-up of each address is kept until then; on a copy
