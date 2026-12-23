@@ -87,16 +87,6 @@ pub fn owner() -> String {
     )
 }
 
-/// SQL: whether the member reviews `review` or one of its systems.
-pub fn reviews(member: &str) -> String {
-    format!(
-        "(review.reviewer_member_id={member} OR EXISTS (
-             SELECT 1 FROM access_review_accounts account
-             WHERE (account.workspace_id,account.review_id)=(review.workspace_id,review.id)
-               AND account.reviewer_member_id={member}))"
-    )
-}
-
 /// SQL: whether the member manages the program of the workspace of `review`.
 fn manages_program(member: &str) -> String {
     format!(
@@ -117,14 +107,28 @@ fn signs_independently(member: &str) -> String {
     )
 }
 
-/// SQL: whether the member reviews `review` or one of its systems, or decided one of its accounts.
+/// SQL: the IDs of the person who is the member, as an array: their own, and that of a member with
+/// the same email address, which they had when they left and were added again under a new one.
+fn ids_of_person(member: &str) -> String {
+    format!(
+        "ARRAY(SELECT {member} UNION
+               SELECT earlier.member_id FROM workspace_member_profiles own
+               JOIN workspace_member_profiles earlier ON earlier.workspace_id=own.workspace_id
+                 AND lower(btrim(earlier.contact_email))=lower(btrim(own.contact_email))
+               WHERE (own.workspace_id,own.member_id)=(review.workspace_id,{member})
+                 AND btrim(own.contact_email)<>'')"
+    )
+}
+
+/// SQL: whether the member reviews `review` or one of its systems, or decided one of its accounts,
+/// also under an earlier member ID.
 fn took_part(member: &str) -> String {
     format!(
-        "({reviews} OR EXISTS (
+        "(review.reviewer_member_id=ANY({ids}) OR EXISTS (
              SELECT 1 FROM access_review_accounts account
              WHERE (account.workspace_id,account.review_id)=(review.workspace_id,review.id)
-               AND account.decided_by_member_id={member}))",
-        reviews = reviews(member),
+               AND (account.reviewer_member_id=ANY({ids}) OR account.decided_by_member_id=ANY({ids}))))",
+        ids = ids_of_person(member),
     )
 }
 
@@ -140,9 +144,10 @@ fn has_independent_signer() -> String {
 /// SQL: whether the member manages the program and is not the reviewer of the whole `review`.
 fn manages_beside_reviewer(member: &str) -> String {
     format!(
-        "({manages} AND {active} AND review.reviewer_member_id<>{member})",
+        "({manages} AND {active} AND review.reviewer_member_id<>ALL({ids}))",
         manages = manages_program(member),
         active = active(member),
+        ids = ids_of_person(member),
     )
 }
 
@@ -151,7 +156,8 @@ fn shares_decisions(member: &str) -> String {
     format!(
         "EXISTS (SELECT 1 FROM access_review_accounts account
                  WHERE (account.workspace_id,account.review_id)=(review.workspace_id,review.id)
-                   AND account.decided_by_member_id IS DISTINCT FROM {member})"
+                   AND (account.decided_by_member_id=ANY({ids})) IS NOT TRUE)",
+        ids = ids_of_person(member),
     )
 }
 
@@ -165,7 +171,8 @@ fn kept_unmatched(member: &str) -> String {
     format!(
         "EXISTS (SELECT 1 FROM access_review_accounts account
                  WHERE (account.workspace_id,account.review_id)=(review.workspace_id,review.id)
-                   AND account.decided_by_member_id={member} AND {KEPT_UNMATCHED})"
+                   AND account.decided_by_member_id=ANY({ids}) AND {KEPT_UNMATCHED})",
+        ids = ids_of_person(member),
     )
 }
 
@@ -202,7 +209,13 @@ pub fn lacks_signer() -> String {
 /// than who decided it: a program manager who could sign kept it and it matches no member, or one
 /// decided every account, and this is the first that the reviewer can decide too.
 fn decide_again() -> String {
-    let alone = manages_beside_reviewer("account.decided_by_member_id");
+    let alone = format!(
+        "EXISTS (SELECT 1 FROM workspace_members decider
+                 WHERE decider.workspace_id=review.workspace_id
+                   AND account.decided_by_member_id=ANY({ids}) AND {beside})",
+        ids = ids_of_person("decider.member_id"),
+        beside = manages_beside_reviewer("decider.member_id"),
+    );
     let in_review = "(account.workspace_id,account.review_id)=(review.workspace_id,review.id)";
     format!(
         "({alone} AND ({KEPT_UNMATCHED} OR (
@@ -233,10 +246,11 @@ pub fn left_again_for(member: &str) -> String {
         "(CASE WHEN {lacks} THEN (
              SELECT count(*) FROM access_review_accounts account
              WHERE (account.workspace_id,account.review_id)=(review.workspace_id,review.id)
-               AND {again} AND account.decided_by_member_id<>{member} AND NOT {linked}
+               AND {again} AND account.decided_by_member_id<>ALL({ids}) AND NOT {linked}
                AND ({REVIEWER}={member} OR {manages})) ELSE 0 END)",
         lacks = lacks_signer(),
         again = decide_again(),
+        ids = ids_of_person(member),
         linked = linked(member),
         manages = manages_program(member),
     )

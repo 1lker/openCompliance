@@ -9,7 +9,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 - Undoing a departure says when the app membership stays closed, also when it was ended under Members or its custom role
   was deleted. Policies that waited for the person keep the due date they had. Activity shows when somebody left a
-  leaver's app membership open on purpose (migration 0615).
+  leaver's app membership open on purpose (migration 0615). Somebody added again under a new member ID with the same
+  email address no longer signs an access review off as if they had not taken part.
 - A two-person team can finish an access review. When no program manager is left who took no part, one who did signs,
   also when they decided on some of the accounts. Nobody decides on their own access, the review's main reviewer never
   signs, and somebody else must have decided at least one account and every kept account that matches no member; the page

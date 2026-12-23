@@ -1690,6 +1690,67 @@ async fn nobody_signs_off_a_review_whose_accounts_they_decided() {
     give(Preset::ComplianceManager).await;
     let (status, body) = fixture.sign_off(&fixture.priya, "priya", &readmitted).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+
+    // Somebody added again under a new member ID took part in what they decided under the old one.
+    let lena = member(
+        &fixture.pool,
+        &fixture.app,
+        &fixture.workspace,
+        "lena",
+        "Lena Brandt",
+        &[Preset::ComplianceManager],
+    )
+    .await;
+    let (_, detail) = call(
+        &fixture.app,
+        &format!("{REVIEWS}/{readmitted}"),
+        Some(&lena),
+        None,
+    )
+    .await;
+    let bot = account_id(&detail, "build-bot");
+    let (status, body) = fixture
+        .decide(&lena, "lena", &readmitted, &bot, "keep", None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    for statement in [
+        "UPDATE workspace_member_profiles SET deactivated_at = now()
+         WHERE workspace_id = $1 AND member_id = 'lena'",
+        "DELETE FROM workspace_members WHERE workspace_id = $1 AND member_id = 'lena'",
+    ] {
+        sqlx::query(statement)
+            .bind(&fixture.workspace)
+            .execute(&fixture.pool)
+            .await
+            .unwrap();
+    }
+    member(
+        &fixture.pool,
+        &fixture.app,
+        &fixture.workspace,
+        "lena-3",
+        "Lena Brandt",
+        &[Preset::ComplianceManager],
+    )
+    .await;
+    sqlx::query(
+        "UPDATE workspace_member_profiles SET contact_email = 'Lena@example.com'
+         WHERE workspace_id = $1 AND member_id = 'lena-3'",
+    )
+    .bind(&fixture.workspace)
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
+    let (_, read) = call(
+        &fixture.app,
+        &format!("{REVIEWS}/{readmitted}"),
+        Some(&fixture.priya),
+        None,
+    )
+    .await;
+    // Each manager alone kept an account that could be theirs, so nobody signs yet.
+    assert_eq!(read["lacksSigner"], true, "{read}");
+    assert_eq!(read["needsOtherDecision"], true);
 }
 
 #[tokio::test]
