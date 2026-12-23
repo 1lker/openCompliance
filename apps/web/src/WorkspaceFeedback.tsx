@@ -7,11 +7,9 @@ import { parseEvidenceRoute } from "./evidence/route";
 import { EvidenceSections } from "./evidence-documents/EvidenceSections";
 import { EntryPendingFrame, Page, type PageType } from "./ui/layout";
 import {
-  CheckDetailSkeletonBody,
   EntryPendingSkeleton,
   FacetSkeleton,
   PageSkeleton,
-  PendingBox,
   type HeaderActionSkeleton,
   type OverviewSkeletonLayout,
   type PageSkeletonKind,
@@ -276,15 +274,6 @@ export function pageTypeForView(view: WorkspaceView): PageType {
   if (isSettingsView(view)) return "settings";
   const { kind } = skeletonKind[view];
   return kind === "split" ? "register" : kind;
-}
-
-/** The detail pane of Evidence while one check's detail is read; the list beside it stays. */
-export function CheckDetailPending() {
-  return (
-    <PendingBox label={t("loading.loadingCheck")}>
-      <CheckDetailSkeletonBody />
-    </PendingBox>
-  );
 }
 
 /**

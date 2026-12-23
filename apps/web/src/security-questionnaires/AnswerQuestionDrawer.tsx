@@ -23,6 +23,7 @@ import { FormSection } from "../ui/forms/FormSection";
 import { Notice } from "../ui/states/Notice";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { AnswerSource, languageName, LibrarySource } from "./AnswerSource";
+import { opensWith } from "./choice";
 import { questionnaireKeys } from "./queries";
 import {
   answerQuestion, createAnswer, hasCommentPlace, listAnswers, type QuestionnaireAnswer, type QuestionnaireDetail, type SecurityQuestion,
@@ -31,11 +32,8 @@ import {
 /** The choice an answer opens with, such as "Yes" in "Yes, for every account"; the person sees it before approving. */
 function choiceIn(answer: string, choices: string[]): string | null {
   const text = answer.trim().toLowerCase();
-  // "1.5 hours" does not say "1", and "Yes, partially" says more than "Yes".
-  const opening = choices.filter((choice) => {
-    const start = choice.toLowerCase();
-    return text === start || (text.startsWith(start) && /^[,.;:!\n。、，](?![0-9])/.test(text.slice(start.length)));
-  });
+  // "Yes, partially" says more than "Yes".
+  const opening = choices.filter((choice) => opensWith(text, choice.toLowerCase()));
   return opening.sort((one, other) => other.length - one.length)[0] ?? null;
 }
 

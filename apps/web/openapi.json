@@ -9117,6 +9117,16 @@
           "required": true
         },
         "responses": {
+          "200": {
+            "description": "The same request sent again within two minutes: the first is returned and nothing is recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditRequestDetail"
+                }
+              }
+            }
+          },
           "201": {
             "description": "Request recorded",
             "content": {
@@ -38939,7 +38949,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The control's own tests with today's result, and its health read with them. A test with no result to count is only numbered, and one already linked to the current revision as a check is left out",
+            "description": "The control's own tests with today's result, and its health read with them. A test with no result to count is only numbered, and one whose result a check linked to the current revision already gives is left out",
             "content": {
               "application/json": {
                 "schema": {
@@ -56367,7 +56377,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Per kind: how many controls, open risks, evidence requests waiting for a submission, open remediation tasks, open corrective actions and policies in use the member owns, whether the member may own that kind, and up to 30 of them in ID order",
+            "description": "Per kind: how many controls, open risks, evidence requests waiting for a submission, open remediation tasks, open corrective actions and policies in use the member owns, whether the member may own that kind, and up to 30 of them in ID order; and how many other records in use or open, which a handover does not move, the member owns",
             "content": {
               "application/json": {
                 "schema": {
@@ -120587,7 +120597,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/RepositoryOutOfScope",
-                "description": "Since when the check's repository is out of scope by a member's decision, or its subscription\nor project is no longer read. Its result then counts nowhere."
+                "description": "Since when the check's repository is out of scope by a member's decision, or its subscription,\nproject, email domain or account is no longer read. Its result then counts nowhere."
               },
               {
                 "type": "null"
@@ -142603,6 +142613,7 @@
           "prowler_source_unavailable",
           "prowler_storage_unavailable",
           "prowler_suggestion_invalid",
+          "pull_request_not_found",
           "qualys_vmdr_run_in_progress",
           "questionnaire_completed",
           "questionnaire_file_unreadable",
@@ -174627,7 +174638,8 @@
           "running",
           "scopes",
           "latestRun",
-          "roster"
+          "roster",
+          "knownLogins"
         ],
         "properties": {
           "access": {
@@ -174643,6 +174655,13 @@
           },
           "health": {
             "$ref": "#/components/schemas/ConnectorHealth"
+          },
+          "knownLogins": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OktaKnownLogin"
+            },
+            "description": "Logins earlier runs read, for the accounts the latest run lists without one."
           },
           "latestRun": {
             "oneOf": [
@@ -174760,6 +174779,22 @@
           }
         },
         "additionalProperties": false
+      },
+      "OktaKnownLogin": {
+        "type": "object",
+        "description": "The login an account had when an earlier run read it.",
+        "required": [
+          "userId",
+          "login"
+        ],
+        "properties": {
+          "login": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          }
+        }
       },
       "OktaMfaPart": {
         "type": "object",
@@ -176756,6 +176791,38 @@
           "custom"
         ]
       },
+      "OtherOwnedKind": {
+        "type": "string",
+        "description": "A kind of record a member can own that a handover does not move: its owner is changed on its own\npage. Work whose owner cannot be changed, an incident's follow-up or a management review's\naction, is not one: once its owner left it waits in the program managers' work queue.",
+        "enum": [
+          "vendor",
+          "processing_activity",
+          "data_subject_request",
+          "incident",
+          "vulnerability",
+          "risk_treatment_action",
+          "audit_request",
+          "task",
+          "asset"
+        ]
+      },
+      "OtherOwnedWork": {
+        "type": "object",
+        "description": "How many records of a kind that a handover does not move a member owns.",
+        "required": [
+          "kind",
+          "total"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/OtherOwnedKind"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "OtherRevisionEvidence": {
         "type": "object",
         "description": "Evidence records that cover a period but were recorded on another control revision than the\none the period is judged by. Records on a later revision count for the period; records on an\nearlier revision never do.",
@@ -177031,7 +177098,8 @@
         "required": [
           "access",
           "memberId",
-          "groups"
+          "groups",
+          "otherWork"
         ],
         "properties": {
           "access": {
@@ -177045,6 +177113,13 @@
           },
           "memberId": {
             "type": "string"
+          },
+          "otherWork": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OtherOwnedWork"
+            },
+            "description": "What else in use or open the member owns that a handover does not move, by kind; only kinds\nthey own something of. Empty when the request names one kind."
           }
         }
       },
@@ -196716,7 +196791,7 @@
       },
       "RepositoryOutOfScope": {
         "type": "object",
-        "description": "What keeps a repository out of scope: a member's decision. Without one, a cloud connector no longer\nreads the subscription or project.",
+        "description": "What keeps a repository out of scope: a member's decision. Without one, the subscription, project,\nemail domain or account is no longer read.",
         "required": [
           "since",
           "decidedBy"
@@ -214290,7 +214365,7 @@
           },
           "lapsed": {
             "type": "boolean",
-            "description": "Present and true when the result no longer counts: it passed and is too old or its source was\ndisconnected, turned off or set up again since, or, whatever it says, its repository was taken\nout of scope or its subscription or project is no longer read. It counts under no result."
+            "description": "Present and true when the result no longer counts: it passed and is too old or its source was\ndisconnected, turned off or set up again since, or, whatever it says, its repository was taken\nout of scope or its subscription, project, email domain or account is no\nlonger read. It counts under no result."
           },
           "lastCompleteRunAt": {
             "type": [

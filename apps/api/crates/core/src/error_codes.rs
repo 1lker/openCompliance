@@ -607,6 +607,7 @@ define_error_codes! {
     ProwlerSourceUnavailable => "prowler_source_unavailable",
     ProwlerStorageUnavailable => "prowler_storage_unavailable",
     ProwlerSuggestionInvalid => "prowler_suggestion_invalid",
+    PullRequestNotFound => "pull_request_not_found",
     QualysVmdrRunInProgress => "qualys_vmdr_run_in_progress",
     QuestionnaireCompleted => "questionnaire_completed",
     QuestionnaireFileUnreadable => "questionnaire_file_unreadable",
