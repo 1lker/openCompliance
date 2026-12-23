@@ -370,8 +370,9 @@ export default function NonconformitiesSection({
   ], [t]);
 
   const hasFilters = route.status.length > 0 || route.source.length > 0 || Boolean(route.q.trim());
+  // A list that could not be read says so in its banner; its count does not go on saying that it loads.
   const statusSummary = !list.loaded
-    ? t("loadingCorrectiveActions")
+    ? list.status === "error" ? undefined : t("loadingCorrectiveActions")
     : list.isDraining
       ? (list.isSearching ? t("searchingCorrectiveActions") : t("loadingCorrectiveActionPage"))
       : list.totalCount > list.items.length && list.rangeStart > 0

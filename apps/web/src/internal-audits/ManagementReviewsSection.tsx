@@ -301,8 +301,9 @@ export default function ManagementReviewsSection({
   ];
 
   const hasFilters = route.status.length > 0 || Boolean(route.q.trim());
+  // A list that could not be read says so in its banner; its count does not go on saying that it loads.
   const statusSummary = !list.loaded
-    ? t("loadingManagementReviews")
+    ? list.status === "error" ? undefined : t("loadingManagementReviews")
     : list.isDraining
       ? (list.isSearching ? t("searchingManagementReviews") : t("loadingManagementReviewPage"))
       : list.totalCount > list.items.length && list.rangeStart > 0
