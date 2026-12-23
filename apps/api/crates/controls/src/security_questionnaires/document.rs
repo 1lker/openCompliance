@@ -1534,7 +1534,7 @@ pub fn fill(bytes: Vec<u8>, answers: Vec<Filling>) -> Option<Vec<u8>> {
                     }
                 }
             }
-            AnswerPlace::Cell { .. } => return None,
+            AnswerPlace::Cell { .. } | AnswerPlace::Field { .. } => return None,
         }
     }
 
