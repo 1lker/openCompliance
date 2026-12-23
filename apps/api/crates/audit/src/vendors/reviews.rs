@@ -12,6 +12,7 @@ use axum::{
     http::{HeaderMap, StatusCode},
 };
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
+use open_compliance_core::installation_identity;
 use open_compliance_email_domain::public_signals::PublicSignalReader;
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection};
@@ -648,12 +649,16 @@ pub async fn record(
         require_active_owner: false,
         catalog_vendor_id: None,
     };
+    // A restored or drill copy contacts nobody: its reviews keep the stored reads.
+    let is_paused = installation_identity::is_paused(&state.pool)
+        .await
+        .map_err(errors::database_unavailable)?;
     let fresh = match reader {
-        Some(Extension(reader)) => {
+        Some(Extension(reader)) if !is_paused => {
             let listed = before_reading(&state, &headers, &reading, id, &change, &input).await?;
             public_signals::read_for_review(&reader, listed).await
         }
-        None => HashMap::new(),
+        _ => HashMap::new(),
     };
     let (mut tx, member) = writer(&state, &headers).await?;
     access::require_same_member(&mut tx, &state, &headers, &reading).await?;

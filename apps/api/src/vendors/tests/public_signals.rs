@@ -21,6 +21,8 @@ struct Recorded {
     found: Mutex<Option<(SignalState, Option<Vec<BreachNotice>>)>>,
     /// The outcomes of the SPF and DMARC tests the next reads find, when a test says so.
     email: Mutex<Option<[&'static str; 2]>>,
+    /// Pauses this installation during the next reads, when a test says so.
+    pauses: Mutex<Option<PgPool>>,
 }
 
 fn signals(domain: &str) -> DomainSignals {
@@ -96,7 +98,19 @@ impl PublicSignalReader for Recorded {
                 })
                 .collect();
         }
-        Box::pin(async move { answer })
+        let pauses = self.pauses.lock().unwrap().clone();
+        Box::pin(async move {
+            if let Some(pool) = pauses {
+                sqlx::query(
+                    "INSERT INTO installation_identity (id, mode, restored_from_backup_at)
+                     VALUES (true, 'unconfirmed', now()) ON CONFLICT DO NOTHING",
+                )
+                .execute(&pool)
+                .await
+                .unwrap();
+            }
+            answer
+        })
     }
 }
 
@@ -272,18 +286,7 @@ async fn the_schedule_tells_of_a_change_once() {
         a_first_read_is_not_a_comparison(&s).await;
         only_a_public_website_is_listed(&s).await;
         a_large_register_does_not_hold_up_another_workspace(&s, &vendor).await;
-
-        // A restored copy contacts nobody until someone confirms it.
-        sqlx::query(
-            "INSERT INTO installation_identity (id, mode, restored_from_backup_at)
-             VALUES (true, 'unconfirmed', now())",
-        )
-        .execute(&s.fx.pool)
-        .await
-        .unwrap();
-        let reads = s.reader.reads.load(Ordering::SeqCst);
-        s.scheduled(&vendor).await;
-        assert_eq!(s.reader.reads.load(Ordering::SeqCst), reads);
+        a_restored_copy_contacts_nobody(&s, &vendor).await;
     })
     .await;
 }
@@ -309,7 +312,7 @@ async fn a_first_read_is_not_a_comparison(s: &Signals) {
 }
 
 /// The name of a host inside somebody's network never leaves it, and a corrected website takes
-/// the place of the one the server listed.
+/// the place of the one the server listed without closing a breach notice nobody has seen.
 async fn only_a_public_website_is_listed(s: &Signals) {
     let mut vendor =
         s.fx.create("signals-website", "Fabrikam", "none", "none")
@@ -335,7 +338,73 @@ async fn only_a_public_website_is_listed(s: &Signals) {
         let domains = body["domains"].as_array().unwrap();
         assert_eq!(domains.len(), usize::from(listed.is_some()), "{body}");
         assert_eq!(domains.first().and_then(|d| d["domain"].as_str()), listed);
+        if request == "website-old" {
+            let old = notice("Old breach", "2026-02-01T00:00:00Z");
+            let unseen = notice("Unseen breach", "2026-04-01T00:00:00Z");
+            for breaches in [vec![old.clone()], vec![old, unseen]] {
+                *s.reader.found.lock().unwrap() = Some((SignalState::Met, Some(breaches)));
+                s.scheduled(&vendor).await;
+            }
+        }
+        if request == "website-new" {
+            let change = &body["changes"][0];
+            assert_eq!(change["title"], "Unseen breach", "{body}");
+            assert_eq!(change["domain"], "old.example", "{body}");
+            assert_eq!(change["open"], true, "{body}");
+        }
     }
+}
+
+/// `vendor` lists more domains than one look of the schedule reads.
+async fn a_restored_copy_contacts_nobody(s: &Signals, vendor: &Value) {
+    let reviewed =
+        s.fx.create("signals-paused", "Wingtip", "none", "none")
+            .await;
+    let reviewed = s.fx.tier(&reviewed, "no", "no").await;
+    let (status, approved) = s.fx.approve(&reviewed, json!({})).await;
+    assert_eq!(status, StatusCode::CREATED, "{approved}");
+    let reviewed = approved["vendor"].clone();
+    let (status, body) = s.add(&reviewed, "wingtip.example").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    sqlx::query(
+        "UPDATE vendor_signal_domains SET signals = signals || jsonb_build_object(
+             'readAt', statement_timestamp() - interval '2 minutes')
+         WHERE domain = 'wingtip.example'",
+    )
+    .execute(&s.fx.pool)
+    .await
+    .unwrap();
+
+    // Recognised as a copy while the schedule runs: only the reads under way are finished.
+    let reads = || s.reader.reads.load(Ordering::SeqCst);
+    let before = reads();
+    *s.reader.pauses.lock().unwrap() = Some(s.fx.pool.clone());
+    s.scheduled(vendor).await;
+    let under_way = reads() - before;
+    assert!((1..=4).contains(&under_way), "{under_way}");
+
+    let before = reads();
+    s.scheduled(vendor).await;
+    for (status, refused) in [
+        s.read_again(&reviewed).await,
+        s.add(&reviewed, "other.example").await,
+    ] {
+        assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+        assert_eq!(refused["error"], "collection_paused");
+    }
+    let (status, recorded) = call(
+        &s.app,
+        &format!("{VENDORS}/{}/reviews", reviewed["id"].as_str().unwrap()),
+        Some(&s.fx.operator),
+        Some(json!({
+            "workspaceId":s.fx.workspace,"memberId":"priya","requestId":"signals-paused-review",
+            "expectedRevision":reviewed["revision"],"reviewedOn":s.fx.today.to_string(),
+            "decision":"continue"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{recorded}");
+    assert_eq!(reads(), before);
 }
 
 async fn a_large_register_does_not_hold_up_another_workspace(s: &Signals, vendor: &Value) {

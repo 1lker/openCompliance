@@ -19,7 +19,7 @@ use reqwest::{Url, header};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use super::{Lookup, is_public, security_txt::STORABLE_YEARS};
+use super::{Lookup, is_plain, is_public, security_txt::STORABLE_YEARS};
 
 const CATALOGUE: &str = "https://haveibeenpwned.com/api/v3/breaches";
 
@@ -86,12 +86,12 @@ struct Listed {
     is_spam_list: bool,
 }
 
-/// Text the record may show: trimmed, with no control characters, at most [`MAX_TEXT`] long.
+/// Text the record may show: trimmed, with only plain characters, at most [`MAX_TEXT`] long.
 fn text(raw: &str) -> Option<String> {
     let kept: String = raw
         .trim()
         .chars()
-        .filter(|c| !c.is_control())
+        .filter(|c| is_plain(*c))
         .take(MAX_TEXT)
         .collect();
     (!kept.is_empty()).then_some(kept)
@@ -103,8 +103,10 @@ fn site(domain: &str) -> &str {
 }
 
 /// The notices in a catalogue answer for `domain`, newest breach first, or `None` when the answer
-/// is not the catalogue's JSON. Entries for another domain, fabricated breaches and spam lists
-/// are left out: none of them is a breach of this domain.
+/// is not the catalogue's JSON or holds a breach of the domain that cannot be kept, as one with an
+/// unusable date: leaving it out would say that the catalogue lists less than it does. Entries for
+/// another domain, fabricated breaches and spam lists are left out: none of them is a breach of
+/// this domain.
 pub fn parse(body: &str, domain: &str) -> Option<Vec<BreachNotice>> {
     let listed: Vec<Listed> = serde_json::from_str(body).ok()?;
     let mut notices: Vec<BreachNotice> = listed
@@ -113,11 +115,12 @@ pub fn parse(body: &str, domain: &str) -> Option<Vec<BreachNotice>> {
             item.domain.eq_ignore_ascii_case(site(domain))
                 && !item.is_fabricated
                 && !item.is_spam_list
-                && item.pwn_count >= 0
-                && STORABLE_YEARS.contains(&item.breach_date.year())
-                && STORABLE_YEARS.contains(&item.added_date.year())
         })
-        .filter_map(|item| {
+        .map(|item| {
+            let is_usable = item.pwn_count >= 0
+                && STORABLE_YEARS.contains(&item.breach_date.year())
+                && STORABLE_YEARS.contains(&item.added_date.year());
+            is_usable.then_some(())?;
             Some(BreachNotice {
                 title: text(&item.title)?,
                 breach_date: item.breach_date,
@@ -132,7 +135,7 @@ pub fn parse(body: &str, domain: &str) -> Option<Vec<BreachNotice>> {
                 verified: item.is_verified,
             })
         })
-        .collect();
+        .collect::<Option<_>>()?;
     notices.sort_by(|a, b| {
         b.breach_date
             .cmp(&a.breach_date)
@@ -191,7 +194,7 @@ pub(super) fn notices_keep_only_real_breaches_of_the_asked_domain() {
     let body = r#"[
       {"Name":"Old","Title":"Vendor (2019)","Domain":"vendor.example","BreachDate":"2019-03-01",
        "AddedDate":"2019-04-02T00:00:00Z","PwnCount":120,"Description":"<a href=\"x\">html</a>",
-       "DataClasses":["Email addresses","Pass\u0007words"],"IsVerified":true},
+       "DataClasses":["Email addresses","Pass\u0007\u202ewords"],"IsVerified":true},
       {"Name":"New","Title":"Vendor","Domain":"Vendor.Example","BreachDate":"2024-10-04",
        "AddedDate":"2024-12-04T00:00:00Z","PwnCount":5,"DataClasses":[],"IsVerified":false},
       {"Name":"Other","Title":"Other","Domain":"other.example","BreachDate":"2024-01-01",
@@ -212,6 +215,8 @@ pub(super) fn notices_keep_only_real_breaches_of_the_asked_domain() {
     assert_eq!(notices[1].data_classes, ["Email addresses", "Passwords"]);
     assert_eq!(parse("<html>blocked</html>", "vendor.example"), None);
     assert_eq!(parse("[]", "vendor.example"), Some(Vec::new()));
+    let undated = body.replace("2019-03-01", "0000-03-01");
+    assert_eq!(parse(&undated, "vendor.example"), None);
     for off in ["off", " OFF ", "false", "0"] {
         assert!(!enabled(Some(off)).expect("an accepted word"), "{off}");
     }

@@ -48,6 +48,7 @@ import { ActionLink } from "../ui/layout/ActionLink";
 
 const failureMessages: Record<string, string> = {
   get vendor_domain_limit() { return translate("domainLimit", { number: formatInlineCount(MAX_SIGNAL_DOMAINS) }); },
+  get collection_paused() { return translate("collectionPaused"); },
   get vendor_ended() { return translate("endedSignals"); },
   get invalid_request() { return translate("domainExample"); },
 };

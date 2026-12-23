@@ -13,7 +13,10 @@ use std::{io, net::SocketAddr, sync::Arc, time::Duration};
 
 use chrono::{DateTime, Utc};
 use futures_util::future::{BoxFuture, join5};
-use open_compliance_core::net_guard::{self, HttpGuardPolicy};
+use open_compliance_core::{
+    net_guard::{self, HttpGuardPolicy},
+    validation::hides_or_reorders,
+};
 use serde::{Deserialize, Serialize};
 use tokio::time::Instant;
 use utoipa::ToSchema;
@@ -132,7 +135,7 @@ pub struct DomainSignals {
 impl DomainSignals {
     /// The same signals as the record may keep them. Much of the text comes from the domain
     /// itself, and one control character would make the database refuse the whole read: they are
-    /// dropped, long text is cut and an address too long to keep is left out.
+    /// dropped with the characters that hide or reorder text, long text is cut and an address too long to keep is left out.
     pub fn storable(&self) -> Self {
         let mut kept = self.clone();
         for check in &mut kept.email.checks {
@@ -158,16 +161,22 @@ impl DomainSignals {
     }
 }
 
-/// Text without control characters, at most [`MAX_STORED_TEXT`] characters long.
+/// Whether a character may stand in stored text: neither a control character nor one that hides or
+/// reorders the text around it.
+fn is_plain(character: char) -> bool {
+    !character.is_control() && !hides_or_reorders(character)
+}
+
+/// Text of [plain](is_plain) characters, at most [`MAX_STORED_TEXT`] characters long.
 fn clean(text: &str) -> String {
     text.chars()
-        .filter(|c| !c.is_control())
+        .filter(|c| is_plain(*c))
         .take(MAX_STORED_TEXT)
         .collect()
 }
 
 fn address_fits(address: &str) -> bool {
-    address.len() <= MAX_STORED_ADDRESS && !address.chars().any(char::is_control)
+    address.len() <= MAX_STORED_ADDRESS && address.chars().all(is_plain)
 }
 
 /// Reads a domain's public signals. Behind a trait so route tests answer from recorded results

@@ -57,6 +57,9 @@ const WEBSITES_PER_TICK: i64 = 20;
 /// How long the address lookup of a website may take before the vendor is left for a later look.
 const LOOKUP_BUDGET: Duration = Duration::from_secs(3);
 
+/// A vendor whose website's domain could not be listed is looked up again after this long.
+const LOOKUP_AGAIN_SECONDS: f64 = 86_400.0;
+
 /// When a claimed domain is due again if its read is never stored, because the server stopped.
 const RETRY_SECONDS: f64 = 3600.0;
 
@@ -303,16 +306,18 @@ async fn read_pages(
 /// Lists the domain of a vendor's website when nobody listed or removed one: otherwise a vendor
 /// would be read only once somebody had opened its signals. An address with a path can belong to a
 /// profile on somebody else's site, so it counts only for a vendor from the catalogue. A host that
-/// is not public, or has no address now, is left for a later look; workspaces take turns and the
-/// order within one is random, so such hosts never hold up the rest.
+/// is not public, or has no address now, is looked up again a day later; workspaces take turns and
+/// vendors never looked up come first, so such hosts never hold up the rest.
 async fn list_websites(
     pool: &PgPool,
     reader: &Arc<dyn PublicSignalReader>,
 ) -> Result<(), AppError> {
     let vendors: Vec<(String, i64, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT workspace_id, vendor_id, website
+        "UPDATE vendors looked_up SET website_looked_up_at = statement_timestamp()
          FROM (SELECT vendor.workspace_id, vendor.vendor_id, vendor.website,
-                      row_number() OVER (PARTITION BY vendor.workspace_id ORDER BY random()) AS place
+                      row_number() OVER (
+                          PARTITION BY vendor.workspace_id
+                          ORDER BY base.website_looked_up_at NULLS FIRST, random()) AS place
                FROM vendor_current vendor
                JOIN vendors base ON (base.workspace_id, base.id) = (vendor.workspace_id, vendor.vendor_id)
                WHERE base.signal_domain_settled_at IS NULL AND vendor.status <> 'ended'
@@ -321,11 +326,16 @@ async fn list_websites(
                  AND NOT EXISTS (SELECT 1 FROM vendor_signal_domains listed
                                  WHERE (listed.workspace_id, listed.vendor_id)
                                      = (vendor.workspace_id, vendor.vendor_id))
-                 AND {}) turn
-         ORDER BY place, random() LIMIT $1",
+                 AND (base.website_looked_up_at IS NULL
+                      OR base.website_looked_up_at < statement_timestamp() - make_interval(secs => $2))
+                 AND {}
+               ORDER BY place, random() LIMIT $1) turn
+         WHERE (looked_up.workspace_id, looked_up.id) = (turn.workspace_id, turn.vendor_id)
+         RETURNING turn.workspace_id, turn.vendor_id, turn.website",
         is_read("vendor.workspace_id"),
     )))
     .bind(WEBSITES_PER_TICK)
+    .bind(LOOKUP_AGAIN_SECONDS)
     .fetch_all(pool)
     .await
     .map_err(errors::database_unavailable)?;
@@ -418,13 +428,45 @@ fn website_domains(website: &str) -> Vec<String> {
 }
 
 /// Takes the domain the server listed off the vendor when its website no longer names it, so the
-/// schedule lists the corrected one. A domain a person listed stays.
+/// schedule lists the corrected one. A domain a person listed stays, and so does a breach notice
+/// nobody has seen: the first read of the new domain would take the same breach for an old one.
+/// Called before the vendor's new revision is stored.
 pub(super) async fn follow_website(
     connection: &mut PgConnection,
     workspace: &str,
     vendor_id: i64,
     website: Option<&str>,
 ) -> Result<(), AppError> {
+    sqlx::query(
+        "UPDATE vendors SET website_looked_up_at = NULL
+         WHERE (workspace_id, id) = ($1, $2) AND website_looked_up_at IS NOT NULL
+           AND (SELECT vendor.website FROM vendor_current vendor
+                WHERE (vendor.workspace_id, vendor.vendor_id) = ($1, $2)) IS DISTINCT FROM $3",
+    )
+    .bind(workspace)
+    .bind(vendor_id)
+    .bind(website)
+    .execute(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let domains = website.map(website_domains).unwrap_or_default();
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "UPDATE vendor_signal_changes c SET outlives_domain = true
+         FROM vendor_signal_domains dropped
+         WHERE (dropped.workspace_id, dropped.vendor_id, dropped.added_by_member_id) = ($1, $2, $3)
+           AND dropped.domain <> ALL($4)
+           AND (c.workspace_id, c.vendor_id, c.domain) = ($1, $2, dropped.domain)
+           AND c.kind = $5 AND {}",
+        open_sql("c"),
+    )))
+    .bind(workspace)
+    .bind(vendor_id)
+    .bind(SYSTEM_MEMBER_ID)
+    .bind(&domains)
+    .bind(SignalChangeKind::BreachListed)
+    .execute(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
     let dropped = sqlx::query(
         "DELETE FROM vendor_signal_domains
          WHERE (workspace_id, vendor_id, added_by_member_id) = ($1, $2, $3)
@@ -433,7 +475,7 @@ pub(super) async fn follow_website(
     .bind(workspace)
     .bind(vendor_id)
     .bind(SYSTEM_MEMBER_ID)
-    .bind(website.map(website_domains).unwrap_or_default())
+    .bind(&domains)
     .execute(&mut *connection)
     .await
     .map_err(errors::database_unavailable)?;
