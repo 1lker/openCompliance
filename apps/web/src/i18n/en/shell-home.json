@@ -74,6 +74,7 @@
     "internalAudits": "Internal audits",
     "accessReviews": "Access reviews",
     "securityQuestionnaires": "Security questionnaires",
+    "soc2Documents": "SOC 2 documents",
     "controls": "Controls",
     "programScope": "Program scope",
     "responsibilities": "Responsibilities",
@@ -153,6 +154,7 @@
     "loadingInternalAudits": "Loading internal audits",
     "loadingAccessReviews": "Loading access reviews",
     "loadingSecurityQuestionnaires": "Loading security questionnaires",
+    "loadingSoc2Documents": "Loading SOC 2 documents",
     "loadingControls": "Loading controls",
     "loadingProgramScope": "Loading program scope",
     "loadingResponsibilities": "Loading responsibilities",
@@ -2048,6 +2050,7 @@
   },
   "showMoreRows": "Show {{value}} more",
   "stepLate": "Late",
+  "rowDetails": "Details",
   "feedback": {
     "title": "Send feedback",
     "kind": "What is it about?",
@@ -2068,6 +2071,5 @@
     "blocked": "If GitHub does not open, copy the link and use it on another device or network.",
     "continue": "Continue on GitHub",
     "copyFailed": "The link could not be copied. Select it here and copy it yourself."
-  },
-  "rowDetails": "Details"
+  }
 }

@@ -14,7 +14,8 @@ use crate::{
 };
 
 /// What keeps a document version: a control pin or evidence request submission, an open audit
-/// engagement selection, an active legal hold, or an active Trust Center publication.
+/// engagement selection, an active legal hold, an active Trust Center publication, or a SOC 2
+/// document whose signed copy it is.
 #[derive(Clone, Copy, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum HolderKind {
@@ -22,6 +23,7 @@ pub(crate) enum HolderKind {
     AuditEngagement,
     LegalHold,
     TrustCenter,
+    Soc2Document,
 }
 
 impl TryFrom<String> for HolderKind {
@@ -33,6 +35,7 @@ impl TryFrom<String> for HolderKind {
             "audit_engagement" => Ok(Self::AuditEngagement),
             "legal_hold" => Ok(Self::LegalHold),
             "trust_center" => Ok(Self::TrustCenter),
+            "soc2_document" => Ok(Self::Soc2Document),
             _ => Err("unknown holder kind"),
         }
     }
@@ -110,7 +113,7 @@ pub async fn delete_version(
 }
 
 /// Controls pinning the version or holding it as a submission, open engagements that selected it,
-/// active legal holds, and active Trust Center publications.
+/// active legal holds, active Trust Center publications, and SOC 2 documents it is a signed copy of.
 pub(crate) async fn holders(
     connection: &mut PgConnection,
     workspace_id: &str,
@@ -201,6 +204,18 @@ pub(crate) async fn holders(
                AND t.document_id = $2
                AND t.document_version = $3
                AND t.withdrawn_at IS NULL
+             UNION ALL
+             SELECT DISTINCT 'soc2_document'::text, signed.document_id::text, written.title, 5,
+                    signed.document_id, NULL::text
+             FROM soc2_document_signed_copies signed
+             JOIN LATERAL (
+                 SELECT revision.title FROM soc2_document_revisions revision
+                 WHERE (revision.workspace_id, revision.document_id) = (signed.workspace_id, signed.document_id)
+                 ORDER BY revision.revision DESC LIMIT 1
+             ) written ON TRUE
+             WHERE signed.workspace_id = $1
+               AND (signed.evidence_document_id, signed.evidence_document_version) = ($2, $3)
+               AND signed.withdrawn_at IS NULL
          ) held
          ORDER BY kind_rank, num_order, text_order LIMIT $5",
     )
