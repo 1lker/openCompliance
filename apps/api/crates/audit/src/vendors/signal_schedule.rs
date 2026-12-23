@@ -571,10 +571,6 @@ struct Untold {
     name: String,
     /// The vendor's owner while they can open its signals; program management is told otherwise.
     recipient: Option<String>,
-    /// Whether the recipient was told of other changes within the last day.
-    is_recipient_told: bool,
-    /// Whether anybody in the workspace was.
-    is_anybody_told: bool,
 }
 
 /// A workspace's changes by who is told of them and by vendor.
@@ -594,9 +590,8 @@ impl Untold {
 
 /// Tells each owner once about the changes nobody told them of, all of them in one message.
 /// An owner told within the last day hears of the next ones when that day has passed; My work
-/// lists them at once. Changes without an owner go to every program manager, owners among them, so
-/// they wait until nobody was told within the last day, and the workspace's other changes wait with
-/// them: whoever gets both then gets them in one message.
+/// lists them at once. Program managers hear of the changes without an owner in the same way. What
+/// is told in one look is one message for each person, also for a manager who owns vendors too.
 async fn announce(pool: &PgPool) -> Result<(), AppError> {
     let mut tx = pool.begin().await.map_err(errors::database_unavailable)?;
     // Two servers that tell at once would not see each other's messages and break the quiet day.
@@ -608,18 +603,9 @@ async fn announce(pool: &PgPool) -> Result<(), AppError> {
     if !is_turn {
         return Ok(());
     }
-    let mut changes: Vec<Untold> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+    let changes: Vec<Untold> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT c.workspace_id, c.id, c.vendor_id, c.kind, c.domain, c.found_at,
-                vendor.name, owner.member_id AS recipient,
-                EXISTS (SELECT 1 FROM vendor_signal_changes told
-                        WHERE told.workspace_id = c.workspace_id
-                          AND (told.announced_to IS NULL OR told.announced_to = owner.member_id)
-                          AND told.announced_at > statement_timestamp() - make_interval(secs => $1))
-                    AS is_recipient_told,
-                EXISTS (SELECT 1 FROM vendor_signal_changes told
-                        WHERE told.workspace_id = c.workspace_id
-                          AND told.announced_at > statement_timestamp() - make_interval(secs => $1))
-                    AS is_anybody_told
+                vendor.name, owner.member_id AS recipient
          FROM vendor_signal_changes c
          JOIN vendor_current vendor USING (workspace_id, vendor_id)
          LEFT JOIN LATERAL (
@@ -629,6 +615,11 @@ async fn announce(pool: &PgPool) -> Result<(), AppError> {
                AND p.deactivated_at IS NULL AND {manages}
          ) owner ON TRUE
          WHERE c.announced_at IS NULL AND vendor.status <> 'ended' AND {open} AND {read}
+           AND NOT EXISTS (
+               SELECT 1 FROM vendor_signal_changes told
+               WHERE told.workspace_id = c.workspace_id
+                 AND told.announced_to IS NOT DISTINCT FROM owner.member_id
+                 AND told.announced_at > statement_timestamp() - make_interval(secs => $1))
          ORDER BY c.workspace_id, c.vendor_id, c.id
          FOR UPDATE OF c SKIP LOCKED",
         manages = MANAGE_PROGRAM.member_sql("m"),
@@ -639,19 +630,6 @@ async fn announce(pool: &PgPool) -> Result<(), AppError> {
     .fetch_all(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
-
-    let without_owner: BTreeSet<String> = changes
-        .iter()
-        .filter(|change| change.recipient.is_none())
-        .map(|change| change.workspace_id.clone())
-        .collect();
-    changes.retain(|change| {
-        !if without_owner.contains(&change.workspace_id) {
-            change.is_anybody_told
-        } else {
-            change.is_recipient_told
-        }
-    });
 
     let mut told: BTreeMap<&str, ByRecipient> = BTreeMap::new();
     for change in &changes {

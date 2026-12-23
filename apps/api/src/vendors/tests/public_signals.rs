@@ -393,8 +393,8 @@ async fn a_contact_that_was_never_shown_is_not_a_lost_one(s: &Signals) {
     *s.reader.files.lock().unwrap() = None;
 }
 
-/// A change of a vendor without an owner goes to every program manager. One who owns a vendor too
-/// still gets one message a day, and nobody waits longer than that day. The page that did not
+/// A change of a vendor without an owner goes to every program manager at once. One who owns a
+/// vendor too gets what is told in the same look as one message. The page that did not
 /// answer is named, and only while the record names it.
 async fn an_owner_and_program_manager_gets_one_message(s: &Signals) {
     let own = signals_on(fixture_on(s.fx.pool.clone(), None).await);
@@ -404,7 +404,11 @@ async fn an_owner_and_program_manager_gets_one_message(s: &Signals) {
     let find = |titles: &[&str]| {
         let listed = titles
             .iter()
-            .zip(["2026-02-01T00:00:00Z", "2026-03-01T00:00:00Z"])
+            .zip([
+                "2026-02-01T00:00:00Z",
+                "2026-03-01T00:00:00Z",
+                "2026-04-01T00:00:00Z",
+            ])
             .map(|(title, at)| notice(title, at));
         *own.reader.found.lock().unwrap() = Some((SignalState::Met, Some(listed.collect())));
     };
@@ -458,7 +462,10 @@ async fn an_owner_and_program_manager_gets_one_message(s: &Signals) {
     own.add(&vendors[1], "unowned.example").await;
     find(&["First", "Second"]);
     own.scheduled(&vendors[0]).await;
-    assert_eq!(events().await, 1, "a manager was told within the day");
+    assert_eq!(events().await, 2, "only the owner was told within the day");
+    find(&["First", "Second", "Third"]);
+    own.scheduled(&vendors[0]).await;
+    assert_eq!(events().await, 2, "both were told within the day");
 
     sqlx::query(
         "UPDATE vendor_signal_changes SET announced_at = announced_at - interval '2 days'
@@ -470,7 +477,7 @@ async fn an_owner_and_program_manager_gets_one_message(s: &Signals) {
     .unwrap();
     own.scheduled(&vendors[0]).await;
     own.scheduled(&vendors[0]).await;
-    assert_eq!(events().await, 3);
+    assert_eq!(events().await, 4);
     let state = AppState {
         pool: fx.pool.clone(),
         evidence_store: None,
@@ -507,7 +514,9 @@ async fn an_owner_and_program_manager_gets_one_message(s: &Signals) {
         told,
         [
             ("omar", "Unowned: New breach notice on Have I Been Pwned"),
+            ("omar", "Unowned: New breach notice on Have I Been Pwned"),
             ("priya", "Owned: New breach notice on Have I Been Pwned"),
+            ("priya", "Unowned: New breach notice on Have I Been Pwned"),
             ("priya", "Public signals changed for 2 vendors"),
         ]
     );
@@ -520,6 +529,14 @@ async fn an_owner_and_program_manager_gets_one_message(s: &Signals) {
     let page = "https://trust.owned.example/security";
     assert_eq!(unread(&vendors[0]).await, json!([page]));
     assert_eq!(unread(&vendors[1]).await, json!([]), "not on the domain");
+    let (_, body) = call(
+        &own.app,
+        &own.path(&vendors[0], ""),
+        Some(&fx.operator),
+        None,
+    )
+    .await;
+    assert_eq!(body["domains"][0]["pagesUnread"], json!([]), "no schedule");
     let mut fields = fx.vendor_body("moved", "Owned", "none", "none");
     fields["securityPageUrl"] = json!("https://owned.example/trust");
     fx.changed(&vendors[0], "revisions", "moved", fields).await;
