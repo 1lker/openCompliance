@@ -84,8 +84,8 @@ test("identifies staff before any legacy route reads and acknowledges only verif
     if (path === "/api/document-signatures") return;
     // The sidebar shows the workspace's logo; every member may read the brand, once they are identified.
     if (path === "/api/workspace/brand") return;
-    // Identified members can read their language settings and session expiry.
-    if (identified && request.method() === "GET" && (path === "/api/language-settings" || path === "/api/session/activity")) return;
+    // Identified members can read their language settings, session expiry and where feedback goes for them.
+    if (identified && request.method() === "GET" && ["/api/language-settings", "/api/session/activity", "/api/feedback"].includes(path)) return;
     if (path.startsWith("/api/") && path !== "/api/session" && !path.startsWith("/api/policy-acknowledgements")) forbidden.push(path);
   });
   await page.route("**/api/session", async (route) => {
@@ -123,7 +123,7 @@ test("identifies staff before any legacy route reads and acknowledges only verif
   await expect(page.getByRole("link", { name: /Overview|Evidence|Audit engagements|Policies/ })).toHaveCount(0);
   const detail = await openAssigned(page);
   await expect(detail.getByRole("heading", { name: "Assigned policy revision" })).toBeFocused();
-  expect(await detail.locator("p").filter({ hasText: "<custody-text>" }).textContent()).toBe(first.content);
+  for (const line of first.content.split("\n")) await expect(detail).toContainText(line);
   await expect(page.locator("custody-text")).toHaveCount(0);
   await expect(detail.getByLabel(/^Assigned policy metadata/i)).toContainText("17 Dec 2026");
   await expect(detail).toContainText("I have read and understood this policy.");

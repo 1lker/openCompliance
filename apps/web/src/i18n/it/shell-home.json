@@ -14,6 +14,17 @@
     "back": "Indietro non è disponibile finché il salvataggio è rifiutato. {{submit}} riprova e {{cancel}} chiude il pannello.",
     "saving": "Salvataggio"
   },
+  "savedChanges": {
+    "title": "Il record è cambiato da quando lo ha aperto",
+    "keepBoth": "Non è stato ancora salvato nulla. Le sue modifiche sono ancora qui e i valori più recenti riportati sotto sono ora nel modulo. Salvi di nuovo per mantenere entrambi.",
+    "replaces": "Non è stato ancora salvato nulla. Le sue modifiche sono ancora qui. Salvando di nuovo si sostituiscono i valori più recenti elencati per primi.",
+    "alsoYours": "Modificato anche da lei",
+    "updated": "Aggiornato in questo modulo",
+    "savedValue": "Valore salvato",
+    "yourValue": "Il suo valore",
+    "inField": "La sua scelta nel campo qui sotto",
+    "lastChangedBy": "Ultima modifica di"
+  },
   "nav": {
     "operator": "Operatore",
     "reviewer": "Revisore",
@@ -64,6 +75,7 @@
     "internalAudits": "Audit interni",
     "accessReviews": "Riesami degli accessi",
     "securityQuestionnaires": "Questionari di sicurezza",
+    "soc2Documents": "Documenti SOC 2",
     "controls": "Controlli",
     "programScope": "Ambito del programma",
     "responsibilities": "Responsabilità",
@@ -143,6 +155,7 @@
     "loadingInternalAudits": "Caricamento degli audit interni",
     "loadingAccessReviews": "Caricamento dei riesami degli accessi",
     "loadingSecurityQuestionnaires": "Caricamento dei questionari di sicurezza",
+    "loadingSoc2Documents": "Caricamento dei documenti SOC 2",
     "loadingControls": "Caricamento dei controlli",
     "loadingProgramScope": "Caricamento dell’ambito del programma",
     "loadingResponsibilities": "Caricamento delle responsabilità",
@@ -2076,5 +2089,33 @@
     "stay": "Rimani connesso"
   },
   "showMoreRows": "Mostra altri {{value}}",
-  "stepLate": "In ritardo"
+  "stepLate": "In ritardo",
+  "rowDetails": "Dettagli",
+  "feedback": {
+    "title": "Invia feedback",
+    "kind": "Di cosa si tratta?",
+    "bug": "Qualcosa non funziona",
+    "bugHint": "Apre una segnalazione di bug pubblica",
+    "idea": "Un’idea",
+    "ideaHint": "Apre una discussione pubblica",
+    "question": "Una domanda",
+    "questionHint": "Apre una discussione pubblica",
+    "security": "Un problema di sicurezza",
+    "securityHint": "Apre una segnalazione privata che solo i responsabili del progetto possono leggere",
+    "filled": "Compilato automaticamente",
+    "page": "Pagina",
+    "browser": "Browser",
+    "language": "Lingua",
+    "public": "Su GitHub può leggerlo chiunque: non inserire dati di clienti, nomi o segreti. Non viene pubblicato nulla finché non si invia da lì.",
+    "private": "La segnalazione si scrive su GitHub. Non viene compilato nulla e non viene inviato nulla finché non si invia da lì.",
+    "blocked": "Se GitHub non si apre, copiare il link e usarlo su un altro dispositivo o un’altra rete.",
+    "continue": "Continua su GitHub",
+    "copyFailed": "Impossibile copiare il link. Selezionarlo qui e copiarlo manualmente."
+  },
+  "fileSize": {
+    "bytes": "{{amount}} B",
+    "kiB": "{{value}} KiB",
+    "miB": "{{value}} MiB"
+  },
+  "languageFailed": "Impossibile caricare la lingua {{language}}. Ricaricare la pagina per riprovare. Le modifiche non salvate andranno perse."
 }

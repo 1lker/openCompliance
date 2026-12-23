@@ -2,7 +2,8 @@
   "title": {
     "risks": "Risiken importieren",
     "vendors": "Anbieter importieren",
-    "assets": "Systeme importieren"
+    "assets": "Systeme importieren",
+    "people": "Personen importieren"
   },
   "add": {
     "risks_one": "{{number}} Risiko hinzufügen",
@@ -10,7 +11,9 @@
     "vendors_one": "{{number}} Anbieter hinzufügen",
     "vendors_other": "{{number}} Anbieter hinzufügen",
     "assets_one": "{{number}} System hinzufügen",
-    "assets_other": "{{number}} Systeme hinzufügen"
+    "assets_other": "{{number}} Systeme hinzufügen",
+    "people_one": "{{number}} Person hinzufügen",
+    "people_other": "{{number}} Personen hinzufügen"
   },
   "done": {
     "risks_one": "{{number}} Risiko hinzugefügt",
@@ -18,12 +21,15 @@
     "vendors_one": "{{number}} Anbieter hinzugefügt",
     "vendors_other": "{{number}} Anbieter hinzugefügt",
     "assets_one": "{{number}} System hinzugefügt",
-    "assets_other": "{{number}} Systeme hinzugefügt"
+    "assets_other": "{{number}} Systeme hinzugefügt",
+    "people_one": "{{number}} Person hinzugefügt",
+    "people_other": "{{number}} Personen hinzugefügt"
   },
   "addFailed": {
     "risks": "Die Risiken konnten nicht hinzugefügt werden. Versuchen Sie es erneut; nichts wird doppelt hinzugefügt.",
     "vendors": "Die Anbieter konnten nicht hinzugefügt werden. Versuchen Sie es erneut; nichts wird doppelt hinzugefügt.",
-    "assets": "Die Systeme konnten nicht hinzugefügt werden. Versuchen Sie es erneut; nichts wird doppelt hinzugefügt."
+    "assets": "Die Systeme konnten nicht hinzugefügt werden. Versuchen Sie es erneut; nichts wird doppelt hinzugefügt.",
+    "people": "Die Personen konnten nicht hinzugefügt werden. Versuchen Sie es erneut; niemand wird doppelt hinzugefügt."
   },
   "file": {
     "missing": "Wählen Sie eine CSV-Datei.",
@@ -54,7 +60,12 @@
     "owner_unknown": "„{{value}}“ gehört nicht zum Team. Verantwortlich wird {{owner}}.",
     "owner_unknown_none": "„{{value}}“ gehört nicht zum Team. Der Eintrag bleibt ohne Zuständigkeit.",
     "owner_ambiguous": "Mehrere Teammitglieder heißen „{{value}}“. Verantwortlich wird {{owner}}.",
-    "owner_ambiguous_none": "Mehrere Teammitglieder heißen „{{value}}“. Der Eintrag bleibt ohne Zuständigkeit."
+    "owner_ambiguous_none": "Mehrere Teammitglieder heißen „{{value}}“. Der Eintrag bleibt ohne Zuständigkeit.",
+    "repeated_in_file_people": "Zeile {{line}} hat dieselbe E-Mail-Adresse.",
+    "invalid_email": "{{column}} ist keine E-Mail-Adresse: „{{value}}“.",
+    "person_left": "„{{value}}“ ist die Adresse einer Person, die als ausgetreten erfasst ist. Ein Import nimmt niemanden wieder auf.",
+    "source_decides": "Ihre Personenquelle führt „{{value}}“, zählt das Konto aber nicht als Person, die hier arbeitet. Entscheiden Sie das unter „Quelle“.",
+    "same_name": "Eine Person namens „{{value}}“ ist bereits mit einer anderen oder ohne Adresse unter „Personen“ erfasst. Ist es dieselbe Person, entfernen Sie die Zeile aus der Datei."
   },
   "cell": {
     "date": "Ein Datum wie 2026-12-31",
@@ -71,7 +82,9 @@
     "vendorService": "Hostet die Produktivanwendung",
     "vendorCountry": "Deutschland",
     "assetName": "Beispiel: Rechnungsdatenbank",
-    "assetDescription": "Enthält Rechnungen und Zahlungsdaten."
+    "assetDescription": "Enthält Rechnungen und Zahlungsdaten.",
+    "personName": "Ada Beispiel",
+    "personDepartment": "Entwicklung"
   },
   "unused_one": "Diese Spalte der Datei wird nicht importiert: {{columns}}.",
   "unused_other": "Diese Spalten der Datei werden nicht importiert: {{columns}}.",
@@ -96,17 +109,21 @@
   "toAdd": "Neu",
   "vendorsHelp": "Jeder Anbieter beginnt als Vorgeschlagen und muss noch genehmigt werden.",
   "existing": "Bereits im Register",
+  "existing_people": "Bereits unter „Personen“",
   "existingHelp": "Diese Einträge bleiben unverändert.",
+  "existingHelp_people": "Ihre Einträge bleiben unverändert.",
   "unnamed": "Kein Name",
   "line": "Zeile {{line}}",
   "nowCalled": "Heißt jetzt {{name}}",
+  "nowCalled_people": "Unter „Personen“ als {{name}}",
   "showAll": "Alle {{number}} anzeigen",
   "changed": "Das Register hat sich seit der Prüfung der Datei geändert.",
   "changedHelp": "Es wurde nichts hinzugefügt. Sehen Sie sich die Zeilen noch einmal an, bevor Sie sie hinzufügen.",
   "open": "Aus CSV importieren",
   "more": {
     "vendors": "Weitere Aktionen im Anbieterregister",
-    "assets": "Weitere Aktionen im Asset-Inventar"
+    "assets": "Weitere Aktionen im Asset-Inventar",
+    "people": "Weitere Aktionen für Personen"
   },
   "step": {
     "file": "Schritt 1 von 2 · Datei",

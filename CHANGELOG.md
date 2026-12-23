@@ -7,12 +7,32 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- Two people editing the same policy draft no longer overwrite each other without notice: the second save is
+  refused, says that the policy changed and keeps the typed text. An entry of the Statement of Applicability closes
+  after it is saved, and the name and description of a program scope entry can be changed again.
+- Changing the server address of a connector asks for its token or key again: the saved one is kept only for the
+  address it was entered for.
+- A file attached to an answer in an open audit is no longer deleted when its retention period ends.
+- Offboarding no longer counts an account as removed when a later run finds it active again.
+- The answer to a data subject request and a breach notice can no longer be dated in the future.
+- **Send feedback** in the account menu opens a bug report, an idea or a question on this project's GitHub with the
+  version, page, browser and language filled in, or the private form for a security problem. The app posts nothing:
+  the member reads it and sends it from their own GitHub account. Internal members see it.
+  `OPEN_COMPLIANCE_FEEDBACK` points it at your own address, for every member, or turns it off
+  ([Send feedback](docs/self-hosting.md#send-feedback)).
 - Backups work again on a server where retention or an erasure has deleted an uploaded file: the backup script no
   longer expects the deleted file. It now also checks that training materials, redacted copies and signed files are
   in the backup.
+- Import from CSV on Risks, Vendors, Assets and People: each has a template and reads files of up to 1,000 rows.
+- SOC 2 documents under Audits: start a system description, a management assertion or a bridge letter from the
+  recorded scope, vendors, policies, responsibilities and controls. The draft marks everything that is not recorded and
+  every conclusion that is management's to make, and cannot be approved while a mark is left, when records changed since
+  the text was written, or before its period is over. Download it as Word or PDF, and keep the signed file as an evidence
+  document that retention does not delete. Upgrade applies migration `0586_soc2_documents`.
 - Import from CSV on Risks, Vendors and Assets: each register has a template and reads files of up to 1,000 rows.
   Before anything is saved, a review names each problem by its line and shows which records are already there.
   An import only adds records: one with the same name stays as it is, so the same file can be imported again.
+  People are matched by work email, never by name; importing them is offered on a computer or tablet, not on a phone.
 - The command menu does things as well as finding them: it lists what the open record or page offers, such as a
   status change, a new owner or a test run, and creates a risk, vendor, policy, incident or access review from any
   page. Each action is the screen's own button, so it asks for the same permission, form and confirmation.
@@ -32,6 +52,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   whether every user (not only administrators) is asked for a second factor, accounts nobody has signed in with
   for 45 days, and the number of super administrators. They need no new Okta scope. The limits are settings with
   published defaults, except the number of super administrators, which you set before that check gives a result.
+  When accounts come from Active Directory or LDAP, enter the shortest password your directory allows, because
+  Okta does not enforce the length for them. A pass that rests on it says that it was entered and not checked.
   A policy, account or role the connector could not read in full is insufficient evidence, never a pass.
 - Access reviews reach the reviewer: an open review is in their My work and work digest, they are told when it is
   assigned to them and when it is overdue, and a finished review asks the program managers who may sign it off.
@@ -66,7 +88,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - The Trust Center's public forms limit each visitor as well as the whole workspace, so one visitor cannot use up
   a form for everyone else, and a repeated access request counts like a new one. The cookie banner's consent
   records have a daily limit for each visitor, and the banner sends a choice again when the server could not take
-  it. Upgrade applies migration `0595_trust_access_intake`.
+  it. Upgrade applies migration `0587_trust_access_intake`.
 
 ## 0.1.5 (2026-12-20)
 

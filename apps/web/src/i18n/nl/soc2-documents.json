@@ -1,0 +1,161 @@
+{
+  "title": "SOC 2-documenten",
+  "actions": {
+    "cancel": "Annuleren",
+    "save": "Opslaan",
+    "edit": "Bewerken"
+  },
+  "state": {
+    "draft": "Concept",
+    "approved": "Goedgekeurd",
+    "signed": "Ondertekend"
+  },
+  "kind": {
+    "systemDescription": "Systeembeschrijving",
+    "managementAssertion": "Verklaring van het management",
+    "bridgeLetter": "Bridge letter"
+  },
+  "kindHint": {
+    "systemDescription": "Het systeem waarover het rapport gaat: diensten, infrastructuur, mensen, gegevens en leveranciers.",
+    "managementAssertion": "De eigen verklaring van het management over de beschrijving en de beheersmaatregelen.",
+    "bridgeLetter": "Voor klanten: de tijd tussen het laatste type 2-rapport en vandaag."
+  },
+  "reportType": {
+    "label": "Rapporttype",
+    "type1": "SOC 2 Type 1",
+    "type2": "SOC 2 Type 2"
+  },
+  "list": {
+    "document": "Document",
+    "changed": "Gewijzigd <date/>",
+    "toFill_one": "{{value}} hiaat in te vullen",
+    "toFill_other": "{{value}} hiaten in te vullen",
+    "empty": "Geen SOC 2-documenten",
+    "emptyHint": "Een nieuw document begint met uw vastgelegde scope, leveranciers, beleid en beheersmaatregelen en markeert wat ontbreekt.",
+    "emptyReader": "Documenten verschijnen hier zodra iemand die het programma beheert er een begint.",
+    "pages": "Pagina’s met SOC 2-documenten",
+    "pageFailed": "Meer documenten laden is mislukt",
+    "loading": "SOC 2-documenten laden",
+    "failed": "SOC 2-documenten laden is mislukt"
+  },
+  "create": {
+    "title": "Nieuw document",
+    "submit": "Concept maken",
+    "done": "Concept gemaakt",
+    "document": "Document",
+    "kind": "Wat u opstelt",
+    "audit": "Audit",
+    "auditHint": "Vult de periode en het auditkantoor in en beperkt het concept tot de scope van de audit.",
+    "noAudit": "Geen audit",
+    "auditsLoading": "Audits laden",
+    "auditsFailed": "Audits laden is mislukt. U kunt de gegevens zelf invullen."
+  },
+  "details": {
+    "report": "Rapportgegevens",
+    "emptyHint": "Een leeg veld wordt in het concept als ontbrekend gemarkeerd.",
+    "signatory": "Tekent namens het management",
+    "title": "Titel",
+    "companyName": "Bedrijfsnaam",
+    "auditorFirm": "Auditkantoor",
+    "asOf": "Peildatum van het rapport",
+    "period": "Auditperiode",
+    "periodFrom": "Begin van de periode",
+    "periodThrough": "Einde van de periode",
+    "reportDate": "Rapportdatum",
+    "bridgeThrough": "Brief dekt tot en met",
+    "signatoryName": "Naam",
+    "signatoryTitle": "Functie",
+    "edit": "Gegevens bewerken",
+    "fill": "Gegevens invullen",
+    "saved": "Gegevens opgeslagen"
+  },
+  "section": {
+    "next": "Volgende hiaat invullen",
+    "saveNext": "Opslaan en naar het volgende hiaat",
+    "edit": "{{section}} bewerken",
+    "text": "Tekst",
+    "saved": "Sectie opgeslagen",
+    "recorded": "Volgens uw gegevens nu",
+    "recordedHint": "Uw gegevens zijn gewijzigd nadat deze sectie is geschreven. Bij opslaan blijft de tekst hierboven behouden.",
+    "useRecorded": "Deze tekst gebruiken",
+    "recordsDiffer": "Uw gegevens zijn sindsdien gewijzigd.",
+    "changed_one": "Gegevens gewijzigd voor {{value}} sectie",
+    "changed_other": "Gegevens gewijzigd voor {{value}} secties",
+    "changedHint": "Bewerk een gemarkeerde sectie om de tekst met de huidige gegevens te vergelijken.",
+    "changedApprover": "Iemand die het programma beheert, vergelijkt ze met de tekst voordat het document kan worden goedgekeurd.",
+    "compare": "Vergelijken met gegevens"
+  },
+  "approve": {
+    "open": "Goedkeuren",
+    "title": "Document goedkeuren",
+    "submit": "Document goedkeuren",
+    "body": "U keurt revisie {{revision}} goed als eigen tekst van het management. Uw naam en het tijdstip worden vastgelegd. Een latere wijziging vraagt een nieuwe goedkeuring.",
+    "ownRevision": "U hebt een deel van deze tekst geschreven. Laat iemand anders goedkeuren of bevestig dat u alleen goedkeurt.",
+    "alone": "Goedkeuren zonder onafhankelijke goedkeurder",
+    "aloneHint": "De geschiedenis toont dat de auteur heeft goedgekeurd.",
+    "aloneMark": "Goedgekeurd door de auteur",
+    "done": "Document goedgekeurd",
+    "periodOpen": "Goed te keuren vanaf {{date}}",
+    "periodOpenHint": "De periode van dit document is nog niet voorbij."
+  },
+  "signed": {
+    "title": "Ondertekende exemplaren",
+    "add": "Ondertekend exemplaar toevoegen",
+    "submit": "Ondertekend exemplaar toevoegen",
+    "done": "Ondertekend exemplaar toegevoegd",
+    "remove": "Ondertekend exemplaar verwijderen",
+    "removeTitle": "{{name}} verwijderen als ondertekend exemplaar?",
+    "removeHint": "Het bestand blijft bij de bewijsdocumenten. Het activiteitenlogboek toont wie het heeft verwijderd.",
+    "removed": "Ondertekend exemplaar verwijderd",
+    "more": "Meer acties voor {{name}}",
+    "empty": "Geen ondertekend exemplaar",
+    "emptyDraft": "Download het document na goedkeuring, laat het ondertekenen en voeg het bestand hier toe.",
+    "emptyApproved": "Download het document, laat het ondertekenen en voeg het bestand hier toe. Het wordt bewaard bij de bewijsdocumenten."
+  },
+  "revision": {
+    "history": "Geschiedenis",
+    "number": "Revisie {{revision}}",
+    "earlier": "U leest revisie {{revision}}, een eerdere versie",
+    "openCurrent": "Huidige versie openen",
+    "newDraft": "Opslaan maakt een nieuw concept",
+    "newDraftHint": "De goedgekeurde revisie {{revision}} blijft in de geschiedenis. Het nieuwe concept vraagt een eigen goedkeuring."
+  },
+  "record": {
+    "navigation": "Navigatie SOC 2-documenten",
+    "sections": "Onderdelen van het document",
+    "notFound": "SOC 2-document niet gevonden",
+    "back": "Terug naar SOC 2-documenten",
+    "loading": "SOC 2-document laden",
+    "failed": "Document laden is mislukt",
+    "refreshFailed": "Document vernieuwen is mislukt",
+    "more": "Meer documentacties",
+    "audit": "Audit",
+    "gaps": "In te vullen hiaten",
+    "changedBy": "Laatst gewijzigd",
+    "approvedBy": "Goedgekeurd door"
+  },
+  "download": {
+    "word": "Word downloaden",
+    "pdf": "PDF downloaden",
+    "done": "Document gedownload",
+    "failed": "Document downloaden is mislukt. Probeer het opnieuw."
+  },
+  "problem": {
+    "title": "Voer een titel in.",
+    "tooLong": "Gebruik maximaal {{limit}} tekens.",
+    "periodOrder": "De periode eindigt voordat ze begint.",
+    "future": "Deze datum ligt in de toekomst.",
+    "beforePeriodEnd": "Het rapport is gedateerd vóór het einde van de periode.",
+    "afterPeriodEnd": "De brief moet minstens één dag na de periode dekken.",
+    "section": "Schrijf de tekst van deze sectie.",
+    "sectionTooLong": "Gebruik maximaal {{limit}} tekens."
+  },
+  "refusal": {
+    "changed": "Iemand heeft dit document intussen gewijzigd. Kopieer uw tekst, sluit het formulier en laad de pagina opnieuw.",
+    "invalid": "De gegevens zijn niet geaccepteerd. Controleer de datums en de tekst en probeer het opnieuw.",
+    "incomplete": "Het document heeft nog hiaten. Vul ze in voordat u goedkeurt.",
+    "recordsChanged": "Uw gegevens zijn sindsdien gewijzigd. Sluit dit en laad de pagina opnieuw om ze te vergelijken.",
+    "periodOpen": "De periode van dit document is nog niet voorbij, dus het kan niet worden goedgekeurd.",
+    "failed": "Opslaan is mislukt. Probeer het opnieuw."
+  }
+}

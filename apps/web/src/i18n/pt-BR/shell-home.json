@@ -14,6 +14,17 @@
     "back": "Voltar não está disponível enquanto este salvamento for recusado. {{submit}} tenta novamente e {{cancel}} fecha o painel.",
     "saving": "Salvando"
   },
+  "savedChanges": {
+    "title": "O registro mudou desde que você o abriu",
+    "keepBoth": "Nada foi salvo ainda. Suas alterações continuam aqui e os valores mais recentes abaixo já estão no formulário. Salve novamente para manter ambos.",
+    "replaces": "Nada foi salvo ainda. Suas alterações continuam aqui. Salvar novamente substitui os valores mais recentes listados primeiro.",
+    "alsoYours": "Também alterado por você",
+    "updated": "Atualizado neste formulário",
+    "savedValue": "Valor salvo",
+    "yourValue": "Seu valor",
+    "inField": "Sua escolha no campo abaixo",
+    "lastChangedBy": "Última alteração por"
+  },
   "nav": {
     "operator": "Operador",
     "reviewer": "Revisor",
@@ -64,6 +75,7 @@
     "internalAudits": "Auditorias internas",
     "accessReviews": "Análises de acesso",
     "securityQuestionnaires": "Questionários de segurança",
+    "soc2Documents": "Documentos SOC 2",
     "controls": "Controles",
     "programScope": "Escopo do programa",
     "responsibilities": "Responsabilidades",
@@ -143,6 +155,7 @@
     "loadingInternalAudits": "Carregando auditorias internas",
     "loadingAccessReviews": "Carregando análises de acesso",
     "loadingSecurityQuestionnaires": "Carregando questionários de segurança",
+    "loadingSoc2Documents": "Carregando documentos SOC 2",
     "loadingControls": "Carregando controles",
     "loadingProgramScope": "Carregando escopo do programa",
     "loadingResponsibilities": "Carregando responsabilidades",
@@ -2076,5 +2089,33 @@
     "stay": "Continuar conectado"
   },
   "showMoreRows": "Mostrar mais {{value}}",
-  "stepLate": "Atrasada"
+  "stepLate": "Atrasada",
+  "rowDetails": "Detalhes",
+  "feedback": {
+    "title": "Enviar feedback",
+    "kind": "Sobre o que é?",
+    "bug": "Algo não funciona",
+    "bugHint": "Abre um relatório de bug público",
+    "idea": "Uma ideia",
+    "ideaHint": "Abre uma discussão pública",
+    "question": "Uma pergunta",
+    "questionHint": "Abre uma discussão pública",
+    "security": "Um problema de segurança",
+    "securityHint": "Abre um relatório privado que só os mantenedores podem ler",
+    "filled": "Preenchido para você",
+    "page": "Página",
+    "browser": "Navegador",
+    "language": "Idioma",
+    "public": "Qualquer pessoa pode ler no GitHub, então não inclua dados de clientes, nomes nem segredos. Nada é publicado até você enviar por lá.",
+    "private": "Você escreve o relatório no GitHub. Nada é preenchido e nada é enviado até você enviar por lá.",
+    "blocked": "Se o GitHub não abrir, copie o link e use-o em outro dispositivo ou rede.",
+    "continue": "Continuar no GitHub",
+    "copyFailed": "Não foi possível copiar o link. Selecione-o aqui e copie manualmente."
+  },
+  "fileSize": {
+    "bytes": "{{amount}} B",
+    "kiB": "{{value}} KiB",
+    "miB": "{{value}} MiB"
+  },
+  "languageFailed": "Não foi possível carregar o idioma {{language}}. Recarregue a página para tentar novamente. As alterações não salvas serão perdidas."
 }

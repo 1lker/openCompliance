@@ -110,6 +110,42 @@ async fn ac2_retention_run_deletes_eligible_removes_blobs_skips_held_and_verifie
     .await
     .unwrap();
 
+    let signed_doc = upload_document(
+        &app,
+        &workspace,
+        "operator",
+        &operator,
+        "doc-signed",
+        "SignedLetter",
+        "signed.pdf",
+        "application/pdf",
+        b"%PDF-1.7 unique bytes held as a signed SOC 2 document",
+    )
+    .await;
+    sqlx::query(
+        "WITH document AS (
+             INSERT INTO soc2_documents (workspace_id, kind, report_type, created_by_member_id, request_id)
+             VALUES ($1, 'bridge_letter', 'type2', 'operator', 'signed-letter') RETURNING id
+         ), revision AS (
+             INSERT INTO soc2_document_revisions (workspace_id, document_id, revision, title, details,
+                 sections, revised_by_member_id, request_id, request_digest)
+             SELECT $1, id, 1, 'Bridge letter', '{}', '[{}]', 'operator', 'signed-letter',
+                    decode(repeat('b', 64), 'hex') FROM document
+         ), approval AS (
+             INSERT INTO soc2_document_approvals (workspace_id, document_id, revision,
+                 approved_by_member_id, single_operator)
+             SELECT $1, id, 1, 'operator', true FROM document
+         )
+         INSERT INTO soc2_document_signed_copies (workspace_id, document_id, revision,
+             evidence_document_id, evidence_document_version, added_by_member_id)
+         SELECT $1, id, 1, $2, 1, 'operator' FROM document",
+    )
+    .bind(&workspace)
+    .bind(signed_doc.parse::<i64>().unwrap())
+    .execute(&pool)
+    .await
+    .unwrap();
+
     let held_doc = upload_document(
         &app,
         &workspace,
@@ -360,6 +396,38 @@ async fn ac2_retention_run_deletes_eligible_removes_blobs_skips_held_and_verifie
         "expected open_engagement blocker on open_eng_doc: {open_doc_status}"
     );
 
+    // A file attached to an answer in that engagement is held too, also when nothing selects it.
+    let answer_doc = upload_document(
+        &app,
+        &workspace,
+        "operator",
+        &operator,
+        "doc-answer",
+        "AnswerDoc",
+        "answer.pdf",
+        "application/pdf",
+        b"%PDF-1.7 unique bytes attached to an audit answer 006",
+    )
+    .await;
+    sqlx::query(
+        "WITH request AS (
+             INSERT INTO audit_engagement_requests
+                 (workspace_id, engagement_id, number, title, detail, requested_by_member_id,
+                  requested_by_role)
+             VALUES ($1, $2, 1, 'Access list', '', 'auditor', 'reviewer')
+             RETURNING workspace_id, id)
+         INSERT INTO audit_engagement_request_answers
+             (workspace_id, request_id, note, attachment_document_id, attachment_document_version,
+              prepared_by_member_id)
+         SELECT workspace_id, id, 'Attached', $3, 1, 'operator' FROM request",
+    )
+    .bind(&workspace)
+    .bind(open_eng["id"].as_str().unwrap())
+    .bind(answer_doc.parse::<i64>().unwrap())
+    .execute(&pool)
+    .await
+    .unwrap();
+
     // --- People records: deactivated member, google admin, hr roster ---
     sqlx::query(
         "INSERT INTO workspace_member_profiles
@@ -502,8 +570,8 @@ async fn ac2_retention_run_deletes_eligible_removes_blobs_skips_held_and_verifie
         "2 checks + 1 doc + 3 people + 1 event: {run_resp}"
     );
     assert_eq!(
-        run_resp["heldCount"], 6,
-        "2 checks + 4 docs held: {run_resp}"
+        run_resp["heldCount"], 8,
+        "2 checks + 6 docs held: {run_resp}"
     );
 
     // Verify stored blobs for eligible doc & eligible captures were removed from EvidenceStore!
@@ -649,8 +717,15 @@ async fn ac2_retention_run_deletes_eligible_removes_blobs_skips_held_and_verifie
     .unwrap();
     assert_eq!(old_event_still_there, 0);
 
-    // Verify all 4 held documents and both held checks are STILL intact & readable.
-    for doc_id in [&pinned_doc, &open_eng_doc, &tc_doc, &held_doc] {
+    // Verify all 6 held documents and both held checks are STILL intact & readable.
+    for doc_id in [
+        &pinned_doc,
+        &open_eng_doc,
+        &answer_doc,
+        &tc_doc,
+        &signed_doc,
+        &held_doc,
+    ] {
         let (status, _, _) = raw_request(
             &app,
             Method::GET,

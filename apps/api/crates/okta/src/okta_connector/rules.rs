@@ -140,6 +140,13 @@ pub struct RoleGrant {
     /// The group the role is held through; null when it is assigned to the user directly.
     #[schema(required = true)]
     pub group_id: Option<String>,
+    /// Whether Okta says that the assignment itself is not active; left out when it is.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub inactive: bool,
+}
+
+fn is_false(value: &bool) -> bool {
+    !value
 }
 
 /// One administrator as role assignments name them.

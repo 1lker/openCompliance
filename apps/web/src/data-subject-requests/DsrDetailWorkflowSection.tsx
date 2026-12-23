@@ -55,6 +55,7 @@ import {
   SYSTEM_EXECUTION_LABELS,
   todayUtcDate,
 } from "./format";
+import { DSR_SECTION_IDS } from "./sections";
 import type {
   DataSubjectRequestDetail,
   DsrAffectedSystem,
@@ -195,7 +196,9 @@ function UpdateWorkflowDrawer({
       ? t("dsr.invalidNoticeDateUtc")
       : art19NotifiedOn < request.receivedOn
         ? t("dsr.noticeBefore", { date: formatDate(request.receivedOn) })
-        : ""
+        : art19NotifiedOn > todayUtcDate()
+          ? t("dsr.dateAfterToday")
+          : ""
     : "";
 
   function updateSystem(scopeEntryId: string, patch: Partial<SystemDraft>) {
@@ -440,6 +443,8 @@ export function DsrDetailWorkflowSection({
   return (
     <Region
       title={t("dsr.workflowAndSystems")}
+      headingId={DSR_SECTION_IDS.workflow}
+      isFocusTarget
       meta={t("dsr.stepsDone", { completed: formatInlineCount(completedSteps), total: formatInlineCount(WORKFLOW_STEP_DEFS.length) })}
       actions={actions}
     >

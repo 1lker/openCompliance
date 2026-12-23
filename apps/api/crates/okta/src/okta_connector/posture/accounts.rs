@@ -8,7 +8,9 @@ use super::{
     super::{
         client::{AccessToken, Okta, array},
         collect::checked,
-        rules::{Administrator, GROUPS_SCOPE, Inputs, ROLES_SCOPE, SourceError, USERS_SCOPE},
+        rules::{
+            Administrator, GROUPS_SCOPE, Inputs, ROLES_SCOPE, RoleGrant, SourceError, USERS_SCOPE,
+        },
     },
     PROVIDER, Readings, Run, Verdict, json, recorded,
 };
@@ -64,7 +66,7 @@ pub const SUPER_ADMINS: RuleIdentity = RuleIdentity {
 
 pub const SUPER_ADMINS_CATALOG: CatalogRule = CatalogRule {
     rule: SUPER_ADMINS,
-    resource_scope: "Okta accounts that hold the super administrator role directly or through a group. Suspended and deactivated accounts are not counted. Service apps that hold the role are not covered.",
+    resource_scope: "Okta accounts that hold the super administrator role directly or through a group. Suspended and deactivated accounts, and role assignments that are not active, are not counted. Service apps that hold the role are not covered.",
     how_to_fix: "Set the fewest and the most super administrators you allow in this test's Settings; Okta publishes no number, so there is no default. Then open Security > Administrators in the Okta Admin Console and give people who do not need full control a narrower role. When evidence is insufficient, grant the service app okta.users.read, okta.roles.read and okta.groups.read and run the check again.",
     versions: &[RuleVersion {
         version: SUPER_ADMINS.version,
@@ -74,7 +76,7 @@ pub const SUPER_ADMINS_CATALOG: CatalogRule = CatalogRule {
         checks: "Reads who holds the super administrator role, directly or through a group, and the status of each account, and compares the count with the range set for this test. An account that cannot sign in now, such as a locked one, counts towards the most allowed, not towards the fewest.",
         passes_when: "The roles and accounts were read in full and the number of super administrators is within the range.",
         fails_when: "More super administrators than allowed were found, or everything was read and fewer of them can sign in now than the range asks for.",
-        insufficient_when: "No range is set, the role assignments could not be read in full, a scope was not granted, or the account of a super administrator could not be read or has a status this check does not know.",
+        insufficient_when: "No range is set, the role assignments could not be read in full, a scope was not granted, or no super administrator was found, or the account of a super administrator could not be read or has a status this check does not know.",
     }],
 };
 
@@ -369,6 +371,7 @@ pub(super) fn inactive_result(
                 judged: judged.clone(),
                 failing,
                 blocking: Vec::new(),
+                entered: Vec::new(),
             },
         )
     };
@@ -419,12 +422,16 @@ pub(super) fn judge_super_admins(judged: &Judged<'_>) -> Option<Outcome> {
     }))
 }
 
+fn is_super_admin(grant: &RoleGrant) -> bool {
+    grant.role_type == SUPER_ADMIN && !grant.inactive
+}
+
 /// How an administrator came to hold the role.
 fn held_through(administrator: &Administrator) -> &'static str {
     let direct = administrator
         .roles
         .iter()
-        .any(|grant| grant.role_type == SUPER_ADMIN && grant.group_id.is_none());
+        .any(|grant| is_super_admin(grant) && grant.group_id.is_none());
     if direct {
         "Holds the role directly."
     } else {
@@ -448,13 +455,29 @@ pub(super) fn super_admins_result(
             );
         }
     };
+    let holding: Vec<_> = administrators
+        .iter()
+        .filter(|administrator| administrator.roles.iter().any(is_super_admin))
+        .collect();
+    if holding.is_empty() {
+        let summary = "No super administrator was found. Someone always holds this role in an Okta org, so the answer may be incomplete, or only service apps hold it.";
+        return run.record(
+            SUPER_ADMINS,
+            settings,
+            Verdict {
+                coverage: Coverage::interrupted(true, CoverageReason::SourceUnavailable),
+                outcome: Outcome::InsufficientEvidence,
+                facts: vec![run.fact("summary", "Super administrators", summary)],
+                description: format!("Okta {}: {summary}", run.org),
+                judged: json(&None::<Holders>),
+                failing: None,
+                blocking: Vec::new(),
+                entered: Vec::new(),
+            },
+        );
+    }
     let (mut counted, mut unread) = (Vec::new(), Vec::new());
-    for administrator in administrators.iter().filter(|administrator| {
-        administrator
-            .roles
-            .iter()
-            .any(|grant| grant.role_type == SUPER_ADMIN)
-    }) {
+    for administrator in holding {
         match inputs
             .accounts
             .iter()
@@ -471,14 +494,21 @@ pub(super) fn super_admins_result(
             .filter(|(_, account)| can_sign_in_now(&account.status) == able)
             .count()
     };
-    let holders = Holders {
+    let mut holders = Holders {
         counted: counted.len(),
         able: with(Some(true)),
         undecided: with(None),
         unread: unread.len(),
     };
-    let outcome = holders.evaluate(settings);
     let range = settings.range(SUPER_ADMIN_RANGE.key);
+    // Too many only if an account of unknown status can be used: that is not known.
+    let known = holders.counted - holders.undecided;
+    if range.is_some_and(|(_, max)| holders.counted > max.into() && known <= max.into()) {
+        holders.unread += holders.undecided;
+        holders.counted = known;
+        holders.undecided = 0;
+    }
+    let outcome = holders.evaluate(settings);
     let mut summary = match range {
         Some((min, max)) => format!(
             "{} super administrators found; {min} to {max} are allowed.",
@@ -495,7 +525,7 @@ pub(super) fn super_admins_result(
     }
     if holders.unread > 0 {
         summary.push_str(&format!(
-            " The accounts of {} more could not be read.",
+            " The accounts of {} more could not be read or have a status this check does not know.",
             holders.unread
         ));
         coverage = coverage.and(
@@ -553,6 +583,7 @@ pub(super) fn super_admins_result(
                 // The number fails, not any one person, so no single account can be excepted.
                 failing: None,
                 blocking: blocking.clone(),
+                entered: Vec::new(),
             },
         )
     })

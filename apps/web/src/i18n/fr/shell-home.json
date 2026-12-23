@@ -14,6 +14,17 @@
     "back": "Le retour est indisponible tant que cet enregistrement est refusé. {{submit}} réessaie, et {{cancel}} ferme le panneau.",
     "saving": "Enregistrement"
   },
+  "savedChanges": {
+    "title": "La fiche a changé depuis son ouverture",
+    "keepBoth": "Rien n’a encore été enregistré. Vos modifications sont toujours là et les valeurs plus récentes ci-dessous figurent maintenant dans le formulaire. Enregistrez à nouveau pour conserver les deux.",
+    "replaces": "Rien n’a encore été enregistré. Vos modifications sont toujours là. Enregistrer à nouveau remplace les valeurs plus récentes indiquées en premier.",
+    "alsoYours": "Également modifié par vous",
+    "updated": "Mis à jour dans ce formulaire",
+    "savedValue": "Valeur enregistrée",
+    "yourValue": "Votre valeur",
+    "inField": "Votre choix dans le champ ci-dessous",
+    "lastChangedBy": "Dernière modification par"
+  },
   "nav": {
     "operator": "Opérateur",
     "reviewer": "Examinateur",
@@ -64,6 +75,7 @@
     "internalAudits": "Audits internes",
     "accessReviews": "Revues des accès",
     "securityQuestionnaires": "Questionnaires de sécurité",
+    "soc2Documents": "Documents SOC 2",
     "controls": "Mesures",
     "programScope": "Périmètre du programme",
     "responsibilities": "Responsabilités",
@@ -143,6 +155,7 @@
     "loadingInternalAudits": "Chargement des audits internes",
     "loadingAccessReviews": "Chargement des revues des accès",
     "loadingSecurityQuestionnaires": "Chargement des questionnaires de sécurité",
+    "loadingSoc2Documents": "Chargement des documents SOC 2",
     "loadingControls": "Chargement des mesures",
     "loadingProgramScope": "Chargement du périmètre du programme",
     "loadingResponsibilities": "Chargement des responsabilités",
@@ -2076,5 +2089,33 @@
     "stay": "Rester connecté"
   },
   "showMoreRows": "Afficher {{value}} de plus",
-  "stepLate": "En retard"
+  "stepLate": "En retard",
+  "rowDetails": "Détails",
+  "feedback": {
+    "title": "Envoyer un commentaire",
+    "kind": "De quoi s’agit-il ?",
+    "bug": "Quelque chose ne fonctionne pas",
+    "bugHint": "Ouvre un rapport de bug public",
+    "idea": "Une idée",
+    "ideaHint": "Ouvre une discussion publique",
+    "question": "Une question",
+    "questionHint": "Ouvre une discussion publique",
+    "security": "Un problème de sécurité",
+    "securityHint": "Ouvre un signalement privé que seuls les mainteneurs peuvent lire",
+    "filled": "Rempli pour vous",
+    "page": "Page",
+    "browser": "Navigateur",
+    "language": "Langue",
+    "public": "Tout le monde peut le lire sur GitHub : n’indiquez ni données de clients, ni noms, ni secrets. Rien n’est publié tant que vous ne l’envoyez pas là-bas.",
+    "private": "Vous rédigez le signalement sur GitHub. Rien n’est prérempli et rien n’est envoyé tant que vous ne l’envoyez pas là-bas.",
+    "blocked": "Si GitHub ne s’ouvre pas, copiez le lien et utilisez-le sur un autre appareil ou réseau.",
+    "continue": "Continuer sur GitHub",
+    "copyFailed": "Impossible de copier le lien. Sélectionnez-le ici et copiez-le vous-même."
+  },
+  "fileSize": {
+    "bytes": "{{amount}} o",
+    "kiB": "{{value}} Kio",
+    "miB": "{{value}} Mio"
+  },
+  "languageFailed": "Impossible de charger la langue {{language}}. Rechargez la page pour réessayer. Les modifications non enregistrées seront perdues."
 }

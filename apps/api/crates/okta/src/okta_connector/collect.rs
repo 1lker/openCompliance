@@ -35,6 +35,20 @@ struct Role {
     label: Option<String>,
     #[serde(default)]
     assignment_type: Option<String>,
+    #[serde(default)]
+    status: Option<String>,
+}
+
+impl Role {
+    /// The grant of this role, directly or through the group `group_id`.
+    fn grant(&self, group_id: Option<&str>) -> RoleGrant {
+        RoleGrant {
+            role_type: self.role_type.clone(),
+            label: self.label.clone(),
+            group_id: group_id.map(str::to_owned),
+            inactive: self.status.as_deref() == Some("INACTIVE"),
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -295,11 +309,10 @@ impl Okta {
                 if role.assignment_type.as_deref() == Some("GROUP") {
                     continue;
                 }
-                found.entry(id.to_owned()).or_default().insert(RoleGrant {
-                    role_type: role.role_type,
-                    label: role.label,
-                    group_id: None,
-                });
+                found
+                    .entry(id.to_owned())
+                    .or_default()
+                    .insert(role.grant(None));
             }
         }
         let groups: Vec<Group> = self
@@ -332,11 +345,7 @@ impl Okta {
                 let id = checked(&member.id)?;
                 let grants = found.entry(id.to_owned()).or_default();
                 for role in &roles {
-                    grants.insert(RoleGrant {
-                        role_type: role.role_type.clone(),
-                        label: role.label.clone(),
-                        group_id: Some(group_id.to_owned()),
-                    });
+                    grants.insert(role.grant(Some(group_id)));
                 }
             }
         }

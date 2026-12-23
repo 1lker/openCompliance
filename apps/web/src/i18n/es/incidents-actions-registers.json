@@ -973,6 +973,7 @@
   "enterAWrittenReasonForThisChange": "Justifique por escrito este cambio.",
   "awarenessRequired": "Antes de registrar cuándo se notificó a la autoridad de control, indique cuándo tuvo constancia de la violación de seguridad.",
   "notificationTimeCannotBeEarlierThanAwareness": "La fecha de notificación no puede ser anterior a la fecha en que se tuvo constancia.",
+  "notificationTimeCannotBeInTheFuture": "La hora de la notificación no puede ser futura (UTC).",
   "whetherARecordIsAnExerciseCannot": "Una vez creado el registro, no se puede cambiar su clasificación como ejercicio o incidente real.",
   "thisFollowUpItemIsAlreadyCompleted": "Esta acción de seguimiento ya está completada.",
   "theRequestConflictedWithAnEarlierSave": "La solicitud entró en conflicto con un guardado anterior. Revise los cambios y vuelva a intentarlo.",

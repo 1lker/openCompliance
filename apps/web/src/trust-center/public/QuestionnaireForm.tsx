@@ -4,7 +4,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useStableRequestId } from "../../audit-engagements/useStableRequestId";
-import { base64Of } from "../../security-questionnaires/transport";
+import { base64Of } from "../../shared/base64";
 import { ApiError } from "../../shared/apiError";
 import { codePointLength } from "../../shared/decoders";
 import { EMAIL_MAX, TITLE_MAX } from "../../shared/limits";

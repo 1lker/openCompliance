@@ -2,7 +2,8 @@
   "title": {
     "risks": "リスクをインポート",
     "vendors": "ベンダーをインポート",
-    "assets": "システムをインポート"
+    "assets": "システムをインポート",
+    "people": "従業員をインポート"
   },
   "add": {
     "risks_one": "リスクを {{number}} 件追加",
@@ -10,7 +11,9 @@
     "vendors_one": "ベンダーを {{number}} 件追加",
     "vendors_other": "ベンダーを {{number}} 件追加",
     "assets_one": "システムを {{number}} 件追加",
-    "assets_other": "システムを {{number}} 件追加"
+    "assets_other": "システムを {{number}} 件追加",
+    "people_one": "{{number}} 人を追加",
+    "people_other": "{{number}} 人を追加"
   },
   "done": {
     "risks_one": "リスクを {{number}} 件追加しました",
@@ -18,12 +21,15 @@
     "vendors_one": "ベンダーを {{number}} 件追加しました",
     "vendors_other": "ベンダーを {{number}} 件追加しました",
     "assets_one": "システムを {{number}} 件追加しました",
-    "assets_other": "システムを {{number}} 件追加しました"
+    "assets_other": "システムを {{number}} 件追加しました",
+    "people_one": "{{number}} 人を追加しました",
+    "people_other": "{{number}} 人を追加しました"
   },
   "addFailed": {
     "risks": "リスクを追加できませんでした。もう一度お試しください。二重に追加されることはありません。",
     "vendors": "ベンダーを追加できませんでした。もう一度お試しください。二重に追加されることはありません。",
-    "assets": "システムを追加できませんでした。もう一度お試しください。二重に追加されることはありません。"
+    "assets": "システムを追加できませんでした。もう一度お試しください。二重に追加されることはありません。",
+    "people": "従業員を追加できませんでした。もう一度お試しください。二重に追加されることはありません。"
   },
   "file": {
     "missing": "CSV ファイルを選択してください。",
@@ -54,7 +60,12 @@
     "owner_unknown": "「{{value}}」はチームメンバーではないため、責任者は {{owner}} になります。",
     "owner_unknown_none": "「{{value}}」はチームメンバーではないため、責任者なしになります。",
     "owner_ambiguous": "「{{value}}」という名前のチームメンバーが複数いるため、責任者は {{owner}} になります。",
-    "owner_ambiguous_none": "「{{value}}」という名前のチームメンバーが複数いるため、責任者なしになります。"
+    "owner_ambiguous_none": "「{{value}}」という名前のチームメンバーが複数いるため、責任者なしになります。",
+    "repeated_in_file_people": "{{line}} 行目に同じメールアドレスがあります。",
+    "invalid_email": "{{column}} の「{{value}}」はメールアドレスではありません。",
+    "person_left": "「{{value}}」は退職済みと記録された人のアドレスです。インポートで在籍中に戻すことはできません。",
+    "source_decides": "取得元には「{{value}}」がありますが、在籍者のアカウントとして扱われていません。「取得元」で判断してください。",
+    "same_name": "「{{value}}」という名前の人が、別のアドレスまたはアドレスなしですでに登録されています。同じ人の場合は、この行をファイルから削除してください。"
   },
   "cell": {
     "date": "2026-12-31 のような日付",
@@ -71,7 +82,9 @@
     "vendorService": "本番アプリケーションをホストする",
     "vendorCountry": "ドイツ",
     "assetName": "例: 請求データベース",
-    "assetDescription": "請求書と支払いの記録を保管する。"
+    "assetDescription": "請求書と支払いの記録を保管する。",
+    "personName": "例 花子",
+    "personDepartment": "開発部"
   },
   "unused_one": "ファイルの次の列はインポートされません: {{columns}}。",
   "unused_other": "ファイルの次の列はインポートされません: {{columns}}。",
@@ -96,17 +109,21 @@
   "toAdd": "新規",
   "vendorsHelp": "ベンダーは「提案中」から始まり、別途承認が必要です。",
   "existing": "登録済み",
+  "existing_people": "従業員に登録済み",
   "existingHelp": "これらの記録は変更されません。",
+  "existingHelp_people": "これらの人の記録は変更されません。",
   "unnamed": "名前なし",
   "line": "{{line}} 行目",
   "nowCalled": "現在の名前: {{name}}",
+  "nowCalled_people": "登録名: {{name}}",
   "showAll": "{{number}} 件すべて表示",
   "changed": "ファイルの確認後に台帳が変更されました。",
   "changedHelp": "何も追加されていません。追加する前に行をもう一度確認してください。",
   "open": "CSV からインポート",
   "more": {
     "vendors": "ベンダー台帳のその他の操作",
-    "assets": "資産台帳のその他の操作"
+    "assets": "資産台帳のその他の操作",
+    "people": "従業員のその他の操作"
   },
   "step": {
     "file": "手順 1/2 · ファイル",

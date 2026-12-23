@@ -131,4 +131,41 @@ fn a_save_refuses_what_the_form_does_not_hold() {
         ),
         SaveError::InvalidValue("OPEN_COMPLIANCE_DATADOG_API_KEY_FILE".into())
     );
+
+    // A secret saved for one address is not sent to another: it is entered again.
+    let url = "OPEN_COMPLIANCE_FLEET_URL";
+    let token = "OPEN_COMPLIANCE_FLEET_API_TOKEN_FILE";
+    let fleet = connection(Provider::Fleet).expect("Fleet connects from the app");
+    let saved: Vec<Current> = fleet
+        .fields
+        .iter()
+        .map(|field| Current {
+            field,
+            source: Source::App,
+            value: (field.key == url).then(|| "https://fleet.example.com".into()),
+        })
+        .collect();
+    let set = |key: &str, value: &str| (key.to_owned(), Change::Set(value.into()));
+    let elsewhere = set(url, "https://other.example.net");
+
+    assert!(sends_kept_secret_elsewhere(
+        &saved,
+        &[set(url, "https://other.example.net")]
+    ));
+    assert!(sends_kept_secret_elsewhere(
+        &saved,
+        &[(url.into(), Change::Clear)]
+    ));
+    assert!(!sends_kept_secret_elsewhere(
+        &saved,
+        &[elsewhere, set(token, "new")]
+    ));
+    assert!(!sends_kept_secret_elsewhere(
+        &saved,
+        &[set(url, "https://fleet.example.com")]
+    ));
+    assert!(!sends_kept_secret_elsewhere(
+        &saved,
+        &[set("OPEN_COMPLIANCE_FLEET_TEAM_ID", "4")]
+    ));
 }

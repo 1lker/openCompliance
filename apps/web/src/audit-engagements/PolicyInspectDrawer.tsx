@@ -20,6 +20,8 @@ import { Person } from "../ui/Person";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { DispositionText } from "../ui/status/DispositionText";
 import { AuditLifecycleText } from "./AuditStatus";
+import { MarkdownText } from "../ui/forms/MarkdownEditorPreview";
+import { withoutTitleHeading } from "../ui/forms/markdownSource";
 import { WrittenText } from "../ui/WrittenText";
 import {
   isPolicyAccessDeniedError,
@@ -310,7 +312,7 @@ export default function PolicyInspectDrawer({
           </PeekBlock>
 
           <PeekBlock title={auditT("approvedPolicyText")}>
-            <WrittenText>{policy.content}</WrittenText>
+            <MarkdownText text={withoutTitleHeading(policy.content, policy.title)} />
           </PeekBlock>
         </>
       )}

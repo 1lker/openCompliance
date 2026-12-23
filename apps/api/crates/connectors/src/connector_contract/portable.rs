@@ -45,6 +45,8 @@ struct Record {
     blocking_settings: Option<Vec<String>>,
     #[serde(default, deserialize_with = "deserialize_present_string_vec")]
     overlapping_settings: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "deserialize_present_string_vec")]
+    entered_settings: Option<Vec<String>>,
     #[serde(default)]
     judged: Option<serde_json::Value>,
     /// Read so a record that names them replays; replay judges the outcome, not the list.
@@ -276,6 +278,12 @@ impl Bundle {
                 record.outcome,
                 CoverageReason::OverlappingSettings,
             )
+            || record.entered_settings.as_ref().is_some_and(|keys| {
+                record.outcome != Outcome::Passed
+                    || keys.is_empty()
+                    || record.settings.is_empty()
+                    || !setting_keys_recorded(keys, &record.settings)
+            })
         {
             return Err(invalid());
         }

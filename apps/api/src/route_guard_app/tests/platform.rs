@@ -425,6 +425,29 @@ pub(super) async fn exercise(pool: &PgPool) {
     sqlx::query("INSERT INTO evidence_legal_holds(workspace_id,evidence_class,title,reason,placed_by_member_id,request_id)
         VALUES($1,'uploaded_documents','Hold','Preserve documents','member','hold')").bind(&id).execute(pool).await.unwrap();
     send(&app, "DELETE", &path, &key, Value::Null, S::CONFLICT).await;
+    // Approved text is never deleted on its own, only with its whole workspace.
+    sqlx::query("WITH d AS (INSERT INTO soc2_documents(workspace_id,kind,report_type,created_by_member_id,request_id)
+            VALUES($1,'bridge_letter','type2','member','letter') RETURNING id),
+        r AS (INSERT INTO soc2_document_revisions(workspace_id,document_id,revision,title,details,sections,
+                revised_by_member_id,request_id,request_digest)
+            SELECT $1,id,1,'Bridge letter','{}','[{}]','member','letter',decode(repeat('b',64),'hex') FROM d),
+        a AS (INSERT INTO soc2_document_approvals(workspace_id,document_id,revision,approved_by_member_id,single_operator)
+            SELECT $1,id,1,'member',true FROM d),
+        e AS (INSERT INTO evidence_documents(workspace_id,title,classification,owner_member_id,created_by_member_id,request_id)
+            SELECT $1,'Signed letter','internal','member','member','signed-letter' RETURNING id),
+        v AS (INSERT INTO evidence_document_versions(workspace_id,document_id,version,content_digest,size_bytes,
+                content_type,file_name,uploaded_by_member_id,request_id)
+            SELECT $1,id,1,repeat('d',64),1,'application/pdf','signed.pdf','member','signed-letter' FROM e)
+        INSERT INTO soc2_document_signed_copies(workspace_id,document_id,revision,evidence_document_id,
+            evidence_document_version,added_by_member_id) SELECT $1,d.id,1,e.id,1,'member' FROM d,e")
+        .bind(&id).execute(pool).await.unwrap();
+    assert!(
+        sqlx::query("DELETE FROM soc2_document_revisions WHERE workspace_id=$1")
+            .bind(&id)
+            .execute(pool)
+            .await
+            .is_err()
+    );
     sqlx::query("UPDATE evidence_legal_holds SET released_at=now(),released_by_member_id='member',release_reason='Released' WHERE workspace_id=$1").bind(&id).execute(pool).await.unwrap();
     send(&app, "DELETE", &path, &key, Value::Null, S::NO_CONTENT).await;
     assert!(store.read(&shared).await.is_ok());
@@ -435,6 +458,7 @@ pub(super) async fn exercise(pool: &PgPool) {
         AND NOT EXISTS(SELECT 1 FROM signing_requests WHERE workspace_id=$1)
         AND NOT EXISTS(SELECT 1 FROM signing_outcomes WHERE workspace_id=$1)
         AND NOT EXISTS(SELECT 1 FROM document_seal_keys WHERE workspace_id=$1)
+        AND NOT EXISTS(SELECT 1 FROM soc2_documents WHERE workspace_id=$1)
         AND EXISTS(SELECT 1 FROM signing_requests WHERE workspace_id=$2)
         AND EXISTS(SELECT 1 FROM document_signatures WHERE workspace_id=$2)
         AND EXISTS(SELECT 1 FROM platform_calls WHERE target=$1 AND operation='delete' AND status=204)")

@@ -208,3 +208,15 @@ export function withoutTitleHeading(content: string, title: string, options?: { 
   if (!match || match[1]!.trim().toLocaleLowerCase() !== title.trim().toLocaleLowerCase()) return content;
   return content.slice(match[0].length).replace(/^\s*\n/, "");
 }
+
+/** Marks that open a Markdown block other than a paragraph: a heading or numbered section title, a list item, a quote, a table row, a rule or a fence. */
+const blockMark = /^(?:#{1,6}\s|[-*+]\s|\d+(?:\.\d+)*[.)]\s|\d+\.\d+\s|>|\||```|~~~|[-*_]{3,}\s*$)/;
+
+/** The first line of running text in `text` without its Markdown marks, for a one-line preview; empty when there is none. */
+export function firstSentenceLine(text: string): string {
+  const line = text.split(/\r?\n/).map((entry) => entry.trim())
+    .find((entry) => entry !== "" && !blockMark.test(entry)) ?? "";
+  return line
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/(\*\*|__|`)(.+?)\1/g, "$2");
+}

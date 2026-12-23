@@ -167,6 +167,14 @@ async fn assigned_policy_participant_has_no_existing_resource_access_or_inherite
                 );
                 continue;
             }
+            // Every member asks where feedback goes; a participant is only told it is off for them.
+            if method == "get" && template == "/api/feedback" {
+                assert_eq!(
+                    call(&app, template, Some(&participant), None).await,
+                    (StatusCode::OK, json!({"destination":"off"}))
+                );
+                continue;
+            }
             // The two self-service operations are exercised above. Keep probing the workspace write.
             if (method == "get" && template == LANGUAGES)
                 || (method == "put" && template == MY_LANGUAGE)
