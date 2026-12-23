@@ -229,6 +229,19 @@ impl Reading<'_> {
         }
     }
 
+    /// What a result says about the members it counted; a run that read no member list counted
+    /// nobody, which is not a workspace without members.
+    fn counted(&self, counted: String) -> String {
+        if self.listing.error.is_some() && self.listing.members.is_empty() {
+            format!(
+                "The member list of Slack {} could not be read, so nobody was counted.",
+                self.team_name
+            )
+        } else {
+            counted
+        }
+    }
+
     pub(crate) fn collection(&self, rule: RuleIdentity, coverage: Coverage) -> Collection {
         Collection {
             rule,
@@ -385,10 +398,10 @@ impl Reading<'_> {
             self.collection(rule, coverage),
             evaluated,
             observations,
-            format!(
+            self.counted(format!(
                 "Two-factor authentication for {counted} active {subject} in Slack {}.",
                 self.team_name
-            ),
+            )),
         )
         .with_failing_resources(resources)
     }
@@ -454,10 +467,10 @@ impl Reading<'_> {
             self.collection(OWNER_ADMIN_COUNT, coverage),
             evaluated,
             observations,
-            format!(
+            self.counted(format!(
                 "{count} active owners and admins in Slack {} ({limit}).",
                 self.team_name
-            ),
+            )),
         )
         .with_blocking_settings(["Maximum owners and admins"])
     }

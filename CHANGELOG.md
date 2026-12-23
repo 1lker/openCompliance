@@ -7,6 +7,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- A GitHub or Slack connection saved with the wrong key can be removed from its page and set up again.
+- A connector reads again as soon as its credentials are changed, instead of showing the old refusal until the next
+  scheduled run.
+- The Slack page says when Slack refused the token or could not be read, and its tests no longer report that nobody
+  was found when the member list was not read. The Okta page says when the sign-in policies could not be read.
 - Two people editing the same policy draft no longer overwrite each other without notice: the second save is
   refused, says that the policy changed and keeps the typed text. An entry of the Statement of Applicability closes
   after it is saved, and the name and description of a program scope entry can be changed again.
