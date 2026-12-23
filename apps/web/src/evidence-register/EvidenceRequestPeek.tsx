@@ -33,7 +33,7 @@ import ReassignEvidenceRequestDialog from "../controls/ReassignEvidenceRequestDi
 import { submissionFailure } from "../controls/RequestSubmissionDrawer";
 import { ControlScopeError } from "../controls/transport";
 import { invalidateControlData } from "../controls/useControlRegister";
-import { PrecheckNote, useSubmissionPrecheck } from "../evidence-documents/PrecheckNote";
+import { PrecheckNotes, useSubmissionPrecheck } from "../evidence-documents/PrecheckNote";
 import { evidenceRequestHref } from "../overdue-evidence/transport";
 import { MemberPerson } from "../people/useMemberPeople";
 import { ScopeRecordTime } from "../program-scope/ScopeRecords";
@@ -511,9 +511,9 @@ export default function EvidenceRequestPeek({
               </PeekBlock>
             )}
 
-            {precheck && (
+            {(precheck.notes.length > 0 || precheck.isFailed) && (
               <PeekBlock title={t("evidence.precheck.title")}>
-                <PrecheckNote note={precheck} />
+                <PrecheckNotes {...precheck} />
               </PeekBlock>
             )}
 

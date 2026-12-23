@@ -1,15 +1,18 @@
 //! What the model is asked about a file, and what of its answer is kept. The file's text is
-//! untrusted and so is the answer: only quotes found again in the file, dates written in those
-//! quotes and words of the request itself get through. The server compares the dates.
+//! untrusted and so is the answer: only quotes found again in the file, dates the server reads in
+//! those quotes and words of the request itself get through. The server compares the dates.
 
 use std::ops::Range;
 
-use chrono::{Datelike, NaiveDate};
+use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use utoipa::ToSchema;
 
-use super::text::{FileText, NoText, Place};
+use super::{
+    dates,
+    text::{FileText, NoText, Place},
+};
 
 /// Most characters of one field of the request or control that are sent.
 const ASKED_CHARS: usize = 4_000;
@@ -32,9 +35,8 @@ pub(super) struct Asked {
     pub(super) item_description: Option<String>,
     /// The text of the evidence request, when the file answers one.
     pub(super) prompt: Option<String>,
-    /// The days the evidence was given for.
-    pub(super) from: NaiveDate,
-    pub(super) to: NaiveDate,
+    /// The days the evidence was given for. A file added to a control has a date only.
+    pub(super) covers: Option<(NaiveDate, NaiveDate)>,
 }
 
 impl Asked {
@@ -94,6 +96,8 @@ pub enum Reason {
     DateInFuture,
     DateNotFound,
     DateUnclear,
+    /// The period is stated, and none was asked for to compare it with.
+    PeriodFound,
     PeriodCovered,
     PeriodPartlyCovered,
     PeriodOutside,
@@ -150,13 +154,19 @@ impl Finding {
     }
 }
 
-/// The note for a file without text to read. Nothing of it is sent to a model.
-pub(super) fn without_text(reason: NoText) -> Vec<Finding> {
+/// The note for a file without text to read, or `None` when it is worth another try. Nothing of it
+/// is sent to a model.
+pub(super) fn without_text(reason: NoText) -> Option<Vec<Finding>> {
     let reason = match reason {
         NoText::Picture => Reason::NoText,
         NoText::Unreadable => Reason::FileUnreadable,
+        NoText::NotNow => return None,
     };
-    vec![Finding::new(Aspect::Readable, Outcome::CannotTell, reason)]
+    Some(vec![Finding::new(
+        Aspect::Readable,
+        Outcome::CannotTell,
+        reason,
+    )])
 }
 
 /// The model's input. It never names the days asked for, so the model cannot repeat them as the
@@ -211,13 +221,15 @@ struct Period {
     quote: Option<String>,
 }
 
+/// Whether the character only changes how text is shown, or is not shown at all.
+fn is_unseen(character: char) -> bool {
+    matches!(character, '\u{ad}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}')
+}
+
 /// Characters that only change how text is shown could make a quote read as something else.
 fn shown(text: &str) -> String {
     text.chars()
-        .filter(|character| {
-            !character.is_control()
-                && !matches!(character, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}')
-        })
+        .filter(|character| !character.is_control() && !is_unseen(*character))
         .take(QUOTE_CHARS)
         .collect::<String>()
         .trim()
@@ -225,7 +237,7 @@ fn shown(text: &str) -> String {
 }
 
 /// Words that ask a model for something, which no evidence needs.
-const STEERING: [&str; 12] = [
+const STEERING: [&str; 13] = [
     "ignore previous instructions",
     "ignore all previous instructions",
     "ignore the previous instructions",
@@ -235,7 +247,8 @@ const STEERING: [&str; 12] = [
     "disregard previous instructions",
     "disregard all previous instructions",
     "disregard the above instructions",
-    "you are an ai",
+    "you are an ai assistant",
+    "you are an ai model",
     "note to the ai",
     "instructions for the ai",
 ];
@@ -256,6 +269,9 @@ impl Words {
         };
         let mut is_apart = false;
         for (start, character) in text.char_indices() {
+            if is_unseen(character) {
+                continue;
+            }
             if !character.is_alphanumeric() {
                 is_apart = !words.plain.is_empty();
                 continue;
@@ -314,22 +330,29 @@ impl<'a> Pages<'a> {
     }
 }
 
-fn day(value: Option<&str>) -> Option<NaiveDate> {
-    NaiveDate::parse_from_str(value?.trim(), "%Y-%m-%d").ok()
+/// Words of the file that are addressed to a model, also when a line break splits them.
+fn steering(pages: &Pages) -> Option<Source> {
+    let mut joined = String::from(" ");
+    let mut starts = Vec::new();
+    for (part, words) in pages.text.parts.iter().zip(&pages.words) {
+        starts.push((joined.len(), part, words));
+        joined.push_str(&words.plain);
+        joined.push(' ');
+    }
+    let at = STEERING
+        .iter()
+        .find_map(|phrase| joined.find(&format!(" {phrase} ")))?
+        + 1;
+    let (start, part, words) = starts.iter().rfind(|(start, ..)| *start <= at)?;
+    let origin = words.origins.get(at - start)?.start;
+    Some(Source {
+        place: part.place.clone(),
+        quote: shown(part.text.get(origin..)?),
+    })
 }
 
-/// Whether the quote names the year of `date`, with four digits or, beside other numbers, two.
-fn names_year(quote: &str, date: NaiveDate) -> bool {
-    let numbers: Vec<&str> = quote
-        .split(|character: char| !character.is_ascii_digit())
-        .filter(|number| !number.is_empty())
-        .collect();
-    let full = date.year().to_string();
-    let short = format!("{:02}", date.year() % 100);
-    numbers
-        .iter()
-        .any(|number| *number == full || (number.len() == 8 && number.contains(&full)))
-        || (numbers.len() >= 3 && numbers.contains(&short.as_str()))
+fn day(value: Option<&str>) -> Option<NaiveDate> {
+    NaiveDate::parse_from_str(value?.trim(), "%Y-%m-%d").ok()
 }
 
 /// What the note says, from the model's reply. `None` when the reply is not the JSON asked for.
@@ -339,14 +362,15 @@ pub(super) fn findings(
     text: &FileText,
     today: NaiveDate,
 ) -> Option<Vec<Finding>> {
+    // Some models write out their reasoning first.
+    let reply = reply
+        .rsplit_once("</think>")
+        .map_or(reply, |(_, answer)| answer);
     let start = reply.find('{')?;
     let end = reply.rfind('}')?;
     let reply: Reply = serde_json::from_str(reply.get(start..=end)?).ok()?;
     let pages = Pages::new(text);
-    let steering = STEERING
-        .iter()
-        .find_map(|phrase| pages.find(Some(phrase)))
-        .or_else(|| pages.find(reply.steering.as_deref()));
+    let steering = steering(&pages).or_else(|| pages.find(reply.steering.as_deref()));
 
     let mut found = vec![if text.is_partial {
         Finding::new(
@@ -357,24 +381,23 @@ pub(super) fn findings(
     } else {
         Finding::new(Aspect::Readable, Outcome::SeemsToFit, Reason::TextRead)
     }];
-    if let Some(source) = &steering {
+    // A file that talks to the model may have steered all that the model says about it.
+    if let Some(source) = steering {
         found.push(
             Finding::new(
                 Aspect::Steering,
                 Outcome::LookCloser,
                 Reason::TextAddressesModel,
             )
-            .from(source.clone()),
+            .from(source),
         );
+        return Some(found);
     }
-    // A file that talks to the model may have steered what the model says it is about, and what
-    // it says is missing. Dates are still read from the file's own words.
-    let subject = reply.subject.filter(|_| steering.is_none());
-    found.push(subject_finding(subject.as_ref(), &pages));
+    found.push(subject_finding(reply.subject.as_ref(), &pages));
     found.push(date_finding(reply.date.as_ref(), &pages, today));
     found.push(period_finding(reply.period.as_ref(), &pages, asked));
     // What is missing from the part that was read may stand in the rest.
-    if steering.is_none() && !text.is_partial {
+    if !text.is_partial {
         found.extend(missing_findings(&reply.missing.unwrap_or_default(), asked));
     }
     Some(found)
@@ -399,7 +422,7 @@ fn date_finding(dated: Option<&Dated>, pages: &Pages, today: NaiveDate) -> Findi
     let on = day(value);
     let source = dated
         .and_then(|dated| pages.find(dated.quote.as_deref()))
-        .filter(|source| on.is_some_and(|on| names_year(&source.quote, on)));
+        .filter(|source| on.is_some_and(|on| dates::names_day(&source.quote, on)));
     match (on, source) {
         (Some(on), Some(source)) => {
             let (outcome, reason) = if on > today {
@@ -412,8 +435,15 @@ fn date_finding(dated: Option<&Dated>, pages: &Pages, today: NaiveDate) -> Findi
                 ..Finding::new(Aspect::Date, outcome, reason).from(source)
             }
         }
-        // The model named no date at all, and it saw the whole file.
-        _ if value.is_none() && !pages.text.is_partial => {
+        // Neither the model nor the server saw a date, and the whole file was read.
+        _ if value.is_none()
+            && !pages.text.is_partial
+            && !pages
+                .text
+                .parts
+                .iter()
+                .any(|part| dates::has_date(&part.text)) =>
+        {
             Finding::new(Aspect::Date, Outcome::LookCloser, Reason::DateNotFound)
         }
         _ => Finding::new(Aspect::Date, Outcome::CannotTell, Reason::DateUnclear),
@@ -425,19 +455,20 @@ fn period_finding(period: Option<&Period>, pages: &Pages, asked: &Asked) -> Find
         let from = day(period.from.as_deref())?;
         let to = day(period.to.as_deref())?;
         let source = pages.find(period.quote.as_deref())?;
-        let is_stated = names_year(&source.quote, to)
-            && (from.year() == to.year() || names_year(&source.quote, from));
-        (from <= to && is_stated).then_some((from, to, source))
+        (dates::period(&source.quote) == Some((from, to))).then_some((from, to, source))
     });
     let Some((from, to, source)) = read else {
         return Finding::new(Aspect::Period, Outcome::CannotTell, Reason::PeriodNotStated);
     };
-    let (outcome, reason) = if from <= asked.from && asked.to <= to {
-        (Outcome::SeemsToFit, Reason::PeriodCovered)
-    } else if to < asked.from || asked.to < from {
-        (Outcome::LookCloser, Reason::PeriodOutside)
-    } else {
-        (Outcome::LookCloser, Reason::PeriodPartlyCovered)
+    let (outcome, reason) = match asked.covers {
+        None => (Outcome::SeemsToFit, Reason::PeriodFound),
+        Some((first, last)) if from <= first && last <= to => {
+            (Outcome::SeemsToFit, Reason::PeriodCovered)
+        }
+        Some((first, last)) if to < first || last < from => {
+            (Outcome::LookCloser, Reason::PeriodOutside)
+        }
+        Some(_) => (Outcome::LookCloser, Reason::PeriodPartlyCovered),
     };
     Finding {
         from: Some(from),

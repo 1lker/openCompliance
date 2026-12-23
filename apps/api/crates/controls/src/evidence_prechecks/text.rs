@@ -88,6 +88,8 @@ pub(super) enum NoText {
     Picture,
     /// The file is encrypted, damaged or past the limits.
     Unreadable,
+    /// The server could not finish reading it now, which says nothing about the file.
+    NotNow,
 }
 
 /// The text of a stored file, read in a child process.
@@ -98,13 +100,14 @@ pub(super) async fn read(content_type: &str, bytes: Vec<u8>) -> Result<FileText,
     if content_type == "application/pdf" {
         pdf_guard::check_header(&bytes, MAX_OBJECT_BYTES).map_err(|_| NoText::Unreadable)?;
     }
-    let slot = pdf_process::reserve().await;
-    let reply = pdf_process::run(TEXT_COMMAND, content_type, &bytes).await;
-    drop(slot);
-    let text: FileText = reply
-        .ok()
-        .and_then(|reply| serde_json::from_slice(&reply).ok())
-        .ok_or(NoText::Unreadable)?;
+    // The worker reads one file at a time, so it takes no slot that a person's download waits for.
+    let reply = pdf_process::run(TEXT_COMMAND, content_type, &bytes)
+        .await
+        .map_err(|reason| match reason {
+            Unstampable::InsufficientMemory | Unstampable::Stopped => NoText::NotNow,
+            _ => NoText::Unreadable,
+        })?;
+    let text: FileText = serde_json::from_slice(&reply).map_err(|_| NoText::Unreadable)?;
     if text.parts.is_empty() {
         return Err(NoText::Picture);
     }
@@ -290,5 +293,6 @@ fn xlsx(bytes: &[u8]) -> Option<FileText> {
             }
         }
     }
+    text.is_partial |= workbook.is_cut();
     Some(text)
 }

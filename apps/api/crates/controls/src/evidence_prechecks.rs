@@ -2,6 +2,7 @@
 //! the workspace's own model reads it once and leaves a note for the reviewer. The note never
 //! accepts or refuses anything, and no check, control or request reads it.
 
+mod dates;
 mod judge;
 mod text;
 mod worker;
@@ -27,9 +28,10 @@ use judge::Finding;
 pub use text::{TEXT_COMMAND, text_command};
 pub use worker::{check_next, run};
 
-/// Most files one workspace's model reads in 24 hours, tries included. It bounds the cost.
+/// Most files one workspace's model reads in 24 hours, tries included. It bounds the cost. Restricted
+/// files and pictures, which no model reads, are not counted.
 const CHECKS_PER_DAY: i64 = 100;
-/// How often one file is tried.
+/// How often one file is tried. Saving the settings again gives a file that failed one more try.
 const TRIES_MAX: i32 = 2;
 /// Minutes before a failed file is tried again.
 const RETRY_MINUTES: i32 = 10;
@@ -38,13 +40,14 @@ const LEASE_MINUTES: i32 = 5;
 /// Most notes of one document that are listed.
 const NOTES_MAX: i64 = 50;
 
-/// SQL: every time a stored version was given as evidence, with the days it was given for. Files
+/// SQL: every time a stored version was given as evidence, with the days it was given for: a
+/// file added to a control has none. Files
 /// moved in from another product were judged there, and an access review writes its own record.
 const ASKS: &str = "
     SELECT given.* FROM (
         SELECT p.workspace_id, p.control_id, p.document_id, p.document_version, p.id AS pin_id,
                NULL::bigint AS evidence_request_id, NULL::integer AS attempt, p.pinned_at AS asked_at,
-               p.evidence_on AS covers_from, p.evidence_on AS covers_to
+               NULL::date AS covers_from, NULL::date AS covers_to
         FROM control_document_pins p WHERE p.request_id NOT LIKE 'migration:%'
         UNION ALL
         SELECT s.workspace_id, s.control_id, s.document_id, s.document_version, NULL::bigint,
@@ -172,6 +175,7 @@ pub async fn list(
                 COALESCE(latest.definition->>'title', control.title) AS control_title,
                 item.definition->>'name' AS item_name, ask.evidence_request_id, ask.attempt, note.state, note.model, note.finished_at, note.findings,
                 (COALESCE({IS_DUE}, FALSE) AND (note.id IS NULL OR note.tries < $3
+                    OR note.settings_version < settings.version
                     OR (note.state = 'running' AND note.started_at > now() - make_interval(mins => $4)))) AS will_run
          FROM ({ASKS}) ask
          JOIN evidence_document_versions v

@@ -29,6 +29,7 @@ pub(crate) struct Workbook {
     shared: Vec<String>,
     visitor: bool,
     dates: Option<Dates>,
+    is_cut: bool,
 }
 
 /// How a workbook stores a date: a day count, shown as a date by the style of its cell.
@@ -182,6 +183,7 @@ impl Workbook {
             shared,
             visitor,
             dates: None,
+            is_cut: false,
         })
     }
 
@@ -217,7 +219,18 @@ impl Workbook {
             .1
             .clone();
         let text = self.archive.text(&path)?;
-        sheet_cells(&text, &self.shared, self.visitor, self.dates.as_ref())
+        sheet_cells(
+            &text,
+            &self.shared,
+            self.visitor,
+            self.dates.as_ref(),
+            &mut self.is_cut,
+        )
+    }
+
+    /// Whether a sheet read so far has cells past the last row or column that is read.
+    pub(crate) fn is_cut(&self) -> bool {
+        self.is_cut
     }
 }
 
@@ -322,6 +335,7 @@ fn sheet_cells(
     shared: &[String],
     visitor: bool,
     dates: Option<&Dates>,
+    is_cut: &mut bool,
 ) -> Option<Cells> {
     let mut remaining = VISITOR_CELL_BYTES;
     let mut reader = Reader::from_str(text);
@@ -367,10 +381,16 @@ fn sheet_cells(
                         }
                     }
                     if row > ROWS_MAX {
+                        *is_cut = true;
                         return Some(cells);
                     }
-                    if column < COLUMNS_MAX && !text.trim().is_empty() {
+                    if text.trim().is_empty() {
+                        continue;
+                    }
+                    if column < COLUMNS_MAX {
                         cells.entry(row).or_default().insert(column, text.clone());
+                    } else {
+                        *is_cut = true;
                     }
                 }
                 _ => {}

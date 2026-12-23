@@ -650,12 +650,13 @@
         "date_in_future": "The file is dated {{date}}, which is in the future.",
         "date_not_found": "No date was found in the file.",
         "date_unclear": "The note can't tell when the file was made.",
+        "period_found": "The file covers {{from}} to {{to}}.",
         "period_covered": "The file covers {{from}} to {{to}}. That includes the dates this evidence is for.",
         "period_partly_covered": "The file covers {{from}} to {{to}}. That is only part of the dates this evidence is for.",
         "period_outside": "The file covers {{from}} to {{to}}. That leaves out the dates this evidence is for.",
         "period_not_stated": "The note can't tell which period the file covers.",
         "asked_part_not_found": "Not found in the file: “{{asked}}”",
-        "text_addresses_model": "The file holds words written for an AI model, so the note doesn't judge its subject."
+        "text_addresses_model": "The file holds words written for an AI model, so this note says nothing more about it."
       },
       "place": {
         "page": "Page {{number}}",

@@ -10,7 +10,11 @@ use sqlx::{FromRow, types::Json};
 use super::{
     ASKS, CHECKS_PER_DAY, IS_DUE, ITEM_OF_ASK, LEASE_MINUTES, RETRY_MINUTES, TRIES_MAX, judge, text,
 };
-use crate::{AppError, AppState, ai_drafting, errors::database_unavailable};
+use crate::{
+    AppError, AppState,
+    ai_drafting::{self, PrecheckModel},
+    errors::database_unavailable,
+};
 
 /// How often the server looks for new evidence.
 const POLL: Duration = Duration::from_secs(15);
@@ -32,8 +36,8 @@ struct Claimed {
     item_name: Option<String>,
     item_description: Option<String>,
     prompt: Option<String>,
-    covers_from: NaiveDate,
-    covers_to: NaiveDate,
+    covers_from: Option<NaiveDate>,
+    covers_to: Option<NaiveDate>,
 }
 
 /// How a check ended.
@@ -41,7 +45,7 @@ enum Ended {
     Done(Option<String>, Vec<judge::Finding>),
     NotSent,
     Failed,
-    /// The pre-check was turned off, or its model changed, while the file was read.
+    /// The pre-check was turned off, or the file was deleted, while it was read.
     Withdrawn,
 }
 
@@ -79,8 +83,8 @@ pub async fn check_next(state: &AppState, store: &EvidenceStore) -> Result<bool,
 /// Takes one file, oldest first, from the workspace that used the fewest checks in the last day.
 /// The version stays locked against deletion until its row is there to be deleted with it.
 async fn claim(state: &AppState) -> Result<Option<Claimed>, AppError> {
-    let mut tx = state.pool.begin().await.map_err(database_unavailable)?;
-    // A server that stopped during the last try leaves its row running.
+    // A server that stopped during the last try leaves its row running. This ends before a version is
+    // locked, because a deletion locks the version first and its note second.
     sqlx::query(
         "UPDATE evidence_prechecks SET state = 'failed', finished_at = now()
          WHERE state = 'running' AND tries >= $1
@@ -88,12 +92,14 @@ async fn claim(state: &AppState) -> Result<Option<Claimed>, AppError> {
     )
     .bind(TRIES_MAX)
     .bind(LEASE_MINUTES)
-    .execute(&mut *tx)
+    .execute(&state.pool)
     .await
     .map_err(database_unavailable)?;
+    let mut tx = state.pool.begin().await.map_err(database_unavailable)?;
     let claimed = sqlx::query_as::<_, Claimed>(sqlx::AssertSqlSafe(format!(
         "WITH next AS (
-             SELECT ask.*, v.content_digest, v.content_type, v.file_name, d.title AS document_title,
+             SELECT ask.*, settings.version AS settings_version, note.id AS note_id,
+                    note.started_at AS note_started_at, v.content_digest, v.content_type, v.file_name, d.title AS document_title,
                     d.classification = 'restricted' AS is_restricted
              FROM ai_drafting_settings settings
              JOIN ({ASKS}) ask ON ask.workspace_id = settings.workspace_id
@@ -104,35 +110,37 @@ async fn claim(state: &AppState) -> Result<Option<Claimed>, AppError> {
                ON note.workspace_id = ask.workspace_id
               AND (note.pin_id = ask.pin_id
                    OR (note.control_id, note.evidence_request_id, note.attempt) = (ask.control_id, ask.evidence_request_id, ask.attempt))
-             CROSS JOIN LATERAL (
-                 SELECT COALESCE(sum(spent.tries), 0) AS checks FROM evidence_prechecks spent
-                 WHERE spent.workspace_id = ask.workspace_id AND spent.started_at > now() - interval '24 hours'
-             ) today
+             LEFT JOIN (
+                 SELECT workspace_id, sum(tries) AS checks FROM evidence_prechecks
+                 WHERE started_at > now() - interval '24 hours'
+                   AND (state IN ('running', 'failed') OR model IS NOT NULL)
+                 GROUP BY workspace_id
+             ) today ON today.workspace_id = settings.workspace_id
              WHERE {IS_DUE}
                AND v.tombstoned_at IS NULL
-               AND today.checks < $1
+               AND COALESCE(today.checks, 0) < $1
                AND NOT EXISTS (SELECT 1 FROM workspace_lifecycle life
                                WHERE life.workspace_id = ask.workspace_id AND life.suspended_at IS NOT NULL)
                AND (note.id IS NULL
+                    OR (note.state = 'failed' AND note.settings_version < settings.version)
                     OR (note.tries < $2 AND (
                         (note.state = 'failed' AND note.finished_at < now() - make_interval(mins => $3))
                         OR (note.state = 'running' AND note.started_at < now() - make_interval(mins => $4)))))
-             ORDER BY today.checks, ask.asked_at, ask.document_id
+             ORDER BY COALESCE(today.checks, 0), ask.asked_at, ask.document_id
              LIMIT 1
              FOR SHARE OF v
          ), renewed AS (
              UPDATE evidence_prechecks note
-             SET state = 'running', tries = note.tries + 1, started_at = clock_timestamp(), finished_at = NULL, model = NULL
+             SET state = 'running', tries = note.tries + 1, started_at = clock_timestamp(), finished_at = NULL, model = NULL,
+                 settings_version = next.settings_version
              FROM next
-             WHERE note.workspace_id = next.workspace_id AND note.tries < $2 AND note.state IN ('failed', 'running')
-               AND (note.pin_id = next.pin_id
-                    OR (note.control_id, note.evidence_request_id, note.attempt) = (next.control_id, next.evidence_request_id, next.attempt))
+             WHERE (note.workspace_id, note.id, note.started_at) = (next.workspace_id, next.note_id, next.note_started_at)
              RETURNING note.id, note.started_at
          ), added AS (
              INSERT INTO evidence_prechecks
-                 (workspace_id, document_id, document_version, control_id, pin_id, evidence_request_id, attempt, state)
-             SELECT workspace_id, document_id, document_version, control_id, pin_id, evidence_request_id, attempt, 'running'
-             FROM next WHERE NOT EXISTS (SELECT 1 FROM renewed)
+                 (workspace_id, document_id, document_version, control_id, pin_id, evidence_request_id, attempt, settings_version, state)
+             SELECT workspace_id, document_id, document_version, control_id, pin_id, evidence_request_id, attempt, settings_version, 'running'
+             FROM next WHERE note_id IS NULL
              ON CONFLICT DO NOTHING
              RETURNING id, started_at
          )
@@ -173,12 +181,23 @@ async fn check(
     if claimed.is_restricted {
         return Ok(Ended::NotSent);
     }
+    let mut db = state.pool.acquire().await.map_err(database_unavailable)?;
+    let model = ai_drafting::precheck_model(&mut db, state, &claimed.workspace_id).await?;
+    drop(db);
+    match model {
+        PrecheckModel::Off => return Ok(Ended::Withdrawn),
+        PrecheckModel::Unusable => return Ok(Ended::Failed),
+        PrecheckModel::Ready(_) => {}
+    }
     let Ok(bytes) = store.read(&claimed.content_digest).await else {
         return Ok(Ended::Failed);
     };
     let text = match text::read(&claimed.content_type, bytes).await {
         Ok(text) => text,
-        Err(reason) => return Ok(Ended::Done(None, judge::without_text(reason))),
+        Err(reason) => {
+            return Ok(judge::without_text(reason)
+                .map_or(Ended::Failed, |findings| Ended::Done(None, findings)));
+        }
     };
     let asked = judge::Asked {
         control_title: claimed.control_title.clone(),
@@ -186,8 +205,7 @@ async fn check(
         item_name: claimed.item_name.clone(),
         item_description: claimed.item_description.clone(),
         prompt: claimed.prompt.clone(),
-        from: claimed.covers_from,
-        to: claimed.covers_to,
+        covers: claimed.covers_from.zip(claimed.covers_to),
     };
     // Read just before sending: the file may be gone, restricted or the check off by now.
     let mut tx = state.pool.begin().await.map_err(database_unavailable)?;
@@ -209,8 +227,10 @@ async fn check(
         Some(false) => return Ok(Ended::NotSent),
         Some(true) => {}
     }
-    let Some(model) = model else {
-        return Ok(Ended::Withdrawn);
+    let model = match model {
+        PrecheckModel::Off => return Ok(Ended::Withdrawn),
+        PrecheckModel::Unusable => return Ok(Ended::Failed),
+        PrecheckModel::Ready(model) => model,
     };
     let input = judge::input(&asked, &claimed.document_title, &claimed.file_name, &text);
     let reply =

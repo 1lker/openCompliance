@@ -650,12 +650,13 @@
         "date_in_future": "Die Datei ist auf den {{date}} datiert, und dieser Tag liegt in der Zukunft.",
         "date_not_found": "In der Datei wurde kein Datum gefunden.",
         "date_unclear": "Die Notiz kann nicht erkennen, wann die Datei erstellt wurde.",
+        "period_found": "Die Datei umfasst {{from}} bis {{to}}.",
         "period_covered": "Die Datei umfasst {{from}} bis {{to}}. Das schließt die Tage ein, für die dieser Nachweis gilt.",
         "period_partly_covered": "Die Datei umfasst {{from}} bis {{to}}. Das ist nur ein Teil der Tage, für die dieser Nachweis gilt.",
         "period_outside": "Die Datei umfasst {{from}} bis {{to}}. Die Tage, für die dieser Nachweis gilt, fehlen.",
         "period_not_stated": "Die Notiz kann nicht erkennen, welchen Zeitraum die Datei umfasst.",
         "asked_part_not_found": "In der Datei nicht gefunden: „{{asked}}“",
-        "text_addresses_model": "Die Datei enthält Text, der sich an ein KI-Modell richtet. Deshalb beurteilt die Notiz das Thema nicht."
+        "text_addresses_model": "Die Datei enthält Text, der sich an ein KI-Modell richtet. Deshalb sagt diese Notiz sonst nichts über sie."
       },
       "place": {
         "page": "Seite {{number}}",

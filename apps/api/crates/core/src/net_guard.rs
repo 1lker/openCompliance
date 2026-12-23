@@ -210,8 +210,13 @@ impl ValidatedHttpTarget {
 /// may have.
 pub const PRIVATE_MODEL_SETTING: &str = "OPEN_COMPLIANCE_AI_PRIVATE_ENDPOINTS";
 
-/// AWS serves instance credentials at this address, inside the range private networks use.
-const AWS_METADATA_V6: Ipv6Addr = Ipv6Addr::new(0xfd00, 0xec2, 0, 0, 0, 0, 0, 0x254);
+/// Addresses inside the ranges private networks use where a cloud serves a machine's credentials:
+/// Alibaba Cloud, then AWS and Google Cloud.
+const METADATA_V4: Ipv4Addr = Ipv4Addr::new(100, 100, 100, 200);
+const METADATA_V6: [Ipv6Addr; 2] = [
+    Ipv6Addr::new(0xfd00, 0xec2, 0, 0, 0, 0, 0, 0x254),
+    Ipv6Addr::new(0xfd20, 0xce, 0, 0, 0, 0, 0, 0x254),
+];
 
 /// Origins inside the operator's own network that a request may go to although the guard refuses
 /// every other private address. Only the person who runs the server names them, each with its
@@ -324,12 +329,13 @@ fn is_own_network_ip(ip: IpAddr) -> bool {
             let octets = v4.octets();
             v4.is_loopback()
                 || v4.is_private()
-                || (octets[0] == 100 && (octets[1] & 0b1100_0000) == 64)
+                || (octets[0] == 100 && (octets[1] & 0b1100_0000) == 64 && v4 != METADATA_V4)
         }
         IpAddr::V6(v6) => match v6.to_ipv4_mapped() {
             Some(v4) => is_own_network_ip(IpAddr::V4(v4)),
             None => {
-                v6.is_loopback() || ((v6.segments()[0] & 0xfe00) == 0xfc00 && v6 != AWS_METADATA_V6)
+                v6.is_loopback()
+                    || ((v6.segments()[0] & 0xfe00) == 0xfc00 && !METADATA_V6.contains(&v6))
             }
         },
     }

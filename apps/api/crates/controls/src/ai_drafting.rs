@@ -185,17 +185,26 @@ pub(crate) async fn workspace_model(
     Ok(usable_model(settings, state, workspace))
 }
 
-/// The same model, for the evidence pre-check. `None` unless an administrator turned the pre-check on.
+/// The model the evidence pre-check may ask.
+pub(crate) enum PrecheckModel {
+    /// No administrator has the pre-check on.
+    Off,
+    /// It is on, and its address or key cannot be used on this server.
+    Unusable,
+    Ready(WorkspaceModel),
+}
+
 pub(crate) async fn precheck_model(
     db: &mut PgConnection,
     state: &AppState,
     workspace: &str,
-) -> Result<Option<WorkspaceModel>, AppError> {
+) -> Result<PrecheckModel, AppError> {
     let settings = Settings::load(db, workspace).await?;
     if settings.evidence_prechecks_on_at.is_none() {
-        return Ok(None);
+        return Ok(PrecheckModel::Off);
     }
-    Ok(usable_model(settings, state, workspace))
+    Ok(usable_model(settings, state, workspace)
+        .map_or(PrecheckModel::Unusable, PrecheckModel::Ready))
 }
 
 fn usable_model(settings: Settings, state: &AppState, workspace: &str) -> Option<WorkspaceModel> {
@@ -327,11 +336,13 @@ pub async fn save(
         None if current.base_url == base => current.sealed_key,
         None => None,
     };
+    // Files that waited for one address are never sent to another.
     sqlx::query(
         "INSERT INTO ai_drafting_settings(workspace_id,enabled,base_url,model,sealed_key,evidence_prechecks_on_at)
         VALUES($1,$2,$3,$4,$5,CASE WHEN $6 THEN now() END) ON CONFLICT(workspace_id) DO UPDATE SET
         enabled=$2,base_url=$3,model=$4,sealed_key=$5,
-        evidence_prechecks_on_at=CASE WHEN $6 THEN COALESCE(ai_drafting_settings.evidence_prechecks_on_at,now()) END,
+        evidence_prechecks_on_at=CASE WHEN $6 THEN COALESCE(
+            CASE WHEN ai_drafting_settings.base_url=$3 THEN ai_drafting_settings.evidence_prechecks_on_at END,now()) END,
         version=ai_drafting_settings.version+1",
     )
     .bind(workspace)

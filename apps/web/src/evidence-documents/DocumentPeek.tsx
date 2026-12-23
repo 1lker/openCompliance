@@ -308,7 +308,7 @@ export function DocumentParts({
   const current = document.currentVersion;
   const previewVersion = isStored(current) ? current : defaultTargetVersion;
   const prechecks = usePrechecks(access, document.id);
-  const notes = prechecks.data?.filter((note) => note.version === current.version) ?? [];
+  const notes = prechecks.data ?? [];
 
   return (
     <>
@@ -317,7 +317,7 @@ export function DocumentParts({
       )}
       {(notes.length > 0 || prechecks.isError) && (
         <DocumentBand isPage={isPage} title={t("evidence.precheck.title")}>
-          <PrecheckNotes notes={notes} isFailed={prechecks.isError} isRetrying={prechecks.isFetching}
+          <PrecheckNotes notes={notes} currentVersion={current.version} isFailed={prechecks.isError} isRetrying={prechecks.isFetching}
             onRetry={() => void prechecks.refetch()} />
         </DocumentBand>
       )}

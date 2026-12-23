@@ -34,12 +34,17 @@ export function usePrechecks(access: WorkspaceAccess | undefined, documentId: st
   });
 }
 
-/** The note on one submission of an evidence request. */
+/** The note on one submission of an evidence request, as the notes to show; empty where there is none. */
 export function useSubmissionPrecheck(access: WorkspaceAccess, request: EvidenceRequest | undefined) {
   const submission = request?.submission;
-  const { data } = usePrechecks(access, submission?.document?.documentId);
-  return data?.find((note) => note.controlId === request?.controlId && note.evidenceRequestId === request.id
-    && note.attempt === submission?.attempt);
+  const { data, isError, isFetching, refetch } = usePrechecks(access, submission?.document?.documentId);
+  return {
+    notes: data?.filter((note) => note.controlId === request?.controlId && note.evidenceRequestId === request.id
+      && note.attempt === submission?.attempt) ?? [],
+    isFailed: isError,
+    isRetrying: isFetching,
+    onRetry: () => void refetch(),
+  };
 }
 
 type Place = NonNullable<PrecheckFinding["source"]>["place"];
@@ -87,17 +92,20 @@ function FindingRow({ finding }: { finding: PrecheckFinding }) {
  * One AI note: that a model wrote it, what it points to with the place in the file, and never a verdict. The model's
  * words are not shown: every sentence is ours, and every quotation was found again in the file by the server.
  */
-export function PrecheckNote({ note, showsControl = false }: { note: EvidencePrecheck; showsControl?: boolean }) {
+function PrecheckNote({ note, currentVersion }: { note: EvidencePrecheck; currentVersion?: number }) {
   const { t } = useTranslation("evidence-connectors");
   const findings = [...note.findings].sort((left, right) => ORDER.indexOf(left.outcome) - ORDER.indexOf(right.outcome));
   return (
     <TightStack>
-      {showsControl && (
+      {currentVersion !== undefined && (
         <Text>
           <Trans t={t} i18nKey={note.itemName ? "evidence.precheck.forItem" : "evidence.precheck.forControl"}
             values={{ control: note.controlTitle, item: note.itemName ?? "" }}
             components={{ control: <TextLink href={controlHref(note.controlId)}>{note.controlTitle}</TextLink> }} />
         </Text>
+      )}
+      {currentVersion !== undefined && note.version !== currentVersion && (
+        <Text type="supporting" color="secondary">{t("evidence.version", { version: note.version })}</Text>
       )}
       <Text color="secondary">{note.state === "done" ? t("evidence.precheck.canBeWrong") : t(`evidence.precheck.state.${note.state}`)}</Text>
       {findings.length > 0 && (
@@ -115,9 +123,13 @@ export function PrecheckNote({ note, showsControl = false }: { note: EvidencePre
   );
 }
 
-/** The notes on a document's version, or why they could not be read. */
-export function PrecheckNotes({ notes, isFailed, isRetrying, onRetry }: {
+/**
+ * The notes on a document, or why they could not be read. With `currentVersion` each names the control it is for, and
+ * its version when a newer one was uploaded since.
+ */
+export function PrecheckNotes({ notes, currentVersion, isFailed, isRetrying, onRetry }: {
   notes: EvidencePrecheck[];
+  currentVersion?: number;
   isFailed: boolean;
   isRetrying: boolean;
   onRetry: () => void;
@@ -128,7 +140,7 @@ export function PrecheckNotes({ notes, isFailed, isRetrying, onRetry }: {
   }
   return (
     <ContentStack>
-      {notes.map((note) => <PrecheckNote key={`${note.controlId}:${note.itemName}:${note.evidenceRequestId}:${note.attempt}:${note.checkedAt}`} note={note} showsControl />)}
+      {notes.map((note) => <PrecheckNote key={`${note.controlId}:${note.itemName}:${note.evidenceRequestId}:${note.attempt}:${note.checkedAt}`} note={note} currentVersion={currentVersion} />)}
     </ContentStack>
   );
 }

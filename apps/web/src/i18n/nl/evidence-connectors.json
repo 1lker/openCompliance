@@ -650,12 +650,13 @@
         "date_in_future": "Het bestand is gedateerd op {{date}}, en die dag ligt in de toekomst.",
         "date_not_found": "Er is geen datum in het bestand gevonden.",
         "date_unclear": "De notitie kan niet zeggen wanneer het bestand is gemaakt.",
+        "period_found": "Het bestand beslaat {{from}} tot en met {{to}}.",
         "period_covered": "Het bestand beslaat {{from}} tot en met {{to}}. Daar vallen de datums van dit bewijs onder.",
         "period_partly_covered": "Het bestand beslaat {{from}} tot en met {{to}}. Dat is maar een deel van de datums van dit bewijs.",
         "period_outside": "Het bestand beslaat {{from}} tot en met {{to}}. De datums van dit bewijs vallen daarbuiten.",
         "period_not_stated": "De notitie kan niet zeggen welke periode het bestand beslaat.",
         "asked_part_not_found": "Niet gevonden in het bestand: “{{asked}}”",
-        "text_addresses_model": "Het bestand bevat tekst voor een AI-model. Daarom beoordeelt de notitie het onderwerp niet."
+        "text_addresses_model": "Het bestand bevat tekst voor een AI-model. Daarom zegt deze notitie er verder niets over."
       },
       "place": {
         "page": "Pagina {{number}}",

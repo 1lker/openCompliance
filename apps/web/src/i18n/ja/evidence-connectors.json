@@ -650,12 +650,13 @@
         "date_in_future": "ファイルの日付は {{date}} で、未来の日付です。",
         "date_not_found": "ファイルに日付が見つかりませんでした。",
         "date_unclear": "ファイルがいつ作成されたか、このメモでは判断できません。",
+        "period_found": "ファイルの対象期間は {{from}} から {{to}} です。",
         "period_covered": "ファイルの対象期間は {{from}} から {{to}} です。この証拠の対象日を含みます。",
         "period_partly_covered": "ファイルの対象期間は {{from}} から {{to}} です。この証拠の対象日の一部しか含みません。",
         "period_outside": "ファイルの対象期間は {{from}} から {{to}} です。この証拠の対象日を含みません。",
         "period_not_stated": "ファイルがどの期間を対象とするか、このメモでは判断できません。",
         "asked_part_not_found": "ファイルに見つかりません:「{{asked}}」",
-        "text_addresses_model": "AIモデルに向けた文章が含まれているため、このメモは内容を評価しません。"
+        "text_addresses_model": "AIモデルに向けた文章が含まれているため、このメモはファイルについてこれ以上述べません。"
       },
       "place": {
         "page": "{{number}} ページ",

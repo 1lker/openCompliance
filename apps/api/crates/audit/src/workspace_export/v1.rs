@@ -935,7 +935,7 @@ pub(super) const TABLES: &[Table] = &[
         Export(Portable) => [workspace_id, id, document_id, document_version, control_id, pin_id,
             evidence_request_id, attempt, state, finished_at, model],
         Export(Project) => [findings],
-        Never(Operational) => [tries, started_at],
+        Never(Operational) => [tries, started_at, settings_version],
     ),
     table!(evidence_redactions, Export(Workspace),
         Export(Portable) => [id, workspace_id, target_kind, document_id, document_version, check_id,

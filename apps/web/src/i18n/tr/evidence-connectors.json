@@ -650,12 +650,13 @@
         "date_in_future": "Dosyanın tarihi {{date}}; bu tarih gelecekte.",
         "date_not_found": "Dosyada tarih bulunamadı.",
         "date_unclear": "Not, dosyanın ne zaman hazırlandığını anlayamıyor.",
+        "period_found": "Dosyanın kapsadığı dönem: {{from}} – {{to}}.",
         "period_covered": "Dosyanın kapsadığı dönem: {{from}} – {{to}}. Kanıtın ait olduğu tarihleri içeriyor.",
         "period_partly_covered": "Dosyanın kapsadığı dönem: {{from}} – {{to}}. Kanıtın ait olduğu tarihlerin yalnızca bir bölümünü içeriyor.",
         "period_outside": "Dosyanın kapsadığı dönem: {{from}} – {{to}}. Kanıtın ait olduğu tarihleri içermiyor.",
         "period_not_stated": "Not, dosyanın hangi dönemi kapsadığını anlayamıyor.",
         "asked_part_not_found": "Dosyada bulunamadı: “{{asked}}”",
-        "text_addresses_model": "Dosyada bir yapay zekâ modeline yazılmış sözler var; bu yüzden not, dosyanın konusunu değerlendirmiyor."
+        "text_addresses_model": "Dosyada bir yapay zekâ modeline yazılmış sözler var; bu yüzden bu not dosya hakkında başka bir şey söylemiyor."
       },
       "place": {
         "page": "Sayfa {{number}}",
