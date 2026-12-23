@@ -325,7 +325,7 @@ async fn seed_with(
     )
     .await?;
     let engagement_id = string(&engagement, "id")?;
-    plan_before_period(app, operator, &engagement_id).await?;
+    plan_before_period(app, operator, engagement_id).await?;
     send(
         app,
         operator,
