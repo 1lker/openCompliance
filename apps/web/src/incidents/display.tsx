@@ -4,6 +4,7 @@ import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
 import { DateText } from "../ui/DateText";
 import { RegisterLifecycle } from "../i18n/RegisterLifecycle";
+import { LevelMark } from "../ui/status/LevelMark";
 import { StatusMark } from "../ui/status/StatusMark";
 import {
   INCIDENT_STATE_LABELS,
@@ -57,33 +58,9 @@ export function IncidentStateText({ state }: { state: IncidentState }) {
   }
 }
 
-/**
- * Severity uses plain text for Low/Medium/High and an attention status mark for Critical (DESIGN.md §2.3).
- */
-export function IncidentSeverityText({
-  severity,
-  settings,
-  type,
-}: {
-  severity: IncidentSeverity;
-  settings?: IncidentSettings;
-  /** `"supporting"` keeps the text at the size of a muted metadata line it sits in. */
-  type?: "supporting";
-}) {
-  const label = severityLabel(severity, settings);
-  if (severity === "critical") return <StatusMark form="attention" label={label} />;
-  return <Text type={type} color={severity === "low" ? "secondary" : "primary"}>{label}</Text>;
-}
-
-/**
- * Severity as one fact of a register row's muted meta line: Critical keeps its attention mark, so a critical incident
- * reads at a glance and is the one badge on its row; High reads in primary ink, Medium and Low stay muted.
- */
-export function IncidentSeverityFact({ severity, settings }: { severity: IncidentSeverity; settings?: IncidentSettings }) {
-  const label = severityLabel(severity, settings);
-  if (severity === "critical") return <StatusMark form="attention" label={label} />;
-  if (severity === "high") return <Text type="supporting" color="primary">{label}</Text>;
-  return <>{label}</>;
+/** An incident's severity, in the workspace's own words for it: the level chip of Risks and Vulnerabilities. */
+export function IncidentSeverityMark({ severity, settings }: { severity: IncidentSeverity; settings?: IncidentSettings }) {
+  return <LevelMark level={severity} label={severityLabel(severity, settings)} />;
 }
 
 /**

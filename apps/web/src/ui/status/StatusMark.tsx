@@ -56,8 +56,8 @@ type StatusMarkProps = (
     tone: BadgeTone;
     label: string;
     detail?: StatusDetail;
-    /** The label names a level (a risk's rating) and not a state: rising bars take the place of the tone's glyph. */
-    level?: "low" | "medium" | "high";
+    /** The label names a level (a risk's rating, a severity) and not a state: the level's glyph takes the place of the tone's. */
+    level?: "low" | "medium" | "high" | "critical";
   }
 ) & {
   /** Only unambiguous states may use a symbol in a constrained phone layout. */
@@ -76,7 +76,7 @@ export const UNKNOWN_STATUS: { readonly label: string; readonly form: "plain" } 
   form: "plain",
 };
 
-const LEVEL_GLYPHS = { low: "oc:glyphLevelLow", medium: "oc:glyphLevelMedium", high: "oc:glyphLevelHigh" } as const;
+const LEVEL_GLYPHS = { low: "oc:glyphLevelLow", medium: "oc:glyphLevelMedium", high: "oc:glyphLevelHigh", critical: "oc:glyphLevelCritical" } as const;
 
 const PLAIN_NON_STATE_KEYS = ["unknown", "notSet", "unknownMember", "formerMember"] as const;
 

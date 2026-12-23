@@ -66,7 +66,7 @@ import {
   DEFAULT_ART34_CHECKLIST,
   INCIDENT_KIND_LABELS,
   INCIDENT_STATE_LABELS,
-  IncidentSeverityText,
+  IncidentSeverityMark,
   IncidentStateText,
   NotificationDecisionText,
   PROCESSING_ROLE_LABELS,
@@ -1133,7 +1133,7 @@ export default function IncidentDetailPage({
       placement="page"
       items={[
         { label: t("owner"), value: <Person person={incident.owner} operator={incident.ownerActive ? undefined : false} /> },
-        { label: t("severity"), value: <IncidentSeverityText severity={incident.severity} settings={settings} /> },
+        { label: t("severity"), value: <IncidentSeverityMark severity={incident.severity} settings={settings} /> },
         { label: t("detected"), value: <DateText value={incident.detectedAt} withTime /> },
         { label: t("reporter"), value: <Person person={incident.reporter} emptyLabel={t("notSet")} /> },
         ...(hasBreach

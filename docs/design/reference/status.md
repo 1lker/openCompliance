@@ -17,7 +17,7 @@ Rules: DESIGN.md §2.1 (forms and the three weights), §2.2 (families), §2.4 (o
 | Source coverage | `CoverageText` |
 | Connection health | `ConnectorHealthText` |
 | Reviewer disposition | `DispositionText` (reviewer name follows as text) |
-| A rated level (a risk's rating; a vendor's tier with `isQuiet`) | `LevelMark`: rising bars, never a state's glyph |
+| A rated level (a risk's rating; the severity of a vulnerability, an incident or a corrective action; a vendor's tier with `isQuiet`) | `LevelMark`: rising bars, and a filled square for critical; never a state's glyph |
 | Readiness, freshness, remediation, exception, evidence item | `ReadinessText`, `FreshnessText`, `RemediationStatusText`, `ExceptionStateText`, `EvidenceItemStateText` |
 
 - Astryx `Badge` and `StatusDot` are imported only in `src/ui/status` (lint, static and lazy imports). A screen never
