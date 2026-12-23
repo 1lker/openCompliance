@@ -888,6 +888,7 @@ pub async fn run_now(
         RunError::RunInProgress => errors::conflict(ErrorCode::GitlabRunInProgress),
         RunError::InvalidWindow => errors::invalid_code(ErrorCode::InvalidWindow),
         RunError::Database => AppError::internal(ErrorCode::GitlabRunFailed),
+        RunError::ServerBusy => errors::server_busy_error(),
         RunError::Refused(status, code) => AppError::new(status, code),
     })?;
     Ok(Json(summary))

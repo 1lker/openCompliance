@@ -219,6 +219,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   one press away.
   On the pages of GitHub, Azure and Google Cloud a test no longer stands under Passed while a selected repository, a
   configured subscription or a configured project has no result for it, so some tests can stop reading "Passed" there.
+- More people can open Home at the same time. The server opens up to 20 database connections instead of 5, and a
+  request that still gets none after about 8 seconds answers `503 server_busy` instead of `500 access_unavailable`. In a
+  large workspace that can still happen when many people open Home at the same moment. A database that admits fewer
+  than 40 connections gets half of them used, and never fewer than 5. If other applications share your database, set
+  `OPEN_COMPLIANCE_DATABASE_MAX_CONNECTIONS` ([Database connections](docs/self-hosting.md#database-connections)).
 
 ## 0.2.0 (2026-12-23)
 

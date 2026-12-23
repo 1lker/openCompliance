@@ -705,6 +705,7 @@ define_error_codes! {
     KubernetesRunInProgress => "kubernetes_run_in_progress",
     SentryRunInProgress => "sentry_run_in_progress",
     PosthogRunInProgress => "posthog_run_in_progress",
+    ServerBusy => "server_busy",
     ServiceAccountResponsibleNotEligible => "service_account_responsible_not_eligible",
     SessionBindingMismatch => "session_binding_mismatch",
     SessionChanged => "session_changed",

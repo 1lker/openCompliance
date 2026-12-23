@@ -41,12 +41,17 @@ pub enum RunError {
     /// Another scheduled or manual run currently holds the lease.
     AlreadyRunning,
     Database,
+    /// No free database connection within the request's time.
+    ServerBusy,
     /// The operator who asked for the run no longer holds the session or role.
     Refused(StatusCode, ErrorCode),
 }
 
 impl From<sqlx::Error> for RunError {
-    fn from(_: sqlx::Error) -> Self {
+    fn from(error: sqlx::Error) -> Self {
+        if crate::errors::no_free_connection(&error) {
+            return Self::ServerBusy;
+        }
         Self::Database
     }
 }
@@ -723,7 +728,7 @@ pub async fn run_due(pool: &PgPool, config: &Arc<Config>) {
         match run_once(pool, config, &workspace).await {
             Ok(_)
             | Err(RunError::NotConnected | RunError::Disconnected | RunError::AlreadyRunning) => {}
-            Err(RunError::Database | RunError::Refused(..)) => {
+            Err(RunError::Database | RunError::ServerBusy | RunError::Refused(..)) => {
                 tracing::warn!(
                     workspace = %workspace,
                     "Could not complete a scheduled JumpCloud run"
