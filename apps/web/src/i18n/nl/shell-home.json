@@ -2026,7 +2026,7 @@
     "signedWebhook": "Ondertekende webhook",
     "endpoint": "Eindpunt-URL",
     "webhookHelp": "Een eigen HTTPS-eindpunt. Elk verzoek wordt ondertekend met een geheim dat je na toevoeging krijgt.",
-    "assignmentsHelp": "Bewijsverzoeken, taken, trainingen en beleid die aan iemand zijn toegewezen.",
+    "assignmentsHelp": "Bewijsverzoeken, taken, trainingen en beleid die aan iemand zijn toegewezen, en afgeronde taken waar iemand om vroeg.",
     "approvalsHelp": "Een goedkeuringsverzoek en de beslissing.",
     "dueHelp": "Werk met een naderende of verstreken deadline.",
     "accessHelp": "Wanneer iemand toegang tot een audit krijgt.",

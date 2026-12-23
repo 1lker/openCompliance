@@ -2071,7 +2071,7 @@
     "signedWebhook": "Webhook signé",
     "endpoint": "URL du point de terminaison",
     "webhookHelp": "Un point de terminaison HTTPS que vous contrôlez. Chaque requête est signée avec un secret que vous recevez après l’ajout.",
-    "assignmentsHelp": "Demandes de preuve, tâches, formations et politiques attribuées à une personne.",
+    "assignmentsHelp": "Demandes de preuve, tâches, formations et politiques attribuées à une personne, et tâches terminées qu’une personne avait demandées.",
     "approvalsHelp": "Demandes et décisions d’approbation.",
     "dueHelp": "Travail à échéance ou en retard.",
     "accessHelp": "Lorsqu’une personne obtient l’accès à un audit.",

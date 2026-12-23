@@ -2072,7 +2072,7 @@
     "signedWebhook": "Webhook firmado",
     "endpoint": "URL del punto de conexión",
     "webhookHelp": "Un punto de conexión HTTPS propio. Cada solicitud se firma con un secreto que recibirá al añadirlo.",
-    "assignmentsHelp": "Solicitudes de evidencia, tareas, formaciones y políticas asignadas a alguien.",
+    "assignmentsHelp": "Solicitudes de evidencia, tareas, formaciones y políticas asignadas a alguien, y tareas terminadas que alguien solicitó.",
     "approvalsHelp": "La solicitud de aprobación y su decisión.",
     "dueHelp": "Trabajo próximo a vencer o vencido.",
     "accessHelp": "Cuando alguien recibe acceso a una auditoría.",

@@ -2026,7 +2026,7 @@
     "signedWebhook": "Signierter Webhook",
     "endpoint": "Endpunkt-URL",
     "webhookHelp": "Ihr eigener HTTPS-Endpunkt. Jede Anfrage wird mit einem Geheimnis signiert, das Sie nach dem Hinzufügen erhalten.",
-    "assignmentsHelp": "Einer Person zugewiesene Nachweisanfragen, Aufgaben, Schulungen und Richtlinien.",
+    "assignmentsHelp": "Einer Person zugewiesene Nachweisanfragen, Aufgaben, Schulungen und Richtlinien sowie erledigte Aufgaben, die jemand angefordert hat.",
     "approvalsHelp": "Eine Genehmigungsanfrage und die zugehörige Entscheidung.",
     "dueHelp": "Fällige oder überfällige Aufgaben.",
     "accessHelp": "Wenn jemand Zugriff auf ein Audit erhält.",

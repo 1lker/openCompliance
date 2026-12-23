@@ -2026,7 +2026,7 @@
     "signedWebhook": "İmzalı webhook",
     "endpoint": "Uç nokta URL’si",
     "webhookHelp": "Size ait bir HTTPS uç noktası. Her istek, hedef eklendiğinde alacağınız gizli anahtarla imzalanır.",
-    "assignmentsHelp": "Bir kişiye atanan kanıt talepleri, görevler, eğitimler ve politikalar.",
+    "assignmentsHelp": "Bir kişiye atanan kanıt talepleri, görevler, eğitimler ve politikalar ile bir kişinin istediği görevlerin tamamlanması.",
     "approvalsHelp": "Onay talepleri ve verilen kararlar.",
     "dueHelp": "Son tarihi gelen veya geçen işler.",
     "accessHelp": "Bir kişiye denetim erişimi verildiğinde.",
