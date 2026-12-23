@@ -2428,6 +2428,8 @@
     "from": "Kapsama giriş tarihi",
     "fromHint": "Kapsama giriş gününü seçin (UTC).",
     "chooseFirstDay": "Kapsama giriş tarihini seçin.",
+    "tooLong": "En fazla {{limit}} karakter kullanın.",
+    "shorten": "Kırmızı işaretli metni kısaltın.",
     "enterBoth": "Bir ad ve açıklama girin.",
     "saveRevision": "Revizyonu kaydet",
     "saveEntry": "Kapsama ekle",

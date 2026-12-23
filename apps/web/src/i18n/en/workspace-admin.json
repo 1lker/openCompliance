@@ -2428,6 +2428,8 @@
     "from": "In scope from",
     "fromHint": "Choose the first day in scope (UTC).",
     "chooseFirstDay": "Choose the first day in scope.",
+    "tooLong": "Use {{limit}} characters or fewer.",
+    "shorten": "Shorten the text marked in red.",
     "enterBoth": "Enter a name and a description.",
     "saveRevision": "Save revision",
     "saveEntry": "Save scope entry",

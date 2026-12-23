@@ -2428,6 +2428,8 @@
     "from": "Binnen toepassingsgebied vanaf",
     "fromHint": "Kies de eerste dag binnen het toepassingsgebied (UTC).",
     "chooseFirstDay": "Kies de eerste dag binnen het toepassingsgebied.",
+    "tooLong": "Gebruik maximaal {{limit}} tekens.",
+    "shorten": "Kort de rood gemarkeerde tekst in.",
     "enterBoth": "Voer een naam en beschrijving in.",
     "saveRevision": "Versie opslaan",
     "saveEntry": "Onderdeel van het toepassingsgebied opslaan",

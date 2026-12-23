@@ -7,11 +7,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
-- SOC 2 documents under Audits: start a system description, a management assertion or a bridge letter from the
-  recorded scope, vendors, policies, responsibilities and controls. The draft marks everything that is not recorded and
-  every conclusion that is management's to make, and cannot be approved while a mark is left, when records changed since
-  the text was written, or before its period is over. Download it as Word or PDF, and keep the signed file as an evidence
-  document that retention does not delete. Upgrade applies migration `0586_soc2_documents`.
+- Two people editing the same policy draft no longer overwrite each other without notice: the second save is
+  refused, says that the policy changed and keeps the typed text. An entry of the Statement of Applicability closes
+  after it is saved, and the name and description of a program scope entry can be changed again.
 - Changing the server address of a connector asks for its token or key again: the saved one is kept only for the
   address it was entered for.
 - A file attached to an answer in an open audit is no longer deleted when its retention period ends.
@@ -20,6 +18,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Backups work again on a server where retention or an erasure has deleted an uploaded file: the backup script no
   longer expects the deleted file. It now also checks that training materials, redacted copies and signed files are
   in the backup.
+- SOC 2 documents under Audits: start a system description, a management assertion or a bridge letter from the
+  recorded scope, vendors, policies, responsibilities and controls. The draft marks everything that is not recorded and
+  every conclusion that is management's to make, and cannot be approved while a mark is left, when records changed since
+  the text was written, or before its period is over. Download it as Word or PDF, and keep the signed file as an evidence
+  document that retention does not delete. Upgrade applies migration `0586_soc2_documents`.
 - Import from CSV on Risks, Vendors and Assets: each register has a template and reads files of up to 1,000 rows.
   Before anything is saved, a review names each problem by its line and shows which records are already there.
   An import only adds records: one with the same name stays as it is, so the same file can be imported again.

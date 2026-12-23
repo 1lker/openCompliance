@@ -2491,6 +2491,8 @@
     "from": "No escopo a partir de",
     "fromHint": "Escolha o primeiro dia no escopo (UTC).",
     "chooseFirstDay": "Escolha o primeiro dia no escopo.",
+    "tooLong": "Use no máximo {{limit}} caracteres.",
+    "shorten": "Encurte o texto marcado em vermelho.",
     "enterBoth": "Informe um nome e uma descrição.",
     "saveRevision": "Salvar revisão",
     "saveEntry": "Salvar item de escopo",

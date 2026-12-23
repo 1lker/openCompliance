@@ -41720,6 +41720,7 @@ export interface components {
             inPlace?: boolean;
             memberId: string;
             requestId: string;
+            startedFrom?: components["schemas"]["StartedFrom"] | null;
             title: string;
             workspaceId: string;
         };
@@ -44865,6 +44866,11 @@ export interface components {
             workspaceId?: string | null;
         };
         StartVendorUse: components["schemas"]["VendorRevisionBinding"];
+        /** @description Title and content of a draft as its editor read them. */
+        StartedFrom: {
+            content: string;
+            title: string;
+        };
         StarterLibrary: {
             access: components["schemas"]["Member"];
             entries: components["schemas"]["OfferedEntry"][];

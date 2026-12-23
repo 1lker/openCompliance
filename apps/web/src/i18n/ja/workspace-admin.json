@@ -2428,6 +2428,8 @@
     "from": "適用開始日",
     "fromHint": "適用範囲に含める最初の日（UTC）を選択してください。",
     "chooseFirstDay": "適用開始日を選択してください。",
+    "tooLong": "{{limit}}文字以内で入力してください。",
+    "shorten": "赤で示された文章を短くしてください。",
     "enterBoth": "名前と説明を入力してください。",
     "saveRevision": "版を保存",
     "saveEntry": "適用範囲の項目を保存",
