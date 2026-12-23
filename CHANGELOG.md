@@ -7,6 +7,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- An auditor who opens a vulnerability or a data subject request sees what was selected for them: the history no
+  longer lists selections for audits, and the document that proves a closure shows once their audit selects it.
 - The audit handoff package now holds the vendors, incidents, change records and vulnerabilities selected for the
   audit, one signed file each under `records/`, with no more than the audit team reads in the app. Data subject
   requests stay out, and the package says how many were selected. Packages exported earlier stay valid, and an
