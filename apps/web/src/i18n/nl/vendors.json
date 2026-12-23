@@ -693,7 +693,8 @@
     "markSeen": "Als gezien markeren",
     "seenFailed": "De wijzigingen konden niet als gezien worden gemarkeerd. Probeer het opnieuw.",
     "showAll": "Alle {{value}} tonen",
-    "noneSince": "Niets veranderd sinds",
+    "noneSince": "Geen bevestigde wijziging sinds",
+    "someUnread": "Sommige signalen konden niet worden uitgelezen.",
     "notCompared": "Wijzigingen verschijnen hier vanaf de tweede uitlezing.",
     "breachOn": "Datalek op",
     "expiredOn": "Verlopen op",
@@ -711,7 +712,7 @@
       "breach_listed": "Nieuwe melding van een datalek",
       "certificate_expired": "Websitecertificaat verlopen",
       "tls_lost": "TLS van de website niet meer voldaan",
-      "email_lost": "E-mailbeveiliging niet meer voldaan",
+      "email_lost": "SPF- of DMARC-test niet meer geslaagd",
       "security_txt_lost": "security.txt niet meer voldaan",
       "security_page_gone": "Beveiligingspagina niet gevonden"
     }

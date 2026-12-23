@@ -693,7 +693,8 @@
     "markSeen": "Mark as seen",
     "seenFailed": "The changes could not be marked as seen. Try again.",
     "showAll": "Show all {{value}}",
-    "noneSince": "Nothing changed since",
+    "noneSince": "No confirmed change since",
+    "someUnread": "Some signals could not be read.",
     "notCompared": "Changes show here from the second read on.",
     "breachOn": "Breach on",
     "expiredOn": "Expired on",
@@ -711,7 +712,7 @@
       "breach_listed": "New breach notice",
       "certificate_expired": "Website certificate expired",
       "tls_lost": "Website TLS no longer met",
-      "email_lost": "Email protection no longer met",
+      "email_lost": "SPF or DMARC test no longer passes",
       "security_txt_lost": "security.txt no longer met",
       "security_page_gone": "Security page not found"
     }

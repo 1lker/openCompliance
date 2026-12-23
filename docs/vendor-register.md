@@ -93,7 +93,7 @@ The **Public signals** tab, shown to those who manage vendors, lists up to five 
 
 The server reads every listed domain on its own, so nobody has to press **Read again**. `OPEN_COMPLIANCE_VENDOR_SIGNAL_READS` says how often: `daily` (the default), `weekly`, or `off` for a server on a closed network. The server does not start with another value. With `off`, nothing is read unless a person asks for it.
 
-- **What is read.** The domains of every vendor that has not ended. A vendor without a listed domain gets the domain of its website listed once. A website address with a path can be a profile on someone else's site, so it counts only for a vendor from the catalog. A removed domain is not listed again. The bundled example and demo workspaces, suspended workspaces, and a restored server that is still paused are not read.
+- **What is read.** The domains of every vendor that has not ended. A vendor without a listed domain gets the domain of its website listed once. A website address with a path can be a profile on someone else's site, so it counts only for a vendor from the catalog. The server does not list a removed domain again, and one that a person lists again starts without its old changes. The bundled example and demo workspaces, suspended workspaces, and a restored server that is still paused are not read.
 - **Load.** New domains take a random moment within the day or week. The server looks for due domains every five minutes and reads at most 20, four at a time, so at most 5,760 a day; more than that are read in turn.
 - **What leaves the server.** Requests to the vendor's own domain (HTTPS and public DNS), and the domain name to the breach catalogue unless that is off. Nothing about the workspace is sent.
 
@@ -101,11 +101,11 @@ The server reads every listed domain on its own, so nobody has to press **Read a
 
 - a breach the catalogue did not list before;
 - an expired website certificate, or a website that no longer serves TLS as it did;
-- SPF or DMARC records that no longer meet the tests;
+- an SPF or DMARC test that passed and no longer does, also on a domain that already failed another;
 - a `security.txt` that is gone, incomplete or expired;
 - a security or trust page, from the vendor's details or linked on its website, that answers `404` or `410`. Only pages on the vendor's domain are looked at, and only by the schedule.
 
-The first read of a signal sets what later reads are compared with and announces nothing. That includes the first read after the update that brought the schedule. A read that fails changes nothing: the signal says it could not be read, and is neither counted as fine nor as lost. Except for a new breach and something past its expiry date, a loss counts only when a second read at least 12 hours later agrees; the schedule reads the domain again after a day for that.
+The first read of a signal sets what later reads are compared with and announces nothing. That includes the first read after the update that brought the schedule. A read that fails changes nothing: the signal says it could not be read, and is neither counted as fine nor as lost, and **What changed** adds that some signals could not be read. Except for a new breach and something past its expiry date, a loss counts only when a second read at least 12 hours later agrees; the schedule reads the domain again after a day for that.
 
 The vendor's owner gets one message with everything that changed for their vendors, at most one a day, and an entry in **My work** at once. When the owner left or cannot manage vendors, program managers get both. **Mark as seen** clears the entry and keeps who saw it and when. A change also closes on its own once the signal is back. Certificates and reports recorded in a review have their own expiry reminders in **My work**.
 

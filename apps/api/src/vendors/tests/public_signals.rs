@@ -19,6 +19,8 @@ struct Recorded {
     domains: Mutex<Vec<String>>,
     /// What the next reads find of TLS and the breach catalogue, when a test says so.
     found: Mutex<Option<(SignalState, Option<Vec<BreachNotice>>)>>,
+    /// The outcomes of the SPF and DMARC tests the next reads find, when a test says so.
+    email: Mutex<Option<[&'static str; 2]>>,
 }
 
 fn signals(domain: &str) -> DomainSignals {
@@ -77,6 +79,17 @@ impl PublicSignalReader for Recorded {
                 (tls == SignalState::NotMet).then(|| "The certificate has expired.".to_owned());
             answer.breaches_read_at = breaches.is_some().then_some(answer.read_at);
             answer.breaches = breaches;
+        }
+        if let Some(outcomes) = *self.email.lock().unwrap() {
+            answer.email.checks = ["SPF", "DMARC"]
+                .into_iter()
+                .zip(outcomes)
+                .map(|(title, outcome)| EmailCheck {
+                    title: title.to_owned(),
+                    outcome: outcome.to_owned(),
+                    summary: String::new(),
+                })
+                .collect();
         }
         Box::pin(async move { answer })
     }
@@ -187,7 +200,9 @@ async fn the_schedule_tells_of_a_change_once() {
         let old = notice("Old breach", "2026-02-01T00:00:00Z");
         let new = notice("New breach", "2026-03-01T00:00:00Z");
         let find = |tls, breaches| *s.reader.found.lock().unwrap() = Some((tls, breaches));
+        let email = |outcomes| *s.reader.email.lock().unwrap() = Some(outcomes);
         find(SignalState::Met, Some(vec![old.clone()]));
+        email(["passed", "failed"]);
         let vendor =
             s.fx.create("signals-scheduled", "Relecloud", "none", "none")
                 .await;
@@ -214,6 +229,40 @@ async fn the_schedule_tells_of_a_change_once() {
                 .iter()
                 .all(|change| change["open"] == false && change["seenBy"]["id"] == "priya"),
             "{seen}"
+        );
+
+        // A domain that always failed DMARC still loses SPF, once a later read confirms it.
+        email(["failed", "failed"]);
+        assert_eq!(s.scheduled(&vendor).await.0.len(), 2);
+        sqlx::query(
+            "UPDATE vendor_signal_domains SET known_signals = jsonb_set(
+                 known_signals, '{email,SPF,lostSince}', to_jsonb(now() - interval '1 day'))",
+        )
+        .execute(&s.fx.pool)
+        .await
+        .unwrap();
+        let (changes, messages) = s.scheduled(&vendor).await;
+        assert_eq!(changes.len(), 3, "{changes:?}");
+        assert_eq!((&changes[0]["kind"], messages), (&json!("email_lost"), 1));
+
+        // Listed again after it was removed, the domain starts without its old changes.
+        let path = s.path(&vendor, "/domains/relecloud.example");
+        let removed = Request::delete(path)
+            .header(header::ORIGIN, ORIGIN)
+            .header(header::COOKIE, &s.fx.operator)
+            .body(Body::empty())
+            .unwrap();
+        let removed = s.app.clone().oneshot(removed).await.unwrap();
+        assert_eq!(removed.status(), StatusCode::OK);
+        let (status, again) = s.add(&vendor, "relecloud.example").await;
+        assert_eq!(status, StatusCode::OK, "{again}");
+        assert!(
+            again["changes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|change| change["open"] == false),
+            "{again}"
         );
     })
     .await;

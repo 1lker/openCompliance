@@ -49,7 +49,7 @@ pub enum SignalChangeKind {
     CertificateExpired,
     /// The website no longer serves TLS as it did, for another reason than an expired certificate.
     TlsLost,
-    /// The SPF or DMARC records no longer protect the domain.
+    /// A test of the SPF or DMARC records that passed no longer does.
     EmailLost,
     /// security.txt is gone, incomplete or expired.
     SecurityTxtLost,
@@ -84,7 +84,7 @@ impl SignalChangeKind {
             Self::BreachListed => "New breach notice on Have I Been Pwned",
             Self::CertificateExpired => "Website certificate expired",
             Self::TlsLost => "Website TLS no longer met",
-            Self::EmailLost => "Email protection no longer met",
+            Self::EmailLost => "SPF or DMARC test no longer passes",
             Self::SecurityTxtLost => "security.txt no longer met",
             Self::SecurityPageGone => "Security page not found",
         }
@@ -136,13 +136,14 @@ impl NamesPeople for VendorSignalChange {
 }
 
 /// SQL predicate: the change `change` still waits to be seen. One that ended by itself, or whose
-/// domain is no longer listed, does not.
+/// domain is no longer listed or was removed and listed again since, does not.
 pub fn open_sql(change: &str) -> String {
     format!(
         "({change}.seen_at IS NULL AND {change}.ended_at IS NULL AND EXISTS (
             SELECT 1 FROM vendor_signal_domains listed
             WHERE (listed.workspace_id, listed.vendor_id, listed.domain)
-                = ({change}.workspace_id, {change}.vendor_id, {change}.domain)))"
+                = ({change}.workspace_id, {change}.vendor_id, {change}.domain)
+              AND listed.added_at <= {change}.found_at))"
     )
 }
 
@@ -154,13 +155,17 @@ struct Held {
     /// When a read first found it lost, until a later read confirms or refutes that.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     lost_since: Option<DateTime<Utc>>,
+    /// Whether it held once and was lost since, unlike one that never held.
+    #[serde(default)]
+    is_lost: bool,
 }
 
 /// What reads are compared with. A signal never known is absent.
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", default)]
 pub(super) struct Known {
-    email: Option<Held>,
+    /// Each SPF and DMARC test by its title: a domain that fails one can still lose another.
+    email: BTreeMap<String, Held>,
     tls: Option<Held>,
     certificate_expires_at: Option<DateTime<Utc>>,
     security_txt: Option<Held>,
@@ -188,11 +193,21 @@ impl Known {
 }
 
 impl Known {
+    /// Whether no signal was ever read, so later reads have nothing to be compared with.
+    pub(super) fn is_empty(&self) -> bool {
+        self.email.is_empty()
+            && self.tls.is_none()
+            && self.security_txt.is_none()
+            && self.breaches.is_none()
+            && self.pages.is_empty()
+    }
+
     /// Whether a signal was found lost and waits for a later read to confirm it.
     pub(super) fn has_open_loss(&self) -> bool {
-        [self.email, self.tls, self.security_txt]
+        [self.tls, self.security_txt]
             .into_iter()
             .flatten()
+            .chain(self.email.values().copied())
             .chain(self.pages.values().copied())
             .any(|held| held.lost_since.is_some())
     }
@@ -229,6 +244,7 @@ fn turn(
         *held = Some(Held {
             holds: now_holds,
             lost_since: None,
+            is_lost: false,
         });
         return Turn::Same;
     };
@@ -240,6 +256,7 @@ fn turn(
         (false, false) => Turn::Same,
         (false, true) => {
             state.holds = true;
+            state.is_lost = false;
             Turn::Back
         }
         (true, false) => {
@@ -250,6 +267,7 @@ fn turn(
             *state = Held {
                 holds: false,
                 lost_since: None,
+                is_lost: true,
             };
             Turn::Lost
         }
@@ -293,19 +311,45 @@ struct Compared {
     ended: Vec<(SignalChangeKind, Option<String>)>,
 }
 
-/// Compares a read with what was known and moves `known` to it. `pages` says of each security
-/// page that answered whether it is still there.
+/// Moves every SPF and DMARC test to what a read says of it. The signal is lost when a test that
+/// passed no longer does, and back once no lost test is left.
+fn turn_email(known: &mut BTreeMap<String, Held>, signals: &DomainSignals) -> Turn {
+    let mut overall = Turn::Same;
+    for check in &signals.email.checks {
+        let now_holds = match check.outcome.as_str() {
+            "passed" => Some(true),
+            "failed" => Some(false),
+            _ => None,
+        };
+        let mut held = known.get(&check.title).copied();
+        match turn(&mut held, now_holds, false, signals.read_at) {
+            Turn::Lost => overall = Turn::Lost,
+            Turn::Back if overall == Turn::Same => overall = Turn::Back,
+            Turn::Back | Turn::Same => {}
+        }
+        if let Some(held) = held {
+            known.insert(check.title.clone(), held);
+        }
+    }
+    if overall == Turn::Back && known.values().any(|held| held.is_lost) {
+        return Turn::Same;
+    }
+    overall
+}
+
+/// Compares a read with what was known and moves `known` to it. `pages` holds every security page
+/// that was looked at: whether it is still there, or `None` when it did not answer.
 fn compare(
     known: &mut Known,
     domain: &str,
     signals: &DomainSignals,
-    pages: Option<&BTreeMap<String, bool>>,
+    pages: Option<&BTreeMap<String, Option<bool>>>,
 ) -> Compared {
     use SignalChangeKind as K;
     let at = signals.read_at;
     let mut compared = Compared::default();
 
-    match turn(&mut known.email, holds(signals.email.state), false, at) {
+    match turn_email(&mut known.email, signals) {
         Turn::Lost => compared.found.push(Found::at(K::EmailLost, None)),
         Turn::Back => compared.ended.push((K::EmailLost, None)),
         Turn::Same => {}
@@ -382,7 +426,10 @@ fn compare(
         known.website_page = Some(page);
     }
     if let Some(pages) = pages {
+        // A page nobody follows any more can neither be confirmed lost nor come back.
+        known.pages.retain(|page, _| pages.contains_key(page));
         for (page, is_there) in pages {
+            let Some(is_there) = is_there else { continue };
             let mut held = known.pages.get(page).copied();
             // A page that never answered was not there to disappear.
             let is_known = held.is_some() || *is_there;
@@ -412,7 +459,7 @@ pub(super) async fn record(
     domain: &str,
     known: Option<Known>,
     signals: &DomainSignals,
-    pages: Option<&BTreeMap<String, bool>>,
+    pages: Option<&BTreeMap<String, Option<bool>>>,
 ) -> Result<Known, AppError> {
     let mut known = known.unwrap_or_default();
     let compared = compare(&mut known, domain, signals, pages);

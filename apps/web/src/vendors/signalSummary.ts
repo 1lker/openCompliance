@@ -5,7 +5,7 @@ const SUMMARIES: Record<string, string> = {
   "New breach notice on Have I Been Pwned": "signalChanges.breachSummary",
   "Website certificate expired": "signalChanges.kind.certificate_expired",
   "Website TLS no longer met": "signalChanges.kind.tls_lost",
-  "Email protection no longer met": "signalChanges.kind.email_lost",
+  "SPF or DMARC test no longer passes": "signalChanges.kind.email_lost",
   "security.txt no longer met": "signalChanges.kind.security_txt_lost",
   "Security page not found": "signalChanges.kind.security_page_gone",
 };

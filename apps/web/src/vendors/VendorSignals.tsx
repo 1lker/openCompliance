@@ -76,6 +76,8 @@ export function VendorSignals({ access, vendor, onAccessChange }: {
   const ended = vendor.status === "ended";
   const store = (next: VendorPublicSignals) => {
     client.setQueryData(key, next);
+    // Any read can open or close a change, which My work lists.
+    void client.invalidateQueries(myWorkQueuesListing(access, ["vendor_signal_change"]));
     void client.invalidateQueries({ queryKey: ["vendors"], exact: false, predicate: (query) => query.queryKey.includes("list") });
   };
   const readAgain = useMutation({
@@ -91,10 +93,7 @@ export function VendorSignals({ access, vendor, onAccessChange }: {
   });
   const markSeen = useMutation({
     mutationFn: (ids: readonly string[]) => markVendorSignalChangesSeen(access, vendor.id, ids),
-    onSuccess: (next) => {
-      store(next);
-      void client.invalidateQueries(myWorkQueuesListing(access, ["vendor_signal_change"]));
-    },
+    onSuccess: store,
     onError: (failure, ids) => {
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessChange(failure);
       else toast.failed(tVendor("signalChanges.seenFailed"), { retry: () => markSeen.mutate(ids) });
@@ -156,7 +155,7 @@ export function VendorSignals({ access, vendor, onAccessChange }: {
       </Region>
       {(domains.length > 0 || data.changes.length > 0) && (
         <SignalChanges changes={data.changes} domains={domains} isMarking={markSeen.isPending}
-          onSeen={(ids) => markSeen.mutate(ids)} />
+          onSeen={(ids, done) => markSeen.mutate(ids, { onSuccess: done })} />
       )}
       {domains.map((domain) => (
         <DomainItem key={domain.domain} domain={domain} canRemove={!ended}

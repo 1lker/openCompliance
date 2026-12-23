@@ -1,6 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
-import { useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { DateText } from "../ui/DateText";
@@ -23,7 +23,7 @@ export function SignalChanges({ changes, domains, isMarking, onSeen }: {
   changes: readonly VendorSignalChange[];
   domains: readonly VendorSignalDomain[];
   isMarking: boolean;
-  onSeen: (ids: readonly string[]) => void;
+  onSeen: (ids: readonly string[], done: () => void) => void;
 }) {
   const { t } = useTranslation("vendors");
   const [showsAll, setShowsAll] = useState(false);
@@ -31,16 +31,29 @@ export function SignalChanges({ changes, domains, isMarking, onSeen }: {
   const past = changes.filter((change) => !change.open);
   const shown = [...open, ...(showsAll ? past : past.slice(0, PAST_SHOWN))];
   // The first read only sets what later ones are compared with, so nothing is said of the time before it.
-  const since = domains.flatMap((domain) => domain.comparedSince ?? []).sort().at(-1);
+  const since = domains.every((domain) => domain.comparedSince)
+    ? domains.flatMap((domain) => domain.comparedSince ?? []).sort().at(-1) : undefined;
+  const headingId = useId();
+  // The button that was pressed goes away, so its focus moves to the region's heading, once the heading row that is
+  // drawn without the button stands.
+  const isHeadingNext = useRef(false);
+  const focusHeading = () => { isHeadingNext.current = true; };
+  useEffect(() => {
+    if (!isHeadingNext.current) return;
+    isHeadingNext.current = false;
+    document.getElementById(headingId)?.focus();
+  });
   return (
     <Region
       title={t("signalChanges.title")}
+      headingId={headingId}
+      isFocusTarget
       meta={open.length > 0
         ? <Text type="supporting" color="secondary" hasTabularNumbers>{t("signalChanges.new", { count: open.length, value: formatCount(open.length) })}</Text>
         : undefined}
       actions={open.length > 0
         ? <Button label={t("signalChanges.markSeen")} variant="secondary" isLoading={isMarking}
-          onClick={() => onSeen(open.map((change) => change.id))} />
+          onClick={() => onSeen(open.map((change) => change.id), focusHeading)} />
         : undefined}
     >
       {shown.length > 0 ? (
@@ -50,14 +63,22 @@ export function SignalChanges({ changes, domains, isMarking, onSeen }: {
       ) : (
         <Text color="secondary">
           {since ? <>{t("signalChanges.noneSince")} <DateText value={since} /></> : t("signalChanges.notCompared")}
+          {domains.some(hasUnread) && <> {t("signalChanges.someUnread")}</>}
         </Text>
       )}
       {shown.length < changes.length && (
         <Button label={t("signalChanges.showAll", { value: formatCount(changes.length) })} variant="ghost"
-          onClick={() => setShowsAll(true)} />
+          onClick={() => { setShowsAll(true); focusHeading(); }} />
       )}
     </Region>
   );
+}
+
+/** Whether the last read left a signal unknown. The server dates breach notices only when it kept older ones. */
+function hasUnread({ signals }: VendorSignalDomain): boolean {
+  return !!signals && (signals.breaches == null || signals.breachesReadAt != null
+    || signals.tls.state === "unknown" || signals.securityTxt.state === "unknown"
+    || signals.email.checks.some((check) => check.outcome === "insufficient_evidence"));
 }
 
 function ChangeRow({ change }: { change: VendorSignalChange }) {

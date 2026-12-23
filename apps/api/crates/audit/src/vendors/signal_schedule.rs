@@ -145,7 +145,9 @@ pub async fn run_once(
         })
         .await;
     // Listed after the reads, so a domain listed now takes its place in the interval next time.
-    list_websites(pool).await?;
+    if let Err(error) = list_websites(pool).await {
+        tracing::warn!(?error, "Vendors' website domains were not listed");
+    }
     announce(pool).await
 }
 
@@ -258,19 +260,18 @@ async fn read_one(
     tx.commit().await.map_err(errors::database_unavailable)
 }
 
-/// Whether each security page of the vendor on this domain is still there. One that could not be
-/// read is left out.
+/// Whether each security page of the vendor is still there; `None` for one that could not be read
+/// or is not on this domain.
 async fn read_pages(
     reader: &Arc<dyn PublicSignalReader>,
     due: &Due,
     signals: &DomainSignals,
-) -> BTreeMap<String, bool> {
+) -> BTreeMap<String, Option<bool>> {
     let known = due.known_signals.as_ref().map(|known| known.0.clone());
     let mut pages = BTreeMap::new();
     for page in known.unwrap_or_default().pages_to_read(signals, &due.pages) {
-        if let Some(is_there) = reader.page_exists(&due.domain, &page).await {
-            pages.insert(page, is_there);
-        }
+        let is_there = reader.page_exists(&due.domain, &page).await;
+        pages.insert(page, is_there);
     }
     pages
 }
@@ -298,31 +299,43 @@ async fn list_websites(pool: &PgPool) -> Result<(), AppError> {
     .await
     .map_err(errors::database_unavailable)?;
     for (workspace, vendor_id, website) in vendors {
-        let mut tx = pool.begin().await.map_err(errors::database_unavailable)?;
-        let vendor = scope(&mut tx, &workspace, vendor_id, true).await?;
-        if vendor.status == VendorStatus::Ended {
-            continue;
+        // One vendor that cannot be stored must not hold up the others, nor the messages.
+        if let Err(error) = list_website(pool, &workspace, vendor_id, &website).await {
+            tracing::warn!(?error, "A vendor's website domain was not listed");
         }
-        if let Some(domain) = website_domain(&website) {
-            sqlx::query(
+    }
+    Ok(())
+}
+
+async fn list_website(
+    pool: &PgPool,
+    workspace: &str,
+    vendor_id: i64,
+    website: &str,
+) -> Result<(), AppError> {
+    let mut tx = pool.begin().await.map_err(errors::database_unavailable)?;
+    let vendor = scope(&mut tx, workspace, vendor_id, true).await?;
+    if vendor.status == VendorStatus::Ended {
+        return Ok(());
+    }
+    if let Some(domain) = website_domain(website) {
+        sqlx::query(
                 "INSERT INTO vendor_signal_domains (workspace_id, vendor_id, domain, added_by_member_id)
                  SELECT $1, $2, $3, $4
                  FROM vendors WHERE (workspace_id, id) = ($1, $2) AND signal_domain_settled_at IS NULL
                    AND NOT EXISTS (SELECT 1 FROM vendor_signal_domains
                                    WHERE (workspace_id, vendor_id) = ($1, $2))",
             )
-            .bind(&workspace)
+            .bind(workspace)
             .bind(vendor_id)
             .bind(domain)
             .bind(SYSTEM_MEMBER_ID)
             .execute(&mut *tx)
             .await
             .map_err(errors::database_input)?;
-        }
-        settle_domain(&mut tx, &workspace, vendor_id).await?;
-        tx.commit().await.map_err(errors::database_unavailable)?;
     }
-    Ok(())
+    settle_domain(&mut tx, workspace, vendor_id).await?;
+    tx.commit().await.map_err(errors::database_unavailable)
 }
 
 /// The domain a website address names, without `www`, where a company keeps its email records.
@@ -380,6 +393,15 @@ impl Untold {
 /// lists them at once.
 async fn announce(pool: &PgPool) -> Result<(), AppError> {
     let mut tx = pool.begin().await.map_err(errors::database_unavailable)?;
+    // Two servers that tell at once would not see each other's messages and break the quiet day.
+    let is_turn: bool =
+        sqlx::query_scalar("SELECT pg_try_advisory_xact_lock(hashtext('vendor_signal_messages'))")
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?;
+    if !is_turn {
+        return Ok(());
+    }
     let changes: Vec<Untold> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT c.workspace_id, c.id, c.vendor_id, c.kind, c.domain, c.found_at,
                 vendor.name, owner.member_id AS recipient

@@ -693,7 +693,8 @@
     "markSeen": "確認済みにする",
     "seenFailed": "変更を確認済みにできませんでした。もう一度お試しください。",
     "showAll": "{{value}}件をすべて表示",
-    "noneSince": "変更なし。比較の開始日:",
+    "noneSince": "確認された変更なし。比較の開始日:",
+    "someUnread": "一部の公開情報を取得できませんでした。",
     "notCompared": "変更は2回目の取得以降に表示されます。",
     "breachOn": "漏えい日",
     "expiredOn": "期限切れの日",
@@ -711,7 +712,7 @@
       "breach_listed": "新しい漏えい情報",
       "certificate_expired": "Webサイトの証明書が期限切れ",
       "tls_lost": "WebサイトのTLSが未充足に変化",
-      "email_lost": "メール保護が未充足に変化",
+      "email_lost": "SPFまたはDMARCのテストが不合格に変化",
       "security_txt_lost": "security.txtが未充足に変化",
       "security_page_gone": "セキュリティページが見つかりません"
     }

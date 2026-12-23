@@ -706,7 +706,8 @@
     "markSeen": "Marcar como visto",
     "seenFailed": "Não foi possível marcar as mudanças como vistas. Tente novamente.",
     "showAll": "Mostrar todos ({{value}})",
-    "noneSince": "Nada mudou desde",
+    "noneSince": "Nenhuma mudança confirmada desde",
+    "someUnread": "Não foi possível consultar alguns sinais.",
     "notCompared": "As mudanças aparecem aqui a partir da segunda consulta.",
     "breachOn": "Vazamento em",
     "expiredOn": "Expirou em",
@@ -726,7 +727,7 @@
       "breach_listed": "Novo aviso de vazamento",
       "certificate_expired": "Certificado do site expirado",
       "tls_lost": "TLS do site deixou de ser atendido",
-      "email_lost": "Proteção de e-mail deixou de ser atendida",
+      "email_lost": "Um teste de SPF ou DMARC deixou de passar",
       "security_txt_lost": "security.txt deixou de ser atendido",
       "security_page_gone": "Página de segurança não encontrada"
     }

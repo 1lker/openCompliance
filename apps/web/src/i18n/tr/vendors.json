@@ -693,7 +693,8 @@
     "markSeen": "Görüldü olarak işaretle",
     "seenFailed": "Değişiklikler görüldü olarak işaretlenemedi. Yeniden deneyin.",
     "showAll": "Tümünü göster ({{value}})",
-    "noneSince": "Değişiklik yok. Karşılaştırmanın başlangıcı:",
+    "noneSince": "Doğrulanmış değişiklik yok. Karşılaştırmanın başlangıcı:",
+    "someUnread": "Bazı sinyaller okunamadı.",
     "notCompared": "Değişiklikler ikinci okumadan sonra burada görünür.",
     "breachOn": "İhlal tarihi",
     "expiredOn": "Bitiş tarihi",
@@ -711,7 +712,7 @@
       "breach_listed": "Yeni ihlal bildirimi",
       "certificate_expired": "Web sitesi sertifikasının süresi doldu",
       "tls_lost": "Web sitesi TLS'i artık karşılanmıyor",
-      "email_lost": "E-posta koruması artık karşılanmıyor",
+      "email_lost": "SPF veya DMARC testi artık geçmiyor",
       "security_txt_lost": "security.txt artık karşılanmıyor",
       "security_page_gone": "Güvenlik sayfası bulunamadı"
     }

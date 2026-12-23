@@ -693,7 +693,8 @@
     "markSeen": "Als gesehen markieren",
     "seenFailed": "Die Änderungen konnten nicht als gesehen markiert werden. Versuchen Sie es erneut.",
     "showAll": "Alle {{value}} anzeigen",
-    "noneSince": "Keine Änderung seit",
+    "noneSince": "Keine bestätigte Änderung seit",
+    "someUnread": "Einige Signale konnten nicht abgerufen werden.",
     "notCompared": "Änderungen erscheinen hier ab dem zweiten Abruf.",
     "breachOn": "Datenleck am",
     "expiredOn": "Abgelaufen am",
@@ -711,7 +712,7 @@
       "breach_listed": "Neue Meldung zu einem Datenleck",
       "certificate_expired": "Website-Zertifikat abgelaufen",
       "tls_lost": "TLS der Website nicht mehr erfüllt",
-      "email_lost": "E-Mail-Schutz nicht mehr erfüllt",
+      "email_lost": "SPF- oder DMARC-Test nicht mehr bestanden",
       "security_txt_lost": "security.txt nicht mehr erfüllt",
       "security_page_gone": "Sicherheitsseite nicht gefunden"
     }

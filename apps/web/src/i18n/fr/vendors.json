@@ -706,7 +706,8 @@
     "markSeen": "Marquer comme vu",
     "seenFailed": "Les changements n’ont pas pu être marqués comme vus. Réessayez.",
     "showAll": "Tout afficher ({{value}})",
-    "noneSince": "Aucun changement depuis le",
+    "noneSince": "Aucun changement confirmé depuis le",
+    "someUnread": "Certains signaux n’ont pas pu être relevés.",
     "notCompared": "Les changements s’affichent ici à partir du deuxième relevé.",
     "breachOn": "Violation du",
     "expiredOn": "Expiré le",
@@ -726,7 +727,7 @@
       "breach_listed": "Nouvel avis de violation",
       "certificate_expired": "Certificat du site web expiré",
       "tls_lost": "TLS du site web désormais non satisfait",
-      "email_lost": "Protection de la messagerie désormais non satisfaite",
+      "email_lost": "Un test SPF ou DMARC ne réussit plus",
       "security_txt_lost": "security.txt désormais non satisfait",
       "security_page_gone": "Page de sécurité introuvable"
     }

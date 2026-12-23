@@ -430,7 +430,7 @@ pub(super) async fn store_read(
     vendor_id: i64,
     domain: &str,
     signals: &DomainSignals,
-    pages: Option<&BTreeMap<String, bool>>,
+    pages: Option<&BTreeMap<String, Option<bool>>>,
 ) -> Result<bool, AppError> {
     let Some(known) = sqlx::query_scalar::<_, Option<sqlx::types::Json<Known>>>(
         "SELECT known_signals FROM vendor_signal_domains
@@ -462,7 +462,7 @@ pub(super) async fn store_read(
     sqlx::query(
         "UPDATE vendor_signal_domains
          SET read_at = $4, reader_version = $6, known_signals = $7,
-             compared_since = COALESCE(compared_since, $4),
+             compared_since = CASE WHEN $7::jsonb IS NOT NULL THEN COALESCE(compared_since, $4) END,
              -- A breach catalogue that was not read keeps the notices known before, with their date.
              signals = CASE
                  WHEN $5::jsonb->>'breaches' IS NULL AND signals->>'breaches' IS NOT NULL
@@ -479,7 +479,7 @@ pub(super) async fn store_read(
     .bind(signals.read_at)
     .bind(sqlx::types::Json(signals))
     .bind(READER_VERSION)
-    .bind(sqlx::types::Json(known))
+    .bind((!known.is_empty()).then_some(sqlx::types::Json(known)))
     .execute(connection)
     .await
     .map_err(errors::database_input)?;
