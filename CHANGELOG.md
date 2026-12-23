@@ -444,6 +444,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - With text at 200% on a phone, lists, records, My work, Inbox, Home, Frameworks, Settings and the organisation chart no
   longer split words, cut names and dates, or scroll sideways. Owner filters show each person's initials. An AWS
   asset's history says "Marked as not seen", because the same event is written when its account is no longer read.
+- Keyboard and screen reader use: the focus no longer gets lost after you save an answer in a security questionnaire,
+  fill its answers, or switch between the password and the sign-in link, and first setup moves it to a missing name. A
+  screen reader hears the column name before each fact in a list, and which questionnaire fields are optional.
 
 ## 0.2.0 (2026-12-23)
 

@@ -388,6 +388,7 @@ export default function PolicyRegister({
                   columns={columnsFor(section.key)}
                   // All groups switch column mode together, but only the first open group labels the columns.
                   factHeaders={section === firstOpen ? factHeaders : []}
+                  factNames={factHeaders}
                   isOneColumnList
                   plugins={tablePlugins}
                   hasSelectAll={false}
