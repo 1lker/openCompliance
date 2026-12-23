@@ -110,7 +110,7 @@ export function SectionDrawer({ section, base, index, access, vendor, busy, erro
     <FormDrawer size="wide" title={mode ? t(uploading ? "uploadFile" : "chooseDocument") : title}
       subtitle={current ? t("records.revision", { name: vendor.name, number: formatInlineCount(base.revision) }) : vendor.name}
       onClose={mode ? () => setMode(undefined) : onClose}
-      isSubmitting={mode ? picker.uploading : busy} isDirty={mode ? picker.isDirty : dirty}
+      isSubmitting={mode ? picker.uploading : busy} isDirty={mode ? picker.isDirty : dirty} isParentDirty={Boolean(mode) && dirty}
       cancelIsBack={Boolean(mode)}
       cancelLabel={mode ? t("back") : t("cancel")}
       submitLabel={unavailable ? undefined : mode ? t(uploading ? "uploadAndUse" : "useThisVersion")

@@ -88,7 +88,6 @@
     "leavers": "Vertrokken medewerkers",
     "leaverPages": "Pagina’s met vertrokken medewerkers",
     "completed": "{{done}} van {{total}} voltooid",
-    "noSystem": "Geen systeem om te controleren",
     "removed_one": "Toegang tot {{done}} van {{total}} systeem verwijderd",
     "removed_other": "Toegang tot {{done}} van {{total}} systemen verwijderd"
   },
@@ -123,6 +122,8 @@
     "responsible": "Verantwoordelijk: {{person}}",
     "handOverOrRevoke": "Overdragen of intrekken",
     "invalidDate": "Voer een datum in vanaf 2000 tot en met vandaag.",
+    "beforeStart": "Toegang kan niet eindigen vóór de eerste werkdag van de persoon. Controleer de datum.",
+    "beforeLastDay": "Dit is vóór de laatste werkdag, {{date}}.",
     "ownDeparture": "Wie uit dienst is, kan de eigen uitdiensttreding niet bevestigen. Vraag het iemand anders.",
     "ownRemoval": "Wie uit dienst is, kan niet zelf bevestigen dat de eigen toegang is verwijderd. Vraag het iemand anders.",
     "confirmedItem": "Iemand heeft dit punt al bevestigd. Vernieuw om het te bekijken.",
@@ -1092,13 +1093,15 @@
       "on_time": "Op tijd verwijderd",
       "late": "Te laat verwijderd",
       "open": "Open",
-      "overdue": "Te laat"
+      "overdue": "Te laat",
+      "nothing_to_check": "Niets te controleren"
     },
     "offboarding_checklist": {
       "on_time": "Op tijd",
       "late": "Te laat",
       "open": "Open",
-      "overdue": "Te laat"
+      "overdue": "Te laat",
+      "nothing_to_check": "Niets te controleren"
     },
     "new_hire": {
       "in_progress": "Bezig",

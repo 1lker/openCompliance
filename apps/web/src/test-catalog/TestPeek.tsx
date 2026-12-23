@@ -29,6 +29,7 @@ import { PeekNotFound } from "../ui/states";
 import { partitionRequirementGroups } from "./activeFrameworks";
 import { cadenceText, firstSentence, lastCompleteRun, setupActionLabel, testEntryResult, versionLabel, whyItMatters } from "./display";
 import { PeekGuidance } from "./PeekGuidance";
+import { mayRunFromPeek } from "./runFromPeek";
 import { ResultPeek } from "./ResultPeek";
 import { testRecordHref, type CatalogFilters } from "./route";
 import { changesSettings } from "./TestSettings";
@@ -160,7 +161,7 @@ export default function TestPeek({
     >
       <ResultPeek access={access} entry={test} result={result ?? "not_run"} lastComplete={lastComplete} settingsHref={settingsHref} onReload={reload} />
       {why && <PeekBand title={t("tests.peekWhy")}>{why}</PeekBand>}
-      <PeekGuidance entry={test} result={result} />
+      <PeekGuidance entry={test} result={result} mayRun={mayRunFromPeek(access, test)} />
       {current.passesWhen.trim() && (
         <PeekBand title={t("tests.passesWhen")} tip={test.resourceScope.trim() || current.checks.trim()}>
           {current.passesWhen}

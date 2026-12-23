@@ -142,6 +142,7 @@ export type ActivityEvent = Omit<
   | "disclosureAcknowledgement"
   | "trustCenterDocumentUpdate"
   | "trustCenterUnprovenStatus"
+  | "trustCenterUnstamped"
   | "incidentId"
   | "incidentTitle"
   | "changeRecordId"
@@ -279,6 +280,8 @@ export type ActivityEvent = Omit<
   trustCenterDocumentUpdate: TrustCenterDocumentUpdateDetail | null;
   /** What visitors read about the frameworks a withdrawn Trust Center document proved. */
   trustCenterUnprovenStatus: UnprovenStatus | null;
+  /** The member accepted that an encrypted PDF is downloaded as uploaded, without its requester's name. */
+  trustCenterUnstamped: boolean;
   /** Incident, vulnerability, DSR, and governance targets resolved by the server. */
   incidentId: string | null;
   incidentTitle: string | null;
@@ -982,6 +985,7 @@ function decodeEvent(value: unknown): ActivityEvent {
     disclosureAcknowledgement: decodeDisclosureAcknowledgement(kind, value),
     trustCenterDocumentUpdate: decodeTrustCenterDocumentUpdate(kind, value),
     trustCenterUnprovenStatus: decodeUnprovenStatus(value.trustCenterUnprovenStatus),
+    trustCenterUnstamped: value.trustCenterUnstamped === true,
     ...decodeExtendedTargets(value),
     recordComment: decodeRecordComment(kind, value),
   };

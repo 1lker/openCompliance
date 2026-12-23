@@ -9,6 +9,8 @@ export const githubConnectionKeys = {
   all: (access: WorkspaceAccess) => ["github-connection", ...sessionScopeKey(access)] as const,
   catalog: (access: WorkspaceAccess) => [...githubConnectionKeys.all(access), "test-catalog"] as const,
   settingsTests: (access: WorkspaceAccess) => [...githubConnectionKeys.all(access), "settings-tests"] as const,
+  /** Whether the run started at `startedAt` is still under way. */
+  running: (access: WorkspaceAccess, startedAt: number) => [...githubConnectionKeys.all(access), "running", startedAt] as const,
 };
 
 /** GitHub's tests with their latest results, the change approvals included, which the settings tests leave out. */

@@ -26,10 +26,6 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   action leaves its owner's queue once they report it completed, because only someone else may verify it.
 - A message on an audit request that is sent twice, for example after a lost connection, is stored once.
   The same goes for an audit request itself when the same person sends it again within two minutes.
-- Scheduled retention runs every 10 minutes instead of every 30 seconds. It no longer looks again at every record of a
-  class on legal hold, which kept a server with a long history busy without end, and it deletes in steps of 5,000
-  records, so a first run over a long history keeps its progress when the server restarts. What is deleted, and how
-  long it is kept, does not change.
 - Trouble in one workspace no longer keeps a server's other workspaces waiting for policy rounds,
   overdue access review notices or notices about expiring Trust Center proof.
 - The exported document of an ISMS register says when a later approval replaced the one it shows, or when
@@ -342,7 +338,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - The command menu finds every section of Settings, the pages inside an area, such as Questionnaires, access reviews by
   the system they cover, and open tasks.
 - To move the GitLab connection to another GitLab address after disconnecting, give that address its own token: remove
-  the connection and set GitLab up again. When the server's environment names the token file, write the file again.
+  the connection and set GitLab up again. When the server's environment names the token file, write a new token to the
+  file after disconnecting. A connected GitLab keeps running after the update, and the same address keeps its token.
+  If GitLab was already disconnected before the update, write a new token once the first attempt is refused.
+  Upgrade applies migration `0632_gitlab_disconnected_tokens`.
 - Dates no longer move by a day around midnight. A policy's **Effective from** is a UTC date, says so, and is saved
   exactly as shown. My work and Home show since when something waits, or when a check ran, in the reader's own time
   zone, like every other screen, and the failed checks file from My work carries the time of
@@ -368,7 +367,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   - Snyk: both tests read insufficient evidence while an active project names no target, because its repository is
     unknown.
   - Netlify: a site for which Netlify gives no `ssl_url` reads insufficient evidence.
-- A customer's security questionnaire goes back in the Excel file it came in. Upload the workbook, approve the
+- A customer's security questionnaire goes back in the Excel or Word file it came in. Upload the file, approve the
   answers, and **Download answered file** writes them into the customer's own cells, dropdowns included; everything
   else in the file stays as it was. Only approved answers are written, and never as formulas. A file with macros,
   embedded objects, data connections, links to other files or functions that fetch data is answered as before and
@@ -518,7 +517,6 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   [undo an update](docs/workspace-recovery.md#undo-an-update) now save the version in `.env`, and the steps to
   [restore a backup](docs/workspace-recovery.md#restore-a-backup) work as written for a server set up with
   `scripts/setup.sh`.
-- A customer's security questionnaire goes back in the Excel or Word file it came in. Upload the file, approve the
 - An access review reads more account lists: a CSV may separate columns with semicolons or tabs, call the account
   "Email" or "Username", and hold other columns, which are left out. A refused file says what is wrong and in which
   row, and the form offers a sample file. Your own account in a review says who decides on it.
@@ -553,6 +551,39 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   Cloud organization these are the projects its last complete read found, and any found since, also when the run stopped
   before it came to one. Passed tests, control figures and framework progress can drop until the next run
   reads it. Upgrade applies migration `0628_cloud_targets_never_read`.
+- **Run again** on GitHub also reads the pull requests merged since the last collection, for every selected
+  repository, so change approvals, coverage and the last complete run move with it. Until now only the schedule
+  read them. The next scheduled run follows one interval later. It works with the schedule off too.
+  In the panel of the change approval test, **Run again** starts the same run instead of asking for dates.
+- After GitHub is disconnected, its page no longer shows an earlier pass when the results cannot be read again, and
+  every connector's page says that it is disconnected while its results still load. On GitLab, a project taken out
+  of scope no longer keeps a test failed because its last run read its merge requests in several parts.
+- A leaver to whom no system or checklist item applies reads "Nothing to check" in Leavers, its counts and the CSV
+  export. Until now they counted as removed on time. The API has the new state `nothing_to_check`.
+- A removal of access can no longer be dated before the person's known first day, and the form points out a leaving
+  day before it. A person's own page can mark them as left and undo a departure.
+- Home, My work and the setup checklist answer faster in a workspace with many test results. Home reads only what its
+  test counts need instead of the whole list of tests, and My work reads the details of a row only for the rows it
+  shows.
+- Erasing a former member, for a privacy request or when a retention period ends, also clears the name, email and
+  department in their **People** entry. The entry stays under the member ID, because policy rounds and trainings refer
+  to it, and the next read of an HR system or directory does not fill it again. The update finishes earlier erasures:
+  migration `0630_erased_members_in_people` clears the entries of members whose details were erased before, which cannot
+  be undone. It leaves alone anyone who works here again, an entry that the last read of an HR system or directory still
+  lists as working here, and an entry under an open legal hold on people records. Such an entry keeps its details, and
+  that member cannot be erased a second time.
+  [Privacy](docs/privacy.md#erase-a-persons-details) lists what an erasure removes and what stays as evidence.
+- When two people add the same HIPAA threat to the risk register, the first linked risk stays linked, and the second
+  person is told. Linking another risk to that threat through `/api` answers 409 `threat_already_linked`.
+- An encrypted PDF, such as a report its auditor locked against changes, can be shared on request in the Trust Center.
+  It cannot carry the line that names its requester, so the app asks before it shares the file as uploaded. The
+  document and its access requests say so. Upgrade applies migration `0631_trust_document_unstamped`.
+- Google Cloud accepts a service account key file only with one of Google's own token addresses in it. Key files
+  downloaded from Google have one, so nothing needs to be done for them.
+- Scheduled retention runs every 10 minutes instead of every 30 seconds. It no longer looks again at every record of a
+  class on legal hold, which kept a server with a long history busy without end, and it deletes in steps of 5,000
+  records, so a first run over a long history keeps its progress when the server restarts. What is deleted, and how
+  long it is kept, does not change.
 
 ## 0.2.0 (2026-12-23)
 

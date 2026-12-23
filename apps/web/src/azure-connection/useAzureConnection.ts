@@ -17,6 +17,7 @@ import {
   type AzureSchedule,
   type AzureVerification,
 } from "./transport";
+import { closeAfterRefusal } from "../ui/overlay/formAuthGuard";
 
 export type AzureViewState =
   | { kind: "loading" }
@@ -65,10 +66,12 @@ export function useAzureConnection(access: WorkspaceAccess) {
   /** A refused scope ends the screen; 401 and 403 go through the shared query scope handler. */
   const rejectScope = useCallback((failure: unknown) => {
     if (!isScopeFailure(failure)) return false;
-    lifetime.current?.abort();
-    setUnavailable(true);
-    void queryClient.cancelQueries({ queryKey: keyRef.current, exact: true });
-    queryClient.removeQueries({ queryKey: keyRef.current, exact: true });
+    closeAfterRefusal(failure, () => {
+      lifetime.current?.abort();
+      setUnavailable(true);
+      void queryClient.cancelQueries({ queryKey: keyRef.current, exact: true });
+      queryClient.removeQueries({ queryKey: keyRef.current, exact: true });
+    });
     return true;
   }, [queryClient]);
 

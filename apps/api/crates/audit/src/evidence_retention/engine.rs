@@ -44,7 +44,8 @@
 //!     `github_remediation_store::{assign,verify}`, and `check_review::exceptions::retest::link`
 //!   - `UD.0`: `evidence_document_versions` — `(document_id ASC, version ASC)`
 //!   - `PR.0`: `workspace_members` — `(member_id COLLATE "C" ASC)`
-//!   - `PR.1`: `workspace_member_profiles` — `(member_id COLLATE "C" ASC)`
+//!   - `PR.1`: `workspace_member_profiles` — `(member_id COLLATE "C" ASC)`; erasing one then writes
+//!     its `policy_directory_people` row, before the member's `access_events`
 //!   - `PR.2`: `google_admin_accounts` — `(user_id COLLATE "C" ASC)`
 //!   - `PR.3`: `hr_rosters` — `(provider COLLATE "C" ASC)`
 //!   - `PR.4`: `azure_devops_identities` — `(identity_key COLLATE "C" ASC)`
@@ -2310,6 +2311,21 @@ pub async fn delete_record_to_tombstone(
                          contact_email = NULL,
                          tombstoned_at = statement_timestamp()
                      WHERE workspace_id = $1 AND member_id = $2",
+                )
+                .bind(params.workspace_id)
+                .bind(member_id)
+                .execute(&mut *tx)
+                .await
+                .map_err(database_unavailable)?;
+
+                // Their entry in People keeps its place in policy rounds and trainings under the member
+                // ID, without their name, address or department. Somebody who works here again without
+                // an account keeps the entry they have now.
+                sqlx::query(
+                    "UPDATE policy_directory_people
+                     SET display_name = left(member_id, 160), email = NULL, department = NULL,
+                         updated_at = statement_timestamp()
+                     WHERE workspace_id = $1 AND member_id = $2 AND NOT active",
                 )
                 .bind(params.workspace_id)
                 .bind(member_id)
