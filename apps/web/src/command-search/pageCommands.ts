@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
 import { isSettingsView, settingsSectionForView, visibleSettingsSections } from "../settings/sections";
 import { followRailHref, type ShellCommand } from "../ui/CommandMenu";
-import { innerPages, viewLabel, views, type ResolvedNavGroup, type View } from "../workspace-nav";
+import { innerPages, type ResolvedNavGroup, type View } from "../workspace-nav";
 
 /**
  * The pages behind the sidebar's own: each section of Settings, and the pages inside an area the sidebar shows, such as
@@ -22,15 +22,15 @@ export function usePageCommands(
     const currentSection = isSettingsView(view) ? settingsSectionForView(view, search).id : undefined;
     const current = t("shell.currentPage");
     return [
-      ...innerPages(access, navGroups).map(({ key, area }) => ({
-        id: `go:${key}`,
-        label: viewLabel(key, access),
+      ...innerPages(access, navGroups, view, search).map(({ id, label, href, area, isCurrent }) => ({
+        id: `go:${id}`,
+        label,
         group: t("shell.goTo"),
         icon: area.icon,
         keywords: [area.label],
-        hint: key === view ? current : undefined,
+        hint: isCurrent ? current : undefined,
         isTypedOnly: true,
-        run: () => followRailHref(views[key].href),
+        run: () => followRailHref(href),
       })),
       ...visibleSettingsSections(access).map((section) => ({
         id: `go:settings:${section.id}`,

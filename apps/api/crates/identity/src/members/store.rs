@@ -963,8 +963,7 @@ pub(crate) async fn page(
                          WHERE i.workspace_id = $1 AND i.member_id = m.member_id
                            AND i.expires_at > statement_timestamp())
                     ) AS code_expires_at,
-                    COALESCE((SELECT l.issued FROM link_events l
-                              WHERE l.member_id = m.member_id), FALSE) AS invitation_issued,
+                    COALESCE(l.issued, FALSE) AS invitation_issued,
                     GREATEST(
                         (SELECT e.occurred_at FROM access_events e
                          WHERE e.workspace_id = $1 AND e.kind = 'signed_in'
@@ -980,6 +979,7 @@ pub(crate) async fn page(
              FROM (SELECT * FROM effective_workspace_members WHERE workspace_id = $1) m
              FULL JOIN (SELECT * FROM workspace_member_profiles WHERE workspace_id = $1) p
                  USING (member_id)
+             LEFT JOIN link_events l ON l.member_id = m.member_id
          ) unranked
          ),
          listed AS (
