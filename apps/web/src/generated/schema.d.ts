@@ -36026,6 +36026,8 @@ export interface components {
              */
             disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
+            /** @description Logins earlier runs read, for the accounts the latest run lists without one. */
+            knownLogins: components["schemas"]["OktaKnownLogin"][];
             latestRun: components["schemas"]["OktaRun"] | null;
             /**
              * Format: date-time
@@ -36062,6 +36064,11 @@ export interface components {
         OktaFactor: {
             factorType: string;
             status: string;
+        };
+        /** @description The login an account had when an earlier run read it. */
+        OktaKnownLogin: {
+            login: string;
+            userId: string;
         };
         /** @description How many of the evaluated roster accounts satisfy one part of the rule. */
         OktaMfaPart: {
@@ -36146,8 +36153,6 @@ export interface components {
             decision: components["schemas"]["OktaRosterDecision"];
             /** Format: date */
             expiresOn: string | null;
-            /** @description The login the account had when a run last read it; null when no run has read it. */
-            login: string | null;
             reason: string | null;
             userId: string;
         };

@@ -174397,7 +174397,8 @@
           "running",
           "scopes",
           "latestRun",
-          "roster"
+          "roster",
+          "knownLogins"
         ],
         "properties": {
           "access": {
@@ -174413,6 +174414,13 @@
           },
           "health": {
             "$ref": "#/components/schemas/ConnectorHealth"
+          },
+          "knownLogins": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OktaKnownLogin"
+            },
+            "description": "Logins earlier runs read, for the accounts the latest run lists without one."
           },
           "latestRun": {
             "oneOf": [
@@ -174530,6 +174538,22 @@
           }
         },
         "additionalProperties": false
+      },
+      "OktaKnownLogin": {
+        "type": "object",
+        "description": "The login an account had when an earlier run read it.",
+        "required": [
+          "userId",
+          "login"
+        ],
+        "properties": {
+          "login": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          }
+        }
       },
       "OktaMfaPart": {
         "type": "object",
@@ -174850,7 +174874,6 @@
         "description": "One roster entry as the connection screen shows it.",
         "required": [
           "userId",
-          "login",
           "decision",
           "reason",
           "expiresOn",
@@ -174874,13 +174897,6 @@
               "null"
             ],
             "format": "date"
-          },
-          "login": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The login the account had when a run last read it; null when no run has read it."
           },
           "reason": {
             "type": [

@@ -131,18 +131,19 @@ function roleNames(account: Account): string {
   return [...new Set(names)].join(", ");
 }
 
-/** The login of the latest run or, when it did not return the account, of the last run that did. */
-function knownLogin(account: Account, entry: OktaRosterEntry | undefined): string | null {
-  return account.login ?? entry?.login ?? null;
-}
-
-function accountName(account: Account, entry: OktaRosterEntry | undefined): string {
-  return knownLogin(account, entry) ?? connectorText("providers.okta.accountNotRead");
+function accountName(account: Account): string {
+  return account.login ?? connectorText("providers.okta.accountNotRead");
 }
 
 /** The Okta user ID of an account no run has named, so two of them can be told apart. */
-function unnamedId(account: Account, entry: OktaRosterEntry | undefined): ReactNode {
-  return knownLogin(account, entry) === null && <MachineText>{account.userId}</MachineText>;
+function unnamedId(account: Account): ReactNode {
+  return account.login === null && <MachineText>{account.userId}</MachineText>;
+}
+
+/** The latest run's accounts, each one it could not name with the login an earlier run read. */
+function namedAccounts(accounts: readonly Account[], knownLogins: Connection["knownLogins"]): Account[] {
+  const logins = new Map(knownLogins.map(({ userId, login }) => [userId, login]));
+  return accounts.map((account) => ({ ...account, login: account.login ?? logins.get(account.userId) ?? null }));
 }
 
 /** An account the run listed without evaluating it has no enrollment, enforcement or result of its own. */
@@ -285,17 +286,17 @@ function AccountsTable({ accounts, policiesUnread, differences, roster, busy, on
   // Only a run that listed the roles can say an account holds none.
   const holdsNoRole = new Set(differences.filter((difference) => difference.kind === "removed").map((difference) => difference.userId));
   const menu = (account: Account) => (
-    <MoreMenu label={t("providers.okta.rosterActionsFor", { v0: knownLogin(account, entries.get(account.userId)) ?? account.userId })} alignment="end" isDisabled={busy}
+    <MoreMenu label={t("providers.okta.rosterActionsFor", { v0: account.login ?? account.userId })} alignment="end" isDisabled={busy}
       items={decisionItems(entries.get(account.userId), (change) => onDecide(account, change))} />
   );
   const name = (account: Account, narrow = false) => (
-    <RosterIdentity name={accountName(account, entries.get(account.userId))} end={narrow && (
+    <RosterIdentity name={accountName(account)} end={narrow && (
       <>
         {account.standing === "evaluated" && <ResultCell account={account} />}
         {menu(account)}
       </>
     )}>
-      <SupportingLine facts={[unnamedId(account, entries.get(account.userId)), roleNames(account) || (holdsNoRole.has(account.userId) && t("providers.okta.noAdminRole")), pendingDecision(account, entries.get(account.userId))]} />
+      <SupportingLine facts={[unnamedId(account), roleNames(account) || (holdsNoRole.has(account.userId) && t("providers.okta.noAdminRole")), pendingDecision(account, entries.get(account.userId))]} />
       {account.standing === "excluded" && account.exclusion && (
         <Text type="supporting" color="secondary">
           {t("providers.okta.until")} <DateText value={account.exclusion.expiresOn} />: {account.exclusion.reason}
@@ -661,8 +662,8 @@ export default function OktaConnection({ access }: {
               error={excludeError}
               subject={(
                 <TightStack>
-                  <Text weight="semibold">{accountName(activeAccount, current)}</Text>
-                  <SupportingLine facts={[unnamedId(activeAccount, current), roleNames(activeAccount)]} />
+                  <Text weight="semibold">{accountName(activeAccount)}</Text>
+                  <SupportingLine facts={[unnamedId(activeAccount), roleNames(activeAccount)]} />
                 </TightStack>
               )}
               onSave={(reason, expiresOn) => decide(activeAccount, "excluded", { reason, expiresOn })}
@@ -700,7 +701,7 @@ export default function OktaConnection({ access }: {
             </MetadataListItem>
           </Facts>
           {assessment.accounts.length > 0 && (
-            <AccountsTable accounts={assessment.accounts} policiesUnread={policiesUnread} differences={assessment.differences} roster={connection.roster} busy={deciding}
+            <AccountsTable accounts={namedAccounts(assessment.accounts, connection.knownLogins)} policiesUnread={policiesUnread} differences={assessment.differences} roster={connection.roster} busy={deciding}
               onDecide={(account, change) => decide(account, change)} />
           )}
         </Region>

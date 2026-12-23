@@ -44,9 +44,6 @@ enum OktaRosterDecisionSchema {
 #[schema(as = OktaRosterEntry)]
 pub struct Entry {
     pub user_id: String,
-    /// The login the account had when a run last read it; null when no run has read it.
-    #[schema(required = true)]
-    pub login: Option<String>,
     #[schema(value_type = OktaRosterDecisionSchema)]
     pub decision: Decision,
     #[schema(required = true)]
@@ -64,15 +61,37 @@ pub async fn entries(
     workspace: &str,
 ) -> Result<Vec<Entry>, sqlx::Error> {
     sqlx::query_as::<_, Entry>(concat!(
-        "SELECT r.user_id, account.login, r.decision, r.reason, r.expires_on, ",
+        "SELECT r.user_id, r.decision, r.reason, r.expires_on, ",
         person_sql!("r.workspace_id", "r.decided_by_member_id"),
         " AS decided_by, r.decided_at
-         FROM okta_admin_roster r
-         LEFT JOIN okta_admin_accounts account
-           ON (account.workspace_id, account.user_id) = (r.workspace_id, r.user_id)
-         WHERE r.workspace_id = $1 ORDER BY r.user_id"
+         FROM okta_admin_roster r WHERE r.workspace_id = $1 ORDER BY r.user_id"
     ))
     .bind(workspace)
+    .fetch_all(connection)
+    .await
+}
+
+/// The login an account had when an earlier run read it.
+#[derive(Debug, Serialize, FromRow, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = OktaKnownLogin)]
+pub struct KnownLogin {
+    pub user_id: String,
+    pub login: String,
+}
+
+/// The logins earlier runs read for `accounts`; an account no run has read is left out.
+pub async fn known_logins(
+    connection: &mut PgConnection,
+    workspace: &str,
+    accounts: &[&str],
+) -> Result<Vec<KnownLogin>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT user_id, login FROM okta_admin_accounts
+         WHERE workspace_id = $1 AND user_id = ANY($2) AND login IS NOT NULL ORDER BY user_id",
+    )
+    .bind(workspace)
+    .bind(accounts)
     .fetch_all(connection)
     .await
 }

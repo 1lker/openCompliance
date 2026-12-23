@@ -240,8 +240,14 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
 
   const turn = useMutation({
     mutationFn: async (on: boolean) => {
+      // Already on, turned on from another page: the server then loads nothing again, so there is nothing to wait for.
+      const before = on ? await queryClient.fetchQuery({ ...connectorSettingsQueryOptions(access, provider), staleTime: 0 }).catch(() => undefined) : undefined;
       const next = await switchConnector(access, provider, on);
       if (!on || missingOf(next.fields, {}, new Set()).length > 0) return next;
+      if (before && !before.turnedOff) {
+        await readAgainNow(queryClient);
+        return next;
+      }
       // It still has what it needs to connect. The page waits until it can show the connection, instead of offering
       // Connect for a moment and closing the form somebody opened meanwhile.
       waiting.current = new AbortController();
