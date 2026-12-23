@@ -1,4 +1,5 @@
 {
+  "handoffTooLargeNext": "Retirez les preuves dont l’équipe d’audit n’a pas besoin ou répartissez-les sur deux missions, puis relancez l’export. Rouvrez d’abord une mission terminée.",
   "actionOutcome": {
     "effectiveOn": "La correction a été jugée efficace le {{date}}.",
     "reviewedBy": "Examinée par {{person}}.",
@@ -1276,7 +1277,6 @@
   "couldNotApproveTheRegisterTryAgain": "Impossible d’approuver le registre. Réessayez.",
   "recordCount_one": "{{recordCount}} fiche",
   "recordCount_other": "{{recordCount}} fiches",
-  "keepTheApprovalNoteWithinCharacters": "Limitez la note d’approbation à {{limit}} caractères.",
   "approvalRecordsYourNameAndTheDate": "L’approbation enregistre votre nom et la date, et conserve une copie du {{records}} du registre.",
   "lastApproved": "Dernière approbation",
   "changesSince": "Changements depuis",
@@ -1498,7 +1498,6 @@
   "draftVRevision": "Brouillon v{{versionNumber}} · Révision {{revision}}",
   "saveEntry": "Enregistrer l’entrée",
   "keepTheJustificationWithinCharacters": "Limitez la justification à {{limit}} caractères.",
-  "linkAtMostWorkspaceControls": "Liez au maximum {{limit}} mesures de sécurité de l’espace de travail.",
   "currentLinkedControls": "Mesures de sécurité actuelles liées",
   "suggestedExclusionForReview": "Exclusion suggérée pour examen",
   "currentlyApplicableNothingIsExcludedUntilYou": "Actuellement applicable — rien n’est exclu jusqu’à ce que vous confirmiez",

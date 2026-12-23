@@ -130,6 +130,7 @@ export function SharedCheckRecord({
   const { t } = useTranslation("evidence-connectors");
   const { t: auditT } = useTranslation("audit-engagements");
   const { t: controlsT } = useTranslation("controls-frameworks");
+  const { t: securityT } = useTranslation("security-operations");
   const { selection, engagement, disposition } = item;
   const isTombstoned = Boolean(selection.tombstonedAt && !selection.redacted);
   const isReadable = isReviewerInspectableSelection(selection) && !isTombstoned;
@@ -332,7 +333,7 @@ export function SharedCheckRecord({
               <OutcomeSection title={t("evidence.details")}>
                 <Facts placement="peek" aria-label={prowler ? auditT("pinnedProwlerVerificationIdentifiers") : undefined}>
                   {prowler?.scannerVersion && (
-                    <MetadataListItem label={controlsT("scanner")}>{auditT("prowler")} {prowler.scannerVersion}</MetadataListItem>
+                    <MetadataListItem label={controlsT("scanner")}>{securityT("prowler.version", { version: prowler.scannerVersion })}</MetadataListItem>
                   )}
                   {prowler?.prowlerCheckId && (
                     <MetadataListItem label={auditT("scannerCheck")}>

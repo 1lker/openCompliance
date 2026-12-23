@@ -4,6 +4,7 @@ import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { translate } from "../i18n/workspaceAdmin";
 import { validateDraft } from "../members/validation";
 import { memberInSentence, memberLabel, memberOptionDescription } from "../people/personRecord";
 import { createRequestId } from "../shared/requestId";
@@ -13,8 +14,12 @@ import { PersonPicker, type PickerPerson } from "../ui/pickers/PersonPicker";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import type { EngagementReviewer, InvitedPerson } from "./types";
 import { useReviewerDirectory } from "./useReviewerDirectory";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 type Mode = "member" | "new";
+
+/** The invitation goes to a mailbox outside the organization, so its domain has an ending, as the server requires. */
+const DOMAIN_WITH_ENDING = /@[^@]+\.[^@.]+$/;
 
 function fieldStatus(message: string | undefined) {
   return message ? { type: "error" as const, message } : undefined;
@@ -77,18 +82,9 @@ export default function InviteReviewerDrawer({ access, isOpen, team, busy, error
   const selectedEligible = memberId !== undefined && eligibleOptions.some((option) => option.memberId === memberId);
 
   const trimmedName = displayName.trim();
-  const disabledReason = directory.status !== "ready"
-    ? undefined
-    : mode === "member"
-      ? !selectedEligible
-        ? auditT("chooseAReviewer")
-        : undefined
-      : !trimmedName
-        ? auditT("enterAName")
-        : undefined;
 
   function submit() {
-    if (busy || !method || disabledReason !== undefined) return;
+    if (busy || !method || (mode === "member" ? !selectedEligible : !trimmedName)) return;
     let person: InvitedPerson;
     let name: string;
     if (mode === "member") {
@@ -104,8 +100,10 @@ export default function InviteReviewerDrawer({ access, isOpen, team, busy, error
       }
       const generatedId = generated.current.id;
       const result = validateDraft({ memberId: generatedId, displayName, contactEmail, role: "reviewer", presets: [], oidcSubject }, method);
-      if (result.errors) {
-        setErrors({ displayName: result.errors.displayName, contactEmail: result.errors.contactEmail, oidcSubject: result.errors.oidcSubject });
+      const contactEmailError = result.errors?.contactEmail
+        ?? (contactEmail.trim() && !DOMAIN_WITH_ENDING.test(contactEmail.trim()) ? translate("members.validation.email") : undefined);
+      if (result.errors || contactEmailError) {
+        setErrors({ displayName: result.errors?.displayName, contactEmail: contactEmailError, oidcSubject: result.errors?.oidcSubject });
         window.requestAnimationFrame(() => form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
         return;
       }
@@ -123,12 +121,15 @@ export default function InviteReviewerDrawer({ access, isOpen, team, busy, error
     onSubmit({ requestId: request.current.id, lead, person }, name);
   }
 
+  const { showMissing, missingStatus } = useMissingInput(directory.status !== "ready" ? null
+    : mode === "member" ? (selectedEligible ? null : ["reviewer", auditT("chooseAReviewer")])
+      : trimmedName ? null : ["name", auditT("enterAName")], isOpen);
   return (
     <FormDrawer isOpen={isOpen} title={auditT("inviteReviewer")} size="wide"
       onClose={onClose} onSubmit={submit} submitLabel={auditT("inviteReviewer")} isSubmitting={busy}
       isDirty={memberId !== undefined || displayName !== "" || contactEmail !== "" || oidcSubject !== "" || lead}
       isSubmitDisabled={directory.status !== "ready"}
-      disabledReason={disabledReason}
+      onMissing={showMissing}
       error={error || undefined} formRef={form}>
       {directory.status === "loading" && <RegionSkeleton label={auditT("loadingReviewers")} rows={3} />}
       {directory.status === "error" && (
@@ -151,13 +152,13 @@ export default function InviteReviewerDrawer({ access, isOpen, team, busy, error
             <RadioListItem value="new" label={auditT("newPerson")} />
           </RadioList>
           {mode === "member" ? (
-            <PersonPicker label={auditT("reviewer")} people={options} value={selectedEligible ? (memberId ?? "") : ""} isDisabled={busy}
+            <PersonPicker label={auditT("reviewer")} status={missingStatus("reviewer")} people={options} value={selectedEligible ? (memberId ?? "") : ""} isDisabled={busy}
               placeholder={auditT("searchByName")}
               onChange={(value) => { setMemberId(value || undefined); setErrors({}); }} />
           ) : (
             <>
               <TextInput label={auditT("name")} value={displayName} onChange={(value) => { setDisplayName(value); setErrors((current) => ({ ...current, displayName: undefined })); }}
-                isDisabled={busy} autoComplete="off" status={fieldStatus(errors.displayName)} />
+                isDisabled={busy} autoComplete="off" status={missingStatus("name") ?? (fieldStatus(errors.displayName))} />
               <TextInput label={auditT("email")} type="email" value={contactEmail} isOptional isDisabled={busy} autoComplete="off" inputMode="email"
                 onChange={(value) => { setContactEmail(value); setErrors((current) => ({ ...current, contactEmail: undefined })); }}
                 status={fieldStatus(errors.contactEmail)} />

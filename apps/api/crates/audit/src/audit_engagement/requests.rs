@@ -307,6 +307,10 @@ pub struct AuditRequestDetail {
     answers: Vec<AuditRequestAnswer>,
     /// Oldest first. The audit team sees the shared thread only.
     messages: Vec<AuditRequestMessage>,
+    /// Operators only: whether another member may send an answer the reader prepared, so the
+    /// reader may not send it themselves.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    another_sender: Option<bool>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -408,7 +412,7 @@ pub struct PrepareAuditRequestAnswer {
 pub struct SendAuditRequestAnswer {
     workspace_id: String,
     member_id: String,
-    /// The preparer sends it themselves and says they are the only operator.
+    /// The preparer sends it themselves, as the only member who may answer audit requests.
     #[serde(default)]
     single_operator: bool,
 }
@@ -751,12 +755,36 @@ async fn load_detail(
     let id = positive_id(&request.id)?;
     let answers = answers(connection, &member, id).await?;
     let messages = messages(connection, &member, id).await?;
+    let another_sender = if member.is_operator() {
+        Some(has_another_sender(connection, &member).await?)
+    } else {
+        None
+    };
     Ok(AuditRequestDetail {
         access: member,
         request,
         answers,
         messages,
+        another_sender,
     })
+}
+
+/// Whether anybody but `member` may answer audit requests now. A member who was invited and never signed in cannot yet.
+async fn has_another_sender(
+    connection: &mut PgConnection,
+    member: &Member,
+) -> Result<bool, AppError> {
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT EXISTS (SELECT 1 FROM workspace_members member
+                        WHERE member.workspace_id = $1 AND member.member_id <> $2 AND {} AND {})",
+        MANAGE_PROGRAM.member_sql("member"),
+        super::team::has_signed_in_sql!("member")
+    )))
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .fetch_one(connection)
+    .await
+    .map_err(errors::database_unavailable)
 }
 
 async fn require_room(
@@ -872,10 +900,15 @@ async fn require_date_to_come(
     Ok(())
 }
 
+/// The same request, or the same message right after itself, from the same person within this many
+/// seconds is one sent twice.
+const RESEND_SECONDS: f64 = 120.0;
+
 #[utoipa::path(
     post, path = "/api/audit-engagements/{id}/requests", operation_id = "createAuditEngagementRequest",
     params(("id" = String, Path, description = "Audit engagement ID")), request_body = NewAuditRequest,
     responses(
+        (status = 200, description = "The same request sent again within two minutes: the first is returned and nothing is recorded", body = AuditRequestDetail),
         (status = 201, description = "Request recorded", body = AuditRequestDetail),
         (status = 400, description = "Invalid title, detail, control, sample or date", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
@@ -940,6 +973,37 @@ pub async fn create(
         if !sampled {
             return Err(not_found());
         }
+    }
+    // The engagement row is locked, so a repeat of a send whose answer got lost finds the first one.
+    let repeated: Option<i64> = sqlx::query_scalar(
+        "SELECT id FROM audit_engagement_requests
+         WHERE workspace_id = $1 AND engagement_id = $2
+           AND requested_by_member_id = $3 AND title = $4 AND detail = $5
+           AND control_id IS NOT DISTINCT FROM $6
+           AND population_id IS NOT DISTINCT FROM $7
+           AND sample_ordinal IS NOT DISTINCT FROM $8
+           AND auditor_due_on IS NOT DISTINCT FROM $9
+           AND import_key IS NULL AND state <> 'withdrawn'
+           AND requested_at > statement_timestamp() - make_interval(secs => $10)
+         ORDER BY number DESC LIMIT 1",
+    )
+    .bind(&member.workspace_id)
+    .bind(&engagement.id)
+    .bind(&member.member_id)
+    .bind(&title)
+    .bind(&request_detail)
+    .bind(control_id)
+    .bind(sample.map(|(population, _)| population))
+    .bind(sample.map(|(_, ordinal)| ordinal))
+    .bind(input.auditor_due_on)
+    .bind(RESEND_SECONDS)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if let Some(first) = repeated {
+        let detail = load_detail(&mut tx, member, &engagement, &first.to_string()).await?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
+        return Ok((StatusCode::OK, Json(detail)));
     }
     let last = require_room(&mut tx, &member, &engagement, 1).await?;
     let (request_id, sent_as): (i64, String) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -1171,9 +1235,6 @@ pub async fn assign(
     Ok(Json(detail))
 }
 
-/// The same text from the same person right after itself, within this many seconds, is one message sent twice.
-const MESSAGE_RESEND_SECONDS: f64 = 120.0;
-
 #[utoipa::path(
     post, path = "/api/audit-engagements/{id}/requests/{request_id}/messages", operation_id = "postAuditEngagementRequestMessage",
     params(("id" = String, Path, description = "Audit engagement ID"), ("request_id" = String, Path, description = "Request ID")),
@@ -1223,7 +1284,7 @@ pub async fn post_message(
     .bind(thread)
     .bind(&member.member_id)
     .bind(&body)
-    .bind(MESSAGE_RESEND_SECONDS)
+    .bind(RESEND_SECONDS)
     .fetch_one(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
@@ -1397,7 +1458,7 @@ async fn waiting_answer(
         (status = 200, description = "Answer sent to the audit team", body = AuditRequestDetail),
         (status = 400, description = "singleOperator set by someone other than the preparer", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
-        (status = 403, description = "Actor binding refused, or the preparer sending without saying they are the only operator", body = ApiError),
+        (status = 403, description = "Actor binding refused, or the preparer sending without saying they are the only operator, or while another member may send it", body = ApiError),
         (status = 404, description = "Engagement, request or answer unavailable in this scope", body = ApiError),
         (status = 409, description = "The engagement or request is closed, or the answer was sent or discarded", body = ApiError)
     )
@@ -1422,6 +1483,9 @@ pub async fn send_answer(
     match (preparer == member.member_id, input.single_operator) {
         (true, false) => return Err(forbidden(ErrorCode::AnswerSenderIsPreparer)),
         (false, true) => return Err(invalid()),
+        (true, true) if has_another_sender(&mut tx, &member).await? => {
+            return Err(forbidden(ErrorCode::AnswerSenderIsPreparer));
+        }
         _ => {}
     }
     sqlx::query(

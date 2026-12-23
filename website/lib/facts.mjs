@@ -2,7 +2,7 @@
 // The release is the newest released heading in CHANGELOG.md; the install commands pin it, so the
 // files a reader clones and the image they run come from the same release. Counts that the
 // repository holds as data are read from it; update the others when a release changes them.
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { release } from "./release.mjs";
@@ -11,11 +11,14 @@ import { frameworks } from "./frameworks.mjs";
 const repository = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const json = (path) => JSON.parse(readFileSync(join(repository, path), "utf8"));
 
+// One setup guide per connector. People joins has a guide too, but it reads files a person uploads.
+const connectorGuides = readdirSync(join(repository, "docs/connectors"))
+  .filter((file) => file.endsWith("-setup.md") && file !== "people-joins-setup.md");
+
 export const facts = {
   release,
   frameworks: frameworks.length,
-  // Connectors and file imports on Connectors: one setup guide each in docs/connectors, plus Prowler.
-  connectors: 57,
+  connectors: connectorGuides.length,
   starterControls: json("apps/api/starter-controls/library.json").entries.length,
   policyTemplates: json("apps/api/policy-templates/policy-templates.json").templates.length,
   starterRisks: json("apps/api/starter-risks/library.json").entries.length,

@@ -112,11 +112,12 @@
  * region, a card, a side pane, a dialog or a floating panel), its filter row keeps only its tabs and its view
  * switches (`isViewSwitch`, such as Active / Retired, which still lead to other records). A filter that
  * matched nothing shows "no results" instead and keeps them. Inside the Settings dialog only dialogs opened from the
- * pane count as "elsewhere", so the second rule repeats the first with that narrower list.
+ * pane count as "elsewhere", so the second rule repeats the first with that narrower list. A state with `keepsFilters`
+ * leaves the row as it is.
  */
-.oc-page-layout:not(.oc-detail-page):has(.oc-empty-state[data-oc-empty-state="first-use"]:not(:is(.oc-region:not([data-title-hidden="true"]), dialog, [role="dialog"], [role="complementary"], [popover], .oc-panel, .oc-panel-card, .oc-home-card, .oc-home-panel, .oc-record-properties, .astryx-card, .oc-form-section) *))
+.oc-page-layout:not(.oc-detail-page):has(.oc-empty-state[data-oc-empty-state="first-use"]:not([data-oc-keeps-filters="true"], :is(.oc-region:not([data-title-hidden="true"]), dialog, [role="dialog"], [role="complementary"], [popover], .oc-panel, .oc-panel-card, .oc-home-card, .oc-home-panel, .oc-record-properties, .astryx-card, .oc-form-section) *))
   .oc-filter-bar:not(:is(dialog, [role="dialog"], [role="complementary"], [popover]) *) :is([data-oc-filter-slot="filter"]:not([data-oc-view-switch="true"]), .oc-filter-bar-item:has(input:is([type="search"], [enterkeyhint="search"]):not(.oc-filter-bar-controls [popover] *)), [data-oc-filter-slot="overflow"]:not([data-oc-view-switch="true"]), .oc-filter-overflow-trigger:not([data-oc-view-switch="true"], [data-oc-view-switch="true"] *), .oc-filter-bar-end),
-.oc-settings-dialog-pane .oc-page-layout:not(.oc-detail-page):has(.oc-empty-state[data-oc-empty-state="first-use"]:not(:is(.oc-region:not([data-title-hidden="true"]), .oc-settings-dialog-pane :is(dialog, [role="dialog"]), [role="complementary"], [popover], .oc-panel, .oc-panel-card, .oc-home-card, .oc-home-panel, .oc-record-properties, .astryx-card, .oc-form-section) *))
+.oc-settings-dialog-pane .oc-page-layout:not(.oc-detail-page):has(.oc-empty-state[data-oc-empty-state="first-use"]:not([data-oc-keeps-filters="true"], :is(.oc-region:not([data-title-hidden="true"]), .oc-settings-dialog-pane :is(dialog, [role="dialog"]), [role="complementary"], [popover], .oc-panel, .oc-panel-card, .oc-home-card, .oc-home-panel, .oc-record-properties, .astryx-card, .oc-form-section) *))
   .oc-filter-bar:not(:is(.oc-settings-dialog-pane :is(dialog, [role="dialog"]), [role="complementary"], [popover]) *) :is([data-oc-filter-slot="filter"]:not([data-oc-view-switch="true"]), .oc-filter-bar-item:has(input:is([type="search"], [enterkeyhint="search"]):not(.oc-filter-bar-controls [popover] *)), [data-oc-filter-slot="overflow"]:not([data-oc-view-switch="true"]), .oc-filter-overflow-trigger:not([data-oc-view-switch="true"], [data-oc-view-switch="true"] *), .oc-filter-bar-end) {
   display: none;
 }
@@ -2216,6 +2217,11 @@ button.oc-list-row-trigger {
   overflow-clip-margin: 3px;
 }
 
+/* A link among a row's facts is a 24 px target (WCAG 2.5.8); the padding of an inline link moves nothing. */
+.oc-list-row-meta .oc-fact > a[href] {
+  padding-block: var(--spacing-0-5);
+}
+
 /* In two-line rows the trigger needs its full height between the status and deadline.
  * Extend the clipping box over its leading padding without moving the avatar. */
 .oc-list-row-meta:has(.oc-owner-field) {
@@ -2939,6 +2945,13 @@ button.oc-list-row-trigger {
 .oc-list-row-summary[data-inline-status] .oc-mark-name > :is(a, span) {
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+/* On the narrowest phones the "⋯" reaches into the page's edge, so a one-word name beside its state is never split. */
+@media (width < 22rem) {
+  .oc-list-row-summary[data-inline-status] > .oc-list-row-head > .oc-list-row-menu {
+    margin-inline-end: calc(-1 * var(--spacing-3));
+  }
 }
 
 .oc-list-row-summary[data-inline-status] .oc-list-row-meta-line {

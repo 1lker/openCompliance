@@ -142,6 +142,7 @@ function sameConnection(previous: Connection | undefined, next: Connection) {
 
 function captureError(failure: unknown) {
   const code = apiErrorCode(failure);
+  if (code === "pull_request_not_found") return connectorText("providers.github.pullRequestNotFound");
   return (code && collectionRefusals.get(code)) || connectorText("providers.github.couldNotRecordThisPullRequestTryAgain");
 }
 
@@ -594,7 +595,7 @@ export default function GitHubConnection() {
   }, []);
 
   // Settings saved in the Connect form reach the server's connectors a moment later; read the page again then.
-  useEffect(() => onConnectorsReloaded(() => void revalidateRef.current?.()), []);
+  useEffect(() => onConnectorsReloaded(() => revalidateRef.current?.()), []);
 
   const handleHealthChanged = useCallback(() => {
     void refreshConnectorRef.current?.();

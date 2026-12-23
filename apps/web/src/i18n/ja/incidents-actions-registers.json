@@ -1,4 +1,5 @@
 {
+  "handoffTooLargeNext": "監査チームに不要な証跡を取り下げるか、証跡を2つの監査案件に分けてから、もう一度エクスポートしてください。完了した監査案件は、先に再開してください。",
   "actionOutcome": {
     "effectiveOn": "是正は{{date}}に有効と判断されました。",
     "reviewedBy": "レビュー担当：{{person}}。",
@@ -1274,7 +1275,6 @@
   "couldNotApproveTheRegisterTryAgain": "台帳を承認できませんでした。もう一度お試しください。",
   "recordCount_one": "記録{{recordCount}}件",
   "recordCount_other": "記録{{recordCount}}件",
-  "keepTheApprovalNoteWithinCharacters": "承認メモは{{limit}}文字以内にしてください。",
   "approvalRecordsYourNameAndTheDate": "承認すると氏名と日付を記録し、台帳の{{records}}のコピーを保存します。",
   "lastApproved": "直近の承認",
   "changesSince": "以降の変更",
@@ -1496,7 +1496,6 @@
   "draftVRevision": "下書き v{{versionNumber}} · 第{{revision}}版",
   "saveEntry": "項目を保存",
   "keepTheJustificationWithinCharacters": "根拠は{{limit}}文字以内にしてください。",
-  "linkAtMostWorkspaceControls": "ワークスペースの管理策は{{limit}}件まで関連付けられます。",
   "currentLinkedControls": "現在関連する管理策",
   "suggestedExclusionForReview": "レビュー対象の除外案",
   "currentlyApplicableNothingIsExcludedUntilYou": "現在は適用 — 確定するまで除外されません",

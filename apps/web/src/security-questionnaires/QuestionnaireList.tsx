@@ -77,6 +77,7 @@ export default function QuestionnaireList({
         : <Button label={t("questionnaires.uploadQuestionnaire")} variant="primary" onClick={() => setUploading(true)} />}
       toolbar={(
         <ViewTabs
+          level="secondary"
           label={t("questionnaires.views")}
           tabs={[
             { id: "open", label: t("questionnaires.state.open"), href: questionnairesHref({ status: "open" }) },

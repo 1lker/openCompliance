@@ -61,7 +61,7 @@ pub const RULE: RuleIdentity = RuleIdentity {
 pub const CATALOG: CatalogRule = CatalogRule {
     rule: RULE,
     resource_scope: "The managed computers of the workspace's recorded device roster matched against the endpoints of one Sophos Central tenant.",
-    how_to_fix: "Install the Sophos Central endpoint agent on the listed computers, resolve any unhealthy endpoint status in Sophos Central, and confirm each computer reports in. When evidence is insufficient, create API credentials with the built-in Service Principal Read-Only role under Global Settings > Access Control, connect a device connector with a complete device listing, configure this test's settings, and run the check again.",
+    how_to_fix: "Install the Sophos Central endpoint agent on the listed computers, resolve any unhealthy endpoint status in Sophos Central, and confirm each computer reports in. Where a device's last contact is dated in the future, check the clock of the server that runs Open Compliance first, then the device's own clock, and let the device report again. When evidence is insufficient, create API credentials with the built-in Service Principal Read-Only role under Global Settings > Access Control, connect a device connector with a complete device listing, configure this test's settings, and run the check again.",
     versions: &[RuleVersion {
         version: RULE_VERSION,
         checks: "Lists every endpoint in the Sophos Central tenant (GET /endpoint/v1/endpoints) and joins them against the managed computers in the workspace's latest device roster by serial number, falling back to exact hostname, checking each matched endpoint's health.overall status and lastSeenAt timestamp against the operator's window.",
