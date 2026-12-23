@@ -779,6 +779,10 @@ fn is_number(cell: &str) -> bool {
             .any(|word| word.chars().count() >= WORD_LETTERS_MIN)
 }
 
+/// How far above a cell the last one in its column is looked for: a topic is often written once
+/// for a group of questions.
+const TOPIC_ROWS_MAX: usize = 50;
+
 /// What a lower row that is no known header does to the answer column in use.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Doubt {
@@ -816,22 +820,33 @@ fn doubt(
             .zip(row.get(&column))
             .is_some_and(|(above, cell)| fold(above) == fold(cell))
     };
-    // A column such as "Type" that says something about each question, so also in the row above.
-    let is_described = |column: u32| {
-        header.is_some_and(|header| {
-            header
-                .get(&column)
-                .is_some_and(|name| header_names(name, &words.other, false))
-                && rows[..index].last().is_none_or(|(_, above)| {
-                    std::ptr::eq(above, header) || above.contains_key(&column)
-                })
-        })
+    let Some(answer) = columns.answer_column else {
+        return Doubt::None;
     };
-    // Beside a whole question, "Incident response" is a topic. "Requirement" may be a header.
-    let may_be_header = match row.get(&question) {
-        Some(cell) => is_short(cell),
-        None => row.len() > 1,
+    // A topic or a type, such as "Incident response", stands where the rows above have short names
+    // too, and beside an answer cell that is empty or like its neighbours. A header has a name there.
+    let is_topic = |column: u32| {
+        if row.contains_key(&answer) && !is_kind(answer) {
+            return false;
+        }
+        let Some(header) = header.filter(|header| header.contains_key(&column)) else {
+            return false;
+        };
+        let mut any_question = false;
+        for (_, above) in rows[..index].iter().rev().take(TOPIC_ROWS_MAX) {
+            if std::ptr::eq(above, header) {
+                return !any_question;
+            }
+            if let Some(cell) = above.get(&column) {
+                return is_short(cell);
+            }
+            any_question |= above.contains_key(&question);
+        }
+        false
     };
+    let asks = row
+        .get(&question)
+        .is_some_and(|cell| cell.trim_end().ends_with(['?', '？']));
     let all_short = row.len() > 1 && row.values().all(|cell| is_short(cell));
     let named: Vec<u32> = row
         .iter()
@@ -843,22 +858,19 @@ fn doubt(
                 Some(column) != columns.comment_column && is_ours(name, &words.comment);
             let is_named = if column == question {
                 row.len() > 1 && is_ours(name, &words.answer)
-            } else if Some(column) == columns.answer_column {
+            } else if column == answer {
                 is_ours(name, &words.answer)
-                    || is_answer && (all_short || is_theirs(cell))
+                    || is_answer && (all_short || is_theirs(cell) && !asks)
                     || is_comment && all_short
-            } else if Some(column) == columns.section_column || is_described(column) {
+            } else if Some(column) == columns.section_column {
                 is_ours(name, &words.answer)
             } else {
-                is_ours(name, &words.answer) || may_be_header && (is_answer || is_comment)
+                is_ours(name, &words.answer) || is_comment || is_answer && !is_topic(column)
             };
             is_named && !is_kind(column) && !is_same(column)
         })
         .map(|(column, _)| *column)
         .collect();
-    let Some(answer) = columns.answer_column else {
-        return Doubt::None;
-    };
     let cell = row.get(&answer).map(|cell| fold(without_brackets(cell)));
     let is_one_of = |names: &[String]| {
         cell.as_ref().is_some_and(|cell| names.contains(cell)) && !is_kind(answer)
@@ -1252,6 +1264,22 @@ mod tests {
             ),
             [(2, 1, Some(3)), (3, 1, Some(3))]
         );
+        assert_eq!(
+            places(
+                "Area,Question,Answer\nLogs,Logs kept,\n,Logs reviewed,\nIncident response,Plan documented,\n"
+            ),
+            [(2, 1, Some(2)), (3, 1, Some(2)), (4, 1, Some(2))]
+        );
+        for lower in [
+            "What the supplier must have in place,Evidence required,Comments",
+            "What the supplier must have in place,Guidance,Current response",
+            "Requirement,Details,",
+        ] {
+            assert_eq!(
+                places(&format!("Question,Answer,Status\nA?,,\n{lower}\nLogs,,\n")),
+                [(2, 0, Some(1)), (0, 0, None), (0, 0, None)]
+            );
+        }
         assert_eq!(places("設問,貴社回答欄,回答者\nA?,,\n"), [(2, 0, Some(1))]);
         let not = "Question,Answer,Partially compliant,Not compliant\nA?,,,\n";
         assert_eq!(preview(not.into()).unwrap()[0].layout.comment_column, None);
