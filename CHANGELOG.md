@@ -507,6 +507,14 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - The owner of an incident follow-up or of a treatment plan action now has it in My work and can complete it there,
   whatever their presets. They read only that action, not the incident or the risk register. The owner of a treatment
   plan action also gets a notice, and completing a follow-up is recorded on the incident's timeline.
+- An update of a large database is no longer reported as failed while it is still running: `docker compose up -d --wait`
+  waits up to 30 minutes for the app to apply its migrations, and returns within seconds once it is ready. A cloud
+  install waits as long, and `opencompliance restore` no longer stops the app while it updates an older backup.
+- A migration that fails says which one and why, where the database stopped, and which copy of the database undoes the
+  update. An older version that refuses a newer database names that copy too. The steps to
+  [undo an update](docs/workspace-recovery.md#undo-an-update) now save the version in `.env`, and the steps to
+  [restore a backup](docs/workspace-recovery.md#restore-a-backup) work as written for a server set up with
+  `scripts/setup.sh`.
 
 ## 0.2.0 (2026-12-23)
 
