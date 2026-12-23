@@ -31,7 +31,7 @@ import {
 } from "../evidence-documents/transport";
 import { codePointLength } from "../shared/decoders";
 import { TITLE_MAX } from "../shared/limits";
-import { titleForFile } from "./fileTitle";
+import { useFileTitle } from "./fileTitle";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { useIsNarrow } from "../ui/breakpoints";
 import { formatDate } from "../ui/format";
@@ -163,6 +163,7 @@ export function useDocumentVersionPicker(
   // Inline upload state
   const [file, setFile] = useState<File | null>(null);
   const [title, setTitle] = useState("");
+  const titleForFile = useFileTitle();
   const [classification, setClassification] = useState<Classification>("internal");
   const [ownerMemberId, setOwnerMemberId] = useState(access.memberId);
   const [uploadSubmitted, setUploadSubmitted] = useState(false);
@@ -358,7 +359,7 @@ export function useDocumentVersionPicker(
 
   function selectFile(next: File | File[] | null) {
     const picked = Array.isArray(next) ? next[0] ?? null : next;
-    setTitle(titleForFile(title, file, picked));
+    setTitle(titleForFile(title, picked));
     setFile(picked);
     setUploadError(null);
   }

@@ -11,7 +11,7 @@ import { isControlDate } from "../controls/transport";
 import { useQueryClient } from "@tanstack/react-query";
 import { linkEvidenceItemDocument, type RequiredDocument } from "../evidence-items/transport";
 import { DateField } from "../ui/DateField";
-import { titleForFile } from "../controls/fileTitle";
+import { useFileTitle } from "../controls/fileTitle";
 import { withRequestTimeout } from "../shared/timeouts";
 import { invalidateAfterDocumentPin, pinFailureMessage, useDocumentPinAction } from "../controls/useDocumentPinAction";
 import { ApiError } from "../shared/apiError";
@@ -84,6 +84,7 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
   // The file field drops a type it does not accept and reports no file, so the drawer remembers that one was tried.
   const [typeRefused, setTypeRefused] = useState(false);
   const [title, setTitle] = useState("");
+  const titleForFile = useFileTitle();
   const [classification, setClassification] = useState<Classification>("internal");
   const [ownerMemberId, setOwnerMemberId] = useState(access.memberId);
   const [selectedControlIds, setSelectedControlIds] = useState<string[]>([]);
@@ -277,7 +278,7 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
         onChange={(next) => {
           const chosen = Array.isArray(next) ? next[0] ?? null : next;
           setTypeRefused(chosen === null && file === null);
-          if (target?.kind === "new") setTitle(titleForFile(title, file, chosen));
+          if (target?.kind === "new") setTitle(titleForFile(title, chosen));
           setFile(chosen);
         }}
         accept={limits ? acceptedFiles(limits) : undefined}

@@ -154,6 +154,19 @@ async fn the_audit_team_sees_only_sent_answers_and_the_shared_thread_of_its_requ
         (imported["created"].clone(), imported["skipped"].clone()),
         (json!(0), json!(2))
     );
+    // A list is no way around the day either: the audit team adds nothing that is already late.
+    let late = json!({"rows":[
+        {"key":"PBC-3","title":"Risk register"},
+        {"key":"PBC-4","title":"Asset list","auditorDueOn":"2026-02-10"}
+    ]});
+    let (status, _) = call(
+        &app,
+        &format!("{requests}/import"),
+        &reviewer,
+        Some(with("reviewer", late)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
     let (status, _) = call(
         &app,
         &format!("{requests}/import"),

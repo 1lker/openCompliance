@@ -620,7 +620,8 @@ function RequestPanel({ access, engagement, request, locked, onClose, onChanged,
               </>
             )}
             {canWithdraw && (
-              <Button label={auditT("withdraw")} variant="secondary" isDisabled={write.busy} onClick={() => setDrawer("withdraw")} />
+              <Button label={auditT("withdraw")} variant="secondary" isDisabled={write.busy}
+                onClick={() => { write.setError(""); setDrawer("withdraw"); }} />
             )}
             {canDecide && lastSent && (
               <>

@@ -1082,6 +1082,7 @@ async fn approve_by_domain(
     .fetch_one(&mut *connection)
     .await
     .map_err(errors::database_input)?;
+    drop_waiting_notice(connection, slug, id).await?;
     Ok(Some(DomainApproval {
         token,
         digest,

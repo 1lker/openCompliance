@@ -191,6 +191,7 @@ const PUBLIC_MAIL_DOMAINS: &[&str] = &[
     "hotmail.com.ar",
     "hotmail.com.au",
     "live.com",
+    "windowslive.com",
     "live.co.uk",
     "live.fr",
     "live.de",
@@ -213,6 +214,7 @@ const PUBLIC_MAIL_DOMAINS: &[&str] = &[
     "yahoo.de",
     "yahoo.es",
     "yahoo.it",
+    "yahoo.nl",
     "yahoo.ie",
     "yahoo.gr",
     "yahoo.se",
@@ -350,6 +352,7 @@ const PUBLIC_MAIL_DOMAINS: &[&str] = &[
     "hey.com",
     "hushmail.com",
     "mailinator.com",
+    "yopmail.com",
 ];
 
 /// The domains whose requests are approved on arrival, after an edit. A public mail service is

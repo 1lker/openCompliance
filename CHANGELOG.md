@@ -119,9 +119,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - An auditor's open audit closes within 15 seconds when their access to it ends. A refused form brings its message into
   view. An AI assistant can list the tests again, also for one connector.
 - An audit request asks before it is withdrawn, and an auditor can no longer ask for something by a date that has
-  passed.
-- A public mail service such as gmail.com can no longer be added to **Approve on arrival** in the Trust Center. One
-  saved before keeps working, and the page marks it.
+  passed, alone or in an imported list.
+- Well-known public mail services such as gmail.com can no longer be added to **Approve on arrival** in the Trust
+  Center. One saved before keeps working, and the page marks it.
 - Choosing another file changes a title that came from the first one, and recovery codes no longer break inside a code.
 - In an audit, the time after a member disconnected GitHub reads as not connected, in the continuity of its checks and
   in the gaps of a change population.
