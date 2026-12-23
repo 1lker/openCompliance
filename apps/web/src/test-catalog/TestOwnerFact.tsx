@@ -13,6 +13,7 @@ import { personName } from "../ui/Person";
 import { reachesSection } from "../workspace-session/capabilities";
 import { changeTestOwner, type TestOwner } from "./transport";
 import { TextLink } from "../ui/layout/TextLink";
+import { TASK_OWNER } from "../shared/ownerEligibility";
 
 /** Whether this viewer may choose a test's owner. */
 export function changesTestOwner(access: WorkspaceAccess): boolean {
@@ -75,6 +76,7 @@ export function TestOwnerFact({
       <OwnerField
         access={access}
         owner={owner?.person ?? null}
+        eligible={TASK_OWNER}
         canChange={canChange}
         onSave={async (memberId) => {
           onChanged(await changeTestOwner(access, ruleId, memberId));

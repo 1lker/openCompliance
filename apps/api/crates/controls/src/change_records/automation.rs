@@ -23,7 +23,7 @@ use crate::{
 use super::{
     model::{
         ChangeCategory, ChangeHistoryAction, ChangeOutcome, ChangeRecord, ChangeState, ChangeType,
-        TICKET_REF_MAX, emergency_due_at, optional_bounded_text, valid_timestamp,
+        TICKET_REF_MAX, emergency_due_at, has_happened, optional_bounded_text, valid_timestamp,
         validate_change_fields,
     },
     store::{
@@ -169,6 +169,9 @@ pub async fn record(
         .fetch_one(&mut *tx)
         .await
         .map_err(database_unavailable)?;
+    if actual_at.is_some_and(|at| !has_happened(at, now)) {
+        return Err(invalid());
+    }
 
     let (state, without_approval, emergency_window, emergency_due, recorded_actual_at) =
         if input.outcome.is_some() {

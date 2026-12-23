@@ -3,6 +3,9 @@ services:
     ports: !reset []
     environment:
       APP_ORIGIN: "https://${OPEN_COMPLIANCE_HTTPS_AUTHORITY:?Set the HTTPS host and any non-default port}"
+      # Only the proxy below reaches the app, over Docker's own networks, and it overwrites the forwarded
+      # address. Without this, every visitor would share one count in the sign-in limits.
+      OPEN_COMPLIANCE_TRUSTED_PROXY_IPS: "${OPEN_COMPLIANCE_TRUSTED_PROXY_IPS:-172.16.0.0/12,192.168.0.0/16}"
 
   proxy:
     image: nginx:1.30.9-alpine-slim@sha256:42e4bf30f03dc544d9e7d5e3c09bb8eb7dea1e72f6892c9f828474c8d8e2ec84

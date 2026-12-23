@@ -19,6 +19,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   makes a new member. [Sign-in and access](docs/sign-in-and-access.md) has the command.
 - The activity log names the system, not the member, as the one who acted when a command on the server gave or ended
   someone's access.
+- A GitHub or Slack connection saved with the wrong key can be removed from its page and set up again.
+- A connector reads again as soon as its credentials are changed, instead of showing the old refusal until the next
+  scheduled run.
+- The Slack page says when Slack refused the token or could not be read, and its tests no longer report that nobody
+  was found when the member list was not read. The Okta page says when the sign-in policies could not be read.
 - Two people editing the same policy draft no longer overwrite each other without notice: the second save is
   refused, says that the policy changed and keeps the typed text. An entry of the Statement of Applicability closes
   after it is saved, and the name and description of a program scope entry can be changed again.
@@ -27,6 +32,19 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   inside it are not judged yet, or where the policies cannot be listed. If you made the custom role with the
   commands shown in the app, add `compute.firewallPolicies.list` to it; Security Reviewer already has it. In
   organization scope the Compute Engine API must also be on in the service account's own project.
+- Owner choices for controls, tests, corrective actions and remediation tasks list only people who may own them, so
+  the save is no longer refused.
+- A control's next review date set by its last review is shown as such in the edit form, instead of an older date
+  whose change did nothing.
+- Submitting evidence says why a file was refused, and the control choice for a document or an evidence form searches
+  the whole register.
+- Once a Statement of Applicability is approved, starting again from the adopted controls asks first and says that
+  the approved exclusions and justifications are not carried over.
+- Audits ask before a typed reply, message or note is thrown away, and name open requests before an engagement is
+  completed and a missing audit team before it is released.
+- An auditor who completes an audit is told why the access ended, and the People register samples
+  leave out an auditor whom the register knows only from signing in, and say how many were left out.
+- The offline check of a handoff package prints the last day of the period, not the day after it.
 - Changing the server address of a connector asks for its token or key again: the saved one is kept only for the
   address it was entered for.
 - A file attached to an answer in an open audit is no longer deleted when its retention period ends.
@@ -49,6 +67,19 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - In an audit, the time after a member disconnected GitHub reads as not connected, in the continuity of its checks and
   in the gaps of a change population.
 - A connector that a member disconnected no longer asks to be repaired.
+- A vendor's approval or end, an implemented change, a received data subject request, a completed internal audit or
+  management review and an effectiveness check can no longer be dated in the future. The API answers `400` for such a
+  date, and an import marks the row as invalid. One already saved stays as it is: if it moved the next internal audit
+  or management review too far ahead, correct that date under **Set review cadences**.
+- Removing a connector's settings removes all of them, so it no longer stays under **Needs attention**. What an earlier
+  removal left behind is cleaned up when the server starts.
+- Connector runs that a stopped server left unfinished start again after a restart instead of waiting for their next
+  scheduled time.
+- A failing test's task goes to its control's owner when the chosen owner has left or can no longer own it.
+- **Needs attention** opens in under a second in a workspace with thousands of records. It could take fifteen.
+- With `compose.https.yaml`, sign-in limits now count each visitor on their own instead of everyone together.
+- One public address may start 300 sign-ins at an identity provider in 15 minutes. A private address is not limited,
+  because it may be a proxy or an office network everybody comes through.
 - Backups work again on a server where retention or an erasure has deleted an uploaded file: the backup script no
   longer expects the deleted file. It now also checks that training materials, redacted copies and signed files are
   in the backup.

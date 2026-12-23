@@ -55,6 +55,7 @@ import { NonconformityStatusText } from "./StatusBadges";
 import { listNonconformities } from "./transport";
 import type { Nonconformity, NonconformitySourceKind, NonconformityStatus } from "./types";
 import { Pager, EmptyState as OcEmptyState } from "../ui/states";
+import { TASK_OWNER } from "../shared/ownerEligibility";
 
 const STATUS_OPTIONS = (Object.keys(NONCONFORMITY_STATUS_LABELS) as NonconformityStatus[]).map((value) => ({
   value,
@@ -186,6 +187,7 @@ function NonconformityPeek({
                 <OwnerField
                   access={access}
                   owner={nc.owner}
+                  eligible={TASK_OWNER}
                   canChange={canManageProgram && open}
                   onSave={(memberId, requestId) => ownerSave.save(nc, memberId, requestId)}
                   onReload={() => ownerSave.reload(nc.id)}

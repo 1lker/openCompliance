@@ -1,7 +1,7 @@
 use std::{fs, io};
 
 use axum::{
-    Form, Json,
+    Extension, Form, Json,
     extract::{
         Query, Request, State,
         rejection::{FormRejection, QueryRejection},
@@ -10,6 +10,7 @@ use axum::{
     middleware::Next,
     response::{IntoResponse, Redirect, Response},
 };
+use open_compliance_core::signin_throttle::{PeerAddr, SignInThrottle};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
@@ -350,17 +351,26 @@ async fn only_workspace(pool: &PgPool) -> Option<String> {
         (status = 303, description = "Redirect to the identity provider, or to the sign-in screen with `signIn=invitation_invalid` when the invitation has expired, was used or was replaced"),
         (status = 400, description = "Invalid request", body = ApiError),
         (status = 403, description = "Request origin is not allowed", body = ApiError),
-        (status = 404, description = "OIDC is unavailable", body = ApiError)
+        (status = 404, description = "OIDC is unavailable", body = ApiError),
+        (status = 429, description = "This address started too many sign-ins; Retry-After says when to try again", body = ApiError)
     )
 )]
 pub async fn start(
     State(state): State<AppState>,
+    throttle: Option<Extension<SignInThrottle>>,
+    peer: PeerAddr,
     headers: HeaderMap,
     payload: Result<Form<StartLogin>, FormRejection>,
 ) -> Result<Response, AppError> {
     state.access.require_private_mode()?;
     let provider = state.oidc.as_ref().ok_or_else(errors::not_found)?;
     state.access.require_origin(&headers)?;
+    // Counted before anything is read: starting a sign-in proves nothing and keeps a row.
+    if let Some(Extension(throttle)) = throttle.as_ref()
+        && let Some(source) = throttle.provider_start_source(peer, &headers)
+    {
+        throttle.admit_provider_start(source)?;
+    }
     let Form(payload) = payload.map_err(|_| errors::invalid())?;
     let invitation = match payload.invitation.as_deref() {
         None => None,

@@ -42,6 +42,7 @@ import {
   type NonconformitySourceKind,
   type Severity,
 } from "./types";
+import { TASK_OWNER } from "../shared/ownerEligibility";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -393,7 +394,7 @@ export function NonconformityFormDrawer({
           <>
             <PersonPicker
               access={access}
-              role="operator"
+              role="operator" {...TASK_OWNER}
               label={t("owner")}
               labelTooltip={t("carriesOutTheCorrectiveActionAnotherMember")}
               value={ownerMemberId}
@@ -519,13 +520,15 @@ export function EffectivenessReviewDrawer({
     ? t("anotherMemberMustReviewEffectiveness")
     : !ISO_DATE.test(reviewedOn)
       ? t("chooseTheReviewDate")
-      : outcome === null
-        ? t("chooseWhetherTheCorrectiveActionWasEffective")
-        : missingCorrectiveAction
-          ? t("recordACorrectiveActionPlanBeforeClosing")
-          : !notes.trim()
-            ? t("describeTheEvidenceVerifiedDuringThisEffectiveness")
-            : null;
+      : reviewedOn > todayUtcDate()
+        ? t("dateAfterToday")
+        : outcome === null
+          ? t("chooseWhetherTheCorrectiveActionWasEffective")
+          : missingCorrectiveAction
+            ? t("recordACorrectiveActionPlanBeforeClosing")
+            : !notes.trim()
+              ? t("describeTheEvidenceVerifiedDuringThisEffectiveness")
+              : null;
 
   const isDirty = reviewedOn !== initialReviewedOnRef.current
     || outcome !== null
@@ -606,6 +609,7 @@ export function EffectivenessReviewDrawer({
         label={t("reviewedOnUTC")}
         value={toDateValue(reviewedOn)}
         onChange={(value) => setReviewedOn(value ?? "")}
+        status={reviewedOn > todayUtcDate() ? { type: "error", message: t("dateAfterToday") } : undefined}
         isDisabled={busy || isSameAsOwner}
       />
       <RadioList
