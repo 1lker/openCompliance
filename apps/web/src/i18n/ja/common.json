@@ -6,6 +6,9 @@
     "formerMember": "元メンバー",
     "inProgress": "進行中"
   },
+  "field": {
+    "fillIn": "{{name}}を入力してください。"
+  },
   "change": {
     "notConfirmed": "確認できませんでした。再試行してください。"
   },

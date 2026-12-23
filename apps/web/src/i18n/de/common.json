@@ -6,6 +6,9 @@
     "formerMember": "Ehemaliges Mitglied",
     "inProgress": "In Bearbeitung"
   },
+  "field": {
+    "fillIn": "Füllen Sie das Feld „{{name}}“ aus."
+  },
   "change": {
     "notConfirmed": "Nicht bestätigt. Versuchen Sie es erneut."
   },

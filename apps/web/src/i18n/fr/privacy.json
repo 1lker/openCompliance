@@ -1,5 +1,7 @@
 {
   "assessment": {
+    "riskRequired": "Ajoutez au moins un risque avant l’approbation.",
+    "approveAloneRequired": "Confirmez ce point pour approuver l’évaluation.",
     "draft": "Brouillon",
     "in_review": "En cours d’examen",
     "approved": "Approuvée",
@@ -17,7 +19,6 @@
     "proposedApprover": "Approbateur proposé",
     "stale": "La fiche source a changé. Rouvrez la dernière version avant d’enregistrer.",
     "screenFirst": "L’activité principale doit avoir une analyse préalable concluant à la nécessité d’une AIPD avant la validation.",
-    "required": "Renseignez les champs obligatoires et chaque risque. L’approbation nécessite aussi une appréciation du risque, un approbateur et des dates d’examen.",
     "denied": "Vous n’avez pas accès à ces évaluations",
     "missing": "Évaluation introuvable",
     "empty_dpia": "Aucune analyse d’impact relative à la protection des données pour le moment",
@@ -230,7 +231,9 @@
     "error": "Impossible de charger les paramètres des cookies.",
     "saveError": "Impossible de publier le bandeau. Vérifiez vos saisies et réessayez.",
     "conflict": "Une version plus récente a été publiée. Actualisez la page avant toute modification.",
-    "invalid": "Saisissez une origine HTTPS, choisissez au moins une catégorie facultative et renseignez au moins une langue.",
+    "originInvalid": "Saisissez l’adresse HTTPS exacte, par exemple https://example.com.",
+    "categoryRequired": "Activez au moins une catégorie facultative.",
+    "languageRequired": "Activez au moins une langue.",
     "republish": "À la publication d’une nouvelle version, les visiteurs qui reviennent sur le site doivent renouveler leur choix."
   },
   "gdpr": {

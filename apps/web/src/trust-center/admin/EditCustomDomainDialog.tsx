@@ -73,12 +73,14 @@ export default function EditCustomDomainDialog({
     fields: () => [{ key: "domain", label: t("domain.name"), show: (values) => values.domain || t("access.unset") }],
     apply: (merged) => setValue(merged.domain),
   });
+  /** Only a saved domain can be removed by leaving the field blank. */
+  const savedDomain = form.read.settings.customDomain;
   const suggestions = suggestedDomains(window.location.hostname).filter((name) => name !== value.trim().toLowerCase());
 
   function submit() {
     if (busy) return;
     const domain = parseCustomDomain(value);
-    if (domain === undefined) {
+    if (domain === undefined || (domain === null && !savedDomain)) {
       setProblem(t("domain.invalid"));
       return;
     }
@@ -89,7 +91,7 @@ export default function EditCustomDomainDialog({
     <FormDialog
       cancelLabel={t("cancel")}
       isOpen
-      title={form.read.settings.customDomain ? t("domain.edit") : t("domain.add")}
+      title={savedDomain ? t("domain.edit") : t("domain.add")}
       subtitle={t("domain.hint")}
       submitLabel={t("domain.save")}
       isSubmitting={busy}
@@ -103,7 +105,7 @@ export default function EditCustomDomainDialog({
           label={t("domain.name")}
           labelTooltip={t("domain.example")}
           value={value}
-          isOptional
+          isOptional={Boolean(savedDomain)}
           isDisabled={busy}
           onChange={(next) => {
             setValue(next);

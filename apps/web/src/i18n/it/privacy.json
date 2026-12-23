@@ -1,5 +1,7 @@
 {
   "assessment": {
+    "riskRequired": "Aggiungere almeno un rischio prima dell’approvazione.",
+    "approveAloneRequired": "Confermare per approvare la valutazione.",
     "draft": "Bozza",
     "in_review": "In riesame",
     "approved": "Approvata",
@@ -17,7 +19,6 @@
     "proposedApprover": "Approvatore proposto",
     "stale": "Il record di origine è cambiato. Riaprire l’ultima versione prima di salvare.",
     "screenFirst": "Prima dell’approvazione, l’attività principale richiede una valutazione preliminare che indichi la necessità di una DPIA.",
-    "required": "Compilare i campi obbligatori e ogni rischio. L’approvazione richiede inoltre una valutazione del rischio, un approvatore e le date di riesame.",
     "denied": "Non si dispone dell’accesso a queste valutazioni",
     "missing": "Valutazione non trovata",
     "empty_dpia": "Nessuna valutazione d’impatto sulla protezione dei dati",
@@ -230,7 +231,9 @@
     "error": "Impossibile caricare le impostazioni dei cookie.",
     "saveError": "Impossibile pubblicare il banner. Controllare i dati e riprovare.",
     "conflict": "È stata pubblicata una versione più recente. Aggiornare prima di modificare.",
-    "invalid": "Inserire un’origine HTTPS, scegliere almeno una categoria facoltativa e compilare i campi per almeno una lingua.",
+    "originInvalid": "Inserire l’indirizzo HTTPS esatto, ad esempio https://example.com.",
+    "categoryRequired": "Attivare almeno una categoria facoltativa.",
+    "languageRequired": "Attivare almeno una lingua.",
     "republish": "Pubblicando una nuova versione, si chiederà ai visitatori di ripetere la scelta al loro ritorno."
   },
   "gdpr": {

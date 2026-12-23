@@ -1,5 +1,7 @@
 {
   "assessment": {
+    "riskRequired": "Onaydan önce en az bir risk ekleyin.",
+    "approveAloneRequired": "Değerlendirmeyi onaylamak için bunu işaretleyin.",
     "draft": "Taslak",
     "in_review": "İncelemede",
     "approved": "Onaylandı",
@@ -17,7 +19,6 @@
     "proposedApprover": "Onay için önerilen kişi",
     "stale": "Kaynak kayıt değişti. Kaydetmeden önce en son sürümü açın.",
     "screenFirst": "Onaydan önce ana faaliyetin ön incelemesinde etki değerlendirmesi gerektiği belirtilmelidir.",
-    "required": "Zorunlu alanları ve her riskin ayrıntılarını doldurun. Onay için risk değerlendirmesi, onaylayan kişi ve inceleme tarihleri de gerekir.",
     "denied": "Bu değerlendirmelere erişim izniniz yok",
     "missing": "Değerlendirme bulunamadı",
     "empty_dpia": "Henüz veri koruma etki değerlendirmesi yok",
@@ -228,7 +229,9 @@
     "error": "Çerez ayarları yüklenemedi.",
     "saveError": "Bildirim yayımlanamadı. Alanları kontrol edip tekrar deneyin.",
     "conflict": "Daha yeni bir sürüm yayımlandı. Düzenlemeden önce yenileyin.",
-    "invalid": "Bir HTTPS kaynağı girin, en az bir isteğe bağlı kategori seçin ve en az bir dilin alanlarını doldurun.",
+    "originInvalid": "https://example.com gibi tam HTTPS adresini girin.",
+    "categoryRequired": "En az bir isteğe bağlı kategoriyi açın.",
+    "languageRequired": "En az bir dili açın.",
     "republish": "Yeni bir sürüm yayımlandığında geri dönen ziyaretçilerden tekrar seçim yapmaları istenir."
   },
   "gdpr": {

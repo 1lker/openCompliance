@@ -6,6 +6,9 @@
     "formerMember": "Former member",
     "inProgress": "In progress"
   },
+  "field": {
+    "fillIn": "Fill in “{{name}}”."
+  },
   "change": {
     "notConfirmed": "Not confirmed. Try again."
   },

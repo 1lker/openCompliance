@@ -6,6 +6,9 @@
     "formerMember": "Eski üye",
     "inProgress": "Devam ediyor"
   },
+  "field": {
+    "fillIn": "{{name}} alanını doldurun."
+  },
   "change": {
     "notConfirmed": "İşlem doğrulanamadı. Tekrar deneyin."
   },

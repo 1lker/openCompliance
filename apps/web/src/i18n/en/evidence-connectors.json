@@ -1001,7 +1001,6 @@
     "secretChanged": "The server's encryption secret changed since it was saved. Enter the key again.",
     "keysAreEncryptedOnTheServerAnd": "Keys are encrypted on the server and never shown again.",
     "accountStaysOnReplacement": "To change the account or its address, remove this connection first.",
-    "enterThe": "Enter the {{name}}.",
     "fillInOneOf": "One of these is needed: {{names}}.",
     "turnOff": "Turn off",
     "enterEachRepositoryAsOwnerNameOne": "Enter each repository as owner/name, one per line.",

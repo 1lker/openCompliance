@@ -26,6 +26,7 @@ import { DateText } from "../../ui/DateText";
 import { ContentStack, InlineFacts, Page, PageFailure, SettingRow, SettingRows, SettingsGroup } from "../../ui/layout";
 import { OneTimeValueField } from "../../ui/OneTimeValueField";
 import { ConfirmDialog, FormDialog } from "../../ui/overlay/Dialogs";
+import { useMissingInput } from "../../ui/forms/useMissingInput";
 import { WorkspacePending } from "../../WorkspaceFeedback";
 import { useWorkspaceRoute } from "../workspaceRouteContext";
 
@@ -109,6 +110,7 @@ function Provisioning({ access }: { access: WorkspaceAccess }) {
     },
     onError: () => setProblem(t("saveError")),
   });
+  const { showMissing, missingStatus } = useMissingInput(name.trim() ? null : ["name", t("nameRequired")], dialog);
   if (settings.isPending) return <WorkspacePending view="scim" />;
   if (settings.isError) return <Page type="settings"><PageFailure kind="load" title={t("loadError")}
     headingLevel={2} isRetrying={settings.isFetching} onRetry={() => void settings.refetch()} /></Page>;
@@ -122,7 +124,6 @@ function Provisioning({ access }: { access: WorkspaceAccess }) {
     setDialog({ kind: "create" });
   }
   function submit() {
-    if (!name.trim()) return setProblem(t("nameRequired"));
     if (invalidDate || !expiry || expiry < range.earliestExpiresOn || expiry > range.latestExpiresOn) {
       return setProblem(t("dateRequired"));
     }
@@ -132,9 +133,9 @@ function Provisioning({ access }: { access: WorkspaceAccess }) {
   const overlays = <>
     {dialog?.kind === "mapping" && <Mapping access={access} group={dialog.group} close={close} />}
     {dialog?.kind === "create" && <FormDrawer cancelLabel={t("cancel")} isDirty={Boolean(name.trim()) || expiry !== range.defaultExpiresOn} title={t("createTitle")} submitLabel={t("create")}
-      isSubmitting={save.isPending} error={problem || undefined} onSubmit={submit} onClose={close}>
+      isSubmitting={save.isPending} error={problem || undefined} onMissing={showMissing} onSubmit={submit} onClose={close}>
       <TextInput label={t("name")} placeholder={t("provider")} value={name} hasAutoFocus
-        isDisabled={save.isPending} onChange={value => setName(value ?? "")} />
+        status={missingStatus("name")} isDisabled={save.isPending} onChange={value => setName(value ?? "")} />
       <DateField label={t("expiry")} value={expiry} min={toDateValue(range.earliestExpiresOn)}
         max={toDateValue(range.latestExpiresOn)} onChange={setExpiry} isDisabled={save.isPending}
         onEntryErrorChange={entry => setInvalidDate(entry !== null)} />
