@@ -248,6 +248,8 @@ function ThreatForm({ access, assessment, threat, rating: current, onClose, onAc
       async (requestId, signal) => {
         const saved = await save(rated, signal);
         sync.ratingSaved(assessment, saved);
+        // Someone else may have added this threat since the form opened: a second risk would replace their link.
+        if (saved.riskId) return saved;
         return addThreatToRiskRegister(access, assessment.id, threat, saved, requestId, signal);
       },
       (linked) => {
