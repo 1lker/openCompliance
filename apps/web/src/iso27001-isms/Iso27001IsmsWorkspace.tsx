@@ -229,7 +229,7 @@ export default function Iso27001IsmsWorkspace({
         if (!data.packActivated) {
           return undefined;
         }
-        if (canManageSoa && data.soaSummary.canSeedFromAdopted && !data.soaSummary.activeDraft) {
+        if (canManageSoa && data.soaSummary.canSeedFromAdopted && !data.soaSummary.activeDraft && !data.soaSummary.latestApproved) {
           return (
             <Button
               label={t("startFirstSoAFromAdoptedISOControls")}

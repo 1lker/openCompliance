@@ -11,7 +11,7 @@ export { FilterBar, FilterFooter, FilterSelector, NarrowFilters, type FilterBarP
 export { CatalogueCard, type CatalogueCardProps } from "./CatalogueCard";
 export { BreakdownTile, ProgressFigure, SecretCard, StatTile, Tile, TileGrid, WideTile } from "./Grids";
 export {
-  HomeAuditPanel, HomeBoard, HomeCard, HomeFigure, HomeFocus, HomeHeadline, HomeLeadAction, HomeNote, HomePanel,
+  HomeAuditPanel, HomeBoard, HomeCard, HomeFigure, HomeFocus, HomeGroup, HomeHeadline, HomeLeadAction, HomeNote, HomePanel,
   HomePanelLink, HomeStack, HomeTabs, MeterLine, MeterList, PhaseList, StackedBar, StartCard, StatLegend, StatLines,
   UrgencyText,
   type HomeStat, type HomeSwatch, type HomeTone, type PhaseStep,

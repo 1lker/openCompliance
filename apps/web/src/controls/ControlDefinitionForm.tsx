@@ -27,6 +27,7 @@ import type { EvidenceInterval } from "./evidencePeriodsTransport";
 import { EVIDENCE_TYPES, INTERVAL_LABELS, isEvidenceType, NOT_SET, NOT_SET_OPTION, type EvidenceType } from "./evidenceType";
 import { isControlDate, type Control, type ControlDefinition, type ControlWriteResult } from "./transport";
 import { Notice } from "../ui/states";
+import { CONTROL_OWNER, TASK_OWNER } from "../shared/ownerEligibility";
 
 /** The API refuses a grace window as long as the shortest period of the chosen interval. */
 const GRACE_TOO_LONG = "evidence_grace_too_long";
@@ -167,6 +168,8 @@ export default function ControlDefinitionForm({
   const [applicability, setApplicability] = useState<ControlDefinition["applicability"]>(initialApplicability ?? initial?.applicability ?? "applicable");
   const [rationale, setRationale] = useState(initial?.applicabilityRationale ?? "");
   const [reviewDate, setReviewDate] = useState(initial?.nextReviewOn as ISODateString | undefined);
+  // Once a review has set the date, the stored one no longer counts: the form shows the date in force and sends the stored one back unchanged.
+  const reviewDateFixed = initial?.reviewDueOn !== undefined && initial.reviewDueOn !== initial.nextReviewOn;
   const [reviewDateRejected, setReviewDateRejected] = useState(false);
   const [reviewIntervalMonths, setReviewIntervalMonths] = useState<number | null>(null);
   const [cadence, setCadence] = useState<EvidenceType | null>(initial?.evidenceCadence ?? null);
@@ -408,7 +411,7 @@ export default function ControlDefinitionForm({
       <FormSection title={t("ownership")}>
         <PersonPicker
           access={access}
-          role="operator"
+          role="operator" {...CONTROL_OWNER}
           label={t("controlOwner")}
           value={ownerMemberId}
           onChange={(value) => { setOwnerMemberId(value); clearProblem("owner"); }}
@@ -450,7 +453,15 @@ export default function ControlDefinitionForm({
       </FormSection>
       <FormSection title={t("reviewSchedule")}>
         <FieldPair>
-          <DateField
+          {reviewDateFixed ? (
+            <DateField
+              label={t("nextReviewDate")}
+              value={(initial?.reviewDueOn ?? undefined) as ISODateString | undefined}
+              onChange={() => undefined}
+              description={t("nextReviewSetByLastReview")}
+              isDisabled
+            />
+          ) : <DateField
             label={t("nextReviewDate")}
             value={reviewDate}
             onChange={(value) => { setReviewDate(value ?? undefined); clearProblem("reviewDate"); }}
@@ -463,7 +474,7 @@ export default function ControlDefinitionForm({
             isRequired
             isDisabled={locked}
             status={fieldStatus(problems, "reviewDate")}
-          />
+          />}
           {!initial && (
             <NumberInput
               label={t("reviewInterval")}
@@ -528,7 +539,7 @@ export default function ControlDefinitionForm({
             />
             <PersonPicker
               access={access}
-              role="operator"
+              role="operator" {...TASK_OWNER}
               label={t("evidenceAssignee")}
               labelTooltip={t("defaultsToTheControlOwnerWhenEmpty")}
               knownPeople={initial?.evidenceAssignee ? [initial.evidenceAssignee] : undefined}

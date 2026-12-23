@@ -107,6 +107,11 @@ function detailOf(payload: unknown): AuditRequestDetail {
   return payload as AuditRequestDetail;
 }
 
+/** Accepted and withdrawn requests are settled: no owner to chase and nothing more to post. */
+export function isActive(request: AuditRequest) {
+  return request.state !== "accepted" && request.state !== "withdrawn";
+}
+
 /** Every request of the engagement, as this member may read it, in number order. */
 export async function listRequests(engagementId: string, signal: AbortSignal): Promise<EngagementAuditRequests> {
   const payload = await fetchJson(path(engagementId), { method: "GET", signal });

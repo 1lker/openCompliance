@@ -11085,7 +11085,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace | participant | reviewer"
+        "x-required-capability": "program_management:workspace | approval:workspace | participant | reviewer"
       },
       "post": {
         "tags": [
@@ -11650,7 +11650,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace | participant | reviewer"
+        "x-required-capability": "program_management:workspace | approval:workspace | participant | reviewer"
       },
       "put": {
         "tags": [
@@ -97369,7 +97369,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace | reviewer"
+        "x-required-capability": "program_management:workspace | approval:workspace | reviewer"
       },
       "post": {
         "tags": [
@@ -98084,7 +98084,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace | reviewer"
+        "x-required-capability": "program_management:workspace | approval:workspace | reviewer"
       },
       "post": {
         "tags": [
@@ -98823,7 +98823,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace | reviewer"
+        "x-required-capability": "program_management:workspace | approval:workspace | reviewer"
       }
     },
     "/api/vulnerabilities/{id}/owner": {
